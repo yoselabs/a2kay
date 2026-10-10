@@ -11,26 +11,20 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
+
 _ACME = "Robin works at Acme"
 _THREE = [{"content": _ACME}, {"content": "Robin lives in Lisbon"}, {"content": "Robin speaks Portuguese", "citations": ["wiki"]}]
 
 
-def _router(tmp_path: Path) -> EntityRouter:
-    v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    return EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
-
-
 def _entity(tmp_path: Path) -> EntityRouter:
-    entity = _router(tmp_path)
+    entity = build_vault(tmp_path).entity_router()
     run(entity.create(type_="note", title="Acme", fields={"statements": _THREE}))
     return entity
 
@@ -45,7 +39,7 @@ def _version(entity: EntityRouter, ref: str = "note/acme") -> str:
 
 def _claims(tmp_path: Path) -> tuple[EntityRouter, str]:
     """Three claims, the third depending on the first two."""
-    entity = _router(tmp_path)
+    entity = build_vault(tmp_path).entity_router()
     one = run(entity.create(type_="claim", title="Small teams ship faster")).ref
     two = run(entity.create(type_="claim", title="Agents need lint")).ref
     run(entity.create(type_="claim", title="Harnesses matter"))
@@ -147,7 +141,7 @@ def test_removing_the_last_member_removes_the_field(tmp_path: Path, change: dict
 
 
 def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:
-    entity = _router(tmp_path)
+    entity = build_vault(tmp_path).entity_router()
     robin = run(entity.create(type_="person", title="Robin Vale")).ref
     sam = run(entity.create(type_="person", title="Sam Okoro")).ref
     relationship = {"trust": "high", "influences": [robin]}
@@ -162,7 +156,7 @@ def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:
 
 
 def test_a_declared_object_merges_by_key(tmp_path: Path) -> None:
-    entity = _router(tmp_path)
+    entity = build_vault(tmp_path).entity_router()
     ref = run(entity.create(type_="person", title="Ana Lima", fields={"relationship": {"status": "active", "trust": "high"}})).ref
 
     run(entity.update(ref=ref, version=_version(entity, ref), fields={"relationship": {"trust": None, "status": "paused"}}))

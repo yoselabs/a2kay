@@ -15,35 +15,16 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import DoubleEscapedBodyError
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from a2kay.core.layout import VaultLayout
-
-
-def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
-    v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(
-        vault_root=layout.vault_root,
-        ontology=ontology,
-        validation=validation,
-        graph=graph,
-        instance="kay-test",
-    )
-    return router, layout
+    from tests.conftest import Vault
 
 
 _CORRUPT = r"# Notes\n\nThe clause says \"retention\" applies.\n\nSee the appendix.\n"
 
 
-def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
-    router, _layout = _setup(tmp_path)
+def test_write_distilled_refuses_a_double_escaped_body(vault: Vault) -> None:
+    router, _layout = vault.entity_router(), vault.layout
     asyncio.run(router.create(type_="project", id_="403", title="Ex", body="real\n"))
     with pytest.raises(DoubleEscapedBodyError):
         asyncio.run(router.write_distilled(ref="project/403", body=_CORRUPT))
@@ -65,7 +46,7 @@ def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
         pytest.param("407", "Empty", "", "407-empty", id="an-empty-body"),
     ],
 )
-def test_a_body_that_is_not_double_escaped_is_accepted(tmp_path: Path, id_: str, title: str, body: str, folder: str) -> None:
-    router, layout = _setup(tmp_path)
+def test_a_body_that_is_not_double_escaped_is_accepted(vault: Vault, id_: str, title: str, body: str, folder: str) -> None:
+    router, layout = vault.entity_router(), vault.layout
     asyncio.run(router.create(type_="project", id_=id_, title=title, body=body))
     assert (layout.vault_root / "Projects" / folder / "README.md").exists()

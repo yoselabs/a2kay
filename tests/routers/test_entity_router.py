@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import A2KayError
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
 from tests._vault import add_timeline_companion
@@ -16,30 +15,16 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
-    from a2kay.services.ontology_store import OntologyStore
-
-
-def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore]:
-    v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(
-        vault_root=layout.vault_root,
-        ontology=ontology,
-        validation=validation,
-        graph=graph,
-        instance="kay-test",
-    )
-    return router, layout, ontology
+    from a2kay.routers.entity import EntityRouter
+    from tests.conftest import Vault
 
 
 def _version(router: EntityRouter, ref: str) -> str:
     return run(router.read(ref=ref)).meta.version
 
 
-def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None:
-    router, layout, ontology = _setup(tmp_path)
+def test_create_project_makes_folder_readme_and_timeline(vault: Vault) -> None:
+    router, layout, ontology = vault.entity_router(), vault.layout, vault.ontology
     add_timeline_companion(ontology)
     out = run(router.create(type_="project", id_="137", title="Example"))
     vault = layout.vault_root
@@ -50,9 +35,9 @@ def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None
     assert any(e.startswith("timeline/") for e in out.emitted)
 
 
-def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
+def test_create_project_seeds_a_dated_timeline_entry(vault: Vault) -> None:
     """D9: the companion timeline is seeded with a dated log entry, not a bare stub."""
-    router, layout, ontology = _setup(tmp_path)
+    router, layout, ontology = vault.entity_router(), vault.layout, vault.ontology
     add_timeline_companion(ontology)
     out = run(router.create(type_="project", id_="137", title="Example"))
     proj = run(router.read(ref="project/137"))
@@ -65,9 +50,9 @@ def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
     assert out.ref == "project/137"
 
 
-def test_create_research_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
+def test_create_research_seeds_a_dated_timeline_entry(vault: Vault) -> None:
     """D9 also covers `research` containers, not just `project`."""
-    router, layout, ontology = _setup(tmp_path)
+    router, layout, ontology = vault.entity_router(), vault.layout, vault.ontology
     add_timeline_companion(ontology)
     run(router.create(type_="research", id_="159", title="Example"))
     research = run(router.read(ref="research/159"))
@@ -79,10 +64,10 @@ def test_create_research_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
     assert created_date in timeline_text
 
 
-def test_create_rejects_a_title_passed_in_fields(tmp_path: Path) -> None:
+def test_create_rejects_a_title_passed_in_fields(vault: Vault) -> None:
     """`title` is its own argument; a `title` inside `fields` is a loud, immediate error
     rather than one of the two silently winning (mcp-wire-v2 entity-crud)."""
-    router, layout, _ = _setup(tmp_path)
+    router, layout, _ = vault.entity_router(), vault.layout, vault.ontology
     with pytest.raises(A2KayError) as exc:
         run(router.create(type_="project", id_="137", title="Example", fields={"title": "Oops"}))
     assert exc.value.code == "invalid_argument"
@@ -91,16 +76,16 @@ def test_create_rejects_a_title_passed_in_fields(tmp_path: Path) -> None:
     assert not (layout.vault_root / "Projects").exists()
 
 
-def test_create_id_collision_fails(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_create_id_collision_fails(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="137", title="X"))
     with pytest.raises(A2KayError) as exc:
         run(router.create(type_="project", id_="137", title="Y"))
     assert exc.value.code == "id_exists"
 
 
-def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_update_preserves_untouched_keys(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="1", title="X", fields={"status": "open", "extra": {"owner": "Robin"}}))
     run(router.update(ref="project/1", version=_version(router, "project/1"), fields={"status": "closed"}))
     out = run(router.read(ref="project/1", section="*"))
@@ -113,16 +98,16 @@ def _is_iso_utc(v: object) -> bool:
     return isinstance(v, str) and "T" in v and v.endswith("Z")
 
 
-def test_create_stamps_created_and_updated(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_create_stamps_created_and_updated(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="note", id_="a", title="A"))
     meta = run(router.read(ref="note/a")).meta
     assert _is_iso_utc(meta.created)
     assert _is_iso_utc(meta.updated)
 
 
-def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_update_bumps_updated_preserves_created(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="note", id_="a", title="A"))
     seeded = run(router.read(ref="note/a")).meta.created
     run(router.update(ref="note/a", version=_version(router, "note/a"), body="changed"))
@@ -131,8 +116,8 @@ def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
     assert _is_iso_utc(meta.updated)
 
 
-def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_company_accepts_website_country_and_minimal(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     # Enrichment fields land without a validation error.
     run(
         router.create(
@@ -149,8 +134,8 @@ def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
     run(router.create(type_="company", id_="85", title="Fabrikam", fields={"relationship": "client"}))
 
 
-def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_delete_blocked_by_required_relation(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(router.create(type_="decision", id_="1", parent="project/136", title="Foundation"))
     with pytest.raises(A2KayError) as exc:
@@ -162,8 +147,8 @@ def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
         run(router.delete(ref="project/136", force=True))
 
 
-def test_force_delete_proceeds_over_links(tmp_path: Path) -> None:
-    router, layout, _ = _setup(tmp_path)
+def test_force_delete_proceeds_over_links(vault: Vault) -> None:
+    router, layout, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(router.create(type_="project", id_="7", title="Other", body="Builds on [[project/136]]."))
     out = run(router.delete(ref="project/136", force=True))
@@ -172,11 +157,11 @@ def test_force_delete_proceeds_over_links(tmp_path: Path) -> None:
     assert out.dangling_referrers == ["project/7"]
 
 
-def test_reparenting_is_id_preserving(tmp_path: Path) -> None:
+def test_reparenting_is_id_preserving(vault: Vault) -> None:
     # ADR 0026/0030: reparenting relocates but never re-identifies. `update` has no id
     # parameter, and a reparent rewrites zero referrers (links are id-anchored, and the
     # id does not change). `move` is gone: reparenting is `update(parent=…)`.
-    router, layout, _ = _setup(tmp_path)
+    router, layout, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(router.create(type_="project", id_="137", title="Zephyr"))
     run(router.create(type_="decision", id_="1", parent="project/136", title="Foundation"))
@@ -198,8 +183,8 @@ def test_reparenting_is_id_preserving(tmp_path: Path) -> None:
     assert ("note/n", "in") in [(r.ref, r.dir) for r in moved.links]
 
 
-def test_update_cannot_change_an_id(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_update_cannot_change_an_id(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="136", title="a2kay"))
     version = _version(router, "project/136")
     # There is no id parameter on `update`: re-identifying an entity is not an update.
@@ -207,16 +192,16 @@ def test_update_cannot_change_an_id(tmp_path: Path) -> None:
         run(router.update(ref="project/136", version=version, id_="200"))  # type: ignore[unexpected-keyword] — the point: it is gone
 
 
-def test_create_without_id_auto_mints_and_returns_it(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_create_without_id_auto_mints_and_returns_it(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     for pid in ("139", "140", "141"):
         run(router.create(type_="project", id_=pid, title=f"P{pid}"))
     out = run(router.create(type_="project", title="New"))
     assert out.ref == "project/142"
 
 
-def test_create_auto_mint_increments_on_second_call(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_create_auto_mint_increments_on_second_call(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     first = run(router.create(type_="project", title="A"))
     second = run(router.create(type_="project", title="B"))
     assert int(second.ref.split("/")[1]) == int(first.ref.split("/")[1]) + 1
@@ -230,15 +215,15 @@ def test_create_auto_mint_increments_on_second_call(tmp_path: Path) -> None:
         pytest.param("source", "17", "Pan & Yang 2024", "Sources/17-pan-yang-2024.md", "source/17", id="source-lands-top-level"),
     ],
 )
-def test_create_lands_where_the_kind_places_it(tmp_path: Path, type_: str, id_: str, title: str, path: str, ref: str) -> None:
-    router, layout, _ = _setup(tmp_path)
+def test_create_lands_where_the_kind_places_it(vault: Vault, type_: str, id_: str, title: str, path: str, ref: str) -> None:
+    router, layout, _ = vault.entity_router(), vault.layout, vault.ontology
     out = run(router.create(type_=type_, id_=id_, title=title))
     assert (layout.vault_root / path).exists()
     assert out.ref == ref
 
 
-def test_removed_verbs_are_gone(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
+def test_removed_verbs_are_gone(vault: Vault) -> None:
+    router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     assert not hasattr(router, "next_id")
     assert not hasattr(router, "exists")
     # lean-ontology: the kind-change `convert` verb is removed.
@@ -249,14 +234,14 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     assert not hasattr(router, "fetch_resource")
 
 
-def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
+def test_create_source_missing_title_blocks(vault: Vault) -> None:
     """Missing required `title` is a block-severity `required_field` finding.
 
     Default flipped from warn to block 2026-08-31 (R186#C4): a kind that declares
     a field required now means it. Still reported through validate_entity rather
     than a raised A2KayError.
     """
-    _, _, ontology = _setup(tmp_path)
+    _, _, ontology = vault.entity_router(), vault.layout, vault.ontology
     validation = ValidationService(schemas=ontology)
     result = validation.validate_entity(Entity(type="source", id="18", body=""))
     checks = [w.check for w in result.warnings] + [e.check for e in result.errors]
@@ -266,7 +251,7 @@ def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
     assert any("title" in r for r in reasons)
 
 
-def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path) -> None:
+def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path, vault: Vault) -> None:
     """`id=""` and no id at all are the same request, and used to diverge.
 
     The mint guard was `minted_id is None`, so an empty string fell past it: nothing
@@ -279,9 +264,10 @@ def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path) -> None:
     look identical and the bug is invisible — which is how it survived one probe
     already.
     """
-    router, layout, _ = _setup(tmp_path)
+    router, layout, _ = vault.entity_router(), vault.layout, vault.ontology
     minted = run(router.create(type_="project", title="Alpha"))
-    other, other_layout, _ = _setup(tmp_path / "second")
+    second = build_vault(tmp_path / "second")
+    other, other_layout = second.entity_router(), second.layout
     empty = run(other.create(type_="project", id_="", title="Alpha"))
 
     assert empty.ref == minted.ref == "project/1"

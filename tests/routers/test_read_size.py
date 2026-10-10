@@ -14,23 +14,16 @@ from mcp.types import TextContent
 from a2kay.core.sections import LEAD_BYTES, READ_BYTES, wire_len
 from a2kay.core.typed_errors import A2KayError
 from a2kay.mcp.server import fastmcp_server_from_components
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests._vault import init_and_build
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
     from a2kay.wire.models import EntityRead, LinkRow
-
-
-def _router(tmp_path: Path) -> EntityRouter:
-    v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    return EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    from tests.conftest import Vault
 
 
 def _project(router: EntityRouter, n: int, body: str | None = None) -> str:
@@ -52,8 +45,8 @@ def _refs(rows: list[LinkRow], dir_: str) -> list[str | None]:
 # --- body budget and sections ----------------------------------------------------------
 
 
-def test_link_counts_absent_when_both_lists_are_complete(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_link_counts_absent_when_both_lists_are_complete(vault: Vault) -> None:
+    router = vault.entity_router()
     _project(router, 1)
     _project(router, 2, body="See [[project/1]].\n")
     out = run(router.read(ref="project/1"))
@@ -65,9 +58,9 @@ def _long_body(sections: int = 40, per: int = 1000) -> str:
     return "# Big\n" + "".join(f"\n## Part {k}\n\n{'word ' * (per // 5)}\n" for k in range(sections))
 
 
-def test_a_sections_outline_names_ids_as_the_whole_body_does(tmp_path: Path) -> None:
+def test_a_sections_outline_names_ids_as_the_whole_body_does(vault: Vault) -> None:
     """`### Notes` under B is `notes-2` in the body; B's own outline must say so, not `notes`."""
-    router = _router(tmp_path)
+    router = vault.entity_router()
     filler = "".join(f"\n### Part {k}\n\n{'word ' * 200}\n" for k in range(30))
     body = "## A\n\n### Notes\n\nfirst notes\n\n## B\n" + filler + "\n### Notes\n\nsecond notes\n"
     _project(router, 1, body=body)
@@ -79,8 +72,8 @@ def test_a_sections_outline_names_ids_as_the_whole_body_does(tmp_path: Path) -> 
     assert "second notes" in again.body
 
 
-def test_heading_poor_body_falls_back_to_line_parts(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_heading_poor_body_falls_back_to_line_parts(vault: Vault) -> None:
+    router = vault.entity_router()
     body = "\n\n".join(f"Turn {k}: " + "word " * 60 for k in range(200)) + "\n"
     _project(router, 1, body=body)
     out = run(router.read(ref="project/1"))
@@ -97,8 +90,8 @@ def test_heading_poor_body_falls_back_to_line_parts(tmp_path: Path) -> None:
 # --- defaults ------------------------------------------------------------------------
 
 
-def test_unknown_section_is_refused_with_the_outline_as_hint(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_unknown_section_is_refused_with_the_outline_as_hint(vault: Vault) -> None:
+    router = vault.entity_router()
     _project(router, 1, body=_long_body())
     with pytest.raises(A2KayError) as caught:
         run(router.read(ref="project/1", section="nope"))
@@ -109,8 +102,8 @@ def test_unknown_section_is_refused_with_the_outline_as_hint(tmp_path: Path) -> 
     assert "big" in caught.value.hint
 
 
-def test_a_left_out_default_is_shown_and_marked(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_a_left_out_default_is_shown_and_marked(vault: Vault) -> None:
+    router = vault.entity_router()
     _project(router, 1)
     out = run(router.read(ref="project/1"))
     assert out.fields["status"] == "scoping"
@@ -118,8 +111,8 @@ def test_a_left_out_default_is_shown_and_marked(tmp_path: Path) -> None:
     assert out.meta.defaulted == ["status", "horizon"]
 
 
-def test_an_authored_value_is_not_marked(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_an_authored_value_is_not_marked(vault: Vault) -> None:
+    router = vault.entity_router()
     run(router.create(type_="project", id_="1", title="P", fields={"status": "active", "horizon": "ongoing"}))
     out = run(router.read(ref="project/1"))
     assert out.fields["status"] == "active"
@@ -192,8 +185,8 @@ _LONG = pytest.mark.parametrize("make", [_document, _transcript, _table], ids=["
 
 
 @_LONG
-def test_a_long_body_reads_within_the_budget_with_a_real_lead(tmp_path: Path, make: Callable[[], str]) -> None:
-    router = _router(tmp_path)
+def test_a_long_body_reads_within_the_budget_with_a_real_lead(vault: Vault, make: Callable[[], str]) -> None:
+    router = vault.entity_router()
     body = make()
     assert wire_len(body) > 3 * READ_BYTES
     _project(router, 1, body=body)
@@ -206,8 +199,8 @@ def test_a_long_body_reads_within_the_budget_with_a_real_lead(tmp_path: Path, ma
     assert out.body in body
 
 
-def test_a_section_read_is_lean(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_a_section_read_is_lean(vault: Vault) -> None:
+    router = vault.entity_router()
     _project(router, 1, body=_document())
     for n in range(2, 6):
         _project(router, n, body="See [[project/1]].\n")
@@ -222,9 +215,9 @@ def test_a_section_read_is_lean(tmp_path: Path) -> None:
     assert _bytes(out) <= READ_BYTES
 
 
-def test_the_budget_counts_fields_and_links_not_only_the_body(tmp_path: Path) -> None:
+def test_the_budget_counts_fields_and_links_not_only_the_body(vault: Vault) -> None:
     """A body that alone fits is still cut when the links around it push the read over."""
-    router = _router(tmp_path)
+    router = vault.entity_router()
     rng = random.Random(5)  # noqa: S311 — seeded fixture text, not a secret
     body = "\n\n".join(f"## Part {k}\n\n{_prose(rng, 40)}" for k in range(25)) + "\n"
     assert 8_000 < wire_len(body) < READ_BYTES - 1_000
@@ -262,9 +255,9 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
     assert "fields" not in section
 
 
-def test_a_big_extra_no_longer_crowds_out_the_body(tmp_path: Path) -> None:
+def test_a_big_extra_no_longer_crowds_out_the_body(vault: Vault) -> None:
     """A 10 KB `extra` (an import blob) used to leave the body a sliver; it now waits for `*`."""
-    router = _router(tmp_path)
+    router = vault.entity_router()
     run(router.create(type_="project", id_="1", title="P", fields={"extra": {"blob": "x" * 10_000}}, body=_document()))
     out = run(router.read(ref="project/1"))
     assert "extra" not in out.fields
@@ -276,9 +269,9 @@ def test_a_big_extra_no_longer_crowds_out_the_body(tmp_path: Path) -> None:
 # --- every link group keeps a share; extra waits for `*` (reads-fill-the-budget) --------
 
 
-def test_every_link_group_keeps_a_share_of_the_twenty_rows(tmp_path: Path) -> None:
+def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None:
     """A→Z by edge let `about` fill all twenty rows and hid every `depends_on` link."""
-    router = _router(tmp_path)
+    router = vault.entity_router()
     projects = [_project(router, n) for n in range(1, 23)]
     claims = [run(router.create(type_="claim", title=f"Premise {n}")).ref for n in range(22)]
     made = run(router.create(type_="claim", title="The case", fields={"about": projects, "depends_on": claims}))
@@ -290,9 +283,9 @@ def test_every_link_group_keeps_a_share_of_the_twenty_rows(tmp_path: Path) -> No
     assert out.link_counts is not None
 
 
-def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(tmp_path: Path) -> None:
+def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(vault: Vault) -> None:
     """Outgoing mentions are in the body already; the incoming one is only in `links`."""
-    router = _router(tmp_path)
+    router = vault.entity_router()
     targets = [_project(router, n) for n in range(10, 35)]
     body = "".join(f"See [[{t}]].\n" for t in targets)
     _project(router, 1, body=body)
@@ -301,8 +294,8 @@ def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(tmp_path: Path) -> N
     assert confused in _refs(out.links, "in")
 
 
-def test_extra_is_left_out_of_a_plain_read_and_named(tmp_path: Path) -> None:
-    router = _router(tmp_path)
+def test_extra_is_left_out_of_a_plain_read_and_named(vault: Vault) -> None:
+    router = vault.entity_router()
     made = run(router.create(type_="project", id_="1", title="Project 1", fields={"extra": {"k_source": "Projects/001-x"}}))
     plain = run(router.read(ref=made.ref))
     assert "extra" not in plain.fields

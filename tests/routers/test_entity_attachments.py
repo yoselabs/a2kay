@@ -18,24 +18,14 @@ import pytest
 from openpyxl import Workbook
 
 from a2kay.core.typed_errors import NoAttachmentError
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from a2kay.wire.models import Attach
 from tests._helpers import run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
-
-
-def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
-    v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
-    return router, layout
+    from a2kay.routers.entity import EntityRouter
+    from tests.conftest import Vault
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
@@ -65,8 +55,8 @@ def _project(router: EntityRouter) -> None:
     run(router.create(type_="project", id_="136", title="a2kay"))
 
 
-def test_create_with_inline_attachment_stores_it(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
+def test_create_with_inline_attachment_stores_it(tmp_path: Path, vault: Vault) -> None:
+    router, layout = vault.entity_router(), vault.layout
     data = _xlsx_bytes(tmp_path)
     run(
         router.create(
@@ -81,8 +71,8 @@ def test_create_with_inline_attachment_stores_it(tmp_path: Path) -> None:
     assert stored.read_bytes() == data
 
 
-def test_attachment_returns_bytes(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+def test_attachment_returns_bytes(tmp_path: Path, vault: Vault) -> None:
+    router, _ = vault.entity_router(), vault.layout
     data = _xlsx_bytes(tmp_path)
     run(
         router.create(
@@ -97,8 +87,8 @@ def test_attachment_returns_bytes(tmp_path: Path) -> None:
     assert out.bytes == data
 
 
-def test_attachment_without_one_errors(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+def test_attachment_without_one_errors(vault: Vault) -> None:
+    router, _ = vault.entity_router(), vault.layout
     _project(router)
     with pytest.raises(NoAttachmentError):
         run(router.attachment(ref="project/136"))
@@ -120,8 +110,8 @@ def _version(router: EntityRouter, ref: str) -> str:
     return run(router.read(ref=ref)).meta.version
 
 
-def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path, vault: Vault) -> None:
+    router, _ = vault.entity_router(), vault.layout
     _project(router)
     out = run(
         router.create(
@@ -138,8 +128,8 @@ def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: P
     assert "a2kay:projection" not in body
 
 
-def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path, vault: Vault) -> None:
+    router, _ = vault.entity_router(), vault.layout
     run(
         router.create(
             type_="project",
@@ -151,8 +141,8 @@ def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path) -> None:
     assert _projection_status(router, "project/136") is None
 
 
-def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path, vault: Vault) -> None:
+    router, _ = vault.entity_router(), vault.layout
     _project(router)
     run(
         router.create(
@@ -170,8 +160,8 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -
     assert _projection_status(router, "artifact/deck") == "done"
 
 
-def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path, vault: Vault) -> None:
+    router, _ = vault.entity_router(), vault.layout
     _project(router)
     run(
         router.create(

@@ -15,23 +15,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests.conftest import Vault
+
 LEADING = "# why this project exists"
 TRAILING = "# the client's own spelling"
-
-
-def _router(tmp_path: Path) -> tuple[EntityRouter, Path]:
-    v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
-    return entity, v.layout.vault_root
 
 
 def _annotate(path: Path) -> None:
@@ -43,8 +35,8 @@ def _annotate(path: Path) -> None:
     path.write_text(f"{open_fence}\n{LEADING}\n" + "\n".join(lines) + f"\n---\n{body}")
 
 
-def test_update_preserves_the_authors_comments(tmp_path: Path) -> None:
-    entity, root = _router(tmp_path)
+def test_update_preserves_the_authors_comments(vault: Vault) -> None:
+    entity, root = vault.entity_router(), vault.root
     run(entity.create(type_="project", id_="136", title="a2kay"))
     path = root / "Projects" / "136-a2kay" / "README.md"
     _annotate(path)
