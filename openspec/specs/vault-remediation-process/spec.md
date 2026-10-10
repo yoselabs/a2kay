@@ -53,7 +53,7 @@ binaries are attached.
 
 - **WHEN** the pilot attachment's projection reports `failed`
 - **THEN** the remaining binary migrations are halted, the failure is recorded
-  in `a2kay/docs/backlog.md`, and the other gap classes proceed unaffected
+  as a bead in a2kay's tracker (`bd`), and the other gap classes proceed unaffected
 
 ### Requirement: Remediation work is model-pinned away from the orchestrator
 

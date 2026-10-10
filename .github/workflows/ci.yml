@@ -18,14 +18,14 @@ jobs:
       # `make guard` and `make preset` read the shelf clone's tools/ (public repo).
       SHELF_HOME: ${{ github.workspace }}/../shelf
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           lfs: true
 
       - name: Shelf clone (for guard and preset)
         run: git clone --depth 1 https://github.com/yoselabs/shelf "$SHELF_HOME"
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
         with:
           enable-cache: true
 

@@ -1,7 +1,7 @@
 # client-bridge Specification
 
 ## Purpose
-TBD - created by archiving change client-commands. Update Purpose after archive.
+Lets an MCP client that can only launch a stdio command use the running a2kay server: `a2kay token --header-json` hands a client its token header, and the bridge relays MCP between stdio and the server, starting the server when it is down and waiting out a restart.
 
 ## Requirements
 

@@ -1,12 +1,14 @@
 # AGENTS.md — a2kay working agreement
 
+The one instructions file: CLAUDE.md is a symlink to it. Design docs live under `docs/`; every change goes through `openspec/` (§2).
+
 ## §1. Definition of Done
 
 A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-make check    # guard preset lint typecheck archlint spell deps test
+make check    # guard preset blueprint lint typecheck archlint spell deps test
 ```
 
 `make check` runs that gate inside the Linux test container when Docker answers (64 s against
@@ -23,6 +25,7 @@ plus a2kay's own `archlint`. All of it must be green over all of `src/` and
 1. `guard` — no committed local shelf source (`[tool.uv.sources]` `path=`).
 2. `preset` — this repo's ruff/pyrefly config still matches the shelf's, or
    declares every difference with its reason in `[tool.shelf-preset]`.
+   `blueprint` — the repo's setup still meets the shelf's blueprint (`docs/blueprint/`).
 3. `ruff check src tests` — lint, zero errors.
 4. `ruff format --check src tests` — every file formatted.
 5. `pyrefly check` — types clean.
@@ -315,3 +318,23 @@ Beads (`bd`) — the repo's own tracker. GitHub Issues are not used for task tra
 ### Domain docs
 
 Single-context: `docs/glossary.md` carries the vocabulary, `docs/adr/` the decisions, `openspec/specs/` the behavior specs. See `docs/agents/domain.md`.
+
+<!-- blueprint:begin -->
+## Working agreement (managed by blueprint; do not edit between the markers)
+
+Done = `make check` green over the whole repo. Never `--no-verify`. Commit only on the owner's yes.
+Read a file below when its trigger applies, not before.
+
+| file | read when |
+|---|---|
+| [docs/agents/constitution.md](docs/agents/constitution.md) | before changing anything: how work is done here |
+| [docs/agents/working-with-agents.md](docs/agents/working-with-agents.md) | at session start and handoff: loop, rules, survey |
+| [docs/agents/gate.md](docs/agents/gate.md) | when a check fails, or you add one or touch hooks or CI |
+| [docs/agents/testing.md](docs/agents/testing.md) | before writing or changing any test |
+| [docs/agents/architecture.md](docs/agents/architecture.md) | before adding a module, dependency or layer |
+| [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
+| [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
+| [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |
+
+Run `/blueprint` to audit this repo's setup; it changes nothing until the owner says yes.
+<!-- blueprint:end -->

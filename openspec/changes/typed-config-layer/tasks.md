@@ -41,7 +41,7 @@ only (ADR 0035 step 1); the per-OS autostart installers are separate later chang
 ## 5. Close out
 
 - [ ] 5.1 Add `pydantic-settings` and `platformdirs` to deps.
-- [ ] 5.2 Update `docs/backlog.md`: the seed-drift note is unaffected; record that the
+- [ ] 5.2 Update bead a2kay-jx1o.1 (seed drift): it is unaffected; record that the
       config layer landed and link the ADR 0035 autostart-installer sequence as the next
       changes.
 - [ ] 5.3 `make check` green across the whole codebase, no carve-outs.

@@ -67,5 +67,15 @@
 
 sync.remote: "git+https://github.com/yoselabs/a2kay.git"
 export:
-    auto: true
-    git-add: true
+    auto: false
+    git-add: false
+no-git-ops: true
+create:
+    require-description: true
+validation:
+    on-create: error
+    on-close: error
+    metadata:
+        mode: error
+import:
+    auto: false

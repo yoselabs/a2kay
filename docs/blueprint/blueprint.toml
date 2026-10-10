@@ -1,0 +1,17 @@
+# Blueprint state for a2kay (the shelf's packages/blueprint README: the format). Human-owned.
+
+[settings]
+# gate.clean-clone: a fresh clone's `make check` passed in 114 s (2026-10-11, container gate,
+# image layers cached); the budget is twice that. A uv.lock change rebuilds the dependency layer
+# and may exceed it; the row then asks the owner to raise the budget or speed the gate up.
+clean-clone-seconds = 228
+
+[[override]]
+# The floor is enforced: `make test` runs `coverage run -m pytest -p no:cov`, then
+# `coverage report --fail-under=90` (Makefile). The pytest-cov plugin is off on purpose: it
+# breaks duckdb's lazy C-extension import. The check only recognises pytest-cov's
+# --cov-fail-under; shelf-2hl teaches it coverage.py's own floor. Owner's yes, 2026-10-11.
+id = "stack.python-uv.coverage"
+code = "not-detected"
+reason = "make test enforces coverage report --fail-under=90 through coverage.py, not pytest-cov (shelf-2hl)"
+expires = 2026-11-11

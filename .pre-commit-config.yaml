@@ -1,0 +1,92 @@
+# Git hooks, owned by prek (or pre-commit, which reads the same file). The blueprint recipe
+# (openspec/changes/blueprint-skill/research/hooks-and-beads.md): bd never installs hooks itself
+# (`bd init --skip-hooks`); its hooks run from here, first, so a failing check below still blocks the
+# commit and bd still runs. Install: `prek install` (installs every type in default_install_hook_types).
+default_install_hook_types: [pre-commit, post-merge, pre-push, post-checkout, prepare-commit-msg]
+repos:
+- repo: local
+  hooks:
+  - id: bd-pre-commit
+    name: bd pre-commit
+    entry: bd hooks run pre-commit
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [pre-commit]
+  - id: bd-post-merge
+    name: bd post-merge
+    entry: bd hooks run post-merge
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [post-merge]
+  - id: bd-pre-push
+    name: bd pre-push
+    entry: bd hooks run pre-push
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [pre-push]
+  - id: bd-dolt-push
+    name: bd dolt push
+    # `bd hooks run pre-push` does not push the Dolt data ref (refs/dolt/data); git push and bd dolt
+    # push are two remote syncs. Non-fatal: a Dolt hiccup must not block the code push.
+    entry: sh -c 'bd dolt push || echo "bd dolt push failed, push it by hand" >&2'
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [pre-push]
+  - id: bd-post-checkout
+    name: bd post-checkout
+    entry: sh -c 'bd hooks run post-checkout "$PRE_COMMIT_FROM_REF" "$PRE_COMMIT_TO_REF" "$PRE_COMMIT_CHECKOUT_TYPE"' --
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [post-checkout]
+  - id: bd-prepare-commit-msg
+    name: bd prepare-commit-msg
+    entry: bd hooks run prepare-commit-msg
+    language: system
+    always_run: true
+    stages: [prepare-commit-msg]
+- repo: local
+  hooks:
+  - id: shelf-guard
+    name: no local shelf source
+    # The shelf guard: pyproject.toml never names a shelf package by local path.
+    entry: sh -c 'g="${SHELF_HOME:-../shelf}/tools/hooks/forbid-local-shelf-source.py"; [ -f "$g" ] || g="$HOME/Workspaces/shelf/tools/hooks/forbid-local-shelf-source.py"; [ -f "$g" ] || { echo "shelf-guard -- shelf clone not found, set SHELF_HOME" >&2; exit 2; }; exec python3 "$g"'
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [pre-commit]
+  - id: preset-drift
+    name: preset drift
+    files: ^pyproject\.toml$
+    entry: sh -c 'g="${SHELF_HOME:-../shelf}/tools/preset_drift.py"; [ -f "$g" ] || g="$HOME/Workspaces/shelf/tools/preset_drift.py"; [ -f "$g" ] || { echo "preset-drift -- shelf clone not found, set SHELF_HOME" >&2; exit 2; }; exec python3 "$g" --repo .'
+    language: system
+    pass_filenames: false
+    stages: [pre-commit]
+  - id: ruff-check
+    name: ruff check
+    files: ^(src|tests)/
+    entry: uv run --frozen ruff check --force-exclude
+    language: system
+    types: [python]
+    stages: [pre-commit]
+  - id: ruff-format
+    name: ruff format
+    files: ^(src|tests)/
+    entry: uv run --frozen ruff format --check --force-exclude
+    language: system
+    types: [python]
+    stages: [pre-commit]
+- repo: local
+  hooks:
+  - id: gate
+    name: make check
+    entry: make check
+    language: system
+    always_run: true
+    pass_filenames: false
+    # The whole gate before code leaves the machine; per-commit hooks stay fast (format, lint).
+    stages: [pre-push]

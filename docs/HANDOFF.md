@@ -1,7 +1,7 @@
 # Session handoff — resume here
 
 Written 2026-08-02 at shutdown. High-signal state so the next session picks up cold.
-Canonical parked work stays in `docs/backlog.md`; this is just "where we are right now."
+Canonical parked work lives in beads (`bd ready`); this is just "where we are right now."
 
 ## The live thread — awaiting owner sign-off (blocks implementation)
 
@@ -59,7 +59,7 @@ findings + source links preserved in `docs/research/0035-config-autostart.md`) i
    sandbox; the plist paste is in the conversation. **This is exactly what ADR 0035 makes
    unnecessary** — don't hand-edit; let the config layer land.
 4. **Land the `## strength` constitution rule in the live vault** (seed is skip-if-exists;
-   see `docs/backlog.md` "Seed drift").
+   see bead a2kay-jx1o.1, seed drift).
 5. **`philosophy.md`** rode into commit `5d40f75` (evidence feature). Decided: leave it —
    tracked and safe, only cosmetic. No action unless the owner wants it split.
 

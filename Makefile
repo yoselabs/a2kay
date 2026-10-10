@@ -1,4 +1,4 @@
-.PHONY: bootstrap check-host test-image check-container _check-container test-container _test-container prune _prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap check-host test-image check-container _check-container test-container _test-container prune _prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset blueprint spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -160,7 +160,7 @@ check:
 	@if [ -z "$$CI" ] && [ -z "$$A2KAY_HOST_CHECK" ] && [ -n "$(SHELF_CLONE)" ] && docker info >/dev/null 2>&1; then \
 	    $(MAKE) check-container; else $(MAKE) check-host; fi
 
-check-host: guard preset lint typecheck archlint spell deps test
+check-host: guard preset blueprint lint typecheck archlint spell deps test
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build
@@ -233,3 +233,12 @@ preset:
 	 [ -f "$$g" ] || g="$$HOME/Workspaces/shelf/tools/preset_drift.py"; \
 	 if [ -f "$$g" ]; then python3 "$$g" --repo .; \
 	 else echo "preset: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi
+
+# The shelf's blueprint, as a gate: re-checks the per-commit checkpoints that
+# docs/blueprint/ reports. Copied verbatim from the shelf. Exit 2 is never a pass.
+blueprint:
+	@s=packages/blueprint/src; \
+	 [ -d "$$s/blueprint" ] || s="$${SHELF_HOME:-../shelf}/packages/blueprint/src"; \
+	 [ -d "$$s/blueprint" ] || s="$$HOME/Workspaces/shelf/packages/blueprint/src"; \
+	 if [ -d "$$s/blueprint" ]; then PYTHONPATH="$$s" python3 -m blueprint check --repo . --gate; \
+	 else echo "blueprint: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi

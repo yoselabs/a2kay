@@ -73,7 +73,7 @@ def test_the_rule_stays_off_kinds_that_are_not_evidence(tmp_path: Path) -> None:
 def test_the_rule_does_not_settle_captured_versus_produced(tmp_path: Path) -> None:
     """An open question must not be answered by a seed nobody debated.
 
-    `docs/backlog.md` parks the captured-proof (an ID scan, a call recording) vs
+    Bead a2kay-dz0c.6 parks the captured-proof (an ID scan, a call recording) vs
     produced-deliverable (a deck you authored) line until it actually bites; both
     land on `artifact` today. The constitution stays silent on it rather than
     settling it by implication.
