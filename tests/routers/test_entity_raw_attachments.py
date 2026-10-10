@@ -54,8 +54,8 @@ def test_container_entity_stores_attachment_under_attachments_dir(tmp_path: Path
             attach=Attach(local_file=_drop(tmp_path, "diagram.png", b"PNG-BYTES")),
         )
     )
-    vault = layout.vault_root
-    stored = vault / "Projects" / "136-a2kay" / "attachments" / "diagram.png"
+    root = layout.vault_root
+    stored = root / "Projects" / "136-a2kay" / "attachments" / "diagram.png"
     assert stored.read_bytes() == b"PNG-BYTES"
     atts = _attachments(router, "project/136")
     assert len(atts) == 1
@@ -73,8 +73,7 @@ def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path, vault: Vau
             ref="note/ideas", version=latest(router, "note/ideas"), attach=Attach(local_file=_drop(tmp_path, "ref.pdf", b"%PDF-1.4"))
         )
     )
-    vault = layout.vault_root
-    stored = vault / "Notes" / "ideas.attachments" / "ref.pdf"
+    stored = layout.vault_root / "Notes" / "ideas.attachments" / "ref.pdf"
     assert stored.read_bytes() == b"%PDF-1.4"
     atts = _attachments(router, "note/ideas")
     assert atts[0].name == "ref.pdf"
@@ -82,7 +81,7 @@ def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path, vault: Vau
 
 
 def test_multiple_attachments_accumulate(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     run(
         router.update(
@@ -159,7 +158,7 @@ def test_non_regular_file_rejected_before_any_read(tmp_path: Path, vault: Vault)
     Reading a FIFO would block the server forever, so `is_file()` must gate the
     open — this is why the guard cannot live after the read (design D3).
     """
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="136", title="a2kay"))
 
     a_dir = tmp_path / "_ingest" / "a_directory"
@@ -199,7 +198,7 @@ def test_disallowed_type_rejected(tmp_path: Path, vault: Vault) -> None:
 
 
 def test_attachment_named(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     run(
         router.update(
@@ -217,7 +216,7 @@ def test_attachment_named(tmp_path: Path, vault: Vault) -> None:
 
 
 def test_attachment_sole_one_without_name(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(
         router.update(
@@ -229,7 +228,7 @@ def test_attachment_sole_one_without_name(tmp_path: Path, vault: Vault) -> None:
 
 
 def test_attachment_ambiguous_without_name_fails(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     run(
         router.update(
@@ -247,7 +246,7 @@ def test_attachment_ambiguous_without_name_fails(tmp_path: Path, vault: Vault) -
 
 
 def test_attachment_none_fails(vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="136", title="a2kay"))
     with pytest.raises(NoAttachmentError):
         run(router.attachment(ref="project/136"))
@@ -264,7 +263,7 @@ def test_attachment_out_of_bounds_reference_refused(vault: Vault) -> None:
 
 
 def test_attachment_format_link_returns_the_link(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(
         router.update(
@@ -333,7 +332,7 @@ def test_repeated_ingestion_of_one_file_is_idempotent(vault: Vault) -> None:
 
 
 def test_upsert_preserves_the_order_of_other_attachments(vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     _attach(router, "project", "101", data=b"A", name="mic.wav", role="supporting")
     _attach(router, "project", "101", data=b"BB", name="system.wav", role="supporting")

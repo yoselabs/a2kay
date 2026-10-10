@@ -48,7 +48,7 @@ def _attach(router: EntityRouter, ref: str, local_file: str) -> None:
 
 
 def test_attachment_link_names_it_by_ref_and_name(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     _attach(router, "project/101", _drop(tmp_path, "mic.wav", b"MIC"))
     out = run(router.attachment(ref="project/101", name="mic.wav", format_="link"))
@@ -60,7 +60,7 @@ def test_attachment_link_names_it_by_ref_and_name(tmp_path: Path, vault: Vault) 
 
 def test_attachment_link_works_over_ceiling(tmp_path: Path, vault: Vault) -> None:
     # A link is a durable handle even when the bytes exceed the wire ceiling.
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="102", title="Big"))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
     _attach(router, "project/102", _drop(tmp_path, "huge.wav", big))
@@ -73,7 +73,7 @@ def test_attachment_link_works_over_ceiling(tmp_path: Path, vault: Vault) -> Non
 
 
 def test_attachment_bytes_over_ceiling_refused(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="102", title="Big"))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
     _attach(router, "project/102", _drop(tmp_path, "huge.wav", big))
@@ -93,7 +93,7 @@ def test_attachment_bytes_over_ceiling_refused(tmp_path: Path, vault: Vault) -> 
 
 
 def test_attachment_bytes_at_ceiling_ok(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="103", title="OK"))
     payload = b"y" * WIRE_BYTES_LIMIT
     _attach(router, "project/103", _drop(tmp_path, "edge.wav", payload))
@@ -103,7 +103,7 @@ def test_attachment_bytes_at_ceiling_ok(tmp_path: Path, vault: Vault) -> None:
 
 def test_attachment_bound_by_the_store_cap_reads_over_the_wire_ceiling(tmp_path: Path, vault: Vault) -> None:
     # The internal job spoke is not the agent wire: it is bounded by the store cap.
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="102", title="Big"))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
     _attach(router, "project/102", _drop(tmp_path, "huge.wav", big))
@@ -115,7 +115,7 @@ def test_attachment_bound_by_the_store_cap_reads_over_the_wire_ceiling(tmp_path:
 
 
 def test_attachment_returns_bytes_and_name(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     _attach(router, "project/101", _drop(tmp_path, "mic.wav", b"MIC"))
     out = run(router.attachment(ref="project/101", name="mic.wav"))
@@ -135,7 +135,7 @@ def test_attachment_escaping_reference_refused(vault: Vault) -> None:
 
 
 def test_attachment_unknown_format_refused(vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(router.create(type_="project", id_="101", title="Call"))
     with pytest.raises(A2KayError) as exc:
         run(router.attachment(ref="project/101", format_="uri"))

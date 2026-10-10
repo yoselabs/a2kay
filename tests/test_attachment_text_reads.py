@@ -57,6 +57,8 @@ def test_a_csv_over_the_wire_ceiling_reads_in_windows(c: Components, tmp_path: P
     first = run(c.entity_router.attachment(ref=ref, format_="text"))
 
     assert first.line_count == _ROWS
+    assert first.text is not None
+    assert first.lines is not None
     assert first.text.startswith("1,row number 1,")
     assert len(first.text.encode()) <= TEXT_PART_BYTES
     assert first.text.endswith("\n")
@@ -76,6 +78,7 @@ def test_an_open_range_reads_to_the_end(c: Components, tmp_path: Path) -> None:
     out = run(c.entity_router.attachment(ref=ref, format_="text", lines=f"{_ROWS - 1}"))
 
     assert out.lines == f"{_ROWS - 1}-{_ROWS}"
+    assert out.text is not None
     assert out.text.count("\n") == 2
 
 

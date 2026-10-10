@@ -39,5 +39,6 @@ def test_intro_stats_count_inline_items_apart_so_totals_reconcile(c: Components)
     run(c.entity_router.create(type_="person", title="Robin Vale", fields={"employment": employment}))
     stats = run(c.meta_router.intro(sections=["stats"])).stats
     every = run(c.graph_router.query(limit=0)).total
+    assert stats is not None
     assert stats.inline_items == 1
     assert stats.nodes_total + stats.inline_items == every

@@ -65,7 +65,7 @@ def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(vault: 
 
 
 def test_user_missing_says_so_and_names_the_fix(vault: Vault) -> None:
-    v, _ = vault, vault.entity_router()
+    v = vault
     user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "missing"
     assert user.person is None
@@ -75,7 +75,7 @@ def test_user_missing_says_so_and_names_the_fix(vault: Vault) -> None:
 
 def test_user_section_leaves_absent_values_out_and_names_no_file(vault: Vault) -> None:
     """Absent values are left out, not sent as null; the section carries no file name."""
-    v, _ = vault, vault.entity_router()
+    v = vault
     wire = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL).model_dump(mode="json")
     assert set(wire) == {"status", "fix"}
     assert ".md" not in str(wire)

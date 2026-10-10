@@ -72,7 +72,7 @@ def test_create_with_inline_attachment_stores_it(tmp_path: Path, vault: Vault) -
 
 
 def test_attachment_returns_bytes(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     data = _xlsx_bytes(tmp_path)
     run(
         router.create(
@@ -88,7 +88,7 @@ def test_attachment_returns_bytes(tmp_path: Path, vault: Vault) -> None:
 
 
 def test_attachment_without_one_errors(vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     _project(router)
     with pytest.raises(NoAttachmentError):
         run(router.attachment(ref="project/136"))
@@ -107,7 +107,7 @@ def _projection_status(router: EntityRouter, ref: str) -> str | None:
 
 
 def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     _project(router)
     out = run(
         router.create(
@@ -125,7 +125,7 @@ def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: P
 
 
 def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     run(
         router.create(
             type_="project",
@@ -138,7 +138,7 @@ def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path, vault: Va
 
 
 def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     _project(router)
     run(
         router.create(
@@ -157,7 +157,7 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path, v
 
 
 def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path, vault: Vault) -> None:
-    router, _ = vault.entity_router(), vault.layout
+    router = vault.entity_router()
     _project(router)
     run(
         router.create(
