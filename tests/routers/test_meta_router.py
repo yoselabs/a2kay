@@ -12,11 +12,9 @@ from a2kay.core.schema import FieldSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import IntroResult
 from tests._helpers import run
@@ -27,6 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
@@ -35,9 +34,8 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, Ontol
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_log)
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     emitter = AuditEmitter(store=audit, instance="kay-test")
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     entity.audit = emitter
     meta.audit = emitter

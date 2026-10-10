@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -13,12 +12,14 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
+
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return entity, graph_router
 
@@ -35,7 +36,7 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
 def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     run(entity.create(type_="note", title="Globex"))
     # a2kay refuses a write that adds a broken link; a file edited outside it is where one comes from.
@@ -72,7 +73,7 @@ def _setup_with_expiring_notes(tmp_path: Path) -> tuple[EntityRouter, GraphRoute
     path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + "\n  - name: expires\n    type: datetime\n", encoding="utf-8")
     v.ontology.load()
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     return entity, GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
 
 

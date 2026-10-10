@@ -14,10 +14,8 @@ import pytest
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import NotFoundError
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -26,6 +24,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
 
 
@@ -59,21 +58,12 @@ class _SearchSpy:
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore, list[ChangeEvent], _SearchSpy]:
     v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
+    layout, _ontology, graph = v.layout, v.ontology, v.graph
     seen: list[ChangeEvent] = []
     bus = ChangeEventBus()
     bus.subscribe(seen.append)
     search = _SearchSpy()
-    router = EntityRouter(
-        vault_root=layout.vault_root,
-        ontology=ontology,
-        validation=validation,
-        graph=graph,
-        instance="kay-test",
-        search=search,
-        events=bus,
-    )
+    router = v.entity_router(search=search, events=bus)
     return router, layout, graph, seen, search
 
 

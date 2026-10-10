@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.routers.admin import AdminRouter
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -28,14 +27,14 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
+
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, AdminRouter, SearchStore, Path]:
     v = build_vault(tmp_path, pack="kernel")
     search = SearchStore.open(v.layout.search_db)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(
-        vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test", search=search
-    )
+    entity = v.entity_router(search=search)
     admin = AdminRouter(layout=v.layout, ontology=v.ontology, graph=v.graph, search=search, validation=validation)
     return entity, admin, search, v.layout.vault_root
 

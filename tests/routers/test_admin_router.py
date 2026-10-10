@@ -10,10 +10,8 @@ import pytest
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
 from a2kay.routers.admin import AdminRouter
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditEntry, AuditStore
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -21,15 +19,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
 
 
 def _setup(tmp_path: Path, *, events: ChangeEventBus | None = None) -> tuple[AdminRouter, EntityRouter, VaultLayout]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_log)
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     emitter = AuditEmitter(store=audit, instance="kay-test")
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, audit=audit, events=events)
     entity.audit = emitter
     admin.audit = emitter

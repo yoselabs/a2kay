@@ -14,7 +14,6 @@ from sqlite_sidecar import from_text
 
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -23,6 +22,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
     from a2kay.wire.models import FindPage
 
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, GraphStore]:
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     return entity, GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root), v.graph
 
 

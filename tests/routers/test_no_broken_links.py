@@ -14,8 +14,6 @@ from fastmcp import Client
 
 from a2kay.core.typed_errors import ReferencedRequiredError, ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from a2kay.wire.models import BodyEdit
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -24,11 +22,12 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
+
 
 def _entity(tmp_path: Path) -> EntityRouter:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     run(entity.create(type_="project", id_="1", title="Alpha"))
     return entity
 
@@ -85,8 +84,7 @@ def test_an_update_or_an_edit_adding_one_is_refused(tmp_path: Path) -> None:
 
 def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     run(entity.create(type_="project", id_="2", title="Beta", body="More.\n"))
     # a2kay refuses a write that adds one; a file edited outside it is where one comes from.
     (readme,) = (p for p in v.root.rglob("README.md") if "title: Beta" in p.read_text(encoding="utf-8"))

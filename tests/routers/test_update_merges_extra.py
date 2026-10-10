@@ -16,7 +16,6 @@ from a2kay.core.field_patch import apply_patch
 from a2kay.core.schema import FieldSpec
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
@@ -29,8 +28,7 @@ _EXTRA = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}}
 
 def _entity(tmp_path: Path) -> EntityRouter:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     run(entity.create(type_="project", id_="1", title="Acme", fields={"status": "open", "extra": _EXTRA}))
     return entity
 

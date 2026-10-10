@@ -17,9 +17,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.ontology_store import OntologyStore, require_type
-from a2kay.services.validation import ValidationService
 from a2kay.wire.models import Attach
 from tests._helpers import run
 from tests.conftest import build_vault
@@ -27,12 +25,13 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
+
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, OntologyStore]:
     v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    _layout, ontology, _graph = v.layout, v.ontology, v.graph
+    router = v.entity_router()
     return router, ontology
 
 

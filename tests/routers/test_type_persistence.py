@@ -15,8 +15,6 @@ import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.uri import ref as entity_ref
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -24,13 +22,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
     v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    layout, _ontology, _graph = v.layout, v.ontology, v.graph
+    router = v.entity_router()
     return router, layout
 
 

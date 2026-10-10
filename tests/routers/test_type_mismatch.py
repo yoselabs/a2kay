@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, cast
 
 from a2kay.core import frontmatter_io
 from a2kay.core.document import Document
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import DEFAULT_SEVERITY, ValidationService
@@ -28,6 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
 
 
@@ -35,7 +35,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, VaultLayout]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return entity, graph_router, layout
 

@@ -30,10 +30,8 @@ _TIMELINE = "---\ntype: timeline\n---\n# Timeline\n\n- 2026-09-30 — Kicked off
 def test_a_timeline_written_as_a_field_is_refused(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     add_timeline_companion(v.ontology)
-    from a2kay.routers.entity import EntityRouter  # noqa: PLC0415
 
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
 
     with pytest.raises(ValidationFailedError, match="relation_as_field"):
         run(entity.create(type_="project", title="Acme Rollout", fields={"timeline": "[[timeline/x]]"}))

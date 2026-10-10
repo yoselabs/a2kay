@@ -5,22 +5,20 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
-from a2kay.routers.entity import EntityRouter
 from a2kay.services import discovery
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
     from tests.conftest import Vault
 
 
 def _setup(tmp_path: Path) -> tuple[Vault, EntityRouter]:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     return v, entity
 
 

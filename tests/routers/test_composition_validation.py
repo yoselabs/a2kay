@@ -9,7 +9,6 @@ import pytest
 
 from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import A2KayError, ChildTypeNotPermittedError
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.graph_store import GraphStore
@@ -27,7 +26,7 @@ def _setup(tmp_path: Path, *, companion: bool = False):
         add_timeline_companion(v.ontology)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     ontology_router = OntologyRouter(store=ontology, validation=validation)
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return entity, ontology_router, graph_router, layout

@@ -9,7 +9,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.uri import ref
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_names import resync_link_names
@@ -39,7 +38,7 @@ def test_seed_baseline_records_every_current_block_violation(tmp_path: Path) -> 
 def test_resync_link_names_rewrites_a_stale_display_name(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     run(entity.create(type_="project", id_="199", title="Acme Rollout"))
     run(entity.create(type_="note", id_="n1", title="N", body="See [[project/199|Old Name]].\n"))
     store = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")

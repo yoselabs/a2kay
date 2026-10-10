@@ -11,13 +11,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import A2KayError
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
 from tests.conftest import Vault, build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.routers.entity import EntityRouter
 
 
 TRANSCRIPT = "[00:00] me: morning\n\n[00:04] others: morning\n"
@@ -26,7 +27,7 @@ TRANSCRIPT = "[00:00] me: morning\n\n[00:04] others: morning\n"
 def _setup(tmp_path: Path, *, pack: str = "k") -> tuple[EntityRouter, ValidationService, Vault]:
     v = build_vault(tmp_path, pack=pack)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     return entity, validation, v
 
 

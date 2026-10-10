@@ -6,9 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
-from a2kay.routers.entity import EntityRouter
 from a2kay.services import discovery
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -16,6 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
@@ -23,8 +22,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, EntityRouter]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     return layout, ontology, graph, entity
 
 

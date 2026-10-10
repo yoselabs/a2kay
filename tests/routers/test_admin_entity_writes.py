@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.routers.admin import AdminRouter
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
@@ -15,6 +14,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
     from tests.conftest import Vault
 
 
@@ -24,7 +24,7 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, Vault, list[Chang
     seen: list[ChangeEvent] = []
     bus.subscribe(seen.append)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     admin = AdminRouter(layout=v.layout, ontology=v.ontology, graph=v.graph, events=bus, validation=validation)
     return admin, entity, v, seen
 

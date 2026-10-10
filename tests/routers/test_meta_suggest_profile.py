@@ -10,9 +10,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.core.write_scope import WriteScope
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
-from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -22,14 +20,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
 
 
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, GraphStore]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     return meta, entity, layout, graph
 

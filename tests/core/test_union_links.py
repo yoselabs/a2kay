@@ -9,9 +9,7 @@ import pytest
 from a2kay.core.field_types import parse, type_token_error
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.typed_errors import LinkTargetKindError
-from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_indexer import link_scopes
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -43,8 +41,7 @@ def test_a_union_link_accepts_each_named_kind_and_no_other(tmp_path: Path) -> No
     v = build_vault(tmp_path, pack="kernel")
     project = v.ontology.get("project")
     v.ontology.upsert(project.model_copy(update={"fields": (*project.fields, FieldSpec(name="origin", type="link[note|person]"))}))
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     run(entity.create(type_="note", title="Intro"))
     run(entity.create(type_="person", title="Robin Vale"))
     run(entity.create(type_="project", title="Other"))

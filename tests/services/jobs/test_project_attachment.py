@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Any, override
 
 from a2kay.bootstrap.jobs import project_attachment
 from a2kay.jobsdk.ctx import JobContext
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
 from a2kay.services.validation import ValidationService
@@ -175,7 +174,7 @@ def _real_world(tmp_path: Path) -> tuple[JobContext, str, Path]:
     """A kernel vault holding a pending ``artifact`` whose source is ``_HTML``; returns its stored copy."""
     v = build_vault(tmp_path, pack="kernel")
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    router = EntityRouter(vault_root=v.root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    router = v.entity_router()
     ctx = JobContext(
         entity_router=router,
         graph_router=GraphRouter(graph=v.graph, validation=validation, vault=v.root),

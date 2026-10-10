@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.jobs import adopt_inbox
 from a2kay.jobsdk.ctx import JobContext
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
@@ -28,6 +27,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
     from a2kay.wire.models import EntityRead
     from tests.conftest import Vault
 
@@ -69,7 +69,7 @@ def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> 
     layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_log)
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    router = v.entity_router()
     router.audit = AuditEmitter(store=audit, instance="kay-test")
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     ctx = JobContext(entity_router=router, graph_router=graph_router, meta_router=object())  # type: ignore[arg-type]

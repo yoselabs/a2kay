@@ -23,15 +23,15 @@ import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
-from a2kay.services.validation import ValidationService
 from a2kay.wire.models import TypeLine
 from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.routers.entity import EntityRouter
 
 # MEASURED, not estimated. 6291 -> 4686 on an empty vault, 5125 on the loaded one this
 # test builds. The pre-implementation estimate was ~4376; it missed that pydantic
@@ -52,8 +52,7 @@ _MENU_SHARE = 0.65
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    entity = v.entity_router()
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     return meta, entity
 

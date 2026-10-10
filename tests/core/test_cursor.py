@@ -21,7 +21,6 @@ import pytest
 
 from a2kay.core.cursor import decode, encode
 from a2kay.core.typed_errors import A2KayError
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -29,6 +28,8 @@ from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.routers.entity import EntityRouter
 
 
 def test_a_cursor_round_trips() -> None:
@@ -51,7 +52,7 @@ def test_a_malformed_cursor_is_an_input_error(bad: str) -> None:
 def _setup(tmp_path: Path, n: int) -> tuple[EntityRouter, GraphRouter]:
     v = build_vault(tmp_path, pack="kernel")
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     for i in range(1, n + 1):
         run(entity.create(type_="note", id_=f"n{i:02d}", title=f"N{i}"))

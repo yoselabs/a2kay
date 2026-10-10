@@ -8,30 +8,22 @@ import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import IdExistsError
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
+
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, list[ChangeEvent]]:
     v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
+    _layout, _ontology, _graph = v.layout, v.ontology, v.graph
     seen: list[ChangeEvent] = []
     bus = ChangeEventBus()
     bus.subscribe(seen.append)
-    router = EntityRouter(
-        vault_root=layout.vault_root,
-        ontology=ontology,
-        validation=validation,
-        graph=graph,
-        instance="kay-test",
-        events=bus,
-    )
+    router = v.entity_router(events=bus)
     return router, seen
 
 
@@ -88,9 +80,8 @@ def test_rejected_write_publishes_nothing(tmp_path: Path) -> None:
 
 def test_no_bus_is_a_noop(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    _layout, _ontology, _graph = v.layout, v.ontology, v.graph
+    router = v.entity_router()
     # No events bus wired → create still succeeds.
     result = run(router.create(type_="project", id_="1", title="P1"))
     assert result.ref == "project/1"

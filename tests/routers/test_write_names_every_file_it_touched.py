@@ -17,8 +17,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
-from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
@@ -26,14 +24,14 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph_store import GraphStore
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore, Path]:
     v = build_vault(tmp_path, pack="kernel")
     add_timeline_companion(v.ontology)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     return entity, v.graph, v.layout.vault_root
 
 

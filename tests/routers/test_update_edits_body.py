@@ -17,7 +17,6 @@ from a2kay.core.body_edits import apply_edits
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
 from a2kay.wire.models import BodyEdit
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -32,8 +31,7 @@ _LONG = "".join(f"## Part {i}\n\n" + f"Paragraph {i}. " * 80 + "\n\n" for i in r
 
 def _entity(tmp_path: Path, body: str = "Alpha.\n\nBeta.\n") -> EntityRouter:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    entity = v.entity_router()
     run(entity.create(type_="project", id_="1", title="Acme", body=body))
     return entity
 
