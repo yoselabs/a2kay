@@ -28,11 +28,6 @@ from a2kay.services.jobs.spoke_client import (
 # --- the version handshake (Invariant A) -----------------------------------
 
 
-def test_check_version_same_major_ok() -> None:
-    check_version("0.1.0", "0.1.0")
-    check_version("0.1.0", "0.9.5")  # same major (0) — compatible
-
-
 def test_check_version_missing_server_version_tolerated() -> None:
     check_version("0.1.0", None)
 

@@ -10,7 +10,7 @@ import pytest
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import JobMeta, discover, missing_kinds
+from a2kay.services.jobs.manifest import JobMeta, discover
 from a2kay.services.jobs.runner import resolve_trusted_record
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.triggers import jobs_for_event
@@ -33,12 +33,6 @@ def test_kinds_are_read_totally() -> None:
     assert JobMeta.model_validate({"name": "j", "kinds": "note"}).kinds == ("note",)
     assert JobMeta.model_validate({"name": "j", "kinds": ["note", "source"]}).kinds == ("note", "source")
     assert JobMeta.model_validate({"name": "j", "kinds": 5}).kinds == ()
-
-
-def test_missing_kinds_names_what_is_absent() -> None:
-    meta = JobMeta.model_validate({"name": "j", "kinds": ["note", "source"]})
-    assert missing_kinds(meta, {"note", "profile"}) == ("source",)
-    assert missing_kinds(meta, {"note", "source"}) == ()
 
 
 def test_a_trigger_does_not_fire_a_job_whose_kind_is_missing(tmp_path: Path) -> None:

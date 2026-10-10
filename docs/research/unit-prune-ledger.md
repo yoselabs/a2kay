@@ -812,3 +812,41 @@ reach most lines, so a mutant runs 180–675 kept tests where its candidates wer
 Not proven by this pass: tests marked `model`, `macos`, `net`, `slow` or `subprocess`. The proof covers only
 the domain's own modules; a test's unique kill in another domain's module would not be seen.
 
+
+# Pure-logic cut
+
+Owner decision (2026-10-10): §3b.4 ("pure-logic unit tests stay") is dropped. A pure test the third pass
+proved redundant by mutation is deleted, except the five `refused()` path-shape tables in
+`services/test_history.py` (design.md §3a-revised item 3) and the `core/test_uri.py`, `test_entity.py`,
+`test_link.py` keepers. Each test below is listed as deletable in its domain's `.prune/<domain>/report.md`.
+
+Deleted (25 tests):
+
+- attachments: `core/test_attachments.py` (`test_a_plain_basename_is_kept`, `test_an_in_tree_reference_resolves`,
+  `test_an_unknown_extension_is_refused`, `test_text_names`, `test_binary_names`); `services/test_projection.py`
+  (`test_render_region_high_fidelity_has_no_callout`, `test_render_stub_body_prepends_callout`,
+  `test_replace_region_appends_when_absent`, `test_replace_region_is_idempotent`,
+  `test_replace_region_replaces_content_and_preserves_outside`).
+- history: `services/test_watcher_classify.py` row `a_kind_definition_is_an_ontology_change`;
+  `test_menubar_state_view.py::test_a_short_offline_spell_is_not_an_alert_a_day_long_one_is`.
+- jobs: `core/test_leases.py::test_revoke_makes_next_call_fail`,
+  `services/jobs/test_job_kinds.py::test_missing_kinds_names_what_is_absent`,
+  `services/jobs/test_spoke_client.py::test_check_version_same_major_ok`,
+  `services/test_validate_input.py::test_closest_ranks_and_cuts_off`.
+- owner: `core/test_vault_paths.py` (`test_the_walk_predicate`, `test_archive_keys_on_the_first_segment_only`,
+  `test_a_derived_sibling_only_ever_appends`, `test_a_derived_file_is_never_indexable`);
+  `services/test_watcher_classify.py` rows `an_entity_file_is_an_entity_change` and
+  `a_vault_that_lives_under_a_dot_directory_is_still_watched`, and
+  `test_other_config_and_derived_files_are_ignored`; `test_owner_daemon.py::test_child_command_omits_vault_flag_when_unset`;
+  `test_client_bridge.py::test_ensure_up_never_starts_what_launchd_does_not_have`.
+
+The watcher table kept one row (not a candidate), now the plain test `test_a_path_outside_the_vault_is_ignored`.
+Four imports left unused were removed; no helper or file became unused.
+
+Unit suite, same scope as the third pass's totals (items counted by `pytest --collect-only`):
+
+| | test functions | lines | pytest items |
+|---|---|---|---|
+| before | 1,794 | 36,982 | 2,309 |
+| after | 1,772 | 36,779 | 2,268 |
+| **change** | **−22** | **−203** | **−41** |

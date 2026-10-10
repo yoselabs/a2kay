@@ -203,11 +203,6 @@ def test_child_is_spawned_in_the_vault_root_not_cwd(tmp_path: Path, monkeypatch)
     assert cmd[cmd.index("--vault") + 1] == str(vault)
 
 
-def test_child_command_omits_vault_flag_when_unset() -> None:
-    cmd = OwnerDaemon().default_child_command()
-    assert "--vault" not in cmd  # cwd convention preserved for the plain CLI case
-
-
 def test_log_rotates_so_each_run_starts_clean(tmp_path: Path) -> None:
     log = tmp_path / "daemon.log"
     log.write_text("run A\n")

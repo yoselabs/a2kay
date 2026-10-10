@@ -136,13 +136,6 @@ def test_sync_now_is_offered_only_while_the_server_is_up() -> None:
     assert menu_model(DaemonState.starting).sync_enabled is False
 
 
-def test_a_short_offline_spell_is_not_an_alert_a_day_long_one_is() -> None:
-    assert menu_model(DaemonState.up, history_alerts=()).history_line is None
-    line = menu_model(DaemonState.up, history_alerts=("offline>24h",)).history_line
-    assert line is not None
-    assert "day" in line
-
-
 def test_unresponsive_has_its_own_glyph_and_line_and_stays_restartable() -> None:
     model = menu_model(DaemonState.unresponsive, reason="probe timed out")
     assert model.title == "◍"

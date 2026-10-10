@@ -2,7 +2,7 @@
 
 The name, path, sniff and twin rules themselves are tested in ``any-file``; these pin what
 a2kay adds: a refused name or an escaping reference is ``invalid_argument`` naming the
-argument, and its text-extension table (what git commits as ordinary content).
+argument, and the media types any host allows.
 """
 
 from __future__ import annotations
@@ -11,16 +11,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.attachments import is_text_name, resolve_within, safe_attachment_name
+from a2kay.core.attachments import resolve_within, safe_attachment_name
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.files.attachments import _media_type_allowed, _resolve_media_type
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-def test_a_plain_basename_is_kept() -> None:
-    assert safe_attachment_name("estimate.xlsx") == "estimate.xlsx"
 
 
 @pytest.mark.parametrize("bad", ["", "..", "../evil", "/abs.txt"])
@@ -43,27 +39,7 @@ def test_an_escaping_reference_is_invalid_argument(tmp_path: Path, ref: str) -> 
     assert str(exc.value).startswith("attachment_out_of_bounds:")
 
 
-def test_an_in_tree_reference_resolves(tmp_path: Path) -> None:
-    root = tmp_path / "vault"
-    (root / "sub").mkdir(parents=True)
-    assert resolve_within(root, "sub/file.txt") == (root / "sub" / "file.txt").resolve()
-
-
-@pytest.mark.parametrize("name", ["notes.md", "DATA.CSV", "a.Json", "x.yml", "t.tsv", "page.html", "log.ndjson"])
-def test_text_names(name: str) -> None:
-    assert is_text_name(name)
-
-
-@pytest.mark.parametrize("name", ["scan.png", "deck.pptx", "genome.vcf.gz", "mic.wav", "noext", "report.pdf"])
-def test_binary_names(name: str) -> None:
-    assert not is_text_name(name)
-
-
 @pytest.mark.parametrize("name", ["budget.xlsx", "letter.docx", "deck.pptx", "notes.odt", "calls.jsonl", "genome.vcf.gz"])
 def test_office_and_data_files_are_allowed_on_any_host(name: str) -> None:
     """a2kay-6cqa: python:3.12-slim has no /etc/mime.types, and .xlsx/.docx were refused there."""
     assert _media_type_allowed(_resolve_media_type(name, None))
-
-
-def test_an_unknown_extension_is_refused() -> None:
-    assert not _media_type_allowed(_resolve_media_type("tool.exe", None))

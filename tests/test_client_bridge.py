@@ -126,21 +126,6 @@ def test_ensure_up_starts_a_loaded_login_item_and_waits_for_the_server() -> None
     assert started == ["kickstart"]
 
 
-def test_ensure_up_never_starts_what_launchd_does_not_have() -> None:
-    clock = _Clock()
-    started: list[str] = []
-    up = bridge.ensure_up(
-        probe=lambda: False,
-        loaded=lambda: False,
-        start=lambda: started.append("kickstart"),
-        wait=30,
-        time=clock.time,
-        sleep=clock.sleep,
-    )
-    assert up is False
-    assert started == []
-
-
 def test_ensure_up_gives_up_after_the_wait() -> None:
     clock = _Clock()
     up = bridge.ensure_up(probe=lambda: False, loaded=lambda: True, start=lambda: None, wait=10, time=clock.time, sleep=clock.sleep)

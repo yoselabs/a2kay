@@ -12,7 +12,6 @@ import pytest
 
 from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.services.suggest import closest
 from a2kay.services.validation import ValidationService
 
 _ITEM = FieldSpec(
@@ -79,10 +78,3 @@ def test_a_link_is_judged_by_shape_only() -> None:
 
 def test_an_unknown_kind_checks_nothing() -> None:
     assert ValidationService({}).validate_input("widget", {"count": "x"}) == []
-
-
-def test_closest_ranks_and_cuts_off() -> None:
-    choices = {"a": "decision/188", "b": "decision/18", "c": "project/7"}
-    assert [key for key, _ in closest("decision/1888", choices)] == ["a", "b"]
-    assert closest("", choices) == []
-    assert closest("zzz", choices) == []

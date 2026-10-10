@@ -108,8 +108,10 @@ its test in between.
       8 known duplicate clusters (research `testing-strategy.md` §4.2). Keep a test only if
       removing it lets a mutant survive.
 - [ ] 3b.3 Re-run mutation: the surviving set must not grow. Record tests and seconds removed.
-- [ ] 3b.4 Pure-logic unit tests stay (sub-ms each; they catch the single-function bugs that
-      scenarios miss).
+- [x] 3b.4 ~~Pure-logic unit tests stay.~~ Rule dropped (owner, 2026-10-10): a pure test goes when
+      mutation proves it redundant, like any other, except the path-shape tables of design.md
+      §3a-revised item 3 (the `refused()` tables in `tests/services/test_history.py`), where a new
+      kind of path name gets its row.
 
 ## 4. Working agreement
 
