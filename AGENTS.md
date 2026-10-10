@@ -49,7 +49,7 @@ deferral.
 ## §2. Conventions
 
 - Tests-first (BDD/TDD): write the failing test before the implementation, **at the highest
-  level that can observe the behaviour** (ADR 0044). Where it goes is fixed:
+  level that can observe the behaviour** (ADR 0047). Where it goes is fixed:
 
   | the behaviour is… | the test is… | it goes in |
   |---|---|---|

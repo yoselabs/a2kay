@@ -7,17 +7,10 @@ read back as text.
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
-
-import pytest
 
 from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_store import Edge, GraphStore, Node, Predicate, Prop, Sort
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _at(day: int) -> datetime:
@@ -104,15 +97,3 @@ def test_binding_counts_the_rows_it_bound() -> None:
         store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme", title="Acme"))
         assert store.bind_all_pending() == 2
         assert store.pending_edges() == []
-
-
-def test_a_read_only_store_reads_and_refuses_a_write(tmp_path: Path) -> None:
-    db = tmp_path / "graph.sqlite"
-    with GraphStore.open(db) as owner:
-        owner.upsert_node(Node(uri="kay://entity/note/1", type="note", id="1", title="Zephyr"))
-        with GraphStore.open(db, read_only=True) as reader:
-            assert reader.get_node("kay://entity/note/1") is not None
-            owner.upsert_node(Node(uri="kay://entity/note/2", type="note", id="2"))
-            assert reader.get_node("kay://entity/note/2") is not None, "a reader sees each commit"
-            with pytest.raises(sqlite3.OperationalError, match="readonly"):
-                reader.upsert_node(Node(uri="kay://entity/note/3", type="note", id="3"))

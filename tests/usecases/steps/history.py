@@ -1,9 +1,9 @@
 """History, the remote and the background tasks (STEPS.md).
 
 `the vault's remote is ...` gives the vault a local bare remote and serves it with the
-history-sync service, as `serve` runs it, on the scenario's clock. The service answers an
-owner's `a2kay sync` as soon as it is asked; its periodic work (push, fetch) runs only when
-the scenario says `the background push runs ...`, one pass each time.
+history-sync service, as `serve` runs it, on the scenario's clock. An owner's `a2kay sync`
+runs on the server, on the same sync the service drives; the service's periodic work (push,
+fetch) runs only when the scenario says `the background push runs ...`, one pass each time.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 from watchfiles import Change
 
+from a2kay.routers import admin
 from a2kay.services import history_sync
 from a2kay.services.history import commit_external_edits
 from a2kay.services.history_sync import head_commit_time, history_sync_for, make_history_sync_service, read_status
@@ -24,40 +25,45 @@ from a2kay.services.watcher import _apply_entity_burst
 from tests.usecases.steps.jobs import duration, wait_until
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from tests.usecases.conftest import Agent
 
 
 class _Gate:
-    """The sync service's sleep between passes: a pass runs when an owner asked for a sync,
-    or when the scenario lets one through (`the background push runs ...`)."""
+    """The sync service's sleep between passes: a pass runs when the scenario lets one
+    through (`the background push runs ...`)."""
 
-    def __init__(self, request: Path) -> None:
-        self.request = request
+    def __init__(self) -> None:
         self.allowed = 0
         self.passes = 0
 
     async def sleep(self, _seconds: float) -> None:
         self.passes += 1
-        # What it waits on includes a file another process writes: no event to await.
-        while not (self.allowed or self.request.exists()):  # noqa: ASYNC110
+        # A counter a step bumps from another thread: no event to await.
+        while not self.allowed:  # noqa: ASYNC110
             await asyncio.sleep(0.02)
-        if self.allowed and not self.request.exists():
-            self.allowed -= 1
+        self.allowed -= 1
 
     def __getattr__(self, name: str) -> Any:
         return getattr(asyncio, name)
 
 
-def _sync_service(agent: Agent, gate: _Gate) -> Any:
+def _sync_service(agent: Agent) -> Any:
     async def service(ctx: Any) -> None:
-        c = agent.c
-        sync = history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile, clock=agent.clock.now)
+        # The server's one sync, which `a2kay sync` through the server acts on too.
+        sync = agent.c.admin_router.history_sync
         agent.extra["sync"] = sync
-        await make_history_sync_service(sync, request_path=c.layout.sync_request_path)(ctx)
+        await make_history_sync_service(sync)(ctx)
 
     return service
+
+
+def _on_the_scenario_clock(agent: Agent) -> None:
+    """The server's sync runs on the scenario's clock."""
+
+    def build(*args: Any, **kwargs: Any) -> Any:
+        return history_sync_for(*args, clock=agent.clock.now, **kwargs)
+
+    agent.monkeypatch.setattr(admin, "history_sync_for", build)
 
 
 @given(parsers.re(r"the vault's remote is (?P<state>shared with another machine|removed|turned off|unreachable)"))
@@ -79,11 +85,12 @@ def _remote(agent: Agent, state: str) -> None:
         # The upstream stays configured; the address answers nothing.
         git(vault, "remote", "set-url", "origin", f"http://127.0.0.1:{agent.port}/remote.git")
     # The server runs its history sync from now on, on the scenario's clock.
-    gate = _Gate(agent.c.layout.sync_request_path)
+    gate = _Gate()
     agent.monkeypatch.setattr(history_sync, "asyncio", gate)
     agent.extra["gate"] = gate
     agent.stop()
-    agent.serve(services=(_sync_service(agent, gate),))
+    _on_the_scenario_clock(agent)
+    agent.serve(services=(_sync_service(agent),))
     agent.session()
     agent.runner.run(wait_until(lambda: gate.passes > 0))
 

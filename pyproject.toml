@@ -243,7 +243,7 @@ pyrefly-includes-omitted = []
 # shelf's architectural rules are authored in Rego. `test-fast` is the parallel inner
 # loop (pytest-xdist, no coverage): a2kay's serial gate is ~300s, the shelf's is not.
 # `eval-retrieval` scores a2kay's own search ranking (tests/retrieval_eval/); the shelf has
-# no search to score. `test-usecases`/`test-unit` split a2kay's two test layers (ADR 0044) and
+# no search to score. `test-usecases`/`test-unit` split a2kay's two test layers (ADR 0047) and
 # `check-fast` is every gate but the suite, for iterating on scenarios; the shelf has one layer.
 # `test-image`/`check-container`/`test-container` run the gate in a Linux container (the macOS
 # host scans every process, 12-17x slower), and `prune` proves unit tests redundant by mutation.

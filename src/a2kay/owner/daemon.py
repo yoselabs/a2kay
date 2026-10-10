@@ -197,12 +197,15 @@ class OwnerDaemon:
 
         return read_status(self._layout().history_status_path).alerts
 
-    def request_sync(self) -> None:
-        """Ask the running server to sync with the remote now ("Sync now"; it reads the
-        request within seconds and reports through the status file)."""
-        from a2kay.services.history_sync import request_sync  # noqa: PLC0415 — lazy, like the layout
+    def sync_now(self) -> None:
+        """Have the running server sync with the remote now ("Sync now"): `admin sync` through
+        its CLI endpoint (cli-through-the-server). The result reaches the menu through the
+        status file, like every sync's."""
+        import asyncio  # noqa: PLC0415 — lazy, like the layout
 
-        request_sync(self._layout().sync_request_path)
+        from a2kay.cli.through_server import call_server  # noqa: PLC0415
+
+        asyncio.run(call_server(self._layout(), "admin_sync", {}))
 
     def _layout(self) -> VaultLayout:
         if self._layout_cache is None:

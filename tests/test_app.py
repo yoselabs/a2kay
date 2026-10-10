@@ -131,8 +131,8 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
         opened.append(store)
         return store
 
-    def _spy_audit(path: Path | str, *, read_only: bool = False) -> AuditStore:
-        store = real_audit_open(path, read_only=read_only)
+    def _spy_audit(path: Path | str) -> AuditStore:
+        store = real_audit_open(path)
         opened.append(store)
         return store
 

@@ -30,20 +30,21 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, override
 
 from async_scope import ResourceScope
+from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
 from a2kay.core.sensitivity import NORMAL
 from a2kay.mcp.resources import register_entity_resources
-from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
+from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components
 from a2kay.services.discovery import connect_pitch
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
-from a2kay.services.history_sync import history_sync_for, make_history_sync_service
+from a2kay.services.history_sync import make_history_sync_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search_warm import make_search_warm_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
-from a2kay.transport.server_token import ServerTokenMiddleware, resolve_server_token
+from a2kay.transport.server_token import ServerTokenMiddleware, resolve_cli_token, resolve_server_token
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
@@ -119,6 +120,28 @@ async def _serve_internal_spoke(c: Components) -> AsyncGenerator[str]:
         yield url
 
 
+@contextlib.asynccontextmanager
+async def serve_cli_endpoint(c: Components) -> AsyncGenerator[str]:
+    """Serve every verb to the CLI over loopback TCP for the body (cli-through-the-server).
+
+    Gated by the CLI token, on an ephemeral port whose URL is written to ``cli.url`` once
+    bound and removed when the body ends, so a CLI that finds the vault owned knows where
+    to send its verb. Loopback only: a remote operator's CLI is a follow-on.
+    """
+    app = ServerTokenMiddleware(
+        # JSON replies, not SSE, for the reason the spoke gives above.
+        build_cli_server(c).http_app(path=MCP_PATH, host_origin_protection=False, json_response=True),
+        resolve_cli_token(c.layout),
+    )
+    path = c.layout.cli_url_path
+    async with serve_mcp(app) as url:
+        atomic_write_text(path, url)
+        try:
+            yield url
+        finally:
+            path.unlink(missing_ok=True)
+
+
 # Bind addresses only this machine can reach. A server on one of these (or on stdio)
 # necessarily shares a filesystem with its caller, which is what `file_path` requires
 # (attachment-ingestion §2 / design D2). Anything else — `0.0.0.0`, a LAN or public
@@ -145,10 +168,7 @@ def default_services(c: Components) -> tuple[Callable[[Any], Coroutine[Any, Any,
         make_job_trigger_service(c),
         make_fs_watcher_service(c),
         make_workspace_sweep_service(c),
-        make_history_sync_service(
-            history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile),
-            request_path=c.layout.sync_request_path,
-        ),
+        make_history_sync_service(c.admin_router.history_sync),
         # Never awaited before the lifespan yields: the handshake must not wait on the index.
         # Its threads finish before it returns, so the store close after it is safe.
         make_search_warm_service(c),
@@ -191,6 +211,10 @@ def build_serve_server(
             # binary is ever staged raw; a missing git-lfs is reported from the start.
             await asyncio.to_thread(c.history.lfs_ready)
             await recover_at_boot(c.write_scope, c.history)
+            if enable_spoke:
+                # After boot recovery, so a CLI write never races the commit of what a
+                # crash left dirty.
+                _ = await scope.enter(serve_cli_endpoint(c))
             ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
             # Each service factory returns ``async def service(ctx)``, and now says so:
             # the scheduler's factory used to be annotated ``-> object``, which this cast
@@ -261,4 +285,12 @@ def serve(
         uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
 
 
-__all__ = ["build_agent_http_app", "build_serve_server", "default_services", "is_same_host", "resolve_instructions", "serve"]
+__all__ = [
+    "build_agent_http_app",
+    "build_serve_server",
+    "default_services",
+    "is_same_host",
+    "resolve_instructions",
+    "serve",
+    "serve_cli_endpoint",
+]

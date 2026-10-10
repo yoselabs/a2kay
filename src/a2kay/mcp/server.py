@@ -24,7 +24,7 @@ from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import TextContent, ToolAnnotations
 from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 
-from a2kay.core.call_context import trace_of
+from a2kay.core.call_context import trace_of, via_cli_endpoint
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices
 from a2kay.verb_derivation import derive_descriptors
@@ -100,6 +100,21 @@ class RenderMiddleware(Middleware):
         if html is not None:
             result.meta = {**(result.meta or {}), HTML_META_KEY: html}
         return result
+
+
+class CliEndpointMiddleware(Middleware):
+    """Make every call through this server a call by the CLI (cli-through-the-server).
+
+    Mounted only on the CLI endpoint, which only the CLI token opens, so the principal
+    follows the endpoint and never a client name.
+    """
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        with via_cli_endpoint():
+            return await call_next(context)
 
 
 class AskNoticeMiddleware(Middleware):
@@ -239,5 +254,22 @@ def build_internal_server(c: Components) -> FastMCP:
     server = FastMCP(name="a2kay-spoke", version=_a2kay_version())
     for desc in _descriptors_for(c, "api"):
         server.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name))
+    server.add_middleware(ArgumentErrorMiddleware(_argument_result))
+    return server
+
+
+def build_cli_server(c: Components) -> FastMCP:
+    """Compose the server's **CLI endpoint** (cli-through-the-server).
+
+    Every verb on every router, CLI-only ones included, under its ``<router>_<verb>`` name:
+    while a server owns the vault, ``a2kay <router> <verb>`` calls it here instead of
+    opening the vault itself. Each call is by principal ``cli`` (:class:`CliEndpointMiddleware`).
+    No output schema, like the agent surface: a result still carries structured content.
+    """
+    server = FastMCP(name="a2kay-cli", version=_a2kay_version())
+    for router in c.routers:
+        for desc in derive_descriptors(router):
+            server.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name, output_schema=None))
+    server.add_middleware(CliEndpointMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     return server

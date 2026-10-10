@@ -24,7 +24,7 @@ test:
 test-fast:
 	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov
 
-# The use-case scenarios only (`tests/usecases/`, ADR 0044), for iterating: plain vaults whose history records each commit instead of running git, so every write still
+# The use-case scenarios only (`tests/usecases/`, ADR 0047), for iterating: plain vaults whose history records each commit instead of running git, so every write still
 # passes the refuse-list, and a check after each scenario that nothing was refused or lost; the
 # `history` domain and `@git` scenarios on real git (use-case-layer design §3a-revised).
 # `@pending` scenarios are collected and skipped; a single feature runs faster with `-n0`.

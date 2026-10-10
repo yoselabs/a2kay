@@ -28,7 +28,7 @@ from mcp_steps import AGENT, McpSessions
 from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 
 from a2kay.app import build_components
-from a2kay.serve import build_serve_server
+from a2kay.serve import build_serve_server, serve_cli_endpoint
 from tests._history import RecordingHistory
 from tests._vault import init_and_build
 
@@ -59,6 +59,16 @@ INSTANCE = "default"
 
 
 _PLACEHOLDER = re.compile(r"\$\{version_read%(?P<cut>[^}]*)\}|\$(?P<name>version_read|refusal_version|next_cursor|next_line|PORT|BIN)\b")
+
+
+def _cli_endpoint(c: Components) -> Any:
+    """The server's CLI endpoint as an on-serve service: open until the server stops."""
+
+    async def service(_ctx: Any) -> None:
+        async with serve_cli_endpoint(c):
+            await asyncio.Event().wait()
+
+    return service
 
 
 @dataclass
@@ -181,7 +191,11 @@ class Agent:
     def _server(self) -> FastMCP:
         if self.server is None:
             transport, host = self.transport
-            self.server = build_serve_server(self.c, transport=transport, host=host, services=self.services, enable_spoke=self.enable_spoke)
+            # The server answers the owner's CLI on its CLI endpoint (cli-through-the-server).
+            # `serve` opens it with the spoke; a scenario without the spoke opens it as the
+            # first service, also after boot recovery.
+            services = self.services if self.enable_spoke else (_cli_endpoint(self.c), *self.services)
+            self.server = build_serve_server(self.c, transport=transport, host=host, services=services, enable_spoke=self.enable_spoke)
         return self.server
 
     @property

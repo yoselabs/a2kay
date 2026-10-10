@@ -1,7 +1,7 @@
 @owner @net @subprocess @model @spec:serve-single-owner @spec:optimistic-concurrency @spec:audit-log
 Feature: Two sessions share one server
   Two clients talk to the one running server. Each call is attributed to its own
-  session, a write based on a stale read is refused, and the owner's CLI reads beside it.
+  session, a write based on a stale read is refused, and the owner's CLI runs through the server.
 
   Background:
     Given an empty folder the owner works in
@@ -47,10 +47,13 @@ Feature: Two sessions share one server
     Then the call is refused with "version_conflict"
     And the refusal carries the current title "Harbor move"
 
-  Scenario: The owner's CLI reads beside the server and is refused a write
+  Scenario: The owner's CLI reads and writes through the server
     When the owner runs "a2kay entity read --ref project/7"
     Then the exit code is "0"
     And the output contains "Harbor migration"
     When the owner runs "a2kay entity create --type project --id 9 --title 'Pier survey'"
-    Then the exit code is "1"
-    And the output contains "already serving vault"
+    Then the exit code is "0"
+    When the owner runs "a2kay entity read --ref project/9"
+    Then the output contains "Pier survey"
+    When the owner runs "a2kay admin audit_log --verb entity.create"
+    Then the output field "0.principal" is "cli"

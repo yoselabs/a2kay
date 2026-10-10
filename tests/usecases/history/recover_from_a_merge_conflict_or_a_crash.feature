@@ -103,9 +103,8 @@ Feature: Recover from a merge conflict or a crash
     When the owner runs "git status --porcelain"
     Then the output is ""
 
-  Scenario: A CLI write is refused while the server owns the vault, and a CLI read works
+  Scenario: A CLI write goes through the server that owns the vault, and a CLI read works
     When the owner runs "a2kay entity create --type project --id 8 --title Lighthouse"
-    Then the exit code is not "0"
-    And the output contains "already serving"
-    When the owner runs "a2kay admin locate --ref project/7"
+    Then the exit code is "0"
+    When the owner runs "a2kay admin locate --ref project/8"
     Then the output contains "Projects/"

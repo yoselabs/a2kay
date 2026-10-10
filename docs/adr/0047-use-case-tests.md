@@ -1,4 +1,4 @@
-# ADR 0044 — Use cases are tested as Gherkin goals through the real surface
+# ADR 0047 — Use cases are tested as Gherkin goals through the real surface
 
 **Date:** 2026-10-09
 **Status:** Accepted (owner, 2026-10-08/09, after the research in `docs/research/testing-strategy.md`,

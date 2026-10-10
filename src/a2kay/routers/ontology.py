@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any
 
+from atomic_io import atomic_write_text
 from pydantic import Field
 
 from a2kay.core import constitution
@@ -22,7 +23,7 @@ from a2kay.core.meta_schema import validate_type_definition
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
 from a2kay.core.schema import EntityType, format_cardinality
-from a2kay.core.typed_errors import OntologyInvalidError
+from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
@@ -30,6 +31,7 @@ from a2kay.services.discovery import field_definition
 from a2kay.services.validation import ValidationService, schema_findings
 from a2kay.wire.models import (
     CheckEntry,
+    ConstitutionSetResult,
     DeletedType,
     TypeDescription,
     TypeSummary,
@@ -168,6 +170,26 @@ class OntologyRouter(verb.Router):
             self._store.delete(type_)
         return DeletedType(deleted=type_)
 
+    @verb.write(surfaces=_CLI)
+    @audited("ontology.constitution_set", redact=("body",))
+    async def constitution_set(self, *, body: str) -> ConstitutionSetResult:
+        """Replace the vault's ingestion constitution with `body` (the owner's, CLI only).
+
+        Written inside the write scope, so it is committed like any vault write. A body equal
+        to the stored text writes nothing and says so.
+        """
+        path = self._constitution_path
+        if path is None:
+            msg = "invalid_argument: this vault has no constitution path"
+            raise InvalidArgumentError(msg, details={"argument": "body"})
+        async with self._write_scope():
+            if path.exists() and path.read_text(encoding="utf-8") == body:
+                return ConstitutionSetResult(changed=False)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(path, body)
+            WriteScope.touched(str(path))
+        return ConstitutionSetResult(changed=True)
+
     async def _upsert(self, schema: EntityType) -> TypeDescription:
         """Store the type and describe what the store holds — the type with its
         inline-kind fields expanded. Validation reads the store, so it sees it too."""
@@ -234,6 +256,7 @@ class OntologyRouter(verb.Router):
         update,
         delete_type,
         validate_type,
+        constitution_set,
     )
 
 

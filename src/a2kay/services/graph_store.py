@@ -2,8 +2,8 @@
 
 Per ADR 0006/0012, the graph is *derived*: the vault of `.md` files is the
 source of truth, and ``graph.sqlite`` is a rebuildable index. If the file
-disappears, ``admin.reindex`` recreates it. One connection, WAL mode: another
-process reads the last commit through ``GraphStore.open(path, read_only=True)``.
+disappears, ``admin.reindex`` recreates it. One connection, WAL mode, held by the process
+that owns the vault.
 
 Times are fixed-width ISO text in the file (``sqlite_sidecar.to_text``). Every bound
 parameter goes through :meth:`GraphStore._exec`, which formats a ``datetime``; every time
@@ -481,8 +481,7 @@ class GraphStore:
 
     Use ``GraphStore.open(path)`` to obtain a store; pass ``":memory:"`` in tests. One
     connection, shared by every caller in the owning process (SQLite's serialized mode
-    makes that safe; the write guard keeps writes one at a time). Another process opens
-    the file ``read_only`` and reads the last commit.
+    makes that safe; the write guard keeps writes one at a time).
     """
 
     def __init__(self, conn: sqlite3.Connection) -> None:
@@ -502,18 +501,13 @@ class GraphStore:
         self.path: Path | None = None
 
     @classmethod
-    def open(cls, path: Path | str, *, read_only: bool = False) -> GraphStore:
-        """Open the graph at ``path`` (``":memory:"`` for none).
-
-        ``read_only`` reads another process's graph as last committed: no schema step
-        runs and every write fails (serve-single-owner, a CLI read beside the owner).
-        """
-        conn = connect(path, read_only=read_only)
+    def open(cls, path: Path | str) -> GraphStore:
+        """Open the graph at ``path`` (``":memory:"`` for none)."""
+        conn = connect(path)
         conn.create_function("py_lower", 1, str.lower, deterministic=True)
         store = cls(conn)
         store.path = None if str(path) == ":memory:" else Path(path)
-        if not read_only:
-            store._migrate()
+        store._migrate()
         return store
 
     def close(self) -> None:
@@ -1109,15 +1103,18 @@ class GraphStore:
     def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = 20) -> list[Node]:
         """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
         ``text`` itself — the name tier's prefix half, served from ``node_key``. ``None``
-        is every one: a tier that is counted is never cut before its filters run."""
+        is every one: a tier that is counted is never cut before its filters run.
+
+        A key that goes on from ``text`` with ``:`` or ``/`` is a code under it
+        (``P160:S102`` under ``P160``), not a name for it (a2kay-p0h0.16)."""
         key = _fold(text.strip())
         if not key:
             return []
         rows = self._all(
             f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND sensitivity_eff <= ? AND uri IN "  # noqa: S608 — a fixed column list, the text binds
-            "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ?) "
+            "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ? AND substr(fold, ?, 1) NOT IN (':', '/')) "
             "ORDER BY py_lower(coalesce(title, id)), uri LIMIT ?",
-            [visibility.ceiling, len(key), key, key, -1 if limit is None else limit],
+            [visibility.ceiling, len(key), key, key, len(key) + 1, -1 if limit is None else limit],
         )
         return [_row_to_node(r) for r in rows]
 

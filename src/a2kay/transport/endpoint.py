@@ -31,6 +31,7 @@ from async_scope.asgi import LOOPBACK, serve_asgi
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+    from datetime import timedelta
 
     from fastmcp import Client
 
@@ -51,17 +52,18 @@ async def serve_mcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> AsyncGe
         yield f"{base_url}{MCP_PATH}"
 
 
-def connect(url: str, *, headers: dict[str, str] | None = None) -> Client[Any]:
+def connect(url: str, *, headers: dict[str, str] | None = None, read_timeout: timedelta | None = None) -> Client[Any]:
     """A FastMCP ``Client`` speaking Streamable HTTP to ``url``.
 
     ``headers`` ride every request (a2kay hangs its lease/bearer token here). The
     returned client is an ``async with`` context manager — the MCP session opens
-    on enter, closes on exit.
+    on enter, closes on exit. ``read_timeout`` bounds how long one reply may take
+    (the MCP library's own default otherwise).
     """
     from fastmcp import Client  # noqa: PLC0415 — lazy: connect-only cold-start
     from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415
 
-    return Client(StreamableHttpTransport(url, headers=headers or {}))
+    return Client(StreamableHttpTransport(url, headers=headers or {}), timeout=read_timeout)
 
 
 __all__ = ["LOOPBACK", "MCP_PATH", "connect", "serve_mcp"]

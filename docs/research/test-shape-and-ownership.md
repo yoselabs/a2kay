@@ -99,7 +99,7 @@ predate them or did not find them.
 |---|---|---|---|---|
 | `_git(cwd, *args)` | 10 | 20 | `git_porcelain.testing.git` | **exists**. Pure import |
 | in-memory MCP calls: tool list, tool input schemas, resource read, call-and-unwrap (`routers/test_write_values_fit.py:31 World` 65 L, `test_mcp_resources.py:43 _read`, `routers/test_wire_type_param.py:25 _schemas`, `test_file_path_same_host_gate.py:35 _schemas`, `mcp/test_error_text_carries_details.py:22 _call`, `test_owner_bridge_e2e.py:43 _create`, `test_serve_shared_e2e.py:37 _create`, …) | 18 | 178 | `mcp-steps` (`McpSessions`, `result_of`, `refusal_of` exist) | **partly exists**. Add `tool_schemas()` and `read_resource()` to `McpSessions`; the scenario world already has both (`tests/usecases/conftest.py` `Agent.tool_list`, `Agent.read_resource`) |
-| fake clocks (`services/test_history_sync.py:58`, `test_asks.py:141`, `test_client_bridge.py:101`, `test_owner_daemon.py:147 MutClock`; the scenario `Clock` is a fifth) | 4 (+1) | 29 (+10) | `due-schedule.testing` (the package that computes due times; no clock package exists, and ADR 0044's amendment says the nearest package takes it) | missing. Count is 5 with the world's: past the rule of three |
+| fake clocks (`services/test_history_sync.py:58`, `test_asks.py:141`, `test_client_bridge.py:101`, `test_owner_daemon.py:147 MutClock`; the scenario `Clock` is a fifth) | 4 (+1) | 29 (+10) | `due-schedule.testing` (the package that computes due times; no clock package exists, and ADR 0047's amendment says the nearest package takes it) | missing. Count is 5 with the world's: past the rule of three |
 | `_StubLLM` (`services/jobs/test_profile_regen.py:32`) | 1 | 13 | `anyllm.testing` | missing; count 1, shelve when a second appears |
 | `_Counting` embedder (`services/search/test_embed_order_and_cache.py:27`) | 1 | 7 | `anyembed.testing`, beside `HashEmbedder` | missing; count 1 |
 | `FakeProc` (`test_owner_daemon.py:23`) | 1 | 25 | `any-proc.testing` | missing; count 1 |
@@ -125,7 +125,7 @@ in a2kay and count as (d).
   exactly that, and it already exists.
 - **Background** is in use: **38 of 39** features have one. It is the per-feature shared Given.
 - **Step reuse**: one step, many features. `a project "X" with id "X" and body:` is used 31 times. This is
-  the vocabulary rule of ADR 0044 doing its job.
+  the vocabulary rule of ADR 0047 doing its job.
 - **Fixtures behind steps**: every step reads and writes the `agent` fixture (`tests/usecases/conftest.py:381`),
   the scenario world. **That fixture is a plain pytest fixture.** A unit test can request it and call
   `agent.ok("create", {...})`, `agent.entity(ref)`, `agent.local_file(name)` with no Gherkin. This is the

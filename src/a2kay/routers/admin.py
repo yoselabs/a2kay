@@ -11,6 +11,7 @@ daemon" defense).
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 from datetime import UTC, datetime
@@ -194,7 +195,7 @@ class AdminRouter(verb.Router):
     @audited("admin.history_push")
     async def history_push(self) -> HistoryReport:
         """Push the vault's history now, once (CLI-only). Clears a refused-credentials stop."""
-        await asyncio.to_thread(self._sync().push_now)
+        await asyncio.to_thread(self.history_sync.push_now)
         return history_report(self._layout.vault_root, self._layout.history_status_path)
 
     @verb.write(surfaces=_CLI)
@@ -205,7 +206,7 @@ class AdminRouter(verb.Router):
         After a merge conflict, resolve the markers in the named files in the vault folder
         and run this again: it finishes the merge and unlocks the knowledge base.
         """
-        return await self._sync().sync()
+        return await self.history_sync.sync()
 
     @verb.write(surfaces=_CLI)
     @audited("admin.verify_attachments")
@@ -228,7 +229,11 @@ class AdminRouter(verb.Router):
             found.problems = [p for p in found.problems if p.verdict != "unhashed"]
         return AttachmentVerifyReport(ok=found.ok + backfilled, problems=found.problems, lfs_bytes=found.lfs_bytes, backfilled=backfilled)
 
-    def _sync(self) -> HistorySync:
+    @functools.cached_property
+    def history_sync(self) -> HistorySync:
+        """The one sync with the remote for this vault: the server's sync service runs it, and
+        `sync`/`history_push` called through the server act on the same state (a cleared
+        refused-credentials stop is cleared for the service too)."""
         return history_sync_for(self._layout, scope=self._write_scope, history=self._history, reindex=self.reconcile)
 
     @verb.read(surfaces=_CLI)

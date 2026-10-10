@@ -50,6 +50,16 @@ def resolve_server_token(layout: VaultLayout) -> str:
     return stable_token(_token_path(layout))
 
 
+def resolve_cli_token(layout: VaultLayout) -> str:
+    """This instance's CLI token, which gates the server's CLI endpoint (cli-through-the-server).
+
+    Separate from the agent token: that one sits in every client's MCP config, and the CLI
+    endpoint carries every operator verb (ontology, constitution, export, trust) at full
+    visibility. Minted and reused like the agent token.
+    """
+    return stable_token(layout.derived_root / "cli.token")
+
+
 class ServerTokenMiddleware(StaticTokenGate):
     """Gate every HTTP request on the static agent token (constant-time); else 401 JSON.
 
@@ -61,4 +71,4 @@ class ServerTokenMiddleware(StaticTokenGate):
         super().__init__(app, token, header=SERVER_TOKEN_HEADER, deny_message="missing or invalid a2kay server token")
 
 
-__all__ = ["SERVER_TOKEN_HEADER", "ServerTokenMiddleware", "resolve_server_token"]
+__all__ = ["SERVER_TOKEN_HEADER", "ServerTokenMiddleware", "resolve_cli_token", "resolve_server_token"]

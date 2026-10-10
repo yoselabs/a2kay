@@ -180,9 +180,9 @@ class VaultLayout:
         return self.derived_root / "history-status.json"
 
     @property
-    def sync_request_path(self) -> Path:
-        """Where `a2kay sync` and the menu bar ask a running server to sync now (machine-local)."""
-        return self.derived_root / "sync-request"
+    def cli_url_path(self) -> Path:
+        """Where the running server writes its CLI endpoint's URL (cli-through-the-server)."""
+        return self.derived_root / "cli.url"
 
     @property
     def derived_root(self) -> Path:

@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import subprocess
 import sys
 import threading
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from a2kay.app import init_vault
 from a2kay.routers._base import VERB_MARKER_ATTR
-from a2kay.services.history_sync import history_sync_for, make_history_sync_service
+from a2kay.serve import serve_cli_endpoint
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -115,28 +113,27 @@ def _cli(tmp_path: Path, instance: str, *args: str) -> subprocess.CompletedProce
 
 
 def test_a2kay_sync_with_a_server_running_asks_the_server(tmp_path: Path) -> None:
-    # `c` is the running server: its open stores hold the vault, so the CLI cannot open it.
+    # `c` is the running server: it holds the vault and serves the CLI endpoint, so the CLI
+    # calls `admin sync` there (cli-through-the-server).
     c, remote = _vault_with_remote(tmp_path, "hist-sync-served")
     other = _other_clone(tmp_path, remote)
     (other / "Notes").mkdir(exist_ok=True)
     (other / "Notes" / "fabrikam.md").write_text("---\ntype: note\ntitle: Fabrikam\n---\n", encoding="utf-8")
     _commit_all(other, "laptop note")
     _git(other, "push", "-q")
-    engine = history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile)
-    service = make_history_sync_service(engine, request_path=c.layout.sync_request_path, tick=0.05)
     loop = asyncio.new_event_loop()
-    task = loop.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
+    stop = asyncio.Event()
 
-    def serve() -> None:
-        with contextlib.suppress(asyncio.CancelledError):
-            loop.run_until_complete(task)
+    async def endpoint() -> None:
+        async with serve_cli_endpoint(c):
+            await stop.wait()
 
-    server = threading.Thread(target=serve, daemon=True)
+    server = threading.Thread(target=loop.run_until_complete, args=(endpoint(),), daemon=True)
     server.start()
     try:
         done = _cli(tmp_path, "hist-sync-served", "sync")
     finally:
-        loop.call_soon_threadsafe(task.cancel)
+        loop.call_soon_threadsafe(stop.set)
         server.join(timeout=10)
 
     assert done.returncode == 0, done.stderr

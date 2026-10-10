@@ -30,13 +30,9 @@ from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyEr
 from pydantic import BaseModel
 from verb_cli import FlagJsonError, FlagSpec, flags_of, kwargs_of, to_argparse
 
-from a2kay.app import build_components
-from a2kay.core.call_context import VERB_MARKER_ATTR
+from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.verb_derivation import derive_cli_verbs
-
-#: The verb kinds that change nothing in the vault (read-only-verbs), so may run beside an owner.
-_READ_KINDS = frozenset({"read", "list"})
 
 # kind → CLI exit code (ADR 0004), read off a2effect's kind bases, which a2kay's errors
 # do not subclass. `input` collides with argparse's own usage-error code 2 by design (both
@@ -72,18 +68,21 @@ def _collect_kwargs(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, 
         raise SystemExit(2) from exc
 
 
-def _render(result: Any) -> str:
-    """Compact JSON of a verb result (pydantic model, list of models, or plain value)."""
+def _payload(result: Any) -> Any:
+    """A verb result as JSON data (pydantic model, list of models, or plain value)."""
 
     def dump(x: Any) -> Any:
         return x.model_dump(mode="json") if isinstance(x, BaseModel) else x
 
     if isinstance(result, BaseModel):
-        payload: Any = dump(result)
-    elif isinstance(result, (list, tuple)):
-        payload = [dump(x) for x in result]
-    else:
-        payload = result
+        return dump(result)
+    if isinstance(result, (list, tuple)):
+        return [dump(x) for x in result]
+    return result
+
+
+def _render(payload: Any) -> str:
+    """Compact JSON of a verb result."""
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
@@ -102,61 +101,90 @@ def _render_error(exc: AppError) -> int:
     return _BUG_EXIT if code is None else code
 
 
-def _build_parser(components: Any) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], tuple[Any, list[FlagSpec]]]]:
-    """Build the two-level `<slug> <leaf>` parser + a `(slug, leaf) → (fn, specs)` map."""
+def _build_parser() -> tuple[argparse.ArgumentParser, dict[tuple[str, str], list[FlagSpec]]]:
+    """Build the two-level `<slug> <leaf>` parser + a `(slug, leaf) → specs` map.
+
+    From the router classes, so a command parses without opening the vault, whoever runs it.
+    """
     parser = argparse.ArgumentParser(prog="a2kay", description="a2kay knowledge-vault CLI")
     slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>")
-    dispatch: dict[tuple[str, str], tuple[Any, list[FlagSpec]]] = {}
-    for router in components.routers:
+    dispatch: dict[tuple[str, str], list[FlagSpec]] = {}
+    for router in ROUTER_TYPES:
         router_parser = slug_sub.add_parser(router.slug, help=f"{router.slug} verbs")
         leaf_sub = router_parser.add_subparsers(dest="_leaf", required=True, metavar="<verb>")
         for leaf, fn in derive_cli_verbs(router):
             verb_parser = leaf_sub.add_parser(leaf, help=(inspect.getdoc(fn) or "").split("\n", 1)[0] or None)
-            dispatch[(router.slug, leaf)] = (fn, _add_verb_flags(verb_parser, fn))
+            dispatch[(router.slug, leaf)] = _add_verb_flags(verb_parser, fn)
     return parser, dispatch
 
 
-def _sync_through_server(gopts: argparse.Namespace) -> int:
-    """Hand `admin sync` to the server that owns the vault and print what its sync did."""
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.services.history_sync import request_sync, sync_result, wait_for_sync  # noqa: PLC0415
-
-    layout = VaultLayout.resolve(gopts.instance, gopts.vault or Path.cwd(), gopts.config)
-    status = wait_for_sync(layout.history_status_path, request_sync(layout.sync_request_path))
-    if status is None:
-        print("a2kay: the running server did not sync within 3 minutes — see its log", file=sys.stderr)
-        return 1
-    result = sync_result(status)
-    print(_render(result))
-    return _sync_exit(result)
-
-
-def _sync_exit(result: Any) -> int:
-    """A sync that left the owner something to fix exits non-zero, wherever it ran."""
-    return 1 if getattr(result, "state", None) in _SYNC_NEEDS_OWNER else 0
+def _exit_for(verb: tuple[str, str], payload: Any) -> int:
+    """Non-zero when an owner command found something to fix, so scripts can act on it."""
+    found: dict[str, Any] = payload if isinstance(payload, dict) else {}
+    if verb == ("admin", "sync"):
+        return 1 if found.get("state") in _SYNC_NEEDS_OWNER else 0
+    if verb == ("admin", "verify_attachments"):
+        return 1 if found.get("problems") else 0
+    if verb == ("graph", "doctor"):
+        failing = [f for f in found.get("schema_findings") or () if f.get("severity") in {"warn", "block"}]
+        return 1 if failing or found.get("broken_refs") else 0
+    return 0
 
 
 _SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
 
 
-def _exit_for(verb: tuple[str, str], result: Any) -> int:
-    """Non-zero when an owner command found something to fix, so scripts can act on it."""
-    if verb == ("admin", "sync"):
-        return _sync_exit(result)
-    if verb == ("admin", "verify_attachments"):
-        return 1 if getattr(result, "problems", None) else 0
-    if verb == ("graph", "doctor"):
-        failing = [f for f in getattr(result, "schema_findings", ()) if f.severity in {"warn", "block"}]
-        return 1 if failing or getattr(result, "broken_refs", None) else 0
-    return 0
+def _wire_args(kwargs: dict[str, Any], specs: list[FlagSpec]) -> dict[str, Any]:
+    """Verb kwargs as the CLI endpoint's tool takes them: by wire name, as JSON data.
+
+    The wire name is the one the flag was made from (the `Field` alias, `type` for `type_`):
+    no a2kay alias carries a `-`, so the flag reads back to it.
+    """
+    wire = {spec.dest: spec.flag.removeprefix("--").replace("-", "_") for spec in specs}
+    return {wire[k]: _json_value(v) for k, v in kwargs.items()}
+
+
+def _json_value(value: Any) -> Any:
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json", by_alias=True)
+    return str(value) if isinstance(value, Path) else value
+
+
+def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments: dict[str, Any]) -> int:
+    """Run ``verb`` on the server that owns the vault and print what it returned."""
+    from a2kay.cli import through_server  # noqa: PLC0415
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.services.jobs.spoke_client import rehydrate  # noqa: PLC0415
+    from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
+
+    layout = VaultLayout.resolve(gopts.instance, gopts.vault or Path.cwd(), gopts.config)
+    try:
+        result = asyncio.run(through_server.call_server(layout, f"{verb[0]}_{verb[1]}", arguments, wait=through_server.WAIT_FOR_ENDPOINT))
+    except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        return 1
+    if result.is_error:
+        envelope = (result.structured_content or {}).get("error") or {}
+        exc = rehydrate(envelope)
+        if isinstance(exc, AppError):
+            return _render_error(exc)
+        print(f"a2kay: {exc}", file=sys.stderr)
+        return _BUG_EXIT
+    text = "".join(getattr(block, "text", "") for block in result.content)
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        payload = text
+    print(_render(payload))
+    return _exit_for(verb, payload)
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
     Global `--vault`/`--config`/`--instance` are parsed first (they must precede the
-    `<slug> <verb>`), so `build_components` can open the stores before the verb
-    parser — which is derived from the live routers — is built. A typed error returns
+    `<slug> <verb>`). The verb runs here, this process owning the vault for the one call; or,
+    when a server owns it, on that server (cli-through-the-server). A typed error returns
     its `kind` exit code; argparse usage errors exit 2 (raised as `SystemExit`).
     """
     argv = sys.argv[1:] if argv is None else argv
@@ -167,49 +195,31 @@ def main(argv: list[str] | None = None) -> int:
     globals_parser.add_argument("--json", dest="_json", action="store_true")
     gopts, rest = globals_parser.parse_known_args(argv)
 
-    conflict: OwnerConflictError | None = None
+    parser, dispatch = _build_parser()
+    ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
+    # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
+    # collide with them — not another object's private.
+    verb = (ns._slug, ns._leaf)  # noqa: SLF001
+    specs = dispatch[verb]
+    kwargs = _collect_kwargs(ns, specs)
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
     except NotAVaultError as exc:
         # Only `a2kay init` makes a vault (init-only-vaults D2): refuse, write nothing.
         print(f"a2kay: {exc}", file=sys.stderr)
         return 1
-    except OwnerConflictError as exc:
-        if [tok for tok in rest if not tok.startswith("-")][:2] == ["admin", "sync"]:
-            # A running server owns the vault: ask it to sync (server-owned-history D36).
-            return _sync_through_server(gopts)
-        # Another process owns the vault. A read verb still runs, beside it, on the
-        # owner's last commit (serve-single-owner); anything else is refused below.
-        conflict = exc
-        components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config, reader=True)
-
+    except OwnerConflictError:
+        return _through_server(gopts, verb, _wire_args(kwargs, specs))
     try:
-        return _run_verb(components, rest, conflict)
-    finally:
-        # The stores and the owner lock go with the command, also when it runs in a
-        # process that outlives it (a2kay-zki9).
-        components.close()
-
-
-def _run_verb(components: Any, rest: list[str], conflict: OwnerConflictError | None) -> int:
-    parser, dispatch = _build_parser(components)
-    ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
-    # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
-    # collide with them — not another object's private.
-    fn, specs = dispatch[(ns._slug, ns._leaf)]  # noqa: SLF001
-    if conflict is not None and getattr(fn, VERB_MARKER_ATTR).kind not in _READ_KINDS:
-        # Boot refusal, same contract as the serve path: another process holds the
-        # vault's owner lock, so refuse cleanly on stderr with a non-zero exit — never
-        # an opaque -32000. (Verb-execution errors below map to kind codes.)
-        print(f"a2kay: {conflict}", file=sys.stderr)
-        return 1
-    kwargs = _collect_kwargs(ns, specs)
-    try:
-        result = asyncio.run(fn(**kwargs))
+        router = next(r for r in components.routers if r.slug == verb[0])
+        result = asyncio.run(getattr(router, verb[1])(**kwargs))
     except AppError as exc:
         return _render_error(exc)
-    print(_render(result))
-    return _exit_for((ns._slug, ns._leaf), result)  # noqa: SLF001
+    finally:
+        components.close()
+    payload = _payload(result)
+    print(_render(payload))
+    return _exit_for(verb, payload)
 
 
 if __name__ == "__main__":

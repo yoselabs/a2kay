@@ -7,8 +7,7 @@ binaries are redacted before reaching this layer. Not derived: a lost file is lo
   in, fields in declaration order. ``ts`` is UTC ISO 8601 and reads back UTC-aware.
 - **The file.** The shelf's ``jsonl-log``: one flushed line per entry, rotation before an
   append would pass :data:`ROTATE_BYTES` (at most :data:`KEEP` files, a line never split),
-  newest file first, a missing file or a line that does not parse skipped. A ``read_only``
-  store (a CLI reader beside the owner) reads and never appends.
+  newest file first, a missing file or a line that does not parse skipped.
 """
 
 from __future__ import annotations
@@ -73,9 +72,9 @@ class AuditStore:
         self._log = log
 
     @classmethod
-    def open(cls, path: Path | str, *, read_only: bool = False) -> AuditStore:
-        """The log at ``path``. ``read_only`` (a reader beside the owner) never appends."""
-        return cls(JsonlLog.open(path, rotate_bytes=ROTATE_BYTES, keep=KEEP, read_only=read_only))
+    def open(cls, path: Path | str) -> AuditStore:
+        """The log at ``path``, opened for appending."""
+        return cls(JsonlLog.open(path, rotate_bytes=ROTATE_BYTES, keep=KEEP))
 
     def close(self) -> None:
         self._log.close()
@@ -95,7 +94,7 @@ class AuditStore:
         return SCHEMA_VERSION
 
     def append(self, entry: AuditEntry) -> None:
-        """Write one line and flush it. Does nothing on a read-only store; refuses once closed."""
+        """Write one line and flush it; refuses once closed."""
         try:
             self._log.append(entry.line())
         except LogClosedError as exc:
