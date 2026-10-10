@@ -174,6 +174,27 @@ functions have exactly one test.
   The ontology verbs may have no use case. That is an inference from a run without `model`/`macos`/`slow`,
   so check it against the feature files before acting on it.
 
+### 2.2a Addendum: the act-target rule, corrected
+
+`test-shape-and-ownership.md` §3 read the top 11 by hand and found the "last call by bare name" rule
+wrong for 176 of their 464 tests (38%): name clashes with test-local helpers (`_version`, 32) and
+read-backs after the real act (`read`, `OntologyStore.get`, `GraphStore.outgoing`, `AuditStore.query`).
+`scripts/lineage/build.py` uses a corrected rule: calls resolved through the test file's imports (a
+test-local or `tests/` name is never the act, `x.m()` matches only src methods), the last call before
+the first assert in evaluation order, and a read-back followed back to the earlier state-changing call
+(a store's `query` is a read-back; a router's `query` is the find verb). On the same contexts:
+
+| | count |
+|---|---|
+| hand-found mis-attributions moved off their wrong target | **147 of 176** (29 left) |
+| tests moved that the reading called correct | 11, all on `read` (its `entity_view` size tests read back after a create) |
+| residual error on the top 11, upper bound | 40 of 464 (**~9%**, from 38%) |
+| unit tests with an act target | 1,274 of 1,629 (78%) |
+
+Count by function moves accordingly: `read` 60 → 14, `OntologyStore.get` 31 → 11, `outgoing` 23 → 1,
+`AuditStore.query` 20 → 6, `_version` 32 → 0; `create` and `update` absorb the read-backs, and `index_vault` (a baseline function,
+now allowed when a test imports and calls it) appears at 45.
+
 ### 2.3 The structure to keep it visible
 
 | option | verdict | why |
