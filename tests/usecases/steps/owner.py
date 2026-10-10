@@ -22,6 +22,8 @@ from a2kay.__main__ import main as a2kay_main
 from a2kay.services.jobs.manifest import discover
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from tests.usecases.conftest import Agent
 
 #: Old enough that the inbox sweep counts a dropped file as settled.
@@ -118,7 +120,7 @@ def _in_process(agent: Agent, argv: list[str]) -> tuple[str, str, int]:
     out, err = io.StringIO(), io.StringIO()
     agent.monkeypatch.chdir(agent.vault)
     code = 0
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    with _open_terminal(), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             a2kay_main(argv)
         except SystemExit as exc:
@@ -131,6 +133,23 @@ def _in_process(agent: Agent, argv: list[str]) -> tuple[str, str, int]:
             traceback.print_exc()
             code = 1
     return out.getvalue(), err.getvalue(), code
+
+
+@contextlib.contextmanager
+def _open_terminal() -> Generator[None]:
+    """Hold fd 0 open with nothing to read, as the owner's terminal is: a child that reads
+    an inherited stdin waits on it (a2kay-eabf). pytest leaves `/dev/null` there, which
+    hides that."""
+    read_end, write_end = os.pipe()
+    saved = os.dup(0)
+    os.dup2(read_end, 0)
+    os.close(read_end)
+    try:
+        yield
+    finally:
+        os.dup2(saved, 0)
+        os.close(saved)
+        os.close(write_end)
 
 
 async def _child(agent: Agent, argv: list[str]) -> tuple[str, str, int]:

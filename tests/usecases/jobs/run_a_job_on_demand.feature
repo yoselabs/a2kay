@@ -26,7 +26,7 @@ Feature: Run a job on demand and see its outcome
     And the output contains "trust_required"
     And the output contains "review the jobs, then run `a2kay admin trust_vault`"
 
-  @subprocess @net @bug:a2kay-1tga
+  @subprocess @net @bug:a2kay-1tga @bug:a2kay-eabf
   Scenario: Once the vault is trusted, the owner runs a job by hand and sees its outcome
     Given the owner runs "a2kay admin trust_vault"
     When the owner runs "a2kay admin run_job --name tally"
