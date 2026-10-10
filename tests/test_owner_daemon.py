@@ -19,6 +19,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+# What `a2kay serve` really prints when another session holds the vault's owner lock.
+_CONFLICT_LINE = (
+    "a2kay: a2kay is already serving vault /vault in another session (that process holds the "
+    "write lock). Only one session per vault is supported until multi-session (local-owner) "
+    "serving lands.\n"
+)
+
 
 class FakeProc:
     """A stand-in for the spawned child: `poll()` None while alive, else exit code."""
@@ -78,10 +85,10 @@ def _daemon(proc: FakeProc, probe: ScriptedProbe, **kw: object) -> OwnerDaemon:
 
 
 def test_owner_conflict_child_exit_is_reported_not_fatal(tmp_path: Path) -> None:
-    # The child prints the OwnerConflictError and exits 1; the supervisor reads its
-    # log tail and settles `down` with the "another owner" reason — it does not raise.
+    # The child prints the owner lock's refusal and exits 1; the supervisor reads its
+    # log tail and settles `conflict` with the "another owner" reason — it does not raise.
     log = tmp_path / "daemon.log"
-    log.write_text("a2kay: OwnerConflictError: another live process already owns this vault\n")
+    log.write_text(_CONFLICT_LINE)
     proc = FakeProc(alive=False, exit_code=1)
     d = _daemon(proc, ScriptedProbe(Health("up")), log_path=log)
     assert d.start() is DaemonState.conflict  # a lock we cannot win — its own terminal state
@@ -168,7 +175,7 @@ def _counting_spawn(procs: list[FakeProc]) -> tuple[Callable[[], FakeProc], list
 
 def test_supervise_never_restarts_an_owner_conflict(tmp_path: Path) -> None:
     log = tmp_path / "daemon.log"
-    log.write_text("a2kay: OwnerConflictError: another live process already owns this vault\n")
+    log.write_text(_CONFLICT_LINE)
     spawn, spawned = _counting_spawn([FakeProc(alive=False, exit_code=1) for _ in range(5)])
     clock = MutClock()
     d = _daemon(FakeProc(), ScriptedProbe(Health("up")), spawn=spawn, log_path=log, clock=clock)

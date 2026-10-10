@@ -20,6 +20,10 @@ from a2kay.core.typed_errors import OwnerConflictError
 if TYPE_CHECKING:
     from pathlib import Path
 
+#: The phrase every owner-conflict refusal carries. `a2kay serve` prints the refusal and exits,
+#: and the supervisor reads its log for this phrase to tell a lost vault from a crash.
+OWNER_CONFLICT_PHRASE = "is already serving vault"
+
 
 @dataclass
 class OwnerLock:
@@ -35,7 +39,7 @@ class OwnerLock:
             lock = ProcessLock.acquire(path)
         except LockHeldError as exc:
             msg = (
-                f"a2kay is already serving vault {vault} in another session "
+                f"a2kay {OWNER_CONFLICT_PHRASE} {vault} in another session "
                 "(that process holds the write lock). Only one session per vault is "
                 "supported until multi-session (local-owner) serving lands."
             )

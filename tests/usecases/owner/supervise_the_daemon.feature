@@ -12,7 +12,6 @@ Feature: Supervise the daemon
     Then the menu bar field "status_line" contains "up"
     And the server start count is "2"
 
-  @known_bug:a2kay-dpp3
   Scenario: A server that lost the vault to another owner is shown, never respawned
     Given a supervised server that comes up
     When the owner starts the server from the menu bar

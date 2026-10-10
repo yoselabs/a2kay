@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING
 
 from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 
+from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -175,15 +177,15 @@ class OwnerDaemon:
     def _classify_exit(self, code: int) -> Health:
         """Classify an early child exit from its log tail into a `Health` verdict.
 
-        An owner-conflict (another live process holds the single-writer lock) is a
-        **terminal** `conflict` — a respawn could never win it. Anything else is a
-        recoverable `down` the supervision loop may retry.
+        An owner-conflict (another live process holds the single-writer lock; serve prints
+        the lock's refusal, which carries `OWNER_CONFLICT_PHRASE`) is a **terminal**
+        `conflict` — a respawn could never win it. Anything else is a recoverable `down`
+        the supervision loop may retry.
         """
         tail = ""
         if self._log_path is not None and self._log_path.exists():
             tail = self._log_path.read_text(encoding="utf-8", errors="replace")[-_LOG_TAIL_BYTES:]
-        low = tail.lower()
-        if "ownerconflict" in low.replace("_", "") or "already owns" in low:
+        if OWNER_CONFLICT_PHRASE in tail:
             return Health("conflict", reason="another owner already holds this vault")
         last = next((ln for ln in reversed(tail.splitlines()) if ln.strip()), "")
         return Health("down", reason=f"daemon exited (code {code})" + (f": {last}" if last else ""))
