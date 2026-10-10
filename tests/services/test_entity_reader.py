@@ -11,9 +11,6 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-import pytest
-
-from a2kay.core.typed_errors import NotFoundError
 from a2kay.services.files.placement import read_entity_markdown, resolve_entity_path
 from tests._vault import init_and_build
 
@@ -36,9 +33,3 @@ def test_resolve_and_read_returns_canonical_markdown(tmp_path: Path) -> None:
     assert markdown == path.read_text(encoding="utf-8")
     assert "hello body" in markdown
     assert "type: note" in markdown
-
-
-def test_missing_id_raises_not_found(tmp_path: Path) -> None:
-    c = _components(tmp_path)
-    with pytest.raises(NotFoundError):
-        read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "ghost")

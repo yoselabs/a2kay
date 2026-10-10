@@ -156,12 +156,33 @@ def _scope(principal: Call | None) -> AbstractContextManager[object]:
     return entered(principal) if principal is not None else nullcontext()
 
 
-@pytest.mark.parametrize("limit", [1, 3, 20])
-@pytest.mark.parametrize("principal", list(PRINCIPALS))
-@pytest.mark.parametrize("facet", list(FACETS))
-@pytest.mark.parametrize("order", [None, "title"])
-@pytest.mark.parametrize("flt", list(FILTERS))
-@pytest.mark.parametrize("text", [*TEXTS, None])
+#: Every pair of axis values meets in at least one row: a pairwise cover of the 720-row
+#: product, which killed no mutant the suite with these 20 rows misses.
+PAIRWISE: list[tuple[str | None, str, str | None, str, str, int]] = [
+    (None, "none", "title", "wide", "mcp", 20),
+    (None, "parent", "title", "column", "mcp", 3),
+    (None, "parent", "title", "list", "cli", 3),
+    (None, "type", None, "none", "mcp", 1),
+    ("mixed", "none", "title", "column", "mcp", 3),
+    ("mixed", "parent", "title", "wide", "cli", 1),
+    ("mixed", "type", None, "list", "mcp", 20),
+    ("mixed", "type", None, "none", "cli", 3),
+    ("name", "none", None, "list", "cli", 20),
+    ("name", "none", "title", "column", "cli", 1),
+    ("name", "parent", None, "wide", "mcp", 20),
+    ("name", "type", "title", "none", "cli", 3),
+    ("related", "none", None, "list", "cli", 1),
+    ("related", "none", None, "wide", "mcp", 3),
+    ("related", "parent", "title", "none", "cli", 20),
+    ("related", "type", "title", "column", "cli", 20),
+    ("text", "none", "title", "none", "cli", 20),
+    ("text", "parent", None, "column", "mcp", 3),
+    ("text", "type", "title", "list", "cli", 20),
+    ("text", "type", "title", "wide", "cli", 1),
+]
+
+
+@pytest.mark.parametrize(("text", "flt", "order", "facet", "principal", "limit"), PAIRWISE)
 def test_every_find_page_keeps_its_invariants(
     shared: Components, text: str | None, flt: str, order: str | None, facet: str, principal: str, limit: int
 ) -> None:

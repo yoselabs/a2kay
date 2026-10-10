@@ -214,3 +214,138 @@ selection, each mutant passed, so each is a real survivor.
 - Placement drift: the merged tests stay in their existing files (`test_enforced_enums.py`, the
   catalogue). The AGENTS.md table would put them in `tests/services/test_validation.py` and
   `tests/routers/test_entity.py`. Renaming files is a separate pass.
+
+# Second pass: the `index` domain
+
+openspec `use-case-layer` §3b, second pass. Planned order was index, surface, attachments, history, jobs,
+owner. Only `index` was finished; the run was stopped there to switch to a faster method (see "Cost").
+Candidate deletions drafted for the other five domains were reverted unproven, so their tests are as at
+`HEAD`. Tests over modules moving to the shelf (file kind, jsonl logs, process locks, partial time, token
+gate, verb CLI, and batch 4: `owner/clients.py`, `services/jobs/trust.py`, `transport/version.py`,
+`menubar/worker.py`, `core/off_loop.py`) were not touched.
+
+## Totals
+
+| | collected items | test time of the touched files, serial |
+|---|---|---|
+| i0 find matrix (`test_result_invariants.py`) | 738 → 38 (**−700**) | 17.2 s → 5.7 s |
+| ix index candidates (13 files) | 164 → 113 (**−51**) | 27.3 s → 19.7 s (the deleted tests' own time: 9.7 s) |
+| **removed** | **751** | **~21 s** |
+
+## Method
+
+The first pass's method (mutmut 3.8 in a throwaway copy, `mutate_only_covered_lines`, generate on what the
+candidates cover, kill set **K**), with two changes:
+
+- *After-state overlay.* The kept run copies the worktree's edited and deleted test files into the sandbox, so
+  it runs the suite as it will be, not the old suite with candidates `--deselect`ed.
+- *Re-check of every lost mutant.* mutmut marked 113 lost mutants "suspicious" (the first pass's "segfault").
+  Each lost mutant was re-run alone (`MUTANT_UNDER_TEST`) against the after-state kept selection; then the
+  real survivors were run against every candidate to name the test that kills them, and that test was put back.
+
+Kept selection: 37 unit files over find, read, the graph and search (`test_graph_router`, `test_query_typed_order`,
+`test_read_size`, `test_entity_router`, `test_wire_v2_scenarios`, `test_links_as_values`, `services/search/`,
+`test_graph_store*`, `test_graph_indexer`, `sensitivity/`, `contracts/test_questions`, `contracts/test_privacy`, …)
+and the `index`, `entities` and `surface` scenarios, `-m "not git and not subprocess and not net and not model and
+not slow and not macos"`. Deselected in every kept run: `contracts/test_mcp_names_resolve.py::test_every_named_identifier_resolves`
+(it scans `src/` for `hint=` strings and fails on mutmut's rewritten source) and
+`services/test_history_services.py::test_the_sweep_service_runs_on_first_start_and_then_waits_a_day` (it failed
+mutmut's clean run under load once and passed alone).
+
+| cluster | mutated modules | mutants | K | K killed by kept, after deleting |
+|---|---|---|---|---|
+| i0 find matrix | `routers/graph.py`, `retrieval.py`, `query_filter.py`, `core/cursor.py`, `graph_store.py`, `search/index.py`, `search/query.py`, `core/sensitivity.py` | 3228 | 1888 | 1869 by the 20 rows alone; all 1888 with the kept selection |
+| ix index | the above (no `sensitivity`) plus `routers/search.py`, `routers/entity.py`, `entity_view.py`, `core/sections.py`, `addressing.py`, `link_resolution.py`, `graph_indexer.py` | 5272 | 3119 | 3043, then 3119 with 8 tests put back (below) |
+
+## i0: the find matrix, merged into a pairwise cover
+
+`test_every_find_page_keeps_its_invariants` was the full product of six axes: text (name, text, related, mixed,
+none) × filter (none, type, parent) × order (none, title) × facet (none, column, wide, list) × principal (cli,
+mcp) × limit (1, 3, 20) = 720 items, each a full cursor walk checked by `walk_pages`. It is now `PAIRWISE`, 20
+rows in which every pair of axis values meets at least once. Verdict: MERGE. Mutation: the 20 rows alone
+kill 1869 of the 1888 mutants the 720 kill; the other 19 (`GraphRouter.__init__`, `Retrieval.__init__`,
+`_Filter.compile`, `GraphStore.open`/`query_page`/`facet`/`match_uris`, `SearchStore.__init__`/`open`) are each
+killed by the kept selection. No axis was dropped: each value still appears with every value of every other axis.
+
+## ix: deleted, per test
+
+DUP: a scenario or a kept test asserts the same behaviour. Mutation for every row: the K mutants the candidates
+killed are all killed by the kept selection plus the tests in "Kept".
+
+| test | covered by |
+|---|---|
+| `test_r3_find_contract.py::test_where_null_means_missing_and_not_null_means_present` | "A field left empty is found with null, a filled one with not null" |
+| `test_r3_find_contract.py::test_a_negative_limit_is_refused` | "A negative limit is refused" (also asserts `details.argument`) |
+| `test_r3_find_contract.py::test_numeric_ids_list_in_number_order` | "Ids are listed in number order" |
+| `services/search/test_find_alias.py::test_a_row_found_by_alias_names_the_alias` | "The agent finds the alias holder and reads it by its ref" (`items.0.alias`) |
+| `services/search/test_find_alias.py::test_a_row_found_by_title_or_ref_names_no_alias` | the alias scenarios and the kept prefix test |
+| `routers/test_query_typed_order.py::test_a_cursor_replayed_against_another_query_is_refused` | "A cursor resumes only the query that returned it" |
+| `routers/test_query_typed_order.py::test_an_unknown_order_field_is_refused` | "An unknown filter field or order key is refused with the ones that exist" |
+| `routers/test_query_typed_order.py::test_a_field_the_kind_does_not_have_is_refused` | the same scenario (`invalid_filter`, suggests `status`) |
+| `routers/test_query_typed_order.py::test_total_counts_every_match_not_the_page` | "A parent's read counts its children…" (`limit: 0`, `total` 23), the find matrix |
+| `routers/test_query_typed_order.py::test_total_holds_under_a_transitive_parent` | the same scenario, "Everything under a project…" |
+| `routers/test_graph_router.py::test_walk_returns_neighbors` | "The agent reads the decision, then lists the evidence…" |
+| `routers/test_graph_router.py::test_query_by_kind_folds_list` | the find matrix (type filter), every `find {"type": …}` scenario |
+| `routers/test_graph_router.py::test_query_by_outgoing_of_folds_outgoing` | "The agent reads the decision, then lists the evidence…" (`outgoing_of`, total 22) |
+| `routers/test_graph_router.py::test_query_where_filters_by_title` | the `where` scenarios and the kept `test_where_takes_an_operator_map` |
+| `routers/test_graph_router.py::test_query_unknown_where_field_is_refused` | "An unknown filter field or order key is refused…" |
+| `routers/test_graph_router.py::test_query_paginates` | "Paging to the end misses nothing…", the find matrix |
+| `routers/test_graph_router.py::test_query_parent_one_level_opt_out_misses_nested_register_item` | "Everything under a project, or only what sits directly under it" |
+| `routers/test_graph_router.py::test_second_register_under_same_project_is_not_blocked_by_transitive_rollup` | the same scenario |
+| `routers/test_graph_router.py::test_a_padded_id_reads_the_same_node_as_its_bare_form` | "A padded id walks the same links as the plain one" (`@bug:a2kay-wj2`) |
+| `core/test_cursor.py::test_graph_query_rejects_a_malformed_cursor` | `test_a_malformed_cursor_is_an_input_error` (pure, kept) |
+| `core/test_cursor.py::test_graph_query_pages_are_stable_across_an_interleaved_write` | kept `test_paging_to_the_end_yields_every_row_once` (kills the same two `decode_bound` mutants), `test_result_invariants` paging-across-a-write tests |
+| `services/search/test_search_matches.py::test_a_quoted_phrase_matches_as_a_phrase` | "A word finds its forms, a quoted phrase finds only itself" |
+| `services/search/test_search_matches.py::test_every_word_must_occur_somewhere_in_the_entity` | the same scenario, "A word no entity holds finds nothing" |
+| `services/search/test_search_matches.py::test_one_hit_per_entity_with_its_passage_count` | the find matrix (`walk_pages`: no entity twice) |
+| `routers/test_wire_v2_scenarios.py::test_an_alias_one_entity_answers_to_is_that_entity` | "The code itself opens the entity that answers to it" |
+| `routers/test_wire_v2_scenarios.py::test_a_name_nothing_answers_to_points_at_find` | "A misspelled name is refused with a pointer to find" |
+| `routers/test_wire_v2_scenarios.py::test_a_cursor_is_bound_to_its_query_text_and_facet_included` | "A cursor resumes only the query that returned it" |
+| `routers/test_padded_id_identity.py` (whole file, 4) | "A padded id reads the same entity", "A padded id walks the same links…", and the create paths in `entities` |
+| `routers/test_read_size.py::test_children_are_counted_not_listed` | "A parent's read counts its children instead of listing them" |
+| `routers/test_read_size.py::test_backlinks_are_capped_at_twenty_and_counted_by_type_and_edge` | "The agent reads the decision…" (20 links, `link_counts` 22) |
+| `routers/test_read_size.py::test_a_child_names_its_parent_in_ancestors_not_as_a_link` | "Everything under a project…" (`ancestors.*.ref`) |
+| `routers/test_read_size.py::test_short_body_comes_back_whole_without_an_outline` | "The agent follows a find hit into the section it came from" |
+| `routers/test_read_size.py::test_long_body_is_lead_plus_outline` | "A transcript on one long line is read part by part" |
+| `routers/test_read_size.py::test_section_returns_that_section` | "The agent follows a find hit into the section…" (contains / does not contain) |
+| `routers/test_read_size.py::test_star_returns_the_whole_body` | the part-by-part scenario (`every part … reads back the whole body`) |
+| `routers/test_read_size.py::test_every_part_of_a_long_body_is_reachable_and_every_read_fits` (2 items) | the same scenario |
+| `routers/test_entity_router.py::test_read_returns_version_and_counts_children` | "A parent's read counts its children…" |
+| `routers/test_entity_router.py::test_read_lists_each_linked_entity_once` | "The agent reads the decision…" and "A claim's read shows the decision that rests on it" |
+| `routers/test_entity_router.py::test_read_missing_is_not_found` | "A misspelled name is refused with a pointer to find" |
+| `services/test_entity_reader.py::test_missing_id_raises_not_found` | the same scenario, `test_mcp_resources::test_missing_id_resource_raises` |
+| `test_self_correcting_errors.py::test_read_registered_type_missing_entity_raises_not_found` | the same |
+| `services/test_resolve_kind_id.py::test_kind_id_anchor_binds_unambiguously`, `test_bare_unambiguous_id_resolves`, `test_zero_padded_bare_id_resolves_to_unpadded_node`, `test_alias_resolves_to_its_entity`, `test_zero_padded_kind_id_anchor_resolves` | the read-by-code, padded-id and alias scenarios; the other 8 tests in the file stay |
+
+## ix: kept, because mutation showed they are unique
+
+| test | mutants only it kills | what it catches |
+|---|---|---|
+| `routers/test_read_size.py::test_unknown_section_is_refused_with_the_outline_as_hint` | `core/sections.hint` #1, `entity_view._section_view` #38, #41 | the hint text of an unknown section. The scenario checks the code and the allowed ids, not the hint. |
+| `routers/test_read_size.py::test_link_counts_absent_when_both_lists_are_complete` | `entity_view.link_rows` #6 | `link_counts` left out when nothing was cut |
+| `routers/test_wire_v2_scenarios.py::test_facet_counts_the_whole_match_set` | `GraphStore.facet` #25, #26, `retrieval._facet` (19 mutants) | facet counts over the whole match set, not the page |
+| `routers/test_wire_v2_scenarios.py::test_edge_narrows_a_link_walk` | `retrieval._edge` #9, #12–#14 and 6 more | `edge` narrowing a `backlinks_of` walk |
+| `test_r3_find_contract.py::test_where_takes_an_operator_map` | `QueryShape.__init__` #55–#58 | the nested `{"date": {">=": …}}` form on a field the kind gets from the kernel (`created`) |
+| `routers/test_graph_router.py::test_backlinks_filter_by_origin` | `GraphStore.bind_containment` #27, #28 | backlinks filtered by the origin's kind |
+| `core/test_cursor.py::test_paging_to_the_end_yields_every_row_once` | `cursor.decode_bound` #8, #11 | a decoded keyset bound of the wrong type |
+| `services/search/test_find_alias.py::test_a_prefix_of_an_alias_names_the_alias` | `SearchStore.matches` #38 (a timeout) | a prefix of an alias naming that alias |
+
+## Cost
+
+| phase | wall time |
+|---|---|
+| setup: sandbox resync, `uv sync`, scripts | ~30 min |
+| i0 generate (3228 mutants; a surviving mutant re-runs all 720 matrix items) | 22 min |
+| i0 kept (20 rows only) | 4 min |
+| ix generate (5272 mutants, 52 candidates alone) | 29 min |
+| ix kept, attempts 1–3 (broad kept: `xdist_group` marker unknown under `-p no:xdist`; `test_mcp_names_resolve` fails on mutated source; disk full from 22,000 left-over pytest temp dirs) | ~100 min, no result |
+| ix kept, attempt 4 (narrow kept, 1788 left-over mutants; a flaky clean run) | 43 min, no result |
+| ix kept, attempt 5 | ~45 min |
+| re-check of 120 lost mutants, one by one, plus finding the killers | ~60 min |
+
+The kept run's mutants ran **185 tests each on average** (median 158, max 542): mutmut picks every test that
+calls the mutated function, and every router function is called by most of the suite. The serial stats run
+and the serial clean run of the kept selection (17–24 min each) came before any mutant ran, on every attempt.
+
+Limit: subprocess-driven scenarios (`@subprocess`) run unmutated code in the child, so mutation cannot credit
+them. This mattered for the `jobs` and `owner` domains, not for `index`.

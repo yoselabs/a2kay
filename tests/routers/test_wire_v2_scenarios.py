@@ -16,7 +16,6 @@ import pytest
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.typed_errors import (
     AmbiguousRefError,
-    CursorMismatchError,
     IdExistsError,
     InvalidArgumentError,
     InvalidFilterError,
@@ -49,12 +48,6 @@ def _refs(page: Any) -> list[str]:
 # --- name addressing ---------------------------------------------------------------------
 
 
-def test_an_alias_one_entity_answers_to_is_that_entity(c: Components) -> None:
-    run(c.entity_router.create(type_="research", id_="326", title="Agent skills packaging", fields={"aliases": ["R189"]}))
-    read = run(c.entity_router.read(ref="r189"))
-    assert read.ref == "research/326"
-
-
 def test_a_name_several_entities_answer_to_is_ambiguous(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Northwind"))
     run(c.entity_router.create(type_="company", id_="2", title="Northwind"))
@@ -64,12 +57,6 @@ def test_a_name_several_entities_answer_to_is_ambiguous(c: Components) -> None:
     assert details["argument"] == "backlinks_of"
     assert details["text"] == "Northwind"
     assert {d["ref"] for d in details["candidates"]} == {"person/1", "company/2"}
-
-
-def test_a_name_nothing_answers_to_points_at_find(c: Components) -> None:
-    with pytest.raises(NotFoundError) as caught:
-        run(c.entity_router.read(ref="P999"))
-    assert "find" in (caught.value.hint or "")
 
 
 def test_a_ref_that_names_nothing_is_not_retried_as_a_name(c: Components) -> None:
@@ -242,23 +229,6 @@ def test_path_is_not_a_filter_nor_an_order(c: Components) -> None:
     for order in ("path", "uri"):
         with pytest.raises(Exception, match=r"bad_order|cannot order"):
             run(c.graph_router.query(type_="project", order=order))
-
-
-def test_a_cursor_is_bound_to_its_query_text_and_facet_included(c: Components) -> None:
-    for n in (1, 2, 3):
-        run(c.entity_router.create(type_="project", id_=str(n), title=f"Acme {n}"))
-    cursor = run(c.graph_router.query(type_="project", order="title", limit=1)).next_cursor
-    assert cursor
-    with pytest.raises(CursorMismatchError):
-        run(c.graph_router.query(type_="project", order="-title", limit=1, cursor=cursor))
-    with pytest.raises(CursorMismatchError):
-        run(c.graph_router.query(type_="project", order="title", facet="status", limit=1, cursor=cursor))
-    text = run(c.graph_router.query(text="Acme", limit=1))
-    assert text.next_cursor
-    second = run(c.graph_router.query(text="Acme", limit=1, cursor=text.next_cursor))
-    assert _refs(second) != _refs(text)
-    with pytest.raises(CursorMismatchError):
-        run(c.graph_router.query(text="Fabrikam", limit=1, cursor=text.next_cursor))
 
 
 # --- a field refusal carries the kind -----------------------------------------------------------

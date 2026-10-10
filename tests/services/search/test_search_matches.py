@@ -114,26 +114,6 @@ def test_a_month_matches_its_days_and_not_another_month(store: SearchStore) -> N
     assert _refs(store, "2026-07") == [_uri("research/189")]
 
 
-@pytest.mark.usefixtures("no_embedder")
-def test_a_quoted_phrase_matches_as_a_phrase(store: SearchStore) -> None:
-    assert _refs(store, '"round 12"') == [_uri("research/326")]  # not "round twelve"
-
-
-def test_every_word_must_occur_somewhere_in_the_entity(store: SearchStore) -> None:
-    # "Fabrikam" and "supported" sit in different sections (chunks) of research/326.
-    result = search(store, "Fabrikam supported", visibility=FULL)
-    assert [h.node_uri for h in result.hits if h.match == "text"] == [_uri("research/326")]
-
-
-def test_one_hit_per_entity_with_its_passage_count(store: SearchStore) -> None:
-    result = search(store, "Tailspin pricing", limit=8, visibility=FULL)
-    text = [h for h in result.hits if h.match == "text"]
-    assert [h.node_uri for h in text] == [_uri("call/1")]
-    assert text[0].hits is not None
-    assert text[0].hits >= 5  # five sections each say it, plus the title
-    assert result.total == 1
-
-
 def test_limit_counts_entities_and_total_is_exact_beyond_twenty(store: SearchStore) -> None:
     result = search(store, "Northwind routine", limit=50, visibility=FULL)
     refs = [h.node_uri for h in result.hits]

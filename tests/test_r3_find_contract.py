@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.typed_errors import AppError
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -36,22 +35,6 @@ def test_where_takes_an_operator_map(c: Components) -> None:
     glued = run(c.graph_router.query(type_="project", where={"created>=": "2020-01"})).total
     nested = run(c.graph_router.query(type_="project", where={"created": {">=": "2020-01"}})).total
     assert nested == glued == 4
-
-
-def test_where_null_means_missing_and_not_null_means_present(c: Components) -> None:
-    missing = run(c.graph_router.query(type_="project", where={"tags": None}))
-    present = run(c.graph_router.query(type_="project", where={"tags!=": None}))
-    assert sorted(_refs(missing)) == ["project/10", "project/100"]
-    assert sorted(_refs(present)) == ["project/1", "project/2"]
-
-
-def test_a_negative_limit_is_refused(c: Components) -> None:
-    with pytest.raises(AppError):
-        run(c.graph_router.query(type_="project", limit=-1))
-
-
-def test_numeric_ids_list_in_number_order(c: Components) -> None:
-    assert _refs(run(c.graph_router.query(type_="project"))) == ["project/1", "project/2", "project/10", "project/100"]
 
 
 def test_intro_stats_count_inline_items_apart_so_totals_reconcile(c: Components) -> None:

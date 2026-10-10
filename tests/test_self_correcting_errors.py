@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import A2KayError, NotFoundError, UnknownTypeError
+from a2kay.core.typed_errors import A2KayError, UnknownTypeError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.ontology_store import OntologyStore, require_type
 from a2kay.services.validation import ValidationService
@@ -69,14 +69,6 @@ def test_require_type_returns_schema_for_known_type(tmp_path: Path) -> None:
 
 
 # --- unknown type on a verb -------------------------------------------------
-
-
-def test_read_registered_type_missing_entity_raises_not_found(tmp_path: Path) -> None:
-    router, _ontology = _setup(tmp_path)
-    # ``project`` is registered; id 999 does not exist → entity-not-found, NOT UnknownTypeError.
-    with pytest.raises(NotFoundError) as exc:
-        run(router.read(ref="project/999"))
-    assert not isinstance(exc.value, UnknownTypeError)
 
 
 # --- unknown download format ------------------------------------------------

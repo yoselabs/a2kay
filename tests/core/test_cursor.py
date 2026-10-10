@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.cursor import decode, encode
-from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -56,25 +56,6 @@ def _setup(tmp_path: Path, n: int) -> tuple[EntityRouter, GraphRouter]:
     for i in range(1, n + 1):
         run(entity.create(type_="note", id_=f"n{i:02d}", title=f"N{i}"))
     return entity, graph
-
-
-def test_graph_query_rejects_a_malformed_cursor(tmp_path: Path) -> None:
-    _entity, graph = _setup(tmp_path, 2)
-    with pytest.raises(InvalidArgumentError) as exc:
-        run(graph.query(type_="note", cursor="not-a-cursor"))
-    assert exc.value.kind == "input"
-
-
-def test_graph_query_pages_are_stable_across_an_interleaved_write(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path, 6)
-    first = run(graph.query(type_="note", limit=3))
-    assert [i.id for i in first.items] == ["n01", "n02", "n03"]
-
-    # A row that sorts BEFORE the open cursor — exactly what shifts an offset.
-    run(entity.create(type_="note", id_="n00", title="N0"))
-
-    second = run(graph.query(type_="note", limit=3, cursor=first.next_cursor))
-    assert [i.id for i in second.items] == ["n04", "n05", "n06"]
 
 
 def test_paging_to_the_end_yields_every_row_once(tmp_path: Path) -> None:
