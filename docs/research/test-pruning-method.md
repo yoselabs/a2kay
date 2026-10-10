@@ -126,11 +126,11 @@ selection with scenarios, `--max-children 12`. On the `HEAD` snapshot it yields 
 |---|---|---|---|
 | **mutmut** | 3.8.0, 2026-09 | ✅ | Already proven here. Mutants are switched at call time by a trampoline, so one `mutants/` tree serves every mutant. It records which tests reach each function (`tests_by_mangled_function_name`) and runs only those, with `-x` hard-coded (`runners/harness.py`). It keeps results between runs and re-runs only functions whose hash changed. It has `only_mutate`, `mutate_only_covered_lines`, `--max-children`, and `process_isolation = "forkserver"`. |
 | **coverage.py dynamic contexts** (`--cov-context=test`) | 7.x | ✅ as a filter | Per-test lines for +6% time (1.3). It finds the tests that are certainly unique (11%). It cannot prove a test is redundant: covering a line is not checking it. |
-| **pytest-gremlins** | 1.11.3, 2026-10 | untested | Newest of the lot. A pytest plugin with mutation switching, coverage-guided test selection, a content-hash cache, and xdist support ([docs][gremlins]). Its own benchmark against mutmut predates mutmut 3, by its own note. Its docs do not say whether it reports which tests kill each mutant, and that is the one output pruning needs. Worth one trial on `fuzzy.py` before switching. |
+| **pytest-gremlins** | 1.11.3, 2026-10 | ❌ (tried, see Tool trial 2026-10-10) | Newest of the lot. A pytest plugin with mutation switching, coverage-guided test selection, a content-hash cache, and xdist support ([docs][gremlins]). Its own benchmark against mutmut predates mutmut 3, by its own note. Tried: it records no killing test (the enabled executor reads only the exit code, with `-x`). |
 | **cosmic-ray** | 8.7.0, 2026-08 | ❌ | Maintained, with a session database and distributed workers. Its tutorial runs the configured test command in full for every mutant ([intro][cr]); nothing in it selects tests per mutant. The gremlins comparison table claims cosmic-ray has coverage guidance, without detail. Whole-suite runs per mutant are the cost this job avoids. |
-| **poodle** | 1.3.4, 2026-04 | untested | Maintained, with multi-threaded workers (`-w`). Its docs say nothing about selecting tests per mutant or reporting which tests kill a mutant, so it offers nothing mutmut lacks here. |
+| **poodle** | 1.3.4, 2026-04 | ❌ (tried, see Tool trial 2026-10-10) | Maintained, with multi-threaded workers (`-w`). Its docs say nothing about selecting tests per mutant or reporting which tests kill a mutant, so it offers nothing mutmut lacks here. |
 | **mutatest** | 3.1.0, 2022-02 | ❌ | Unmaintained since 2022. |
-| **mutahunter** | 1.3.2, 2025-04 | ❌ | LLM-written mutants for any language. It adds model cost and non-determinism to a proof that must be repeatable. |
+| **mutahunter** | 1.3.2, 2025-04 | ❌ (tried, see Tool trial 2026-10-10) | LLM-written mutants for any language. Tried: repeatable with a local model at temperature 0, but it crashed on most files, emitted no-op mutants and reports no per-test kills. |
 | **pytest-testmon** | 2.2.0, 2025-12 | ❌ for pruning | It stores per-test fingerprints of the code blocks each test ran, to select tests after a change. Its granularity and format are built for selection, not for proving redundancy. Coverage contexts give the same "which test reaches what" with a documented API. |
 | **Coverage-based reduction (greedy set cover, HGS)** | literature | ❌ as a proof, ✅ as a filter | Keeping coverage constant can lose much of the fault detection (Rothermel et al., ICSM 1998). Coverage by system-level tests is the weakest evidence: they leave many methods pseudo-tested ([Niedermayr et al., 2016][pseudo]). The scenarios here are exactly such tests. |
 | **Mutation-based reduction** | literature | ✅ | Treating killed mutants as the requirement a reduced suite must keep is the method of [Shi et al., FSE 2014][shi]. This is the ledger's rule. |
@@ -304,6 +304,57 @@ The time saved follows the tests deleted, not the count: the first pass saved 9.
   YAML, the order of side effects across processes) are covered by judgement, as in the ledger.
 - Tests that run only outside the container (`macos`, the launchd tests) stay out of the proof. Mark
   them as kept.
+
+## Tool trial 2026-10-10
+
+pytest-gremlins, poodle and mutahunter, each run on the `attachments` domain against the baseline, `make prune
+DOMAIN=attachments` (`.prune/attachments/`). Setup, the same for every tool:
+
+- **Image.** The test image plus the three tools, in an image of its own; mutahunter in a venv of its own. Run in
+  the OrbStack container, never on the host. Another job used the same VM during the poodle and mutahunter
+  runs, so treat the wall times as a range.
+- **Code.** The four modules the baseline mutated: `core/attachments.py`, `services/files/attachments.py`,
+  `services/projection.py`, `bootstrap/jobs/project_attachment.py`. The other five domain modules had no line
+  that a candidate covers.
+- **Tests.** The baseline's 41 candidate tests (`candidates.txt`), with the test files restored to the commit
+  the baseline ran on. Excluded marks: `model`, `macos`, `slow`.
+- **Scope difference.** The baseline mutates only lines that candidates cover (56 lines). All three tools
+  mutate whole files. So most of their survivors are on lines no candidate reaches: such a survivor means "not
+  reached", not "reached and unchecked". Their verdicts are compared with the baseline line by line, on the
+  56 baseline lines.
+
+| tool | version | time (container) | mutants | matches baseline | per-test attribution | useless-test list | survivor list | repeatable | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| **run.py + mutmut** (baseline) | mutmut 3.8.0 | 26 s for stage A (174 s for the whole pass, 48 s of it contexts) | 211; covered lines only; 162 killed | n/a | ✅ Stage A runs without `-x`, so every killing candidate is recorded for each mutant | ✅ the deletable list | ✅ per mangled function name | ✅ deterministic, cached | ✅ keep |
+| **pytest-gremlins** | 1.11.3 (2026-10-08) | 127–165 s with 8 workers; 636 s serial | 135 (5 operator families); 25 zapped | ✅ where both mutate. It covers 20 of the 56 lines with 27 mutants (mutmut: 122 on those lines); 23 zapped. The 4 survivors are on lines where mutmut also has survivors. 106 of its 110 survivors are on lines no candidate covers | ❌ `killing_test` is the literal `"unknown"`. The only enabled executor runs a subprocess with `-x` and reads the exit code. The fork and inprocess executors would fill it, but they are disabled pending upstream issue #532. `selected_tests` (coverage) is listed per gremlin; kills per test are not | ❌ | ✅ file, line and operator; no function name | ✅ 3 runs, 0 verdicts differ | ❌ it cannot prove a test redundant; on the same lines it makes about 1/4.5 of mutmut's mutants |
+| **poodle** | 1.3.4 (2026-04) | 440 s alone, 578 s under load; 8 workers | 574 (11 mutators; 198 are string mutations); 102 found | ✅ mostly. It covers 42 of the 56 lines with 103 mutants (mutmut: 210 on those lines); 81 found. 4 are not found on lines where every mutmut mutant was killed (different operators). 446 of its 472 survivors are on lines no candidate covers | ❌ The trial result holds the exit code only (`found`, reason). Each mutant runs the whole test command with `-x`; nothing selects tests | ❌ | ✅ unified diff per mutant; no function name | ✅ the same 472 survivors twice. A timeout counts as **not found**, and run 1 had 4 timeouts under load: the wrong direction for a deletion proof | ❌ slowest, and no attribution |
+| **mutahunter** | 1.3.2 (2025-04; no release since) | 250–280 s (qwen2.5:7b); 554 s (phi4 14.7B); serial | 15 generated with qwen, 26 with phi4, for 4 files | ❌ not comparable. qwen2.5:7b: 1 real kill. Its 3 "survivors" are no-ops: the mutated line equals the original, plus a comment. 1 syntax error. phi4: 8 killed, 9 survived, 4 syntax errors | ❌ It swaps the source file in place, runs the test command and reads the exit code | ❌ | ✅ by function, in the LLM's YAML. The verdicts sit only in `debug.log`, matched by order | ✅ with the same local model at temperature 0: the same 15 mutants and verdicts twice. A different model gives different mutants | ❌ it crashed on 5 of 8 file runs (below) and produced too few mutants to prove anything |
+
+**Why mutahunter crashed.** Two failures, both in mutahunter itself:
+
+- A mutant that breaks indentation still passes its tree-sitter syntax check, then fails pytest with exit code 4.
+  The handler for that case increments an attribute that was never set (`unexpected_test_error_mutants`).
+  The `AttributeError` aborts the whole file.
+- The model's YAML did not parse after its 2 retries, so the file got 0 mutants.
+
+**Cost of mutahunter.** No hosted-model API key was configured, so it ran offline on a local Ollama (0.34.4)
+at $0. Mutahunter logs no token counts. An estimate: one call per file sends the numbered source plus about 1k
+tokens of prompt, which is about 13k input tokens for these 4 files (37 KB of source). The output was a few
+hundred tokens per file. At gpt-4o-mini prices that is under $0.01 a run. The cost is not the problem: what
+it produces is.
+
+**Verdict.**
+
+- **None of the three replaces run.py.** Pruning needs one output: every test that kills each mutant. Only
+  run.py's stage A produces it. pytest-gremlins and poodle stop at the first failure, and the per-mutant test
+  name is missing from their results.
+- **None is worth adding next to run.py either.** Their only extra output is a survivor list over whole files,
+  which tells you what no test reaches. Coverage already gives that. On the lines both tools mutate, mutmut
+  generates more mutants and agrees with them.
+- **pytest-gremlins is the one to recheck.** Its data model has a `killing_test` field, and upstream #532 would
+  enable the executors that fill it. Even then it records a single killer (`-x`), not the full set run.py needs.
+- **mutahunter stays ❌.** It is repeatable, so non-repeatability was the wrong reason. The reasons that hold:
+  it crashed on most files, it emits no-op mutants, and it has had no release since 2025-04.
 
 ## Sources
 

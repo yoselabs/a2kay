@@ -850,3 +850,183 @@ Unit suite, same scope as the third pass's totals (items counted by `pytest --co
 | before | 1,794 | 36,982 | 2,309 |
 | after | 1,772 | 36,779 | 2,268 |
 | **change** | **−22** | **−203** | **−41** |
+
+
+# Fourth pass (stopped): `entities` and `index` in the container
+
+Stopped on an owner decision (2026-10-10): `create` and `update` are about to be split, which changes the
+`entities` modules and voids their mutants. No test was deleted. Unit suite unchanged at 1,772 test functions,
+36,779 lines, 2,268 pytest items (the pure-logic cut's after; counted the same way, items in the container).
+
+## What ran
+
+`scripts/prune/run.py` in the test image, `exclude_marks` and `skip` as in `domains.toml`. Image and volumes
+carried a suffix (`make prune TEST_IMAGE=… PRUNE_VOLUMES=…`, new in the Makefile) so a second worktree's
+container jobs could run beside it. Load: one or two other containers ran the whole time, at 130–850% CPU
+on a 14-core machine; every rate below carries that.
+
+| domain | owned unit tests | candidates | kept selection (scenarios) | mutants | candidate tests per mutant: mean / median |
+|---|---|---|---|---|---|
+| entities | 1,143 | 1,026 | 780 (158) | 5,717 | 160 / 22 |
+| index | 552 | 505 | 1,108 (158) | 7,384 | 69 / 42 |
+
+The research estimate was 828 and 413 candidates. The third pass's domains ran 3–14 tests per mutant in
+stage A; here the core modules (`core/entity.py`, `document`, `frontmatter_io`, `field_types`) are reached
+by about half of all candidates, so a few hundred mutants run 400–560 tests each.
+
+Three orders were tried on `entities`:
+
+| order | progress | rate |
+|---|---|---|
+| stage A without `-x` (the third pass's script) | 0 of 5,717 mutants after 25 min | the first mutants ran 562 candidates each, ~10 min per mutant |
+| stage B first (kept set, `-x`), A on its survivors | 800 of 4,983 in 63 min | 551 killed, 230 survived (29%), 19 errors; a survivor runs its whole kept set (mean 124 tests, scenarios among them), 6+ min each |
+| **stage A with `-x` first**, B on K, A without `-x` on L only | 3,000 of 5,717 in 163 min | 2,166 killed (72%), 834 survived; 124 tests per mutant mean, median 20; 3.3 s wall per mutant at 12 workers |
+
+`index` ran stage A with `-x` at 4 workers beside it: 600 of 7,384 mutants, 424 killed, 176 survived,
+37 tests per mutant mean, ~5 s wall per mutant. One test fails with no mutant live and was left out:
+`contracts/test_mcp_names_resolve.py::test_every_named_identifier_resolves` (it scans `src/`).
+
+Candidate tests cost about half a kept test (junit durations from the contexts run: mean 1.9 s against
+3.3 s, medians 1.0 s and 2.2 s), which is why A-first with `-x` wins: a mutant no candidate kills pays one
+candidate run and never reaches the kept set; a killed one stops at its first failing candidate.
+
+## Partial results
+
+None is worth keeping. The per-mutant caches sit in the `a2kay-prune-ei-*` volumes, keyed by each mutant's
+diff and its tests' files; the split rewrites the `entities` modules, and many `index` candidates go through
+`create`/`update`. Drop the volumes (`docker volume rm $(docker volume ls -q | grep a2kay-prune-ei)`) and
+the `a2kay-test-ei` image.
+
+## What the next run should change
+
+- **Keep A-first with `-x`** (now in `run.py`): stage A with `-x` on every mutant gives K; B with `-x` on K
+  gives L; only L re-runs its candidates without `-x`, to name every killer for the greedy cover. L and K mean
+  what they meant in the third pass. Projected for `entities` at this load: stage A ~5 h, B mostly cheap
+  (72% of A's kills; most die on the first kept test), then L.
+- **Run alone.** Two prune runs plus another agent's container on 14 cores gave each test process well under
+  a core. The rate above is not the machine's.
+- **Fallback if L is large:** skip L's full re-run and credit the one candidate A's `-x` run named. The cover
+  is still valid, only not minimal; say so in the ledger.
+- **Consider splitting the domain** after the `create`/`update` split: mutating the core modules only once,
+  with their own small candidate set, would take the 400–560-test tail out of `entities` and `index` alike.
+- The research estimate of deletable tests (150–310) stands unproven.
+
+# Fourth pass (subprocess coverage), dry run — stopped
+
+Stopped by owner decision (2026-10-10): a create/update refactor comes first. The tooling stays; the `jobs`
+full run was stopped part-way. Owner request (2026-10-10): make the prune see scenarios that run a2kay in a child process (`python -m a2kay
+serve`, the bridge, the daemon's child, jobsdk), then re-run `owner` and `jobs`. Dry run: reports only, no test
+edited. Tree: commit `3aebc79` (the `any-proc` extraction) plus the uncommitted changes to `scripts/prune/`,
+built as a snapshot image so concurrent edits to the worktree could not leak into the run.
+
+## How the prune follows the child
+
+- **Coverage.** The contexts run passes `--cov-config=scripts/prune/coverage.toml` instead of pyproject's
+  `[tool.coverage.run]`. With pyproject's `patch = ["subprocess"]`, coverage's own `.pth` started a
+  context-less tracer in each child first, and an `a2kay serve` child's lines landed in no test (measured: a
+  scenario that serves over HTTP got 8 lines in `owner/`, 0 in `serve.py`). Without the patch, pytest-cov's
+  `.pth` starts the child's coverage in the context of the test that spawned it (`COV_CORE_CONTEXT`): the same
+  scenario then gets 103 lines in `serve.py` and 4,201 in `services/`. `sigterm = true` saves a child's data
+  when it is stopped; data files a late child writes after pytest-cov combined are combined by `run.py`.
+- **Marks.** `net` and `subprocess` left `exclude_marks` (`scripts/prune/domains.toml`); `model`, `macos` and
+  `slow` stay out. Every scenario that starts a child carried `@net @subprocess`, so before this change they
+  were neither in the contexts run nor in any mutation run: following the child alone would have changed
+  nothing.
+- **Mutation.** Nothing to build: `run_mutant` sets `MUTANT_UNDER_TEST` and `PYTHONPATH=<mutants>/src`, every
+  spawn site passes `os.environ` on (`serving.py`, `steps/owner.py`, `daemon.py`, `runner._child_env`), and no
+  spawn uses `-I` or `-E`. Proof: `a2kay.owner.bridge.x_ensure_up__mutmut_1` (`if not loaded():` → `if
+  loaded():`) runs only inside the `a2kay bridge` child of
+  `test_with_the_login_item_loaded_but_the_server_down_the_bridge_starts_it_then_gives_up`. With
+  `MUTANT_UNDER_TEST` empty the scenario passes; with the mutant live it fails (`the fake "launchctl" log …
+  contains 'kickstart' is false`).
+- **Plugin order.** In images built today, entry points load `bdd-tags` before `pytest-bdd`, so pytest-bdd's
+  `pytest_bdd_apply_tag` (firstresult, last registered runs first) turns `@spec:x` into a marker and
+  `--strict-markers` fails collection of all 215 scenarios (84 errors in the contexts run). The host loads
+  them the other way round. `run.py` loaded pytest-bdd by name first (`-p no:pytest-bdd -p
+  pytest_bdd.plugin`) for this pass. The fix landed in `bdd-tags` 0.1.1 (`tryfirst=True` on its hook) and
+  the override is gone from `run.py`.
+
+## Cost
+
+The contexts run, uncached, 12 workers: 45 s with the old marks, 51 s with `net`/`subprocess` in, 48 s with
+the children followed as well (pytest's own time; other containers shared the machine). Following the child
+costs nothing measurable; the extra scenarios cost about 6 s. Stage B grows with the scenarios added to the
+kept set: owner 770 tests per mutant (was 675), 28 min.
+
+## Results (candidate mode)
+
+| domain | candidates | mutants | K | killed by the kept set | L | keepers (functions) | deletable by mutation | third pass: candidates / keepers / deletable |
+|---|---|---|---|---|---|---|---|---|
+| owner | 57 | 433 | 336 | 257 | 79 | 42 | 11 | 83 / 53 / 25 |
+| jobs | 64 | 1139 | 789 | 673 | 116 | 22 | 21 | 84 / 31 / 33 |
+
+Candidates fell because the third pass and the pure-logic cut deleted or merged tests since; the deletable
+count is of the tests that are left.
+
+- **jobs: the child mattered.** Of 1,096 mutants in both runs, stage B now kills 216 the kept set could not
+  reach before: 157 had no kept test covering them and 59 survived it. They sit in `spoke_client`,
+  `jobsdk/main`, `scheduler`, `history`, `runner._execute_job_subprocess`: code that runs in the job child or
+  behind the served spoke. L fell from 339 to 116; verify lost nothing.
+- **owner: the child did not matter.** Stage B flipped 3 mutants from survived to killed. The 53 keepers of
+  the third pass were not caused by invisible children: 22 mutants in `bootstrap/install.py`
+  (`_bootstrap_root`, `_load_manifest`, `_pack_dir`, `resolve_pack_chain`) break the import of
+  `tests/test_bootstrap.py`, pytest exits 4 in both stages, stage B counts that as lost, and verify then keeps
+  every candidate that ran (27 functions today, 34 in the third pass). The remaining 15 keepers kill
+  mutants in `owner/daemon.py`'s exit classification, `core/layout.py`, `attach_recipe`, `transport/version`
+  and `server_token` that scenarios reach but do not assert on.
+- **Open decision:** counting a stage-B collection error as detected (the clean run passed, so the mutant is
+  what broke collection) would free most of owner's 27 error-driven keepers. Not changed here.
+
+owner, deletable by mutation (11): `core/test_layout_git_attributes.py::test_text_attachments_keep_git_default_diff_merge_and_line_endings`,
+`routers/test_meta_feedback.py::test_feedback_is_a_write_verb_on_the_meta_router`,
+`test_attach_recipe.py::test_snippet_resolves_the_real_instance_token_when_none_is_given`,
+`test_client_bridge.py::test_ensure_up_gives_up_after_the_wait`,
+`test_owner_bridge_cli.py` (`test_owner_login_item_status_reads_the_users_launchagents`,
+`test_status_reports_no_server_with_start_instruction`, `test_token_prints_a_stable_secret`),
+`test_owner_daemon.py` (`test_supervise_leaves_version_skew_untouched`, `test_supervise_never_restarts_an_owner_conflict`),
+`test_serve_version_skew.py::TestBuildIdentity::test_reflects_the_git_checkout`,
+`test_server_token.py::test_token_is_minted_once_and_stable`. Five were kept on judgement in the third pass
+(git environment, verb surface, secrets).
+
+jobs, deletable by mutation (21): `services/jobs/test_history.py::test_last_returns_the_most_recent_row`;
+`services/jobs/test_loopback_ctx.py` (`test_create_maps_to_entity_create_and_rehydrates`,
+`test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape`, `test_llm_is_local_and_unaffected_by_the_spoke`);
+`services/jobs/test_manifest.py::test_metadata_read_without_execution`;
+`services/jobs/test_manifest_resource_limits.py::test_resource_limits_read_without_execution`;
+`services/jobs/test_profile_regen.py::test_regen_is_a_noop_without_a_kernel`;
+`services/jobs/test_scheduler.py` (`test_due_job_is_dispatched_once_off_loop_and_recorded`, `test_job_without_a_schedule_is_never_dispatched`);
+`services/jobs/test_spawner.py` (`test_lease_is_minted_for_the_run_and_revoked_after`, `test_lease_is_revoked_when_the_job_times_out`,
+`test_untrusted_vault_is_refused_before_minting_or_spawning`); `services/jobs/test_spawner_args.py`
+(`test_lease_still_revoked_on_exit_with_args`, `test_spawner_delivers_args_to_the_job_over_stdin`);
+`services/jobs/test_spoke_client.py` (`test_a_return_decodes_to_the_clean_value`, `test_client_version_is_the_running_a2kay`,
+`test_invoke_sends_kwargs_under_their_wire_names`); `services/jobs/test_triggers.py::test_trigger_matches`;
+`services/llm/test_select_provider.py::test_select_provider_unavailable_translates_to_no_provider`;
+`test_spoke_auth.py` (`test_live_lease_passes_through`, `test_revoked_lease_is_401`). Several are leases,
+spoke auth or process-boundary tests the third pass kept on judgement.
+
+Catch nothing (candidates that ran against a mutant and killed none): owner 1
+(`test_serve_version_skew.py::TestBuildIdentity::test_reflects_the_git_checkout`), jobs 0.
+
+## Full mode
+
+`make prune DOMAIN=<d> FULL=1` (report in `.prune/<d>-full/`) mutates every line any test covers in the
+domain, not only the candidates' lines. Stage A becomes a census: each mutant against every owned unit test
+covering it, without `-x`, so each test's kills are known. Stage B runs every mutant the census left to the kept
+set. Every report (both modes) lists **catch nothing**: tests that ran against a mutant and killed none
+(the candidates in candidate mode, every owned unit test in full mode). The full report adds **behaviour
+nothing checks**: surviving mutants grouped by function. A stage-B collection error is not counted as a survivor.
+
+- **owner, full:** 899 mutants; the candidate analysis matches candidate mode (42 keepers, 11 deletable);
+  catch nothing 1 (`test_serve_version_skew.py::TestBuildIdentity::test_reflects_the_git_checkout`);
+  **233 surviving mutants in 43 functions**. The largest: `owner/daemon.py` (`__init__` 21,
+  `_classify_exit` 21, `default_child_command` 16, `_default_spawn` 14), `owner/login_item.install` 13,
+  `owner/bridge.py` (`answers` 9, `_launchctl` 8, `build_proxy` 6, `run` 6, `_agents_dir` 6),
+  `serve.py` (`build_serve_server` 9, `serve` 8, `default_services` 6), `core/owner_lock.OwnerLock.acquire` 8,
+  `owner/attach_recipe.mcp_json_snippet` 8, `core/layout.scaffold_config` 7. Stage B took 89 min with other
+  containers on the machine (318 kept tests per mutant: survivors run every one).
+- **jobs, full:** stopped in the census (2,174 mutants, about half run). No result.
+- **attachments, full** (smoke test of the mode, not asked for): 1,158 mutants, catch nothing 0, 261
+  survivors in 36 functions; 39 min with 4 workers.
+
+Full mode is slow where scenarios reach everything: a survivor runs all of its covering kept tests. A
+domain-sized run wants an idle machine.

@@ -15,11 +15,23 @@ whose coverage context reaches *its lines* (not every test that reaches its func
 3. generate  mutmut mutants on the domain's modules, only on lines the candidates cover.
 4. clean     the selected tests run twice on the mutants tree with no mutant live; any that fail
              (flaky, or reading the source and seeing mutmut's trampolines) are left out.
-5. stage A   each mutant against the candidates covering its lines, without -x: K = mutants they
-             kill, with the candidates that kill each.
-6. stage B   each mutant in K against the kept tests covering its lines, with -x. L = what survives.
+5. stage A   each mutant against the candidates covering its lines, with -x: K = mutants they kill.
+6. stage B   each mutant in K against the kept tests covering its lines, with -x. L = what survives;
+             L alone re-runs its candidates without -x, to name every candidate that kills it.
 7. decide    a greedy set of candidates that kills every mutant in L is kept; the rest can go.
 8. verify    each mutant in L against the kept tests plus the keepers: it must be killed.
+
+Stage A ran without -x over every mutant until the `entities` pass: hours in a domain whose modules
+most tests reach. With -x a killed mutant stops at its first failing candidate; L is the same.
+
+Every report also lists the candidates that catch nothing (stage A ran them against a mutant and
+none failed). `--full` (`make prune DOMAIN=<d> FULL=1`) mutates every line any test covers in the
+domain, runs stage A without -x as a census over every owned unit test, and stage B over every mutant the
+census left to the kept set: the report (to /out/<domain>-full) then lists every owned test that
+catches nothing and the surviving mutants by function, the behaviour nothing checks.
+
+The contexts run follows child processes (`a2kay serve`, the daemon, the bridge, jobsdk): see
+coverage.toml. A mutant follows them too: the child inherits MUTANT_UNDER_TEST and PYTHONPATH.
 
 Only pytest's exit code 1 is a kill in stage B; a hang (timeout) also counts as detected there. In
 stage A a hang or a run pytest cannot complete (exit 2-4: a mutant that renames a parametrized
@@ -48,7 +60,7 @@ import tempfile
 import time
 import tomllib
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -135,7 +147,8 @@ def contexts(cfg: dict, workers: int) -> tuple[dict[str, set[tuple[str, int]]], 
     """Per-test covered lines over the whole suite, and the duration of every test that passed."""
     d = STATE / "ctx"
     d.mkdir(parents=True, exist_ok=True)
-    key = tree_hash(APP) + "|" + marks_expr(cfg)
+    cov_cfg = HERE / "coverage.toml"
+    key = "|".join([tree_hash(APP), marks_expr(cfg), hashlib.sha256(cov_cfg.read_bytes()).hexdigest()[:8]])
     if (d / "key").exists() and (d / "key").read_text() == key and (d / "ctx.json").exists():
         log(f"contexts: cached ({key})")
     else:
@@ -158,6 +171,7 @@ def contexts(cfg: dict, workers: int) -> tuple[dict[str, set[tuple[str, int]]], 
                 "-m",
                 marks_expr(cfg),
                 "--cov=a2kay",
+                f"--cov-config={cov_cfg}",
                 "--cov-context=test",
                 "--cov-report=",
                 f"--junitxml={d / 'junit.xml'}",
@@ -168,9 +182,17 @@ def contexts(cfg: dict, workers: int) -> tuple[dict[str, set[tuple[str, int]]], 
         )
         log(f"contexts: pytest exit {rc}")
         from coverage import CoverageData
+        from coverage.data import combine_parallel_data
 
         data = CoverageData(str(d / ".coverage"))
         data.read()
+        # A child that outlived pytest-cov's own combine (a grandchild the daemon spawned) saved a
+        # file of its own; its lines carry its test's context all the same.
+        stragglers = sorted(d.glob(".coverage.*"))
+        if stragglers:
+            log(f"contexts: combining {len(stragglers)} late child data files")
+            combine_parallel_data(data, data_paths=[str(p) for p in stragglers], keep=False)
+            data.write()
         by: dict[str, set[tuple[str, int]]] = collections.defaultdict(set)
         for f in data.measured_files():
             short = "src/a2kay/" + f.split("src/a2kay/")[-1]
@@ -209,8 +231,8 @@ def junit_passed(path: Path) -> dict[str, float]:
 # ---------------------------------------------------------------------------------------- filter
 
 
-def select(cfg: dict, domain: str, by: dict, passed: dict) -> tuple[list[str], list[str], dict]:
-    """Candidates (item ids) and the kept selection (item ids) for the domain."""
+def select(cfg: dict, domain: str, by: dict, passed: dict) -> tuple[list[str], list[str], list[str], dict]:
+    """Candidates, the kept selection, and the owned unit tests that ran green (item ids) for the domain."""
     scen_lines: set[tuple[str, int]] = set()
     for t, lines in by.items():
         if t.startswith("tests/usecases/"):
@@ -238,6 +260,7 @@ def select(cfg: dict, domain: str, by: dict, passed: dict) -> tuple[list[str], l
     reach = {t for t, lines in by.items() if t in passed and any(any(fnmatch.fnmatch(f, g) for g in globs) for f, _ in lines)}
     cand_set = set(candidates)
     kept = sorted(t for t in reach if t not in cand_set)
+    owned = sorted(t for t in unit if owner[t] == domain and t in passed and not skipped(cfg, t))
     stats = {
         "owned": sum(1 for t in unit if owner[t] == domain),
         "owned_skipped_or_failed": sum(1 for t in unit if owner[t] == domain and (t not in passed or skipped(cfg, t))),
@@ -246,7 +269,7 @@ def select(cfg: dict, domain: str, by: dict, passed: dict) -> tuple[list[str], l
         "kept_selection": len(kept),
         "kept_scenarios": sum(1 for t in kept if t.startswith("tests/usecases/")),
     }
-    return sorted(candidates), kept, stats
+    return sorted(candidates), kept, owned, stats
 
 
 # -------------------------------------------------------------------------------------- generate
@@ -499,7 +522,7 @@ def run_stage(
     stop_first: bool,
 ) -> dict[str, dict]:
     """Run every mutant in `jobs` against its tests, in parallel, with a per-mutant result cache."""
-    cache_dir = STATE / ("a" if tag == "a" else "b")
+    cache_dir = STATE / ("a" if tag.startswith("a") else "b")
     cache_f = cache_dir / f"cache_{tag}.json"
     cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
     results: dict[str, dict] = {}
@@ -523,7 +546,8 @@ def run_stage(
         return m, k, {"status": status, "failed": failed, "ran": len(tests)}
 
     with ThreadPoolExecutor(workers) as ex:
-        for m, k, r in ex.map(one, todo):
+        for fut in as_completed([ex.submit(one, j) for j in todo]):
+            m, k, r = fut.result()
             results[m] = cache[k] = r
             done += 1
             if done % 200 == 0:
@@ -555,14 +579,39 @@ def greedy_cover(killers: dict[str, set[str]]) -> dict[str, list[str]]:
 # ---------------------------------------------------------------------------------------- main
 
 
-def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top to bottom
+def credited(r: dict, ran: list[str]) -> set[str]:
+    """The tests a mutant run credits with the kill: the failing ones, or every test that ran on a
+    hang or a run pytest could not finish (the safe direction for deleting)."""
+    if r["status"] == "killed":
+        return {f for f in r["failed"] if f in set(ran)} or set(ran)
+    if r["status"] in ("timeout", "error"):
+        return set(ran)
+    return set()
+
+
+def by_function(mutants: list[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = collections.defaultdict(list)
+    for m in mutants:
+        fn, _, num = m.rpartition("__mutmut_")
+        out[fn].append(num)
+    return {fn: sorted(nums, key=int) for fn, nums in sorted(out.items())}
+
+
+def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bottom
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--domain", required=True)
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="mutate every line any test covers in the domain, not only the candidates' lines, and run "
+        "each mutant against every owned unit test without -x: lists surviving mutants and the owned "
+        "tests that catch nothing; the report goes to <domain>-full",
+    )
     a = ap.parse_args()
     cfg = load_config(a.domain)
     marks = marks_expr(cfg)
-    out = OUT / a.domain
+    out = OUT / (a.domain + ("-full" if a.full else ""))
     out.mkdir(parents=True, exist_ok=True)
     (STATE / "a").mkdir(parents=True, exist_ok=True)
     (STATE / "b").mkdir(parents=True, exist_ok=True)
@@ -571,12 +620,12 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
 
     by, passed = contexts(cfg, a.workers)
     timings["contexts"] = time.time() - t
-    candidates, kept, sel = select(cfg, a.domain, by, passed)
+    candidates, kept, owned, sel = select(cfg, a.domain, by, passed)
     log(f"filter: {sel}")
     (out / "candidates.txt").write_text("\n".join(candidates) + "\n")
     (out / "kept.txt").write_text("\n".join(kept) + "\n")
-    report: dict = {"domain": a.domain, "select": sel}
-    if not candidates:
+    report: dict = {"domain": a.domain, "mode": "full" if a.full else "candidates", "select": sel}
+    if not candidates and not a.full:
         (out / "report.json").write_text(json.dumps(report, indent=1))
         log("no candidates")
         return
@@ -584,7 +633,9 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
     t = time.time()
     globs = module_globs(cfg, a.domain)
     covered: dict[str, set[int]] = collections.defaultdict(set)
-    for c in candidates:
+    for c in by if a.full else candidates:
+        if a.full and c not in passed:
+            continue
         for f, ln in by[c]:
             if any(fnmatch.fnmatch(f, g) for g in globs):
                 covered[f].add(ln)
@@ -594,34 +645,57 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
     log(f"generate: {len(infos)} mutants")
 
     t = time.time()
-    bad = clean_failures(candidates + kept, marks, a.workers, out)
+    bad = clean_failures(sorted(set(candidates + kept + owned)), marks, a.workers, out)
     timings["clean"] = time.time() - t
     log(f"clean: {len(bad)} tests fail with no mutant live, left out: {sorted(bad)[:10]}")
     cands = [c for c in candidates if c not in bad]
+    cand_set = set(cands)
     kept_ok = [k for k in kept if k not in bad]
     file_hash = {str(p.relative_to(APP)): hashlib.sha256(p.read_bytes()).hexdigest()[:12] for p in (APP / "tests").rglob("*.py")}
 
+    # Stage A. Candidate mode: the candidates covering each mutant, with -x. A mutant in a hot module
+    # stops at the first candidate that fails, and a mutant no candidate kills costs one candidate run
+    # and never reaches the kept set (whose tests, scenarios among them, run about twice as long).
+    # Only L is re-run without -x, to name every candidate that kills it; L comes out the same as
+    # running A in full first. Full mode: every owned unit test covering the mutant, without -x (a
+    # census), so each owned test's kills are known; stage A is its candidate slice.
+    # A hang, or pytest unable to run (a mutant that renames a parametrized test, or breaks
+    # collection), is a kill credited to every test that ran: the safe direction.
     t = time.time()
-    jobs_a = {m: covering(cands, by, i) for m, i in infos.items()}
-    res_a = run_stage("a", jobs_a, infos, passed, marks, a.workers, file_hash, stop_first=False)
+    first = sorted(set(owned) - bad) if a.full else cands
+    jobs_a = {m: covering(first, by, i) for m, i in infos.items()}
+    res_a = run_stage("census" if a.full else "a", jobs_a, infos, passed, marks, a.workers, file_hash, stop_first=not a.full)
     timings["stage_a"] = time.time() - t
-    killers: dict[str, set[str]] = {}
-    for m, r in res_a.items():
-        if r["status"] == "killed":
-            killers[m] = {f for f in r["failed"] if f in set(jobs_a[m])} or set(jobs_a[m])
-        elif r["status"] in ("timeout", "error"):
-            # A hang, or pytest unable to run (a mutant that renames a parametrized test, or breaks
-            # collection): every candidate that ran is credited.
-            killers[m] = set(jobs_a[m])
-    k = sorted(killers)
+    credit = {m: credited(r, jobs_a[m]) for m, r in res_a.items()}
+    k = sorted(m for m, ks in credit.items() if ks & cand_set)
     log(f"stage A: {dict(collections.Counter(r['status'] for r in res_a.values()))}; K={len(k)}")
 
+    # Stage B: the kept tests, with -x. Candidate mode: the mutants in K. Full mode: every mutant no
+    # kept test already killed in the census, so the survivors are known too.
     t = time.time()
-    jobs_b = {m: covering(kept_ok, by, infos[m]) for m in k}
+    # Only a real failure counts here: a census run that errored credits every test it ran, and
+    # stage B does not count an error as detected either.
+    killed_by_kept_a = {m for m, ks in credit.items() if res_a[m]["status"] in ("killed", "timeout") and ks - cand_set}
+    need_b = [m for m in infos if m not in killed_by_kept_a] if a.full else k
+    jobs_b = {m: covering(kept_ok, by, infos[m]) for m in need_b}
     res_b = run_stage("b", jobs_b, infos, passed, marks, a.workers, file_hash, stop_first=True)
     timings["stage_b"] = time.time() - t
-    lost = sorted(m for m in k if res_b[m]["status"] not in ("killed", "timeout"))
+
+    def kept_kills(m: str) -> bool:
+        return m in killed_by_kept_a or (m in res_b and res_b[m]["status"] in ("killed", "timeout"))
+
+    lost = sorted(m for m in k if not kept_kills(m))
     log(f"stage B: {dict(collections.Counter(r['status'] for r in res_b.values()))}; L={len(lost)}")
+
+    # Candidate mode: L again without -x, to name every candidate that kills each. Anything but a
+    # clean kill naming its tests credits every candidate that ran. Full mode: the census named them.
+    t = time.time()
+    if not a.full:
+        res_l = run_stage("a_full", {m: jobs_a[m] for m in lost}, infos, passed, marks, a.workers, file_hash, stop_first=False)
+        for m, r in res_l.items():
+            credit[m] = credited(r, jobs_a[m]) or set(jobs_a[m])
+    timings["stage_a_full"] = time.time() - t
+    killers = {m: credit[m] & cand_set for m in lost}
 
     keep = greedy_cover({m: killers[m] for m in lost})
     keep_funcs = {func_of(i) for i in keep}
@@ -630,7 +704,6 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
         items_by_func[func_of(i)].append(i)
     # A candidate left out by the clean run is never deleted: mutation could not test it.
     keep_funcs |= {func_of(i) for i in candidates if i in bad}
-    delete_funcs = sorted(f for f in items_by_func if f not in keep_funcs)
 
     t = time.time()
     keepers = sorted(i for i in candidates if func_of(i) in keep_funcs and i not in bad)
@@ -643,6 +716,30 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
     for m in v_lost:
         keep_funcs |= {func_of(i) for i in killers[m]}
     delete_funcs = sorted(f for f in items_by_func if f not in keep_funcs)
+
+    # Catch nothing: tests stage A ran against at least one mutant, credited with no kill. In
+    # candidate mode only the candidates are judged; in full mode every owned unit test.
+    ran_any = {x for ts in jobs_a.values() for x in ts}
+    credited_any = {x for ks in credit.values() for x in ks}
+    if not a.full:
+        # Under -x a candidate listed after a mutant's first killer never ran against it. Each one
+        # credited with nothing so far runs once more, without -x, against the mutants A killed
+        # that it covers (L already ran in full).
+        suspects = ran_any - credited_any
+        lost_set = set(lost)
+        jobs_c = {m: [x for x in jobs_a[m] if x in suspects] for m, r in res_a.items() if r["status"] == "killed" and m not in lost_set}
+        jobs_c = {m: ts for m, ts in jobs_c.items() if ts}
+        t = time.time()
+        res_c = run_stage("catch", jobs_c, infos, passed, marks, a.workers, file_hash, stop_first=False)
+        timings["catch_nothing"] = time.time() - t
+        credited_any |= {x for m, r in res_c.items() for x in credited(r, jobs_c[m])}
+    catch_nothing = sorted(ran_any - credited_any)
+    # Behaviour nothing checks (full mode): mutants no test kills, by function. A mutant on lines
+    # no runnable test covers is "no tests" in both stages and counts as a survivor too.
+    survivors = (
+        sorted(m for m in infos if not credit.get(m) and not kept_kills(m) and res_b.get(m, {}).get("status") != "error") if a.full else []
+    )
+    survivors_by_fn = by_function(survivors)
 
     ran_a = [r["ran"] for r in res_a.values() if r["ran"]]
     ran_b = [r["ran"] for r in res_b.values() if r["ran"]]
@@ -662,21 +759,28 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
             "delete_functions": delete_funcs,
             "verify_lost": v_lost,
             "stage_b_errors": {m: r["failed"] for m, r in res_b.items() if r["status"] == "error"},
+            "catch_nothing": catch_nothing,
+            "survivors_by_function": survivors_by_fn,
             "timings_s": {k_: round(v) for k_, v in timings.items()},
         }
     )
     (out / "report.json").write_text(json.dumps(report, indent=1))
     (out / "mutants.json").write_text(json.dumps({m: {**infos[m], "a": res_a.get(m), "b": res_b.get(m)} for m in infos}))
+    judged = "every owned unit test" if a.full else "the candidates"
     lines = [
-        f"# prune {a.domain}",
+        f"# prune {a.domain}{' (full)' if a.full else ''}",
         "",
         f"- filter: {sel}",
-        f"- mutants: {len(infos)}; stage A: {report['stage_a']}, {report['tests_per_mutant_a']} tests per mutant; K = {len(k)}",
+        f"- mutants: {len(infos)}; stage A ({'census' if a.full else '-x'}): {report['stage_a']}, "
+        f"{report['tests_per_mutant_a']} tests per mutant; K = {len(k)}",
         f"- stage B: {report['stage_b']}, {report['tests_per_mutant_b']} tests per mutant; "
         f"killed by the kept set {len(k) - len(lost)}/{len(k)}; L = {len(lost)}",
         f"- keep {len(keep_funcs)} candidate functions; delete {len(delete_funcs)} functions",
         f"- verify: lost {len(v_lost)}",
         f"- left out by the clean run: {len(bad)}",
+        f"- catch nothing ({judged}): {len(catch_nothing)}",
+        f"- surviving mutants: {len(survivors) if a.full else 'run with FULL=1'}"
+        + (f" in {len(survivors_by_fn)} functions" if a.full else ""),
         f"- timings: {report['timings_s']}",
         "",
         "| kept test | mutants only it kills |",
@@ -686,9 +790,21 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's eight stages, read top t
         "## Deletable",
         "",
         *[f"- `{f}`" for f in delete_funcs],
+        "",
+        f"## Catch nothing: delete or fix ({judged}; ran against a mutant, killed none)",
+        "",
+        *[f"- `{x}` ({sum(1 for ts in jobs_a.values() if x in ts)} mutants)" for x in catch_nothing],
+        "",
+        "## Behaviour nothing checks: surviving mutants by function (missing assertions)",
+        "",
+        *(
+            [f"- `{fn}`: {len(nums)} (#{', #'.join(nums)})" for fn, nums in survivors_by_fn.items()]
+            if a.full
+            else ["Candidate mode mutates only the candidates' lines; run `make prune DOMAIN=<d> FULL=1`."]
+        ),
     ]
     (out / "report.md").write_text("\n".join(lines) + "\n")
-    log("\n".join(lines[:10]))
+    log("\n".join(lines[:12]))
 
 
 if __name__ == "__main__":

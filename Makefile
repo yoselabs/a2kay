@@ -45,8 +45,10 @@ test-unit:
 # never bind-mounted: a bind mount brings the slow path back. A code change rebuilds only the last
 # layer. The shelf clone goes in as a second build context, for `guard` and `preset` (and any
 # shelf package on a local path); the committed pyproject.toml as a third, for `guard`.
-# One image per checkout, so parallel worktrees never run each other's code.
-TEST_IMAGE := a2kay-test-$(notdir $(CURDIR))
+# One image per checkout, so parallel worktrees never run each other's code. Override the volume
+# prefix to keep another worktree's mutmut trees apart: `make prune PRUNE_VOLUMES=a2kay-prune-x`.
+TEST_IMAGE ?= a2kay-test-$(notdir $(CURDIR))
+PRUNE_VOLUMES ?= a2kay-prune
 # The `model` tests read the host's model cache, read-only (the image runs offline).
 HF_CACHE ?= $(firstword $(wildcard $(HF_HOME) $(HOME)/.cache/huggingface))
 TEST_RUN := docker run --rm $(if $(HF_CACHE),-v $(HF_CACHE):/root/.cache/huggingface:ro)
@@ -88,9 +90,9 @@ prune:
 	$(QUEUE) $(MAKE) _prune
 _prune: test-image
 	@mkdir -p .prune
-	docker run --rm -v a2kay-prune-ctx:/state/ctx -v a2kay-prune-$(DOMAIN)-a:/state/a \
-	    -v a2kay-prune-$(DOMAIN)-b:/state/b -v $(CURDIR)/.prune:/out \
-	    $(TEST_IMAGE) python scripts/prune/run.py --domain $(DOMAIN)
+	docker run --rm -v $(PRUNE_VOLUMES)-ctx:/state/ctx -v $(PRUNE_VOLUMES)-$(DOMAIN)-a:/state/a \
+	    -v $(PRUNE_VOLUMES)-$(DOMAIN)-b:/state/b -v $(CURDIR)/.prune:/out \
+	    $(TEST_IMAGE) python scripts/prune/run.py --domain $(DOMAIN) $(if $(FULL),--full)
 
 # Which function each unit test aims at (its act target: the last src call in its body), ranked by
 # tests per function, with fan-out and complexity (research `test-merge-and-complexity.md` §2). The
@@ -98,7 +100,7 @@ _prune: test-image
 # Output: `.lineage/index.json` and `.lineage/ranking.md`, generated and never committed.
 lineage: test-image
 	@mkdir -p .lineage
-	$(QUEUE) docker run --rm -v a2kay-prune-ctx:/state/ctx -v $(CURDIR)/.lineage:/out \
+	$(QUEUE) docker run --rm -v $(PRUNE_VOLUMES)-ctx:/state/ctx -v $(CURDIR)/.lineage:/out \
 	    -e LINEAGE_REV=$$(git rev-parse HEAD) -e LINEAGE_DIRTY=$$(git status --porcelain -- src tests | wc -l | tr -d ' ') \
 	    $(TEST_IMAGE) python scripts/lineage/build.py
 
