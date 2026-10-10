@@ -17,7 +17,9 @@ Under ``serve`` the search-warm service loads it ahead of the first ``find``
 :func:`score` loads it inline, as before.
 
 Tests never load it: they replace :func:`score` and :func:`load` (the module-level seams, as
-with ``embed.embed_query``).
+with ``embed.embed_query``). An a2kay a test starts as a child honours ``A2KAY_FAKE_MODELS``
+(``embed.FAKE_MODELS_ENV``) instead: :func:`score` then rates every passage alike and
+:func:`load` loads nothing.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.typed_errors import SearchAssetMissingError
+from a2kay.services.search.embed import models_faked
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -145,11 +148,15 @@ def _reranker(model: str) -> LocalReranker:
 
 def score(query: str, passages: Sequence[str], model: str = DEFAULT) -> list[float]:
     """P(relevant) of each passage to ``query`` under ``model`` (a key of :data:`MODELS`)."""
+    if models_faked():
+        return [0.5] * len(passages)
     return _reranker(model).score(query, passages)
 
 
 def load(model: str = DEFAULT) -> None:
     """Load ``model`` now (blocking); a missing model raises ``SearchAssetMissingError``."""
+    if models_faked():
+        return
     _reranker(model).load()
 
 

@@ -159,7 +159,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build); the scenario must be `@git` |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
 | `a vault with {jobs}` | implemented | the owner's world plus `a2kay init`, with the shipped jobs removed, or all but one |
-| `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (needs `@model`), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
+| `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
 | `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |
 | `the vault's remote is {remote_state}` | implemented | a bare remote cloned by another machine; or the remote removed; or history sync off; or a remote that never answers |

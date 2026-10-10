@@ -13,7 +13,7 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
-  @net @subprocess @model
+  @net @subprocess
   Scenario: Beside a running server, doctor still runs and status reports the server and its history
     Given the vault is served over HTTP
     When the owner runs "a2kay doctor"
@@ -23,7 +23,7 @@ Feature: Check vault health
     And the output contains "server up"
     And the output contains "a2kay: history"
 
-  @model @bug:a2kay-0xf
+  @bug:a2kay-0xf
   Scenario: After a deletion and a reindex, doctor still reports links to the deleted entity
     When the vault file "Projects/8/README.md" is deleted
     And the owner runs "a2kay admin reindex"

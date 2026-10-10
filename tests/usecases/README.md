@@ -18,8 +18,9 @@ as "an enum value outside the list is refused", is a unit test and does not belo
    folder; the rest record the other capabilities it crosses. A bug fix's scenario also
    carries `@bug:<bead id>`.
 4. **Actor tags**: `@agent` (MCP), `@owner` (CLI/menubar/daemon), `@scheduler` (jobs).
-   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@git`, `@slow` (real time), `@model` (a real ML model), `@macos`. The cost tags decide
-   which gate a scenario runs in (see the groundwork section of the openspec change).
+   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@git`, `@slow` (over 3.5 s, with the reason in the scenario; `make test-slow`, outside the gate), `@model` (a real ML model; `make test-model`), `@macos`. The cost tags decide
+   which gate a scenario runs in. Models stay fake by default, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
+   `tests/conftest.py`): tag `@model` only when the scenario is about what the model ranks.
 5. **Write from `STEPS.md` verbatim.** A step that is missing is proposed there, not coined
    inline.
 6. **Names are fictional** (`Harbor migration`, `Acme`, `the ops team`). Never copy an

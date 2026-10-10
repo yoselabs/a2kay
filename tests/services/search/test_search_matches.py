@@ -21,7 +21,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-pytestmark = pytest.mark.model
+# One worker for the module: its warm `store` embeds the corpus with the real model, and each
+# worker that took a test built its own (~16 s of setup per test, 2026-10-11).
+pytestmark = [pytest.mark.model, pytest.mark.xdist_group("search-matches")]
 
 _TYPES = ("research", "project", "call", "decision")
 

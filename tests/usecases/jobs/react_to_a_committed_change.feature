@@ -58,7 +58,6 @@ Feature: React to a committed change
       {"changed": ["kay://entity/project/7"]}
       """
 
-  @slow
   Scenario: A burst of writes during a run is folded into one more run
     Given the owner puts the file ".a2kay/jobs/hold" in the vault containing:
       """

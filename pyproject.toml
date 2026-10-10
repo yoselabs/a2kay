@@ -249,10 +249,13 @@ pyrefly-includes-omitted = []
 # host scans every process, 12-17x slower), and `prune` proves unit tests redundant by mutation.
 # `lineage` maps each unit test to the function it aims at; `change-report` shows the shape of
 # every function changed against main, with its test count from the last `lineage`.
-make-targets-extra = ["archlint", "app", "change-report", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-container", "test-fast", "test-image", "test-unit", "test-usecases", "test-usecases-git"]
+make-targets-extra = ["archlint", "app", "change-report", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-container", "test-fast", "test-image", "test-model", "test-slow", "test-unit", "test-usecases", "test-usecases-git"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
-make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]
+# `blueprint` audits a repo against the shelf's blueprint, still being built: a2kay passes 11 of
+# its 27 checkpoints (2026-10-11), so as a gate it would hold every change red until a2kay adopts
+# it, which is a change of its own (`/blueprint`).
+make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser", "blueprint"]
 
 [tool.ruff]
 target-version = "py311"
@@ -401,15 +404,17 @@ addopts = "-ra --strict-markers"
 # substrate. The shelf's PROMOTE step requires that lane to travel WITH the promotion
 # (a skip-forbidden real-substrate gate, not a TODO), and a2kay could not express one.
 #
-# Nothing is excluded from the default run: `addopts` carries no `-m`, so `make check`
-# still executes every marked test. These name a slice; they do not carve one out
-# (AGENTS.md §1). Run one with `uv run pytest -m model`, or skip it with `-m "not model"`.
+# `addopts` carries no `-m`: a bare `pytest` runs everything. `make test` leaves out two layers
+# (owner decision 2026-10-11), and `make check` still runs one of them: `model` runs as
+# `make test-model` after the suite where the model cache exists, and says SKIPPED where it
+# does not; `slow` runs only as `make test-slow`. Every other marker names a slice and carves
+# nothing out (AGENTS.md §1).
 markers = [
-    "model: loads a real embedding model (~26s for the first). tests/services/search/test_search_index.py",
+    "model: loads a real embedding model (~26s for the first); out of `make test`, run by `make test-model` (in `make check` where the model cache exists)",
     "git: shells out to a real `git` binary — init, commit, a bare remote, push",
     "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
     "subprocess: starts a2kay or a job as a child process",
-    "slow: waits on real time (debounce, a timeout, a schedule tick)",
+    "slow: takes over 3.5 s for a reason the test states (real time it cannot fake); out of the gate, run by `make test-slow`",
     "macos: needs launchd or the menubar; skipped elsewhere",
     "agent: a use case an agent performs over MCP (tests/usecases)",
     "owner: a use case the owner performs at the CLI, daemon or menubar (tests/usecases)",

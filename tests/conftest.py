@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from anyembed.testing import hash_vector
 from anyllm.testing import hermetic_llm_env
 from git_porcelain import Identity
 from git_porcelain.testing import apply_hermetic_env
@@ -253,7 +252,9 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     """The suite never loads the cross-encoder (find-fuzzy-tier, reranker-warmup): every passage scores
     alike, so the related tier keeps its fused order. A test that wants an order sets
     its own `rerank.score`; the retrieval eval (`python -m tests.retrieval_eval`) does not
-    load this file and runs the real model."""
+    load this file and runs the real model. A child a2kay gets the same from `A2KAY_FAKE_MODELS`
+    (`_no_embedder`); in this process the patch holds for `model` tests too, which embed for real
+    but have no reason to load a second model."""
     from a2kay.services.search import rerank  # noqa: PLC0415 — keep the suite's import graph as it was
 
     def same(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
@@ -266,36 +267,14 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _no_vocabulary(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Nor does it load the embedding model's vocabulary to count tokens (embed-whole-chunks): a
-    test that fakes the embedder gets every chunk under the short limit. A test marked `model`
-    runs the real count; a test that wants long chunks sets its own `embed.over_limit`."""
+def _no_embedder(_hermetic_env: None, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nor does it load the embedding model or its vocabulary: with `A2KAY_FAKE_MODELS` set
+    (`embed.FAKE_MODELS_ENV`), a vector is a hash of its text, so a search that embeds runs and
+    ranks by its words, and every chunk counts as under the short limit. Set in the environment
+    rather than patched in, so an a2kay the test starts as a child loads no model either. A test
+    marked `model` embeds for real; a test that wants other vectors, or long chunks, sets its own."""
     if request.node.get_closest_marker("model") is not None:
         return
     from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
 
-    monkeypatch.setattr(embed, "over_limit", lambda texts: [False] * len(texts))
-
-
-def _fake_vector(text: str) -> list[float]:
-    """A unit vector that depends only on ``text``: the same text always lands in the same place."""
-    from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
-
-    return hash_vector(text, embed.EMBED_DIM)
-
-
-@pytest.fixture(autouse=True)
-def _no_embedder(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Nor does it load the embedding model: a vector is a hash of its text, so a search that
-    embeds runs and ranks by its words. A test marked `model` embeds for real; a test that
-    wants other vectors sets its own."""
-    if request.node.get_closest_marker("model") is not None:
-        return
-    from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
-
-    def documents(texts: list[str]) -> list[list[float]]:
-        return [_fake_vector(t) for t in texts]
-
-    monkeypatch.setattr(embed, "embed_documents", documents)
-    monkeypatch.setattr(embed, "embed_long_documents", documents)
-    monkeypatch.setattr(embed, "embed_query", _fake_vector)
+    monkeypatch.setenv(embed.FAKE_MODELS_ENV, "1")

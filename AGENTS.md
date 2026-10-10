@@ -17,6 +17,9 @@ set), it runs in place; `make check-host` forces the host.
 
 While iterating, `make test-fast` runs the same suite on every core without coverage
 (~50 s against ~300 s). It is the inner loop, never the gate: Done is `make check`.
+The suite in the gate leaves out two layers (§2): `model` runs after it as `make test-model`
+where the model cache exists (SKIPPED, and said so, where it does not: cloud, CI), and `slow`
+runs only as `make test-slow`.
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
 plus a2kay's own `archlint`. All of it must be green over all of `src/` and
@@ -63,6 +66,15 @@ deferral.
   Before adding any test, find the existing goal's `.feature` or the module's `test_<module>.py`
   and extend it. A new file needs a new goal or a new module. Never name a test file after a
   change, bead or fix. A new step phrase goes into `STEPS.md` with two uses.
+- **A test over 3.5 s is a defect** (owner, 2026-10-11). Measure with `--durations` in the
+  container. Fix its structure first, or fake what it waits on: models (always fake outside the
+  `model` layer, a child a2kay included — `A2KAY_FAKE_MODELS`, set by `tests/conftest.py`),
+  child processes (a unit test starts no a2kay process: run the CLI in-process with
+  `tests/_cli.py`; a process boundary under test is a use-case scenario), sleeps and timeouts
+  (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
+  fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `make test-slow`
+  runs those, outside the gate. Real models run only under `model` (`make test-model`), which
+  `make check` runs where the model cache exists and reports as SKIPPED where it does not.
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
   and it covers the sibling paths: every verb that takes the broken input, not only the one
   that broke.

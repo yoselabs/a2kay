@@ -1,4 +1,4 @@
-.PHONY: bootstrap check-host test-image check-container _check-container test-container _test-container prune _prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset blueprint spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap check-host test-model test-slow test-image check-container _check-container test-container _test-container prune _prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset blueprint spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -14,30 +14,48 @@ dev: bootstrap
 # model once, not once per worker; ungrouped tests still spread by load. Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin).
 # The gate runs every scenario on real git (`A2KAY_USECASES_GIT=1`), as production does; it
 # costs ~17 s over the plain run (measured 2026-10-09: 56 s against 39 s for 205 scenarios).
+# Two layers stay out of it (`GATE_MARKS`): `model` (real weights, `make test-model`) and `slow`
+# (over 3.5 s for a stated reason, `make test-slow`). The models are fake everywhere else, a2kay
+# children included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`), so the gate needs no download.
+GATE_MARKS := -m "not model and not slow"
 test:
 	rm -f .coverage .coverage.*
-	A2KAY_USECASES_GIT=1 COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov
+	A2KAY_USECASES_GIT=1 COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov $(GATE_MARKS)
 	uv run coverage combine -q
 	uv run coverage report --fail-under=90
 
 # The inner loop: the same run without coverage. Iterate here; finish on `make check`.
 test-fast:
-	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov
+	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov $(GATE_MARKS)
+
+# The real-model layer: every `model` test, the cold-vault contracts' text questions
+# (`tests/contracts/_cases.py`) among them, on the embedding model in the Hugging Face cache. Where that cache is missing (cloud, CI)
+# it is skipped, and says so: a skip that prints nothing reads as a pass.
+EMBED_MODEL_DIR := models--ggml-org--embeddinggemma-300M-GGUF
+test-model:
+	@if [ -n "$(HF_CACHE)" ] && [ -d "$(HF_CACHE)/hub/$(EMBED_MODEL_DIR)" ]; then \
+	     uv run pytest -n auto --dist loadgroup -q -p no:cov -m model; \
+	 else echo "test-model: SKIPPED -- $(EMBED_MODEL_DIR) is not in the Hugging Face cache; the real-model layer did not run"; fi
+
+# The long-running tests (`slow`): each says why it takes over 3.5 s. Outside the gate; run it
+# when you touch what they cover.
+test-slow:
+	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
 
 # The use-case scenarios only (`tests/usecases/`, ADR 0047), for iterating: plain vaults whose history records each commit instead of running git, so every write still
 # passes the refuse-list, and a check after each scenario that nothing was refused or lost; the
 # `history` domain and `@git` scenarios on real git (use-case-layer design §3a-revised).
 # `@pending` scenarios are collected and skipped; a single feature runs faster with `-n0`.
 test-usecases:
-	uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup
+	uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup $(GATE_MARKS)
 
 # Every scenario on real git (`A2KAY_USECASES_GIT=1`), as `make check` runs them.
 test-usecases-git:
-	A2KAY_USECASES_GIT=1 uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup
+	A2KAY_USECASES_GIT=1 uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup $(GATE_MARKS)
 
 # Everything except the use-case scenarios.
 test-unit:
-	uv run pytest -n auto --dist loadgroup -q -p no:cov --ignore=tests/usecases
+	uv run pytest -n auto --dist loadgroup -q -p no:cov --ignore=tests/usecases $(GATE_MARKS)
 
 # The same gates in a Linux container (OrbStack or any Docker). On the macOS host every process and
 # file is scanned, which makes the suite and mutation runs 12-17x slower (research
@@ -160,7 +178,7 @@ check:
 	@if [ -z "$$CI" ] && [ -z "$$A2KAY_HOST_CHECK" ] && [ -n "$(SHELF_CLONE)" ] && docker info >/dev/null 2>&1; then \
 	    $(MAKE) check-container; else $(MAKE) check-host; fi
 
-check-host: guard preset blueprint lint typecheck archlint spell deps test
+check-host: guard preset blueprint lint typecheck archlint spell deps test test-model
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build

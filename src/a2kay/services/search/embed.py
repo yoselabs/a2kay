@@ -16,14 +16,20 @@ lands near the passages that answer it rather than on its own text.
 The `(MODEL_NAME, EMBED_DIM)` pair is the state boundary: the search index and the embedding
 cache store vectors under it, so a model/dim change means the index must be rebuilt. The
 name carries the quantization: a Q8_0 vector is not bit-identical to the full-precision model's.
+
+With ``A2KAY_FAKE_MODELS`` set, every call here goes to :class:`anyembed.testing.HashEmbedder`
+instead and no model loads: the test suite sets it, so an a2kay it starts as a child process
+embeds without the model cache too.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from anyembed import AnyEmbedError, LlamaCppEmbedder
+from anyembed.testing import HashEmbedder
 
 from a2kay.core.typed_errors import SearchAssetMissingError
 
@@ -58,12 +64,30 @@ _long_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, max_tokens=LONG_MAX_
 
 _log = logging.getLogger(__name__)
 
+#: Set to any non-empty value, this process loads no model: the embedder is a hash of the text
+#: and the reranker (`rerank.py`) scores every passage alike. Children inherit it.
+FAKE_MODELS_ENV = "A2KAY_FAKE_MODELS"
+_hash: Any = HashEmbedder(dim=EMBED_DIM, model_id=MODEL_NAME)
+
+
+def models_faked() -> bool:
+    """Whether this process runs with :data:`FAKE_MODELS_ENV` set (read on each call)."""
+    return bool(os.environ.get(FAKE_MODELS_ENV))
+
+
+def _short() -> Any:
+    return _hash if models_faked() else _embedder
+
+
+def _long() -> Any:
+    return _hash if models_faked() else _long_embedder
+
 
 def over_limit(texts: list[str]) -> list[bool]:
     """Which documents the short embedder would truncate, counted from the model's
     vocabulary (no weights, no GPU). A candidate embedder without a count (the retrieval
     eval's) truncates its own way: nothing is routed."""
-    count = getattr(_embedder, "count_tokens", None)
+    count = getattr(_short(), "count_tokens", None)
     if count is None:
         return [False] * len(texts)
     try:
@@ -80,7 +104,7 @@ def over_limit(texts: list[str]) -> list[bool]:
 def embed_documents(texts: list[str]) -> list[list[float]]:
     """Embed passages for indexing. Returns one ``EMBED_DIM`` vector per text."""
     try:
-        vectors: list[list[float]] = _embedder.embed_documents(texts)
+        vectors: list[list[float]] = _short().embed_documents(texts)
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
     return vectors
@@ -89,7 +113,7 @@ def embed_documents(texts: list[str]) -> list[list[float]]:
 def embed_long_documents(texts: list[str]) -> list[list[float]]:
     """Embed passages over the short limit, whole up to `LONG_MAX_TOKENS`."""
     try:
-        vectors: list[list[float]] = _long_embedder.embed_documents(texts)
+        vectors: list[list[float]] = _long().embed_documents(texts)
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
     return vectors
@@ -98,7 +122,7 @@ def embed_long_documents(texts: list[str]) -> list[list[float]]:
 def embed_query(text: str) -> list[float]:
     """Embed a search query."""
     try:
-        vector: list[float] = _embedder.embed_query(text)
+        vector: list[float] = _short().embed_query(text)
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
     return vector

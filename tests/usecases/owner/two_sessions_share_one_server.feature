@@ -1,4 +1,4 @@
-@owner @net @subprocess @model @spec:serve-single-owner @spec:optimistic-concurrency @spec:audit-log
+@owner @net @subprocess @spec:serve-single-owner @spec:optimistic-concurrency @spec:audit-log
 Feature: Two sessions share one server
   Two clients talk to the one running server. Each call is attributed to its own
   session, a write based on a stale read is refused, and the owner's CLI runs through the server.

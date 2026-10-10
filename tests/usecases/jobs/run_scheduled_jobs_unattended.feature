@@ -47,7 +47,7 @@ Feature: Run scheduled jobs unattended
     When the scheduler ticks
     Then the job "nightly-digest" run count is "0"
 
-  @slow @bug:a2kay-kjd
+  @bug:a2kay-kjd
   Scenario: A job that runs past its timeout is stopped and recorded as timed out
     Given the owner puts the file ".a2kay/jobs/stuck.py" in the vault containing:
       """
@@ -78,7 +78,7 @@ Feature: Run scheduled jobs unattended
     Then the job "ledger" run count is "0"
     And the job "nightly-digest" run count is "1"
 
-  @slow @bug:a2kay-atf
+  @bug:a2kay-atf
   Scenario: Many due jobs never run more than two at once
     Given the owner puts the file ".a2kay/jobs/tide_a.py" in the vault containing:
       """
@@ -88,7 +88,7 @@ Feature: Run scheduled jobs unattended
 
       def run(ctx):
           start = time.time()
-          time.sleep(2)
+          time.sleep(0.75)
           return {"start": start, "end": time.time()}
       """
     And the owner puts the file ".a2kay/jobs/tide_b.py" in the vault containing:
@@ -99,7 +99,7 @@ Feature: Run scheduled jobs unattended
 
       def run(ctx):
           start = time.time()
-          time.sleep(2)
+          time.sleep(0.75)
           return {"start": start, "end": time.time()}
       """
     And the owner puts the file ".a2kay/jobs/tide_c.py" in the vault containing:
@@ -110,7 +110,7 @@ Feature: Run scheduled jobs unattended
 
       def run(ctx):
           start = time.time()
-          time.sleep(2)
+          time.sleep(0.75)
           return {"start": start, "end": time.time()}
       """
     And the owner runs "a2kay admin trust_vault"
