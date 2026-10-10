@@ -20,6 +20,7 @@ import sys
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.typed_errors import JobInvalidError, TrustRequiredError
@@ -42,7 +43,9 @@ _MAX_ARGS_BYTES = 64 * 1024
 #  - memory (RLIMIT_AS): generous for docling's baked CPU models. Strongly
 #    enforced on Linux (the deploy target), best-effort on macOS (dev host).
 #  - file size (RLIMIT_FSIZE): a hostile parser cannot fill the disk.
-#  - process count (RLIMIT_NPROC): a parser cannot fork-bomb.
+#  - process count (RLIMIT_NPROC): a parser cannot fork-bomb. The OS counts every process
+#    (macOS) or thread (Linux) of the user, not the job's own, so the cap is the user's
+#    count at spawn plus this headroom (a2kay-azii); a fixed 256 failed on any busy machine.
 _DEFAULT_MEM_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
 _DEFAULT_FSIZE_BYTES = 512 * 1024 * 1024  # 512 MiB
 _DEFAULT_NPROC = 256
@@ -116,6 +119,32 @@ def _validate_args(job: str, args: dict[str, Any] | None) -> str | None:
     return encoded
 
 
+def _user_task_count() -> int | None:
+    """What RLIMIT_NPROC counts for this user right now: threads on Linux, processes on macOS.
+
+    None when it cannot be read; the process cap is then left as inherited.
+    """
+    uid = os.getuid()
+    proc = Path("/proc")
+    if proc.is_dir():
+        count = 0
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid == uid:
+                    count += sum(1 for _ in (entry / "task").iterdir())
+            except OSError:
+                continue
+        return count
+    try:
+        # Absolute path: a launchd job's PATH does not reach /bin tools reliably.
+        out = subprocess.run(["/bin/ps", "-U", str(uid), "-o", "pid="], capture_output=True, text=True, check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return len(out.stdout.split())
+
+
 def _rlimit_preexec(limits: dict[str, int]) -> Any:
     """Build a ``preexec_fn`` that applies ``setrlimit`` in the forked child (D-3).
 
@@ -125,7 +154,8 @@ def _rlimit_preexec(limits: dict[str, int]) -> Any:
     """
     mem = limits.get("memory_bytes", _DEFAULT_MEM_BYTES)
     fsize = limits.get("file_size_bytes", _DEFAULT_FSIZE_BYTES)
-    nproc = limits.get("nproc", _DEFAULT_NPROC)
+    running = _user_task_count()
+    nproc = None if running is None else running + limits.get("nproc", _DEFAULT_NPROC)
 
     def _set(res: int, want: int) -> None:
         # Clamp the target into [., current_hard] so we never try to raise the
@@ -143,7 +173,8 @@ def _rlimit_preexec(limits: dict[str, int]) -> Any:
     def _apply() -> None:  # pragma: no cover - runs in the forked child, not measured here
         _set(resource.RLIMIT_AS, mem)
         _set(resource.RLIMIT_FSIZE, fsize)
-        _set(resource.RLIMIT_NPROC, nproc)
+        if nproc is not None:
+            _set(resource.RLIMIT_NPROC, nproc)
 
     return _apply
 

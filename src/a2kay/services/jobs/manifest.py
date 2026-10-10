@@ -56,7 +56,8 @@ class JobMeta(BaseModel):
     llm_model: str | None = None
     timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
     # Per-job OS resource-limit override (jobs-on-demand-args). A subset of
-    # {memory_bytes, file_size_bytes, nproc}; empty means "use a2kay defaults".
+    # {memory_bytes, file_size_bytes, nproc}; empty means "use a2kay defaults". `nproc` is
+    # headroom: how many processes the job may add to what the user already runs.
     resource_limits: dict[str, int] = Field(default_factory=dict)
 
     @field_validator("schedule", "llm_model", mode="before")

@@ -91,7 +91,7 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
         "limits",
         # A distinctly non-default file-size cap (100 MiB, ≠ the 512 MiB default)
         # large enough that DirectCtx's DuckDB opens still succeed, plus a small
-        # nproc cap the job reads back via getrlimit.
+        # nproc headroom the job reads back via getrlimit: the user's running count plus 64.
         "import resource\n"
         "__a2kay_job__ = {\n"
         "    'name': 'limits', 'timeout_seconds': 60,\n"
@@ -106,7 +106,7 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
     result = run_job(layout, "limits")
     assert result.status == "success", result.error
     assert result.result["fsize"] == 100 * 1024 * 1024
-    assert result.result["nproc"] == 64
+    assert result.result["nproc"] > 64
 
 
 def test_job_exceeding_file_size_limit_fails_cleanly(tmp_path: Path) -> None:

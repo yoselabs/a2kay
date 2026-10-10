@@ -12,7 +12,7 @@ Feature: Regenerate the owner profile
     And the owner runs "a2kay admin trust_vault"
     And the vault is served with its job runtime
 
-  @bug:a2kay-d6n @known_bug:a2kay-azii
+  @bug:a2kay-d6n @bug:a2kay-azii
   Scenario: The job writes the overlay and leaves the hand-written profile alone
     Given a profile "Ada Quill" with id "me" and body:
       """
@@ -25,7 +25,7 @@ Feature: Regenerate the owner profile
     Then the section text contains "Runs the ops team."
     And the section text does not contain "Leads the harbor work"
 
-  @known_bug:a2kay-azii
+  @bug:a2kay-azii
   Scenario: Editing the profile regenerates the overlay without waiting for the clock
     Given a profile "Ada Quill" with id "me" and body:
       """
