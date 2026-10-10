@@ -198,16 +198,6 @@ def test_the_index_is_sqlite_fts5_with_sqlite_vec_loaded(tmp_path: Path) -> None
     store.close()
 
 
-def test_distilled_overlays_not_indexed(tmp_path: Path) -> None:
-    v = _vault(tmp_path)
-    (v / "me.distilled.md").write_text("# Distilled\nthis overlay must not be searchable zzqq\n", encoding="utf-8")
-    store = SearchStore.open(tmp_path / "search.sqlite")
-    store.build(v, _schemas())
-    lex = store.lex("zzqq", 10, visibility=FULL)
-    assert lex == []
-    store.close()
-
-
 def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: Path) -> None:
     """Round 5: a reified statement's `content` is chunked and carries its own
     `statement_uri`, so a hit graph-joins to the statement node the graph indexer
@@ -273,14 +263,23 @@ def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
     store.close()
 
 
-def test_top_level_archive_folder_not_indexed(tmp_path: Path) -> None:
-    """D7: search shares the graph indexer's walk, so `Archive/` is excluded too."""
+@pytest.mark.parametrize(
+    ("path", "text", "term"),
+    [
+        pytest.param("me.distilled.md", "# Distilled\nthis overlay must not be searchable zzqq\n", "zzqq", id="distilled-overlay"),
+        # D7: search shares the graph indexer's walk, so `Archive/` is excluded too.
+        pytest.param(
+            "Archive/legacy.md", "# Legacy\nthis quokkawomp content must not be searchable\n", "quokkawomp", id="top-level-archive-folder"
+        ),
+    ],
+)
+def test_excluded_files_are_not_indexed(tmp_path: Path, path: str, text: str, term: str) -> None:
     v = _vault(tmp_path)
-    (v / "Archive").mkdir()
-    (v / "Archive" / "legacy.md").write_text("# Legacy\nthis quokkawomp content must not be searchable\n", encoding="utf-8")
+    (v / path).parent.mkdir(parents=True, exist_ok=True)
+    (v / path).write_text(text, encoding="utf-8")
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    lex = store.lex("quokkawomp", 10, visibility=FULL)
+    lex = store.lex(term, 10, visibility=FULL)
     assert lex == []
     store.close()
 

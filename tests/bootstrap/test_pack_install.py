@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from ruamel.yaml import YAML
 
-from a2kay.bootstrap import install
 from a2kay.bootstrap.install import (
     install_bootstrap,
     pack_kinds,
@@ -147,20 +147,20 @@ def test_force_refreshes_pack(tmp_path: Path) -> None:
     assert "Projects/{slug}/README.md" in yml.read_text(encoding="utf-8")
 
 
-def test_marker_records_installed_chain(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("pack", "installed"),
+    [
+        pytest.param("k", ["kernel", "k"], id="installed-chain"),
+        pytest.param("none", [], id="empty-for-clean-slate"),
+    ],
+)
+def test_marker_records_installed_chain(tmp_path: Path, pack: str, installed: list[str]) -> None:
     layout = _layout(tmp_path)
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, pack=pack)
     assert layout.pack_marker.exists()
     marker = YAML(typ="safe").load(layout.pack_marker.read_text(encoding="utf-8"))
-    assert marker["installed"] == ["kernel", "k"]
+    assert marker["installed"] == installed
     assert marker["version"] == 1
-
-
-def test_marker_records_empty_for_clean_slate(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    install_bootstrap(layout, pack="none")
-    marker = YAML(typ="safe").load(layout.pack_marker.read_text(encoding="utf-8"))
-    assert marker["installed"] == []
 
 
 def test_resolve_pack_chain_is_base_first() -> None:
@@ -182,16 +182,3 @@ def test_no_shipped_kind_carries_statements(tmp_path: Path) -> None:
     store.load()
     for kind in store.names():
         assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"
-
-
-def test_a_kind_name_that_is_not_a_plain_word_still_writes_valid_yaml(tmp_path: Path) -> None:
-    """The marker used to be built by string concatenation, so a kind containing `:`
-    or starting with `-` produced a file that is not YAML — and it is read back with
-    a YAML parser. Kind names come from a pack manifest, which a vault can supply."""
-    layout = _layout(tmp_path)
-    layout.dot_a2kay.mkdir(parents=True, exist_ok=True)
-
-    install._write_marker(layout, ["note", "a: b", "-leading-dash", "yes"])
-
-    loaded = YAML(typ="safe").load(layout.pack_marker.read_text(encoding="utf-8"))
-    assert loaded["installed"] == ["note", "a: b", "-leading-dash", "yes"]

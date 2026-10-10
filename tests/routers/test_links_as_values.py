@@ -154,15 +154,14 @@ def test_a_slash_in_a_name_is_not_an_address(w: World) -> None:
     assert w.read("note", "intro").fields["see_also"] == {"ref": None, "title": "R&D/Ops"}
 
 
-def test_a_legacy_wikilink_input_is_still_accepted(w: World) -> None:
+@pytest.mark.parametrize(
+    "employer",
+    ["[[Acme]]", {"ref": "company/acme", "title": "Acme"}],
+    ids=["legacy_wikilink_input_is_still_accepted", "read_mapping_input_is_accepted"],
+)
+def test_an_input_spelling_is_accepted(w: World, employer: Any) -> None:
     _acme(w)
-    w.create("person", "robin-vale", title="Robin Vale", employer=["[[Acme]]"])
-    assert "[[company/acme|Acme]]" in w.text(w.person_file("robin-vale"))
-
-
-def test_a_read_mapping_input_is_accepted(w: World) -> None:
-    _acme(w)
-    w.create("person", "robin-vale", title="Robin Vale", employer=[{"ref": "company/acme", "title": "Acme"}])
+    w.create("person", "robin-vale", title="Robin Vale", employer=[employer])
     assert "[[company/acme|Acme]]" in w.text(w.person_file("robin-vale"))
 
 

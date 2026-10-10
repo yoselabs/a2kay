@@ -32,65 +32,9 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeEvent
 
 
-class _Verbs:
-    def __init__(self, audit: AuditEmitter) -> None:
-        self.audit = audit
-        self.seen: list[Any] = []
-
-    @audited("entity.read")
-    def read(self) -> None:
-        self.seen.append(current_call())
-
-    @audited("entity.update")
-    async def update(self) -> None:
-        self.seen.append(current_call())
-
-    @audited("admin.resync_link_names")
-    def outer(self) -> None:
-        self.seen.append(current_call())
-        self.read()
-
-
 def _emitter(tmp_path: Path) -> tuple[AuditEmitter, AuditStore]:
     store = AuditStore.open(tmp_path / "audit.jsonl")
     return AuditEmitter(store=store, instance="t"), store
-
-
-def test_the_verb_sees_the_trace_id_its_audit_row_carries(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    verbs = _Verbs(em)
-    verbs.read()
-    asyncio.run(verbs.update())
-
-    rows = sorted(store.query(), key=lambda r: r.verb)
-    inside = {c.trace_id for c in verbs.seen}
-    assert {r.trace_id for r in rows} == inside
-    assert len(inside) == 2
-
-
-def test_no_call_context_outside_a_verb(tmp_path: Path) -> None:
-    em, _ = _emitter(tmp_path)
-    _Verbs(em).read()
-    assert current_call() is None
-
-
-def test_off_any_request_the_principal_is_cli(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    verbs = _Verbs(em)
-    verbs.read()
-    assert verbs.seen[0].principal == "cli"
-    assert store.query()[0].principal == "cli"
-    assert store.query()[0].session_id is None
-
-
-def test_a_nested_verb_reuses_the_outer_trace(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    verbs = _Verbs(em)
-    verbs.outer()
-    rows = store.query()
-    assert len(rows) == 2
-    assert len({r.trace_id for r in rows}) == 1
-    assert verbs.seen[0] == verbs.seen[1]
 
 
 def test_a_change_event_carries_the_calls_trace_and_principal(tmp_path: Path) -> None:
@@ -112,14 +56,6 @@ def test_a_change_event_carries_the_calls_trace_and_principal(tmp_path: Path) ->
     trace = _Writer().create()
     assert events[0].trace_id == trace
     assert events[0].principal == "cli"
-
-
-def test_audit_rows_are_schema_version_3_with_session_id(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    _Verbs(em).read()
-    row = store.query()[0]
-    assert row.schema_version == 3
-    assert row.session_id is None
 
 
 @pytest.mark.net

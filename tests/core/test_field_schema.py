@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from a2kay.core.field_schema import (
@@ -79,12 +80,6 @@ def test_datetime_accepts_every_form_the_read_side_reads() -> None:
         assert list(v.iter_errors({"created": value})), value
 
 
-def test_undeclared_properties_are_allowed() -> None:
-    # Frontmatter carries id/type/title/tags etc. beyond declared fields.
-    v = _validator((FieldSpec(name="title", type="string"),))
-    assert not list(v.iter_errors({"title": "X", "id": "137", "type": "project", "extra": 1}))
-
-
 # --- nested objects (nested-field-validation) ---------------------------------
 
 _STATEMENTS = (
@@ -130,10 +125,29 @@ def test_object_without_fields_is_open() -> None:
     assert schema == {"type": "object"}
 
 
-def test_wellformed_nested_value_validates_clean() -> None:
-    v = _validator(_STATEMENTS)
-    fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
-    assert not list(v.iter_errors(fm))
+@pytest.mark.parametrize(
+    ("fields", "value"),
+    [
+        # Frontmatter carries id/type/title/tags etc. beyond declared fields.
+        pytest.param(
+            (FieldSpec(name="title", type="string"),),
+            {"title": "X", "id": "137", "type": "project", "extra": 1},
+            id="undeclared-properties-are-allowed",
+        ),
+        pytest.param(
+            _STATEMENTS,
+            {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]},
+            id="wellformed-nested-value-validates-clean",
+        ),
+        pytest.param(
+            (FieldSpec(name="contact", type="object", fields=(FieldSpec(name="email", type="string"),)),),
+            {"contact": {"email": "a@b.c", "note": "extra"}},
+            id="undeclared-subkey-passes",
+        ),
+    ],
+)
+def test_a_value_that_fits_validates_clean(fields: tuple[FieldSpec, ...], value: dict[str, object]) -> None:
+    assert not list(_validator(fields).iter_errors(value))
 
 
 def test_missing_required_subfield_flagged() -> None:
@@ -146,8 +160,3 @@ def test_list_object_validates_each_element() -> None:
     v = _validator(_STATEMENTS)
     errs = list(v.iter_errors({"statements": [{"content": "ok"}, {"link": "[[x]]"}]}))
     assert errs and any(list(e.path)[:2] == ["statements", 1] for e in errs)
-
-
-def test_undeclared_subkey_passes() -> None:
-    v = _validator((FieldSpec(name="contact", type="object", fields=(FieldSpec(name="email", type="string"),)),))
-    assert not list(v.iter_errors({"contact": {"email": "a@b.c", "note": "extra"}}))

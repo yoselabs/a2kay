@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, install_bootstrap, pack_kinds
 from a2kay.core import constitution
 from a2kay.core.layout import VaultLayout
@@ -179,23 +181,28 @@ def test_existing_constitution_preserved_without_force(tmp_path: Path) -> None:
     assert "my accrued rule" not in layout.constitution_path.read_text(encoding="utf-8")
 
 
-def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:
-    """A user-edited type YAML must survive a non-force install."""
+@pytest.mark.parametrize(
+    ("edit", "force", "expected"),
+    [
+        # A user-edited type YAML must survive a non-force install.
+        pytest.param(
+            "name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n",
+            False,
+            "Initiatives",
+            id="user_override_persists_across_reinstall",
+        ),
+        pytest.param(
+            "name: project\nfile_pattern: BAD\nshape: leaf\n", True, "Projects/{id:03}-{slug}/README.md", id="force_install_overwrites"
+        ),
+    ],
+)
+def test_a_reinstall_over_an_edited_type_yaml(tmp_path: Path, edit: str, force: bool, expected: str) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout, pack="k")
     yml = layout.ontology_dir / "project.yml"
-    yml.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n", encoding="utf-8")
-    install_bootstrap(layout, pack="k")
-    assert "Initiatives" in yml.read_text(encoding="utf-8")
-
-
-def test_force_install_overwrites(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    install_bootstrap(layout, pack="k")
-    yml = layout.ontology_dir / "project.yml"
-    yml.write_text("name: project\nfile_pattern: BAD\nshape: leaf\n", encoding="utf-8")
-    install_bootstrap(layout, pack="k", force=True)
-    assert "Projects/{id:03}-{slug}/README.md" in yml.read_text(encoding="utf-8")
+    yml.write_text(edit, encoding="utf-8")
+    install_bootstrap(layout, pack="k", force=force)
+    assert expected in yml.read_text(encoding="utf-8")
 
 
 def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:

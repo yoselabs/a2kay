@@ -50,30 +50,6 @@ def _emitter(tmp_path: Path) -> tuple[AuditEmitter, AuditStore]:
     return AuditEmitter(store=store, instance="kay-test"), store
 
 
-def test_single_entry_per_successful_call(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    stub = _Stub(em)
-    stub.read(type_="project", id_="P136")
-    rows = store.query()
-    assert len(rows) == 1
-    assert rows[0].verb == "entity.read"
-    assert rows[0].result == "ok"
-    assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
-    assert rows[0].latency_ms >= 0
-
-
-def test_failed_call_still_logs_with_error_label(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    stub = _Stub(em)
-    with pytest.raises(NotFoundError):
-        stub.read_missing(type_="project", id_="nope")
-    rows = store.query()
-    assert len(rows) == 1
-    assert rows[0].verb == "entity.read"
-    assert rows[0].result.startswith("error:input:")  # NotFoundError.kind == 'input'
-    assert "NotFoundError" in rows[0].result
-
-
 def test_a_cancelled_verb_is_not_logged_as_a_bug(tmp_path: Path) -> None:
     """`asyncio.CancelledError` derives from BaseException, not Exception (a2kay-z4c).
 
@@ -91,32 +67,31 @@ def test_a_cancelled_verb_is_not_logged_as_a_bug(tmp_path: Path) -> None:
     assert rows[0].result == "cancelled:CancelledError"
 
 
-def test_a_keyboard_interrupt_is_recorded_the_same_way(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("method", "kwargs", "dropped"),
+    [
+        pytest.param(
+            "update",
+            {"type_": "project", "id_": "P136", "body": "<5000 chars>", "frontmatter": {"tags": ["x"]}},
+            ("body", "frontmatter"),
+            id="body-and-frontmatter-by-default",
+        ),
+        # ``file`` is in default redact; ``attachment_name`` is added via decorator redact tuple.
+        pytest.param(
+            "attach",
+            {"type_": "project", "id_": "P136", "file": b"binary blob", "attachment_name": "estimate.xlsx"},
+            ("file", "attachment_name"),
+            id="attach-binary-and-extra-keys",
+        ),
+    ],
+)
+def test_redacted_keys_never_reach_the_audit_row(tmp_path: Path, method: str, kwargs: dict[str, Any], dropped: tuple[str, ...]) -> None:
     em, store = _emitter(tmp_path)
     stub = _Stub(em)
-    with pytest.raises(KeyboardInterrupt):
-        stub.interrupted()
-    assert store.query()[0].result == "cancelled:KeyboardInterrupt"
-
-
-def test_body_and_frontmatter_redacted_by_default(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    stub = _Stub(em)
-    stub.update(type_="project", id_="P136", body="<5000 chars>", frontmatter={"tags": ["x"]})
+    getattr(stub, method)(**kwargs)
     rows = store.query()
-    assert "body" not in rows[0].args_redacted
-    assert "frontmatter" not in rows[0].args_redacted
-    assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
-
-
-def test_attach_redacts_binary_and_extra_keys(tmp_path: Path) -> None:
-    em, store = _emitter(tmp_path)
-    stub = _Stub(em)
-    stub.attach(type_="project", id_="P136", file=b"binary blob", attachment_name="estimate.xlsx")
-    rows = store.query()
-    # ``file`` is in default redact; ``attachment_name`` is added via decorator redact tuple.
-    assert "file" not in rows[0].args_redacted
-    assert "attachment_name" not in rows[0].args_redacted
+    for key in dropped:
+        assert key not in rows[0].args_redacted
     assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
 
 

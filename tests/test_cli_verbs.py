@@ -63,33 +63,3 @@ def test_not_found_exits_input_code_with_stderr(tmp_path: Path, capsys: pytest.C
     captured = capsys.readouterr()
     assert captured.err  # prose on stderr
     assert not captured.out  # nothing on stdout for the error path
-
-
-def test_a2kit_style_dashed_flags_are_rejected(tmp_path: Path) -> None:
-    # The alias divergence: a2kay honors Field(alias) so it is --type/--id; a2kit's
-    # --type-/--id- (derived from the raw param name) no longer exist.
-    with pytest.raises(SystemExit) as exc:
-        main([*_base(tmp_path), "entity", "create", "--type-", "project", "--id-", "p1", "--title", "Hello"])
-    assert exc.value.code == 2
-
-
-def test_unknown_slug_and_leaf_exit_2(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit) as exc:
-        main([*_base(tmp_path), "nonesuch", "read"])
-    assert exc.value.code == 2
-    with pytest.raises(SystemExit) as exc:
-        main([*_base(tmp_path), "entity", "nonesuch"])
-    assert exc.value.code == 2
-
-
-def test_missing_required_flag_exits_2(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit) as exc:
-        main([*_base(tmp_path), "entity", "create", "--type", "project"])  # missing --title
-    assert exc.value.code == 2
-
-
-def test_list_returning_verb_renders_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rc = main([*_base(tmp_path), "ontology", "list_types"])
-    assert rc == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert isinstance(payload, list)  # a JSON array of the registered kinds

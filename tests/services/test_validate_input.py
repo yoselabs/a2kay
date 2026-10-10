@@ -6,6 +6,10 @@ check's own edges: what it judges, what it leaves to other checks, and what it s
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
+
 from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.suggest import closest
@@ -43,16 +47,26 @@ def _check(**fields: object) -> list[tuple[str, str | None, str]]:
     return [(f.check, f.field, str((f.facts or {}).get("expected"))) for f in findings]
 
 
-def test_well_typed_values_pass() -> None:
-    assert _check(title="Widget", count=3, born="2026-07", status="on", owner="Acme", parts=["a"]) == []
-
-
-def test_a_wrong_type_names_the_field_and_its_form() -> None:
-    assert _check(born=2026) == [("wrong_type", "born", f"a time: {TIME_FORMS}")]
-
-
-def test_null_an_enum_and_an_unknown_key_are_left_to_other_checks() -> None:
-    assert _check(count=None, status="maybe", mood=7) == []
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        pytest.param(
+            {"title": "Widget", "count": 3, "born": "2026-07", "status": "on", "owner": "Acme", "parts": ["a"]},
+            [],
+            id="well_typed_values_pass",
+        ),
+        pytest.param({"born": 2026}, [("wrong_type", "born", f"a time: {TIME_FORMS}")], id="a_wrong_type_names_the_field_and_its_form"),
+        pytest.param({"count": None, "status": "maybe", "mood": 7}, [], id="null_an_enum_and_an_unknown_key_are_left_to_other_checks"),
+        pytest.param(
+            {"statements": [{"content": "ok", "weight": "heavy", "evidence": [7]}]},
+            [("wrong_type", "statements", "an integer")],
+            id="an_inline_items_sub_field_is_checked_and_its_links_are_not",
+        ),
+        pytest.param({"statements": [{"weight": 2}]}, [], id="a_missing_required_sub_field_is_not_a_wrong_type"),
+    ],
+)
+def test_a_value_is_judged_against_its_fields_type(fields: dict[str, Any], expected: list[tuple[str, str | None, str]]) -> None:
+    assert _check(**fields) == expected
 
 
 def test_a_link_is_judged_by_shape_only() -> None:
@@ -61,14 +75,6 @@ def test_a_link_is_judged_by_shape_only() -> None:
         ("wrong_type", "parts", "a list of links (type/id or names)"),
     ]
     assert _check(owner={"ref": None, "title": "Acme"}, parts=[{"ref": "gadget/x"}]) == []
-
-
-def test_an_inline_items_sub_field_is_checked_and_its_links_are_not() -> None:
-    assert _check(statements=[{"content": "ok", "weight": "heavy", "evidence": [7]}]) == [("wrong_type", "statements", "an integer")]
-
-
-def test_a_missing_required_sub_field_is_not_a_wrong_type() -> None:
-    assert _check(statements=[{"weight": 2}]) == []
 
 
 def test_an_unknown_kind_checks_nothing() -> None:

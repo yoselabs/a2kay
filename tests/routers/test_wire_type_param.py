@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
@@ -41,17 +42,28 @@ def test_an_existing_entity_is_addressed_by_one_ref(tmp_path: Path) -> None:
         assert not props & {"type", "id", "type_", "id_", "uri", "path"}, f"{tool} must not take {sorted(props)}"
 
 
-def test_create_names_its_entity_by_type_and_title(tmp_path: Path) -> None:
-    props = set(_schemas(tmp_path)["create"]["properties"])
-    assert {"type", "title", "id", "parent", "fields", "body"} <= props
-    assert not props & {"type_", "id_", "kind", "slug", "args", "frontmatter", "path", "file_path"}
-
-
-def test_update_cannot_change_an_id(tmp_path: Path) -> None:
-    """entity-crud: "update cannot change an id" — it has `ref` and `parent`, no id or path."""
-    props = set(_schemas(tmp_path)["update"]["properties"])
-    assert {"ref", "parent", "fields", "add", "remove", "version"} <= props
-    assert not props & {"id", "new_id", "new_path", "path"}
+@pytest.mark.parametrize(
+    ("tool", "takes", "refused"),
+    [
+        pytest.param(
+            "create",
+            {"type", "title", "id", "parent", "fields", "body"},
+            {"type_", "id_", "kind", "slug", "args", "frontmatter", "path", "file_path"},
+            id="create-names-its-entity-by-type-and-title",
+        ),
+        # entity-crud: "update cannot change an id" — it has `ref` and `parent`, no id or path.
+        pytest.param(
+            "update",
+            {"ref", "parent", "fields", "add", "remove", "version"},
+            {"id", "new_id", "new_path", "path"},
+            id="update-cannot-change-an-id",
+        ),
+    ],
+)
+def test_a_write_takes_its_arguments_and_no_storage_names(tmp_path: Path, tool: str, takes: set[str], refused: set[str]) -> None:
+    props = set(_schemas(tmp_path)[tool]["properties"])
+    assert takes <= props
+    assert not props & refused
 
 
 def test_a_type_keyed_create_binds_and_reads_back(tmp_path: Path) -> None:

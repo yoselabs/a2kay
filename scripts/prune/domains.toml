@@ -1,0 +1,91 @@
+# Which modules each domain owns, for `make prune DOMAIN=<domain>` (scripts/prune/run.py).
+#
+# A domain is defined by the specs it owns (tests/usecases/README.md, ADR 0045). The code has not
+# moved into domain folders yet, so this maps today's modules to the domain whose specs they serve.
+# Paths are relative to src/a2kay; a trailing `*` matches a folder. A module in no domain is kernel.
+#
+# A unit test belongs to the domain holding most of its covered lines among these modules. Mutants
+# are made only in the domain's modules, on lines its candidate tests cover.
+
+# Tests the prune never touches: helpers that are moving to the shelf's `testing` submodules
+# (git_porcelain, launchd_agent, anyllm, anyembed, a2effect), and the use-case harness.
+skip = [
+    "tests/conftest.py",
+    "tests/usecases/conftest.py",
+    "tests/usecases/steps/*",
+    "tests/test_owner_login_item.py",
+]
+
+# Marks that stay out of every mutation run: a real model, launchd or the menubar, and tests that
+# start processes, bind ports or wait on real time (under a mutant they hang until the timeout).
+# Leaving a test out is the safe direction both ways: it is never deleted, and the kept set loses
+# its kills, which can only make a candidate look more unique. `git` stays in: git is cheap in
+# the container, and without it the history domain has nothing to prove.
+exclude_marks = ["model", "macos", "net", "slow", "subprocess"]
+
+[domains.entities]
+modules = [
+    "core/entity.py", "core/schema.py", "core/meta_schema.py", "core/field_types.py",
+    "core/field_schema.py", "core/field_patch.py", "core/coerce.py", "core/body_edits.py",
+    "core/document.py", "core/frontmatter_io.py", "core/version.py", "core/slug.py",
+    "core/sensitivity.py", "core/constitution.py", "core/write_guard.py", "core/write_scope.py",
+    "core/vault_placement.py", "core/fingerprint.py",
+    "routers/entity.py", "routers/_entity_helpers.py", "routers/ontology.py",
+    "services/entity_store.py", "services/entity_store_memory.py", "services/validation.py",
+    "services/ontology_store.py", "services/asks.py", "services/consent.py",
+    "services/content_checks.py", "services/schema_suggestions.py", "services/bibliography.py",
+    "services/files/store.py", "services/files/placement.py", "services/files/render.py",
+    "services/files/parse.py", "services/files/identity.py", "services/files/walk.py",
+]
+
+[domains.index]
+modules = [
+    "core/cursor.py", "core/sections.py", "core/link.py",
+    "routers/graph.py", "routers/search.py",
+    "services/retrieval.py", "services/query_filter.py", "services/entity_view.py",
+    "services/addressing.py", "services/link_resolution.py", "services/link_names.py",
+    "services/graph_store.py", "services/graph_store_schema.py", "services/graph_indexer.py",
+    "services/graph_inline_index.py", "services/graph_leg.py", "services/graph_edge_rules.py",
+    "services/indexes.py", "services/derived_store.py", "services/search_warm.py",
+    "services/search/*",
+]
+
+[domains.attachments]
+modules = [
+    "core/attachments.py", "core/file_pattern.py",
+    "services/files/attachments.py", "services/files/documents.py", "services/files/verify.py",
+    "services/files/export.py", "services/projection.py",
+    "bootstrap/jobs/project_attachment.py", "bootstrap/jobs/adopt_inbox.py",
+]
+
+[domains.jobs]
+modules = [
+    "core/events.py", "core/leases.py",
+    "services/jobs/*", "jobsdk/*", "services/llm/*", "services/suggest.py",
+    "bootstrap/jobs/profile_regen.py", "bootstrap/jobs/match_evidence.py",
+    "bootstrap/jobs/extract_shared_sources.py",
+    "transport/spoke_auth.py",
+]
+
+[domains.history]
+modules = [
+    "core/own_writes.py", "core/secret_names.py",
+    "services/history.py", "services/history_sweep.py", "services/history_sync.py",
+    "services/audit_store.py", "services/audit_middleware.py", "services/reconciler.py",
+    "services/watcher.py",
+]
+
+[domains.owner]
+modules = [
+    "core/owner_lock.py", "core/config_home.py", "core/layout.py", "core/vault_paths.py",
+    "owner/*", "bootstrap/install.py", "serve.py",
+    "transport/endpoint.py", "transport/server_token.py", "transport/version.py",
+]
+
+[domains.surface]
+modules = [
+    "core/typed_errors.py", "core/call_context.py", "core/uri.py",
+    "mcp/*", "verb_derivation.py", "cli/*", "app.py",
+    "routers/_base.py", "routers/meta.py", "routers/admin.py",
+    "services/discovery.py", "services/feedback_store.py",
+]

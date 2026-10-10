@@ -32,3 +32,6 @@ scratchpad/
 
 # `make eval-retrieval` output; the baseline worth keeping lives under docs/research/.
 .eval/
+
+# `make prune` reports.
+.prune/

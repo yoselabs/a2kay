@@ -7,10 +7,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-import pytest
-
 from a2kay.app import build_components, init_vault
-from a2kay.core.typed_errors import NotAVaultError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,17 +65,6 @@ def test_serve_refuses_a_folder_that_is_not_a_vault(tmp_path: Path) -> None:
     assert str(folder) in done.stderr
     assert "a2kay init" in done.stderr
     assert list(folder.iterdir()) == []
-
-
-def test_building_components_on_a_plain_folder_raises_before_touching_it(tmp_path: Path) -> None:
-    folder = _plain_folder(tmp_path)
-    before = _tree(folder)
-
-    with pytest.raises(NotAVaultError) as refused:
-        build_components("init-only", vault_root=folder, config_root=tmp_path / "config")
-
-    assert str(folder) in str(refused.value)
-    assert _tree(folder) == before
 
 
 def test_init_makes_a_vault_and_running_it_again_changes_nothing(tmp_path: Path) -> None:

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
@@ -78,15 +80,6 @@ def test_a_label_naming_another_entity_is_found(tmp_path: Path) -> None:
     assert "company/1" in finding.reason
 
 
-def test_a_label_that_is_an_alias_of_the_target_is_not_reported(tmp_path: Path) -> None:
-    files = {
-        "Companies/001-acme/README.md": _company("Acme rollout", extra="aliases: [P7]\n"),
-        "Companies/002-fabrikam/README.md": _company("Fabrikam", "Works with [[company/1|P7]].\n"),
-    }
-
-    assert _of(_doctor(tmp_path, files), "link_label_mismatch") == []
-
-
 def test_two_entities_with_one_title_are_found(tmp_path: Path) -> None:
     files = {
         "Companies/001-fabrikam/README.md": _company("Fabrikam"),
@@ -122,10 +115,30 @@ def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
     ]
 
 
-def test_a_matching_key_in_extra_is_not_reported(tmp_path: Path) -> None:
-    research = "---\ntype: research\ntitle: Harness survey\nextra:\n  k_frontmatter:\n    title: Harness survey\n---\nBody.\n"
-
-    assert _of(_doctor(tmp_path, {"Researches/042-harness/readme.md": research}), "known_key_in_extra") == []
+@pytest.mark.parametrize(
+    ("files", "check"),
+    [
+        pytest.param(
+            {
+                "Companies/001-acme/README.md": _company("Acme rollout", extra="aliases: [P7]\n"),
+                "Companies/002-fabrikam/README.md": _company("Fabrikam", "Works with [[company/1|P7]].\n"),
+            },
+            "link_label_mismatch",
+            id="a-label-that-is-an-alias-of-the-target",
+        ),
+        pytest.param(
+            {
+                "Researches/042-harness/readme.md": (
+                    "---\ntype: research\ntitle: Harness survey\nextra:\n  k_frontmatter:\n    title: Harness survey\n---\nBody.\n"
+                )
+            },
+            "known_key_in_extra",
+            id="a-matching-key-in-extra",
+        ),
+    ],
+)
+def test_a_lookalike_that_is_fine_is_not_reported(tmp_path: Path, files: dict[str, str], check: str) -> None:
+    assert _of(_doctor(tmp_path, files), check) == []
 
 
 def test_a_clean_entity_raises_no_content_finding(tmp_path: Path) -> None:

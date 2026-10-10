@@ -164,23 +164,23 @@ def _matched(store: SearchStore, words: list[str], exact: list[str]) -> set[str]
     return {m.key for m in store.matches(words, exact, visibility=FULL)}
 
 
-@pytest.mark.parametrize("spelling", ["ёлка", "елка", "ЁЛКА"])
-def test_yo_and_ye_are_one_letter_for_a_word(tmp_path: Path, spelling: str) -> None:
+@pytest.mark.parametrize(
+    ("words", "exact", "expected"),
+    [
+        *(
+            pytest.param([spelling], [], {"yard.md", "plain.md"}, id=f"yo-and-ye-are-one-letter-for-a-word-{spelling}")
+            for spelling in ("ёлка", "елка", "ЁЛКА")
+        ),
+        *(
+            pytest.param([], [f"стоит {spelling}"], {"yard.md"}, id=f"yo-and-ye-are-one-letter-for-an-exact-phrase-{spelling}")
+            for spelling in ("ёлка", "елка")
+        ),
+        pytest.param(["мой"], [], {"yard.md"}, id="a-word-with-short-i-finds-itself"),
+    ],
+)
+def test_a_cyrillic_spelling_matches(tmp_path: Path, words: list[str], exact: list[str], expected: set[str]) -> None:
     store, _ = _ru_built(tmp_path)
-    assert _matched(store, [spelling], []) == {"yard.md", "plain.md"}
-    store.close()
-
-
-@pytest.mark.parametrize("spelling", ["ёлка", "елка"])
-def test_yo_and_ye_are_one_letter_for_an_exact_phrase(tmp_path: Path, spelling: str) -> None:
-    store, _ = _ru_built(tmp_path)
-    assert _matched(store, [], [f"стоит {spelling}"]) == {"yard.md"}
-    store.close()
-
-
-def test_a_word_with_short_i_finds_itself(tmp_path: Path) -> None:
-    store, _ = _ru_built(tmp_path)
-    assert _matched(store, ["мой"], []) == {"yard.md"}
+    assert _matched(store, words, exact) == expected
     store.close()
 
 

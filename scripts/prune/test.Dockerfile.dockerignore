@@ -1,0 +1,26 @@
+# The test image needs tests/, docs/ and openspec/, which the shipped .dockerignore drops.
+.git
+.venv
+.beads
+.claude
+.dolt
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.pyrefly_cache
+.coverage
+.coverage.*
+htmlcov
+mutants
+dist
+build
+.fixtures
+.eval
+scratchpad
+**/.DS_Store
+.import_linter_cache
+.codex
+.opencode
+.agents
+.prune

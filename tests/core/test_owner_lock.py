@@ -15,10 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
-from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -57,14 +55,6 @@ def _release(holder: subprocess.Popen[str]) -> None:
         holder.wait(timeout=10)
 
 
-def _can_acquire_elsewhere(lock_path: Path, vault: Path) -> bool:
-    probe = (
-        "import sys\nfrom pathlib import Path\nfrom a2kay.core.owner_lock import OwnerLock\n"
-        "OwnerLock.acquire(Path(sys.argv[1]), vault=Path(sys.argv[2]))\n"
-    )
-    return subprocess.run([sys.executable, "-c", probe, str(lock_path), str(vault)], capture_output=True, check=False).returncode == 0
-
-
 @pytest.fixture
 def held(tmp_path: Path) -> Iterator[subprocess.Popen[str]]:
     holder = _hold(tmp_path / "owner.lock", tmp_path / "vault")
@@ -82,25 +72,3 @@ def test_a_second_process_refuses_with_owner_conflict(tmp_path: Path, held: subp
     assert "already serving" in str(caught.value)
     assert caught.value.details["vault"] == str(tmp_path / "vault")
     assert caught.value.details["pid"] == held.pid
-
-
-def test_build_components_refuses_before_touching_a_derived_file(tmp_path: Path) -> None:
-    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    layout = c.layout
-    c.close()
-    legacy = layout.derived_root / "graph.duckdb"
-    legacy.write_bytes(b"fictional old graph")
-    holder = _hold(layout.owner_lock, layout.vault_root)
-    try:
-        with pytest.raises(OwnerConflictError):
-            build_components("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-        assert legacy.exists(), "the old graph is removed only by the owner"
-    finally:
-        _release(holder)
-
-
-def test_close_releases_the_lock(tmp_path: Path) -> None:
-    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    assert not _can_acquire_elsewhere(c.layout.owner_lock, c.layout.vault_root)
-    c.close()
-    assert _can_acquire_elsewhere(c.layout.owner_lock, c.layout.vault_root)

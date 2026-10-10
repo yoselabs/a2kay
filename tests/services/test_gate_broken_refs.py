@@ -69,9 +69,19 @@ def test_a_forward_reference_is_refused_by_a2kay(tmp_path: Path) -> None:
         asyncio.run(router.create(type_="project", id_="301", title="Ex", body="Depends on [[project/999]]."))
 
 
-def test_the_gate_lets_that_forward_reference_through(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("Depends on [[project/999]], which does not exist yet.", id="that-forward-reference"),
+        # The migration case: prose naming a dozen notes that were never brought over.
+        pytest.param(
+            "\n".join(f"See [[never-migrated-{n}]] for context." for n in range(12)), id="an-imported-vault-full-of-dangling-mentions"
+        ),
+    ],
+)
+def test_the_gate_lets_dangling_mentions_through(tmp_path: Path, body: str) -> None:
     router, layout, validation = _setup(tmp_path)
-    _project_with_body(router, layout, "Depends on [[project/999]], which does not exist yet.")
+    _project_with_body(router, layout, body)
     assert validation.gate([_README], vault_root=layout.vault_root) == []
 
 
@@ -79,14 +89,6 @@ def test_a_resolvable_link_does_not_block_either(tmp_path: Path) -> None:
     router, layout, validation = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="302", title="Target"))
     _project_with_body(router, layout, "Depends on [[project/302]].")
-    assert validation.gate([_README], vault_root=layout.vault_root) == []
-
-
-def test_an_imported_vault_full_of_dangling_mentions_passes(tmp_path: Path) -> None:
-    # The migration case: prose naming a dozen notes that were never brought over.
-    router, layout, validation = _setup(tmp_path)
-    body = "\n".join(f"See [[never-migrated-{n}]] for context." for n in range(12))
-    _project_with_body(router, layout, body)
     assert validation.gate([_README], vault_root=layout.vault_root) == []
 
 
@@ -104,20 +106,20 @@ def test_no_check_blocks_at_the_gate_that_does_not_block_at_write(tmp_path: Path
     assert frozenset() == GATE_BLOCK
 
 
-def test_the_frontmatter_parse_block_is_untouched(tmp_path: Path) -> None:
-    # ALWAYS_BLOCK is a different set and keeps working.
+@pytest.mark.parametrize(
+    "text",
+    [
+        # ALWAYS_BLOCK is a different set and keeps working.
+        pytest.param("---\njust a scalar\n---\nbody\n", id="the-frontmatter-parse-block-is-untouched"),
+        # a2kay-wtj: the load was unguarded, so a ruamel ParserError escaped
+        # frontmatter_io and took down the validation gate on the first bad file.
+        pytest.param("---\ntitle: [unclosed\n---\nbody\n", id="malformed-yaml-blocks-the-gate-instead-of-crashing-it"),
+    ],
+)
+def test_the_frontmatter_parse_block_is_untouched(tmp_path: Path, text: str) -> None:
     router, layout, validation = _setup(tmp_path)
     _project_with_body(router, layout, "fine")
-    (layout.vault_root / _README).write_text("---\njust a scalar\n---\nbody\n", encoding="utf-8")
-    assert [v.check for v in validation.gate([_README], vault_root=layout.vault_root)] == ["frontmatter_parse"]
-
-
-def test_malformed_yaml_blocks_the_gate_instead_of_crashing_it(tmp_path: Path) -> None:
-    # a2kay-wtj: the load was unguarded, so a ruamel ParserError escaped
-    # frontmatter_io and took down the validation gate on the first bad file.
-    router, layout, validation = _setup(tmp_path)
-    _project_with_body(router, layout, "fine")
-    (layout.vault_root / _README).write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
+    (layout.vault_root / _README).write_text(text, encoding="utf-8")
     assert [v.check for v in validation.gate([_README], vault_root=layout.vault_root)] == ["frontmatter_parse"]
 
 

@@ -53,12 +53,15 @@ def _edit(old: str, new: str, *, replace_all: bool = False) -> BodyEdit:
 # --- edits ---------------------------------------------------------------------------
 
 
-def test_replace_all_replaces_every_match() -> None:
-    assert apply_edits("a TODO b TODO", [("TODO", "done", True)]) == "a done b done"
-
-
-def test_edits_apply_in_order() -> None:
-    assert apply_edits("one", [("one", "two", False), ("two", "three", False)]) == "three"
+@pytest.mark.parametrize(
+    ("body", "edits", "expected"),
+    [
+        pytest.param("a TODO b TODO", [("TODO", "done", True)], "a done b done", id="replace_all_replaces_every_match"),
+        pytest.param("one", [("one", "two", False), ("two", "three", False)], "three", id="edits_apply_in_order"),
+    ],
+)
+def test_apply_edits(body: str, edits: list[tuple[str, str, bool]], expected: str) -> None:
+    assert apply_edits(body, edits) == expected
 
 
 @pytest.mark.parametrize(("body", "found"), [("no match here", 0), ("TODO and TODO", 2)])

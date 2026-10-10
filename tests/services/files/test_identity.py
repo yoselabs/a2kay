@@ -22,16 +22,17 @@ _SCHEMAS = {
 }
 
 
-def test_the_name_holds_the_id_of_a_numbered_kind() -> None:
-    got = identify("Projects/085-acme/README.md", {}, _SCHEMAS)
+@pytest.mark.parametrize(
+    ("path", "frontmatter", "id_"),
+    [
+        pytest.param("Projects/085-acme/README.md", {}, "85", id="the_name_holds_the_id"),
+        pytest.param("Projects/075-fabrikam/README.md", {"id": 61}, "75", id="the_folder_wins_over_a_disagreeing_frontmatter_id"),
+    ],
+)
+def test_the_name_holds_the_id_of_a_numbered_kind(path: str, frontmatter: dict[str, object], id_: str) -> None:
+    got = identify(path, frontmatter, _SCHEMAS)
     assert got is not None
-    assert (got.type, got.id, got.uri) == ("project", "85", EntityURI(type="project", id="85"))
-
-
-def test_the_folder_wins_over_a_disagreeing_frontmatter_id() -> None:
-    got = identify("Projects/075-fabrikam/README.md", {"id": 61}, _SCHEMAS)
-    assert got is not None
-    assert got.id == "75"
+    assert (got.type, got.id, got.uri) == ("project", id_, EntityURI(type="project", id=id_))
 
 
 def test_a_slug_named_kind_takes_its_id_from_frontmatter_then_the_slug() -> None:

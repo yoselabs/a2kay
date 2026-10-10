@@ -106,29 +106,33 @@ def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
     return entity_ref("project", "1")
 
 
-def test_extra_merges_by_key_and_keeps_what_was_not_sent(store: EntityStore) -> None:
-    """extra-merges-on-update: a plain read leaves extra out, so a write of one key must not drop the rest."""
+@pytest.mark.parametrize(
+    ("sent", "expected"),
+    [
+        # extra-merges-on-update: a plain read leaves extra out, so a write of one key must not drop the rest.
+        pytest.param(
+            {"extra": {"reviewed": True, "rows": {"c": 3}, "tags": ["z"]}},
+            {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "tags": ["z"], "reviewed": True},
+            id="merges-by-key-and-keeps-what-was-not-sent",
+        ),
+        pytest.param(
+            {"extra": {"source": None, "rows": {"a": None}}},
+            {"rows": {"b": 2}, "tags": ["x", "y"]},
+            id="a-null-removes-that-key-at-any-depth",
+        ),
+        pytest.param({"status": "closed"}, _EXTRA, id="a-write-without-extra-leaves-it-alone"),
+    ],
+)
+def test_extra_merges_by_key_and_keeps_what_was_not_sent(store: EntityStore, sent: dict[str, Any], expected: dict[str, Any]) -> None:
     ref = _with_extra(store, _EXTRA)
-    store.save(ref, fields={"extra": {"reviewed": True, "rows": {"c": 3}, "tags": ["z"]}})
-    assert store.get(ref).fields["extra"] == {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "tags": ["z"], "reviewed": True}
-
-
-def test_a_null_in_extra_removes_that_key_at_any_depth(store: EntityStore) -> None:
-    ref = _with_extra(store, _EXTRA)
-    store.save(ref, fields={"extra": {"source": None, "rows": {"a": None}}})
-    assert store.get(ref).fields["extra"] == {"rows": {"b": 2}, "tags": ["x", "y"]}
+    store.save(ref, fields=sent)
+    assert store.get(ref).fields["extra"] == expected
 
 
 def test_removing_the_last_key_of_extra_removes_extra(store: EntityStore) -> None:
     ref = _with_extra(store, {"source": "Acme wiki"})
     store.save(ref, fields={"extra": {"source": None}})
     assert "extra" not in store.get(ref).fields
-
-
-def test_a_write_without_extra_leaves_it_alone(store: EntityStore) -> None:
-    ref = _with_extra(store, _EXTRA)
-    store.save(ref, fields={"status": "closed"})
-    assert store.get(ref).fields["extra"] == _EXTRA
 
 
 def test_extra_on_an_entity_without_one_drops_the_nulls(store: EntityStore) -> None:

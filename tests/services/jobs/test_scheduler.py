@@ -10,15 +10,13 @@ from __future__ import annotations
 import asyncio
 import threading
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from a2kay.core.events import ChangeEvent, ChangeEventBus
+from a2kay.core.events import ChangeEvent
 from a2kay.core.layout import VaultLayout
-from a2kay.core.leases import LeaseRegistry
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.runner import JobRunResult
-from a2kay.services.jobs.scheduler import JobScheduler, make_job_trigger_service
+from a2kay.services.jobs.scheduler import JobScheduler
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -131,98 +129,10 @@ def test_already_running_job_is_not_double_fired(tmp_path: Path) -> None:
     history.close()
 
 
-def test_service_is_inert_without_an_internal_spoke(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    _write_job(layout, "digest", schedule="30s")
-    components = SimpleNamespace(layout=layout, leases=LeaseRegistry(), events=ChangeEventBus())
-    service = make_job_trigger_service(components)
-
-    # internal_url is None → the service returns at once (no loop, no dispatch).
-    asyncio.run(service(SimpleNamespace(internal_url=None)))
-
-    history = RunHistoryStore.open(layout.runs_db)
-    assert history.last("digest") is None  # nothing fired, nothing recorded
-    history.close()
-
-
 def _write_triggered_job(layout: VaultLayout, name: str, *, triggers: str) -> None:
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
     meta = f"{{'name': {name!r}, 'triggers': [{triggers!r}]}}"
     (layout.jobs_dir / f"{name}.py").write_text(f"__a2kay_job__ = {meta}\ndef run(ctx):\n    return 1\n", encoding="utf-8")
-
-
-def test_matching_event_fires_job_once_off_loop_and_records(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    _write_triggered_job(layout, "on-project", triggers="project.created")
-    history = RunHistoryStore.open(layout.runs_db)
-    spawner = _StubSpawner()
-
-    async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
-        sched.on_change(_change("project", "created"))
-        await asyncio.sleep(0.05)  # let on_change's scheduled handler run
-        await sched.drain()
-
-    asyncio.run(go())
-    assert [c[0] for c in spawner.calls] == ["on-project"]
-    assert spawner.threads[0] is not threading.main_thread()  # ran off the loop
-    row = history.last("on-project")
-    assert row is not None and row.status == "success"
-    history.close()
-
-
-def test_reactive_trigger_threads_changed_node_uri_as_args(tmp_path: Path) -> None:
-    """attachment-projection D4: a reactive fire passes the changed node uri as args
-    (so a two-arg projection job acts on exactly the entity that changed)."""
-    layout = _layout(tmp_path)
-    _write_triggered_job(layout, "on-artifact", triggers="artifact.created")
-    history = RunHistoryStore.open(layout.runs_db)
-    spawner = _StubSpawner()
-
-    async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
-        sched.on_change(_change("artifact", "created"))
-        await asyncio.sleep(0.05)
-        await sched.drain()
-
-    asyncio.run(go())
-    assert [c[0] for c in spawner.calls] == ["on-artifact"]
-    assert spawner.args == [{"node_uris": ["kay://entity/artifact/1"]}]
-    history.close()
-
-
-def test_scheduled_backstop_passes_no_args(tmp_path: Path) -> None:
-    """The time-poll (backstop) path passes None args — the job sweeps ctx.graph.pending()."""
-    layout = _layout(tmp_path)
-    _write_job(layout, "sweep", schedule="30s")
-    history = RunHistoryStore.open(layout.runs_db)
-    spawner = _StubSpawner()
-
-    async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
-        await sched.tick()
-        await sched.drain()
-
-    asyncio.run(go())
-    assert spawner.args == [None]
-    history.close()
-
-
-def test_non_matching_event_fires_nothing(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    _write_triggered_job(layout, "on-task", triggers="task.created")
-    history = RunHistoryStore.open(layout.runs_db)
-    spawner = _StubSpawner()
-
-    async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
-        sched.on_change(_change("project", "created"))
-        await asyncio.sleep(0.05)
-        await sched.drain()
-
-    asyncio.run(go())
-    assert spawner.calls == []
-    history.close()
 
 
 def test_an_event_during_a_run_queues_one_more_run(tmp_path: Path) -> None:
@@ -321,32 +231,6 @@ def test_six_due_jobs_never_exceed_the_concurrency_cap(tmp_path: Path) -> None:
     history.close()
 
 
-def test_a_job_that_waits_for_a_slot_still_runs(tmp_path: Path) -> None:
-    """Queued, not dropped. Skipping a job that lost the race would let a busy vault
-    starve one indefinitely while the others cycle."""
-    layout = _layout(tmp_path)
-    for i in range(5):
-        _write_job(layout, f"job{i}", schedule="30s")
-    history = RunHistoryStore.open(layout.runs_db)
-    release = threading.Event()
-    release.set()  # never block — every dispatch completes at once
-    probe = _ConcurrencyProbe(release)
-
-    async def go() -> None:
-        sched = JobScheduler(
-            layout=layout, spawner=probe, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0, max_concurrent=1
-        )
-        await sched.tick()
-        await sched.drain()
-        sched.close()
-
-    asyncio.run(go())
-
-    assert probe.peak == 1
-    assert all(history.last(f"job{i}") is not None for i in range(5)), "every due job ran, one at a time"
-    history.close()
-
-
 def test_jobs_run_on_the_schedulers_own_pool_not_the_default_one(tmp_path: Path) -> None:
     """`asyncio.to_thread` hands out the default executor's threads, and the evidence
     matcher's backstop uses it. A job burst must not be able to occupy those."""
@@ -364,41 +248,4 @@ def test_jobs_run_on_the_schedulers_own_pool_not_the_default_one(tmp_path: Path)
     asyncio.run(go())
 
     assert spawner.threads[0].name.startswith("a2kay-job")
-    history.close()
-
-
-def test_a_burst_during_a_run_coalesces_into_one_run(tmp_path: Path) -> None:
-    """job-scheduler: reactive runs coalesce per job — 200 writes, two runs, every uri handled."""
-    layout = _layout(tmp_path)
-    _write_triggered_job(layout, "on-artifact", triggers="artifact.created")
-    history = RunHistoryStore.open(layout.runs_db)
-    release = threading.Event()
-    seen: list[dict | None] = []
-
-    class _Blocking:
-        def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
-            seen.append(args)
-            release.wait(timeout=2)
-            return JobRunResult(name=name, status="success", duration_ms=1)
-
-    def _artifact(i: int) -> ChangeEvent:
-        return ChangeEvent(type_="artifact", id=str(i), uri=f"kay://entity/artifact/{i}", op="created", instance="kay-test", at=_T0)
-
-    async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=_Blocking(), history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
-        sched.on_change(_artifact(0))
-        await asyncio.sleep(0.05)
-        for i in range(1, 201):
-            sched.on_change(_artifact(i))
-        await asyncio.sleep(0.1)
-        release.set()
-        await sched.drain()
-        await asyncio.sleep(0.05)
-        await sched.drain()
-
-    asyncio.run(go())
-    assert len(seen) == 2
-    assert seen[0] == {"node_uris": ["kay://entity/artifact/0"]}
-    assert seen[1] is not None
-    assert sorted(seen[1]["node_uris"]) == sorted(f"kay://entity/artifact/{i}" for i in range(1, 201))
     history.close()

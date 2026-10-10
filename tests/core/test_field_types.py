@@ -41,16 +41,26 @@ def test_node_kind(type_: str, kind: str | None) -> None:
     assert FieldSpec(name="f", type=type_).node_kind == kind
 
 
-def test_ordered_enum_lists_its_values_weakest_first() -> None:
-    field = FieldSpec(name="strength", type="enum[asserted < corroborated < documented]")
-    assert field.enum_order == ("asserted", "corroborated", "documented")
-    assert field.allowed_values == ("asserted", "corroborated", "documented")
-
-
-def test_plain_enum_still_constrains() -> None:
-    field = FieldSpec(name="status", type="string", enum=("active", "done"))
-    assert field.enum_order is None
-    assert field.allowed_values == ("active", "done")
+@pytest.mark.parametrize(
+    ("field", "order", "allowed"),
+    [
+        pytest.param(
+            FieldSpec(name="strength", type="enum[asserted < corroborated < documented]"),
+            ("asserted", "corroborated", "documented"),
+            ("asserted", "corroborated", "documented"),
+            id="ordered-enum-lists-its-values-weakest-first",
+        ),
+        pytest.param(
+            FieldSpec(name="status", type="string", enum=("active", "done")),
+            None,
+            ("active", "done"),
+            id="plain-enum-still-constrains",
+        ),
+    ],
+)
+def test_an_enum_constrains_and_may_order(field: FieldSpec, order: tuple[str, ...] | None, allowed: tuple[str, ...]) -> None:
+    assert field.enum_order == order
+    assert field.allowed_values == allowed
 
 
 @pytest.mark.parametrize(
@@ -83,26 +93,40 @@ def _check(fields: tuple[FieldSpec, ...], value: dict[str, object]) -> list[str]
     return [e.message for e in validator.iter_errors(value)]
 
 
-def test_link_fields_hold_strings() -> None:
-    fields = (FieldSpec(name="employer", type="list[link[company]]"), FieldSpec(name="owner", type="link[any]"))
-    assert _check(fields, {"employer": ["[[acme]]"], "owner": "[[robin-vale]]"}) == []
-    assert _check(fields, {"employer": "[[acme]]"})  # a list field needs a list
-
-
-def test_ordered_enum_rejects_non_members() -> None:
-    fields = (FieldSpec(name="strength", type="enum[asserted < corroborated < documented]"),)
-    assert _check(fields, {"strength": "documented"}) == []
-    assert _check(fields, {"strength": "strong"})
-
-
-def test_expanded_inline_field_validates_each_item() -> None:
-    field = FieldSpec(
-        name="statements",
-        type="list[statement]",
-        fields=(FieldSpec(name="content", required=True), FieldSpec(name="evidence", type="list[link[any]]")),
-    )
-    assert _check((field,), {"statements": [{"content": "Robin works at Acme"}]}) == []
-    assert _check((field,), {"statements": [{"evidence": ["[[acme-contract]]"]}]})
+@pytest.mark.parametrize(
+    ("fields", "good", "bad"),
+    [
+        pytest.param(
+            (FieldSpec(name="employer", type="list[link[company]]"), FieldSpec(name="owner", type="link[any]")),
+            {"employer": ["[[acme]]"], "owner": "[[robin-vale]]"},
+            {"employer": "[[acme]]"},  # a list field needs a list
+            id="link-fields-hold-strings",
+        ),
+        pytest.param(
+            (FieldSpec(name="strength", type="enum[asserted < corroborated < documented]"),),
+            {"strength": "documented"},
+            {"strength": "strong"},
+            id="ordered-enum-rejects-non-members",
+        ),
+        pytest.param(
+            (
+                FieldSpec(
+                    name="statements",
+                    type="list[statement]",
+                    fields=(FieldSpec(name="content", required=True), FieldSpec(name="evidence", type="list[link[any]]")),
+                ),
+            ),
+            {"statements": [{"content": "Robin works at Acme"}]},
+            {"statements": [{"evidence": ["[[acme-contract]]"]}]},
+            id="expanded-inline-field-validates-each-item",
+        ),
+    ],
+)
+def test_a_field_accepts_its_shape_and_refuses_another(
+    fields: tuple[FieldSpec, ...], good: dict[str, object], bad: dict[str, object]
+) -> None:
+    assert _check(fields, good) == []
+    assert _check(fields, bad)
 
 
 def test_default_is_written_but_the_expansion_is_not() -> None:

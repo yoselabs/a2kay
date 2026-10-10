@@ -106,16 +106,16 @@ def test_binary_bytes_under_a_text_name_are_refused(store: EntityStore) -> None:
     assert _entries(store, REF) == []
 
 
-def test_a_disallowed_media_type_is_refused_by_both(store: EntityStore) -> None:
+@pytest.mark.parametrize(
+    ("data", "name"),
+    [
+        pytest.param(b"MZ\x00", "tool.exe", id="disallowed-media-type"),
+        pytest.param(PDF, "../evil.pdf", id="traversal-name"),
+    ],
+)
+def test_an_invalid_name_is_refused_by_both(store: EntityStore, data: bytes, name: str) -> None:
     with pytest.raises(A2KayError) as refused:
-        store.attach(REF, data=b"MZ\x00", name="tool.exe")
-
-    assert refused.value.code == "invalid_argument"
-
-
-def test_a_traversal_name_is_refused_by_both(store: EntityStore) -> None:
-    with pytest.raises(A2KayError) as refused:
-        store.attach(REF, data=PDF, name="../evil.pdf")
+        store.attach(REF, data=data, name=name)
 
     assert refused.value.code == "invalid_argument"
 

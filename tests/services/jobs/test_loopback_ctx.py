@@ -120,58 +120,34 @@ def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> 
         assert [c.ref for c in found.candidates] == ["company/85", "company/91"]
 
 
-def test_write_verbs_route_to_canonical_names() -> None:
-    spoke = FakeSpoke(
-        {
-            "entity_update": {"ref": "project/1", "version": "v1"},
-            "entity_delete": {"ref": "project/1"},
-        },
-    )
-    ctx = LoopbackCtx(spoke=spoke)
+@pytest.mark.parametrize(
+    ("call", "spoke_name", "response", "sent"),
+    [
+        # A job is not the wire: its attachment read is bounded by the store cap (design D11).
+        pytest.param(
+            lambda ctx: ctx.attachment(ref="project/1", name="a.pdf"),
+            "entity_attachment",
+            {"ref": "project/1", "name": "a.pdf"},
+            {"ref": "project/1", "name": "a.pdf", "bound": "store"},
+            id="attachment-bounded-by-the-store",
+        ),
+        pytest.param(
+            lambda ctx: ctx.write_distilled(ref="profile/me", body="distilled"),
+            "entity_write_distilled",
+            {"ref": "profile/me", "version": "v1"},
+            {"ref": "profile/me", "body": "distilled"},
+            id="write-distilled",
+        ),
+    ],
+)
+def test_a_verb_routes_to_its_canonical_spoke_name(
+    call: Callable[[LoopbackCtx], Any], spoke_name: str, response: dict[str, Any], sent: dict[str, Any]
+) -> None:
+    spoke = FakeSpoke({spoke_name: response})
 
-    ctx.update(ref="project/1", version="v0", fields={"x": 1})
-    ctx.update(ref="project/1", version="v1", parent="area/2")  # a reparent is an update; no `move` verb
-    ctx.delete(ref="project/1")
+    call(LoopbackCtx(spoke=spoke))
 
-    routed = [name for name, _ in spoke.calls]
-    assert routed == ["entity_update", "entity_update", "entity_delete"]
-
-
-def test_attachment_routes_to_entity_attachment_bounded_by_the_store() -> None:
-    """A job is not the wire: its attachment read is bounded by the store cap (design D11)."""
-    spoke = FakeSpoke({"entity_attachment": {"ref": "project/1", "name": "a.pdf"}})
-
-    LoopbackCtx(spoke=spoke).attachment(ref="project/1", name="a.pdf")
-
-    assert spoke.calls == [("entity_attachment", {"ref": "project/1", "name": "a.pdf", "bound": "store"})]
-
-
-def test_write_distilled_routes_to_canonical_verb() -> None:
-    spoke = FakeSpoke({"entity_write_distilled": {"ref": "profile/me", "version": "v1"}})
-    ctx = LoopbackCtx(spoke=spoke)
-
-    ctx.write_distilled(ref="profile/me", body="distilled")
-
-    name, kwargs = spoke.calls[0]
-    assert name == "entity_write_distilled"
-    assert kwargs == {"ref": "profile/me", "body": "distilled"}
-
-
-def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
-    class FakeEntity:
-        def __init__(self) -> None:
-            self.calls: list[dict[str, Any]] = []
-
-        async def write_distilled(self, **kwargs: Any) -> WriteResult:
-            self.calls.append(kwargs)
-            return WriteResult(ref="profile/me", version="v1")
-
-    entity = FakeEntity()
-    ctx = JobContext(entity_router=entity, graph_router=object(), meta_router=object())  # type: ignore[arg-type]
-
-    ctx.write_distilled(ref="profile/me", body="distilled")
-
-    assert entity.calls == [{"ref": "profile/me", "body": "distilled"}]
+    assert spoke.calls == [(spoke_name, sent)]
 
 
 def test_graph_facade_routes_to_graph_verbs() -> None:
@@ -329,13 +305,3 @@ def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: 
     assert type(in_process) is type(model)
     assert type(over_spoke) is type(in_process)
     assert over_spoke == in_process
-
-
-def test_attachment_bytes_round_trip_the_spoke_as_bytes() -> None:
-    """An attachment's bytes reach a loopback job as ``bytes``, not their base64 text."""
-    spoke = FakeSpoke({"entity_attachment": _ATTACHMENT.model_dump(mode="json")})
-
-    result = LoopbackCtx(spoke=spoke).attachment(ref="claim/c1", name="a.bin")
-
-    assert isinstance(result.bytes, bytes)
-    assert result.bytes == b"\x00\xff\xfe\x80"

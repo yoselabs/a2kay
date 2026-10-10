@@ -17,10 +17,6 @@ def _write(jobs_dir: Path, name: str, body: str) -> Path:
     return p
 
 
-def test_discover_empty_dir(tmp_path: Path) -> None:
-    assert discover(tmp_path / "nope") == []
-
-
 def test_metadata_read_without_execution(tmp_path: Path) -> None:
     jobs = tmp_path / "jobs"
     # A side effect at import time would write this sentinel file.
@@ -64,59 +60,6 @@ def test_missing_run_is_invalid_but_others_listable(tmp_path: Path) -> None:
     assert records["norun"].valid is False
     assert "run(ctx)" in (records["norun"].reason or "")
     assert records["good"].valid is True
-
-
-def test_computed_metadata_is_rejected(tmp_path: Path) -> None:
-    jobs = tmp_path / "jobs"
-    _write(jobs, "dyn.py", "__a2kay_job__ = dict(name='dyn')\ndef run(ctx):\n    return 1\n")
-    rec = discover(jobs)[0]
-    # dict(...) is a call, not a literal — literal_eval rejects it.
-    assert rec.valid is False
-
-
-def test_metadata_read_from_an_annotated_assignment(tmp_path: Path) -> None:
-    """`__a2kay_job__: dict[str, Any] = {...}` is discovered like a bare assignment.
-
-    A typed manifest is an `ast.AnnAssign`, not an `ast.Assign`. Reading only the
-    latter made an annotation silently un-discover the job — a job file that looks
-    correct and never runs.
-    """
-    jobs = tmp_path / "jobs"
-    _write(
-        jobs,
-        "typed.py",
-        "from typing import Any\n"
-        '__a2kay_job__: dict[str, Any] = {"name": "typed-job", "schedule": "5m", "triggers": []}\n'
-        "def run(ctx: Any) -> dict[str, Any]:\n    return {}\n",
-    )
-    records = discover(jobs)
-    assert len(records) == 1
-    assert records[0].valid is True
-    assert records[0].meta is not None
-    assert records[0].meta.name == "typed-job"
-
-
-def test_a_malformed_timeout_does_not_take_down_the_directory(tmp_path: Path) -> None:
-    """A bad `timeout_seconds` falls back to the default; its neighbours still list.
-
-    The file reader caught only `OSError`/`SyntaxError`, and `discover` is a list
-    comprehension — so a `ValueError` out of `int()` used to escape and make the whole
-    jobs dir undiscoverable. `scheduler.tick` and `jobs_for_event` both call `discover`
-    directly, so one typo stopped every scheduled and triggered job. `"5m"` is the
-    easy typo: `schedule` one line above takes exactly that form.
-    """
-    jobs = tmp_path / "jobs"
-    for name, value in [("bad", '"5m"'), ("zero", "0"), ("neg", "-5"), ("frac", "1.5"), ("flag", "True")]:
-        _write(jobs, f"{name}.py", f'__a2kay_job__ = {{"name": "{name}", "timeout_seconds": {value}}}\ndef run(ctx):\n    return {{}}\n')
-    _write(jobs, "good.py", '__a2kay_job__ = {"name": "good", "timeout_seconds": 60}\ndef run(ctx):\n    return {}\n')
-
-    records = {r.path.stem: r for r in discover(jobs)}
-    assert len(records) == 6, "one malformed job must not hide the rest of the directory"
-    assert all(r.valid for r in records.values())
-    assert records["good"].meta is not None and records["good"].meta.timeout_seconds == 60
-    for name in ("bad", "zero", "neg", "frac", "flag"):
-        meta = records[name].meta
-        assert meta is not None and meta.timeout_seconds == 300, f"{name} should fall back to the default"
 
 
 def test_an_empty_schedule_or_model_is_no_value(tmp_path: Path) -> None:

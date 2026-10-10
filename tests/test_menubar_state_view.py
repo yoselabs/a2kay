@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from a2kay.menubar.state_view import menu_model
 from a2kay.owner.clients import ClientState, ClientStatus
 from a2kay.owner.daemon import DaemonState
@@ -29,18 +31,25 @@ def test_idle_and_transitional_states_disable_restart() -> None:
     assert menu_model(DaemonState.stopping).restart_enabled is False
 
 
-def test_down_surfaces_its_reason_in_the_info_row() -> None:
-    model = menu_model(DaemonState.down, reason="another owner already holds this vault")
-    assert model.title == "⚠"
-    assert model.status_line.endswith("— another owner already holds this vault")
-    assert model.restart_enabled is True  # a down daemon can be restarted
-
-
-def test_conflict_is_a_distinct_glyph_with_a_quit_the_other_owner_line() -> None:
-    model = menu_model(DaemonState.conflict, reason="another owner already holds this vault")
-    assert model.title == "⛔"
-    assert model.status_line.endswith("— another owner already holds this vault — quit it, then Restart")
-    assert model.restart_enabled is True  # manual Restart allowed once the other owner is gone
+@pytest.mark.parametrize(
+    ("state", "title", "status_suffix"),
+    [
+        # a down daemon can be restarted
+        pytest.param(DaemonState.down, "⚠", "— another owner already holds this vault", id="down_surfaces_its_reason_in_the_info_row"),
+        # manual Restart allowed once the other owner is gone
+        pytest.param(
+            DaemonState.conflict,
+            "⛔",
+            "— another owner already holds this vault — quit it, then Restart",
+            id="conflict_is_a_distinct_glyph_with_a_quit_the_other_owner_line",
+        ),
+    ],
+)
+def test_a_failed_state_shows_its_glyph_and_reason_and_stays_restartable(state: DaemonState, title: str, status_suffix: str) -> None:
+    model = menu_model(state, reason="another owner already holds this vault")
+    assert model.title == title
+    assert model.status_line.endswith(status_suffix)
+    assert model.restart_enabled is True
 
 
 def test_skew_is_a_distinct_glyph_with_its_own_line_and_restartable() -> None:
@@ -56,17 +65,23 @@ def test_no_skew_line_unless_skewed() -> None:
     assert menu_model(DaemonState.down, reason="x").skew_line is None
 
 
-def test_vault_and_inbox_lines_use_the_home_tilde() -> None:
-    home = Path("/Users/robin")
-    model = menu_model(DaemonState.up, vault=home / "Documents/Knowledge", inbox=home / "Documents/Drop/Inbox", home=home)
-    assert model.vault_line == "Vault: ~/Documents/Knowledge"
-    assert model.inbox_line == "Inbox: ~/Documents/Drop/Inbox"
-
-
-def test_no_inbox_reads_off() -> None:
-    model = menu_model(DaemonState.up, vault=Path("/srv/vault"), inbox=None, home=Path("/Users/robin"))
-    assert model.vault_line == "Vault: /srv/vault"
-    assert model.inbox_line == "Inbox: off"
+@pytest.mark.parametrize(
+    ("vault", "inbox", "vault_line", "inbox_line"),
+    [
+        pytest.param(
+            Path("/Users/robin/Documents/Knowledge"),
+            Path("/Users/robin/Documents/Drop/Inbox"),
+            "Vault: ~/Documents/Knowledge",
+            "Inbox: ~/Documents/Drop/Inbox",
+            id="vault_and_inbox_lines_use_the_home_tilde",
+        ),
+        pytest.param(Path("/srv/vault"), None, "Vault: /srv/vault", "Inbox: off", id="no_inbox_reads_off"),
+    ],
+)
+def test_vault_and_inbox_lines(vault: Path, inbox: Path | None, vault_line: str, inbox_line: str) -> None:
+    model = menu_model(DaemonState.up, vault=vault, inbox=inbox, home=Path("/Users/robin"))
+    assert model.vault_line == vault_line
+    assert model.inbox_line == inbox_line
 
 
 def test_client_lines_follow_their_states() -> None:

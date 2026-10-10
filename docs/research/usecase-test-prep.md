@@ -376,6 +376,33 @@ The model tests ran in the container, from a read-only mount of the HF cache.
   - macOS `tar` adds `._*` files unless run with `COPYFILE_DISABLE=1 --no-mac-metadata`.
   - `uv.lock` pins CUDA torch on Linux: about 4 GB of NVIDIA wheels in a CPU-only image.
 
+### 10b. `make test-container` against host `make test` (2026-10-10)
+
+The make targets of `scripts/prune/test.Dockerfile`: the code is copied into the image, the model
+cache is mounted read-only, and `llama.cpp` is built for CPU so the `model` tests run. Same tree,
+back to back, 14 cores, no other container running.
+
+| | host `make test` | `make test-container` |
+|---|---|---|
+| wall, whole target | 337 s | 56.5 s (6.0× faster) |
+| pytest alone | 328 s | 51.6 s |
+| CPU (user+sys) | 813 s | – (inside the VM) |
+| host load before / after | 11 / 17 | 9 / 13 |
+| passed | 2,603 | 2,603 |
+| failed | 0 | 2 |
+
+- **The suite is smaller than in the table above** (2,616 items, not ~3,400): a different tree state.
+- **A rebuild after a code change takes ~30 s**; the dependency layers stay cached while the
+  requirements exported from `uv.lock` do not change.
+- **The 2 container failures** are `XPASS(strict)`: the scenarios "the job writes the overlay and
+  leaves the handwritten profile alone" and "editing the profile regenerates the overlay…" carry
+  `@known_bug:a2kay-azii` and pass on Linux. The bug shows on macOS only.
+- **The earlier container failures are gone:** `media-types` (`.xlsx`), `git-lfs` (binary
+  attachments), and the model cache mount (the `model` tests).
+- **`pyrefly` differs in file mode.** `pyrefly check src tests` inferred an unannotated `fastmcp`
+  method (`Client._connect`) as `Unknown` in the container only; `pyrefly check` with no paths did
+  not. One test was restructured so both agree; the cause was not chased.
+
 ## 11. Other opportunities (one full run: 318 s wall, 3,986 s summed, 730 s of it setup)
 
 | # | opportunity | evidence | saved |
@@ -477,3 +504,27 @@ move.
 | 20 | `menubar/state_view`, `bibliography`, `fingerprint`, `suggest`, `jobs/triggers` | — | product logic or one-liners | — | — | — | ❌ |
 
 `owner/attach_recipe.py` (79 LOC, 4 tests) goes with `mcp-clients`.
+
+## 12c. Test helpers on the shelf (scan 2026-10-10)
+
+One read-only pass, not cross-checked. Rule that came out of it: a test double moves into the
+`testing` submodule of the shelf package that owns the thing it fakes. No separate testkit
+package.
+
+| helper | a2kay location | verdict | home / reason |
+|---|---|---|---|
+| hermetic git env plus a `git(cwd, *args)` runner | `tests/conftest.py:206-247`, 12 copies of `_git` | ✅ | `git_porcelain.testing`; the git-porcelain tests have 3 versions and 4 `_git` copies of their own |
+| fake `launchctl` | `tests/test_owner_login_item.py:34,90` | ✅ | `launchd_agent.testing`; a near-identical copy is in the launchd-agent tests |
+| hermetic LLM env (provider keys removed) | none in a2kay; a2web `tests/conftest.py:297-338` | ✅ | `anyllm.testing`; the anyllm tests remove the same keys one test at a time |
+| pytest-bdd step library (calls, subjects, actors) | `tests/usecases/steps/*` | ❌ | one consumer; nothing else uses pytest-bdd |
+| dotted path / subset match | `tests/usecases/steps/values.py` | later | no a2kay imports, but one consumer |
+| tag hooks (`known_bug`, `pending`) | `tests/usecases/conftest.py:401-420` | later | one consumer |
+| envelope reader | `tests/usecases/conftest.py:325` | later, stays SHELVED | a2web pins a2effect 0.1 (v1 fields), a2kay 0.2; trigger: a2web on ≥0.2. There is no shelf ledger entry yet, though design §4 says there should be |
+| in-memory MCP client wrapper | many | ❌ | `fastmcp.Client(server)` already is one; a2web dropped a wrapper |
+| HTTP test client, free-port server | — | ❌ | Starlette `TestClient` / httpx `ASGITransport`; `async_scope.asgi.serve_asgi` |
+| MCP wire snapshot gate | `tests/contracts/test_mcp_tool_list.py`, a2web `wire_harness.py` | later | two consumers, shapes still differ |
+| fake embedder | `tests/conftest.py:290-314` | later | `anyembed.testing` on a second consumer |
+| `RecordingHistory`, rigs, clock offset | `tests/_*.py` | ❌ | a2kay types |
+
+Also found: the free-port probe in `tests/usecases/conftest.py:133-139` binds a port and then
+releases it, so another process can take it first.

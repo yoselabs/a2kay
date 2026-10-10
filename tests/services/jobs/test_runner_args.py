@@ -47,7 +47,14 @@ def test_args_reach_the_child_over_stdin(tmp_path: Path) -> None:
     assert result.result == {"got": {"path": "raw/x.pdf"}}
 
 
-def test_non_dict_args_are_refused_before_spawning(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(["not", "a", "dict"], id="non_dict"),
+        pytest.param({"blob": "x" * (_MAX_ARGS_BYTES + 10)}, id="oversized"),
+    ],
+)
+def test_invalid_args_are_refused_before_spawning(tmp_path: Path, args: object) -> None:
     layout = _layout(tmp_path)
     sentinel = tmp_path / "RAN"
     write_job(
@@ -58,24 +65,8 @@ def test_non_dict_args_are_refused_before_spawning(tmp_path: Path) -> None:
     )
     _trust(layout)
     with pytest.raises(JobInvalidError):
-        run_job(layout, "j", args=["not", "a", "dict"])  # type: ignore[arg-type]
+        run_job(layout, "j", args=args)  # type: ignore[arg-type]
     assert not sentinel.exists()  # never spawned
-
-
-def test_oversized_args_are_refused_before_spawning(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    sentinel = tmp_path / "RAN"
-    write_job(
-        layout,
-        "j",
-        f"from pathlib import Path\n__a2kay_job__ = {{'name': 'j', 'timeout_seconds': 60}}\n"
-        f"def run(ctx, args):\n    Path({str(sentinel)!r}).write_text('x')\n    return 1\n",
-    )
-    _trust(layout)
-    huge = {"blob": "x" * (_MAX_ARGS_BYTES + 10)}
-    with pytest.raises(JobInvalidError):
-        run_job(layout, "j", args=huge)
-    assert not sentinel.exists()
 
 
 def test_standalone_path_still_works_with_no_args(tmp_path: Path) -> None:

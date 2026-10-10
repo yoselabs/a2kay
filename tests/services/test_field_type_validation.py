@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 
+import pytest
+
 from a2kay.core import frontmatter_io
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import Entity, ValidationService
@@ -128,17 +130,20 @@ def _svc_nested_date() -> ValidationService:
     return ValidationService(schemas={"company": schema})
 
 
-def test_a_date_inside_an_object_field_is_normalized_not_flagged() -> None:
-    # ruamel parses `on: 2026-04-27` into a datetime.date wherever it appears, but
-    # _normalize_for_jsonschema recursed into `list` and not into `dict` — so a date
-    # one level down reached jsonschema as a raw date and false-failed `type: string`.
-    fm = {"founding": {"on": datetime.date(2026, 4, 27), "where": "Almaty"}}
-    r = _svc_nested_date().validate_entity(Entity(type="company", fields=fm, body=""))
-    assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
-
-
-def test_a_date_inside_a_list_of_objects_is_normalized_not_flagged() -> None:
-    fm = {"rounds": [{"closed": datetime.date(2026, 4, 27)}, {"closed": datetime.datetime(2026, 5, 1, 9, 30, tzinfo=datetime.UTC)}]}
+@pytest.mark.parametrize(
+    "fm",
+    [
+        # ruamel parses `on: 2026-04-27` into a datetime.date wherever it appears, but
+        # _normalize_for_jsonschema recursed into `list` and not into `dict` — so a date
+        # one level down reached jsonschema as a raw date and false-failed `type: string`.
+        pytest.param({"founding": {"on": datetime.date(2026, 4, 27), "where": "Almaty"}}, id="inside-an-object-field"),
+        pytest.param(
+            {"rounds": [{"closed": datetime.date(2026, 4, 27)}, {"closed": datetime.datetime(2026, 5, 1, 9, 30, tzinfo=datetime.UTC)}]},
+            id="inside-a-list-of-objects",
+        ),
+    ],
+)
+def test_a_nested_date_is_normalized_not_flagged(fm: dict[str, object]) -> None:
     r = _svc_nested_date().validate_entity(Entity(type="company", fields=fm, body=""))
     assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
 
@@ -183,29 +188,33 @@ def _svc_supports_statements() -> ValidationService:
     return ValidationService(schemas={"company": schema})
 
 
-def test_statements_wellformed_is_clean() -> None:
-    fm = {"statements": [{"content": "Fabrikam is a Acme client", "link": "[[fabrikam]]", "evidence": ["[[scan]]"]}]}
-    assert _svc_supports_statements().validate_entity(Entity(type="company", fields=fm, body="")).severity is None
-
-
 def test_statements_missing_content_warns() -> None:
     r = _svc_supports_statements().validate_entity(Entity(type="company", fields={"statements": [{"link": "[[x]]"}]}, body=""))
     assert r.severity == "warn"
     assert "type_coerce" in _checks(r)
 
 
-def test_no_statements_is_clean() -> None:
-    assert _svc_supports_statements().validate_entity(Entity(type="company", fields={"title": "X"}, body="")).severity is None
-
-
-def test_statements_attributed_to_validates_alongside_evidence() -> None:
-    fm = {
-        "statements": [
+@pytest.mark.parametrize(
+    "fm",
+    [
+        pytest.param(
+            {"statements": [{"content": "Fabrikam is a Acme client", "link": "[[fabrikam]]", "evidence": ["[[scan]]"]}]},
+            id="statements-wellformed",
+        ),
+        pytest.param({"title": "X"}, id="no-statements"),
+        pytest.param(
             {
-                "content": "FastMCP 3.x ships typed errors",
-                "attributed_to": "[[person/12|Alex]]",
-                "evidence": ["[[artifact/7|call-transcript]]"],
+                "statements": [
+                    {
+                        "content": "FastMCP 3.x ships typed errors",
+                        "attributed_to": "[[person/12|Robin]]",
+                        "evidence": ["[[artifact/7|call-transcript]]"],
+                    },
+                ],
             },
-        ],
-    }
+            id="statements-attributed-to-validates-alongside-evidence",
+        ),
+    ],
+)
+def test_statements_wellformed_is_clean(fm: dict[str, object]) -> None:
     assert _svc_supports_statements().validate_entity(Entity(type="company", fields=fm, body="")).severity is None

@@ -9,10 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-import pytest
-
 from a2kay.core.layout import VaultLayout
-from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
@@ -61,29 +58,6 @@ def test_feedback_list_is_cli_only_off_the_mcp_surface(tmp_path: Path) -> None:
     # off both the agent MCP surface and the internal HTTP api.
     assert "mcp" not in tool.expose
     assert tool.expose == ()
-
-
-def test_a_malformed_since_is_an_input_error_not_a_bug(tmp_path: Path) -> None:
-    """`datetime.fromisoformat` was called unguarded on caller text (a2kay-z4c).
-
-    A bare `ValueError` reaches the wire as `kind="bug"` — a 500 for a mistyped
-    timestamp, with nothing telling the caller what shape was wanted.
-    """
-    admin, _store = _setup(tmp_path)
-    with pytest.raises(A2KayError) as exc:
-        run(admin.feedback_list(since="last tuesday"))
-    assert exc.value.kind == "input"
-    assert exc.value.code == "invalid_argument"
-    assert "ISO 8601" in str(exc.value)
-
-
-def test_an_absent_since_still_means_no_filter(tmp_path: Path) -> None:
-    """The refusal must not have turned "unset" into an error — it is one notion of
-    absence, and `None` is the one that means everything."""
-    admin, store = _setup(tmp_path)
-    store.write(situation="s", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
-    assert len(run(admin.feedback_list())) == 1
-    assert len(run(admin.feedback_list(since=""))) == 1
 
 
 def test_a_well_formed_since_filters(tmp_path: Path) -> None:

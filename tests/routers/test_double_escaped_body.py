@@ -65,29 +65,23 @@ def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
         asyncio.run(router.write_distilled(ref="project/403", body=_CORRUPT))
 
 
-def test_prose_documenting_escape_sequences_is_accepted(tmp_path: Path) -> None:
-    """The exact reason this is a guard and not an auto-normalizer."""
+@pytest.mark.parametrize(
+    ("id_", "title", "body", "folder"),
+    [
+        # The exact reason this is a guard and not an auto-normalizer.
+        pytest.param(
+            "404",
+            "Doc",
+            '# Escapes\n\nUse \\n for a newline and \\" for a quote.\n\nBoth are literal here.\n',
+            "404-doc",
+            id="prose-documenting-escape-sequences",
+        ),
+        pytest.param("405", "Tip", r"Use \n to break a line.", "405-tip", id="a-one-line-body-mentioning-one-escape"),
+        pytest.param("406", "Ok", "# Ok\n\nPlain text.\n", "406-ok", id="an-ordinary-body"),
+        pytest.param("407", "Empty", "", "407-empty", id="an-empty-body"),
+    ],
+)
+def test_a_body_that_is_not_double_escaped_is_accepted(tmp_path: Path, id_: str, title: str, body: str, folder: str) -> None:
     router, layout = _setup(tmp_path)
-    body = '# Escapes\n\nUse \\n for a newline and \\" for a quote.\n\nBoth are literal here.\n'
-    asyncio.run(router.create(type_="project", id_="404", title="Doc", body=body))
-    assert (layout.vault_root / "Projects" / "404-doc" / "README.md").exists()
-
-
-def test_a_one_line_body_mentioning_one_escape_is_accepted(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    asyncio.run(
-        router.create(type_="project", id_="405", title="Tip", body=r"Use \n to break a line."),
-    )
-    assert (layout.vault_root / "Projects" / "405-tip" / "README.md").exists()
-
-
-def test_an_ordinary_body_is_accepted(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="406", title="Ok", body="# Ok\n\nPlain text.\n"))
-    assert (layout.vault_root / "Projects" / "406-ok" / "README.md").exists()
-
-
-def test_an_empty_body_is_accepted(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="407", title="Empty", body=""))
-    assert (layout.vault_root / "Projects" / "407-empty" / "README.md").exists()
+    asyncio.run(router.create(type_="project", id_=id_, title=title, body=body))
+    assert (layout.vault_root / "Projects" / folder / "README.md").exists()

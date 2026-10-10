@@ -12,6 +12,8 @@ from __future__ import annotations
 import io
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from a2kay.app import init_vault
 from a2kay.jobsdk import main as jobsdk
 
@@ -45,32 +47,23 @@ def _run_standalone(monkeypatch: Any, job: Path, tmp_path: Path, stdin_text: str
     return jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
-def test_two_arg_job_receives_the_parsed_dict(tmp_path: Path, monkeypatch: Any) -> None:
+@pytest.mark.parametrize(
+    ("stdin_text", "expected"),
+    [('{"path": "raw/x.pdf"}', {"path": "raw/x.pdf"}), ("", {})],
+    ids=["receives-the-parsed-dict", "gets-empty-dict-when-no-args-sent"],
+)
+def test_two_arg_job_receives_the_parsed_dict(tmp_path: Path, monkeypatch: Any, stdin_text: str, expected: dict) -> None:
     job = _write(tmp_path, "echo", _ARGS_JOB)
-    payload = _run_standalone(monkeypatch, job, tmp_path, '{"path": "raw/x.pdf"}')
+    payload = _run_standalone(monkeypatch, job, tmp_path, stdin_text)
     assert payload["status"] == "success", payload
-    assert payload["result"]["args"] == {"path": "raw/x.pdf"}
+    assert payload["result"]["args"] == expected
     assert payload["result"]["type"] == "dict"
 
 
-def test_two_arg_job_gets_empty_dict_when_no_args_sent(tmp_path: Path, monkeypatch: Any) -> None:
-    job = _write(tmp_path, "echo", _ARGS_JOB)
-    payload = _run_standalone(monkeypatch, job, tmp_path, "")
-    assert payload["status"] == "success", payload
-    assert payload["result"]["args"] == {}
-    assert payload["result"]["type"] == "dict"
-
-
-def test_legacy_one_arg_job_is_called_unchanged_with_args_piped(tmp_path: Path, monkeypatch: Any) -> None:
+@pytest.mark.parametrize("stdin_text", ['{"path": "ignored"}', ""], ids=["with-args-piped", "without-args"])
+def test_legacy_one_arg_job_is_called_unchanged(tmp_path: Path, monkeypatch: Any, stdin_text: str) -> None:
     job = _write(tmp_path, "legacy", _LEGACY_JOB)
-    payload = _run_standalone(monkeypatch, job, tmp_path, '{"path": "ignored"}')
-    assert payload["status"] == "success", payload
-    assert payload["result"] == "no-args"
-
-
-def test_legacy_one_arg_job_is_unchanged_without_args(tmp_path: Path, monkeypatch: Any) -> None:
-    job = _write(tmp_path, "legacy", _LEGACY_JOB)
-    payload = _run_standalone(monkeypatch, job, tmp_path, "")
+    payload = _run_standalone(monkeypatch, job, tmp_path, stdin_text)
     assert payload["status"] == "success", payload
     assert payload["result"] == "no-args"
 

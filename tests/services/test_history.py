@@ -7,7 +7,6 @@ scope would hand it.
 
 from __future__ import annotations
 
-import asyncio
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from typing import TYPE_CHECKING
 import git_porcelain as git
 import pytest
 
-from a2kay.core.write_scope import Change, WriteScope
+from a2kay.core.write_scope import Change
 from a2kay.services.history import GitHistory, NullHistory, refused
 from tests._history import RecordingHistory
 
@@ -50,26 +49,6 @@ def _change(*paths: str, label: str = "entity.update note/robin", principal: str
 
 def _files(vault: Path, sha: str) -> list[str]:
     return sorted(_git(vault, "show", "--name-only", "--format=", sha).split())
-
-
-def test_record_commits_exactly_the_changed_paths(tmp_path: Path) -> None:
-    vault = _vault(tmp_path)
-    (vault / "Notes").mkdir()
-    (vault / "Notes" / "robin.md").write_text("---\ntitle: Robin Vale\n---\n", encoding="utf-8")
-    (vault / "scratch.txt").write_text("unrelated\n", encoding="utf-8")
-
-    sha = GitHistory(vault).record(_change("Notes/robin.md"))
-
-    assert sha is not None
-    assert _files(vault, sha) == ["Notes/robin.md"]
-    assert "scratch.txt" in _git(vault, "status", "--porcelain")
-
-
-def test_record_skips_an_empty_commit(tmp_path: Path) -> None:
-    vault = _vault(tmp_path)
-    history = GitHistory(vault)
-    assert history.record(_change("seed.md")) is None
-    assert history.record(_change()) is None
 
 
 def test_record_writes_subject_trailers_author_and_committer(tmp_path: Path) -> None:
@@ -109,23 +88,37 @@ def test_record_ignores_a_failing_pre_commit_hook(tmp_path: Path, monkeypatch: p
 # --- the refuse-list ---------------------------------------------------------------
 
 
+def _rows(group: str, *rels: str) -> list[object]:
+    return [pytest.param(rel, id=f"{group}:{rel}") for rel in rels]
+
+
 @pytest.mark.parametrize(
     "rel",
     [
-        ".env",
-        ".envrc",
-        "config/.env.local",
-        "keys/client_secret.json",
-        "credentials.json",
-        ".aws/credentials",
-        "certs/server.PEM",
-        "deploy.key",
-        ".ssh/id_rsa",
-        ".ssh/id_ed25519",
-        ".npmrc",
-        ".pypirc",
-        ".netrc",
-        ".git-credentials",
+        *_rows(
+            "basename",
+            ".env",
+            ".envrc",
+            "config/.env.local",
+            "keys/client_secret.json",
+            "credentials.json",
+            ".aws/credentials",
+            "certs/server.PEM",
+            "deploy.key",
+            ".ssh/id_rsa",
+            ".ssh/id_ed25519",
+            ".npmrc",
+            ".pypirc",
+            ".netrc",
+            ".git-credentials",
+        ),
+        *_rows(
+            "a_secret_file_name_note_or_attachment",
+            ".env.md",
+            "Docs/x.attachments/.env",
+            "Docs/x.attachments/id_rsa",
+            "Docs/x.attachments/server.pem",
+        ),
     ],
 )
 def test_refused_matches_the_basename_case_insensitively(rel: str) -> None:
@@ -133,50 +126,31 @@ def test_refused_matches_the_basename_case_insensitively(rel: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "rel", ["Notes/robin.md", "Companies/acme/README.md", "keyboard.md", "monkey.md", ".ssh/id_rsa.pub", "environment.md"]
+    "rel",
+    [
+        *_rows(
+            "ordinary_files", "Notes/robin.md", "Companies/acme/README.md", "keyboard.md", "monkey.md", ".ssh/id_rsa.pub", "environment.md"
+        ),
+        *_rows(
+            "a_note_named_for_tokens_or_secrets",
+            "Researches/7-x/artifacts/token-efficient-bibliometrics.md",
+            "Researches/7-x/claims/12-per-token-credit-rates.md",
+            "Researches/8-secret-scanning/artifacts/secret-scanning-comparison.md",
+        ),
+        # secret-names: one list for every file, and it names secret files, not secret words.
+        *_rows(
+            "a_name_that_only_mentions_a_secret_note_or_attachment",
+            "Notes/credentials.md",
+            "Projects/a/artifacts/x.attachments/token-x.pdf",
+            "Docs/x.attachments/token.md",
+            "secret.txt",
+            "Agents/API_TOKEN.txt",
+            "Notes/password-policy.md",
+        ),
+    ],
 )
 def test_refused_leaves_ordinary_files_alone(rel: str) -> None:
     assert not refused(rel)
-
-
-@pytest.mark.parametrize(
-    "rel",
-    [
-        "Researches/7-x/artifacts/token-efficient-bibliometrics.md",
-        "Researches/7-x/claims/12-per-token-credit-rates.md",
-        "Researches/8-secret-scanning/artifacts/secret-scanning-comparison.md",
-    ],
-)
-def test_a_note_named_for_tokens_or_secrets_is_not_refused(rel: str) -> None:
-    assert not refused(rel)
-
-
-@pytest.mark.parametrize(
-    "rel",
-    [
-        "Notes/credentials.md",
-        "Projects/a/artifacts/x.attachments/token-x.pdf",
-        "Docs/x.attachments/token.md",
-        "secret.txt",
-        "Agents/API_TOKEN.txt",
-        "Notes/password-policy.md",
-    ],
-)
-def test_a_name_that_only_mentions_a_secret_is_not_refused_note_or_attachment(rel: str) -> None:
-    """secret-names: one list for every file, and it names secret files, not secret words."""
-    assert not refused(rel)
-
-
-@pytest.mark.parametrize("rel", [".env.md", "Docs/x.attachments/.env", "Docs/x.attachments/id_rsa", "Docs/x.attachments/server.pem"])
-def test_a_secret_file_name_is_refused_note_or_attachment(rel: str) -> None:
-    assert refused(rel)
-
-
-def test_a_note_about_tokens_commits(tmp_path: Path) -> None:
-    vault = _vault(tmp_path)
-    (vault / "Notes").mkdir()
-    (vault / "Notes" / "token-costs.md").write_text("a\n", encoding="utf-8")
-    assert GitHistory(vault).record(_change("Notes/token-costs.md")) is not None
 
 
 def test_a_refused_path_is_not_staged_and_the_rest_commits(tmp_path: Path) -> None:
@@ -224,15 +198,6 @@ def test_a_later_success_clears_degraded(tmp_path: Path) -> None:
     assert history.health().degraded is False
 
 
-def test_a_vault_that_is_not_a_repository_records_nothing(tmp_path: Path) -> None:
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    (plain / "a.md").write_text("a\n", encoding="utf-8")
-    history = GitHistory(plain)
-    assert history.record(_change("a.md")) is None
-    assert history.health().tracked is False
-
-
 # --- dirty trees, log and read_at --------------------------------------------------
 
 
@@ -276,16 +241,6 @@ def test_null_history_records_nothing(tmp_path: Path) -> None:
     assert history.record(_change("a.md")) is None
     assert history.log("kay://entity/note/robin") == []
     assert history.health().tracked is False
-
-
-def test_a_vault_with_no_repository_is_untracked(tmp_path: Path) -> None:
-    vault = tmp_path / "plain"
-    vault.mkdir()
-    history = GitHistory(vault)
-    assert git.is_repo(vault) is False
-    assert history.health().tracked is False
-    assert history.record(_change("a.md")) is None
-    assert history.read_at("a.md", "HEAD") is None
 
 
 # --- path shapes: what each shape a verb emits does in history (use-case-layer §3a-revised, 3)
@@ -485,20 +440,6 @@ def test_a_post_commit_hook_never_fires(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 @pytest.mark.git
-def test_git_sees_a_rename_in_a_recorded_move(tmp_path: Path) -> None:
-    vault = _vault(tmp_path)
-    (vault / "robin.md").write_text("Robin Vale, met at Acme in Lisbon.\n" * 5, encoding="utf-8")
-    history = GitHistory(vault)
-    history.record(_change("robin.md"))
-    (vault / "robin.md").rename(vault / "robin-vale.md")
-
-    sha = history.record(_change("robin.md", "robin-vale.md"))
-
-    assert sha is not None
-    assert _git(vault, "show", "-M", "--name-status", "--format=", sha).split() == ["R100", "robin.md", "robin-vale.md"]
-
-
-@pytest.mark.git
 def test_a_watcher_commit_beside_a_verb_commit_loses_nothing(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
     history = GitHistory(vault, retry_delay=0)
@@ -529,20 +470,3 @@ def test_a_watcher_commit_beside_a_verb_commit_loses_nothing(tmp_path: Path) -> 
     assert errors == []
     assert history.health().degraded is False
     assert _git(vault, "status", "--porcelain") == ""
-
-
-@pytest.mark.git
-def test_a_failing_commit_never_fails_the_write(tmp_path: Path) -> None:
-    vault = _vault(tmp_path)
-    (vault / ".git" / "index.lock").write_text("", encoding="utf-8")
-    (vault / "a.md").write_text("a\n", encoding="utf-8")
-    history = GitHistory(vault, retry_delay=0)
-    scope = WriteScope(history=history, vault=vault)
-
-    async def write() -> str:
-        async with scope():
-            WriteScope.touched("a.md")
-        return "written"
-
-    assert asyncio.run(write()) == "written"
-    assert history.health().degraded is True

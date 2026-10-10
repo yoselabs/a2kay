@@ -9,7 +9,9 @@ truth (read/index still derive the type from the path).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.uri import ref as entity_ref
@@ -46,18 +48,19 @@ def _version(router: EntityRouter, ref: str) -> str:
     return run(router.read(ref=ref)).meta.version
 
 
-def test_create_persists_type_into_frontmatter(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("type_", "kwargs"),
+    [
+        pytest.param("project", {"id_": "137", "title": "Example"}, id="project"),
+        pytest.param("note", {"title": "Hello", "body": "hi"}, id="note"),
+    ],
+)
+def test_create_persists_type_into_frontmatter(tmp_path: Path, type_: str, kwargs: dict[str, Any]) -> None:
     router, layout = _setup(tmp_path)
-    out = run(router.create(type_="project", id_="137", title="Example"))
+    out = run(router.create(type_=type_, **kwargs))
     fm = _fm(layout, _rel(router, out.ref))
-    assert fm["type"] == "project"
+    assert fm["type"] == type_
     assert "kind" not in fm
-
-
-def test_create_note_persists_type(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    out = run(router.create(type_="note", title="Hello", body="hi"))
-    assert _fm(layout, _rel(router, out.ref))["type"] == "note"
 
 
 def test_update_leaves_type_untouched(tmp_path: Path) -> None:

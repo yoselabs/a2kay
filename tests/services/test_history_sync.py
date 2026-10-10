@@ -21,9 +21,7 @@ from a2kay.services.history_sync import (
     HistorySync,
     MergeLock,
     history_sync_for,
-    make_history_sync_service,
     read_status,
-    request_sync,
 )
 from tests._helpers import latest
 from tests._vault import init_and_build
@@ -88,40 +86,6 @@ def _remote_head(remote: Path, ref: str = "main") -> str:
     return _git(remote, "rev-parse", ref).strip()
 
 
-def test_push_now_sends_new_commits(tmp_path: Path) -> None:
-    vault, remote = _setup(tmp_path)
-    sha = _commit(vault, "a.md")
-
-    status = _engine(vault, tmp_path, _Clock()).push_now()
-
-    assert status.state == "ok"
-    assert _remote_head(remote) == sha
-    assert read_status(tmp_path / "history-status.json").state == "ok"
-
-
-def test_a_vault_with_no_upstream_commits_locally_and_says_so(tmp_path: Path) -> None:
-    vault = tmp_path / "vault"
-    vault.mkdir()
-    _git(vault, "init", "-q", "-b", "main")
-    _commit(vault, "a.md")
-    engine = _engine(vault, tmp_path, _Clock())
-    assert engine.push_now().state == "no_remote"
-    assert run(engine.sync()).state == "no_remote"
-
-
-def test_remote_off_contacts_nothing(tmp_path: Path) -> None:
-    vault, remote = _setup(tmp_path)
-    before = _remote_head(remote)
-    _commit(vault, "a.md")
-    remote.rename(tmp_path / "moved.git")  # any contact would now fail loudly
-    engine = _engine(vault, tmp_path, _Clock(), mode="off")
-
-    assert engine.push_now().state == "off"
-    assert run(engine.sync()).state == "off"
-    assert _engine(vault, tmp_path, _Clock(), mode="off").push_now().alerts == ()
-    assert _git(tmp_path / "moved.git", "rev-parse", "main").strip() == before
-
-
 def test_a_short_outage_raises_no_alert_a_long_one_does(tmp_path: Path) -> None:
     vault, remote = _setup(tmp_path)
     _commit(vault, "a.md")
@@ -175,79 +139,6 @@ def test_a_rejected_push_asks_for_a_sync_and_the_sync_pushes(tmp_path: Path) -> 
     assert engine.needs_sync is False
     assert _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip()
     assert _git(vault, "merge-base", "--is-ancestor", theirs, "HEAD") == ""
-
-
-def test_the_service_pushes_about_30_seconds_after_the_last_commit(tmp_path: Path) -> None:
-    vault, remote = _setup(tmp_path)
-    clock = _Clock()
-    engine = _engine(vault, tmp_path, clock)
-    committed_at = clock.now
-    service = make_history_sync_service(engine, request_path=tmp_path / "sync-request", tick=0.02, commit_time=lambda: committed_at)
-    status_file = tmp_path / "history-status.json"
-    seen: dict[str, str] = {}
-
-    async def scenario() -> None:
-        task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
-        try:
-            await _until(lambda: read_status(status_file).synced_at is not None)  # the start-up sync
-            seen["before"] = _remote_head(remote)
-            seen["sha"] = _commit(vault, "a.md")
-            await _until(lambda: read_status(status_file).state == "pending")
-            await asyncio.sleep(0.2)
-            seen["held"] = _remote_head(remote)
-            clock.now += timedelta(seconds=31)
-            await _until(lambda: _remote_head(remote) == seen["sha"])
-        finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-
-    asyncio.run(scenario())
-
-    assert seen["held"] == seen["before"]
-    assert _remote_head(remote) == seen["sha"]
-
-
-def _synced_since(status_file: Path, asked: datetime) -> bool:
-    synced = read_status(status_file).synced_at
-    return synced is not None and datetime.fromisoformat(synced) >= asked
-
-
-async def _until(done: Callable[[], bool]) -> None:
-    for _ in range(150):
-        if done():
-            return
-        await asyncio.sleep(0.1)
-
-
-def test_the_service_syncs_when_asked_through_the_request_file(tmp_path: Path) -> None:
-    vault, remote = _setup(tmp_path)
-    other = tmp_path / "other"
-    _git(tmp_path, "clone", "-q", str(remote), str(other))
-    request = tmp_path / "sync-request"
-    status_file = tmp_path / "history-status.json"
-    service = make_history_sync_service(_engine(vault, tmp_path, _Clock()), request_path=request, tick=0.02)
-    seen: dict[str, datetime] = {}
-
-    async def scenario() -> None:
-        task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
-        try:
-            await _until(lambda: read_status(status_file).synced_at is not None)  # the start-up sync
-            _publish(other, "b.md")
-            seen["asked"] = request_sync(request)
-            await _until(lambda: _synced_since(status_file, seen["asked"]))
-        finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-
-    asyncio.run(scenario())
-
-    assert (vault / "b.md").exists()
-    assert not request.exists()
-    synced = read_status(status_file).synced_at
-    assert synced is not None
-    assert datetime.fromisoformat(synced) >= seen["asked"]
 
 
 def _run_service(service: Any, done: Callable[[], bool], *, settle: float = 0.0) -> None:
@@ -516,33 +407,6 @@ def test_a_slow_lfs_download_does_not_hold_the_write_scope(tmp_path: Path, monke
 
     assert result.state == "ok"
     assert c.graph.get_node("kay://entity/note/zephyr") is not None
-
-
-class _ScopeSpy:
-    """A write scope that only counts entries."""
-
-    def __init__(self) -> None:
-        self.entries = 0
-
-    @contextlib.asynccontextmanager
-    async def __call__(self, **_kw: Any) -> Any:
-        self.entries += 1
-        yield
-
-
-def test_a_failed_fetch_never_takes_the_write_scope(tmp_path: Path) -> None:
-    vault, _ = _setup(tmp_path)
-    head = _git(vault, "rev-parse", "HEAD").strip()
-    _git(vault, "remote", "set-url", "origin", str(tmp_path / "no-such.git"))
-    spy = _ScopeSpy()
-    engine = HistorySync(vault, instance="box", status_path=tmp_path / "history-status.json", clock=_Clock(), scope=spy)  # type: ignore[arg-type]
-
-    result = run(engine.sync())
-
-    assert result.state in ("offline", "auth", "error")
-    assert read_status(tmp_path / "history-status.json").state == result.state
-    assert spy.entries == 0
-    assert _git(vault, "rev-parse", "HEAD").strip() == head
 
 
 def test_a_sync_reindex_parses_only_what_the_merge_changed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

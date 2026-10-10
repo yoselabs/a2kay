@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from ruamel.yaml import YAML
 
 from a2kay.core.meta_schema import validate_type_definition
@@ -20,114 +21,111 @@ def test_unknown_type_token_rejected() -> None:
     assert any("flurb" in r or "type" in r.lower() for r in reasons)
 
 
-def test_non_array_enum_rejected() -> None:
-    reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": "active"}]},
-    )
+_ARTIFACT = {"name": "artifact", "file_pattern": "Artifacts/{slug}.md", "shape": "leaf", "when_to_use": "A produced deliverable."}
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        pytest.param(
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": "active"}]},
+            id="non-array-enum",
+        ),
+        pytest.param(
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": []}]},
+            id="empty-enum",
+        ),
+        pytest.param(
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "children": {"project": "many"}},
+            id="bad-cardinality-token",
+        ),
+    ],
+)
+def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> None:
+    assert validate_type_definition(definition)
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        # attachment-projection D-1: a well-formed ``projection`` object validates.
+        pytest.param({**_ARTIFACT, "projection": {"source_role": "source"}}, id="well-formed-projection"),
+        # ``source_role`` defaults, so a bare ``projection: {}`` is well-formed.
+        pytest.param({**_ARTIFACT, "projection": {}}, id="empty-projection-object"),
+        pytest.param(
+            {
+                "name": "widget",
+                "file_pattern": "Widgets/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "Reach for a widget when you need a widget.",
+                "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
+            },
+            id="well-formed-type",
+        ),
+        pytest.param(
+            {
+                "name": "company",
+                "file_pattern": "Companies/{id}-{slug}/README.md",
+                "shape": "container",
+                "when_to_use": "An org you work with.",
+                "fields": [
+                    {
+                        "name": "statements",
+                        "type": "list[object]",
+                        "fields": [
+                            {"name": "content", "type": "string", "required": True},
+                            {"name": "link", "type": "string"},
+                        ],
+                    }
+                ],
+            },
+            id="nested-fields",
+        ),
+    ],
+)
+def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> None:
+    assert validate_type_definition(definition) == []
+
+
+@pytest.mark.parametrize(
+    ("definition", "named"),
+    [
+        # lean-ontology D-4: every type MUST declare a non-empty `when_to_use`.
+        pytest.param({"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf"}, "when_to_use", id="missing-when-to-use"),
+        pytest.param(
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": ""}, "when_to_use", id="empty-when-to-use"
+        ),
+        # A ``projection`` that is not a well-formed object fails meta-schema validation.
+        pytest.param({**_ARTIFACT, "projection": "source"}, "projection", id="malformed-projection"),
+        pytest.param(
+            {
+                "name": "bad",
+                "file_pattern": "Bad/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "x",
+                "fields": [{"name": "o", "type": "object", "fields": [{"name": "s", "type": "flurb"}]}],
+            },
+            "flurb",
+            id="nested-bad-subfield-token",
+        ),
+        pytest.param(
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": "x", "supports_statements": "yes"},
+            "supports_statements",
+            id="supports-statements-whatever-its-value",
+        ),
+    ],
+)
+def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[str, object], named: str) -> None:
+    reasons = validate_type_definition(definition)
     assert reasons
-
-
-def test_empty_enum_rejected() -> None:
-    reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": []}]},
-    )
-    assert reasons
-
-
-def test_well_formed_projection_accepted() -> None:
-    """attachment-projection D-1: a well-formed ``projection`` object validates."""
-    reasons = validate_type_definition(
-        {
-            "name": "artifact",
-            "file_pattern": "Artifacts/{slug}.md",
-            "shape": "leaf",
-            "when_to_use": "A produced deliverable.",
-            "projection": {"source_role": "source"},
-        },
-    )
-    assert reasons == []
-
-
-def test_empty_projection_object_accepted() -> None:
-    """``source_role`` defaults, so a bare ``projection: {}`` is well-formed."""
-    reasons = validate_type_definition(
-        {
-            "name": "artifact",
-            "file_pattern": "Artifacts/{slug}.md",
-            "shape": "leaf",
-            "when_to_use": "A produced deliverable.",
-            "projection": {},
-        },
-    )
-    assert reasons == []
-
-
-def test_malformed_projection_rejected() -> None:
-    """A ``projection`` that is not a well-formed object fails meta-schema validation."""
-    reasons = validate_type_definition(
-        {
-            "name": "artifact",
-            "file_pattern": "Artifacts/{slug}.md",
-            "shape": "leaf",
-            "when_to_use": "A produced deliverable.",
-            "projection": "source",
-        },
-    )
-    assert reasons
-    assert any("projection" in r for r in reasons)
+    assert any(named in r for r in reasons)
 
 
 def test_projection_bad_source_role_rejected() -> None:
     """A non-string ``source_role`` is rejected."""
-    reasons = validate_type_definition(
-        {
-            "name": "artifact",
-            "file_pattern": "Artifacts/{slug}.md",
-            "shape": "leaf",
-            "when_to_use": "A produced deliverable.",
-            "projection": {"source_role": 5},
-        },
-    )
+    reasons = validate_type_definition({**_ARTIFACT, "projection": {"source_role": 5}})
     assert reasons
     assert any("projection" in r or "source_role" in r for r in reasons)
-
-
-def test_bad_cardinality_token_rejected() -> None:
-    reasons = validate_type_definition(
-        {
-            "name": "bad",
-            "file_pattern": "Bad/{slug}.md",
-            "shape": "leaf",
-            "children": {"project": "many"},
-        },
-    )
-    assert reasons
-
-
-def test_well_formed_type_passes() -> None:
-    reasons = validate_type_definition(
-        {
-            "name": "widget",
-            "file_pattern": "Widgets/{slug}.md",
-            "shape": "leaf",
-            "when_to_use": "Reach for a widget when you need a widget.",
-            "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
-        },
-    )
-    assert reasons == []
-
-
-def test_missing_when_to_use_rejected() -> None:
-    """lean-ontology D-4: every type MUST declare a non-empty `when_to_use`."""
-    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf"})
-    assert reasons
-    assert any("when_to_use" in r for r in reasons)
-
-
-def test_empty_when_to_use_rejected() -> None:
-    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": ""})
-    assert reasons
-    assert any("when_to_use" in r for r in reasons)
 
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
@@ -138,48 +136,6 @@ def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"
-
-
-def test_nested_fields_accepted() -> None:
-    reasons = validate_type_definition(
-        {
-            "name": "company",
-            "file_pattern": "Companies/{id}-{slug}/README.md",
-            "shape": "container",
-            "when_to_use": "An org you work with.",
-            "fields": [
-                {
-                    "name": "statements",
-                    "type": "list[object]",
-                    "fields": [
-                        {"name": "content", "type": "string", "required": True},
-                        {"name": "link", "type": "string"},
-                    ],
-                }
-            ],
-        },
-    )
-    assert reasons == []
-
-
-def test_nested_bad_subfield_token_rejected() -> None:
-    reasons = validate_type_definition(
-        {
-            "name": "bad",
-            "file_pattern": "Bad/{slug}.md",
-            "shape": "leaf",
-            "when_to_use": "x",
-            "fields": [{"name": "o", "type": "object", "fields": [{"name": "s", "type": "flurb"}]}],
-        },
-    )
-    assert reasons and any("flurb" in r for r in reasons)
-
-
-def test_supports_statements_is_reported_whatever_its_value() -> None:
-    reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": "x", "supports_statements": "yes"}
-    )
-    assert reasons and any("supports_statements" in r for r in reasons)
 
 
 def test_body_is_a_reserved_field_name() -> None:
@@ -212,14 +168,16 @@ def test_time_naming_a_datetime_field_is_accepted() -> None:
     assert validate_type_definition({**_TIMED, "time": ["recorded_at", "fetched"]}) == []
 
 
-def test_time_naming_a_non_datetime_field_is_refused() -> None:
-    reasons = validate_type_definition({**_TIMED, "time": "tz"})
-    assert any("time" in r and "tz" in r and "datetime" in r for r in reasons), reasons
-
-
-def test_time_naming_an_undeclared_field_is_refused() -> None:
-    reasons = validate_type_definition({**_TIMED, "time": "started"})
-    assert any("time" in r and "started" in r for r in reasons), reasons
+@pytest.mark.parametrize(
+    ("time", "needles"),
+    [
+        pytest.param("tz", ("time", "tz", "datetime"), id="a-non-datetime-field"),
+        pytest.param("started", ("time", "started"), id="an-undeclared-field"),
+    ],
+)
+def test_time_naming_a_field_that_is_not_a_declared_datetime_is_refused(time: str, needles: tuple[str, ...]) -> None:
+    reasons = validate_type_definition({**_TIMED, "time": time})
+    assert any(all(n in r for n in needles) for r in reasons), reasons
 
 
 def test_a_kind_cannot_declare_a_field_named_when() -> None:
@@ -266,21 +224,22 @@ def test_a_summary_of_scalar_and_link_fields_is_accepted() -> None:
     assert validate_type_definition({**_SUMMARIZED, "summary": ["status", "horizon", "part_of"]}) == []
 
 
-def test_a_list_field_in_a_summary_is_refused_naming_it() -> None:
-    reasons = _summary_reasons(["status", "team"])
+@pytest.mark.parametrize(
+    ("summary", "named"),
+    [
+        pytest.param(["status", "team"], "'team'", id="a-list-field"),
+        pytest.param(["status", "horizon", "part_of", "owner", "title"], "'title'", id="a-fifth-entry"),
+    ],
+)
+def test_a_summary_entry_past_the_rules_is_refused_naming_it(summary: list[str], named: str) -> None:
+    reasons = _summary_reasons(summary)
     assert len(reasons) == 1
-    assert "'team'" in reasons[0]
+    assert named in reasons[0]
 
 
 def test_an_object_or_undeclared_field_in_a_summary_is_refused_naming_it() -> None:
     assert any("'budget'" in r for r in _summary_reasons(["budget"]))
     assert any("'stage'" in r for r in _summary_reasons(["stage"]))
-
-
-def test_a_fifth_summary_entry_is_refused_naming_it() -> None:
-    reasons = _summary_reasons(["status", "horizon", "part_of", "owner", "title"])
-    assert len(reasons) == 1
-    assert "'title'" in reasons[0]
 
 
 def test_bundled_kinds_declare_a_valid_summary_with_domain_time_first() -> None:
@@ -312,16 +271,17 @@ def test_classes_over_enum_values_are_accepted() -> None:
     assert _with_classes({"open": ["new", "parked"], "done": ["triaged", "absorbed", "dropped"]}) == []
 
 
-def test_a_class_value_outside_the_enum_is_refused_naming_it() -> None:
-    reasons = _with_classes({"open": ["new", "parked"], "done": ["archived"]})
+@pytest.mark.parametrize(
+    ("classes", "named"),
+    [
+        pytest.param({"open": ["new", "parked"], "done": ["archived"]}, "'archived'", id="a-value-outside-the-enum"),
+        pytest.param({"open": ["new", "parked"], "done": ["new", "dropped"]}, "'new'", id="a-value-in-two-classes"),
+    ],
+)
+def test_a_bad_class_value_is_refused_naming_it(classes: dict[str, list[str]], named: str) -> None:
+    reasons = _with_classes(classes)
     assert len(reasons) == 1
-    assert "'archived'" in reasons[0]
-
-
-def test_a_value_in_two_classes_is_refused_naming_it() -> None:
-    reasons = _with_classes({"open": ["new", "parked"], "done": ["new", "dropped"]})
-    assert len(reasons) == 1
-    assert "'new'" in reasons[0]
+    assert named in reasons[0]
 
 
 def test_bundled_status_enums_declare_valid_classes() -> None:

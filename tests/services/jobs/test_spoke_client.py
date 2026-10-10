@@ -76,59 +76,80 @@ def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> SpokeCli
     return SpokeClient("http://spoke/mcp/", "tok")
 
 
-def test_invoke_maps_type_id_onto_wire_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("verb", "kwargs", "wire_args"),
+    [
+        pytest.param(
+            "entity_create",
+            {"type_": "note", "id_": "x", "title": "T"},
+            {"type": "note", "id": "x", "title": "T"},  # type_/id_ mapped to the wire alias
+            id="maps-type-id-onto-wire-aliases",
+        ),
+        pytest.param(
+            "entity_update",
+            {"ref": "note/x", "version": "v1", "fields": {"status": "open"}},
+            {"ref": "note/x", "version": "v1", "fields": {"status": "open"}},
+            id="passes-non-alias-kwargs-verbatim",
+        ),
+    ],
+)
+def test_invoke_sends_kwargs_under_their_wire_names(
+    monkeypatch: pytest.MonkeyPatch, verb: str, kwargs: dict[str, Any], wire_args: dict[str, Any]
+) -> None:
     fake = _FakeClient(result=_FakeResult(data={"ref": "note/x"}))
     client = _client_with(monkeypatch, fake)
     try:
-        out = client.invoke("entity_create", type_="note", id_="x", title="T")
+        out = client.invoke(verb, **kwargs)
     finally:
         client.close()
     assert out == {"ref": "note/x"}
-    name, args = fake.calls[0]
-    assert name == "entity_create"
-    assert args == {"type": "note", "id": "x", "title": "T"}  # type_/id_ mapped to the wire alias
+    assert fake.calls == [(verb, wire_args)]
 
 
-def test_invoke_passes_non_alias_kwargs_verbatim(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _FakeClient(result=_FakeResult(data={"ref": "note/x"}))
-    client = _client_with(monkeypatch, fake)
-    try:
-        client.invoke("entity_update", ref="note/x", version="v1", fields={"status": "open"})
-    finally:
-        client.close()
-    _name, args = fake.calls[0]
-    assert args == {"ref": "note/x", "version": "v1", "fields": {"status": "open"}}
+class _Root(BaseModel):
+    id: str
+    title: str
 
 
-def test_model_return_decodes_to_the_clean_dict(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A verb returning a pydantic model surfaces as `.data` = a reconstructed
-    # model + `.structured_content` = the clean dict; the adapter must hand the
-    # dict to ctx re-hydration, not the model.
-    class _Root(BaseModel):
-        id: str
-        title: str
+def _returning(data: Any, structured: dict[str, Any]) -> _FakeResult:
+    result = _FakeResult(data=data)
+    result.structured_content = structured
+    return result
 
-    result = _FakeResult(data=_Root(id="200", title="Spoke"))
-    result.structured_content = {"id": "200", "title": "Spoke"}
+
+@pytest.mark.parametrize(
+    ("result", "verb", "kwargs", "expected"),
+    [
+        # A verb returning a pydantic model surfaces as `.data` = a reconstructed
+        # model + `.structured_content` = the clean dict; the adapter must hand the
+        # dict to ctx re-hydration, not the model.
+        pytest.param(
+            _returning(_Root(id="200", title="Spoke"), {"id": "200", "title": "Spoke"}),
+            "entity_read",
+            {"type_": "project", "id_": "200"},
+            {"id": "200", "title": "Spoke"},
+            id="model-return-decodes-to-the-clean-dict",
+        ),
+        # A verb returning a list surfaces as `.data` = the bare list (structured
+        # wraps it as {"result": [...]}); the adapter keeps the list.
+        pytest.param(
+            _returning([{"a": 1}, {"a": 2}], {"result": [{"a": 1}, {"a": 2}]}),
+            "graph_broken_refs",
+            {},
+            [{"a": 1}, {"a": 2}],
+            id="list-return-decodes-to-the-bare-list",
+        ),
+    ],
+)
+def test_a_return_decodes_to_the_clean_value(
+    monkeypatch: pytest.MonkeyPatch, result: _FakeResult, verb: str, kwargs: dict[str, Any], expected: object
+) -> None:
     client = _client_with(monkeypatch, _FakeClient(result=result))
     try:
-        out = client.invoke("entity_read", type_="project", id_="200")
+        out = client.invoke(verb, **kwargs)
     finally:
         client.close()
-    assert out == {"id": "200", "title": "Spoke"}
-
-
-def test_list_return_decodes_to_the_bare_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A verb returning a list surfaces as `.data` = the bare list (structured
-    # wraps it as {"result": [...]}); the adapter keeps the list.
-    result = _FakeResult(data=[{"a": 1}, {"a": 2}])
-    result.structured_content = {"result": [{"a": 1}, {"a": 2}]}
-    client = _client_with(monkeypatch, _FakeClient(result=result))
-    try:
-        out = client.invoke("graph_broken_refs")
-    finally:
-        client.close()
-    assert out == [{"a": 1}, {"a": 2}]
+    assert out == expected
 
 
 def _failing(envelope: dict[str, Any] | None, prose: str = "nope") -> _FakeResult:

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import parse
-from a2kay.services.files.walk import iter_indexable
 from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
 from a2kay.services.graph_store import GraphStore
 from tests._helpers import claim_uri, statements_field
@@ -206,16 +207,16 @@ def test_reindex_only_upserts_the_changed_node(tmp_path: Path) -> None:
         assert store.get_node("kay://entity/note/a") is not None
 
 
-def test_files_outside_known_patterns_are_skipped(tmp_path: Path) -> None:
-    _write(tmp_path / "Untitled.md", "id: u\n")  # no matching type
-    with GraphStore.open(":memory:") as store:
-        stats = index_vault(tmp_path, _schemas(), store)
-        assert stats.nodes_upserted == 0
-
-
-def test_unparseable_frontmatter_is_skipped(tmp_path: Path) -> None:
-    (tmp_path / "Notes").mkdir()
-    (tmp_path / "Notes" / "bad.md").write_text("---\nnot closed\n", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        pytest.param("Untitled.md", "---\nid: u\n\n---\n", id="files_outside_known_patterns_are_skipped"),  # no matching type
+        pytest.param("Notes/bad.md", "---\nnot closed\n", id="unparseable_frontmatter_is_skipped"),
+    ],
+)
+def test_a_file_that_is_no_entity_is_skipped(tmp_path: Path, rel: str, text: str) -> None:
+    (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / rel).write_text(text, encoding="utf-8")
     with GraphStore.open(":memory:") as store:
         stats = index_vault(tmp_path, _schemas(), store)
         assert stats.nodes_upserted == 0
@@ -240,20 +241,6 @@ def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
         assert store.get_node("kay://entity/note/me-distilled") is None
         # The overlay's wikilink never becomes a (pending) edge.
         assert not any(e.text == "somewhere" for e in store.broken_refs())
-
-
-def test_shared_walk_skips_top_level_archive_but_indexes_deep_archive_named_folder(tmp_path: Path) -> None:
-    """D7: the shared walk excludes vault-root `Archive/` only (not a deeper `.../archive/...`)."""
-    _write(tmp_path / "Archive" / "legacy" / "plan.md", "id: plan\nkind: note\n")
-    _write(tmp_path / "Researches" / "159" / "archive" / "appendix.md", "id: appendix\nkind: note\n")
-    _write(tmp_path / "Notes" / "me.md", "id: me\nkind: note\n")
-
-    walked = {str(p.relative_to(tmp_path)) for p in iter_indexable(tmp_path)}
-    assert "Archive/legacy/plan.md" not in walked
-    assert "Researches/159/archive/appendix.md" in walked
-    assert "Notes/me.md" in walked
-    # graph + search build from the same walk (D7 — one shared skip point)
-    assert walked == {str(p.relative_to(tmp_path)) for p in iter_indexable(tmp_path)}
 
 
 def test_top_level_archive_folder_never_yields_a_graph_node(tmp_path: Path) -> None:
@@ -326,16 +313,24 @@ def _relation_schemas() -> dict[str, EntityType]:
     return schemas
 
 
-def test_declared_relation_bare_value_becomes_typed_edge(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("employer", "origin"),
+    [
+        pytest.param("acme", "frontmatter_ref", id="declared_relation_bare_value_becomes_typed_edge"),
+        # explicit wikilink form is origin='wikilink' even for a declared relation.
+        pytest.param("'[[acme]]'", "wikilink", id="declared_relation_authored_as_wikilink_keeps_relation_edge_type"),
+    ],
+)
+def test_declared_relation_becomes_a_typed_edge(tmp_path: Path, employer: str, origin: str) -> None:
     _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
-    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
+    _write(tmp_path / "People" / "robin.md", f"id: robin\ntype: person\nemployer: {employer}\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _relation_schemas(), store)
         out = store.outgoing("kay://entity/person/robin")
         employer_edges = [e for e in out if e.edge_type == "employer"]
         assert len(employer_edges) == 1
         assert employer_edges[0].target_uri == "kay://entity/company/acme"
-        assert employer_edges[0].origin == "frontmatter_ref"
+        assert employer_edges[0].origin == origin
 
 
 def test_undeclared_bare_value_is_a_property_not_an_edge(tmp_path: Path) -> None:
@@ -359,19 +354,6 @@ def test_explicit_wikilink_in_an_undeclared_field_becomes_a_references_edge(tmp_
         assert len(refs) == 1
         assert refs[0].target_uri == "kay://entity/note/target"
         assert refs[0].origin == "wikilink"
-
-
-def test_declared_relation_authored_as_wikilink_keeps_relation_edge_type(tmp_path: Path) -> None:
-    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
-    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: '[[acme]]'\n")
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _relation_schemas(), store)
-        out = store.outgoing("kay://entity/person/robin")
-        employer_edges = [e for e in out if e.edge_type == "employer"]
-        assert len(employer_edges) == 1
-        assert employer_edges[0].target_uri == "kay://entity/company/acme"
-        # explicit wikilink form is origin='wikilink' even for a declared relation.
-        assert employer_edges[0].origin == "wikilink"
 
 
 def test_declared_relation_bare_unresolved_waits_as_a_frontmatter_ref(tmp_path: Path) -> None:
@@ -715,19 +697,20 @@ def test_statement_attributed_to_emits_an_edge_distinct_from_evidence(tmp_path: 
 # --- generic node properties (generic-node-properties) ----------------------
 
 
-def test_scalar_frontmatter_field_becomes_queryable_property(tmp_path: Path) -> None:
-    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ncountry: Kazakhstan\n")
+@pytest.mark.parametrize(
+    ("frontmatter", "where"),
+    [
+        pytest.param(
+            "id: n\nkind: note\ncountry: Kazakhstan\n", {"country": "Kazakhstan"}, id="scalar_frontmatter_field_becomes_queryable_property"
+        ),
+        pytest.param("id: n\nkind: note\ntags:\n  - alpha\n  - beta\n", {"tags": "beta"}, id="list_frontmatter_field_matches_any_member"),
+    ],
+)
+def test_a_frontmatter_field_becomes_a_queryable_property(tmp_path: Path, frontmatter: str, where: dict[str, str]) -> None:
+    _write(tmp_path / "Notes" / "n.md", frontmatter)
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
-        rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50)
-        assert {n.id for n in rows} == {"n"}
-
-
-def test_list_frontmatter_field_matches_any_member(tmp_path: Path) -> None:
-    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ntags:\n  - alpha\n  - beta\n")
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _schemas(), store)
-        assert {n.id for n in store.query_nodes(where={"tags": "beta"}, limit=50)} == {"n"}
+        assert {n.id for n in store.query_nodes(where=where, limit=50)} == {"n"}
 
 
 def test_unquoted_yaml_dates_are_queryable_as_iso_strings(tmp_path: Path) -> None:
@@ -773,12 +756,21 @@ def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
 # --- field defaults (ADR 0038) ---------
 
 
-def test_kind_default_strength_is_queryable(tmp_path: Path) -> None:
-    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+@pytest.mark.parametrize(
+    ("rel", "frontmatter", "strength", "id_"),
+    [
+        pytest.param("Artifacts/scan.md", "id: scan\ntype: artifact\n", "documented", "scan", id="kind_default_strength_is_queryable"),
+        pytest.param(
+            "Sources/paper.md", "id: paper\ntype: source\n", "corroborated", "paper", id="source_kind_default_strength_is_corroborated"
+        ),
+    ],
+)
+def test_kind_default_strength_is_queryable(tmp_path: Path, rel: str, frontmatter: str, strength: str, id_: str) -> None:
+    _write(tmp_path / rel, frontmatter)
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        rows = store.query_nodes(where={"strength": "documented"}, limit=50)
-        assert {n.id for n in rows} == {"scan"}
+        rows = store.query_nodes(where={"strength": strength}, limit=50)
+        assert {n.id for n in rows} == {id_}
 
 
 def test_authored_strength_overrides_default(tmp_path: Path) -> None:
@@ -787,14 +779,6 @@ def test_authored_strength_overrides_default(tmp_path: Path) -> None:
         index_vault(tmp_path, _reify_schemas(), store)
         assert {n.id for n in store.query_nodes(where={"strength": "corroborated"}, limit=50)} == {"scan"}
         assert store.query_nodes(where={"strength": "documented"}, limit=50) == []
-
-
-def test_source_kind_default_strength_is_corroborated(tmp_path: Path) -> None:
-    _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        rows = store.query_nodes(where={"strength": "corroborated"}, limit=50)
-        assert {n.id for n in rows} == {"paper"}
 
 
 def test_a_list_valued_id_falls_through_to_the_slug(tmp_path: Path) -> None:

@@ -47,35 +47,6 @@ def test_resource_limits_read_without_execution(tmp_path: Path) -> None:
     assert not sentinel.exists()  # never executed
 
 
-def test_absent_resource_limits_defaults_to_empty(tmp_path: Path) -> None:
-    jobs = tmp_path / "jobs"
-    _write(jobs, "plain.py", "__a2kay_job__ = {'name': 'plain'}\ndef run(ctx):\n    return 1\n")
-    rec = discover(jobs)[0]
-    assert rec.meta is not None
-    assert rec.meta.resource_limits == {}
-
-
-def test_malformed_resource_limits_entries_are_dropped(tmp_path: Path) -> None:
-    jobs = tmp_path / "jobs"
-    _write(
-        jobs,
-        "messy.py",
-        "__a2kay_job__ = {\n"
-        "    'name': 'messy',\n"
-        "    'resource_limits': {\n"
-        "        'file_size_bytes': 4096,\n"  # valid
-        "        'nproc': -1,\n"  # non-positive → dropped
-        "        'memory_bytes': 'lots',\n"  # non-int → dropped
-        "        'bogus_key': 99,\n"  # unrecognized → dropped
-        "    },\n"
-        "}\n"
-        "def run(ctx):\n    return 1\n",
-    )
-    rec = discover(jobs)[0]
-    assert rec.meta is not None
-    assert rec.meta.resource_limits == {"file_size_bytes": 4096}
-
-
 def test_non_dict_resource_limits_is_ignored(tmp_path: Path) -> None:
     jobs = tmp_path / "jobs"
     _write(

@@ -112,12 +112,19 @@ def test_a_kind_with_a_root_pattern_needs_no_parent() -> None:
     assert not _EITHER.needs_parent
 
 
-def test_without_a_parent_the_root_pattern_places_it() -> None:
-    assert _EITHER.path_for(_DAY) == "Journals/2026/10/2026-10-02.md"
-
-
-def test_with_a_parent_the_nested_pattern_places_it() -> None:
-    assert _EITHER.path_for({**_DAY, "parent_path": "Projects/007-acme"}) == "Projects/007-acme/journal/2026/10/2026-10-02.md"
+@pytest.mark.parametrize(
+    ("captures", "path"),
+    [
+        pytest.param(_DAY, "Journals/2026/10/2026-10-02.md", id="without-a-parent-the-root-pattern-places-it"),
+        pytest.param(
+            {**_DAY, "parent_path": "Projects/007-acme"},
+            "Projects/007-acme/journal/2026/10/2026-10-02.md",
+            id="with-a-parent-the-nested-pattern-places-it",
+        ),
+    ],
+)
+def test_a_kind_with_a_root_pattern_is_placed_by_whether_it_has_a_parent(captures: dict[str, str], path: str) -> None:
+    assert _EITHER.path_for(captures) == path
 
 
 def test_either_place_matches() -> None:

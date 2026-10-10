@@ -1,13 +1,12 @@
 """Unit tests for the projection backend seam + managed body region (D5).
 
-Pure, no I/O: the region-replace helper and the ``project`` seam are unit-tested
-directly for idempotency and outside-prose preservation, so the job e2e (which
-goes through the loopback spoke) does not have to re-prove them.
+Pure, no I/O: the region-replace helper is unit-tested directly for idempotency and
+outside-prose preservation, so the job e2e (which goes through the loopback spoke) does
+not have to re-prove it. The ``project`` seam itself is exercised by the projection job
+tests and the attachment scenarios.
 """
 
 from __future__ import annotations
-
-from typing import TYPE_CHECKING
 
 from convert_md import ConversionResult
 
@@ -15,14 +14,10 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.projection import (
     PROJECTION_END,
     PROJECTION_START,
-    project,
     render_region,
     render_stub_body,
     replace_region,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_render_stub_body_prepends_callout() -> None:
@@ -112,20 +107,3 @@ def test_render_region_partial_fidelity_leads_with_callout() -> None:
     region = render_region(result)
     assert region.startswith("> [!warning] Conversion fidelity: partial")
     assert "Lost: tables, headers" in region
-
-
-def test_project_converts_html_via_seam(tmp_path: Path) -> None:
-    src = tmp_path / "deck.html"
-    src.write_text("<html><body><h1>Deck</h1><p>hello world</p></body></html>", encoding="utf-8")
-    result = project(src)
-    assert result.fidelity in {"high", "partial", "failed"}
-    assert result.engine  # engine identifier recorded
-    # A light html converter should extract the text.
-    assert "hello" in result.body_markdown.lower() or result.fidelity == "failed"
-
-
-def test_project_unsupported_format_is_failed(tmp_path: Path) -> None:
-    src = tmp_path / "mystery.zzz"
-    src.write_bytes(b"binary noise")
-    result = project(src)
-    assert result.fidelity == "failed"

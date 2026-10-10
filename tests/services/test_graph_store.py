@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+import pytest
 
 from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_store import SCHEMA_VERSION, Edge, GraphStore, Node
@@ -165,64 +167,44 @@ def _seed_query_fixture(store: GraphStore) -> None:
     )
 
 
-def test_query_by_type_folds_list() -> None:
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"type_": "decision"}, id="by-type-folds-list"),
+        pytest.param({"parent_uri": "kay://entity/project/136"}, id="by-parent-folds-contains"),
+    ],
+)
+def test_query_by_type_folds_list(kwargs: dict[str, Any]) -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(type_="decision", limit=50)
+        rows = store.query_nodes(**kwargs, limit=50)
         assert {n.id for n in rows} == {"1", "2", "3"}
         assert all(n.type == "decision" for n in rows)
 
 
-def test_query_by_parent_folds_contains() -> None:
-    with _store() as store:
-        _seed_query_fixture(store)
-        rows = store.query_nodes(parent_uri="kay://entity/project/136", limit=50)
-        assert {n.id for n in rows} == {"1", "2", "3"}
-        assert all(n.type == "decision" for n in rows)
-
-
-def test_query_by_backlinks_of_folds_backlinks() -> None:
-    with _store() as store:
-        _seed_query_fixture(store)
-        rows = store.query_nodes(backlinks_of="kay://entity/project/136", limit=50)
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
         # source nodes of edges into the project: the three Decisions + note n1.
-        assert {n.uri for n in rows} == {
-            "kay://entity/decision/1",
-            "kay://entity/decision/2",
-            "kay://entity/decision/3",
-            "kay://entity/note/n1",
-        }
-
-
-def test_query_by_outgoing_of_folds_outgoing() -> None:
-    with _store() as store:
-        _seed_query_fixture(store)
+        pytest.param(
+            {"backlinks_of": "kay://entity/project/136"},
+            {"kay://entity/decision/1", "kay://entity/decision/2", "kay://entity/decision/3", "kay://entity/note/n1"},
+            id="by-backlinks-of-folds-backlinks",
+        ),
         # target nodes of edges FROM decision/1 → its parent project.
-        rows = store.query_nodes(outgoing_of="kay://entity/decision/1", limit=50)
-        assert {n.uri for n in rows} == {"kay://entity/project/136"}
-
-
-def test_query_where_whitelisted_field_filters() -> None:
+        pytest.param({"outgoing_of": "kay://entity/decision/1"}, {"kay://entity/project/136"}, id="by-outgoing-of-folds-outgoing"),
+        pytest.param({"where": {"title": "Note One"}}, {"kay://entity/note/n1"}, id="where-whitelisted-field-filters"),
+        pytest.param({"type_": "decision", "where": {"id": "2"}}, {"kay://entity/decision/2"}, id="where-combines-with-and"),
+        # generic-node-properties: an unknown key filters via node_prop and, when no node
+        # carries it, matches nothing instead of raising.
+        pytest.param({"where": {"secret": "x"}}, set(), id="unknown-where-field-matches-nothing"),
+    ],
+)
+def test_query_nodes_filters_the_seeded_graph(kwargs: dict[str, Any], expected: set[str]) -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(where={"title": "Note One"}, limit=50)
-        assert {n.uri for n in rows} == {"kay://entity/note/n1"}
-
-
-def test_query_where_combines_with_and() -> None:
-    with _store() as store:
-        _seed_query_fixture(store)
-        rows = store.query_nodes(type_="decision", where={"id": "2"}, limit=50)
-        assert {n.uri for n in rows} == {"kay://entity/decision/2"}
-
-
-def test_query_unknown_where_field_matches_nothing() -> None:
-    """generic-node-properties: an unknown key filters via node_prop and, when no node
-    carries it, matches nothing instead of raising."""
-    with _store() as store:
-        _seed_query_fixture(store)
-        rows = store.query_nodes(where={"secret": "x"}, limit=50)
-        assert rows == []
+        rows = store.query_nodes(**kwargs, limit=50)
+        assert {n.uri for n in rows} == expected
 
 
 def test_query_where_filters_by_generic_property() -> None:
@@ -326,39 +308,36 @@ def _seed_transitive_containment_fixture(store: GraphStore) -> tuple[str, str, s
     return project, stage, register, item, decision
 
 
-def test_contains_transitive_by_default_rolls_up_through_a_stage() -> None:
+_LEVELS = ("project", "stage", "register", "item", "decision")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        pytest.param({}, {"stage", "decision", "register", "item"}, id="transitive-by-default-rolls-up-through-a-stage"),
+        pytest.param({"transitive": False}, {"stage"}, id="one-level-mode-returns-only-direct-children"),
+    ],
+)
+def test_contains_transitive_by_default_rolls_up_through_a_stage(kwargs: dict[str, Any], expected: set[str]) -> None:
     with _store() as store:
-        project, stage, _register, _item, decision = _seed_transitive_containment_fixture(store)
-        rows = store.contains(project)
-        assert {n.uri for n in rows} == {stage, decision, "kay://entity/register/risks", "kay://entity/register_item/1"}
+        uris = dict(zip(_LEVELS, _seed_transitive_containment_fixture(store), strict=True))
+        rows = store.contains(uris["project"], **kwargs)
+        assert {n.uri for n in rows} == {uris[name] for name in expected}
 
 
-def test_contains_one_level_mode_returns_only_direct_children() -> None:
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        pytest.param({}, {"stage", "register", "item", "decision"}, id="transitive-by-default-matches-contains"),
+        pytest.param({"transitive": False}, {"stage"}, id="one-level-opt-out"),
+        pytest.param({"type_": "register_item"}, {"item"}, id="transitive-combines-with-type-filter"),
+    ],
+)
+def test_query_nodes_parent_transitive_by_default_matches_contains(kwargs: dict[str, Any], expected: set[str]) -> None:
     with _store() as store:
-        project, stage, _register, _item, _decision = _seed_transitive_containment_fixture(store)
-        rows = store.contains(project, transitive=False)
-        assert {n.uri for n in rows} == {stage}
-
-
-def test_query_nodes_parent_transitive_by_default_matches_contains() -> None:
-    with _store() as store:
-        project, stage, register, item, decision = _seed_transitive_containment_fixture(store)
-        rows = store.query_nodes(parent_uri=project, limit=50)
-        assert {n.uri for n in rows} == {stage, register, item, decision}
-
-
-def test_query_nodes_parent_one_level_opt_out() -> None:
-    with _store() as store:
-        project, stage, _register, _item, _decision = _seed_transitive_containment_fixture(store)
-        rows = store.query_nodes(parent_uri=project, transitive=False, limit=50)
-        assert {n.uri for n in rows} == {stage}
-
-
-def test_query_nodes_parent_transitive_combines_with_type_filter() -> None:
-    with _store() as store:
-        project, _stage, _register, item, _decision = _seed_transitive_containment_fixture(store)
-        rows = store.query_nodes(parent_uri=project, type_="register_item", limit=50)
-        assert {n.uri for n in rows} == {item}
+        uris = dict(zip(_LEVELS, _seed_transitive_containment_fixture(store), strict=True))
+        rows = store.query_nodes(parent_uri=uris["project"], **kwargs, limit=50)
+        assert {n.uri for n in rows} == {uris[name] for name in expected}
 
 
 # --- queue: projection_status column ----------------------------------------

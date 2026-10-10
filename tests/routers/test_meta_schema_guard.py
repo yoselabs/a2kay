@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -22,12 +22,22 @@ def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:
     return OntologyRouter(store=store, validation=ValidationService(schemas=store)), store
 
 
-def test_register_rejects_malformed_kind(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("definition", "expected"),
+    [
+        (
+            {"name": "widget", "file_pattern": "Widgets/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "type": "flurb"}]},
+            "malformed_schema",
+        ),
+        ({"name": "widget", "file_pattern": "Widgets/{slug}.md", "when_to_use": "Reach for a widget."}, "shape"),
+    ],
+    ids=["malformed_kind", "file_kind_without_shape"],
+)
+def test_register_rejects_malformed_kind(tmp_path: Path, definition: dict[str, Any], expected: str) -> None:
     router, _store = _router(tmp_path)
-    bad = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "type": "flurb"}]}
     with pytest.raises(OntologyInvalidError) as exc:
-        asyncio.run(router.register(definition=bad))
-    assert "malformed_schema" in str(exc.value)
+        asyncio.run(router.register(definition=definition))
+    assert expected in str(exc.value)
     # No config file written.
     assert not (tmp_path / "ontology" / "widget.yml").exists()
 
@@ -59,15 +69,6 @@ def test_load_surfaces_malformed_vault_kind_as_finding(tmp_path: Path) -> None:
     assert any("widget" in f for f in findings)
     # Still loaded best-effort (not silently dropped, not crashed).
     assert "widget" in store.names()
-
-
-def test_register_refuses_a_file_kind_without_shape(tmp_path: Path) -> None:
-    router, _store = _router(tmp_path)
-    kind = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "when_to_use": "Reach for a widget."}
-    with pytest.raises(OntologyInvalidError) as exc:
-        asyncio.run(router.register(definition=kind))
-    assert "shape" in str(exc.value)
-    assert not (tmp_path / "ontology" / "widget.yml").exists()
 
 
 def test_load_reports_a_file_kind_without_shape_and_does_not_place_it(tmp_path: Path) -> None:

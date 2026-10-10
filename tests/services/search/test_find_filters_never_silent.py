@@ -61,20 +61,19 @@ def test_a_link_field_matches_the_entity_by_ref_or_by_name(c: Components) -> Non
     assert by_ref.total == 1
 
 
-def test_a_link_field_naming_no_entity_is_refused(c: Components) -> None:
+@pytest.mark.parametrize(
+    ("where", "code"),
+    [
+        pytest.param({"people": "person/999"}, "not_found", id="naming_no_entity"),
+        pytest.param({"people>=": "person/1"}, "invalid_filter", id="takes_only_equality"),
+    ],
+)
+def test_a_link_field_filter_is_refused(c: Components, where: dict[str, str], code: str) -> None:
     _calls_with_robin(c)
 
     with pytest.raises(A2KayError) as exc:
-        run(c.graph_router.query(type_="call", where={"people": "person/999"}))
-    assert exc.value.code == "not_found"
-
-
-def test_a_link_field_takes_only_equality(c: Components) -> None:
-    _calls_with_robin(c)
-
-    with pytest.raises(A2KayError) as exc:
-        run(c.graph_router.query(type_="call", where={"people>=": "person/1"}))
-    assert exc.value.code == "invalid_filter"
+        run(c.graph_router.query(type_="call", where=where))
+    assert exc.value.code == code
 
 
 def test_the_related_tier_searches_inside_the_filters(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -6,6 +6,8 @@ declared on the kind, every write is checked the same way.
 
 from __future__ import annotations
 
+import pytest
+
 from a2kay.core.entity import Entity
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import Condition, EntityType, FieldSpec
@@ -46,8 +48,15 @@ def test_refuted_with_neither_field_is_refused() -> None:
     assert "status is refuted" in errors[0][1]
 
 
-def test_refuted_with_one_of_them_passes() -> None:
-    assert _errors({"status": "refuted", "counter_evidence": ["[[signal/x]]"]}, body="## Trail\n- x\n") == []
+@pytest.mark.parametrize(
+    ("fields", "body"),
+    [
+        pytest.param({"status": "refuted", "counter_evidence": ["[[signal/x]]"]}, "## Trail\n- x\n", id="refuted-with-one-of-them-passes"),
+        pytest.param({"status": "open"}, "", id="no-condition-fires-when-the-field-differs"),
+    ],
+)
+def test_refuted_with_one_of_them_passes(fields: dict[str, object], body: str) -> None:
+    assert _errors(fields, body=body) == []
 
 
 def test_an_empty_list_is_not_content() -> None:
@@ -68,10 +77,6 @@ def test_a_disallowed_value_is_an_invalid_status() -> None:
     errors = _errors({"horizon": "ongoing", "status": "retired", "reason": "x"}, body="## Trail\n")
     assert [c for c, _ in errors] == ["invalid_status"]
     assert "horizon is ongoing" in errors[0][1]
-
-
-def test_no_condition_fires_when_the_field_differs() -> None:
-    assert _errors({"status": "open"}) == []
 
 
 def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:

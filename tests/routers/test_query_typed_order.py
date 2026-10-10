@@ -164,19 +164,21 @@ def test_when_crosses_kinds(tmp_path: Path) -> None:
     assert [(it.type, it.title) for it in page.items] == [("capture", "Capture 1"), ("call", "Call sync")]
 
 
-def test_range_on_an_ordered_enum_compares_rank(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("field", "values", "where", "expected"),
+    [
+        pytest.param(
+            "strength", ["felt", "reported", "measured"], {"strength>=": "reported"}, ["Call b", "Call c"], id="ordered_enum_compares_rank"
+        ),
+        pytest.param("duration_sec", [100, 9, 20], {"duration_sec>": "15"}, ["Call a", "Call c"], id="int_field"),
+    ],
+)
+def test_range_on_a_field(tmp_path: Path, field: str, values: list[Any], where: dict[str, str], expected: list[str]) -> None:
     entity, graph, _ = _setup(tmp_path)
-    for slug, strength in [("a", "felt"), ("b", "reported"), ("c", "measured")]:
-        _call(entity, slug, "2026-07-01T10:00:00Z", strength=strength)
-    page = _query(graph, type_="call", where={"strength>=": "reported"})
-    assert sorted(str(it.title) for it in page.items) == ["Call b", "Call c"]
-
-
-def test_range_on_an_int_field(tmp_path: Path) -> None:
-    entity, graph, _ = _setup(tmp_path)
-    for slug, secs in [("a", 100), ("b", 9), ("c", 20)]:
-        _call(entity, slug, "2026-07-01T10:00:00Z", duration_sec=secs)
-    assert sorted(str(it.title) for it in _query(graph, type_="call", where={"duration_sec>": "15"}).items) == ["Call a", "Call c"]
+    for slug, value in zip(["a", "b", "c"], values, strict=True):
+        _call(entity, slug, "2026-07-01T10:00:00Z", **{field: value})
+    page = _query(graph, type_="call", where=where)
+    assert sorted(str(it.title) for it in page.items) == expected
 
 
 def test_not_equal_includes_the_default(tmp_path: Path) -> None:
@@ -191,40 +193,7 @@ def test_not_equal_includes_the_default(tmp_path: Path) -> None:
 # --- total ----------------------------------------------------------------------
 
 
-def test_total_counts_every_match_not_the_page(tmp_path: Path) -> None:
-    entity, graph, _ = _setup(tmp_path)
-    for n in range(1, 6):
-        _capture(entity, n)
-    page = _query(graph, type_="capture", limit=2)
-    assert len(page.items) == 2
-    assert page.total == 5
-    assert _query(graph, type_="capture", limit=0).total == 5
-
-
-def test_total_holds_under_a_transitive_parent(tmp_path: Path) -> None:
-    entity, graph, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="Zephyr"))
-    for n, slug in enumerate(["one", "two", "three"], start=1):
-        run(entity.create(type_="decision", id_=f"000{n}", parent="project/136", title=slug))
-    page = _query(graph, parent="project/136", type_="decision", limit=1)
-    assert page.total == 3
-
-
 # --- the cursor is bound to its query -------------------------------------------
-
-
-def test_a_cursor_replayed_against_another_query_is_refused(tmp_path: Path) -> None:
-    entity, graph, _ = _setup(tmp_path)
-    for n in range(1, 4):
-        _capture(entity, n, arrived_at=f"2026-07-0{n}T09:00:00Z")
-    first = _query(graph, type_="capture", order="when", limit=1)
-    assert first.next_cursor is not None
-    with pytest.raises(A2KayError) as exc:
-        _query(graph, type_="capture", order="-when", limit=1, cursor=first.next_cursor)
-    assert exc.value.code == "cursor_mismatch"
-    with pytest.raises(A2KayError) as exc:
-        _query(graph, type_="capture", where={"status": "new"}, order="when", limit=1, cursor=first.next_cursor)
-    assert exc.value.code == "cursor_mismatch"
 
 
 def test_an_old_style_cursor_is_refused(tmp_path: Path) -> None:
@@ -251,17 +220,6 @@ def test_an_unknown_type_is_refused_with_the_registered_set(tmp_path: Path) -> N
     assert "capture" in exc.value.details["registered"]
 
 
-def test_a_field_the_kind_does_not_have_is_refused(tmp_path: Path) -> None:
-    _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", where={"state": "new"})
-    assert details["code"] == "invalid_filter"
-    assert "reason" not in details
-    (finding,) = details["findings"]
-    assert finding["check"] == "undeclared_field"
-    assert finding["field"] == "state"
-    assert {"status", "arrived_at", "when", "created", "title"} <= set(finding["allowed"])
-
-
 def test_without_a_type_a_field_of_any_kind_is_accepted(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     assert _query(graph, where={"status": "new"}).items == []
@@ -277,26 +235,15 @@ def test_a_value_outside_the_enum_is_refused_with_the_enum(tmp_path: Path) -> No
     assert finding["allowed"] == ["new", "parked", "triaged", "absorbed", "dropped"]
 
 
-def test_a_range_on_a_text_field_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("where", "check"),
+    [
+        pytest.param({"title>": "M"}, "bad_operator", id="a_range_on_a_text_field"),
+        pytest.param({"arrived_at": "last week"}, "type_coerce", id="a_time_value_that_is_no_time"),
+        pytest.param({"extra.k_frontmatter.date": "2026-07-01"}, "not_filterable", id="extra_is_not_filterable"),
+    ],
+)
+def test_a_filter_the_index_cannot_answer_is_refused(tmp_path: Path, where: dict[str, str], check: str) -> None:
     _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", where={"title>": "M"})
-    assert details["findings"][0]["check"] == "bad_operator"
-
-
-def test_a_time_value_that_is_no_time_is_refused(tmp_path: Path) -> None:
-    _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", where={"arrived_at": "last week"})
-    assert details["findings"][0]["check"] == "type_coerce"
-
-
-def test_extra_is_not_filterable(tmp_path: Path) -> None:
-    _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", where={"extra.k_frontmatter.date": "2026-07-01"})
-    assert details["findings"][0]["check"] == "not_filterable"
-
-
-def test_an_unknown_order_field_is_refused(tmp_path: Path) -> None:
-    _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", order="-priority")
-    assert details["code"] == "bad_order"
-    assert "when" in details["allowed"]
+    details = _refusal(graph, type_="capture", where=where)
+    assert details["findings"][0]["check"] == check

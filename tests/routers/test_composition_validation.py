@@ -36,11 +36,18 @@ def _setup(tmp_path: Path, *, companion: bool = False):
 # --- group 6: pattern↔cardinality consistency --------------------------------
 
 
-def test_bootstrap_schemas_have_no_pattern_findings(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "check",
+    [
+        pytest.param("pattern_cardinality_mismatch", id="no-pattern-findings"),
+        # shape↔pattern consistency (shape-and-convert, D-2)
+        pytest.param("schema_shape_mismatch", id="no-shape-mismatch"),
+    ],
+)
+def test_bootstrap_schemas_have_no_findings_of(tmp_path: Path, check: str) -> None:
     _, _, graph_router, _ = _setup(tmp_path)
     report = asyncio.run(graph_router.validate_vault())
-    pattern = [f for f in report.schema_findings if f.check == "pattern_cardinality_mismatch"]
-    assert pattern == []
+    assert [f for f in report.schema_findings if f.check == check] == []
 
 
 def test_card_n_pattern_without_grouping_folder_flagged() -> None:
@@ -60,28 +67,30 @@ def test_card_n_pattern_without_grouping_folder_flagged() -> None:
     assert check_pattern_shape(photo_grouped, [parent, photo_grouped]) == []
 
 
-def test_sole_cardn_child_of_a_dedicated_container_may_sit_flat() -> None:
-    # A container whose ONLY card-n child is one kind is itself the grouping folder
-    # (register → register_item): the child may sit flat, no `items/` needed.
-    register = EntityType(
-        name="register",
-        file_pattern="{parent_path}/registers/{slug}/README.md",
-        shape="container",
-        children={"register_item": "0..n"},
-    )
-    item_flat = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf")
-    assert check_pattern_shape(item_flat, [register, item_flat]) == []
-
-
-def test_card_1_flat_pattern_passes() -> None:
-    parent = EntityType(
-        name="p",
-        file_pattern="P/{id}/README.md",
-        shape="container",
-        children={"tl": "1"},
-    )
-    tl = EntityType(name="tl", file_pattern="{parent_path}/tl.md", shape="leaf")
-    assert check_pattern_shape(tl, [parent, tl]) == []
+@pytest.mark.parametrize(
+    ("parent", "child"),
+    [
+        # A container whose ONLY card-n child is one kind is itself the grouping folder
+        # (register → register_item): the child may sit flat, no `items/` needed.
+        pytest.param(
+            EntityType(
+                name="register",
+                file_pattern="{parent_path}/registers/{slug}/README.md",
+                shape="container",
+                children={"register_item": "0..n"},
+            ),
+            EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf"),
+            id="sole-card-n-child-of-a-dedicated-container",
+        ),
+        pytest.param(
+            EntityType(name="p", file_pattern="P/{id}/README.md", shape="container", children={"tl": "1"}),
+            EntityType(name="tl", file_pattern="{parent_path}/tl.md", shape="leaf"),
+            id="card-1-child",
+        ),
+    ],
+)
+def test_a_flat_child_pattern_passes(parent: EntityType, child: EntityType) -> None:
+    assert check_pattern_shape(child, [parent, child]) == []
 
 
 def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None:
@@ -145,14 +154,20 @@ def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
     assert check_shape_mismatch(leaf) == []
 
 
-def test_absent_shape_never_mismatches() -> None:
-    assert check_shape_mismatch(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")) == []
-
-
-def test_declared_shape_disagreeing_with_pattern_flagged() -> None:
-    # shape: leaf on a container pattern (…/README.md).
-    bad = EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")
-    assert check_shape_mismatch(bad) == ["schema_shape_mismatch:declared=leaf inferred=container"]
+@pytest.mark.parametrize(
+    ("schema", "expected"),
+    [
+        pytest.param(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"), [], id="absent-shape-never-mismatches"),
+        # shape: leaf on a container pattern (…/README.md).
+        pytest.param(
+            EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf"),
+            ["schema_shape_mismatch:declared=leaf inferred=container"],
+            id="declared-shape-disagreeing-with-pattern-flagged",
+        ),
+    ],
+)
+def test_shape_mismatch_compares_the_declared_shape_with_the_pattern(schema: EntityType, expected: list[str]) -> None:
+    assert check_shape_mismatch(schema) == expected
 
 
 def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
@@ -163,12 +178,6 @@ def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
     report = asyncio.run(graph_router.validate_vault())
     mismatch = [f for f in report.schema_findings if f.check == "schema_shape_mismatch"]
     assert any(f.type == "area" and f.severity == "warn" for f in mismatch)
-
-
-def test_bootstrap_schemas_have_no_shape_mismatch(tmp_path: Path) -> None:
-    _, _, graph_router, _ = _setup(tmp_path)
-    report = asyncio.run(graph_router.validate_vault())
-    assert [f for f in report.schema_findings if f.check == "schema_shape_mismatch"] == []
 
 
 # --- group 5: referential validation -----------------------------------------

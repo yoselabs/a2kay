@@ -19,14 +19,6 @@ def _layout(tmp_path: Path) -> VaultLayout:
     return VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
 
 
-def test_config_paths_live_in_vault_dot_a2kay(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    assert layout.ontology_dir == tmp_path / "vault" / ".a2kay" / "ontology"
-    assert layout.prompt_path == tmp_path / "vault" / ".a2kay" / "prompt.md"
-    assert layout.constitution_path == tmp_path / "vault" / ".a2kay" / "constitution.md"
-    assert layout.validation_baseline == tmp_path / "vault" / ".a2kay" / "validation-baseline.yml"
-
-
 def test_derived_paths_live_outside_vault(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     for p in (layout.graph_db, layout.owner_lock, layout.audit_log, layout.runs_db, layout.cache_dir, layout.tokens_path):
@@ -44,14 +36,6 @@ def test_scaffold_creates_subtree_and_prompt(tmp_path: Path) -> None:
     assert ".a2kay/prompt.md" in created
 
 
-def test_scaffold_never_overwrites_synced_prompt(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    layout.scaffold_config()
-    layout.prompt_path.write_text("MY SYNCED PITCH", encoding="utf-8")
-    layout.scaffold_config()  # second run
-    assert layout.prompt_path.read_text(encoding="utf-8") == "MY SYNCED PITCH"
-
-
 def test_git_files_written_and_ignore_duckdb(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     layout.vault_root.mkdir(parents=True)
@@ -59,20 +43,6 @@ def test_git_files_written_and_ignore_duckdb(tmp_path: Path) -> None:
     assert {".gitignore", ".gitattributes"} == set(written)
     assert "*.duckdb" in layout.gitignore_path.read_text(encoding="utf-8")
     assert "filter=lfs" in layout.gitattributes_path.read_text(encoding="utf-8")
-
-
-def test_an_owners_gitignore_keeps_its_lines_and_gains_a2kays_region(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    layout.vault_root.mkdir(parents=True)
-    layout.gitignore_path.write_text("# my blob store\nAssets/*\n", encoding="utf-8")
-
-    written = layout.ensure_git_files()
-
-    text = layout.gitignore_path.read_text(encoding="utf-8")
-    assert ".gitignore" in written
-    assert text.startswith("# my blob store\nAssets/*\n")
-    for line in (".*.tmp", "*.conflict.*.md", "*.distilled.md", "*.duckdb"):
-        assert line in text.splitlines()
 
 
 def test_rewriting_the_gitignore_region_is_idempotent(tmp_path: Path) -> None:
@@ -86,14 +56,6 @@ def test_rewriting_the_gitignore_region_is_idempotent(tmp_path: Path) -> None:
 
     assert ".gitignore" not in written
     assert layout.gitignore_path.read_text(encoding="utf-8") == first
-
-
-def test_an_owners_gitattributes_keeps_its_lines_and_gains_a2kays_region(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    layout.vault_root.mkdir(parents=True)
-    layout.gitattributes_path.write_text("user content\n", encoding="utf-8")
-    assert ".gitattributes" in layout.ensure_git_files()
-    assert layout.gitattributes_path.read_text(encoding="utf-8").startswith("user content\n")
 
 
 def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:

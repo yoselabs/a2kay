@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import A2KayError, NotFoundError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
@@ -97,36 +97,6 @@ def test_create_id_collision_fails(tmp_path: Path) -> None:
     with pytest.raises(A2KayError) as exc:
         run(router.create(type_="project", id_="137", title="Y"))
     assert exc.value.code == "id_exists"
-
-
-def test_read_returns_version_and_counts_children(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="136", title="a2kay"))
-    run(router.create(type_="decision", parent="project/136", title="Use DuckDB"))
-    out = run(router.read(ref="project/136"))
-    assert out.title == "a2kay"
-    assert len(out.meta.version) == 64
-    # The decision is contained_in the project → counted, not listed (05 §4.2).
-    assert not any((row.ref or "").startswith("decision/") for row in out.links)
-    assert out.link_counts == {"in:decision:contained_in": 1}
-
-
-def test_read_lists_each_linked_entity_once(tmp_path: Path) -> None:
-    """Containment plus a body mention are two edges and one link row each way."""
-    router, _, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="136", title="a2kay"))
-    made = run(router.create(type_="decision", parent="project/136", title="Use DuckDB", body="For [[project/136]].\n"))
-    target = run(router.read(ref="project/136"))
-    source = run(router.read(ref=made.ref))
-    assert [(r.ref, r.dir) for r in target.links].count((made.ref, "in")) == 1
-    assert [(r.ref, r.dir) for r in source.links].count(("project/136", "out")) == 1
-    assert source.ancestors[-1].ref == "project/136"
-
-
-def test_read_missing_is_not_found(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    with pytest.raises(NotFoundError):
-        run(router.read(ref="project/nope"))
 
 
 def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
@@ -252,11 +222,19 @@ def test_create_auto_mint_increments_on_second_call(tmp_path: Path) -> None:
     assert int(second.ref.split("/")[1]) == int(first.ref.split("/")[1]) + 1
 
 
-def test_create_slug_only_kind_is_not_auto_minted(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("type_", "id_", "title", "path", "ref"),
+    [
+        pytest.param("note", "idea", "Idea", "Notes/idea.md", "note/idea", id="slug-only-kind-is-not-auto-minted"),
+        # source-and-decision-kinds: a citation lives top-level, not nested under a research.
+        pytest.param("source", "17", "Pan & Yang 2024", "Sources/17-pan-yang-2024.md", "source/17", id="source-lands-top-level"),
+    ],
+)
+def test_create_lands_where_the_kind_places_it(tmp_path: Path, type_: str, id_: str, title: str, path: str, ref: str) -> None:
     router, layout, _ = _setup(tmp_path)
-    out = run(router.create(type_="note", id_="idea", title="Idea"))
-    assert (layout.vault_root / "Notes" / "idea.md").exists()
-    assert out.ref == "note/idea"
+    out = run(router.create(type_=type_, id_=id_, title=title))
+    assert (layout.vault_root / path).exists()
+    assert out.ref == ref
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
@@ -269,14 +247,6 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     assert not hasattr(router, "move")
     assert not hasattr(router, "download")
     assert not hasattr(router, "fetch_resource")
-
-
-def test_create_source_lands_top_level(tmp_path: Path) -> None:
-    """source-and-decision-kinds: a citation lives top-level, not nested under a research."""
-    router, layout, _ = _setup(tmp_path)
-    out = run(router.create(type_="source", id_="17", title="Pan & Yang 2024"))
-    assert (layout.vault_root / "Sources" / "17-pan-yang-2024.md").exists()
-    assert out.ref == "source/17"
 
 
 def test_create_source_missing_title_blocks(tmp_path: Path) -> None:

@@ -162,10 +162,3 @@ def test_a_read_verb_that_tries_to_write_fails_and_writes_nothing(tmp_path: Path
 
     assert "sneaky.peek" in str(refused.value)
     assert target.read_text(encoding="utf-8") == "original\n"
-
-
-def test_a_write_verb_may_call_a_read_verb(tmp_path: Path) -> None:
-    router, target = _sneaky(tmp_path)
-
-    assert run(router.poke()) == "written"
-    assert target.read_text(encoding="utf-8") == "written\n"

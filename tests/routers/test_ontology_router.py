@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import EntityType
-from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
+from a2kay.core.typed_errors import OntologyInvalidError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import Entity, ValidationService
@@ -42,20 +42,55 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
     assert described.on_create_emit == ["timeline"]
 
 
-def test_describe_surfaces_declared_shape(tmp_path: Path) -> None:
-    router, _store, _v = _build(tmp_path)
-    asyncio.run(
-        router.register(
-            definition={
-                "name": "note",
-                "file_pattern": "Notes/{slug}.md",
+@pytest.mark.parametrize(
+    ("definition", "attribute", "expected"),
+    [
+        pytest.param(
+            {"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "Jot a standalone note."},
+            "shape",
+            "leaf",
+            id="declared_shape",
+        ),
+        # Writing advice lives on the kind and reaches an agent through describe.
+        pytest.param(
+            {**_project_schema_dict(), "guidance": "Body sections: What, Why."},
+            "guidance",
+            "Body sections: What, Why.",
+            id="the_kinds_guidance",
+        ),
+        # A kind that may sit at the root says where (ontology-v2 D9).
+        pytest.param(
+            {
+                "name": "diary",
+                "root_pattern": "Diary/{slug}.md",
+                "file_pattern": "{parent_path}/diary/{slug}.md",
                 "shape": "leaf",
-                "when_to_use": "Jot a standalone note.",
-            }
-        )
-    )
-    described = asyncio.run(router.describe(type_="note"))
-    assert described.shape == "leaf"
+                "when_to_use": "One day's notes.",
+            },
+            "root_pattern",
+            "Diary/{slug}.md",
+            id="the_root_pattern",
+        ),
+        pytest.param(
+            {
+                "name": "claim",
+                "file_pattern": "Claims/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "x",
+                "fields": [{"name": "status", "type": "string"}, {"name": "reason", "type": "string"}],
+                "conditions": [{"when": {"status": "retired"}, "require": ["reason"]}],
+            },
+            "conditions",
+            [{"when": {"status": "retired"}, "require": ["reason"]}],
+            id="the_conditions",
+        ),
+    ],
+)
+def test_describe_surfaces_a_declared_attribute(tmp_path: Path, definition: dict, attribute: str, expected: object) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=definition))
+    described = asyncio.run(router.describe(type_=definition["name"]))
+    assert getattr(described, attribute) == expected
 
 
 def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
@@ -133,12 +168,32 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
     assert listed[0].name == "project"
 
 
-def test_register_collision_raises(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("first", "clash"),
+    [
+        pytest.param(
+            _project_schema_dict(),
+            {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "shape": "container", "when_to_use": "x"},
+            id="file_pattern",
+        ),
+        pytest.param(
+            {"name": "a", "file_pattern": "Diary/{slug}.md", "shape": "leaf", "when_to_use": "x"},
+            {
+                "name": "b",
+                "root_pattern": "Diary/{slug}.md",
+                "file_pattern": "{parent_path}/b/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "y",
+            },
+            id="root_pattern",
+        ),
+    ],
+)
+def test_register_collision_raises(tmp_path: Path, first: dict, clash: dict) -> None:
     router, _store, _v = _build(tmp_path)
-    asyncio.run(router.register(definition=_project_schema_dict()))
-    clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "shape": "container", "when_to_use": "x"}
+    asyncio.run(router.register(definition=first))
     with pytest.raises(OntologyInvalidError):
-        asyncio.run(router.register(definition=clone))
+        asyncio.run(router.register(definition=clash))
 
 
 def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
@@ -179,66 +234,9 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
     assert any(w.check == "type_coerce" for w in out.warnings)
 
 
-def test_describe_unknown_raises(tmp_path: Path) -> None:
-    router, _store, _v = _build(tmp_path)
-    with pytest.raises(UnknownTypeError) as exc:
-        asyncio.run(router.describe(type_="nope"))
-    assert exc.value.code == "unknown_type"
-
-
-def test_describe_returns_the_kinds_guidance(tmp_path: Path) -> None:
-    """Writing advice lives on the kind and reaches an agent through describe."""
-    router, _store, _v = _build(tmp_path)
-    definition = {**_project_schema_dict(), "guidance": "Body sections: What, Why."}
-    asyncio.run(router.register(definition=definition))
-    assert asyncio.run(router.describe(type_="project")).guidance == "Body sections: What, Why."
-
-
 def test_a_template_key_is_reported_and_ignored() -> None:
     from a2kay.core.meta_schema import validate_type_definition  # noqa: PLC0415
 
     raw = {"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "A note.", "template": "note.md"}
     assert any(r.startswith("template:replaced") for r in validate_type_definition(raw))
     assert "template" not in EntityType.model_validate(raw).model_dump()
-
-
-def test_describe_names_the_root_pattern(tmp_path: Path) -> None:
-    """A kind that may sit at the root says where (ontology-v2 D9)."""
-    router, _store, _v = _build(tmp_path)
-    definition = {
-        "name": "diary",
-        "root_pattern": "Diary/{slug}.md",
-        "file_pattern": "{parent_path}/diary/{slug}.md",
-        "shape": "leaf",
-        "when_to_use": "One day's notes.",
-    }
-    asyncio.run(router.register(definition=definition))
-    assert asyncio.run(router.describe(type_="diary")).root_pattern == "Diary/{slug}.md"
-
-
-def test_a_root_pattern_cannot_collide(tmp_path: Path) -> None:
-    router, _store, _v = _build(tmp_path)
-    asyncio.run(router.register(definition={"name": "a", "file_pattern": "Diary/{slug}.md", "shape": "leaf", "when_to_use": "x"}))
-    clash = {
-        "name": "b",
-        "root_pattern": "Diary/{slug}.md",
-        "file_pattern": "{parent_path}/b/{slug}.md",
-        "shape": "leaf",
-        "when_to_use": "y",
-    }
-    with pytest.raises(OntologyInvalidError):
-        asyncio.run(router.register(definition=clash))
-
-
-def test_describe_lists_the_conditions(tmp_path: Path) -> None:
-    router, _store, _v = _build(tmp_path)
-    definition = {
-        "name": "claim",
-        "file_pattern": "Claims/{slug}.md",
-        "shape": "leaf",
-        "when_to_use": "x",
-        "fields": [{"name": "status", "type": "string"}, {"name": "reason", "type": "string"}],
-        "conditions": [{"when": {"status": "retired"}, "require": ["reason"]}],
-    }
-    asyncio.run(router.register(definition=definition))
-    assert asyncio.run(router.describe(type_="claim")).conditions == [{"when": {"status": "retired"}, "require": ["reason"]}]

@@ -57,34 +57,27 @@ def _trust(layout: VaultLayout) -> None:
     TrustStore(layout.trust_path).grant(layout.vault_root, layout.jobs_dir)
 
 
-def test_lease_is_minted_for_the_run_and_revoked_after(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("name", "tail", "status"),
+    [
+        pytest.param("ok", "return 'done'", "success", id="minted-for-the-run-and-revoked-after"),
+        pytest.param("boom", "raise ValueError('kaboom')", "failed", id="revoked-when-the-job-fails"),
+    ],
+)
+def test_lease_is_minted_for_the_run_and_revoked_after(tmp_path: Path, name: str, tail: str, status: str) -> None:
     layout = _layout(tmp_path)
     sentinel = tmp_path / "token.txt"
-    _write_job(layout, "ok", tail="return 'done'", sentinel=sentinel)
+    _write_job(layout, name, tail=tail, sentinel=sentinel)
     _trust(layout)
     leases = LeaseRegistry()
 
-    result = JobSpawner(layout, leases).run("ok", spoke_url="http://spoke/mcp/")
+    result = JobSpawner(layout, leases).run(name, spoke_url="http://spoke/mcp/")
 
-    assert result.status == "success", result.error
+    assert result.status == status, result.error
     handed = sentinel.read_text().strip()
     assert handed, "the job received no lease token in its env"
-    # The token the child authenticated with no longer resolves — revoked on exit.
+    # The token the child authenticated with no longer resolves — revoked on exit, failure or not.
     assert leases.resolve(handed) is None
-
-
-def test_lease_is_revoked_when_the_job_fails(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    sentinel = tmp_path / "token.txt"
-    _write_job(layout, "boom", tail="raise ValueError('kaboom')", sentinel=sentinel)
-    _trust(layout)
-    leases = LeaseRegistry()
-
-    result = JobSpawner(layout, leases).run("boom", spoke_url="http://spoke/mcp/")
-
-    assert result.status == "failed"
-    handed = sentinel.read_text().strip()
-    assert leases.resolve(handed) is None  # revoked despite the failure
 
 
 class _RecordingRegistry(LeaseRegistry):

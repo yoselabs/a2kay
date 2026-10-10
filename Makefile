@@ -1,4 +1,4 @@
-.PHONY: bootstrap test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap test-image check-container test-container prune test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -38,6 +38,42 @@ test-usecases-git:
 # Everything except the use-case scenarios.
 test-unit:
 	uv run pytest -n auto --dist loadgroup -q -p no:cov --ignore=tests/usecases
+
+# The same gates in a Linux container (OrbStack or any Docker). On the macOS host every process and
+# file is scanned, which makes the suite and mutation runs 12-17x slower (research
+# `test-pruning-method.md` §1). The code is copied into the image (`scripts/prune/test.Dockerfile`),
+# never bind-mounted: a bind mount brings the slow path back. A code change rebuilds only the last
+# layer. The shelf clone goes in as a second build context, for `guard` and `preset` (and any
+# shelf package on a local path); the committed pyproject.toml as a third, for `guard`.
+TEST_IMAGE := a2kay-test
+# The `model` tests read the host's model cache, read-only (the image runs offline).
+HF_CACHE ?= $(firstword $(wildcard $(HF_HOME) $(HOME)/.cache/huggingface))
+TEST_RUN := docker run --rm $(if $(HF_CACHE),-v $(HF_CACHE):/root/.cache/huggingface:ro)
+SHELF_CLONE ?= $(firstword $(wildcard $(SHELF_HOME) ../shelf $(HOME)/Workspaces/shelf))
+test-image:
+	@test -n "$(SHELF_CLONE)" || { echo "test-image: shelf clone not found (set SHELF_HOME)" >&2; exit 2; }
+	@mkdir -p .prune/head && git show HEAD:pyproject.toml > .prune/head/pyproject.toml
+	docker build -q -f scripts/prune/test.Dockerfile --build-context shelf=$(SHELF_CLONE) \
+	    --build-context head=.prune/head -t $(TEST_IMAGE) .
+
+# `make check`, whole, inside the container.
+check-container: test-image
+	$(TEST_RUN) $(TEST_IMAGE) make check
+
+# `make test` (the suite with its coverage floor) inside the container.
+test-container: test-image
+	$(TEST_RUN) $(TEST_IMAGE) make test
+
+# Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
+# `make prune DOMAIN=jobs`. mutmut's trees stay in named volumes, one per domain and stage, so a
+# repeat re-runs only what changed; the report lands in `.prune/<domain>/`. It edits no test.
+DOMAIN ?=
+prune: test-image
+	@test -n "$(DOMAIN)" || { echo "DOMAIN is required:  make prune DOMAIN=<domain>" >&2; exit 2; }
+	@mkdir -p .prune
+	docker run --rm -v a2kay-prune-ctx:/state/ctx -v a2kay-prune-$(DOMAIN)-a:/state/a \
+	    -v a2kay-prune-$(DOMAIN)-b:/state/b -v $(CURDIR)/.prune:/out \
+	    $(TEST_IMAGE) python scripts/prune/run.py --domain $(DOMAIN)
 
 # Every gate except the test suite: the fast half of `check`, for iterating. Done is still `check`.
 check-fast: guard preset lint typecheck archlint spell deps

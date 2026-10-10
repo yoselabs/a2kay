@@ -45,13 +45,14 @@ class TestCheckAttachVersion:
         assert server in text  # names the stale server build
         assert client in text  # …and the newer client build
 
-    def test_older_client_attaches(self) -> None:
+    @pytest.mark.parametrize(
+        "by",
+        [-5, 0],  # never lock out a behind client; an equal identity does not raise
+        ids=["older-client-attaches", "equal-identity-attaches"],
+    )
+    def test_a_client_that_is_not_newer_attaches(self, by: int) -> None:
         server = "0.1.0+100.gabc1234"
-        check_attach_version(_bump(server, -5), server)  # never lock out a behind client
-
-    def test_equal_identity_attaches(self) -> None:
-        server = "0.1.0+100.gabc1234"
-        check_attach_version(server, server)  # no raise
+        check_attach_version(_bump(server, by), server)
 
     def test_undecidable_identity_is_tolerated(self) -> None:
         # An installed wheel advertises a bare version (no git suffix) — skew is

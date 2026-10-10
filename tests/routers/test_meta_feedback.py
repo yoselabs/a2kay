@@ -16,8 +16,6 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
-from a2kay.wire.models import FeedbackResult
-from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,37 +31,6 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, AuditStore]:
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope(), feedback=feedback)
     meta.audit = AuditEmitter(store=audit, instance="kay-test")
     return meta, layout, audit
-
-
-def test_feedback_persists_one_record_and_one_audit_row(tmp_path: Path) -> None:
-    meta, layout, audit = _setup(tmp_path)
-
-    out = run(
-        meta.feedback(
-            situation="linking two notes",
-            friction="the verb wanted full paths, not ids",
-            suggestion="accept bare ids",
-        )
-    )
-
-    assert isinstance(out, FeedbackResult)
-    files = list(layout.feedback_dir.glob("*.md"))
-    assert len(files) == 1
-    assert out.id == files[0].stem
-    rows = audit.query(verb="meta.feedback")
-    assert len(rows) == 1
-    assert rows[0].verb == "meta.feedback"
-
-
-def test_minimal_call_defaults_kind_ux_and_omits_suggestion(tmp_path: Path) -> None:
-    meta, layout, _audit = _setup(tmp_path)
-
-    out = run(meta.feedback(situation="s", friction="f"))
-
-    assert out.kind == "ux"
-    assert out.source_tool == "a2kay"
-    text = (layout.feedback_dir / f"{out.id}.md").read_text(encoding="utf-8")
-    assert "suggestion:" not in text
 
 
 def test_feedback_is_a_write_verb_on_the_meta_router(tmp_path: Path) -> None:

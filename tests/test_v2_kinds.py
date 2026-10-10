@@ -70,21 +70,23 @@ def test_a_claim_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
 # --- option, decision ----------------------------------------------------------
 
 
-def test_an_option_with_counter_evidence(kb: _Kb) -> None:
-    claim = kb.make("claim", kb.project, title="Clients will not pay for X")
-    option = kb.make("option", kb.project, title="Build X", counter_evidence=[_link(claim)])
-    assert str(option.ref) in kb.backlinks(claim)
+@pytest.mark.parametrize(
+    ("claim_title", "kind", "title", "field"),
+    [
+        ("Clients will not pay for X", "option", "Build X", "counter_evidence"),
+        ("DuckDB is fast enough", "decision", "Use DuckDB", "evidence"),
+    ],
+    ids=["an-option-with-counter-evidence", "a-decision-rests-on-claims-in-evidence"],
+)
+def test_a_claim_cited_by_an_option_or_decision_backlinks_it(kb: _Kb, claim_title: str, kind: str, title: str, field: str) -> None:
+    claim = kb.make("claim", kb.project, title=claim_title)
+    cited_by = kb.make(kind, kb.project, title=title, **{field: [_link(claim)]})
+    assert str(cited_by.ref) in kb.backlinks(claim)
 
 
 def test_option_evidence_is_only_claims(kb: _Kb) -> None:
     signal = kb.make("signal", kb.project, title="Seen", date="2026-09-01")
     assert "link_target" in kb.refused("option", kb.project, title="Build X", evidence=[_link(signal)])
-
-
-def test_a_decision_rests_on_claims_in_evidence(kb: _Kb) -> None:
-    claim = kb.make("claim", kb.project, title="DuckDB is fast enough")
-    decision = kb.make("decision", kb.project, title="Use DuckDB", evidence=[_link(claim)])
-    assert str(decision.ref) in kb.backlinks(claim)
 
 
 @pytest.mark.parametrize(
@@ -105,12 +107,23 @@ def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> 
     assert "undeclared_field" in kb.refused(kind, kb.project, **fields)
 
 
-def test_a_refused_option_says_when_to_look_again(kb: _Kb) -> None:
-    assert "revisit_trigger" in kb.refused("option", kb.project, title="Build X", status="refused")
-
-
-def test_proposed_is_not_a_decision_status(kb: _Kb) -> None:
-    assert "invalid_status" in kb.refused("decision", kb.project, title="Use DuckDB", status="proposed")
+@pytest.mark.parametrize(
+    ("kind", "in_project", "fields", "code"),
+    [
+        ("option", True, {"title": "Build X", "status": "refused"}, "revisit_trigger"),
+        ("decision", True, {"title": "Use DuckDB", "status": "proposed"}, "invalid_status"),
+        ("question", False, {"title": "Q", "kind": "blocking", "status": "answered"}, "answered_by"),
+        ("signal", True, {"title": "Seen"}, "required_field"),
+    ],
+    ids=[
+        "a-refused-option-says-when-to-look-again",
+        "proposed-is-not-a-decision-status",
+        "an-answered-question-names-its-answer",
+        "a-signal-needs-a-date",
+    ],
+)
+def test_a_kind_refuses_a_write_breaking_its_rule(kb: _Kb, kind: str, in_project: bool, fields: dict[str, Any], code: str) -> None:
+    assert code in kb.refused(kind, kb.project if in_project else None, **fields)
 
 
 # --- question, probe -------------------------------------------------------------
@@ -138,10 +151,6 @@ def test_a_question_blocks_an_option(kb: _Kb) -> None:
     assert "link_target" in kb.refused("question", title="Q", kind="blocking", blocks=[_link(signal)])
 
 
-def test_an_answered_question_names_its_answer(kb: _Kb) -> None:
-    assert "answered_by" in kb.refused("question", title="Q", kind="blocking", status="answered")
-
-
 def test_a_probe_cannot_run_without_written_outcomes(kb: _Kb) -> None:
     claim = kb.make("claim", kb.project, title="X holds")
     probe = kb.make("probe", kb.project, title="Benchmark X", tests=[_link(claim)])
@@ -151,10 +160,6 @@ def test_a_probe_cannot_run_without_written_outcomes(kb: _Kb) -> None:
 
 
 # --- signal, project, person, removed kinds ---------------------------------------
-
-
-def test_a_signal_needs_a_date(kb: _Kb) -> None:
-    assert "required_field" in kb.refused("signal", kb.project, title="Seen")
 
 
 def test_an_ongoing_project_cannot_be_done(kb: _Kb) -> None:
@@ -169,14 +174,17 @@ def test_a_bounded_project_inside_an_ongoing_one(kb: _Kb) -> None:
     assert str(move.ref) in kb.backlinks(home)
 
 
-def test_a_person_may_carry_a_relationship(kb: _Kb) -> None:
-    person = kb.make("person", title="Sam Okoro", relationship={"status": "active", "trust": "high"})
-    assert kb.store.get(person.ref).fields["relationship"] == {"status": "active", "trust": "high"}
-
-
-def test_a_person_may_say_where_they_are(kb: _Kb) -> None:
-    person = kb.make("person", title="Sam Okoro", location="Lisbon", tags=["friend"])
-    assert kb.store.get(person.ref).fields["location"] == "Lisbon"
+@pytest.mark.parametrize(
+    ("fields", "key", "expected"),
+    [
+        ({"relationship": {"status": "active", "trust": "high"}}, "relationship", {"status": "active", "trust": "high"}),
+        ({"location": "Lisbon", "tags": ["friend"]}, "location", "Lisbon"),
+    ],
+    ids=["may-carry-a-relationship", "may-say-where-they-are"],
+)
+def test_a_person_keeps_an_optional_field(kb: _Kb, fields: dict[str, Any], key: str, expected: Any) -> None:
+    person = kb.make("person", title="Sam Okoro", **fields)
+    assert kb.store.get(person.ref).fields[key] == expected
 
 
 def test_a_kernel_person_may_say_where_they_are(tmp_path: Path) -> None:

@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from fastmcp import Client
 
 from a2kay.serve import build_serve_server, is_same_host
@@ -63,15 +64,16 @@ def test_same_host_predicate() -> None:
 # --- schema presence --------------------------------------------------------
 
 
-def test_stdio_exposes_attach(tmp_path: Path) -> None:
-    schemas, _ = _schemas(tmp_path, transport="stdio", host="127.0.0.1")
-    assert "attach" in _params(schemas["create"])
-    assert "attach" in _params(schemas["update"])
-
-
-def test_loopback_http_exposes_attach(tmp_path: Path) -> None:
-    """The owner daemon's own configuration — the one that must keep working."""
-    schemas, _ = _schemas(tmp_path, transport="http", host="127.0.0.1")
+@pytest.mark.parametrize(
+    ("transport", "host"),
+    [
+        pytest.param("stdio", "127.0.0.1", id="stdio_exposes_attach"),
+        # The owner daemon's own configuration — the one that must keep working.
+        pytest.param("http", "127.0.0.1", id="loopback_http_exposes_attach"),
+    ],
+)
+def test_a_same_host_binding_exposes_attach(tmp_path: Path, transport: str, host: str) -> None:
+    schemas, _ = _schemas(tmp_path, transport=transport, host=host)
     assert "attach" in _params(schemas["create"])
     assert "attach" in _params(schemas["update"])
 

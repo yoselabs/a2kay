@@ -79,45 +79,61 @@ def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) 
     assert exc.value.code == "ontology_invalid"
 
 
-def test_meta_schema_accepts_an_inline_kind_without_a_file_pattern() -> None:
-    raw = {"name": "claim", "storage": "inline", "key": "text", "when_to_use": "x", "fields": [{"name": "text"}]}
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param(
+            {"name": "claim", "storage": "inline", "key": "text", "when_to_use": "x", "fields": [{"name": "text"}]},
+            id="an-inline-kind-without-a-file-pattern",
+        ),
+        pytest.param(
+            {
+                "name": "person",
+                "file_pattern": "People/{slug}/README.md",
+                "shape": "container",
+                "when_to_use": "x",
+                "fields": [
+                    {"name": "employer", "type": "list[link[company]]"},
+                    {"name": "statements", "type": "list[statement]"},
+                    {"name": "strength", "type": "enum[asserted < documented]", "default": "documented"},
+                ],
+            },
+            id="the-new-field-grammar",
+        ),
+    ],
+)
+def test_meta_schema_accepts(raw: dict[str, object]) -> None:
     assert validate_type_definition(raw) == []
 
 
-def test_meta_schema_requires_the_key_to_be_a_field() -> None:
-    raw = {"name": "claim", "storage": "inline", "key": "nope", "when_to_use": "x", "fields": [{"name": "text"}]}
-    assert any("key" in r for r in validate_type_definition(raw))
-
-
-def test_meta_schema_accepts_the_new_field_grammar() -> None:
-    raw = {
-        "name": "person",
-        "file_pattern": "People/{slug}/README.md",
-        "shape": "container",
-        "when_to_use": "x",
-        "fields": [
-            {"name": "employer", "type": "list[link[company]]"},
-            {"name": "statements", "type": "list[statement]"},
-            {"name": "strength", "type": "enum[asserted < documented]", "default": "documented"},
-        ],
-    }
-    assert validate_type_definition(raw) == []
-
-
-def test_meta_schema_names_a_malformed_type() -> None:
-    raw = {"name": "t", "file_pattern": "T/{slug}.md", "shape": "leaf", "when_to_use": "x", "fields": [{"name": "f", "type": "link[]"}]}
-    assert any("link[]" in r for r in validate_type_definition(raw))
-
-
-def test_meta_schema_refuses_a_default_outside_the_enum() -> None:
-    raw = {
-        "name": "t",
-        "file_pattern": "T/{slug}.md",
-        "shape": "leaf",
-        "when_to_use": "x",
-        "fields": [{"name": "s", "type": "enum[a < b]", "default": "c"}],
-    }
-    assert any("default" in r for r in validate_type_definition(raw))
+@pytest.mark.parametrize(
+    ("raw", "named"),
+    [
+        pytest.param(
+            {"name": "claim", "storage": "inline", "key": "nope", "when_to_use": "x", "fields": [{"name": "text"}]},
+            "key",
+            id="requires-the-key-to-be-a-field",
+        ),
+        pytest.param(
+            {"name": "t", "file_pattern": "T/{slug}.md", "shape": "leaf", "when_to_use": "x", "fields": [{"name": "f", "type": "link[]"}]},
+            "link[]",
+            id="names-a-malformed-type",
+        ),
+        pytest.param(
+            {
+                "name": "t",
+                "file_pattern": "T/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "x",
+                "fields": [{"name": "s", "type": "enum[a < b]", "default": "c"}],
+            },
+            "default",
+            id="refuses-a-default-outside-the-enum",
+        ),
+    ],
+)
+def test_meta_schema_names_what_is_wrong(raw: dict[str, object], named: str) -> None:
+    assert any(named in r for r in validate_type_definition(raw))
 
 
 @pytest.mark.parametrize(

@@ -116,13 +116,16 @@ def test_canonical_id(raw: object, expected: str) -> None:
     assert uri.canonical_id(raw) == expected
 
 
-def test_padded_and_unpadded_numeric_are_equal() -> None:
-    assert uri.canonical_id("085") == uri.canonical_id("85")
-
-
-def test_prefixed_id_not_equal_to_bare_number() -> None:
-    # A letter-prefixed id is a distinct identity, surfaced as a mismatch, not silently equated.
-    assert uri.canonical_id("P095") != uri.canonical_id("095")
+@pytest.mark.parametrize(
+    ("a", "b", "equal"),
+    [
+        pytest.param("085", "85", True, id="padded-and-unpadded-numeric-are-equal"),
+        # A letter-prefixed id is a distinct identity, surfaced as a mismatch, not silently equated.
+        pytest.param("P095", "095", False, id="prefixed-id-not-equal-to-bare-number"),
+    ],
+)
+def test_numeric_ids_compare_by_value(a: str, b: str, equal: bool) -> None:
+    assert (uri.canonical_id(a) == uri.canonical_id(b)) is equal
 
 
 def test_an_all_digit_inline_digest_is_still_stable() -> None:

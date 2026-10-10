@@ -100,14 +100,16 @@ def test_resource_matches_entity_verb(tmp_path: Path) -> None:
     assert read.body in resource_md
 
 
-def test_missing_id_resource_raises(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("uri", "error"),
+    [
+        pytest.param("kay://entity/note/ghost", NotFoundError, id="missing_id"),
+        pytest.param("kay://entity/no_such_kind/x", UnknownTypeError, id="unknown_type"),
+    ],
+)
+def test_a_bad_address_resource_raises(tmp_path: Path, uri: str, error: type[Exception]) -> None:
     mcp, _ = _resources(tmp_path)
-    assert isinstance(_read_error(mcp, "kay://entity/note/ghost"), NotFoundError)
-
-
-def test_unknown_type_resource_raises(tmp_path: Path) -> None:
-    mcp, _ = _resources(tmp_path)
-    assert isinstance(_read_error(mcp, "kay://entity/no_such_kind/x"), UnknownTypeError)
+    assert isinstance(_read_error(mcp, uri), error)
 
 
 def test_index_lists_types_not_documents(tmp_path: Path) -> None:
@@ -167,13 +169,6 @@ def test_browse_excludes_other_types(tmp_path: Path) -> None:
     assert "person/301" not in out
 
 
-def test_browse_empty_type_lists_nothing(tmp_path: Path) -> None:
-    mcp, _ = _resources(tmp_path)
-    out = _read(mcp, "kay://entity/note")  # registered type, no entities
-    assert "note/" not in out  # no rows
-    assert out.strip()  # but a header is still returned (not empty/None)
-
-
 def test_three_resource_tiers_compose(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
     assert {"kay://entity", "kay://entity/{type_}", "kay://entity/{type_}/{id_}"} <= set(_registered(mcp))
@@ -206,14 +201,6 @@ def test_failed_resource_read_records_error(tmp_path: Path) -> None:
     rows = c.audit.query(verb="resource.entity.read")
     assert len(rows) == 1
     assert rows[0].result.startswith("error:")
-
-
-def test_index_and_browse_reads_are_recorded(tmp_path: Path) -> None:
-    mcp, c = _resources(tmp_path)
-    _read(mcp, "kay://entity")
-    _read(mcp, "kay://entity/note")
-    assert len(c.audit.query(verb="resource.entity.index")) == 1
-    assert len(c.audit.query(verb="resource.entity.browse")) == 1
 
 
 def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:

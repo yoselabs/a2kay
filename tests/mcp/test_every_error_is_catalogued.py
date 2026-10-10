@@ -123,7 +123,8 @@ def test_every_tool_failure_is_a_catalogued_envelope(c: Components) -> None:
 
 
 async def _tools(server: Any) -> list[Any]:
-    async with Client(server) as client:
+    client = Client(server)
+    async with client:
         return await client.list_tools()
 
 

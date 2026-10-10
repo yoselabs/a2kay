@@ -71,19 +71,19 @@ def test_a_waiting_emit_does_not_unbind_a_bound_row() -> None:
         assert edge.target_uri == _TGT
 
 
-def test_a_different_edge_type_is_a_different_edge() -> None:
-    """Identity still separates what should be separate — the dedupe must not
-    collapse two genuinely different claims about the same pair."""
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        # Identity still separates what should be separate — the dedupe must not
+        # collapse two genuinely different claims about the same pair.
+        pytest.param({"edge_type": "mention"}, {"edge_type": "employer"}, id="a-different-edge-type-is-a-different-edge"),
+        pytest.param({}, {"key": "Robin Vale", "text": "Robin Vale"}, id="two-spellings-of-one-target-are-two-rows"),
+    ],
+)
+def test_a_different_identity_is_a_different_edge(first: dict[str, object], second: dict[str, object]) -> None:
     with _store() as store:
-        store.upsert_edge(_bound(edge_type="mention"))
-        store.upsert_edge(_bound(edge_type="employer"))
-        assert store.edge_count() == 2
-
-
-def test_two_spellings_of_one_target_are_two_rows() -> None:
-    with _store() as store:
-        store.upsert_edge(_bound())
-        store.upsert_edge(_bound(key="Robin Vale", text="Robin Vale"))
+        store.upsert_edge(_bound(**first))
+        store.upsert_edge(_bound(**second))
         assert store.edge_count() == 2
 
 

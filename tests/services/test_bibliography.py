@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.services.bibliography import (
     collect_citations,
     is_usable_url,
@@ -119,9 +121,24 @@ def test_a_query_string_is_kept_because_it_is_often_identity() -> None:
 # --- the extraction filter ---------------------------------------------------
 
 
-def test_a_citation_with_one_owner_is_not_extracted(tmp_path: Path) -> None:
-    """The whole survey finding: 651 of 687 look like this, and must stay prose."""
-    _write(tmp_path, "Researches/1-a/sources.md", "### Solo\n- **URL:** https://x.test/solo\n")
+@pytest.mark.parametrize(
+    "files",
+    [
+        # The whole survey finding: 651 of 687 look like this, and must stay prose.
+        pytest.param({"Researches/1-a/sources.md": "### Solo\n- **URL:** https://x.test/solo\n"}, id="one-owner"),
+        # Splitting citations across sources.md and references.md corroborates nothing.
+        pytest.param(
+            {
+                "Researches/1-a/sources.md": "### X\n- **URL:** https://x.test/x\n",
+                "Researches/1-a/references.md": "### X again\n- **URL:** https://x.test/x\n",
+            },
+            id="two-bibliographies-in-one-folder-are-one-owner",
+        ),
+    ],
+)
+def test_a_citation_with_one_owner_is_not_extracted(tmp_path: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        _write(tmp_path, rel, text)
     assert shared_citations(collect_citations(tmp_path)) == []
 
 
@@ -134,13 +151,6 @@ def test_a_citation_two_owners_share_is_extracted(tmp_path: Path) -> None:
     assert shared[0].owners == ("Researches/1-a", "Researches/2-b")
     # The longest title wins: hand-written bibliographies abbreviate on re-cite.
     assert shared[0].title == "The MCP specification, 2025-11-25"
-
-
-def test_two_bibliographies_in_one_folder_are_one_owner(tmp_path: Path) -> None:
-    """Splitting citations across sources.md and references.md corroborates nothing."""
-    _write(tmp_path, "Researches/1-a/sources.md", "### X\n- **URL:** https://x.test/x\n")
-    _write(tmp_path, "Researches/1-a/references.md", "### X again\n- **URL:** https://x.test/x\n")
-    assert shared_citations(collect_citations(tmp_path)) == []
 
 
 def test_the_most_cited_come_first(tmp_path: Path) -> None:

@@ -28,23 +28,36 @@ def _missing(fields: dict[str, object], *specs: FieldSpec) -> list[str]:
     return sorted(f.reason for f in (*result.errors, *result.warnings) if f.check == "required_field")
 
 
-def test_an_empty_title_is_a_missing_title() -> None:
-    assert _missing({"title": ""}, FieldSpec(name="title", type="string", required=True)) == ["missing:title"]
-
-
-def test_whitespace_null_and_empty_collections_are_missing() -> None:
-    specs = (
-        FieldSpec(name="a", type="string", required=True),
-        FieldSpec(name="b", type="string", required=True),
-        FieldSpec(name="c", type="list[string]", required=True),
-        FieldSpec(name="d", type="object", required=True),
-    )
-    assert _missing({"a": "  ", "b": None, "c": [], "d": {}}, *specs) == ["missing:a", "missing:b", "missing:c", "missing:d"]
-
-
-def test_zero_and_false_are_values() -> None:
-    specs = (FieldSpec(name="count", type="integer", required=True), FieldSpec(name="done", type="boolean", required=True))
-    assert _missing({"count": 0, "done": False}, *specs) == []
+@pytest.mark.parametrize(
+    ("fields", "specs", "expected"),
+    [
+        pytest.param(
+            {"title": ""},
+            (FieldSpec(name="title", type="string", required=True),),
+            ["missing:title"],
+            id="an-empty-title-is-a-missing-title",
+        ),
+        pytest.param(
+            {"a": "  ", "b": None, "c": [], "d": {}},
+            (
+                FieldSpec(name="a", type="string", required=True),
+                FieldSpec(name="b", type="string", required=True),
+                FieldSpec(name="c", type="list[string]", required=True),
+                FieldSpec(name="d", type="object", required=True),
+            ),
+            ["missing:a", "missing:b", "missing:c", "missing:d"],
+            id="whitespace-null-and-empty-collections-are-missing",
+        ),
+        pytest.param(
+            {"count": 0, "done": False},
+            (FieldSpec(name="count", type="integer", required=True), FieldSpec(name="done", type="boolean", required=True)),
+            [],
+            id="zero-and-false-are-values",
+        ),
+    ],
+)
+def test_a_required_field_needs_content(fields: dict[str, object], specs: tuple[FieldSpec, ...], expected: list[str]) -> None:
+    assert _missing(fields, *specs) == expected
 
 
 def test_a_create_with_a_blank_title_is_refused(tmp_path: Path) -> None:

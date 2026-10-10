@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import (
     GateViolation,
@@ -85,20 +87,21 @@ def _write_note(vault: Path, rel: str, *, title: str | None) -> None:
     (vault / rel).write_text(f"---\ntype: note\n{fm}---\nbody\n", encoding="utf-8")
 
 
-def test_gate_returns_only_new_block_violations(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("rel", "title", "expected"),
+    [
+        # missing required title → block
+        ("Notes/broken.md", None, [GateViolation(path="Notes/broken.md", check="required_field")]),
+        # A valid note (title present) has no block violation → gate returns nothing.
+        ("Notes/ok.md", "Fine", []),
+    ],
+    ids=["returns-only-new-block-violations", "drops-warn-only-node"],
+)
+def test_gate_returns_only_new_block_violations(tmp_path: Path, rel: str, title: str | None, expected: list[GateViolation]) -> None:
     vault = tmp_path / "vault"
-    _write_note(vault, "Notes/broken.md", title=None)  # missing required title → block
+    _write_note(vault, rel, title=title)
     svc = _svc(baseline_path=vault / ".a2kay" / "validation-baseline.yml")
-    violations = svc.gate(["Notes/broken.md"], vault_root=vault)
-    assert violations == [GateViolation(path="Notes/broken.md", check="required_field")]
-
-
-def test_gate_drops_warn_only_node(tmp_path: Path) -> None:
-    vault = tmp_path / "vault"
-    # A valid note (title present) has no block violation → gate returns nothing.
-    _write_note(vault, "Notes/ok.md", title="Fine")
-    svc = _svc(baseline_path=vault / ".a2kay" / "validation-baseline.yml")
-    assert svc.gate(["Notes/ok.md"], vault_root=vault) == []
+    assert svc.gate([rel], vault_root=vault) == expected
 
 
 def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:

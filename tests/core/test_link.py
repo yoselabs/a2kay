@@ -66,16 +66,16 @@ def test_render_bound_is_anchored_on_type_id_with_title() -> None:
     assert render_link(Link(ref=EntityURI(type="company", id="085"), text="Acme")) == "[[company/85|Acme]]"
 
 
-def test_render_bound_without_title_is_the_anchor_alone() -> None:
-    assert render_link(Link(ref=ACME, text="")) == "[[company/85]]"
-
-
-def test_render_strips_pipe_and_brackets_from_display() -> None:
-    assert render_link(Link(ref=ACME, text="Acme | [Holdings]")) == "[[company/85|Acme Holdings]]"
-
-
-def test_render_waiting_is_the_text_as_written() -> None:
-    assert render_link(Link(ref=None, text="Fabrikam")) == "[[Fabrikam]]"
+@pytest.mark.parametrize(
+    ("link", "rendered"),
+    [
+        pytest.param(Link(ref=ACME, text=""), "[[company/85]]", id="bound-without-title-is-the-anchor-alone"),
+        pytest.param(Link(ref=ACME, text="Acme | [Holdings]"), "[[company/85|Acme Holdings]]", id="strips-pipe-and-brackets-from-display"),
+        pytest.param(Link(ref=None, text="Fabrikam"), "[[Fabrikam]]", id="waiting-is-the-text-as-written"),
+    ],
+)
+def test_render_writes_the_stored_form(link: Link, rendered: str) -> None:
+    assert render_link(link) == rendered
 
 
 @pytest.mark.parametrize(

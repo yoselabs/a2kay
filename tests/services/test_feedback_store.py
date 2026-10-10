@@ -28,16 +28,6 @@ def _entry(verb: str, ts: datetime, *, args_redacted: dict, latency_ms: int) -> 
     return AuditEntry(verb=verb, args_redacted=args_redacted, result="ok", latency_ms=latency_ms, instance="kay-test", ts=ts)
 
 
-class _MutClock:
-    """A clock the test advances between writes to give records distinct timestamps."""
-
-    def __init__(self, ts: datetime) -> None:
-        self.ts = ts
-
-    def __call__(self) -> datetime:
-        return self.ts
-
-
 def test_write_produces_a_feedback_file_with_envelope_and_prose(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     ts = datetime(2026, 7, 22, 14, 30, 12, tzinfo=UTC)
@@ -83,18 +73,6 @@ def test_two_same_second_reports_get_distinct_filenames(tmp_path: Path) -> None:
     assert len(files) == 2  # neither overwrote the other
 
 
-def test_minimal_call_defaults_kind_ux_and_omits_suggestion(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    store = FeedbackStore(layout=layout, audit=None, clock=_fixed_clock(datetime(2026, 7, 22, tzinfo=UTC)))
-
-    rec = store.write(situation="s", friction="f", instance="kay-test", a2kay_version="0.1.0")
-
-    doc = frontmatter_io.read(layout.feedback_dir / Path(rec.path).name)
-    assert doc.frontmatter["kind"] == "ux"
-    assert "suggestion" not in doc.frontmatter
-    assert rec.kind == "ux"
-
-
 def test_recent_audit_window_is_embedded_as_a_trail(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     ts = datetime(2026, 7, 22, 14, 30, 12, tzinfo=UTC)
@@ -108,56 +86,3 @@ def test_recent_audit_window_is_embedded_as_a_trail(tmp_path: Path) -> None:
     body = (layout.feedback_dir / Path(rec.path).name).read_text(encoding="utf-8")
     assert "meta.intro" in body
     assert "entity.read" in body
-
-
-def test_trail_carries_only_redacted_audit_fields_no_payloads(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    ts = datetime(2026, 7, 22, 14, 30, 12, tzinfo=UTC)
-    with AuditStore.open(tmp_path / "audit.jsonl") as audit:
-        # args_redacted is the already-redacted envelope; it must NOT be echoed verbatim.
-        audit.append(_entry("entity.update", ts - timedelta(seconds=5), args_redacted={"secret_marker": "DO-NOT-LEAK"}, latency_ms=4))
-        store = FeedbackStore(layout=layout, audit=audit, clock=_fixed_clock(ts))
-
-        rec = store.write(situation="s", friction="f", instance="kay-test", a2kay_version="0.1.0")
-
-    body = (layout.feedback_dir / Path(rec.path).name).read_text(encoding="utf-8")
-    assert "entity.update" in body  # the verb name is fine
-    assert "DO-NOT-LEAK" not in body  # but never the args payload
-
-
-def test_empty_or_disabled_audit_still_writes_with_empty_trail(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    ts = datetime(2026, 7, 22, tzinfo=UTC)
-    # audit disabled entirely
-    store = FeedbackStore(layout=layout, audit=None, clock=_fixed_clock(ts))
-    rec = store.write(situation="s", friction="f", instance="kay-test", a2kay_version="0.1.0")
-    assert (layout.feedback_dir / Path(rec.path).name).exists()
-
-    # audit present but empty for this instance
-    with AuditStore.open(tmp_path / "audit.jsonl") as audit:
-        store2 = FeedbackStore(layout=layout, audit=audit, clock=_fixed_clock(ts))
-        rec2 = store2.write(situation="s2", friction="f2", instance="kay-test", a2kay_version="0.1.0")
-        assert (layout.feedback_dir / Path(rec2.path).name).exists()
-
-
-def test_list_filters_by_kind_most_recent_first(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    base = datetime(2026, 7, 22, 14, 0, 0, tzinfo=UTC)
-    clock = _MutClock(base)
-    store = FeedbackStore(layout=layout, audit=None, clock=clock)
-    store.write(situation="older ux", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
-    clock.ts = base + timedelta(minutes=1)
-    store.write(situation="a bug", friction="f", kind="bug", instance="kay-test", a2kay_version="0.1.0")
-    clock.ts = base + timedelta(minutes=2)
-    store.write(situation="newer ux", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
-
-    ux = store.list(kind="ux")
-    assert [r.situation for r in ux] == ["newer ux", "older ux"]  # most-recent first
-    bugs = store.list(kind="bug")
-    assert [r.kind for r in bugs] == ["bug"]
-
-
-def test_list_empty_when_no_feedback(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    store = FeedbackStore(layout=layout, audit=None)
-    assert store.list() == []

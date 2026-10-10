@@ -41,11 +41,6 @@ def _server(tmp_path: Path) -> FastMCP:
     return fastmcp_server_from_components(c)
 
 
-def test_returns_plain_fastmcp(tmp_path: Path) -> None:
-    server = _server(tmp_path)
-    assert isinstance(server, FastMCP)
-
-
 def _descriptions(tmp_path: Path) -> dict[str, str]:
     server = _server(tmp_path)
 

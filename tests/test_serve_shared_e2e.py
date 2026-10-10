@@ -9,7 +9,7 @@ creates a distinct entity and reads the OTHER's, proving one shared store and no
 lock conflict.
 
 Why this is the whole point: the lock is *inter-process*, so two separate
-sessions each opening the DuckDBs collide (covered by ``test_owner_conflict_boot``);
+sessions each opening the DuckDBs collide (covered by ``core/test_owner_lock.py``);
 attaching to one shared server is the fix. Driven on one event loop (a2kay uses
 ``asyncio.run``, no pytest-asyncio). The serve lifespan runs here too, so the test
 also exercises Invariant-D teardown (services + stores closed in order on exit).

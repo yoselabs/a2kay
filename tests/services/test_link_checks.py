@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import Entity, ValidationResult, ValidationService
 
@@ -58,27 +60,29 @@ def _errors(result: ValidationResult, check: str) -> list[str]:
     return [e.reason for e in result.errors if e.check == check]
 
 
-def test_wikilinks_to_the_right_kinds_are_clean() -> None:
-    result = _validate(
-        {
-            "employer": ["[[acme]]"],
-            "statements": [{"content": "Robin works at Acme", "evidence": ["[[acme-contract]]"], "attributed_to": "[[sam-okoro]]"}],
-        },
-    )
-    assert result.errors == ()
-
-
-def test_a_bare_name_is_accepted() -> None:
-    assert _validate({"employer": ["acme"]}).errors == ()
+@pytest.mark.parametrize(
+    "frontmatter",
+    [
+        pytest.param(
+            {
+                "employer": ["[[acme]]"],
+                "statements": [{"content": "Robin works at Acme", "evidence": ["[[acme-contract]]"], "attributed_to": "[[sam-okoro]]"}],
+            },
+            id="wikilinks-to-the-right-kinds-are-clean",
+        ),
+        pytest.param({"employer": ["acme"]}, id="a-bare-name-is-accepted"),
+        pytest.param({"employer": ["company/acme"]}, id="a-type-id-is-accepted"),
+        pytest.param({"employer": [{"ref": "company/acme", "title": "Acme"}]}, id="a-read-mapping-is-accepted"),
+        pytest.param({"statements": [{"content": "x", "evidence": ["[[intro-call]]", "[[acme]]"]}]}, id="any-accepts-every-kind"),
+    ],
+)
+def test_an_accepted_link_value_is_clean(frontmatter: dict[str, object]) -> None:
+    assert _validate(frontmatter).errors == ()
 
 
 def test_a_bare_name_inside_an_inline_item_is_accepted() -> None:
     result = _validate({"statements": [{"content": "Robin works at Acme", "evidence": ["Acme contract"]}]})
     assert _errors(result, "link_format") == []
-
-
-def test_a_type_id_is_accepted() -> None:
-    assert _validate({"employer": ["company/acme"]}).errors == ()
 
 
 def test_an_empty_or_malformed_value_is_refused() -> None:
@@ -92,20 +96,17 @@ def test_a_mapping_with_neither_ref_nor_title_is_refused() -> None:
     assert _errors(result, "link_format")
 
 
-def test_a_read_mapping_is_accepted() -> None:
-    assert _validate({"employer": [{"ref": "company/acme", "title": "Acme"}]}).errors == ()
-
-
-def test_a_name_matching_only_another_kind_is_refused() -> None:
-    result = _validate({"employer": ["intro-call"]})
+@pytest.mark.parametrize(
+    ("value", "found"),
+    [
+        pytest.param("intro-call", "call", id="a-name-matching-only-another-kind"),
+        pytest.param("person/12", "person", id="an-anchor-at-the-wrong-kind"),
+    ],
+)
+def test_a_link_to_another_kind_is_refused(value: str, found: str) -> None:
+    result = _validate({"employer": [value]})
     reasons = _errors(result, "link_target")
-    assert any("company" in r and "call" in r for r in reasons), reasons
-
-
-def test_an_anchor_at_the_wrong_kind_is_refused() -> None:
-    result = _validate({"employer": ["person/12"]})
-    reasons = _errors(result, "link_target")
-    assert any("company" in r and "person" in r for r in reasons), reasons
+    assert any("company" in r and found in r for r in reasons), reasons
 
 
 def test_an_anchor_is_judged_even_when_nothing_resolves_it() -> None:
@@ -123,8 +124,3 @@ def test_an_inline_link_to_the_wrong_kind_is_refused() -> None:
 def test_a_link_to_a_missing_entity_is_allowed() -> None:
     assert _validate({"employer": ["Fabrikam"]}).errors == ()
     assert _validate({"employer": ["[[future-co]]"]}).errors == ()
-
-
-def test_any_accepts_every_kind() -> None:
-    result = _validate({"statements": [{"content": "x", "evidence": ["[[intro-call]]", "[[acme]]"]}]})
-    assert result.errors == ()

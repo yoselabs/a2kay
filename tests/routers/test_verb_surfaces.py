@@ -29,18 +29,20 @@ def _expose(decorator: Callable[..., Any], surfaces: tuple[verb.Surface, ...] | 
 
 
 @pytest.mark.parametrize("decorator", _DECORATORS)
-def test_an_unknown_surface_is_refused_at_declaration(decorator: Callable[..., Any]) -> None:
-    # The cast defeats the Literal on purpose: this checks the runtime guard, which a caller
-    # outside the type checker (or one that silences it) still hits.
-    typo = cast("tuple[verb.Surface, ...]", ("mpc", "cli"))
-    with pytest.raises(ValueError, match=r"'mpc'.*'mcp', 'api', 'cli'"):
-        _expose(decorator, typo)
-
-
-@pytest.mark.parametrize("decorator", _DECORATORS)
-def test_an_empty_surface_list_is_refused(decorator: Callable[..., Any]) -> None:
-    with pytest.raises(ValueError, match="no surface"):
-        _expose(decorator, ())
+@pytest.mark.parametrize(
+    ("surfaces", "match"),
+    [
+        # The cast defeats the Literal on purpose: this checks the runtime guard, which a caller
+        # outside the type checker (or one that silences it) still hits.
+        pytest.param(cast("tuple[verb.Surface, ...]", ("mpc", "cli")), r"'mpc'.*'mcp', 'api', 'cli'", id="unknown-surface"),
+        pytest.param((), "no surface", id="empty-surface-list"),
+    ],
+)
+def test_a_bad_surface_list_is_refused_at_declaration(
+    decorator: Callable[..., Any], surfaces: tuple[verb.Surface, ...], match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        _expose(decorator, surfaces)
 
 
 def test_known_surfaces_mount_in_canonical_order() -> None:

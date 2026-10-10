@@ -99,10 +99,3 @@ def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: Any) 
     served = asyncio.run(_init())
     assert served is not None
     assert "Robin Vale" in served
-
-
-def test_intro_still_works_with_pitch_populated(tmp_path: Path) -> None:
-    # The pitch is additive: discovery via intro is unchanged.
-    c = _vault(tmp_path)
-    out = asyncio.run(c.meta_router.intro())
-    assert out.ontology is not None

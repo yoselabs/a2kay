@@ -58,20 +58,23 @@ def _refs(entity: EntityRouter, ref: str, field: str) -> list[str]:
     return [link["ref"] for link in run(entity.read(ref=ref)).fields.get(field, [])]
 
 
-def test_one_statement_changes_its_siblings_stay(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("added", "expected"),
+    [
+        pytest.param(
+            {"content": _ACME, "citations": ["crm"]},
+            [{"content": _ACME, "citations": ["crm"]}, *_THREE[1:]],
+            id="one_statement_changes_its_siblings_stay",
+        ),
+        pytest.param({"content": "Robin plays chess"}, [*_THREE, {"content": "Robin plays chess"}], id="an_unmatched_item_is_appended"),
+    ],
+)
+def test_one_statement_changes_its_siblings_stay(tmp_path: Path, added: dict[str, Any], expected: list[dict[str, Any]]) -> None:
     entity = _entity(tmp_path)
 
-    run(entity.update(ref="note/acme", version=_version(entity), add={"statements": [{"content": _ACME, "citations": ["crm"]}]}))
+    run(entity.update(ref="note/acme", version=_version(entity), add={"statements": [added]}))
 
-    assert _statements(entity) == [{"content": _ACME, "citations": ["crm"]}, *_THREE[1:]]
-
-
-def test_an_unmatched_item_is_appended(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-
-    run(entity.update(ref="note/acme", version=_version(entity), add={"statements": [{"content": "Robin plays chess"}]}))
-
-    assert _statements(entity) == [*_THREE, {"content": "Robin plays chess"}]
+    assert _statements(entity) == expected
 
 
 def test_an_item_is_removed_by_key(tmp_path: Path) -> None:
@@ -102,12 +105,23 @@ def test_adding_a_link_already_there_changes_nothing(tmp_path: Path) -> None:
     assert _refs(entity, ref, "depends_on") == ["claim/1", "claim/2"]
 
 
-def test_removing_one_link_keeps_the_others(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        pytest.param({"remove": {"depends_on": ["[[claim/2]]"]}}, ["claim/1"], id="removing_one_link_keeps_the_others"),
+        pytest.param(
+            {"remove": {"depends_on": ["claim/1", "claim/2"]}, "add": {"depends_on": ["claim/3"]}},
+            ["claim/3"],
+            id="remove_then_add_replaces_a_set_in_one_write",
+        ),
+    ],
+)
+def test_removing_one_link_keeps_the_others(tmp_path: Path, change: dict[str, Any], expected: list[str]) -> None:
     entity, ref = _claims(tmp_path)
 
-    run(entity.update(ref=ref, version=_version(entity, ref), remove={"depends_on": ["[[claim/2]]"]}))
+    run(entity.update(ref=ref, version=_version(entity, ref), **change))
 
-    assert _refs(entity, ref, "depends_on") == ["claim/1"]
+    assert _refs(entity, ref, "depends_on") == expected
 
 
 def test_a_remove_that_matches_nothing_is_no_change(tmp_path: Path) -> None:
@@ -118,21 +132,19 @@ def test_a_remove_that_matches_nothing_is_no_change(tmp_path: Path) -> None:
     assert not out.changed
 
 
-def test_removing_the_last_member_removes_the_field(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"remove": {"depends_on": ["claim/1", "claim/2"]}}, id="removing_the_last_member"),
+        pytest.param({"fields": {"depends_on": None}}, id="a_null_in_fields"),
+    ],
+)
+def test_removing_the_last_member_removes_the_field(tmp_path: Path, change: dict[str, Any]) -> None:
     entity, ref = _claims(tmp_path)
 
-    run(entity.update(ref=ref, version=_version(entity, ref), remove={"depends_on": ["claim/1", "claim/2"]}))
+    run(entity.update(ref=ref, version=_version(entity, ref), **change))
 
     assert "depends_on" not in run(entity.read(ref=ref)).fields
-
-
-def test_remove_then_add_replaces_a_set_in_one_write(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
-
-    gone, new = {"depends_on": ["claim/1", "claim/2"]}, {"depends_on": ["claim/3"]}
-    run(entity.update(ref=ref, version=_version(entity, ref), remove=gone, add=new))
-
-    assert _refs(entity, ref, "depends_on") == ["claim/3"]
 
 
 def test_a_set_sent_in_fields_is_refused(tmp_path: Path) -> None:
@@ -148,30 +160,21 @@ def test_a_set_sent_in_fields_is_refused(tmp_path: Path) -> None:
     assert _version(entity, ref) == before
 
 
-def test_a_null_in_fields_removes_a_whole_set(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
-
-    run(entity.update(ref=ref, version=_version(entity, ref), fields={"depends_on": None}))
-
-    assert "depends_on" not in run(entity.read(ref=ref)).fields
-
-
-def test_add_on_a_field_that_is_not_a_set_is_refused(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
-
-    with pytest.raises(InvalidArgumentError) as err:
-        run(entity.update(ref=ref, version=_version(entity, ref), add={"status": ["open"]}))
-
-    assert err.value.details == {"argument": "add", "field": "status"}
-
-
-def test_add_on_an_undeclared_field_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("argument", "field", "members"),
+    [
+        pytest.param("add", "status", ["open"], id="add_on_a_field_that_is_not_a_set"),
+        pytest.param("remove", "nope", ["x"], id="an_undeclared_field"),
+    ],
+)
+def test_a_set_verb_on_a_field_that_is_not_a_set_is_refused(tmp_path: Path, argument: str, field: str, members: list[str]) -> None:
     entity, ref = _claims(tmp_path)
 
     with pytest.raises(InvalidArgumentError) as err:
-        run(entity.update(ref=ref, version=_version(entity, ref), remove={"nope": ["x"]}))
+        change: dict[str, Any] = {argument: {field: members}}
+        run(entity.update(ref=ref, version=_version(entity, ref), **change))
 
-    assert err.value.details == {"argument": "remove", "field": "nope"}
+    assert err.value.details == {"argument": argument, "field": field}
 
 
 def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:

@@ -13,6 +13,8 @@ rather than declared twice.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from a2kay.core.schema import EntityType, ProjectionSpec
@@ -32,12 +34,15 @@ def _findings(schema: EntityType, body: str) -> list[str]:
 # --- what the type declares ---------------------------------------------------
 
 
-def test_an_undeclared_type_is_optional() -> None:
-    assert _type().body_policy == "optional"
-
-
-def test_a_projected_type_is_derived_without_saying_so() -> None:
-    assert _type(projection=ProjectionSpec()).body_policy == "derived"
+@pytest.mark.parametrize(
+    ("kw", "policy"),
+    [
+        pytest.param({}, "optional", id="an-undeclared-type-is-optional"),
+        pytest.param({"projection": ProjectionSpec()}, "derived", id="a-projected-type-is-derived-without-saying-so"),
+    ],
+)
+def test_a_type_that_declares_no_policy_reads_one(kw: dict[str, Any], policy: str) -> None:
+    assert _type(**kw).body_policy == policy
 
 
 def test_declaring_a_body_policy_alongside_a_projection_is_refused() -> None:
@@ -53,36 +58,35 @@ def test_a_declared_policy_is_what_it_says() -> None:
 # --- what validation makes of it ----------------------------------------------
 
 
-def test_a_body_on_a_type_that_declares_none_is_a_finding() -> None:
-    assert "body_policy" in _findings(_type(body="none"), "Some prose.")
+@pytest.mark.parametrize(
+    ("policy", "body"),
+    [
+        pytest.param("none", "Some prose.", id="a-body-on-a-type-that-declares-none"),
+        pytest.param("expected", "", id="an-empty-body-on-a-type-that-expects-one"),
+        # Whitespace counts as empty.
+        pytest.param("expected", "", id="whitespace-counts-as-empty-nothing"),
+        pytest.param("expected", "\n", id="whitespace-counts-as-empty-newline"),
+        pytest.param("expected", "   \n\t\n  ", id="whitespace-counts-as-empty-mixed"),
+    ],
+)
+def test_a_body_that_breaks_the_policy_is_a_finding(policy: str, body: str) -> None:
+    assert "body_policy" in _findings(_type(body=policy), body)
 
 
-def test_no_body_on_a_type_that_declares_none_is_clean() -> None:
-    assert "body_policy" not in _findings(_type(body="none"), "")
-
-
-def test_an_empty_body_on_a_type_that_expects_one_is_a_finding() -> None:
-    assert "body_policy" in _findings(_type(body="expected"), "")
-
-
-@pytest.mark.parametrize("body", ["", "\n", "   \n\t\n  "])
-def test_whitespace_counts_as_empty(body: str) -> None:
-    assert "body_policy" in _findings(_type(body="expected"), body)
-
-
-def test_a_real_body_on_a_type_that_expects_one_is_clean() -> None:
-    assert "body_policy" not in _findings(_type(body="expected"), "Real content.")
-
-
-@pytest.mark.parametrize("body", ["", "Some prose."])
-def test_an_optional_type_asserts_nothing_either_way(body: str) -> None:
-    assert "body_policy" not in _findings(_type(), body)
-
-
-@pytest.mark.parametrize("body", ["", "Converted content."])
-def test_a_projected_type_asserts_nothing_either_way(body: str) -> None:
-    # The converter writes that body; its content is not the author's to answer for.
-    assert "body_policy" not in _findings(_type(projection=ProjectionSpec()), body)
+@pytest.mark.parametrize(
+    ("kw", "body"),
+    [
+        pytest.param({"body": "none"}, "", id="no-body-on-a-type-that-declares-none"),
+        pytest.param({"body": "expected"}, "Real content.", id="a-real-body-on-a-type-that-expects-one"),
+        pytest.param({}, "", id="an-optional-type-asserts-nothing-without-a-body"),
+        pytest.param({}, "Some prose.", id="an-optional-type-asserts-nothing-with-a-body"),
+        # The converter writes a projected type's body; its content is not the author's to answer for.
+        pytest.param({"projection": ProjectionSpec()}, "", id="a-projected-type-asserts-nothing-without-a-body"),
+        pytest.param({"projection": ProjectionSpec()}, "Converted content.", id="a-projected-type-asserts-nothing-with-a-body"),
+    ],
+)
+def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, Any], body: str) -> None:
+    assert "body_policy" not in _findings(_type(**kw), body)
 
 
 def test_the_finding_is_warn_by_default() -> None:

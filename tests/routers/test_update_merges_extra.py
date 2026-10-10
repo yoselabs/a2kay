@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from fastmcp import Client
 
 from a2kay.core.field_patch import apply_patch
@@ -48,22 +49,20 @@ def test_a_key_added_after_a_plain_read_keeps_the_others(tmp_path: Path) -> None
     assert _extra(entity) == {**_EXTRA, "reviewed": True}
 
 
-def test_a_null_removes_that_key_only(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        pytest.param({"extra": {"source": None, "rows": {"a": None}}}, {"rows": {"b": 2}}, id="a_null_removes_that_key_only"),
+        pytest.param({"status": "closed"}, _EXTRA, id="an_update_without_extra_leaves_it_untouched"),
+    ],
+)
+def test_an_update_merges_extra_by_key(tmp_path: Path, fields: dict[str, Any], expected: dict[str, Any]) -> None:
     entity = _entity(tmp_path)
     version = run(entity.read(ref="project/1")).meta.version
 
-    run(entity.update(ref="project/1", version=version, fields={"extra": {"source": None, "rows": {"a": None}}}))
+    run(entity.update(ref="project/1", version=version, fields=fields))
 
-    assert _extra(entity) == {"rows": {"b": 2}}
-
-
-def test_an_update_without_extra_leaves_it_untouched(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-    version = run(entity.read(ref="project/1")).meta.version
-
-    run(entity.update(ref="project/1", version=version, fields={"status": "closed"}))
-
-    assert _extra(entity) == _EXTRA
+    assert _extra(entity) == expected
 
 
 def test_sending_extra_as_it_is_stored_changes_nothing(tmp_path: Path) -> None:

@@ -57,26 +57,3 @@ def test_last_returns_the_most_recent_row(tmp_path: Path) -> None:
     assert row.status == "success"
     assert store.last_run_at("demo") == t1
     store.close()
-
-
-def test_unknown_job_returns_none(tmp_path: Path) -> None:
-    store = RunHistoryStore.open(tmp_path / "runs.sqlite")
-    assert store.last("never-run") is None
-    assert store.last_run_at("never-run") is None
-    store.close()
-
-
-def test_rows_survive_a_reopen(tmp_path: Path) -> None:
-    path = tmp_path / "runs.sqlite"
-    t0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
-    store = RunHistoryStore.open(path)
-    store.record(_result(), started_at=t0, finished_at=t0)
-    store.close()
-
-    # A second handle over the same file (a fresh serve process) sees the row.
-    reopened = RunHistoryStore.open(path)
-    row = reopened.last("demo")
-    assert row is not None
-    assert row.status == "success"
-    assert reopened.last_run_at("demo") == t0
-    reopened.close()
