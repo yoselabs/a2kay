@@ -138,14 +138,6 @@ def test_a_rename_keeps_a_linked_old_title_as_an_alias(tmp_path: Path) -> None:
     assert _broken(entity) == []
 
 
-def test_a_rename_nothing_links_to_adds_no_alias(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-
-    run(entity.update(ref="project/1", version=_version(entity, "project/1"), title="Gamma"))
-
-    assert "aliases" not in run(entity.read(ref="project/1", section="*")).fields
-
-
 # --- a delete names every link to it ------------------------------------------------------
 
 

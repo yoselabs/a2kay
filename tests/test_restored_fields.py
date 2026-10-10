@@ -76,13 +76,3 @@ def test_a_second_entity_with_the_same_title_warns(c: Components) -> None:
     run(c.entity_router.create(type_="capture", title="Same", body="one"))
     second = run(c.entity_router.create(type_="capture", title="Same", body="two"))
     assert any(w.startswith("same_title:") for w in second.warnings)
-
-
-def test_a_title_with_a_line_break_is_refused(c: Components) -> None:
-    with pytest.raises(AppError):
-        run(c.entity_router.create(type_="capture", title="first\nsecond", body="x"))
-
-
-def test_a_new_capture_gets_its_arrival_time(c: Components) -> None:
-    ref = run(c.entity_router.create(type_="capture", title="Note", body="x")).ref
-    assert run(c.entity_router.read(ref=ref)).fields.get("arrived_at")

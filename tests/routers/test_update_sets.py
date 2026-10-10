@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -147,36 +146,6 @@ def test_removing_the_last_member_removes_the_field(tmp_path: Path, change: dict
     assert "depends_on" not in run(entity.read(ref=ref)).fields
 
 
-def test_a_set_sent_in_fields_is_refused(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
-    before = _version(entity, ref)
-
-    with pytest.raises(InvalidArgumentError) as err:
-        run(entity.update(ref=ref, version=before, fields={"depends_on": ["claim/3"]}))
-
-    assert err.value.details["argument"] == "fields"
-    assert err.value.details["field"] == "depends_on"
-    assert "add" in (err.value.hint or "") and "remove" in (err.value.hint or "")
-    assert _version(entity, ref) == before
-
-
-@pytest.mark.parametrize(
-    ("argument", "field", "members"),
-    [
-        pytest.param("add", "status", ["open"], id="add_on_a_field_that_is_not_a_set"),
-        pytest.param("remove", "nope", ["x"], id="an_undeclared_field"),
-    ],
-)
-def test_a_set_verb_on_a_field_that_is_not_a_set_is_refused(tmp_path: Path, argument: str, field: str, members: list[str]) -> None:
-    entity, ref = _claims(tmp_path)
-
-    with pytest.raises(InvalidArgumentError) as err:
-        change: dict[str, Any] = {argument: {field: members}}
-        run(entity.update(ref=ref, version=_version(entity, ref), **change))
-
-    assert err.value.details == {"argument": argument, "field": field}
-
-
 def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:
     entity = _router(tmp_path)
     robin = run(entity.create(type_="person", title="Robin Vale")).ref
@@ -190,16 +159,6 @@ def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:
     assert [link["ref"] for link in relationship["influences"]] == [robin, sam]
     assert relationship["trust"] == "high"
     assert out.members == {"relationship.influences": [robin, sam]}
-
-
-def test_a_set_inside_an_object_sent_in_fields_is_refused(tmp_path: Path) -> None:
-    entity = _router(tmp_path)
-    ref = run(entity.create(type_="person", title="Ana Lima", fields={"relationship": {"trust": "high"}})).ref
-
-    with pytest.raises(InvalidArgumentError) as err:
-        run(entity.update(ref=ref, version=_version(entity, ref), fields={"relationship": {"influences": ["x"]}}))
-
-    assert err.value.details["field"] == "relationship.influences"
 
 
 def test_a_declared_object_merges_by_key(tmp_path: Path) -> None:

@@ -3,7 +3,8 @@
 `entity.create`/`update` take `title`, `fields` and the server-owned arguments that exist
 (`created` on create, `projection` on update); `read` returns `title`, `fields` and a typed
 `meta`. A server-owned key inside `fields` is refused, never silently dropped, and nothing
-on the wire names a path, a slug or a frontmatter mapping. Each rule is pinned here.
+on the wire names a path, a slug or a frontmatter mapping. The refusals of the arguments are
+rows of `tests/routers/test_entity_args.py`; what a write and a read carry is pinned here.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import pytest
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.events import ChangeEventBus
-from a2kay.core.typed_errors import ServerOwnedKeyError, VersionConflictError
+from a2kay.core.typed_errors import VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import Attach, ProjectionInfo
@@ -45,15 +46,6 @@ def _read(router: EntityRouter, ref: str = "project/7") -> EntityRead:
 # --- in -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", sorted(SERVER_OWNED))
-def test_a_server_owned_key_in_create_fields_is_refused(tmp_path: Path, key: str) -> None:
-    router, vault = _router(tmp_path)
-    with pytest.raises(ServerOwnedKeyError, match="server_owned_key") as exc:
-        run(router.create(type_="project", id_="8", title="Fabrikam", fields={key: "x"}))
-    assert exc.value.details["keys"] == [key]
-    assert not (vault / "Projects" / "008-fabrikam").exists()
-
-
 def test_projection_is_set_as_projection_state(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
     run(router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
@@ -68,22 +60,6 @@ def test_projection_is_set_as_projection_state(tmp_path: Path) -> None:
     assert read.meta.projection == ProjectionInfo(status="done", engine="markitdown", fidelity="high")
     assert "projection_status" not in read.fields
     assert "projection" not in read.fields
-
-
-def test_a_parent_in_update_fields_is_refused(tmp_path: Path) -> None:
-    router, _ = _router(tmp_path)
-    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
-        run(router.update(ref="project/7", version=_read(router).meta.version, fields={"parent": "project/8"}))
-
-
-def test_a_created_in_update_fields_is_refused_and_created_is_kept(tmp_path: Path) -> None:
-    router, _ = _router(tmp_path)
-    before = _read(router).meta.created
-    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
-        run(router.update(ref="project/7", version=_read(router).meta.version, fields={"created": "2001-01-01T00:00:00Z", "status": "x"}))
-    after = _read(router)
-    assert after.meta.created == before
-    assert after.fields["status"] != "x"
 
 
 @pytest.mark.parametrize("argument", ["slug", "args", "frontmatter", "path", "file_path"])
@@ -193,13 +169,6 @@ def _with_attachment(tmp_path: Path) -> EntityRouter:
     src.write_text("brief\n")
     run(router.update(ref="project/7", version=_read(router).meta.version, attach=Attach(local_file=str(src))))
     return router
-
-
-def test_an_attachments_list_in_fields_is_refused(tmp_path: Path) -> None:
-    router = _with_attachment(tmp_path)
-    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
-        run(router.update(ref="project/7", version=_read(router).meta.version, fields={"attachments": []}))
-    assert [a.name for a in _read(router).meta.attachments] == ["brief.txt"]
 
 
 def test_the_read_sent_back_with_one_field_changed_succeeds(tmp_path: Path) -> None:

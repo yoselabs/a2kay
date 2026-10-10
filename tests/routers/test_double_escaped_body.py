@@ -42,22 +42,6 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
 _CORRUPT = r"# Notes\n\nThe clause says \"retention\" applies.\n\nSee the appendix.\n"
 
 
-def test_create_refuses_a_double_escaped_body(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    with pytest.raises(DoubleEscapedBodyError) as err:
-        asyncio.run(router.create(type_="project", id_="401", title="Ex", body=_CORRUPT))
-    assert "double_escaped_body" in str(err.value)
-    assert not (layout.vault_root / "Projects" / "401-ex" / "README.md").exists()
-
-
-def test_update_refuses_a_double_escaped_body(tmp_path: Path) -> None:
-    router, _layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="402", title="Ex", body="real body\n"))
-    version = asyncio.run(router.read(ref="project/402")).meta.version
-    with pytest.raises(DoubleEscapedBodyError):
-        asyncio.run(router.update(ref="project/402", version=version, body=_CORRUPT))
-
-
 def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="403", title="Ex", body="real\n"))

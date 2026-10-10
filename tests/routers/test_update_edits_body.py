@@ -88,13 +88,6 @@ def test_no_edits_or_an_empty_old_string_is_refused(tmp_path: Path, edits: list[
         run(entity.update(ref="project/1", version=_version(entity), edits=edits))
 
 
-def test_edits_with_a_body_is_refused(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-    with pytest.raises(InvalidArgumentError) as caught:
-        run(entity.update(ref="project/1", version=_version(entity), body="New.\n", edits=[_edit("Beta.", "x")]))
-    assert caught.value.details["argument"] == "edits"
-
-
 # --- a body write needs the whole body read --------------------------------------------
 
 
