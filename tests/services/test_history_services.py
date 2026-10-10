@@ -98,13 +98,25 @@ def test_serve_recovers_before_its_services_start(tmp_path: Path) -> None:
 # --- the watcher's batch -----------------------------------------------------------
 
 
+#: The watcher's batch window in these tests, and how long a test that expects nothing waits:
+#: five windows. Waiting out the 10 s poll ceiling instead made each such test 10 s long.
+_DEBOUNCE_S = 0.2
+_QUIET_S = 5 * _DEBOUNCE_S
+
+
 def _watch(c: Components, until: Any, *, act: Any) -> None:
+    """Run the watcher, `act`, then wait for `until()` — or, with `until=None`, for the quiet
+    period in which a batch that was going to land would have."""
+
     async def scenario() -> None:
-        service = make_fs_watcher_service(c, debounce_ms=200)
+        service = make_fs_watcher_service(c, debounce_ms=int(_DEBOUNCE_S * 1000))
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         try:
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(2 * _DEBOUNCE_S)
             await act()
+            if until is None:
+                await asyncio.sleep(_QUIET_S)
+                return
             for _ in range(100):
                 if until():
                     break
@@ -139,7 +151,7 @@ def test_a_verb_write_is_not_recommitted_by_the_watcher(tmp_path: Path) -> None:
         await c.entity_router.create(type_="note", id_="acme", title="Acme")
 
     before = _count(c)
-    _watch(c, lambda: False, act=create)
+    _watch(c, None, act=create)
 
     assert _count(c) == before + 1
     assert _subject(c).startswith("entity.create")
@@ -163,7 +175,7 @@ def test_while_a_merge_conflict_locks_the_vault_the_watcher_stands_aside(tmp_pat
     async def edit() -> None:
         (vault / "Notes" / "fabrikam.md").write_text("---\ntype: note\ntitle: Fabrikam\n---\n", encoding="utf-8")
 
-    _watch(c, lambda: False, act=edit)
+    _watch(c, None, act=edit)
 
     assert _count(c) == before
     assert c.graph.get_node("kay://entity/note/fabrikam") is None

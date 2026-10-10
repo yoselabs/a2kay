@@ -7,13 +7,12 @@ refused or warned about, plus files that do not parse, in one report.
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from typing import TYPE_CHECKING, Any
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
+from tests._cli import run_cli
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -90,12 +89,11 @@ def test_the_command_exits_one_on_a_finding_and_zero_when_clean(tmp_path: Path) 
     v, _ = _vault(tmp_path, {"Companies/007-acme/README.md": _GOOD})
     v.close()
     readme = v.layout.vault_root / "Companies/007-acme/README.md"
-    args = [sys.executable, "-m", "a2kay", "--vault", str(v.layout.vault_root), "--instance", v.instance]
-    args += ["--config", str(tmp_path / "config"), "doctor"]
+    args = ["--vault", str(v.layout.vault_root), "--instance", v.instance, "--config", str(tmp_path / "config"), "doctor"]
 
-    clean = subprocess.run(args, capture_output=True, text=True, check=False)
+    clean = run_cli(*args)
     readme.write_text("---\ntype: company\n---\nA fictional supplier.\n", encoding="utf-8")
-    broken = subprocess.run(args, capture_output=True, text=True, check=False)
+    broken = run_cli(*args)
 
     assert clean.returncode == 0, clean.stderr
     assert broken.returncode == 1, broken.stderr

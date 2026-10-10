@@ -4,14 +4,13 @@
 from __future__ import annotations
 
 import hashlib
-import subprocess
-import sys
 from typing import TYPE_CHECKING, Any
 
 from git_porcelain.testing import git as _git
 
 from a2kay.core import frontmatter_io
 from a2kay.wire.models import Attach
+from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -118,12 +117,11 @@ def test_the_cli_exits_non_zero_on_a_problem(tmp_path: Path) -> None:
     c = _vault(tmp_path)
     vault = c.layout.vault_root
     c.close()
-    args = [sys.executable, "-m", "a2kay", "admin", "verify_attachments", "--vault", str(vault), "--instance", "verify"]
-    args += ["--config", str(tmp_path / "config")]
+    args = ["admin", "verify_attachments", "--vault", str(vault), "--instance", "verify", "--config", str(tmp_path / "config")]
 
-    clean = subprocess.run(args, capture_output=True, text=True, check=False)
+    clean = run_cli(*args)
     (vault / ATT / "gone.pdf").unlink()
-    broken = subprocess.run(args, capture_output=True, text=True, check=False)
+    broken = run_cli(*args)
 
     assert clean.returncode == 0, clean.stderr
     assert broken.returncode == 1

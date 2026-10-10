@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import subprocess
-import sys
 import threading
 from typing import TYPE_CHECKING
 
@@ -14,6 +12,7 @@ from git_porcelain.testing import git as _git
 from a2kay.app import init_vault
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.serve import serve_cli_endpoint
+from tests._cli import CliRun, run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -98,13 +97,8 @@ def _where(tmp_path: Path, instance: str) -> list[str]:
     return ["--instance", instance, "--vault", str(tmp_path / "vault"), "--config", str(tmp_path / "config")]
 
 
-def _cli(tmp_path: Path, instance: str, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "a2kay", *args, *_where(tmp_path, instance)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def _cli(tmp_path: Path, instance: str, *args: str) -> CliRun:
+    return run_cli(*args, *_where(tmp_path, instance))
 
 
 def test_a2kay_sync_with_a_server_running_asks_the_server(tmp_path: Path) -> None:

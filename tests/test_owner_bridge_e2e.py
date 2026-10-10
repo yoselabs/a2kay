@@ -121,13 +121,16 @@ def test_a_bridged_call_during_a_restart_waits_for_the_server(tmp_path: Path) ->
             await agent.__aenter__()
             assert not (await agent.call_tool("intro", {}, raise_on_error=False)).is_error
 
-        async def come_back() -> None:
-            await asyncio.sleep(1.5)
+        answered = asyncio.Event()
+
+        async def come_back() -> None:  # down for a moment, then up until the waiting call is answered
+            await asyncio.sleep(0.5)
             async with serve_mcp(build_agent_http_app(build_serve_server(c, transport="http", enable_spoke=False), token), port=port):
-                await asyncio.sleep(5)
+                await answered.wait()
 
         back = asyncio.create_task(come_back())
         result = await agent.call_tool("intro", {}, raise_on_error=False)
+        answered.set()
         await back
         await agent.__aexit__(None, None, None)
         assert not result.is_error, result.content

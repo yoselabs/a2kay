@@ -4,10 +4,10 @@ and writes nothing there (init-only-vaults D1-D3, D7)."""
 from __future__ import annotations
 
 import subprocess
-import sys
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components, init_vault
+from tests._cli import CliRun, run_cli
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,13 +18,8 @@ def _tree(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def _a2kay(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "a2kay", *args, "--instance", "init-only", "--config", str(tmp_path / "config")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def _a2kay(tmp_path: Path, *args: str) -> CliRun:
+    return run_cli(*args, "--instance", "init-only", "--config", str(tmp_path / "config"))
 
 
 def _plain_folder(tmp_path: Path) -> Path:
