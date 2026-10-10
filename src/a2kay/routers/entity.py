@@ -330,6 +330,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
             version = unseal(version, _version(current))
+            # `version` is checked first, before anything asked of the entity it read, even when
+            # nothing but the parent changes: a stale write is `version_conflict` carrying the
+            # current entity, whatever else it would be refused for (a2kay-trxm). Only the
+            # arguments that need no entity are refused before it.
+            with self._conflict_carries_current():
+                _require_version(current, version, force=force)
             staged = self._stage(attach, current) if attach is not None else None
             kinds = self._ontology.schemas.keys()
             plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
@@ -337,10 +343,6 @@ class EntityRouter(EntityHelpers, verb.Router):
                 self._refuse_lowering(current, plan.sent, new_parent)
             resolution = self._admit(address.type, plan.sent, visibility=visibility, held=current.fields, checked=plan.changed)
             added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields)
-            # `version` is checked first, even when nothing but the parent changes, so a stale
-            # parent-only update is `version_conflict` before anything else is asked.
-            with self._conflict_carries_current():
-                _require_version(current, version, force=force)
             if change.edits is not None:
                 body = apply_edits(current.body, change.edits)
             if body is not None:

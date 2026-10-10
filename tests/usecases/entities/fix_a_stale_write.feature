@@ -35,6 +35,24 @@ Feature: Fix a stale write
       {"fields": {"horizon": "ongoing"}}
       """
 
+  @bug:a2kay-trxm
+  Scenario Outline: A stale update is a version conflict whatever else it would be refused for
+    Given the agent has read "project/7"
+    And someone else retitles "project/7" to "Harbor move"
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "version": "$version_read", "fields": <fields>}
+      """
+    Then the call is refused with "version_conflict"
+    And the refusal carries the current title "Harbor move"
+
+    Examples:
+      | fields                     |
+      | {"horizon": "someday"}     |
+      | {"budget": 5}              |
+      | {"part_of": "project/99"}  |
+      | {"tags": ["harbor"]}       |
+
   Scenario: A forced write overwrites the other session's change knowingly
     Given the agent has read "project/7"
     And someone else retitles "project/7" to "Harbor move"

@@ -59,6 +59,13 @@ comparison. No conflict file is written.
 - **AND** `details.current` carries the current fields, body and `meta.version`
 - **AND** no conflict file is created and the stored entity is unchanged
 
+#### Scenario: A stale update is a conflict before its values are checked
+
+- **GIVEN** an agent read `note/n1` at version `a1b2`, and the entity has since changed
+- **WHEN** it calls `update(ref="note/n1", version="a1b2", fields=…)` with a value that would be refused on its own (a set sent in `fields`, a link naming nothing)
+- **THEN** the write is refused with `version_conflict` carrying `details.current`
+- **AND** only a refusal that needs no entity (an argument's shape: `edits` with `body`, a server-owned key, `add` on a field that is not a set, a title over two lines) comes before it
+
 #### Scenario: Retrying with the current version succeeds
 
 - **GIVEN** the conflict above
