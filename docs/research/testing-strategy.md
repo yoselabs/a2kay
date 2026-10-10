@@ -405,7 +405,7 @@ Owner decision: a test over 3.5 s is a defect, and real models run only in one l
 |---|---|---|
 | `make test` (suite + coverage) | 87 s, 2,527 tests | 56-60 s, 2,475 tests |
 | suite alone | 83 s | 48-56 s |
-| tests over 3.5 s in the gate | 33 | 6-15, all from CPU contention (each 1.5-2.7 s alone) |
+| tests over 3.5 s in the gate | 33 | 6-15, all from CPU contention: each is under 3.5 s alone (1.5-3.2 s); the spread is machine load, another container slot was busy |
 | `make check-host` without a model cache | not possible: the gate loaded the model | 60 s for `test` + `test-model`, which prints SKIPPED |
 | `make test-model` with the cache | in the gate | 106-112 s |
 
@@ -422,6 +422,8 @@ How the 33 were handled:
 - **Contention only (11).** The history scenarios (`tests/usecases/test_history.py`) take
   1.5-2.7 s alone. They cross 3.5 s only when every core is busy.
 - **Marked `slow`: none.** The two old `@slow` scenarios take about 1.5 s and lost the tag.
+  `make test-slow` says so instead of failing on an empty selection.
+- **Closest to the line:** the profile-regeneration job test, 3.2 s alone (two job children).
 
 Found on the way: before this change, the cold-vault text questions marked `model` ran on hash
 vectors whenever a test without the mark warmed the session vault first. They now always embed

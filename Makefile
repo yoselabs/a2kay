@@ -38,9 +38,9 @@ test-model:
 	 else echo "test-model: SKIPPED -- $(EMBED_MODEL_DIR) is not in the Hugging Face cache; the real-model layer did not run"; fi
 
 # The long-running tests (`slow`): each says why it takes over 3.5 s. Outside the gate; run it
-# when you touch what they cover.
+# when you touch what they cover. An empty layer (pytest exit 5) is not a failure.
 test-slow:
-	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
+	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow; rc=$$?; [ $$rc -ne 5 ] || { echo "test-slow: no test is marked slow"; rc=0; }; exit $$rc
 
 # The use-case scenarios only (`tests/usecases/`, ADR 0047), for iterating: plain vaults whose history records each commit instead of running git, so every write still
 # passes the refuse-list, and a check after each scenario that nothing was refused or lost; the
