@@ -8,13 +8,12 @@ the first page and carried in the cursor. The index is cold and the reranker is 
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.services.search import rerank
-from tests._helpers import walk_pages
+from tests._helpers import run, walk_pages
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -22,10 +21,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

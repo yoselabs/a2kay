@@ -6,23 +6,19 @@ mcp-feedback r3 §5, r5: the server read any file it could, so one prompt-inject
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.wire.models import Attach
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

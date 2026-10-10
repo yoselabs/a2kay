@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
-import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_leg import rank
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

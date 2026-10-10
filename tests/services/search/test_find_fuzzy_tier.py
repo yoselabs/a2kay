@@ -19,7 +19,7 @@ import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from a2kay.services.search import embed, rerank
-from tests._helpers import walk_pages
+from tests._helpers import run, walk_pages
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -27,10 +27,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from git_porcelain.testing import git as _git
+
 from a2kay.services.history import recover_at_boot, sweep_workspace
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.watcher import make_fs_watcher_service
@@ -20,10 +22,6 @@ if TYPE_CHECKING:
     import pytest
 
     from a2kay.app import Components
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _components(tmp_path: Path, name: str) -> Components:

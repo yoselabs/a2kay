@@ -3,14 +3,16 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
+from git_porcelain.testing import git as _git
+
 from a2kay.core import frontmatter_io
 from a2kay.wire.models import Attach
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -21,14 +23,6 @@ if TYPE_CHECKING:
 PDF = b"%PDF-1.7\n\x00binary"
 POINTER = b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"0" * 64 + b"\nsize 12\n"
 ATT = "Projects/007-acme-rollout/attachments"
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _vault(tmp_path: Path) -> Components:

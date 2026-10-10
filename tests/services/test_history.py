@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, override
 
 import git_porcelain as git
 import pytest
+from git_porcelain.testing import git as _git
 
 from a2kay.core.write_scope import Change
 from a2kay.services import git_write_lock
@@ -24,10 +25,6 @@ from tests._history import RecordingHistory
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _vault(tmp_path: Path) -> Path:

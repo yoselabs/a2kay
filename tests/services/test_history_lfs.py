@@ -3,20 +3,20 @@
 
 from __future__ import annotations
 
-import asyncio
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import git_porcelain as git
 import git_porcelain.lfs as porcelain_lfs
 import pytest
+from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import LfsMissingError
 from a2kay.services.history import sweep_workspace
 from a2kay.services.history_sync import MergeLock, history_sync_for
 from a2kay.wire.models import Attach
-from tests._helpers import latest
+from tests._helpers import latest, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -32,16 +32,8 @@ PDF = b"%PDF-1.7\n" + bytes(range(256)) * 20_000  # ~5 MB, over the sweep's 1 Mi
 POINTER = b"version https://git-lfs.github.com/spec/v1"
 
 
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
-
-
 def _committed(vault: Path, rel: str, rev: str = "HEAD") -> bytes:
     return subprocess.run(["git", "-C", str(vault), "show", f"{rev}:{rel}"], check=True, capture_output=True).stdout
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture(autouse=True)

@@ -7,14 +7,14 @@ unless the caller set its type by hand (a2kay-ywik).
 
 from __future__ import annotations
 
-import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.attachments import TEXT_PART_BYTES
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.wire.models import Attach
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -23,10 +23,6 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 _ROWS = 40_000
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

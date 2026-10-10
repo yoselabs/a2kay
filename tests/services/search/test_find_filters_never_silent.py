@@ -11,23 +11,19 @@ Two silent empties a cold agent hit on the real vault (2026-10-06 review):
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.search import fuzzy
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

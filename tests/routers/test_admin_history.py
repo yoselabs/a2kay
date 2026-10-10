@@ -7,21 +7,20 @@ import json
 import subprocess
 import sys
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from git_porcelain.testing import git as _git
 
 from a2kay.app import init_vault
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.serve import serve_cli_endpoint
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _commit_all(repo: Path, message: str) -> None:
@@ -46,10 +45,6 @@ def _other_clone(tmp_path: Path, remote: Path) -> Path:
     other = tmp_path / "other"
     _git(tmp_path, "clone", "-q", str(remote), str(other))
     return other
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 def test_status_reports_state_and_what_is_not_committed_by_reason(tmp_path: Path) -> None:

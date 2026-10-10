@@ -8,19 +8,14 @@ import pytest
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.validation import Entity, ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.routers.entity import EntityRouter
     from tests.conftest import Vault
-
-
-def _version(router: EntityRouter, ref: str) -> str:
-    return run(router.read(ref=ref)).meta.version
 
 
 def test_create_project_makes_folder_readme_and_timeline(vault: Vault) -> None:
@@ -87,7 +82,7 @@ def test_create_id_collision_fails(vault: Vault) -> None:
 def test_update_preserves_untouched_keys(vault: Vault) -> None:
     router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="1", title="X", fields={"status": "open", "extra": {"owner": "Robin"}}))
-    run(router.update(ref="project/1", version=_version(router, "project/1"), fields={"status": "closed"}))
+    run(router.update(ref="project/1", version=latest(router, "project/1"), fields={"status": "closed"}))
     out = run(router.read(ref="project/1", section="*"))
     assert out.fields["status"] == "closed"
     assert out.title == "X"
@@ -110,7 +105,7 @@ def test_update_bumps_updated_preserves_created(vault: Vault) -> None:
     router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="note", id_="a", title="A"))
     seeded = run(router.read(ref="note/a")).meta.created
-    run(router.update(ref="note/a", version=_version(router, "note/a"), body="changed"))
+    run(router.update(ref="note/a", version=latest(router, "note/a"), body="changed"))
     meta = run(router.read(ref="note/a")).meta
     assert meta.created == seeded
     assert _is_iso_utc(meta.updated)
@@ -168,7 +163,7 @@ def test_reparenting_is_id_preserving(vault: Vault) -> None:
     run(router.create(type_="note", id_="n", title="N", body="See [[decision/1]].\n"))
     note_before = (layout.vault_root / "Notes" / "n.md").read_bytes()
 
-    out = run(router.update(ref="decision/1", version=_version(router, "decision/1"), parent="project/137"))
+    out = run(router.update(ref="decision/1", version=latest(router, "decision/1"), parent="project/137"))
 
     vault = layout.vault_root
     assert out.ref == "decision/1"
@@ -186,7 +181,7 @@ def test_reparenting_is_id_preserving(vault: Vault) -> None:
 def test_update_cannot_change_an_id(vault: Vault) -> None:
     router, _, _ = vault.entity_router(), vault.layout, vault.ontology
     run(router.create(type_="project", id_="136", title="a2kay"))
-    version = _version(router, "project/136")
+    version = latest(router, "project/136")
     # There is no id parameter on `update`: re-identifying an entity is not an update.
     with pytest.raises(TypeError):
         run(router.update(ref="project/136", version=version, id_="200"))  # type: ignore[unexpected-keyword] — the point: it is gone

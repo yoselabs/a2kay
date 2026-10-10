@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import subprocess
 import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -13,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import git_porcelain
 import pytest
+from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.services import reconciler
@@ -23,7 +23,7 @@ from a2kay.services.history_sync import (
     history_sync_for,
     read_status,
 )
-from tests._helpers import latest
+from tests._helpers import latest, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -31,10 +31,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _commit(repo: Path, name: str, text: str = "x\n") -> str:
@@ -49,10 +45,6 @@ def _publish(other: Path, name: str, text: str = "x\n") -> str:
     sha = _commit(other, name, text)
     _git(other, "push", "-q")
     return sha
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 class _Clock:

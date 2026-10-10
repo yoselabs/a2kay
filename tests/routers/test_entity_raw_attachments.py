@@ -24,7 +24,7 @@ from a2kay.core.typed_errors import A2KayError, NoAttachmentError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.wire.models import Attach, AttachmentInfo
-from tests._helpers import run
+from tests._helpers import latest, run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,7 +50,7 @@ def test_container_entity_stores_attachment_under_attachments_dir(tmp_path: Path
     run(
         router.update(
             ref="project/136",
-            version=_version(router, "project/136"),
+            version=latest(router, "project/136"),
             attach=Attach(local_file=_drop(tmp_path, "diagram.png", b"PNG-BYTES")),
         )
     )
@@ -70,7 +70,7 @@ def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path, vault: Vau
     run(router.create(type_="note", id_="ideas", title="Ideas"))
     run(
         router.update(
-            ref="note/ideas", version=_version(router, "note/ideas"), attach=Attach(local_file=_drop(tmp_path, "ref.pdf", b"%PDF-1.4"))
+            ref="note/ideas", version=latest(router, "note/ideas"), attach=Attach(local_file=_drop(tmp_path, "ref.pdf", b"%PDF-1.4"))
         )
     )
     vault = layout.vault_root
@@ -86,12 +86,12 @@ def test_multiple_attachments_accumulate(tmp_path: Path, vault: Vault) -> None:
     run(router.create(type_="project", id_="101", title="Call"))
     run(
         router.update(
-            ref="project/101", version=_version(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"aaa"))
+            ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"aaa"))
         )
     )
     run(
         router.update(
-            ref="project/101", version=_version(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "system.wav", b"bbbb"))
+            ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "system.wav", b"bbbb"))
         )
     )
     atts = _attachments(router, "project/101")
@@ -116,7 +116,7 @@ def test_bad_name_rejected_before_write(tmp_path: Path, vault: Vault) -> None:
     run(router.create(type_="project", id_="136", title="a2kay"))
     src = _drop(tmp_path, "harmless.png", b"x")
     with pytest.raises(A2KayError) as exc:
-        run(router.update(ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=src, name="../../etc/evil")))
+        run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=src, name="../../etc/evil")))
     assert exc.value.code == "invalid_argument"
     # Nothing written outside the entity dir, and no attachments recorded.
     assert not (layout.vault_root / "etc").exists()
@@ -127,7 +127,7 @@ def test_explicit_attachment_name_overrides_the_basename(tmp_path: Path, vault: 
     router, layout = vault.entity_router(), vault.layout
     run(router.create(type_="project", id_="136", title="a2kay"))
     src = _drop(tmp_path, "IMG_4821.png", b"PNG")
-    run(router.update(ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=src, name="floorplan.png")))
+    run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=src, name="floorplan.png")))
     atts = _attachments(router, "project/136")
     assert [a.name for a in atts] == ["floorplan.png"]
     assert (layout.vault_root / "Projects" / "136-a2kay" / "attachments" / "floorplan.png").read_bytes() == b"PNG"
@@ -148,7 +148,7 @@ def test_oversized_file_rejected_on_stat_without_being_read(tmp_path: Path, vaul
     assert big.stat().st_size == _MAX_ATTACHMENT_BYTES + 1
 
     with pytest.raises(A2KayError) as exc:
-        run(router.update(ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=str(big))))
+        run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=str(big))))
     assert exc.value.code == "attachment_too_large"
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "attachments").exists()
 
@@ -165,18 +165,18 @@ def test_non_regular_file_rejected_before_any_read(tmp_path: Path, vault: Vault)
     a_dir = tmp_path / "_ingest" / "a_directory"
     a_dir.mkdir(parents=True, exist_ok=True)
     with pytest.raises(A2KayError) as exc:
-        run(router.update(ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=str(a_dir))))
+        run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=str(a_dir))))
     assert exc.value.code == "invalid_argument"
 
     fifo = tmp_path / "_ingest" / "a_fifo"
     os.mkfifo(fifo)
     with pytest.raises(A2KayError) as exc:
-        run(router.update(ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=str(fifo))))
+        run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=str(fifo))))
     assert exc.value.code == "invalid_argument"
 
     missing = tmp_path / "_ingest" / "nope.png"
     with pytest.raises(A2KayError) as exc:
-        run(router.update(ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=str(missing))))
+        run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=str(missing))))
     assert exc.value.code == "invalid_argument"
 
 
@@ -187,7 +187,7 @@ def test_disallowed_type_rejected(tmp_path: Path, vault: Vault) -> None:
         run(
             router.update(
                 ref="project/136",
-                version=_version(router, "project/136"),
+                version=latest(router, "project/136"),
                 attach=Attach(local_file=_drop(tmp_path, "evil.sh", b"#!/bin/sh")),
             )
         )
@@ -203,12 +203,12 @@ def test_attachment_named(tmp_path: Path, vault: Vault) -> None:
     run(router.create(type_="project", id_="101", title="Call"))
     run(
         router.update(
-            ref="project/101", version=_version(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"MIC"))
+            ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"MIC"))
         )
     )
     run(
         router.update(
-            ref="project/101", version=_version(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "system.wav", b"SYS"))
+            ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "system.wav", b"SYS"))
         )
     )
     out = run(router.attachment(ref="project/101", name="mic.wav"))
@@ -221,7 +221,7 @@ def test_attachment_sole_one_without_name(tmp_path: Path, vault: Vault) -> None:
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(
         router.update(
-            ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))
+            ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))
         )
     )
     out = run(router.attachment(ref="project/136"))
@@ -233,12 +233,12 @@ def test_attachment_ambiguous_without_name_fails(tmp_path: Path, vault: Vault) -
     run(router.create(type_="project", id_="101", title="Call"))
     run(
         router.update(
-            ref="project/101", version=_version(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"MIC"))
+            ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"MIC"))
         )
     )
     run(
         router.update(
-            ref="project/101", version=_version(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "system.wav", b"SYS"))
+            ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "system.wav", b"SYS"))
         )
     )
     with pytest.raises(A2KayError) as exc:
@@ -268,7 +268,7 @@ def test_attachment_format_link_returns_the_link(tmp_path: Path, vault: Vault) -
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(
         router.update(
-            ref="project/136", version=_version(router, "project/136"), attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))
+            ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))
         )
     )
     out = run(router.attachment(ref="project/136", name="only.png", format_="link"))
@@ -355,10 +355,6 @@ def test_store_cap_and_wire_ceiling_stay_distinct() -> None:
     assert _MAX_ATTACHMENT_BYTES == 1024 * 1024 * 1024
     assert WIRE_BYTES_LIMIT == 1 * 1024 * 1024
     assert _MAX_ATTACHMENT_BYTES > WIRE_BYTES_LIMIT
-
-
-def _version(router: EntityRouter, ref: str) -> str:
-    return run(router.read(ref=ref)).meta.version
 
 
 def _attachments(router: EntityRouter, ref: str) -> list[AttachmentInfo]:

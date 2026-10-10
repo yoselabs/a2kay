@@ -8,15 +8,16 @@ the batch observed it, and the external-edit commit carries the stamp with the e
 
 from __future__ import annotations
 
-import asyncio
-import subprocess
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from git_porcelain.testing import git as _git
 
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
 from a2kay.services.history import commit_external_edits
 from a2kay.services.watcher import stamp_hand_edits
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -25,14 +26,6 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 AT = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _components(tmp_path: Path) -> Components:

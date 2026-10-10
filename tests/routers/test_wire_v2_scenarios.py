@@ -7,7 +7,6 @@ field refusals carrying the kind (self-correcting-errors).
 
 from __future__ import annotations
 
-import asyncio
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -24,16 +23,13 @@ from a2kay.core.typed_errors import (
 )
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import entity as entity_module
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 @pytest.fixture

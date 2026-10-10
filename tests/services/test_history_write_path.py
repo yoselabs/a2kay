@@ -6,26 +6,21 @@ Driven through the real verbs over a vault that is a git repository — the wiri
 
 from __future__ import annotations
 
-import asyncio
-import subprocess
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
+from git_porcelain.testing import git as _git
 
 from a2kay.core.uri import parse_anchor
 from a2kay.wire.models import Attach
-from tests._helpers import latest
+from tests._helpers import latest, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _components(tmp_path: Path, name: str) -> Components:
@@ -53,10 +48,6 @@ def _trailers(c: Components, rev: str = "HEAD") -> str:
 
 def _clean(c: Components) -> bool:
     return _git(c.layout.vault_root, "status", "--porcelain") == ""
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
 
 
 def test_a_create_is_one_commit_naming_the_entity_principal_and_trace(tmp_path: Path) -> None:

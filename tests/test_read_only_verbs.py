@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
-import subprocess
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import InternalError
 from a2kay.core.write_scope import WriteScope
@@ -15,6 +14,7 @@ from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.services.audit_middleware import AuditEmitter, audited
 from a2kay.services.audit_store import AuditStore
 from a2kay.wire.models import Attach
+from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -22,14 +22,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-
-
-def run(coro: Any) -> Any:
-    return asyncio.run(coro)
-
-
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
 
 
 def _tree(root: Path) -> dict[str, bytes]:

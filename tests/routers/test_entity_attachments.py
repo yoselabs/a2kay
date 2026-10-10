@@ -19,7 +19,7 @@ from openpyxl import Workbook
 
 from a2kay.core.typed_errors import NoAttachmentError
 from a2kay.wire.models import Attach
-from tests._helpers import run
+from tests._helpers import latest, run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -106,10 +106,6 @@ def _projection_status(router: EntityRouter, ref: str) -> str | None:
     return None if projection is None else projection.status
 
 
-def _version(router: EntityRouter, ref: str) -> str:
-    return run(router.read(ref=ref)).meta.version
-
-
 def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path, vault: Vault) -> None:
     router, _ = vault.entity_router(), vault.layout
     _project(router)
@@ -153,10 +149,10 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path, v
         ),
     )
     # Simulate projection having completed: flip status to done.
-    run(router.update(ref="artifact/deck", version=_version(router, "artifact/deck"), projection={"status": "done"}))
+    run(router.update(ref="artifact/deck", version=latest(router, "artifact/deck"), projection={"status": "done"}))
     assert _projection_status(router, "artifact/deck") == "done"
     # A body-only update (no new source attachment) must NOT re-mark pending.
-    run(router.update(ref="artifact/deck", version=_version(router, "artifact/deck"), body="hand-written note\n"))
+    run(router.update(ref="artifact/deck", version=latest(router, "artifact/deck"), body="hand-written note\n"))
     assert _projection_status(router, "artifact/deck") == "done"
 
 
@@ -171,12 +167,12 @@ def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path, vault
             attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
         ),
     )
-    run(router.update(ref="artifact/deck", version=_version(router, "artifact/deck"), projection={"status": "done"}))
+    run(router.update(ref="artifact/deck", version=latest(router, "artifact/deck"), projection={"status": "done"}))
     # A replacement source attachment re-marks pending (D3 open-question: yes).
     run(
         router.update(
             ref="artifact/deck",
-            version=_version(router, "artifact/deck"),
+            version=latest(router, "artifact/deck"),
             attach=Attach(local_file=_drop(tmp_path, "deck-v2.html", b"<html><body>v2</body></html>"), role="source"),
         ),
     )

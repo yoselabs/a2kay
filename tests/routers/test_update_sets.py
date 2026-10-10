@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -31,10 +31,6 @@ def _entity(tmp_path: Path) -> EntityRouter:
 
 def _statements(entity: EntityRouter) -> list[dict[str, Any]]:
     return [dict(s) for s in run(entity.read(ref="note/acme")).fields["statements"]]
-
-
-def _version(entity: EntityRouter, ref: str = "note/acme") -> str:
-    return run(entity.read(ref=ref)).meta.version
 
 
 def _claims(tmp_path: Path) -> tuple[EntityRouter, str]:
@@ -65,7 +61,7 @@ def _refs(entity: EntityRouter, ref: str, field: str) -> list[str]:
 def test_one_statement_changes_its_siblings_stay(tmp_path: Path, added: dict[str, Any], expected: list[dict[str, Any]]) -> None:
     entity = _entity(tmp_path)
 
-    run(entity.update(ref="note/acme", version=_version(entity), add={"statements": [added]}))
+    run(entity.update(ref="note/acme", version=latest(entity, "note/acme"), add={"statements": [added]}))
 
     assert _statements(entity) == expected
 
@@ -73,7 +69,7 @@ def test_one_statement_changes_its_siblings_stay(tmp_path: Path, added: dict[str
 def test_an_item_is_removed_by_key(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
 
-    out = run(entity.update(ref="note/acme", version=_version(entity), remove={"statements": [{"content": _ACME}]}))
+    out = run(entity.update(ref="note/acme", version=latest(entity, "note/acme"), remove={"statements": [{"content": _ACME}]}))
 
     assert _statements(entity) == _THREE[1:]
     assert out.members == {"statements": ["Robin lives in Lisbon", "Robin speaks Portuguese"]}
@@ -82,7 +78,7 @@ def test_an_item_is_removed_by_key(tmp_path: Path) -> None:
 def test_adding_one_link_keeps_the_others(tmp_path: Path) -> None:
     entity, ref = _claims(tmp_path)
 
-    out = run(entity.update(ref=ref, version=_version(entity, ref), add={"depends_on": ["claim/3"]}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"depends_on": ["claim/3"]}))
 
     assert _refs(entity, ref, "depends_on") == ["claim/1", "claim/2", "claim/3"]
     assert out.changed
@@ -92,7 +88,7 @@ def test_adding_one_link_keeps_the_others(tmp_path: Path) -> None:
 def test_adding_a_link_already_there_changes_nothing(tmp_path: Path) -> None:
     entity, ref = _claims(tmp_path)
 
-    out = run(entity.update(ref=ref, version=_version(entity, ref), add={"depends_on": ["[[claim/1]]"]}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"depends_on": ["[[claim/1]]"]}))
 
     assert not out.changed
     assert _refs(entity, ref, "depends_on") == ["claim/1", "claim/2"]
@@ -112,7 +108,7 @@ def test_adding_a_link_already_there_changes_nothing(tmp_path: Path) -> None:
 def test_removing_one_link_keeps_the_others(tmp_path: Path, change: dict[str, Any], expected: list[str]) -> None:
     entity, ref = _claims(tmp_path)
 
-    run(entity.update(ref=ref, version=_version(entity, ref), **change))
+    run(entity.update(ref=ref, version=latest(entity, ref), **change))
 
     assert _refs(entity, ref, "depends_on") == expected
 
@@ -120,7 +116,7 @@ def test_removing_one_link_keeps_the_others(tmp_path: Path, change: dict[str, An
 def test_a_remove_that_matches_nothing_is_no_change(tmp_path: Path) -> None:
     entity, ref = _claims(tmp_path)
 
-    out = run(entity.update(ref=ref, version=_version(entity, ref), remove={"depends_on": ["claim/3"]}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), remove={"depends_on": ["claim/3"]}))
 
     assert not out.changed
 
@@ -135,7 +131,7 @@ def test_a_remove_that_matches_nothing_is_no_change(tmp_path: Path) -> None:
 def test_removing_the_last_member_removes_the_field(tmp_path: Path, change: dict[str, Any]) -> None:
     entity, ref = _claims(tmp_path)
 
-    run(entity.update(ref=ref, version=_version(entity, ref), **change))
+    run(entity.update(ref=ref, version=latest(entity, ref), **change))
 
     assert "depends_on" not in run(entity.read(ref=ref)).fields
 
@@ -147,7 +143,7 @@ def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:
     relationship = {"trust": "high", "influences": [robin]}
     ref = run(entity.create(type_="person", title="Ana Lima", fields={"relationship": relationship})).ref
 
-    out = run(entity.update(ref=ref, version=_version(entity, ref), add={"relationship": {"influences": [sam]}}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"relationship": {"influences": [sam]}}))
 
     relationship = run(entity.read(ref=ref)).fields["relationship"]
     assert [link["ref"] for link in relationship["influences"]] == [robin, sam]
@@ -159,7 +155,7 @@ def test_a_declared_object_merges_by_key(tmp_path: Path) -> None:
     entity = build_vault(tmp_path).entity_router()
     ref = run(entity.create(type_="person", title="Ana Lima", fields={"relationship": {"status": "active", "trust": "high"}})).ref
 
-    run(entity.update(ref=ref, version=_version(entity, ref), fields={"relationship": {"trust": None, "status": "paused"}}))
+    run(entity.update(ref=ref, version=latest(entity, ref), fields={"relationship": {"trust": None, "status": "paused"}}))
 
     assert run(entity.read(ref=ref)).fields["relationship"] == {"status": "paused"}
 

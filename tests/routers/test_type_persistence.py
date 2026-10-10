@@ -15,7 +15,7 @@ import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.uri import ref as entity_ref
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -42,10 +42,6 @@ def _rel(router: EntityRouter, ref: str) -> str:
     return router._store.locate(entity_ref(type_, id_))
 
 
-def _version(router: EntityRouter, ref: str) -> str:
-    return run(router.read(ref=ref)).meta.version
-
-
 @pytest.mark.parametrize(
     ("type_", "kwargs"),
     [
@@ -64,7 +60,7 @@ def test_create_persists_type_into_frontmatter(tmp_path: Path, type_: str, kwarg
 def test_update_leaves_type_untouched(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     created = run(router.create(type_="project", id_="137", title="Example"))
-    run(router.update(ref="project/137", version=_version(router, "project/137"), fields={"status": "open"}))
+    run(router.update(ref="project/137", version=latest(router, "project/137"), fields={"status": "open"}))
     fm = _fm(layout, _rel(router, created.ref))
     assert fm["type"] == "project"
     assert fm["status"] == "open"
@@ -82,7 +78,7 @@ def test_reparenting_rewrites_type_to_path_inferred(tmp_path: Path) -> None:
     doc = frontmatter_io.read(layout.vault_root / movee_rel)
     frontmatter_io.write(layout.vault_root / movee_rel, doc.__class__(frontmatter={**doc.frontmatter, "type": "note"}, body=doc.body))
 
-    run(router.update(ref="artifact/movee", version=_version(router, "artifact/movee"), parent="project/100"))
+    run(router.update(ref="artifact/movee", version=latest(router, "artifact/movee"), parent="project/100"))
     rel = _rel(router, "artifact/movee")
     assert rel.startswith("Projects/100-parent/")
     assert _fm(layout, rel)["type"] == "artifact"
