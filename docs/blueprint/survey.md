@@ -65,3 +65,5 @@ One line each: `blueprint lacks: <what>` (also filed as a bead in the shelf).
 - blueprint lacks: AGENTS.md block links docs/adr/INDEX.md that nothing generates (shelf-u43)
 - blueprint lacks: gate.runs-blueprint guidance for a container gate (shelf-02b)
 - blueprint lacks: backlog.strict-config flips on bd's duplicate import.auto rows (shelf-28m)
+- blueprint lacks: python.md template writes the shelf's tools, not the repo's (shelf-3ez)
+- blueprint lacks: consumers learn of a new checkpoint only when their gate goes red (shelf-pqu)
