@@ -38,7 +38,7 @@ Were the verdicts and remediations right?
 |---|---|---|---|
 | R1 | Every verdict matches what you see in the repo (name rows you disagree with) | no | framework.mcp.framework-version passed with no protocolVersion test (shelf-n6i); backlog passed and beads-lint passed '0 issues checked' on an uninitialized bd database (shelf-9g7) |
 | R2 | Every remediation is safe and complete as written (name ones that were wrong or partial) | partly | preset fix ('converge') needed a declaration for the shelf's own gate recipe (shelf-cld); uv-version fix text claims setup-uv reads required-version (shelf-3qq) |
-| R3 | Remediated rows turned passing on re-check (name any that did not) | partly | all rows ✅ except gate.clean-clone: it clones HEAD and the remediation is uncommitted (shelf-83g); a fresh clone also fails on beads-lint (shelf-8q7) and untrusted mise.toml (shelf-45k) |
+| R3 | Remediated rows turned passing on re-check (name any that did not) | partly | all rows ✅ except gate.clean-clone: it clones HEAD and the remediation is uncommitted (shelf-83g); a fresh clone also fails on beads-lint (shelf-8q7) and untrusted mise.toml (shelf-45k); after commit ebc66f9 and shelf a6de08f, clean-clone passes in 168 s and every row is ✅ but the 🔒 mcp gap |
 
 ## cost
 

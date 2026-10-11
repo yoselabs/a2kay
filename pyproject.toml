@@ -166,7 +166,7 @@ build-backend = "hatchling.build"
 packages = ["src/a2kay"]
 
 [tool.uv]
-# The uv the gate is written against (mise.toml pins it exactly; setup-uv reads this floor in CI).
+# The uv the gate is written against: the floor. mise.toml pins it exactly, and CI's setup-uv step names the same version.
 required-version = ">=0.13.0"
 # docling-core caps typer <0.25 and docling-slim caps <0.22, but both only use
 # typer for their *CLI* tooling — we consume docling's DoclingDocument library
@@ -253,9 +253,8 @@ pyrefly-includes-omitted = []
 # `lineage` maps each unit test to the function it aims at; `change-report` shows the shape of
 # every function changed against main, with its test count from the last `lineage`.
 # `_check-container`/`_test-container`/`_prune` are the private halves the container queue
-# (`scripts/container_slot.py`) runs once a slot is free; the shelf has no queue. `gate` is the
-# shelf's own private dispatch copied as is, which preset_drift lists as shelf-only (a shelf bug).
-recipes-extra = ["_check-container", "_prune", "_test-container", "archlint", "app", "change-report", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "gate", "lineage", "prune", "test-container", "test-fast", "test-image", "test-model", "test-slow", "test-unit", "test-usecases", "test-usecases-git"]
+# (`scripts/container_slot.py`) runs once a slot is free; the shelf has no queue.
+recipes-extra = ["_check-container", "_prune", "_test-container", "archlint", "app", "change-report", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-container", "test-fast", "test-image", "test-model", "test-slow", "test-unit", "test-usecases", "test-usecases-git"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 recipes-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]

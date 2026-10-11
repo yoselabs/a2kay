@@ -29,7 +29,10 @@ prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (
 | prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>` | bd keeps its data in step |
 | pre-push | `bd hooks run pre-push`, `bd dolt push` (non-fatal), then `just check` | Heavy checks once per push |
 
-Install after clone: `prek install`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
+After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
+`mise trust --yes && mise install --locked` (the exact tools mise.toml pins, from mise.lock; ADR 0024), then
+`uv sync --locked`, `bd bootstrap` (the database comes from refs/dolt/data, not from git), then `prek install`.
+After a pin bump: `uv run just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
 ## CI
 

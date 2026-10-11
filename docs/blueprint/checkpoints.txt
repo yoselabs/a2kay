@@ -6,6 +6,7 @@ agents.session-hooks@1
 agents.worktrees-in-sync@1
 agents.worktrees@2
 backlog.lint@2
+backlog.lock-ignored@1
 backlog.no-local-override@1
 backlog.no-tracked-export@1
 backlog.no-tracker-file@1
