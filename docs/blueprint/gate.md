@@ -12,4 +12,4 @@ kind: application · stacks: python-uv · surfaces: - · traits: - · tracker: b
 | ✅ | `gate.hooks-installed` | yes | yes | prek's hooks installed in .git/hooks; no bd block injected | - | - |
 | ✅ | `gate.runs-blueprint` | yes | yes | `make check` reaches `blueprint check --gate` | - | - |
 | - | `gate.guards-have-red-tests` | - | - | `make check` runs no repo-local Python script | - | - |
-| ✅ | `gate.clean-clone` | yes | yes | fresh-clone gate passed in 76s (budget 228s) | - | - |
+| ✅ | `gate.clean-clone` | yes | yes | fresh-clone gate passed in 153s (budget 228s) | - | - |
