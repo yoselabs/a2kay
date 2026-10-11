@@ -11,7 +11,7 @@ Stack: python-uv. The gate is `make check`; this file is what to know before wri
 | linter | `ruff check`, the shelf's rule set from `[tool.ruff.lint]` | `make lint` |
 | types | pyrefly, `preset = "strict"` | `make typecheck` |
 | spelling | codespell | `make spell` |
-| dependencies | deptry (unused, missing, transitive) | `make deps` |
+| dependencies | `uv lock --check` (lock matches pyproject), then deptry (unused, missing, transitive) | `make deps` |
 | tests | pytest, strict markers, xdist | `make test` (`make test-fast` while iterating: same suite, no coverage) |
 | coverage | coverage.py (`coverage run -m pytest -p no:cov`, then `coverage report --fail-under=90`); the pytest-cov plugin stays off because it breaks duckdb's lazy C-extension import | in `make test` |
 | architecture | import-linter, contracts in `[tool.importlinter]` | `make archlint`; see [architecture.md](architecture.md) |

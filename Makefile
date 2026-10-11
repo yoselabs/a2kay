@@ -239,7 +239,11 @@ spell:
 # --known-first-party silences the src-layout self-import DEP003 noise. It found three
 # dead declarations on its first run (python-frontmatter, httpx, typer), which is the
 # whole point: a dependency nobody imports is one nobody maintains.
+# First, uv.lock must match pyproject.toml: `uv run` and `uv sync --frozen` never notice a stale
+# lock. The test image sets UV_FROZEN (which skips the check) and UV_NO_SOURCES (which hides the
+# shelf git sources the lock names), so both are unset for it.
 deps:
+	env -u UV_FROZEN -u UV_NO_SOURCES uv lock --check
 	uv run deptry src --known-first-party a2kay
 
 # The linter preset, as a gate. Copied verbatim from the shelf: it resolves the shelf

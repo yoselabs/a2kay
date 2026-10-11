@@ -34,7 +34,8 @@ plus a2kay's own `archlint`. All of it must be green over all of `src/` and
 5. `pyrefly check` — types clean.
 6. `lint-imports` — the import-layering contracts in `[tool.importlinter]`.
 7. `codespell` — typos in code, docstrings, specs and docs.
-8. `deptry` — no declared-but-unused or used-but-undeclared dependency.
+8. `deps` — `uv.lock` matches `pyproject.toml` (`uv lock --check`), and `deptry`: no
+   declared-but-unused or used-but-undeclared dependency.
 9. `pytest` — full suite green.
 
 A commit hook runs the fast half of this (ruff over the staged Python, plus the
