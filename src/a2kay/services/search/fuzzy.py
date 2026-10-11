@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 from async_scope import to_thread_joined
 
@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import SearchStore
 
-_K = TypeVar("_K", bound=Hashable)
 
 #: Reciprocal rank fusion's constant: a leg's rank r adds ``weight / (RRF_K + r + 1)``.
 RRF_K = 60
@@ -133,14 +132,14 @@ def rrf_score(rank: int, weight: float = 1.0) -> float:
     return weight / (RRF_K + rank + 1)
 
 
-def rrf(legs: Sequence[tuple[Sequence[_K], float]]) -> list[tuple[_K, float]]:
+def rrf[K: Hashable](legs: Sequence[tuple[Sequence[K], float]]) -> list[tuple[K, float]]:
     """Reciprocal rank fusion of ranked legs, each with its weight, best first.
 
     The one fusion: chunk ids for the retrieval legs, entity keys for the text tier. An
     unweighted fusion passes 1.0 for every leg. Ties keep the order a key was first seen
     in, leg by leg.
     """
-    fused: dict[_K, float] = {}
+    fused: dict[K, float] = {}
     for ranking, weight in legs:
         for rank_, key in enumerate(ranking):
             fused[key] = fused.get(key, 0.0) + rrf_score(rank_, weight)

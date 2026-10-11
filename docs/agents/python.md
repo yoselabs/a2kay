@@ -1,20 +1,20 @@
 # Python conventions
 
-Stack: python-uv. The gate is `make check`; this file is what to know before writing code.
+Stack: python-uv. The gate is `just check`; this file is what to know before writing code.
 
 ## Tools per role
 
 | role | tool | run by |
 |---|---|---|
 | toolchain | uv, committed `uv.lock`, declared Python range or `.python-version` | `uv sync` |
-| formatter | `ruff format` | `make format` (check in the gate) |
-| linter | `ruff check`, the shelf's rule set from `[tool.ruff.lint]` | `make lint` |
-| types | pyrefly, `preset = "strict"` | `make typecheck` |
-| spelling | codespell | `make spell` |
-| dependencies | `uv lock --check` (lock matches pyproject), then deptry (unused, missing, transitive) | `make deps` |
-| tests | pytest, strict markers, xdist | `make test` (`make test-fast` while iterating: same suite, no coverage) |
-| coverage | coverage.py (`coverage run -m pytest -p no:cov`, then `coverage report --fail-under=90`); the pytest-cov plugin stays off because it breaks duckdb's lazy C-extension import | in `make test` |
-| architecture | import-linter, contracts in `[tool.importlinter]` | `make archlint`; see [architecture.md](architecture.md) |
+| formatter | `ruff format` | `just format` (check in the gate) |
+| linter | `ruff check`, the shelf's rule set from `[tool.ruff.lint]` | `just lint` |
+| types | pyrefly, `preset = "strict"` | `just typecheck` |
+| spelling | codespell | `just spell` |
+| dependencies | `uv lock --check` (lock matches pyproject), then deptry (unused, missing, transitive) | `just deps` |
+| tests | pytest, strict markers, xdist | `just test` (`just test-fast` while iterating: same suite, no coverage) |
+| coverage | coverage.py (`coverage run -m pytest -p no:cov`, then `coverage report --fail-under=90`); the pytest-cov plugin stays off because it breaks duckdb's lazy C-extension import | in `just test` |
+| architecture | import-linter, contracts in `[tool.importlinter]` | `just archlint`; see [architecture.md](architecture.md) |
 | hooks | prek: ruff check and ruff format on staged `.py`, preset drift when `pyproject.toml` is staged | [gate.md](gate.md) |
 
 Why: one tool per role, strictest preset.
@@ -23,7 +23,7 @@ Why: one tool per role, strictest preset.
 
 ```bash
 uv sync                  # environment from the lockfile
-make check               # the gate: whole repo, same as CI
+uv run just check       # the gate: whole repo, same as CI
 uv run pytest path::name # one test while iterating; the gate still decides done
 ```
 
@@ -48,7 +48,7 @@ Always `uv run <tool>`; never a global interpreter or `pip install`. Add a depen
 |---|---|
 | Source | `src/<package>/`, one concept per module |
 | Tests | `tests/<mirrored source path>/test_<module>.py`; scenarios in `tests/usecases/` |
-| Names | modules and functions `snake_case`, classes `PascalCase`, constants `UPPER_SNAKE`; a domain term spelled as in `docs/glossary.md` |
+| Names | modules and functions `snake_case`, classes `PascalCase`, constants `UPPER_SNAKE`; a domain term spelled as in `CONTEXT.md` |
 | Test names | `test_<behaviour>`; never after a bead or fix |
 
 ## Traps

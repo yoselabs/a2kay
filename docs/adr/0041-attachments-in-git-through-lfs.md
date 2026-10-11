@@ -1,8 +1,14 @@
-# ADR 0041 — Attachments are committed; binaries through git LFS
+---
+id: 0041
+title: Attachments are committed; binaries through git LFS
+statement: Every attachment is committed with its entity: text-named files as git content, all others through git LFS by static path patterns; a binary write is refused without LFS; names are NFC.
+concerns: [attachments, history]
+status: accepted
+decided_by: Alex
+updated: 2026-09-30
+---
 
-**Date:** 2026-09-30
-**Status:** Accepted (Alex, 2026-09-30, after dropping the keep split; one design review; OpenSpec change `attachments-behind-a-blob-store`). Amends ADR 0034's store-the-original clause.
-**Y-statement:** In the context of a vault whose attachments (source PDFs, decks, scans, genome files) were written to disk with no hash and committed as ordinary git content by a `.gitattributes` naming a layout that no longer exists, and of an in-memory entity store that skipped the guards the file store applied — facing the owner's rules that everything in the vault is committed, that binary bytes never enter git as ordinary content, and that the bulk call audio leaves the vault — we decided that **every attachment is committed with its entity: text-named files as git content, every other file through git LFS at any size, routed by static path patterns in a managed `.gitattributes` region**; that **the server configures the LFS filter in the vault's own repository, marked required, and moves LFS objects itself** (download before a merge, upload before a push; no hooks); that **a binary write is refused when LFS is missing**; that **one set of attachment rules serves both entity stores**, recording a `sha256` per entry; and that **names are NFC and case twins are refused** — accepting LFS storage that only grows, a pointer file the owner must never edit by hand in a conflict, and a refusal for binary bytes under a text name.
+# 0041 — Attachments are committed; binaries through git LFS
 
 ## Decision
 
@@ -22,6 +28,7 @@
 - **`git lfs install` hooks.** Hooks are per clone and skipped by `--no-verify`; explicit calls cannot be skipped.
 - **A content-addressed store outside the entity folder.** Obsidian embeds resolve against the note's folder.
 
-## Amends
+## History
 
-ADR 0034, "always store the original": the original is always stored **and committed** — text as git content, binary through LFS.
+- 2026-09-30: decided (Alex, after dropping the keep split; one design review; OpenSpec change `attachments-behind-a-blob-store`).
+- 2026-09-30: amends [[0034-attachment-ingestion-mode-matched-widget-first]], "always store the original": the original is always stored and committed, text as git content, binary through LFS.

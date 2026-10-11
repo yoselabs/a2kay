@@ -1,39 +1,14 @@
-# ADR 0045 — Seven domains, one set of names for tests and code
+---
+id: 0045
+title: Seven domains, one set of names for tests and code
+statement: Seven domains named by what the code is about (entities, index, attachments, jobs, history, owner, surface; kernel in code only) name both test folders and, over time, source packages.
+concerns: [tests]
+status: accepted
+decided_by: owner
+updated: 2026-10-09
+---
 
-**Date:** 2026-10-09
-**Status:** Accepted (owner, 2026-10-09: the seven names, for tests and code). The test side is
-applied in `tests/usecases/`; the code side moves one domain at a time by later changes.
-
-**Y-statement:** In the context of a codebase split by technical layer (`core`, `services`,
-`routers`, `wire`, `cli`…), where only 34% of import edges stay inside a package, and a new
-use-case test layer that needed its own grouping, facing the owner's wish to name and split tests
-and code the same way, we decided on **seven domains named by what the code is about:
-`entities`, `index`, `attachments`, `jobs`, `history`, `owner` and `surface`, plus a `kernel`
-in code only**. This is package by component (Simon Brown) inside one bounded context. The test
-folders use these names now. The code moves into them one domain at a time, keeping layers
-inside each domain. We accept 78 module moves, at least 49 cross-domain imports to cut over
-time, and a rewritten import-linter stack.
-
-## Context
-
-- **Measurements.** The import graph has 155 modules and 640 edges. Scripts and output are in
-  the session research. The share of non-kernel edges that stay inside a group:
-
-  | split | edges kept inside |
-  |---|---|
-  | current packages | 34% |
-  | 10 noun domains | 44% |
-  | 7 noun domains | 52% |
-
-- **Breaking up further makes it worse.** Ontology alone keeps 11% of its edges, and entities and
-  ontology share 35 edges, so they stay one domain.
-- **Activity names fail as code domains.** The first test folders (orient, find, write, files)
-  named activities. As code they hold the same modules as index, entities, attachments and
-  surface, under misleading names: `write` would hold the `read` verb, and 45 edges run from
-  find to write.
-- **Use cases cross domains whatever the names are.** 21 of 39 features touch one domain under
-  activity names, and 18 of 39 under noun names. The crossing is the nature of a use case, not a
-  naming flaw.
+# 0045 — Seven domains, one set of names for tests and code
 
 ## Decision
 
@@ -67,6 +42,27 @@ time, and a rewritten import-linter stack.
 
    Each step is its own OpenSpec change with `make check` green.
 
+## Context
+
+- **Measurements.** The import graph has 155 modules and 640 edges. Scripts and output are in
+  the session research. The share of non-kernel edges that stay inside a group:
+
+  | split | edges kept inside |
+  |---|---|
+  | current packages | 34% |
+  | 10 noun domains | 44% |
+  | 7 noun domains | 52% |
+
+- **Breaking up further makes it worse.** Ontology alone keeps 11% of its edges, and entities and
+  ontology share 35 edges, so they stay one domain.
+- **Activity names fail as code domains.** The first test folders (orient, find, write, files)
+  named activities. As code they hold the same modules as index, entities, attachments and
+  surface, under misleading names: `write` would hold the `read` verb, and 45 edges run from
+  find to write.
+- **Use cases cross domains whatever the names are.** 21 of 39 features touch one domain under
+  activity names, and 18 of 39 under noun names. The crossing is the nature of a use case, not a
+  naming flaw.
+
 ## Alternatives
 
 | option | verdict | reason |
@@ -89,3 +85,7 @@ time, and a rewritten import-linter stack.
 - New code goes into the domain that owns its spec, even before the old code moves.
 - `layer-contract`, `primitive-shelf` and `vault-remediation-process` are process specs and own no
   domain.
+
+## History
+
+- 2026-10-09: decided (owner: the seven names, for tests and code). The test side is applied in `tests/usecases/`; the code side moves one domain at a time by later changes.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 
 import pytest
 
@@ -59,7 +59,7 @@ def test_valid_frontmatter_passes() -> None:
 def test_bare_date_object_is_normalized_not_flagged() -> None:
     # ruamel parses `created: 2026-04-27` into a datetime.date; on disk it is a
     # string, so it must not be flagged as a type error (Change 2 task 6.1/6.2).
-    r = _svc().validate_entity(Entity(type="project", fields={"title": "X", "created": datetime.date(2026, 4, 27)}, body=""))
+    r = _svc().validate_entity(Entity(type="project", fields={"title": "X", "created": dt.date(2026, 4, 27)}, body=""))
     assert "type_coerce" not in _checks(r)
 
 
@@ -136,9 +136,9 @@ def _svc_nested_date() -> ValidationService:
         # ruamel parses `on: 2026-04-27` into a datetime.date wherever it appears, but
         # _normalize_for_jsonschema recursed into `list` and not into `dict` — so a date
         # one level down reached jsonschema as a raw date and false-failed `type: string`.
-        pytest.param({"founding": {"on": datetime.date(2026, 4, 27), "where": "Almaty"}}, id="inside-an-object-field"),
+        pytest.param({"founding": {"on": dt.date(2026, 4, 27), "where": "Almaty"}}, id="inside-an-object-field"),
         pytest.param(
-            {"rounds": [{"closed": datetime.date(2026, 4, 27)}, {"closed": datetime.datetime(2026, 5, 1, 9, 30, tzinfo=datetime.UTC)}]},
+            {"rounds": [{"closed": dt.date(2026, 4, 27)}, {"closed": dt.datetime(2026, 5, 1, 9, 30, tzinfo=dt.UTC)}]},
             id="inside-a-list-of-objects",
         ),
     ],
@@ -173,7 +173,7 @@ def test_every_spelling_ruamel_produces_survives_a_real_round_trip() -> None:
 
 def test_a_date_two_levels_down_is_normalized() -> None:
     """The recursion has to be general, not one extra level of special case."""
-    fm = {"rounds": [{"closed": [datetime.date(2026, 4, 27)]}]}
+    fm = {"rounds": [{"closed": [dt.date(2026, 4, 27)]}]}
     r = _svc_nested_date().validate_entity(Entity(type="company", fields=fm, body=""))
     # `closed` is declared a datetime, not a list, so the LIST is the violation —
     # but never the date inside it.

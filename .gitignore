@@ -24,21 +24,24 @@ htmlcov/
 .beads/proxieddb/
 
 # Local working files, never part of the repo. `scratchpad/` is a spike directory;
-# `.fixtures/` is `make fixture-vault`'s output (a writable copy of a real vault, so
+# `.fixtures/` is `just fixture-vault`'s output (a writable copy of a real vault, so
 # it must never be committed — AGENTS.md §2, no real data in the repo).
 scratchpad/
 .fixtures/
 .pyrefly_cache/
 
-# `make eval-retrieval` output; the baseline worth keeping lives under docs/research/.
+# `just eval-retrieval` output; the baseline worth keeping lives under docs/research/.
 .eval/
 
-# `make prune` reports.
+# `just prune` reports.
 .prune/
 
-# `make lineage` output: generated from the suite, never committed.
+# `just lineage` output: generated from the suite, never committed.
 .lineage/
 
 # Agent worktrees: one per agent, never committed (blueprint agents.worktrees)
 .worktrees/
 .claude/worktrees/
+
+# bd 1.3.1 writes its gate lock at the repo root (shelf-b5f).
+.beads.gate.lock*

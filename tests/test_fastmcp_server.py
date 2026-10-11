@@ -194,3 +194,18 @@ def test_read_without_an_output_schema_still_returns_structured_content(tmp_path
     tool, res = asyncio.run(_run())
     assert tool.outputSchema is None
     assert res.structured_content["title"] == "Acme Rollout"
+
+
+# The protocol revision a client negotiates with the server, written out: an SDK bump that moves it
+# shows here as a diff to read, not as a silent change on the wire.
+_NEGOTIATED_PROTOCOL = "2025-11-25"
+
+
+def test_a_client_negotiates_the_pinned_protocol_revision(tmp_path: Path) -> None:
+    server = _server(tmp_path)
+
+    async def _init() -> int | str | None:
+        async with Client(server) as client:
+            return client.initialize_result.protocolVersion if client.initialize_result else None
+
+    assert asyncio.run(_init()) == _NEGOTIATED_PROTOCOL

@@ -1,6 +1,6 @@
 # ruff: noqa: INP001, T201, PLC0415 — a container-only script: progress on stdout; coverage, mutmut and
 # libcst exist only in the test image, so they are imported where used.
-"""Prove which unit tests of one domain can be deleted: `make prune DOMAIN=<domain>`.
+"""Prove which unit tests of one domain can be deleted: `just prune <domain>`.
 
 Runs inside the test image (scripts/prune/test.Dockerfile), never on the host. The pipeline is
 docs/research/test-pruning-method.md §3.3, with one change learned on the index domain: mutmut
@@ -25,7 +25,7 @@ Stage A ran without -x over every mutant until the `entities` pass: hours in a d
 most tests reach. With -x a killed mutant stops at its first failing candidate; L is the same.
 
 Every report also lists the candidates that catch nothing (stage A ran them against a mutant and
-none failed). `--full` (`make prune DOMAIN=<d> FULL=1`) mutates every line any test covers in the
+none failed). `--full` (`just prune <d> full`) mutates every line any test covers in the
 domain, runs stage A without -x as a census over every owned unit test, and stage B over every mutant the
 census left to the kept set: the report (to /out/<domain>-full) then lists every owned test that
 catches nothing and the surviving mutants by function, the behaviour nothing checks.
@@ -779,7 +779,7 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
         f"- verify: lost {len(v_lost)}",
         f"- left out by the clean run: {len(bad)}",
         f"- catch nothing ({judged}): {len(catch_nothing)}",
-        f"- surviving mutants: {len(survivors) if a.full else 'run with FULL=1'}"
+        f"- surviving mutants: {len(survivors) if a.full else 'run with `full`'}"
         + (f" in {len(survivors_by_fn)} functions" if a.full else ""),
         f"- timings: {report['timings_s']}",
         "",
@@ -800,7 +800,7 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
         *(
             [f"- `{fn}`: {len(nums)} (#{', #'.join(nums)})" for fn, nums in survivors_by_fn.items()]
             if a.full
-            else ["Candidate mode mutates only the candidates' lines; run `make prune DOMAIN=<d> FULL=1`."]
+            else ["Candidate mode mutates only the candidates' lines; run `just prune <d> full`."]
         ),
     ]
     (out / "report.md").write_text("\n".join(lines) + "\n")

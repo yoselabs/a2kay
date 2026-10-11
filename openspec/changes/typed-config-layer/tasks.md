@@ -1,5 +1,5 @@
 Tests-first (AGENTS.md §2): each implementation task is preceded by the test that fails
-without it. `make check` green at the end of every numbered group. Scope = the config layer
+without it. `just check` green at the end of every numbered group. Scope = the config layer
 only (ADR 0035 step 1); the per-OS autostart installers are separate later changes.
 
 ## 1. The typed Settings schema
@@ -44,4 +44,4 @@ only (ADR 0035 step 1); the per-OS autostart installers are separate later chang
 - [ ] 5.2 Update bead a2kay-jx1o.1 (seed drift): it is unaffected; record that the
       config layer landed and link the ADR 0035 autostart-installer sequence as the next
       changes.
-- [ ] 5.3 `make check` green across the whole codebase, no carve-outs.
+- [ ] 5.3 `just check` green across the whole codebase, no carve-outs.

@@ -224,7 +224,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             first = self._first_create(type_, fingerprint, args.supplied_id)
             if first is not None:
                 return first
-            entity, emitted = self._apply_create(type_, args, parent_ref, resolution.fields, body, staged)
+            entity, emitted = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
@@ -242,6 +242,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         args: CreateArgs,
         parent: EntityURI | None,
         fields: dict[str, Any],
+        *,
         body: str | None,
         staged: tuple[bytes, str] | None,
     ) -> tuple[Entity, list[str]]:
@@ -348,7 +349,12 @@ class EntityRouter(EntityHelpers, verb.Router):
             if body is not None:
                 self._refuse_new_broken_links(address, current, plan.sent, body, visibility)
             changed = self._apply_update(
-                address, current, _Save(resolution.fields, added.fields, patch, body, version, force), new_parent, attach, staged
+                address,
+                current,
+                _Save(resolution.fields, added.fields, patch, body, version, force),
+                new_parent,
+                attach=attach,
+                staged=staged,
             )
             entity = self._store.get(address)
             mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
@@ -372,6 +378,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         current: Entity,
         save: _Save,
         new_parent: EntityURI | None,
+        *,
         attach: Attach | None,
         staged: tuple[bytes, str] | None,
     ) -> bool:

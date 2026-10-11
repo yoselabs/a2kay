@@ -175,7 +175,7 @@ that cost for every survivor.
 5. decide     a candidate is deletable unless it kills a mutant in L. For each m in L,
               MUTANT_UNDER_TEST=m pytest <each candidate>; keep a greedy set cover of L
 6. verify     re-run stage B with exactly the tests to delete deselected; it must lose nothing
-7. delete     edit tests/, run make check
+7. delete     edit tests/, run just check
 ```
 
 Settings that matter:
@@ -205,7 +205,7 @@ scenarios that reach the same lines, and ask for groups that assert the same beh
 the ordering and the cluster names the ledger built by hand. Mutation still decides each deletion.
 It never deletes on its own say-so.
 
-### 3.5 A script sketch (`make prune DOMAIN=index`)
+### 3.5 A script sketch (`just prune index`)
 
 ```dockerfile
 # scripts/prune/test.Dockerfile, build context = the repo
@@ -307,8 +307,8 @@ The time saved follows the tests deleted, not the count: the first pass saved 9.
 
 ## Tool trial 2026-10-10
 
-pytest-gremlins, poodle and mutahunter, each run on the `attachments` domain against the baseline, `make prune
-DOMAIN=attachments` (`.prune/attachments/`). Setup, the same for every tool:
+pytest-gremlins, poodle and mutahunter, each run on the `attachments` domain against the baseline, `just prune
+attachments` (`.prune/attachments/`). Setup, the same for every tool:
 
 - **Image.** The test image plus the three tools, in an image of its own; mutahunter in a venv of its own. Run in
   the OrbStack container, never on the host. Another job used the same VM during the poodle and mutahunter

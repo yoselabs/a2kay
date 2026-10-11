@@ -367,7 +367,7 @@ async def _while_held(sync: HistorySync, started: threading.Event, release: thre
     await asyncio.to_thread(started.wait, 30)
     try:
         # Under 30 s, where the held call gives up: a write that waited for it fails here.
-        # Not tighter: a create alone takes ~1 s and much more under `make check` load.
+        # Not tighter: a create alone takes ~1 s and much more under `just check` load.
         await asyncio.wait_for(write(), timeout=20)
     finally:
         release.set()

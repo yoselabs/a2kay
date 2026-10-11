@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from page_tsv import Page
 
@@ -47,10 +47,7 @@ if TYPE_CHECKING:
     from a2kay.services.llm import LLMAdapter
 
 
-_T = TypeVar("_T")
-
-
-def _run(awaitable: Awaitable[_T], job: str) -> _T:
+def _run[T](awaitable: Awaitable[T], job: str) -> T:
     """Drive an async router method to completion from sync job code, as job ``job``.
 
     Typed `Awaitable` because `@audited` widens its wrapper's
@@ -59,7 +56,7 @@ def _run(awaitable: Awaitable[_T], job: str) -> _T:
     normal content only (entity-sensitivity D6).
     """
     with as_job(job):
-        return asyncio.run(cast("Coroutine[Any, Any, _T]", awaitable))
+        return asyncio.run(cast("Coroutine[Any, Any, T]", awaitable))
 
 
 class GraphFacade:

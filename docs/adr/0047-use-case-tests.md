@@ -1,34 +1,14 @@
-# ADR 0047 — Use cases are tested as Gherkin goals through the real surface
+---
+id: 0047
+title: Use cases are tested as Gherkin goals through the real surface
+statement: Use cases are Gherkin goals, one feature file per actor goal in a domain folder, driven through the real surface from one fixed step vocabulary; unit tests stay for pure logic and single-call rules.
+concerns: [tests]
+status: accepted
+decided_by: owner
+updated: 2026-10-10
+---
 
-**Date:** 2026-10-09
-**Status:** Accepted (owner, 2026-10-08/09, after the research in `docs/research/testing-strategy.md`,
-a two-journey spike, a 39-goal inventory and a vocabulary merge; OpenSpec change `use-case-layer`).
-Amends AGENTS.md §2 "Tests-first".
-Amended 2026-10-10 (owner): Gherkin is allowed inside shelf packages where steps are shared; each
-generic step or test double moves to the package most related to it.
-
-**Y-statement:** In the context of a suite of ~2,250 tests that traces 24 of 25 sampled spec
-scenarios but drives only 2 of 13 user journeys the way a client does, while 39 of 71 closed bugs
-were workflow-shaped and a test found only 1 of the 71, facing an agent-written codebase where 67%
-of feature commits added a new test file instead of extending one, we decided:
-
-- on **a use-case layer in `tests/usecases/`**: one Gherkin `.feature` file per actor goal, driven
-  through the surface the actor uses;
-- that each file sits **in one of seven domain folders, chosen by its first `@spec:` tag**;
-- that every scenario is written **from one fixed step vocabulary, checked by script**;
-- that **unit tests stay** for pure logic and single-call rules.
-
-We accept a second text layer (feature files plus step code), a new dev dependency (`pytest-bdd`),
-and groundwork before most scenarios can run.
-
-## Context
-
-- **Research:** `docs/research/testing-strategy.md` §1–§8 holds the escape analysis, the
-  traceability sample, the duplication clusters and the external practice.
-- **Spike:** §9. Six scenarios ran through the FastMCP in-memory client in ~3 s.
-- **Inventory:** §10. 39 goals and 212 scenarios. Four parallel writers proposed 201 step phrases;
-  one merge pass brought the vocabulary to 68.
-- **Isolation audit:** `openspec/changes/use-case-layer/design.md` §3.
+# 0047 — Use cases are tested as Gherkin goals through the real surface
 
 ## Decision
 
@@ -57,6 +37,15 @@ and groundwork before most scenarios can run.
    that broke.
 8. **Unit tests stay** for pure logic and single-call rules. Duplicates are pruned later, judged by
    mutation testing, never by count or coverage.
+
+## Context
+
+- **Research:** `docs/research/testing-strategy.md` §1–§8 holds the escape analysis, the
+  traceability sample, the duplication clusters and the external practice.
+- **Spike:** §9. Six scenarios ran through the FastMCP in-memory client in ~3 s.
+- **Inventory:** §10. 39 goals and 212 scenarios. Four parallel writers proposed 201 step phrases;
+  one merge pass brought the vocabulary to 68.
+- **Isolation audit:** `openspec/changes/use-case-layer/design.md` §3.
 
 ## Alternatives
 
@@ -143,3 +132,8 @@ and groundwork before most scenarios can run.
   stubs, and the job-runner bugs `a2kay-azii`, `a2kay-eabf`, `a2kay-1tga`.
 - Writing the inventory against live behaviour found 8 bugs, labelled `found-by-usecase`.
 - The unit suite does not shrink yet. Its 8 duplicate clusters wait for mutation testing.
+
+## History
+
+- 2026-10-09: decided (owner, 2026-10-08/09, after the research in `docs/research/testing-strategy.md`, a two-journey spike, a 39-goal inventory and a vocabulary merge; OpenSpec change `use-case-layer`). Amends AGENTS.md §2 "Tests-first".
+- 2026-10-10: amended (owner): Gherkin is allowed inside shelf packages where steps are shared; each generic step or test double moves to the package most related to it (see the "What goes to the shelf" table; the earlier verdicts are shown there as "Was ❌").

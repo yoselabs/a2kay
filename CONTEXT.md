@@ -435,7 +435,7 @@ read shows it as `{ref, title}`: `ref` is the target the graph binds now (null w
 **A link stored on its target's `type/id`**: `[[company/85|Acme]]` on disk. A rename, a move or
 a namesake cannot change what it points at; the display text is kept current by
 `admin.resync_link_names`. A link the agent names unambiguously is stored anchored; a
-name-only link already in a file is anchored only when a2kay writes that entity. Avoid:
+name-only link already in a file is anchored only when a2kay writes that entity. _Avoid_:
 canonical link (that is the [wikilink](#wikilink) spelling's name for the same form in prose).
 
 ### waiting link
@@ -455,7 +455,7 @@ the item has no `id`, gives it its identity. A field of another kind holds them 
 dictated idea, an inbox note — at `Inbox/{id}-{slug}.md` (ontology-v2; replaced `dropped_file`). It
 must leave: `absorbed` into a real entity (`absorbed_into`), `parked` for later, `triaged`, or
 `dropped`. The `adopt-inbox` job makes one per dropped file and asks the owner what it is; an answer
-that is a link absorbs it. Avoid: inbox file, dropped file.
+that is a link absorbs it. _Avoid_: inbox file, dropped file.
 
 ### ask
 **A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
@@ -469,7 +469,7 @@ result names a new one once, then reminds of the open count at most every 30 min
 Minted as the highest `{n}` in the folder plus one; never reused; a moved entity takes the next number
 in its new folder. It is a [file storage](#file-storage) naming detail and **never an identity**: the
 entity's [id](#id) is minted vault-wide and written in frontmatter. `0003` means "the third decision
-in this project"; `decision/3` is unrelated. Avoid: ordinal, counter, `n` as a name for the id.
+in this project"; `decision/3` is unrelated. _Avoid_: ordinal, counter, `n` as a name for the id.
 
 ## Kinds (the kernel pack, ontology-v2)
 
@@ -515,11 +515,11 @@ but cannot be wrong about having happened.
 **A proposition that could be wrong.** A hypothesis is an open claim that names what would prove it
 wrong; a finding is a supported claim, usually with `expires`; a need ("clients lack X") is a claim.
 Backed by `evidence`, weakened by `counter_evidence`; how sure we are is read from its status and the
-strength of its evidence, never written as a field. Avoid: statement, hypothesis (as a kind).
+strength of its evidence, never written as a field. _Avoid_: statement, hypothesis (as a kind).
 
 ### option
 **Something we could build or do**, resting on claims (`evidence`) or undercut by them
-(`counter_evidence`). A decision chooses or refuses it. Avoid: mechanism, candidate (as a kind).
+(`counter_evidence`). A decision chooses or refuses it. _Avoid_: mechanism, candidate (as a kind).
 
 ### decision
 **A choice that was made.** It rests on claims (`evidence`), chooses or refuses options, and says what
@@ -537,7 +537,7 @@ of agents sent to check a claim. It cannot run without an `## Outcomes` section.
 
 ### horizon
 **Whether a project or a research ends.** `bounded`: a delivery, a trip, a build, a question that
-gets answered. `ongoing`: career, health, home, a topic followed for years — it has no done status. A bounded project inside an ongoing one names it in `part_of`. Avoid: area.
+gets answered. `ongoing`: career, health, home, a topic followed for years — it has no done status. A bounded project inside an ongoing one names it in `part_of`. _Avoid_: area.
 
 ### decompose only on reference
 **The rule for splitting a document into entities**: a piece of a document becomes its own signal,

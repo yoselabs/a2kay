@@ -1,6 +1,6 @@
 """`python -m tests.retrieval_eval` — run the retrieval eval and write its report.
 
-`make eval-retrieval` runs this warm (every chunk embedded, as a served index is once
+`just eval-retrieval` runs this warm (every chunk embedded, as a served index is once
 search-warm has drained). `--cold` skips the embedding model: keyword ranking only.
 """
 

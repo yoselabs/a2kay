@@ -143,7 +143,7 @@ connect, and be done.
   line, `a2kay setup`, choose an empty folder, accept both connects; then `claude -p` in a new
   folder calls an a2kay tool and gets an answer, and Desktop lists a2kay as enabled. Scripted as
   far as the terminal goes; Desktop's install dialog is the one click. A release gate outside
-  `make check`.
+  `just check`.
 - **The owner walks the same run by hand** in that account before the change is archived,
   following a written checklist of what he should see at each step; anything that needed a
   config file or a second try is a defect.

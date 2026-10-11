@@ -3,7 +3,7 @@
 The ranking-quality baseline of `find(text=...)` as find-fuzzy-tier ships it: the related tier
 fills the page, bge-m3 (GGUF Q8_0 on llama.cpp, Metal) embeds each chunk under its context
 header, a graph leg, and the bge-reranker-v2-m3 cross-encoder (MPS) on by default. Every later
-retrieval change re-runs `make eval-retrieval` and reports its delta against the tables below. A
+retrieval change re-runs `just eval-retrieval` and reports its delta against the tables below. A
 change to the corpus or the judgments re-records this file. The previous baseline (main before
 the change, bge-small-en-v1.5, no reranker) is in git history (`20c15af`, re-recorded `b24c9cf`).
 

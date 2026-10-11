@@ -12,10 +12,10 @@ v0.1 foundation in flight. See `openspec/changes/a2kay-foundation/` for the acti
 ## Quickstart
 
 ```bash
-make bootstrap        # uv sync + install deps
-make test             # pytest
-make lint             # ruff
-make typecheck        # ty
+uv run just bootstrap # uv sync + install deps
+uv run just test # pytest
+uv run just lint # ruff
+uv run just typecheck # pyrefly
 a2kay init            # make the current folder a knowledge base (the only command that does)
 a2kay serve           # every other command refuses a folder `a2kay init` has not made a vault
 ```

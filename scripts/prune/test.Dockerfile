@@ -1,18 +1,18 @@
-# The test image: the whole gate (`make check`), the suite, and mutation runs (`make prune`) in a
+# The test image: the whole gate (`just check`), the suite, and mutation runs (`just prune`) in a
 # Linux container. On the macOS host every process and file is scanned, which makes the suite and
 # mutmut 12-17x slower (docs/research/test-pruning-method.md §1).
 #
 # Build context = the repo; ignore file = test.Dockerfile.dockerignore (the shipped .dockerignore
 # drops tests/). The shelf clone is a second, named context (`--build-context shelf=<clone>`):
-# `make guard` and `make preset` read its tools/ and its pyproject. A third, `head`, holds the
-# committed pyproject.toml (`make test-image` writes it).
+# `just guard` and `just preset` read its tools/ and its pyproject. A third, `head`, holds the
+# committed pyproject.toml (`just test-image` writes it).
 #
 # Code is copied into the image filesystem, never bind-mounted: a bind mount brings the slow path back.
 
 FROM python:3.12-slim AS base
-RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs make media-types time procps \
+RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs media-types time procps \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.10.12 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
 ENV UV_LINK_MODE=copy \
     VIRTUAL_ENV=/opt/venv \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -25,7 +25,7 @@ ENV UV_LINK_MODE=copy \
 # The requirements, derived from the lock alone. A pyproject edit that leaves them unchanged keeps
 # the dependency layer below cached. CUDA wheels, triton and llama.cpp are dropped: no test outside
 # the `model` mark needs them (the suite stubs the embedder and the reranker); llama.cpp is built
-# for CPU in a layer of its own, for the `model` tests `make check` runs. Shelf packages on a
+# for CPU in a layer of its own, for the `model` tests `just check` runs. Shelf packages on a
 # local path are installed further down, from the shelf context. Torch comes CPU-only,
 # at the version the lock pins. mutmut asks for click>=8.4.2; it is installed without letting it move
 # the lock's click.
@@ -52,7 +52,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
  && rm -rf /var/lib/apt/lists/*
 RUN git config --global user.name "a2kay test" && git config --global user.email "test@example.invalid" \
  && git config --global init.defaultBranch main && git config --global --add safe.directory '*'
-COPY --from=shelf pyproject.toml Makefile /shelf/
+COPY --from=shelf pyproject.toml justfile /shelf/
 COPY --from=shelf tools /shelf/tools
 # Shelf packages the tree takes from a local path while they are co-developed (an uncommitted
 # path source): installed from the shelf clone. Empty when every source is a git tag.
@@ -60,7 +60,7 @@ COPY --from=shelf packages /shelf/packages
 RUN if [ -s /tmp/local.txt ]; then uv pip install --no-deps -r /tmp/local.txt; fi
 WORKDIR /app
 COPY . /app/
-# A repository of its own, so `make guard` (which reads HEAD) and the version tests have one. HEAD is
+# A repository of its own, so `just guard` (which reads HEAD) and the version tests have one. HEAD is
 # the tree as copied, except pyproject.toml, which is the host repo's committed one (the `head`
 # context): the guard asks what is committed, and the working copy may carry a local shelf path.
 COPY --from=head pyproject.toml /tmp/head-pyproject.toml

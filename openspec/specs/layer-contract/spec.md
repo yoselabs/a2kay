@@ -5,7 +5,7 @@ Keeps a2kay's own modules in a stated order, so that where a piece of code belon
 is a question with an answer rather than a matter of taste. Two rules carry it: the
 import direction between layers (`app` > `routers` > `services` > `wire` > `core`),
 and a named allowlist for the few modules permitted to read and write markdown
-directly. Both are checked by import-linter on every `make check`, and every
+directly. Both are checked by import-linter on every `just check`, and every
 exception is written down beside its reason rather than tolerated silently.
 
 ## Requirements

@@ -1,7 +1,7 @@
 # The test image needs tests/, docs/ and openspec/, which the shipped .dockerignore drops.
 .git
 .venv
-# .beads and .claude hold local state, but `make blueprint` judges their tracked setup files.
+# .beads and .claude hold local state, but `just blueprint` judges their tracked setup files.
 .beads/*
 !.beads/config.yaml
 !.beads/.gitignore

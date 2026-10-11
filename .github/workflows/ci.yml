@@ -13,26 +13,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # `make check` runs in place when CI is set: no Docker container is started.
+      # `just check` runs in place when CI is set: no Docker container is started.
       CI: "1"
-      # `make guard` and `make preset` read the shelf clone's tools/ (public repo).
+      # `just guard`, `preset` and `blueprint` read the shelf clone (public repo).
       SHELF_HOME: ${{ github.workspace }}/../shelf
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           lfs: true
 
-      - name: Shelf clone (for guard and preset)
+      - name: Shelf clone (for guard, preset and blueprint)
         run: git clone --depth 1 https://github.com/yoselabs/shelf "$SHELF_HOME"
 
       - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
         with:
           enable-cache: true
+          # mise.toml pins the same uv; [tool.uv] required-version is the floor.
+          version: "0.13.0"
 
       - name: Sync
         run: uv sync --frozen
 
-      # The same gate as local: guard preset lint typecheck archlint spell deps test
-      # (test = real-git scenarios, coverage, --fail-under floor). AGENTS.md section 1.
-      - name: make check
-        run: make check-host
+      # The same gate as local: guard preset blueprint lint typecheck archlint spell deps test
+      # test-model (test = real-git scenarios, coverage, --fail-under floor; test-model says
+      # SKIPPED without the model cache). AGENTS.md section 1.
+      - name: just check
+        run: uv run just check-host

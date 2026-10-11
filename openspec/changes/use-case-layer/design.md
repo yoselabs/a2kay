@@ -67,7 +67,7 @@ In order, each with what breaks without it:
    - Without it, the created, updated and dedupe-window assertions cannot be exact.
 7. **Ports:** always `port=0`. "No server" probes use a port known to be dead, never 8919.
 
-Gate: scenarios run in `make check` like every test. Markers name slices; they never exclude.
+Gate: scenarios run in `just check` like every test. Markers name slices; they never exclude.
 - Spread across workers: MCP, CLI as a subprocess, git vaults, the spoke and HTTP on port 0.
 - `xdist_group("serial")`: launchd, `Path.home()`, and in-process CLI that changes cwd.
 - `xdist_group("coldvault")` plus `model`: scenarios that need the real embedder.
@@ -116,10 +116,10 @@ that rule, so it would have missed the bug. The fake therefore sits at the proce
    - a watcher commit beside a verb's commit;
    - a failing commit never fails the write.
 5. **The `history` domain stays Gherkin on real git** for behaviour the owner would describe.
-6. **Gate (owner, 2026-10-09):** `make check` runs every scenario on real git, with the
+6. **Gate (owner, 2026-10-09):** `just check` runs every scenario on real git, with the
    adapter suite. Measured: 56 s against 39 s plain for 205 scenarios, after the fork trim.
    A nightly run was ❌: a break would surface a day after the commit that caused it.
-   The recording history and its invariant serve the inner loop (`make test-usecases`).
+   The recording history and its invariant serve the inner loop (`just test-usecases`).
 
 No design fixes an absent example: the path-shape table (3) is where a new kind of name gets
 its row.

@@ -11,7 +11,7 @@ status `open`. Projects and researches take the same child kinds; a part lives u
 it, others link to it.
 
 **Read with:** ADR 0043 (ontology v2), `docs/design/ontology-relations.md` (relation model, §3
-research decomposition, §4.2 verdict), `docs/glossary.md` (signal, claim, question, probe,
+research decomposition, §4.2 verdict), `CONTEXT.md` (signal, claim, question, probe,
 decompose only on reference), kernel kinds in `src/a2kay/bootstrap/packs/kernel/ontology/`.
 
 **Counts** are from `ontology-relations.md` (census of 2026-10-06). The a2kay MCP server was

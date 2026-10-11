@@ -1,4 +1,4 @@
-# Which modules each domain owns, for `make prune DOMAIN=<domain>` (scripts/prune/run.py).
+# Which modules each domain owns, for `just prune <domain>` (scripts/prune/run.py).
 #
 # A domain is defined by the specs it owns (tests/usecases/README.md, ADR 0045). The code has not
 # moved into domain folders yet, so this maps today's modules to the domain whose specs they serve.

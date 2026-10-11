@@ -76,7 +76,7 @@ def _add_anchor(manifest: Manifest, spec: dict[str, Any], rng: random.Random) ->
         body += _transcript(rng, int(spec["transcript_chars"]))
     if "long_body" in spec:
         body = _long_body(rng, str(title), int(spec["long_body"]["chars"]), int(spec["long_body"]["headings"]))
-    path = _place(manifest, type_, id_, spec.get("slug"), spec.get("parent"), fields)
+    path = _place(manifest, type_, id_, spec.get("slug"), spec.get("parent"), fields=fields)
     entity = manifest.add(Entity(type_, id_, path, fields, body))
     for role in spec.get("roles") or ():
         manifest.role(str(role), entity.ref)
@@ -101,7 +101,7 @@ _PLACES = {
 }
 
 
-def _place(manifest: Manifest, type_: str, id_: str, slug: object, parent: object, fields: dict[str, Any]) -> str:
+def _place(manifest: Manifest, type_: str, id_: str, slug: object, parent: object, *, fields: dict[str, Any]) -> str:
     if type_ not in _PLACES:
         msg = f"cold vault anchors: no placement for kind {type_!r}"
         raise ValueError(msg)

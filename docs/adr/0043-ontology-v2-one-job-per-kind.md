@@ -1,15 +1,14 @@
-# ADR 0043 — Ontology v2: one job per kind
+---
+id: 0043
+title: Ontology v2 — one job per kind
+statement: Ontology v2: every kind has one job, in four layers (documents, signal, claim, option/decision/question/probe) plus lists, capture and containers; enforcement is generic kind conditions.
+concerns: [ontology]
+status: accepted
+decided_by: Alex
+updated: 2026-10-02
+---
 
-**Date:** 2026-10-02
-**Status:** Accepted (Alex, 2026-10-01/02, after three independent designs, a red team, a prior-art review and two dry runs over 52 and 66 K files; OpenSpec change `ontology-v2`). Reverses ontology-decisions D2 (hypothesis as `register_item`), the statement `citations` fold rule (migration-runbook §2), and removes `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list` and `dropped_file`.
-**Y-statement:** In the context of a knowledge base about to absorb ~5,000 more files from K, whose kinds had grown one migration at a time until one sentence fitted a statement, a signal and a claim, three document kinds differed only by storage, and hypotheses, needs, mechanisms and tensions had no kind at all — so a project (P160) built its own typed graph with an `audit.py` — facing the owner's rule that every kind has one job that overlaps no other and a declared way it links to the rest, we decided on **four layers — documents (`source`, `call`, `artifact`) → what happened (`signal`) → what we believe (`claim`) → what we do (`option`, `decision`, `question`, `probe`) — plus lists (`register`), capture (`capture`, `journal`) and containers (`project` with a `horizon`, `research`, `person`, `company`)**, that **a document is migrated and written whole and a piece of it becomes its own entity only when something links to it or it has its own status**, and that **what P160's audit checked becomes kind conditions the engine enforces on every write** — accepting five new kinds in every agent's context, a one-shot conversion of the existing vault, and a stricter write path (enforced enums, conditions, unique URLs).
-
-## Context
-
-- Design record: `docs/design/ontology-v2-draft.md`; change: `openspec/changes/ontology-v2/`.
-- Vault, measured 2026-10-01: scoping_doc 215, decision 154, artifact 105, register_item 82, source 63, signal 11; 231 of 235 timelines were the same empty skeleton; 0 stages.
-- K holds four home-made versions of "claim + evidence + status" (K hypothesis registers, P160 hypotheses, P126 findings, R167 `claims.yaml`) and three of "dated quote from a source".
-- Dry runs: v1 of the set gave a median of 2 and a mean of 6 entities per K file; the decompose-on-reference rule brought it to 1 and 2.1.
+# 0043 — Ontology v2 — one job per kind
 
 ## Decision
 
@@ -20,6 +19,13 @@
 5. **Every cited document is a `source`**, one per URL (`unique: [url]`). `statement.citations` and the "fold a single citation, promote when reused" rule go: they were two spellings of one thing.
 6. **No `area` kind.** A project has `horizon: bounded | ongoing`; an ongoing project has no done status, and a bounded one names its ongoing parent in `part_of`.
 7. **Enforcement is generic.** A kind may sit at the root or under a parent (`root_pattern`), declares enforced enums, `conditions` (refuted needs counter-evidence; a probe needs `## Outcomes` before it runs) and `unique` fields. None of it names a kind in engine code.
+
+## Context
+
+- Design record: `docs/design/ontology-v2-draft.md`; change: `openspec/changes/ontology-v2/`.
+- Vault, measured 2026-10-01: scoping_doc 215, decision 154, artifact 105, register_item 82, source 63, signal 11; 231 of 235 timelines were the same empty skeleton; 0 stages.
+- K holds four home-made versions of "claim + evidence + status" (K hypothesis registers, P160 hypotheses, P126 findings, R167 `claims.yaml`) and three of "dated quote from a source".
+- Dry runs: v1 of the set gave a median of 2 and a mean of 6 entities per K file; the decompose-on-reference rule brought it to 1 and 2.1.
 
 ## Rejected
 
@@ -33,3 +39,8 @@
 - The existing vault is converted once (`ontology-v2-conversion`), as one reviewable commit.
 - Tests that need a generic page kind install a test-only `note`; the product ships none.
 - Sensitivity (`private` entities) was postponed to its own change (`a2kay-4jm`).
+
+## History
+
+- 2026-10-02: decided (Alex, 2026-10-01/02, after three independent designs, a red team, a prior-art review and two dry runs over 52 and 66 K files; OpenSpec change `ontology-v2`).
+- 2026-10-02: reverses ontology-decisions D2 (hypothesis as `register_item`) and the statement `citations` fold rule (migration-runbook §2); removes `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list` and `dropped_file`. Amends [[0038-links-are-declared-in-the-ontology]] and [[0037-core-kinds]] on `statement` and `dropped_file`.

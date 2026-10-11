@@ -386,7 +386,7 @@ other work owns; items counted in the container), before = the worktree after th
 
 ## Method
 
-`make prune DOMAIN=<domain>` (`scripts/prune/run.py`, in the image of `scripts/prune/test.Dockerfile`). It is
+`just prune <domain>` (`scripts/prune/run.py`, in the image of `scripts/prune/test.Dockerfile`). It is
 `test-pruning-method.md` §3.3 with the lessons of the `index` pass built in:
 
 - **mutmut only generates.** Mutants are made on the domain's modules (`scripts/prune/domains.toml`), only on
@@ -861,7 +861,7 @@ Stopped on an owner decision (2026-10-10): `create` and `update` are about to be
 ## What ran
 
 `scripts/prune/run.py` in the test image, `exclude_marks` and `skip` as in `domains.toml`. Image and volumes
-carried a suffix (`make prune TEST_IMAGE=… PRUNE_VOLUMES=…`, new in the Makefile) so a second worktree's
+carried a suffix (`TEST_IMAGE=… PRUNE_VOLUMES=… just prune …`, new in the justfile) so a second worktree's
 container jobs could run beside it. Load: one or two other containers ran the whole time, at 130–850% CPU
 on a 14-core machine; every rate below carries that.
 
@@ -1009,7 +1009,7 @@ Catch nothing (candidates that ran against a mutant and killed none): owner 1
 
 ## Full mode
 
-`make prune DOMAIN=<d> FULL=1` (report in `.prune/<d>-full/`) mutates every line any test covers in the
+`just prune <d> full` (report in `.prune/<d>-full/`) mutates every line any test covers in the
 domain, not only the candidates' lines. Stage A becomes a census: each mutant against every owned unit test
 covering it, without `-x`, so each test's kills are known. Stage B runs every mutant the census left to the kept
 set. Every report (both modes) lists **catch nothing**: tests that ran against a mutant and killed none

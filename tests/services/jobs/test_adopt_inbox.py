@@ -36,7 +36,7 @@ _SETTLED = 3600
 
 
 class _World:
-    def __init__(self, ctx: JobContext, vault: Path, inbox: Path, audit: AuditStore, router: EntityRouter, v: Vault) -> None:
+    def __init__(self, ctx: JobContext, vault: Path, inbox: Path, audit: AuditStore, *, router: EntityRouter, v: Vault) -> None:
         self.v = v
         self.ctx = ctx
         self.vault = vault
@@ -81,7 +81,7 @@ def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> 
         monkeypatch.setenv("A2KAY_INBOX_DIR", str(inbox_dir))
     else:
         monkeypatch.delenv("A2KAY_INBOX_DIR", raising=False)
-    return _World(ctx, layout.vault_root, inbox_dir or tmp_path / "absent", audit, router, v)
+    return _World(ctx, layout.vault_root, inbox_dir or tmp_path / "absent", audit, router=router, v=v)
 
 
 # --- configuration is optional ----------------------------------------------

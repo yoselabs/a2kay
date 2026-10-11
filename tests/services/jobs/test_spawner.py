@@ -86,7 +86,7 @@ class _RecordingRegistry(LeaseRegistry):
     The timeout test cannot read the token back off the child: its whole premise is a
     job killed at 1s, and under load the interpreter has not finished starting by then,
     so the sentinel the child writes may not exist yet (a2kay-kjd — this failed a full
-    `make check` twice, both times on a run past 13 minutes). What the test is ABOUT is
+    `just check` twice, both times on a run past 13 minutes). What the test is ABOUT is
     the lease lifecycle, which the registry knows without asking the child at all.
     """
 

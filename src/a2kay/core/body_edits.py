@@ -8,7 +8,7 @@ rest by editing it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import InvalidArgumentError
 
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 #: One edit: ``(old_string, new_string, replace_all)``.
-Edit: TypeAlias = tuple[str, str, bool]
+type Edit = tuple[str, str, bool]
 
 
 def apply_edits(body: str, edits: Sequence[Edit]) -> str:

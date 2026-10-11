@@ -1,7 +1,7 @@
 # Design record — repository over the file (C0 Design 1)
 
 Status: agreed 2026-09-21. Rolling out as `a2kay-641`; change 1 is proposed at `openspec/changes/layer-contract/`.
-Measured against `890542f`. Vocabulary per `docs/glossary.md`.
+Measured against `890542f`. Vocabulary per `CONTEXT.md`.
 
 ---
 
@@ -243,7 +243,7 @@ it deletes `core/surface.py` and `schema.valid_parents`, which no change here to
 
 ## Documentation to update alongside
 
-- `docs/glossary.md` — `Entity` (promoted, one definition), `EntityStore`, `Retrieval`, with
+- `CONTEXT.md` — `Entity` (promoted, one definition), `EntityStore`, `Retrieval`, with
   change `.2`; `VaultPlacement` when its own change arrives.
 - `AGENTS.md` §2 — the layer-returns-its-own-abstraction rule, with change `.2`, when there is
   an abstraction for it to be about.

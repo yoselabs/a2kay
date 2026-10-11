@@ -184,7 +184,7 @@ PAIRWISE: list[tuple[str | None, str, str | None, str, str, int]] = [
 
 @pytest.mark.parametrize(("text", "flt", "order", "facet", "principal", "limit"), PAIRWISE)
 def test_every_find_page_keeps_its_invariants(
-    shared: Components, text: str | None, flt: str, order: str | None, facet: str, principal: str, limit: int
+    shared: Components, *, text: str | None, flt: str, order: str | None, facet: str, principal: str, limit: int
 ) -> None:
     args: dict[str, Any] = {**FILTERS[flt], "order": order, "facet": FACETS[facet], "limit": limit}
     if text is not None:
@@ -274,8 +274,10 @@ def test_a_name_match_written_between_pages_repeats_nothing(c: Components) -> No
     run(c.entity_router.create(type_="capture", id_="9", title="connection pool", body="Named exactly."))
     second = run(c.graph_router.query(text="connection pool", limit=2, cursor=first.next_cursor))
     a, b = [r.ref for r in first.items], [r.ref for r in second.items]
+    # The three captures tie on text; their order among themselves is unspecified, so the
+    # invariant is the set: nothing repeats, nothing is skipped, the late write stays out.
     assert not set(a) & set(b)
-    assert "capture/3" in b
+    assert set(a) | set(b) == {"capture/1", "capture/2", "capture/3"}
 
 
 def test_a_text_match_written_between_pages_repeats_nothing(c: Components) -> None:

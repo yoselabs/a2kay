@@ -13,10 +13,10 @@
 
 - [x] 3.1 One `find(text=...)` per query in-process; nDCG@10, Recall@20, MRR, latency p50/p95
 - [x] 3.2 JSON + markdown report: per category, overall, the ten worst queries with what came back
-- [x] 3.3 `make eval-retrieval` (warm), outside `make check`
+- [x] 3.3 `just eval-retrieval` (warm), outside `just check`
 
 ## 4. Gate
 
 - [x] 4.1 `test_smoke.py`: corpus, judgments, metrics, runner on five queries cold
 - [x] 4.2 Baseline recorded in `docs/research/retrieval-eval-baseline.md`
-- [x] 4.3 `make check` green; `openspec validate retrieval-quality-eval --strict`
+- [x] 4.3 `just check` green; `openspec validate retrieval-quality-eval --strict`

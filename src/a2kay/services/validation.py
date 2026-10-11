@@ -15,7 +15,7 @@ the methods above — never instantiate validators directly.
 from __future__ import annotations
 
 import dataclasses
-import datetime as _dt
+import datetime as dt
 import io
 import re
 from collections.abc import Mapping
@@ -429,7 +429,7 @@ def _normalize_for_jsonschema(value: Any) -> Any:
     ``date`` and false-failed ``type: string``. ruamel parses a date wherever it
     appears, so the normalizer has to reach wherever ruamel does.
     """
-    if isinstance(value, _dt.datetime | _dt.date):
+    if isinstance(value, dt.datetime | dt.date):
         return value.isoformat()
     if isinstance(value, Link):
         return value.anchor  # a link is a string to the schema; what it names is `_check_links`'s

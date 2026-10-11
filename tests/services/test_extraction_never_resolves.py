@@ -98,7 +98,7 @@ def test_extraction_emits_without_reading_the_graph() -> None:
     items = inline_items(uri, schema, fields)
     assert items, "precondition: the fixture has a statement to index"
 
-    emitted = _index_edges_for(uri, fields, _BODY, items, schema, store)
+    emitted = _index_edges_for(uri, fields, _BODY, items, schema, store=store)
 
     assert emitted == len(store.edges)
     # Every reference left pending, keyed on the text as authored — nothing bound.

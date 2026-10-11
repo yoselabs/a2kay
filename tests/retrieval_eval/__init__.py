@@ -198,7 +198,7 @@ class _FillerPass:
         kind = item.type
         title = TOPICS[item.topic].project if kind == "project" else item.title
         status = "active" if kind == "project" else "open"
-        entity = _filler_entity(item, kind, str(self.mint(kind)), title, None, {"status": status})
+        entity = _filler_entity(item, kind, str(self.mint(kind)), title, None, more={"status": status})
         self.corpus.add(entity)
         self.homes.setdefault(item.topic, []).append(Path(entity.path).parent.as_posix())
 
@@ -208,21 +208,21 @@ class _FillerPass:
         day = item.when or date(2026, 6, 1)
         if item.type == "decision":
             more: dict[str, Any] = {"status": "accepted", "date": day.isoformat()}
-            entity = _filler_entity(item, "decision", str(self.mint("decision")), item.title, home, more)
+            entity = _filler_entity(item, "decision", str(self.mint("decision")), item.title, home, more=more)
         elif item.type == "claim":
-            entity = _filler_entity(item, "claim", str(self.mint("claim")), item.title, home, {"status": "open"})
+            entity = _filler_entity(item, "claim", str(self.mint("claim")), item.title, home, more={"status": "open"})
         elif item.type == "call":
             hour = rng.randint(8, 18)
             more = {"recorded_at": f"{day.isoformat()}T{hour:02d}:00:00Z", "participants": [f"[[{r}]]" for r in rng.sample(self.people, 2)]}
-            entity = _filler_entity(item, "call", f"call-{day.isoformat()}-{hour:02d}00-{self.mint('call')}", item.title, None, more)
+            entity = _filler_entity(item, "call", f"call-{day.isoformat()}-{hour:02d}00-{self.mint('call')}", item.title, None, more=more)
         elif item.type == "journal":
             while day.isoformat() in self.taken_days:  # step back: never past LAST_DAY
                 day = date.fromordinal(day.toordinal() - 1)
             self.taken_days.add(day.isoformat())
-            entity = _filler_entity(item, "journal", day.isoformat(), item.title, None, {"date": day.isoformat()})
+            entity = _filler_entity(item, "journal", day.isoformat(), item.title, None, more={"date": day.isoformat()})
         else:
             more = {"status": "new", "arrived_at": f"{day.isoformat()}T09:00:00Z"}
-            entity = _filler_entity(item, "capture", str(self.mint("capture")), item.title, None, more)
+            entity = _filler_entity(item, "capture", str(self.mint("capture")), item.title, None, more=more)
         self.corpus.add(entity)
 
 
@@ -230,7 +230,7 @@ def num_slug(title: str) -> str:
     return _slug(title)[:40].strip("-") or "note"
 
 
-def _filler_entity(item: FillerEntity, type_: str, id_: str, title: str, home: str | None, more: dict[str, Any]) -> Entity:
+def _filler_entity(item: FillerEntity, type_: str, id_: str, title: str, home: str | None, *, more: dict[str, Any]) -> Entity:
     fields = {"title": title, **more}
     path = _place(type_, id_, num_slug(title), home, fields)
     heading = "" if type_ in {"call", "journal", "capture"} else f"# {title}\n\n"

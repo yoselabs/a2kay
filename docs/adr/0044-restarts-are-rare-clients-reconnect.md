@@ -1,8 +1,21 @@
-# ADR 0044 — Restarts are rare, and clients reconnect
+---
+id: 0044
+title: Restarts are rare, and clients reconnect
+statement: A server restart ends every MCP session and clients reconnect; keep restarts rare (upgrades only) and under 15 s, and give Claude Code the token as a fixed header over direct HTTP.
+concerns: [server]
+status: accepted
+decided_by: Alex
+updated: 2026-10-09
+---
 
-**Date:** 2026-10-09
-**Status:** Accepted (Alex, 2026-10-08/09, after a2kay-p0h0.5 and a research pass on MCP reconnects).
-**Y-statement:** In the context of agents losing their a2kay connection on every server restart (a2kay-p0h0.5), facing MCP's session model, in which a Streamable HTTP session lives in the server's memory and dies with it, we decided **to accept that a restart ends every session and to rely on the client to reconnect, keeping restarts rare (upgrades only) and short (under 15 s)**, and **to give Claude Code the server token as a fixed header rather than a helper program** — accepting that an outage longer than the client's retry window, or a session opened while the server is down, needs a manual `/mcp`.
+# 0044 — Restarts are rare, and clients reconnect
+
+## Decision
+
+1. **A restart ends every MCP session, and that is accepted.** Clients reconnect as the spec asks. a2kay does not hold sessions across a restart and does not hide restarts from HTTP clients.
+2. **Restarts are rare and short.** The server restarts for an upgrade, not for a write: a CLI write goes through the running server. A restart stays under about 15 s, inside the client's retry window. A reinstall runs while the server is up (it keeps the code it loaded), and the restart follows it: a reinstall with the server down took 50 s on 2026-10-09, twice the window.
+3. **Claude Code gets the token as a fixed header** (`"headers": {"X-A2kay-Token": "<token>"}`), not `headersHelper`. The token is stable across restarts; a helper is one more program that can fail at the moment a reconnect needs it.
+4. **Claude Code connects over HTTP directly**, not through the bridge. A remote server must work without a2kay installed on the client.
 
 ## Context
 
@@ -13,13 +26,6 @@
 - The restarts that broke sessions on 2026-10-08 were not upgrades. CLI writes needed the server stopped, so a session of CLI writes took the server down for minutes at a time.
 - The bridge (`a2kay bridge`) opens a server session per request, so it survives a restart, and since 41d5eac it holds a call for up to 60 s while the server comes back. It needs a2kay installed on the client's machine.
 - The newest MCP draft (2026-07-28) removes sessions from Streamable HTTP.
-
-## Decision
-
-1. **A restart ends every MCP session, and that is accepted.** Clients reconnect as the spec asks. a2kay does not hold sessions across a restart and does not hide restarts from HTTP clients.
-2. **Restarts are rare and short.** The server restarts for an upgrade, not for a write: a CLI write goes through the running server. A restart stays under about 15 s, inside the client's retry window. A reinstall runs while the server is up (it keeps the code it loaded), and the restart follows it: a reinstall with the server down took 50 s on 2026-10-09, twice the window.
-3. **Claude Code gets the token as a fixed header** (`"headers": {"X-A2kay-Token": "<token>"}`), not `headersHelper`. The token is stable across restarts; a helper is one more program that can fail at the moment a reconnect needs it.
-4. **Claude Code connects over HTTP directly**, not through the bridge. A remote server must work without a2kay installed on the client.
 
 ## Rejected
 
@@ -32,3 +38,7 @@
 - After an upgrade, a session that was idle through the restart reconnects on its next call. One whose retries ran out shows a2kay as failed and needs `/mcp`.
 - `docs/shared-server.md` keeps recommending the HTTP entry with the token inlined.
 - Done 2026-10-09 (a2kay-hm69, cli-through-the-server): with a server running, every CLI verb, writes included, runs on the server's CLI endpoint, so writing never needs a restart.
+
+## History
+
+- 2026-10-09: decided (Alex, 2026-10-08/09, after a2kay-p0h0.5 and a research pass on MCP reconnects).

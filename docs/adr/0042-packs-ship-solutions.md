@@ -1,14 +1,14 @@
-# ADR 0042 — A pack ships a solution: kinds, importers, tools and screens
+---
+id: 0042
+title: A pack ships a solution — kinds, importers, tools and screens
+statement: A pack ships a finished solution (kinds, importers, tools, screens, skills), only adds to the core ontology, is versioned with migrations, budgets model calls, and the engine stays model-free.
+concerns: [packs]
+status: proposed
+decided_by: Alex
+updated: 2026-10-01
+---
 
-**Date:** 2026-10-01
-**Status:** Proposed (direction chosen by Alex, 2026-10-01: "platform — packs with screens, importers and tools"; mechanism not yet designed). Amends `docs/design/philosophy.md` §1 and §3 once accepted.
-**Y-statement:** In the context of a knowledge base whose packs (kernel, K) carry only entity kinds, while the competing systems either ship ingestion and schema packs as separate pieces (GBrain: schema packs hold types and links, connectors are recipes or native code) or no structure at all, and of the owner's thesis that AI's leverage is building tools that make the next run cheaper and deterministic, and that the knowledge base should let people build software for themselves (a CRM, a kanban board, a form collector) — facing the evidence that typed-object tools stall users who must model their own data, that modules editing a shared model break each other on upgrade, and that agent-written skills rot without tests and a lifecycle — we decided that **a pack is the unit that ships a finished solution: the kinds and declared links it needs, the importers that fill them, the tools that act on them and the screens that show them**, that **a pack only adds to the core ontology, under its own namespace, and never edits a core or another pack's kind**, that **a pack is versioned and carries the migrations of its own kinds**, that **anything in a pack that calls a model declares a budget and stops at it**, and that **the engine itself still never calls a model** — accepting a much larger product surface, a pack format that must stay stable once third parties write packs, and pack code running on the owner's machine.
-
-## Context
-
-- Research: `K/Researches/190-agent-memory-vs-curated-library/` (readme addenda 6–8; `prior-art-packs-and-tool-building.md`, `gbrain-lessons.md`, `byterover-v3-to-v4.md`, `competitor-matrix.md`).
-- Today: `src/a2kay/bootstrap/packs/{kernel,k}` hold kind definitions; bundled jobs live in `src/a2kay/bootstrap/jobs/` and declare the kinds they need (ADR 0037); a `/ui` web surface is a recorded follow-on of `serve-local-owner-bridge`.
-- Competitor state: GBrain ships 8 schema packs (`pack.yaml`: page types, link types, filing rules, migrations) and a registry; Gmail/Calendar/Contacts are native code; connectors are not part of a pack. Ingestion plus markdown plus typed links is table stakes; what nobody ships is one pack that installs a working solution over shared typed data.
+# 0042 — A pack ships a solution — kinds, importers, tools and screens
 
 ## Decision
 
@@ -34,6 +34,12 @@
 9. **Packs are closed at launch** (Alex, 2026-10-01). No marketplace and no automatic install: a pack is files the owner copies into the vault — kind definitions into `.a2kay/ontology/*.yml` (loaded at start by `OntologyStore`), code into `.a2kay/jobs/*.py` (discovered by reading the source without running it, inert until the owner trusts the vault's job set, ADR 0018). The trust prompt is the only check on copied code; a stranger's file is still stranger code, and the import prompt-injection risk is unchanged.
 10. **`consult` (GBrain calls it `think`) is an optional, budgeted verb that routes to a stronger model** (Alex, 2026-10-01, reversing a first "skill only" draft). GBrain's `think` searches pages and facts, makes one large-model call and returns an answer with citations plus conflicts and gaps. Its use in a2kay: an agent running on a cheap model calls `consult` when it has to dig into the knowledge base; a stronger model, configured by the owner, gathers the relevant facts **with references** and returns them; the cheap host model does the rest. It falls under item 4 (declared budget, stop on failures) and item 5 (a declared step, not the engine). It needs an API key the owner pays for separately from a chat subscription. A **skill** still teaches strong host models to research and cite without it, and the parts code can compute — statements with no evidence, conflicting statements on one entity — are one deterministic verb. Neither is built.
 
+## Context
+
+- Research: `K/Researches/190-agent-memory-vs-curated-library/` (readme addenda 6–8; `prior-art-packs-and-tool-building.md`, `gbrain-lessons.md`, `byterover-v3-to-v4.md`, `competitor-matrix.md`).
+- Today: `src/a2kay/bootstrap/packs/{kernel,k}` hold kind definitions; bundled jobs live in `src/a2kay/bootstrap/jobs/` and declare the kinds they need (ADR 0037); a `/ui` web surface is a recorded follow-on of `serve-local-owner-bridge`.
+- Competitor state: GBrain ships 8 schema packs (`pack.yaml`: page types, link types, filing rules, migrations) and a registry; Gmail/Calendar/Contacts are native code; connectors are not part of a pack. Ingestion plus markdown plus typed links is table stakes; what nobody ships is one pack that installs a working solution over shared typed data.
+
 ## Open — to settle before any mechanism ships
 
 - **Pack format and location:** directory layout, manifest fields, where a user's own pack lives in the vault.
@@ -55,3 +61,7 @@
 - **Library only, packs carry kinds.** Leaves a2kay competing with GBrain on structure alone, where GBrain already has 30k users, 8 packs and importers.
 - **Packs edit shared kinds freely (Odoo `_inherit` style).** Upgrade breakage between modules is the most-reported pain in that ecosystem.
 - **An engine-side model for curation or "dreaming".** ByteRover removed it (hangs, invented facts, provider config); GBrain's version is its self-described "highest-cost path".
+
+## History
+
+- 2026-10-01: proposed (Alex: "platform — packs with screens, importers and tools"; mechanism not yet designed). Amends `docs/design/philosophy.md` §1 and §3 once accepted.

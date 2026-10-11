@@ -271,5 +271,5 @@ class OntologyStore:
                 continue
             shared = mine & set(existing.placement.patterns())
             if shared:
-                msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {sorted(shared)[0]!r}"
+                msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {min(shared)!r}"
                 raise OntologyInvalidError(msg, details={"type": schema.name, "check": "file_pattern_collision"})

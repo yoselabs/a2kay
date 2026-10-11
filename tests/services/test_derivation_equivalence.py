@@ -64,16 +64,18 @@ _FILES: tuple[tuple[str, str], ...] = (
     ),
     (
         "Companies/acme/README.md",
-        "---\n"
-        "id: acme\n"
-        "type: company\n"
-        "title: Acme Corp\n"
-        "employer: robin\n"
-        "statements:\n"
-        "  - content: Acme employs Robin.\n"
-        "    link: '[[robin]]'\n"
-        "    evidence: ['[[scan]]']\n"
-        "---\nBody names [[robin]].\n",
+        (
+            "---\n"
+            "id: acme\n"
+            "type: company\n"
+            "title: Acme Corp\n"
+            "employer: robin\n"
+            "statements:\n"
+            "  - content: Acme employs Robin.\n"
+            "    link: '[[robin]]'\n"
+            "    evidence: ['[[scan]]']\n"
+            "---\nBody names [[robin]].\n"
+        ),
     ),
     ("People/robin/README.md", "---\nid: robin\ntype: person\ntitle: Robin\n---\nWorks at [[Acme Corp]].\n"),
     ("Notes/scan.md", "---\nid: scan\ntype: note\ntitle: scan\nstrength: documented\n---\nThe evidence.\n"),

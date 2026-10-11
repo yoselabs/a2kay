@@ -361,7 +361,7 @@ def index_vault(
         # difference on a full vault reindex).
         with store.transaction():
             store.delete_edges_from(uri)
-            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store)
+            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store=store)
 
     # --- bind, once, after the walk -----------------------------------------
     # Extraction above emitted every reference pending, keyed on the text as authored,
@@ -443,6 +443,7 @@ def _index_edges_for(
     body: str,
     items: list[InlineItem],
     schema: EntityType | None,
+    *,
     store: GraphWrites,
 ) -> int:
     """Emit one entity's edges. Returns how many were emitted.

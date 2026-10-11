@@ -1,7 +1,7 @@
 """The retrieval eval stays runnable: its corpus, its judgments, and its runner on 5 queries.
 
-The full run (`make eval-retrieval`) loads the embedding model and is not part of
-`make check`. This runs cold — keyword ranking, no model — so it costs seconds.
+The full run (`just eval-retrieval`) loads the embedding model and is not part of
+`just check`. This runs cold — keyword ranking, no model — so it costs seconds.
 """
 
 from __future__ import annotations

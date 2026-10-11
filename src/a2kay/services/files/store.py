@@ -12,7 +12,7 @@ import contextlib
 import functools
 import shutil
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
@@ -64,10 +64,7 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
 
 
-_Method = TypeVar("_Method", bound="Callable[..., Any]")
-
-
-def _readable(method: _Method) -> _Method:
+def _readable[Method: "Callable[..., Any]"](method: Method) -> Method:
     """A verb's entity whose file does not parse fails ``entity_unreadable`` (error-catalogue D6).
 
     This store is the only code that parses entity files for a verb, so the parse error
@@ -84,7 +81,7 @@ def _readable(method: _Method) -> _Method:
             msg = f"entity_unreadable: {ref.type}/{ref.id} does not parse ({cause})"
             raise EntityUnreadableError(msg, details={"ref": f"{ref.type}/{ref.id}", "cause": cause}) from exc
 
-    return cast("_Method", wrapped)
+    return cast("Method", wrapped)
 
 
 class VaultEntityStore:

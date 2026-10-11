@@ -297,7 +297,7 @@ class Report:
         return "\n".join(lines) + "\n"
 
     def worst_of(self, category: str) -> QueryResult:
-        return sorted((r for r in self.results if r.category == category), key=lambda r: (r.ndcg10, r.recall20, r.id))[0]
+        return min((r for r in self.results if r.category == category), key=lambda r: (r.ndcg10, r.recall20, r.id))
 
 
 _TABLE_HEAD = ("| slice | n | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |", "|---|---:|---:|---:|---:|---:|---:|")

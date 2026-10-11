@@ -5,7 +5,7 @@ the first text question the search index, which loads the embedding model. The s
 index is brought up warm (lexical build, then every embedding), as a server has it once
 its search-warm service has drained: a cold index runs hybrid as keyword-only, and the
 contracts measure the server agents meet, not its first seconds. Every module
-here carries `xdist_group("coldvault")` and the Makefile runs `--dist loadgroup`, so one
+here carries `xdist_group("coldvault")` and the justfile runs `--dist loadgroup`, so one
 worker builds one vault and pays one model load, instead of every worker building its own.
 """
 

@@ -255,7 +255,7 @@ class Retrieval:
             # carried in the cursor after it, so a later page never reranks (a2kay-t053).
             carried = _carried(after)
             if carried is None:
-                head = await self._head(text, phrasings, vectors, schemas, base, allowed, vis)
+                head = await self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
             else:
                 head = self._restore_head(carried, base, vectors[0], allowed, vis)
             ranked = _blend(base, head)
@@ -331,6 +331,7 @@ class Retrieval:
         phrasings: Sequence[str],
         vectors: Sequence[list[float] | None],
         schemas: Mapping[str, EntityType],
+        *,
         base: _Ranked,
         allowed: set[str] | None,
         visibility: Visibility,

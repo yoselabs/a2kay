@@ -147,11 +147,13 @@ _FROM_MATCH = "FROM search_fts JOIN search_chunks c ON c.cid = search_fts.rowid 
 _SCHEMA = (
     # `emb` sits before `body`: a scan that reads only the vector (or asks whether it is
     # NULL) stops at the record header instead of walking a long body's overflow pages.
-    "CREATE TABLE search_chunks(cid INTEGER PRIMARY KEY, node_uri TEXT, type TEXT, file TEXT NOT NULL, "
-    "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT, "
-    # The owning entity's effective sensitivity rank: every read filters on it in SQL,
-    # before ranking (entity-sensitivity D4, D7).
-    "sens INTEGER NOT NULL DEFAULT 0)",
+    (
+        "CREATE TABLE search_chunks(cid INTEGER PRIMARY KEY, node_uri TEXT, type TEXT, file TEXT NOT NULL, "
+        "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT, "
+        # The owning entity's effective sensitivity rank: every read filters on it in SQL,
+        # before ranking (entity-sensitivity D4, D7).
+        "sens INTEGER NOT NULL DEFAULT 0)"
+    ),
     "CREATE INDEX search_chunks_file ON search_chunks(file)",
     "CREATE INDEX search_chunks_key ON search_chunks(coalesce(node_uri, file))",
     "CREATE INDEX search_chunks_node ON search_chunks(node_uri)",
@@ -166,10 +168,14 @@ _SCHEMA = (
 #: Created after the bulk load (which indexes with one `rebuild`): every later insert and
 #: delete keeps the FTS index current in the same transaction.
 _TRIGGERS = (
-    "CREATE TRIGGER search_chunks_ai AFTER INSERT ON search_chunks BEGIN "  # noqa: S608 — constants only
-    f"INSERT INTO search_fts(rowid, body) VALUES (new.cid, {fold_sql('new.body')}); END",
-    "CREATE TRIGGER search_chunks_ad AFTER DELETE ON search_chunks BEGIN "  # noqa: S608 — constants only
-    f"INSERT INTO search_fts(search_fts, rowid, body) VALUES ('delete', old.cid, {fold_sql('old.body')}); END",
+    (
+        "CREATE TRIGGER search_chunks_ai AFTER INSERT ON search_chunks BEGIN "  # noqa: S608 — constants only
+        f"INSERT INTO search_fts(rowid, body) VALUES (new.cid, {fold_sql('new.body')}); END"
+    ),
+    (
+        "CREATE TRIGGER search_chunks_ad AFTER DELETE ON search_chunks BEGIN "  # noqa: S608 — constants only
+        f"INSERT INTO search_fts(search_fts, rowid, body) VALUES ('delete', old.cid, {fold_sql('old.body')}); END"
+    ),
 )
 
 
@@ -479,7 +485,7 @@ class SearchStore:
             _Row(node_uri, entity.type, rel, c.line, c.text, title, parent, _path(c.headings), c.section)
             for c in chunk_markdown(entity.body)
         ]
-        rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel, parent))
+        rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel, parent=parent))
         schema = schemas.get(entity.type)
         # The file's own mark and its kind's default, raised by what the graph derived for
         # the entity and its container: a new child of a restricted project is restricted
@@ -792,6 +798,7 @@ def _frontmatter_chunk_rows(
     fm: dict[str, Any],
     schema: EntityType | None,
     rel: str,
+    *,
     parent: str | None,
 ) -> list[_Row]:
     """Round 5 frontmatter chunks for one already-resolved entity.

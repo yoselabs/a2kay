@@ -37,7 +37,7 @@ findings + source links preserved in `docs/research/0035-config-autostart.md`) i
   dry, review the 28 shared citations, re-run with `{"apply": true}`. Blocked on the daemon
   vault question below.
 
-## Shipped this session (all on main, pushed, make check green each time)
+## Shipped this session (all on main, pushed, just check green each time)
 
 - `inbox-adoption-receipt` — `origin_path` on the intro inbox line (the "what's safe to
   delete from the drop folder" receipt).
@@ -67,4 +67,4 @@ findings + source links preserved in `docs/research/0035-config-autostart.md`) i
 
 Read-only real vault · no metered Anthropic API ($20/run — subscription/cheap only) · no PRs
 for solo repos (merge to main + push) · **do not spawn Fable — exhausted** · tests-first ·
-`make check` green with no carve-outs · commit messages end with the Co-Authored-By line.
+`just check` green with no carve-outs · commit messages end with the Co-Authored-By line.

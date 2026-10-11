@@ -1,4 +1,4 @@
-# Coverage settings for the contexts run of `make prune` (scripts/prune/run.py), in place of
+# Coverage settings for the contexts run of `just prune` (scripts/prune/run.py), in place of
 # pyproject's [tool.coverage.run].
 #
 # Child processes (`a2kay serve`, the daemon, the bridge, jobsdk) are measured by pytest-cov's own

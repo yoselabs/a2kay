@@ -199,7 +199,7 @@ now allowed when a test imports and calls it) appears at 45.
 
 | option | verdict | why |
 |---|---|---|
-| **Generated lineage index** (`make lineage`: contexts run in the container + static act target → `.lineage/index.json`, git-ignored) and a **per-change report**: for each test added or edited in the diff, print its act target, layer, the count of tests already on that target, the members with similarity ≥ 0.7, and whether a scenario reaches it | ✅ | derived, so it cannot drift. This research computed it in 127 s of contexts plus < 10 s of analysis. It answers "is this new test a twin?" when the test is written, which is cheaper than a prune afterwards |
+| **Generated lineage index** (`just lineage`: contexts run in the container + static act target → `.lineage/index.json`, git-ignored) and a **per-change report**: for each test added or edited in the diff, print its act target, layer, the count of tests already on that target, the members with similarity ≥ 0.7, and whether a scenario reaches it | ✅ | derived, so it cannot drift. This research computed it in 127 s of contexts plus < 10 s of analysis. It answers "is this new test a twin?" when the test is written, which is cheaper than a prune afterwards |
 | **AGENTS §2 placement rule, extended**: "a unit test's act target lives in the module its file mirrors; a unit test whose act target is a verb (`routers`, `app`, entrypoints) that a scenario reaches is a scenario row, unless it states a single-call rule." Enforced as a **ratchet**: a check lists unit files that mirror no module and fails only on new ones (135 files in `core/services/routers/bootstrap` on the allowlist today, shrinking; the other folders get their own rule or stay exempt) | ✅ | the rule exists and 75% of the files it addresses break it (135 of 181). Without a check it stays a wish |
 | `@pytest.mark.target("routers.entity:EntityRouter.create")` on every test | ❌ | 1,765 hand annotations that drift on the first rename, and the act target is already derivable |
 | a naming convention in test names (`test_<function>_…`) | ❌ | names are behaviour sentences on purpose (Beck's desiderata, `testing-strategy.md`). Names do not carry the target, and this would trade readability for something the index gives for free |
@@ -311,7 +311,7 @@ counted), statements, fan-out and IO kinds on both sides. **Fail only on growth 
 
 | tool | verdict | measured |
 |---|---|---|
-| **custom delta script** (~90 lines, radon-style cc + fan-out + IO kinds, per function, against the merge-base), in `make check-fast` | ✅ | 1.97 s on 61 files. Per function, delta-aware, exit code. The only option that does all of that |
+| **custom delta script** (~90 lines, radon-style cc + fan-out + IO kinds, per function, against the merge-base), in `just check-fast` | ✅ | 1.97 s on 61 files. Per function, delta-aware, exit code. The only option that does all of that |
 | radon (`radon cc -j`) | ✅ as the cc engine | full `src` in < 5 s. It counts boolean operators, which closes the ruff gap. It has no delta mode |
 | ruff C901 / PLR0912 / PLR0915 | keep, not enough | absolute, and mccabe undercounts (55 functions over 12 by radon pass it). Lowering the ceiling would fail ~88 untouched functions on day one |
 | xenon | ❌ | absolute ranks only. `--max-absolute C` already fails 9 blocks (rank D) with no baseline or delta. It is a stricter ruff C901 |
@@ -320,7 +320,7 @@ counted), statements, fan-out and IO kinds on both sides. **Fail only on growth 
 
 ### 4.1 Addendum: gate or report, measured on the last 30 commits
 
-Built as `scripts/lineage/check.py` (`make change-report`), with the thresholds above. Against the
+Built as `scripts/lineage/check.py` (`just change-report`), with the thresholds above. Against the
 merge-base with `main` it prints the same 3 rows as the prototype. Replayed per commit (each commit
 against its parent) over the 30 commits ending at `f4d6c69`:
 
@@ -335,21 +335,21 @@ against its parent) over the 30 commits ending at `f4d6c69`:
 **Verdict: report only.** ❌ as a gate: it would have blocked almost half the commits that touch
 code, a quarter of its flags are the refactor it asks for, and the rest are +1 steps on functions
 everyone already knows are hot, where a bug fix cannot reasonably carry the split. It also sees
-nothing inside `make check-container`: the image holds one commit, so merge-base = HEAD. ✅ as a
-report read before and after editing a function, next to the test count from `make lineage`;
+nothing inside `just check-container`: the image holds one commit, so merge-base = HEAD. ✅ as a
+report read before and after editing a function, next to the test count from `just lineage`;
 `--strict` exists for a later ratchet once the god functions are split.
 
 ## 5. Ranked actions
 
 | # | action | expected cut | cost | confidence |
 |---|---|---|---|---|
-| 1 | **`make prune DOMAIN=entities`, then `DOMAIN=index`.** The `run.py` pipeline never ran on them. The first and `ix` passes were cluster-scoped, run out of tree, on 401 and 164 items. `run.py`'s own `select()`, replayed on this run's contexts: **entities 1,039 candidate items = 828 functions, 7,433 lines; index 508 items = 413 functions, 4,044 lines.** Five-domain rate: 161 deletable of 444 candidates (36%), and 113 of the 161 deleted after the judgement rules (70%, counting the pure-logic cut) | **entities ~100–210 functions, index ~50–100** (half to full rate, × 70%). About 9 lines per function, so ~1,300–2,800 lines | entities owns 1,158 items by majority of covered lines, and its modules (`field_types`, `schema`) are the baseline every test reaches. So many candidates are other domains' tests, and the real rate may sit at the low end. Mutants will run to thousands: history's 1,217 took 66 min, so plan several hours in the container | medium |
+| 1 | **`just prune entities`, then `just prune index`.** The `run.py` pipeline never ran on them. The first and `ix` passes were cluster-scoped, run out of tree, on 401 and 164 items. `run.py`'s own `select()`, replayed on this run's contexts: **entities 1,039 candidate items = 828 functions, 7,433 lines; index 508 items = 413 functions, 4,044 lines.** Five-domain rate: 161 deletable of 444 candidates (36%), and 113 of the 161 deleted after the judgement rules (70%, counting the pure-logic cut) | **entities ~100–210 functions, index ~50–100** (half to full rate, × 70%). About 9 lines per function, so ~1,300–2,800 lines | entities owns 1,158 items by majority of covered lines, and its modules (`field_types`, `schema`) are the baseline every test reaches. So many candidates are other domains' tests, and the real rate may sit at the low end. Mutants will run to thousands: history's 1,217 took 66 min, so plan several hours in the container | medium |
 | 2 | **Conftest fixtures for the copied setup**: `entity_router` (36 `_setup`, 56 `EntityRouter(`), `_drop`, `c`, `_git`, `_layout`, `_trust`, `_version`. Delete the 21 private `run()` copies | **~320 lines certain** (96 identical copies), up to ~600 with same-name, near-identical bodies (`_setup` alone is 289 lines in 36 files). 0 tests, 0 items | low: mechanical, one folder at a time | high |
 | 3 | **Ratchet the placement rule** (§2.3): a check for unit files that mirror no module, allowlisting today's 135, plus the AGENTS §2 sentence on verb-targeting unit tests | 0 now. It stops regrowth: 593 unit tests call scenario-reached verbs today | ~40-line script | high |
-| 4 | **Per-change delta check** (§4) in `make check-fast` | 0 now. It stops `EntityRouter.create`-style growth (it caught `VaultEntityStore.create` 20 → 21 on this branch) | ~90-line script, 2 s | high |
+| 4 | **Per-change delta check** (§4) in `just check-fast` | 0 now. It stops `EntityRouter.create`-style growth (it caught `VaultEntityStore.create` 20 → 21 on this branch) | ~90-line script, 2 s | high |
 | 5 | **Merge the e2e quartet** (§1.1 #1) into one parametrized test, or delete 3 as twins of `tests/usecases/jobs/` scenarios (check with mutation) | −3 functions, ~−120 lines, −3 items if deleted | low | medium |
 | 6 | **Parametrize the remaining act-target groups** (§1.1 #2–8 and pairs) | **−~40 functions**, ~−150 lines net (tables cost lines), 0 items | low | high, but it is the smallest lever |
-| 7 | **`make lineage` and its per-change report** (§2.3) | 0. It makes items 1, 3 and 6 continuous instead of a campaign | half a day: contexts plus the act-target script | medium |
+| 7 | **`just lineage` and its per-change report** (§2.3) | 0. It makes items 1, 3 and 6 continuous instead of a campaign | half a day: contexts plus the act-target script | medium |
 | 8 | **Split the god functions** (`EntityRouter.create/update/delete`, `ValidationService.validate_entity`, `GraphRouter.validate_vault`, `VaultEntityStore.create`: fan-out 15–24, 202 act tests) by concern, then fold their tests into per-concern tables | unknown. Not measured: splitting deletes no test by itself | high, an OpenSpec change | untested |
 | 9 | Owner decision on the 39 tests mutation proved redundant but the ledger kept on judgement (snapshots, surfaces, secrets, git environment; 391 lines) | up to −39 functions and items, −391 lines | one decision | it is a policy call, not a measurement |
 

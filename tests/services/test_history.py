@@ -444,6 +444,7 @@ def test_the_scenario_invariant_names_a_refused_path_and_passes_a_clean_write(tm
 )
 def test_record_dirty_over_each_status_shape(
     tmp_path: Path,
+    *,
     entries: list[git.StatusEntry],
     select: Callable[[git.StatusEntry], bool] | None,
     committed: list[str],
@@ -533,13 +534,15 @@ def test_a_commit_waits_for_another_process_holding_the_write_lock(tmp_path: Pat
         [
             sys.executable,
             "-c",
-            "import fcntl, os, sys\n"
-            "fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\n"
-            "fcntl.flock(fd, fcntl.LOCK_EX)\n"
-            "open(sys.argv[2], 'w').close()\n"
-            "print('held', flush=True)\n"
-            "sys.stdin.read()\n"
-            "os.unlink(sys.argv[2])\n",
+            (
+                "import fcntl, os, sys\n"
+                "fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\n"
+                "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+                "open(sys.argv[2], 'w').close()\n"
+                "print('held', flush=True)\n"
+                "sys.stdin.read()\n"
+                "os.unlink(sys.argv[2])\n"
+            ),
             str(lock_file),
             str(vault / ".git" / "index.lock"),
         ],

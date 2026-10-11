@@ -49,7 +49,7 @@ A scenario tagged `@pending` SHALL be collected and reported as skipped. A scena
 
 #### Scenario: A pending scenario is visible in the run
 
-- **WHEN** `make check` runs with pending scenarios
+- **WHEN** `just check` runs with pending scenarios
 - **THEN** each is reported as skipped with reason `pending: steps not implemented`
 
 ### Requirement: Every scenario runs isolated

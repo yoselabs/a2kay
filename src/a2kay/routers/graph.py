@@ -19,7 +19,6 @@ from pydantic import Field
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.call_context import base_visibility, current_call
-from a2kay.core.entity import Entity
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import canonical_id
@@ -53,6 +52,7 @@ from a2kay.wire.models import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.core.entity import Entity
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.validation import ValidationService
 

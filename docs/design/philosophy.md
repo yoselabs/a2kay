@@ -5,7 +5,7 @@
 > resurfaces — reread this before reacting. It is the answer to those recurring
 > questions, written down so they don't have to be re-derived each time.
 
-Companion docs: `glossary.md` (terminology), `node-model-architecture.md`
+Companion docs: `CONTEXT.md` at the repo root (terminology), `node-model-architecture.md`
 (structure), `retrieval-surface.md` (how knowledge reaches a client). This one
 holds the positioning, the memory posture, the human UX, and the standing
 answers to recurring existential doubts.

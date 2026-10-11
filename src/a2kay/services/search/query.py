@@ -78,7 +78,7 @@ def _snippet(body: str, patterns: Sequence[str] = (), width: int = _SNIPPET) -> 
     return flat[start : start + width]
 
 
-def _hit(store: SearchStore, cid: int, score: float, match: Match | None, hits: int | None, patterns: Sequence[str]) -> Hit | None:
+def _hit(store: SearchStore, cid: int, score: float, match: Match | None, hits: int | None, *, patterns: Sequence[str]) -> Hit | None:
     row = store.chunk(cid)
     if row is None:
         return None
@@ -139,7 +139,7 @@ def search(
 
     hits = list(named[:limit])
     for m in text[: max(0, limit - len(hits))]:
-        hit = _hit(store, m.best_cid, m.score, "text", m.hits, patterns)
+        hit = _hit(store, m.best_cid, m.score, "text", m.hits, patterns=patterns)
         if hit is not None:
             hits.append(hit)
 
@@ -271,7 +271,7 @@ def _related(
             best[key] = (cid, score)
     out: list[Hit] = []
     for cid, score in list(best.values())[:n]:
-        hit = _hit(store, cid, score, "related", None, patterns)
+        hit = _hit(store, cid, score, "related", None, patterns=patterns)
         if hit is not None:
             out.append(hit)
     return out
@@ -281,7 +281,7 @@ def _similar(store: SearchStore, query: str, n: int, *, kinds: Collection[str] |
     """Any-word BM25, one hit per entity; ``score`` is ``1/(61+rank)``, the single-leg RRF it always was."""
     out: list[Hit] = []
     for rank, m in enumerate(store.lex_groups(query, n, kinds=kinds, visibility=visibility)):
-        hit = _hit(store, m.best_cid, rrf_score(rank), None, None, ())
+        hit = _hit(store, m.best_cid, rrf_score(rank), None, None, patterns=())
         if hit is not None:
             out.append(hit)
     return out

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 
-def run(coro: Coroutine[Any, Any, T]) -> T:
+def run[T](coro: Coroutine[Any, Any, T]) -> T:
     """Drive one coroutine to completion on a fresh event loop.
 
     a2kay's verbs are `async def` and the suite drives them with `asyncio.run`

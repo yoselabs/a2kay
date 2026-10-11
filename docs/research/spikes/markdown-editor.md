@@ -120,7 +120,7 @@ dispatches `new CustomEvent` on `window`), plus `addEventListener`/`dispatchEven
 
 - (c) textarea: ~0.5 day (form, line-ending rule, `version` hidden field, htmx preview).
 - (a) CodeMirror lean: ~1–2 days on top (committed `dist/editor.js` built by `npx esbuild`, outside
-  `make check`; mount over the textarea as progressive enhancement; wikilink decorate + autocomplete).
+  `just check`; mount over the textarea as progressive enhancement; wikilink decorate + autocomplete).
 - (b) Milkdown: weeks to reach round-trip parity, and parity can't be proven. You'd need a
   byte-diff guard on save ("this save will rewrite N lines — confirm") anyway.
 

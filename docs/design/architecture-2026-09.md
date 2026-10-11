@@ -8,7 +8,7 @@ Stage 1 / Stage 2 issues in `bd`. Read this when someone proposes one of the def
 again, or when a deferral's trigger is reached.
 
 Method: the `codebase-design` vocabulary (module, interface, depth, seam, leverage, locality)
-and its deletion test. Domain terms follow `docs/glossary.md`.
+and its deletion test. Domain terms follow `CONTEXT.md`.
 
 ---
 
@@ -241,6 +241,6 @@ Reading the tracker and the ADRs changed the plan more than any design did.
   Generalize that; do not invent a second mechanism.
 - **Boot errors as the enforcement posture** — `owner_daemon.py:249-256` has a capped restart
   budget and the menubar surfaces one glyph. On a personal daily driver a config typo must fail
-  `make check`, not park the server.
+  `just check`, not park the server.
 - **An alias table for reference spellings** — contradicts ADR 0030.
 - **Golden / snapshot testing** — the suite deliberately has none.

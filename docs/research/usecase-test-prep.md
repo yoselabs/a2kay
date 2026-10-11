@@ -282,8 +282,8 @@ Counts are Python forks; children are extra. Medians of 5 runs.
 
 | run | wall | CPU (user+sys) |
 |---|---|---|
-| `make test-fast` | 300 s (422 and 513 s on repeats) | 876 s |
-| `make test` | 327 s | 925 s |
+| `just test-fast` | 300 s (422 and 513 s on repeats) | 876 s |
+| `just test` | 327 s | 925 s |
 | `-n 7` | 560 s | 1,117 s |
 
 - **Coverage** adds 9%. It is not the lever.
@@ -342,7 +342,7 @@ Counts are Python forks; children are extra. Medians of 5 runs.
 
 | | host | container |
 |---|---|---|
-| `make test-fast` wall | 300–513 s | 232–259 s |
+| `just test-fast` wall | 300–513 s | 232–259 s |
 | CPU (user+sys) | 876 s | 2,220–2,400 s (9.3–9.6 of 14 cores busy) |
 | passed / failed | 3,392 / 0 | 3,384 / 8 |
 | `test_history_sync.py` in the run / alone | 575 s / 103 s | 32 s / 12.4 s |
@@ -376,13 +376,13 @@ The model tests ran in the container, from a read-only mount of the HF cache.
   - macOS `tar` adds `._*` files unless run with `COPYFILE_DISABLE=1 --no-mac-metadata`.
   - `uv.lock` pins CUDA torch on Linux: about 4 GB of NVIDIA wheels in a CPU-only image.
 
-### 10b. `make test-container` against host `make test` (2026-10-10)
+### 10b. `just test-container` against host `just test` (2026-10-10)
 
 The make targets of `scripts/prune/test.Dockerfile`: the code is copied into the image, the model
 cache is mounted read-only, and `llama.cpp` is built for CPU so the `model` tests run. Same tree,
 back to back, 14 cores, no other container running.
 
-| | host `make test` | `make test-container` |
+| | host `just test` | `just test-container` |
 |---|---|---|
 | wall, whole target | 337 s | 56.5 s (6.0× faster) |
 | pytest alone | 328 s | 51.6 s |

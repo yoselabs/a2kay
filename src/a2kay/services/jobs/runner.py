@@ -88,6 +88,12 @@ def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collec
     return record
 
 
+# A job runs under a process cap (`nproc`), and anything that loads numpy (sqlite-vec does) starts
+# an OpenBLAS pool of one thread per core at import; numpy 2's OpenBLAS aborts the job when the cap
+# refuses one. A job needs no BLAS pool: one thread each, unless the operator's env says otherwise.
+_ONE_THREAD_POOLS = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+
+
 def _limits(overrides: dict[str, int]) -> Limits:
     """a2kay's default limits, with the job's ``resource_limits`` block over them (D-3)."""
     return Limits(
@@ -121,7 +127,13 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
         # `{}` for no arguments: any-proc v0.1.0 leaves the child the parent's stdin when
         # `args` is None, and the child's read of an open terminal waits out the timeout
         # (a2kay-eabf). The job sees `{}` for no arguments either way.
-        out = call(argv, args={} if args is None else args, env=env, timeout=timeout, limits=_limits(meta.resource_limits))
+        out = call(
+            argv,
+            args={} if args is None else args,
+            env={**_ONE_THREAD_POOLS, **env},
+            timeout=timeout,
+            limits=_limits(meta.resource_limits),
+        )
     except ArgsError as exc:  # the one translation point: refused before anything spawned (D-1)
         msg = f"job {exc}"
         raise JobInvalidError(msg, details={"job": meta.name, "check": "job_args_invalid"}) from exc

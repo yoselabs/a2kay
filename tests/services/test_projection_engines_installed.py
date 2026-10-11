@@ -30,10 +30,10 @@ WHAT IT DOES NOT CATCH
 
 HOW IT IS ARMED
 ---------------
-It is a plain pytest test under ``tests/``, so it runs on ``make test`` and on
-``make check`` (the DoD gate) with no separate invocation, no marker, and no opt-in
-flag. There is no CI in this repo — ``make check`` is self-invoked by a human or an
-agent, and that is the honest limit of this guard's arming.
+It is a plain pytest test under ``tests/``, so it runs on ``just test`` and on
+``just check`` (the DoD gate) with no separate invocation, no marker, and no opt-in
+flag. CI (``.github/workflows/ci.yml``) runs ``just check`` too, so the guard is armed there as
+well as on every developer run.
 """
 
 from __future__ import annotations

@@ -8,18 +8,18 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-make check    # guard preset blueprint lint typecheck archlint spell deps test
+uv run just check    # guard preset blueprint lint typecheck archlint spell deps test
 ```
 
-`make check` runs that gate inside the Linux test container when Docker answers (64 s against
+`just check` runs that gate inside the Linux test container when Docker answers (64 s against
 ~340 s on the macOS host, whose scanner reads every process start). Without Docker, and in CI (`CI`
-set), it runs in place; `make check-host` forces the host.
+set), it runs in place; `just check-host` forces the host.
 
-While iterating, `make test-fast` runs the same suite on every core without coverage
-(~50 s against ~300 s). It is the inner loop, never the gate: Done is `make check`.
-The suite in the gate leaves out two layers (§2): `model` runs after it as `make test-model`
+While iterating, `just test-fast` runs the same suite on every core without coverage
+(~50 s against ~300 s). It is the inner loop, never the gate: Done is `just check`.
+The suite in the gate leaves out two layers (§2): `model` runs after it as `just test-model`
 where the model cache exists (SKIPPED, and said so, where it does not: cloud, CI), and `slow`
-runs only as `make test-slow`.
+runs only as `just test-slow`.
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
 plus a2kay's own `archlint`. All of it must be green over all of `src/` and
@@ -44,7 +44,7 @@ is the enforcement** — a hook is per-clone and anything claiming `core.hooksPa
 can disable it silently.
 
 **No carve-outs.** "Pre-existing drift", "unrelated file", "that's a separate
-change", or "only my files are clean" do **not** satisfy Done. If `make check`
+change", or "only my files are clean" do **not** satisfy Done. If `just check`
 is red for any reason, the task is not finished — fix it in this change. A file
 is never exempt because it belongs to "another thing"; the gate is whole-codebase
 or it is nothing.
@@ -73,9 +73,9 @@ deferral.
   child processes (a unit test starts no a2kay process: run the CLI in-process with
   `tests/_cli.py`; a process boundary under test is a use-case scenario), sleeps and timeouts
   (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
-  fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `make test-slow`
-  runs those, outside the gate. Real models run only under `model` (`make test-model`), which
-  `make check` runs where the model cache exists and reports as SKIPPED where it does not.
+  fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `just test-slow`
+  runs those, outside the gate. Real models run only under `model` (`just test-model`), which
+  `just check` runs where the model cache exists and reports as SKIPPED where it does not.
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
   and it covers the sibling paths: every verb that takes the broken input, not only the one
   that broke.
@@ -98,10 +98,10 @@ deferral.
 - Before hand-rolling a private helper, grep the primitive shelf
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
-- Before changing a function, read its row in `.lineage/ranking.md` (`make lineage`, generated
+- Before changing a function, read its row in `.lineage/ranking.md` (`just lineage`, generated
   and never committed): how many tests aim at it, its fan-out and complexity. A function many
   tests aim at gets its new test as a row in an existing table, not a new function. After the
-  change, run `make change-report` and justify, or undo, any growth it flags.
+  change, run `just change-report` and justify, or undo, any growth it flags.
 
 The six below are code rules, not process. Each is written down because the linter
 that would have caught it is deliberately off, or because no linter expresses it —
@@ -330,12 +330,12 @@ Beads (`bd`) — the repo's own tracker. GitHub Issues are not used for task tra
 
 ### Domain docs
 
-Single-context: `docs/glossary.md` carries the vocabulary, `docs/adr/` the decisions, `openspec/specs/` the behavior specs. See `docs/agents/domain.md`.
+Single-context: `CONTEXT.md` carries the vocabulary, `docs/adr/` the decisions, `openspec/specs/` the behavior specs. See `docs/agents/domain.md`.
 
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
-Done = `make check` green over the whole repo. Never `--no-verify`. Commit only on the owner's yes.
+Done = `just check` green over the whole repo. Never `--no-verify`. Commit only on the owner's yes.
 Read a file below when its trigger applies, not before.
 
 | file | read when |
@@ -348,6 +348,7 @@ Read a file below when its trigger applies, not before.
 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
 | [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
 | [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |
+| [docs/agents/mcp.md](docs/agents/mcp.md) | before writing or changing mcp code |
 
 Run `/blueprint` to audit this repo's setup; it changes nothing until the owner says yes.
 <!-- blueprint:end -->

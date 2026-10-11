@@ -1,38 +1,14 @@
-# ADR 0046 — The knowledge folder, and vaults inside project repositories
+---
+id: 0046
+title: The knowledge folder, and vaults inside project repositories
+statement: A knowledge folder holds the vault as a subfolder (MCP-only agents, self-emptying Import/); a vault in a project repo leaves history to git, allows direct edits, validates and has its own kinds.
+concerns: [config, storage]
+status: proposed
+decided_by: owner
+updated: 2026-10-09
+---
 
-**Date:** 2026-10-09
-**Status:** Proposed (shaped with the owner, 2026-10-05 → 2026-10-09; the choices marked "owner" are theirs).
-**Y-statement:** In the context of people and agents not knowing which folder to open, where to drop
-files or do scratch work, and how a knowledge base inside a code repository should behave — with
-sessions labelled "Drop", agents able to edit vault files with shell commands, a drop folder that
-never shows a file was taken, and coding teams (ADR 0042's first outside audience) needing project
-knowledge in their repo — we decided **that every session opens a knowledge folder holding the vault
-as a subfolder, that agents reach a personal vault only through MCP, that the drop folder empties
-itself like an inbox, that how a vault stores and syncs is a property written in the vault, and that a
-vault inside a project repository leaves history to the repository's git, accepts direct edits, is
-guarded by validation, and carries its own kinds** — accepting new engine work (repo storage mode,
-slug ids, a serverless validator, path overrides, a second storage mode for synced folders) and a
-knowledge folder that is regenerated on each machine.
-
-## Context
-
-- Design record, superseded by this ADR for everything it decides:
-  `docs/design/user-journeys.md`, `docs/design/working-model.md` (rounds 1–8),
-  `docs/design/repo-mode-experience.md`, `docs/design/game-design-ontology.md`. Their research
-  (sources inline there): note tools, AI memory products, team wikis and docs-as-code, drop-folder
-  products, agent-native knowledge bases (GBrain, Karpathy's LLM Wiki, OpenClaw, Hermes), Confluence
-  and Notion agent integrations, iCloud and git, game-design documentation practice; role-played
-  interviews; one Fable review.
-- Before: the owner opened sessions in `~/Documents/Drop`, the parent of the drop folder; scratch
-  sat next to a folder that auto-imports; the vault was guarded only by a Claude Code
-  `Write`/`Edit` deny that shell commands bypass; the drop sweep copied files and left them, so
-  nothing showed a file was taken.
-- Claude Code can deny reads and writes for its file tools and recognised shell commands, and the
-  sandbox enforces it for every shell command — but an allow rule cannot carve an exception out of a
-  deny rule, so "deny the vault except one subfolder" is not enforceable.
-- git's own FAQ: do not sync any part of a repository with a cloud sync service.
-- Trial project for repo mode: `lifesim` (the owner's game), which already keeps decisions, research
-  reports and raw notes in its repo.
+# 0046 — The knowledge folder, and vaults inside project repositories
 
 ## Decision
 
@@ -104,6 +80,26 @@ knowledge folder that is regenerated on each machine.
     systems and tech parts (id, status and links in frontmatter, prose under a matching heading).
     Beads stay the work queue and never hold options.
 
+## Context
+
+- Design record, superseded by this ADR for everything it decides:
+  `docs/design/user-journeys.md`, `docs/design/working-model.md` (rounds 1–8),
+  `docs/design/repo-mode-experience.md`, `docs/design/game-design-ontology.md`. Their research
+  (sources inline there): note tools, AI memory products, team wikis and docs-as-code, drop-folder
+  products, agent-native knowledge bases (GBrain, Karpathy's LLM Wiki, OpenClaw, Hermes), Confluence
+  and Notion agent integrations, iCloud and git, game-design documentation practice; role-played
+  interviews; one Fable review.
+- Before: the owner opened sessions in `~/Documents/Drop`, the parent of the drop folder; scratch
+  sat next to a folder that auto-imports; the vault was guarded only by a Claude Code
+  `Write`/`Edit` deny that shell commands bypass; the drop sweep copied files and left them, so
+  nothing showed a file was taken.
+- Claude Code can deny reads and writes for its file tools and recognised shell commands, and the
+  sandbox enforces it for every shell command — but an allow rule cannot carve an exception out of a
+  deny rule, so "deny the vault except one subfolder" is not enforceable.
+- git's own FAQ: do not sync any part of a repository with a cloud sync service.
+- Trial project for repo mode: `lifesim` (the owner's game), which already keeps decisions, research
+  reports and raw notes in its repo.
+
 ## Rejected
 
 - **The vault as the folder a session opens.** Strict MCP-only would block every write in the
@@ -127,3 +123,8 @@ knowledge folder that is regenerated on each machine.
   `~/Documents/Drop/Inbox` becomes `Knowledge/Import/`. Job trust is keyed to the vault path and must
   be granted again.
 - Engine work is tracked as beads under the epic for this ADR.
+
+## History
+
+- 2026-10-09: proposed (shaped with the owner, 2026-10-05 to 2026-10-09; the choices marked "owner" are theirs).
+- 2026-10-09: if accepted, amends [[0040-server-owned-history]] (repo-mode exception), the drop-directory clause of [[0034-attachment-ingestion-mode-matched-widget-first]], and builds on [[0042-packs-ship-solutions]].

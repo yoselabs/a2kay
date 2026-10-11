@@ -15,7 +15,7 @@ The manual steps below are the mechanism; the **menu-bar app** is the ergonomic 
 them. Build the dev bundle and launch it — starting the app *is* starting the owning server:
 
 ```bash
-make app          # builds dist/a2kay.app (+ dist/a2kay.dmg)
+uv run just app      # builds dist/a2kay.app (+ dist/a2kay.dmg)
 open dist/a2kay.app
 ```
 

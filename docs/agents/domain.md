@@ -1,52 +1,34 @@
-# Domain Docs
-
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+# Domain language and decisions
 
 This repo is **single-context**: one set of domain docs at the root, no per-package contexts.
 
-## Before exploring, read these
+| what | where | rule |
+|---|---|---|
+| Glossary | `CONTEXT.md` at the repo root | One canonical name per concept; each entry has a definition and, where a stray name exists, `_Avoid_:` names. Use these names in code, tests, beads and commits |
+| Decisions | `docs/adr/NNNN-slug.md` | One file per decision topic, numbered, never renumbered (0001–0025 live in the owner's project vault, outside this repo). Living: rewritten when the decision changes |
+| Decision index | `docs/adr/INDEX.md` | Generated from ADR frontmatter, one line per decision in force; never hand-edit. It is all you need to work: open an ADR only to challenge or change it |
+| Behavior specs | `openspec/specs/` | One capability per directory: what the system *should* do. A contradiction there is a change proposal, not an edit |
+| Design docs | `docs/design/` | Longer-form design records (`docs/design/philosophy.md`, `docs/design/node-model-architecture.md`, `docs/design/primitive-shelf.md`, …) |
 
-- **`docs/glossary.md`**: the vocabulary. This repo has no root `CONTEXT.md` — the glossary is where
-  domain terms are defined, so read it wherever a skill's instructions say `CONTEXT.md`.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. Numbered files
-  (`0026-…` onward) are the decision record; the named files alongside them (`philosophy.md`,
-  `node-model-architecture.md`, `primitive-shelf.md`, …) are longer-form design docs on the same footing.
-- **`openspec/specs/`**: the behavior specs, one capability per directory. This is where a
-  capability's requirements actually live — a skill that reasons about what the system *should* do
-  reads here, not from the code.
+## CONTEXT.md
 
-If any of these don't exist, **proceed silently**. Don't flag their absence; don't suggest creating
-them upfront. The `/domain-modeling` skill creates them lazily when terms or decisions actually get resolved.
+- Add a term the moment a concept needs a name; rename in code when a term changes.
+- A term in two senses is two terms. Resolve it, do not footnote it.
+- General engineering words keep their ordinary meaning; define only what is yours.
+- A concept you need that is not there is a signal: either you are inventing language the project
+  does not use (reconsider) or there is a real gap (add the term).
 
-## File structure
+## ADRs
 
-```
-/
-├── AGENTS.md               ← the working agreement; read first
-├── docs/
-│   ├── glossary.md         ← vocabulary (this repo's CONTEXT.md)
-│   ├── adr/                ← decisions, numbered + named design docs
-│   └── design/
-├── openspec/
-│   ├── specs/              ← per-capability behavior specs
-│   └── changes/            ← in-flight change proposals
-└── src/a2kay/
-```
+- Frontmatter: `id`, `title`, `statement` (one line, the decision as it stands), `concerns`, `status`
+  (proposed/accepted/superseded/rejected), `decided_by`, `updated`.
+- Body, short: the decision and why on top; rejected options, one line each with the reason;
+  `## History` below: dated entries, each with what changed, the trigger, and why the dropped choice was dropped.
+- Changing a decision: rewrite the top, move the old decision into History. Do not open a new ADR for
+  the same topic; that splits its history.
+- Write one when a choice has two defensible answers and a cost, or when you overrule a default.
+- After any ADR change: `blueprint adr-index --repo . --write`; the gate fails on a stale index.
+- Output that contradicts an ADR says so explicitly instead of silently overriding:
+  _Contradicts ADR 0029 (two-layer validation), but worth reopening because…_
 
-## Use the glossary's vocabulary
-
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a
-test name), use the term as defined in `docs/glossary.md`. Don't drift to synonyms the glossary
-explicitly avoids.
-
-If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language
-the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
-
-## Flag ADR conflicts
-
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
-
-> _Contradicts ADR-0029 (two-layer validation), but worth reopening because…_
-
-The same applies to a spec under `openspec/specs/`: a contradiction there is a change proposal,
-not an edit. Say so instead of writing through it.
+Ask the owner before recording a decision as accepted; draft it as `proposed`.

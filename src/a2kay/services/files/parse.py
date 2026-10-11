@@ -94,7 +94,7 @@ def parse(
     found = _identify(rel, doc, schemas)
     if found is None:
         return None
-    return _entity(vault, found.uri, found.captures.get("parent_path"), doc, schemas, containers)
+    return _entity(vault, found.uri, found.captures.get("parent_path"), doc, schemas, containers=containers)
 
 
 def parse_as(vault: Path, rel: str, doc: Document, schemas: Mapping[str, EntityType], ref: EntityURI) -> Entity:
@@ -102,7 +102,7 @@ def parse_as(vault: Path, rel: str, doc: Document, schemas: Mapping[str, EntityT
     it asked for. A hand edit that confuses identification still reads as that entity."""
     found = _identify(rel, doc, schemas)
     captures = found.captures if found is not None and found.type == ref.type else {}
-    return _entity(vault, ref, captures.get("parent_path"), doc, schemas, None)
+    return _entity(vault, ref, captures.get("parent_path"), doc, schemas, containers=None)
 
 
 def _entity(
@@ -111,6 +111,7 @@ def _entity(
     parent_path: str | None,
     doc: Document,
     schemas: Mapping[str, EntityType],
+    *,
     containers: dict[str, EntityURI | None] | None,
 ) -> Entity:
     fm = doc.frontmatter

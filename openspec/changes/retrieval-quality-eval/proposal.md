@@ -20,8 +20,8 @@ ranking, and none can be shown to without a graded benchmark and a recorded base
 - `tests/retrieval_eval/runner.py`: runs each query through the `find` verb in-process
   (`GraphRouter.query(text=...)`), computes nDCG@10, Recall@20 and MRR per query and per
   category with latency p50/p95, and writes a JSON and a markdown report.
-- `make eval-retrieval` runs it warm (every chunk embedded, ~1 min). Not in `make check`.
-- `tests/retrieval_eval/test_smoke.py` (in `make check`, cold, seconds): the corpus is
+- `just eval-retrieval` runs it warm (every chunk embedded, ~1 min). Not in `just check`.
+- `tests/retrieval_eval/test_smoke.py` (in `just check`, cold, seconds): the corpus is
   deterministic and sized, filler never holds an anchor topic, every judgment resolves,
   multi-hop answer sets equal the link walk they name, the metrics are right, and the
   runner runs five queries.
@@ -39,6 +39,6 @@ behaviour moves. Marked `skip_specs` in `.openspec.yaml`.
 ## Impact
 
 - New: `tests/retrieval_eval/`, `docs/research/retrieval-eval-baseline.{md,json}`.
-- Changed: `Makefile` (`eval-retrieval`), `.gitignore` (`.eval/`).
+- Changed: `justfile` (`eval-retrieval`), `.gitignore` (`.eval/`).
 - A retrieval change reports its delta against the baseline by re-running
-  `make eval-retrieval`; a change to the corpus or judgments re-records the baseline.
+  `just eval-retrieval`; a change to the corpus or judgments re-records the baseline.

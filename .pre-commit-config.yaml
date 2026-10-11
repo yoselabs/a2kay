@@ -83,8 +83,8 @@ repos:
 - repo: local
   hooks:
   - id: gate
-    name: make check
-    entry: make check
+    name: just check
+    entry: uv run just check
     language: system
     always_run: true
     pass_filenames: false

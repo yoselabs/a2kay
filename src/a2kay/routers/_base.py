@@ -101,7 +101,7 @@ def _expose(surfaces: tuple[Surface, ...] | None) -> tuple[Surface, ...]:
     return tuple(s for s in _SURFACES if s in listed)
 
 
-def _stamp(fn: _F, marker: VerbMarker) -> _F:
+def _stamp[F: "Callable[..., Any]"](fn: F, marker: VerbMarker) -> F:
     object.__setattr__(fn, VERB_MARKER_ATTR, marker)
     return fn
 

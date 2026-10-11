@@ -23,7 +23,7 @@ service, or server.
 
 - **GIVEN** the migration is complete
 - **WHEN** `src/a2kay` is scanned for `a2kit` imports
-- **THEN** none are found, and a2kit is absent from `pyproject.toml` and the `Makefile`
+- **THEN** none are found, and a2kit is absent from `pyproject.toml` and the `justfile`
 
 #### Scenario: One composition root
 

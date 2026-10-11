@@ -1,9 +1,9 @@
 # ruff: noqa: INP001, T201 — a script folder; the report goes to stdout
-"""`make change-report`: every function changed against a base, its shape before and after, and its tests.
+"""`just change-report`: every function changed against a base, its shape before and after, and its tests.
 
 Per function whose body or signature differs from the base (default: `git merge-base main HEAD`,
 the working tree included), print cc, branches, statements, fan-out and IO kinds on both sides,
-and how many tests aim at it and reach it in the last `make lineage` index (`.lineage/index.json`).
+and how many tests aim at it and reach it in the last `just lineage` index (`.lineage/index.json`).
 
 A row is flagged when the change grows a function past a cap (docs/research/
 test-merge-and-complexity.md §4). Growth only: the functions already over a cap pass until they
@@ -13,7 +13,7 @@ are touched in the wrong direction.
     fan-out rises and ends above 12    (p90 is 6; the hotspot functions sit at 15-24)
     io      gains a kind and ends with two or more (reported only: blind behind collaborators)
 
-It reports and exits 0. `--strict` exits 1 on a cc or fan-out flag; `make check` does not pass
+It reports and exits 0. `--strict` exits 1 on a cc or fan-out flag; `just check` does not pass
 it (the 30-commit measurement behind that is in the research doc's §4 addendum).
 """
 
@@ -64,7 +64,7 @@ def flags(old: Shape | None, new: Shape) -> tuple[list[str], list[str]]:
 
 def load_index() -> tuple[dict, str]:
     if not INDEX.exists():
-        return {}, "no .lineage/index.json: run `make lineage` for the test columns"
+        return {}, "no .lineage/index.json: run `just lineage` for the test columns"
     data = json.loads(INDEX.read_text())
     rev = data.get("rev", "?")
     behind = git("rev-list", "--count", f"{rev}..HEAD")

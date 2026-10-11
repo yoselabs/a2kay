@@ -18,7 +18,7 @@ as "an enum value outside the list is refused", is a unit test and does not belo
    folder; the rest record the other capabilities it crosses. A bug fix's scenario also
    carries `@bug:<bead id>`.
 4. **Actor tags**: `@agent` (MCP), `@owner` (CLI/menubar/daemon), `@scheduler` (jobs).
-   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@git`, `@slow` (over 3.5 s, with the reason in the scenario; `make test-slow`, outside the gate), `@model` (a real ML model; `make test-model`), `@macos`. The cost tags decide
+   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@git`, `@slow` (over 3.5 s, with the reason in the scenario; `just test-slow`, outside the gate), `@model` (a real ML model; `just test-model`), `@macos`. The cost tags decide
    which gate a scenario runs in. Models stay fake by default, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
    `tests/conftest.py`): tag `@model` only when the scenario is about what the model ranks.
 5. **Write from `STEPS.md` verbatim.** A step that is missing is proposed there, not coined
@@ -60,8 +60,8 @@ history went degraded, or a touched path is missing from its commit. A verb refu
 file's name (a `.env`, an `id_rsa`) before it writes (secret-names), so no verb's scenario should
 reach history's refuse-list; one that writes such a file by hand carries `@expects_refusal`.
 
-The `history/` domain and every `@git` scenario run on a real git vault. `make test-usecases`
-runs the rest on the recording history, for iterating. `make check` and `make test-usecases-git`
+The `history/` domain and every `@git` scenario run on a real git vault. `just test-usecases`
+runs the rest on the recording history, for iterating. `just check` and `just test-usecases-git`
 (`A2KAY_USECASES_GIT=1`) run every scenario on real git. A new kind of path name gets its row in the path-shape table in
 `tests/services/test_history.py`, not a scenario.
 

@@ -52,13 +52,13 @@ Isolation:
       (114 → 297 cpu-s). Kept, as the design says; the fork count is the lever.
 - [ ] 2.10c Gate per design §3a-revised: `RecordingHistory` (only `_commit` faked) in plain
       scenarios, the autouse no-refusal invariant, path-shape tables, a real-git adapter contract
-      suite, `history` domain on git; `make check` runs every scenario on real git.
+      suite, `history` domain on git; `just check` runs every scenario on real git.
 - [ ] 2.11 `wait_until`; a clock seam in `build_components`; port 0 and a known-dead port;
       overridable package path for `build_identity` (version-skew scenarios: 20 s → 7 s).
 
 Guards:
 
-- [ ] 2.12 Checks in `make check`:
+- [ ] 2.12 Checks in `just check`:
       - every `@spec` tag names a capability;
       - every folder matches its domain;
       - every step matches STEPS.md;
@@ -66,7 +66,7 @@ Guards:
       - no `@pending` scenario whose steps all exist.
 - [ ] 2.13 `spec(cap)` and `feature(name)` markers for the inner loop. Pin `pytest-bdd<9`.
 - [ ] 2.13b Mark the existing slow tiers: the history tests `git`, the e2e/CLI tests `subprocess`,
-      the coldvault contracts `slow`. A `make test-loop` target runs
+      the coldvault contracts `slow`. A `just test-loop` target runs
       `-m "not git and not subprocess and not net and not model and not slow"` with `-n0` under 25
       selected tests, and is ~100 s for the whole suite. The gate still runs everything.
 - [ ] 2.13c Unit-suite speed (research §11): `xdist_group` for the shared module fixtures; a
@@ -78,15 +78,15 @@ Guards:
       a local identity.
 - [ ] 2.13e Optional container runner for the agent loop (OrbStack, code on the image filesystem,
       `docker cp` + exec, ~12 s turnaround); CPU-only torch for Linux (`a2kay-i17x`).
-- [ ] 2.13f `make test-unit` (everything except `tests/usecases`) and `make test-usecases`;
-      `make test` runs both. No folder move: unit tests reach their domain folders with the code
+- [ ] 2.13f `just test-unit` (everything except `tests/usecases`) and `just test-usecases`;
+      `just test` runs both. No folder move: unit tests reach their domain folders with the code
       (ADR 0045).
-- [ ] 2.14 A lock (`flock`) around `make test`/`test-fast` so parallel sessions queue instead of
+- [ ] 2.14 A lock (`flock`) around `just test`/`test-fast` so parallel sessions queue instead of
       stacking.
 
 ## 3. Implement steps and un-pend, domain by domain
 
-Each domain is done when its scenarios pass, no `@pending` is left in it, and `make check` is
+Each domain is done when its scenarios pass, no `@pending` is left in it, and `just check` is
 green. Order: by bugs caught per hour.
 
 - [ ] 3.1 `entities/`
@@ -117,4 +117,4 @@ its test in between.
 
 - [x] 4.1 Reword AGENTS.md "Tests-first": map a scenario to a test at the highest level that can
       observe it; a workflow bug's regression test is a scenario in its goal's feature.
-- [ ] 4.2 `openspec validate use-case-layer --strict`; `make check` green.
+- [ ] 4.2 `openspec validate use-case-layer --strict`; `just check` green.

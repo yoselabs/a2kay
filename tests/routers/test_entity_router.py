@@ -210,7 +210,7 @@ def test_create_auto_mint_increments_on_second_call(vault: Vault) -> None:
         pytest.param("source", "17", "Pan & Yang 2024", "Sources/17-pan-yang-2024.md", "source/17", id="source-lands-top-level"),
     ],
 )
-def test_create_lands_where_the_kind_places_it(vault: Vault, type_: str, id_: str, title: str, path: str, ref: str) -> None:
+def test_create_lands_where_the_kind_places_it(vault: Vault, *, type_: str, id_: str, title: str, path: str, ref: str) -> None:
     router, layout = vault.entity_router(), vault.layout
     out = run(router.create(type_=type_, id_=id_, title=title))
     assert (layout.vault_root / path).exists()

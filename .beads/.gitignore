@@ -78,3 +78,7 @@ bd.db
 
 # JSONL exports: never tracked, the Dolt history is the record (blueprint backlog.no-tracked-export)
 *.jsonl
+
+# Added by bd (missing required patterns)
+*.gate.lock*
+dolt-server-config.yaml

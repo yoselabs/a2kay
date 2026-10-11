@@ -282,7 +282,7 @@ Derived from §2–§4. None of it is decided.
 
 Defaults proposed for two more questions:
 
-- **Gate the use-case layer in `make check`.** The FastMCP in-memory client is fast, and a
+- **Gate the use-case layer in `just check`.** The FastMCP in-memory client is fast, and a
   separate target is how a layer ends up never run.
 - **Tag each spec scenario with the use-case file that covers it.** That turns the §3
   traceability check into a script instead of a sampling pass.
@@ -390,7 +390,7 @@ The use-case layer is now the openspec change `use-case-layer`, on branch `spike
   vocabulary to 68 phrases, and a checker confirms every step in every feature matches exactly
   one of them.
   - Conclusion: the step library does not prevent sprawl by itself. A fixed vocabulary file and a
-    checker in `make check` do (change task 2.8).
+    checker in `just check` do (change task 2.8).
 - **Bugs.** Writing the scenarios against live behaviour surfaced 8 bugs, filed as `a2kay-azii`,
   `a2kay-eabf`, `a2kay-kg4o`, `a2kay-6vgd`, `a2kay-8kv6`, `a2kay-gv74`, `a2kay-1tga` and
   `a2kay-kcvj`.
@@ -403,11 +403,11 @@ Owner decision: a test over 3.5 s is a defect, and real models run only in one l
 
 | | before | after |
 |---|---|---|
-| `make test` (suite + coverage) | 87 s, 2,527 tests | 56-60 s, 2,475 tests |
+| `just test` (suite + coverage) | 87 s, 2,527 tests | 56-60 s, 2,475 tests |
 | suite alone | 83 s | 48-56 s |
 | tests over 3.5 s in the gate | 33 | 6-15, all from CPU contention: each is under 3.5 s alone (1.5-3.2 s); the spread is machine load, another container slot was busy |
-| `make check-host` without a model cache | not possible: the gate loaded the model | 60 s for `test` + `test-model`, which prints SKIPPED |
-| `make test-model` with the cache | in the gate | 106-112 s |
+| `just check-host` without a model cache | not possible: the gate loaded the model | 60 s for `test` + `test-model`, which prints SKIPPED |
+| `just test-model` with the cache | in the gate | 106-112 s |
 
 How the 33 were handled:
 
@@ -422,9 +422,9 @@ How the 33 were handled:
 - **Contention only (11).** The history scenarios (`tests/usecases/test_history.py`) take
   1.5-2.7 s alone. They cross 3.5 s only when every core is busy.
 - **Marked `slow`: none.** The two old `@slow` scenarios take about 1.5 s and lost the tag.
-  `make test-slow` says so instead of failing on an empty selection.
+  `just test-slow` says so instead of failing on an empty selection.
 - **Closest to the line:** the profile-regeneration job test, 3.2 s alone (two job children).
 
 Found on the way: before this change, the cold-vault text questions marked `model` ran on hash
 vectors whenever a test without the mark warmed the session vault first. They now always embed
-for real. This costs about 100 s, once, inside `make test-model`.
+for real. This costs about 100 s, once, inside `just test-model`.

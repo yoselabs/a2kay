@@ -4,8 +4,8 @@ One command decides done. Humans, agents, hooks and CI all call the same one.
 
 | item | value |
 |---|---|
-| Command | `make check` |
-| Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, `make blueprint` (the stack list is in the stack file) |
+| Command | `just check` |
+| Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, `just blueprint` (the stack list is in the stack file) |
 | Passes when | exit 0 over the whole repo (never only touched files), nothing skipped |
 
 ## Never bypass
@@ -27,14 +27,14 @@ prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (
 |---|---|---|
 | pre-commit | `bd hooks run pre-commit`, then the stack's fast checks on staged files | Fast: seconds |
 | prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>` | bd keeps its data in step |
-| pre-push | `bd hooks run pre-push`, `bd dolt push` (non-fatal), then `make check` | Heavy checks once per push |
+| pre-push | `bd hooks run pre-push`, `bd dolt push` (non-fatal), then `just check` | Heavy checks once per push |
 
 Install after clone: `prek install`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
 ## CI
 
-CI runs `make check` and nothing else of its own. A CI step missing from `make check` is a gate gap: move it in.
+CI runs `just check` and nothing else of its own. A CI step missing from `just check` is a gate gap: move it in.
 
 ## Adding a check
 
-Plant a violation, see the gate fail, add the check to `make check` (a hook only if it takes seconds), remove the violation, see green.
+Plant a violation, see the gate fail, add the check to `just check` (a hook only if it takes seconds), remove the violation, see green.

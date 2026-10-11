@@ -28,4 +28,4 @@
 ## 4. Verify
 
 - [x] 4.1 `openspec validate secret-names --strict`
-- [x] 4.2 `make test-usecases`, `make check-fast`, the touched unit files
+- [x] 4.2 `just test-usecases`, `just check-fast`, the touched unit files

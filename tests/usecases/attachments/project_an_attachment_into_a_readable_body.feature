@@ -9,7 +9,6 @@ Feature: Project an attachment into a readable body
       <html><body><h1>Pier brief</h1><p>Berth four opens in May.</p></body></html>
       """
 
-  @known_bug:a2kay-tbln
   Scenario: A new artifact waits for projection, then the job fills its body
     When the agent calls "create" with:
       """

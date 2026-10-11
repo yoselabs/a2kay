@@ -1,8 +1,14 @@
-# ADR 0039 — An edge is a reference as written; binding only sets its target
+---
+id: 0039
+title: An edge is a reference as written; binding only sets its target
+statement: An edge is one reference as written, keyed by (source, edge_type, key); origin never changes; binding only sets target_uri; node changes unbind affected references; links bind among accepted kinds.
+concerns: [node-model]
+status: accepted
+decided_by: Alex
+updated: 2026-09-27
+---
 
-**Date:** 2026-09-27
-**Status:** Accepted (Alex, architecture review candidate 7; converged over three rounds with a second reviewer)
-**Y-statement:** In the context of a graph `edge` table whose `origin` meant both "bound yet?" and "how it was made", whose UNIQUE key held a NULL on every row, and whose binding overwrote the text a link was written with — facing duplicate edges for two spellings of one target, links left bound to deleted nodes, links left bound after a namesake made them ambiguous (so incremental indexing disagreed with a rebuild), and `link[company]` fields matched against every kind — we decided that **an edge is one reference as written, identified by `(source, edge_type, key)`**, where `key` is what it names in the form resolution compares; that **`origin` says how the edge was made and never changes**; that **binding sets `target_uri` and unbinding clears it, nothing else**; that **a node which appears, disappears or changes what it answers to unbinds every reference that could now bind differently**, and the same pass binds them again; and that **a link field binds only among the kinds it accepts** — accepting one full re-derivation on upgrade and three more `node_key` rows per node, because binding is then a pure function of the files, the ontology and the graph as it is now.
+# 0039 — An edge is a reference as written; binding only sets its target
 
 ## Decision
 
@@ -19,3 +25,7 @@
 - **Naming folder-nesting edges after the children relation.** No field declares them, and every consumer reads `contained_in`.
 - **A node column for the parent.** It would dangle on deletion exactly as edges did.
 - **Case-insensitive titles and edge properties.** Later, each with its own trigger; nothing in this schema blocks them.
+
+## History
+
+- 2026-09-27: decided (Alex, architecture review candidate 7; converged over three rounds with a second reviewer).

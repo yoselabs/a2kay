@@ -36,7 +36,7 @@
 
 ## 1. Context
 
-- **v0.1 is built and working** (25 archived changes, full test suite, `make check` green). It is a2kit-native: verbs → routers → MCP/CLI/HTTP, DI providers, `@audited` middleware, DuckDB-backed graph/audit/search.
+- **v0.1 is built and working** (25 archived changes, full test suite, `just check` green). It is a2kit-native: verbs → routers → MCP/CLI/HTTP, DI providers, `@audited` middleware, DuckDB-backed graph/audit/search.
 - **Trigger:** a live dogfooding eval (a raw slice of the real KB imported into `~/Documents/Kay`) exposed the real friction (frontmatter `name` vs `title`, path vs id), and an OKF-adoption exploration + a 5-stream research pass turned that friction into a coherent node model.
 - **Carried constraints:** personal KB; edited through **three paths** (AI agents via API, a future own UI, and out-of-band Obsidian/VS Code/git); **human-legibility** is a hard requirement; Apache-2.0 / no AGPL.
 
@@ -237,7 +237,7 @@ Six independently-shippable OpenSpec changes. Each block below is scoped to be t
 - **Goal:** land §3 — v0.1's ~40 verbs become ~8 MCP tools plus CLI-only operator verbs; the agent-facing surface gets small, self-describing, guarded.
 - **Scope:** per-verb disposition table (MCP | CLI-only | dropped) covering every router; new `query({kind?, parent?, backlinks_of?, outgoing_of?, where?})` folding list/backlinks/outgoing/contains; `create` auto-mints ids and returns them (`next_id` dropped; mint scheme + the per-parent-id-spaces kill: **§7 item 8**); `synchronize` + status folded into one `sync`; `convert`/`list_jobs`/ontology CRUD → CLI-only.
 - **Tasks:** (a) disposition table reviewed verb-by-verb; (b) `query` compiling to safe DuckDB (structured filters, whitelisted fields, no raw SQL); (c) auto-mint in `create`; (d) `sync` consolidation; (e) re-surface via `surfaces=`; (f) `intro` reflects the final surface.
-- **Acceptance:** the MCP surface lists only §3's tools; `query` covers the dropped read verbs' use cases; `create` without an id succeeds and returns the minted id; `make check` green.
+- **Acceptance:** the MCP surface lists only §3's tools; `query` covers the dropped read verbs' use cases; `create` without an id succeeds and returns the minted id; `just check` green.
 - **Modules:** all `routers/*`, `services/graph_store.py`. · **Depends on:** best **last** — it freezes the public surface after Changes 1–5 settle the semantics.
 
 **Separate change:** `binary-artifacts` (`upload`/`download` — security: path-sandbox + size/type limits + conversion-sandbox). **Later:** schema-as-`.md`-node · dynamic-foldering · AI-reconcile-at-sync. **Not product features (user decision, 2026-07-03):** vault import/export — once the MCP surface is stable, ingestion from K happens via **ad-hoc scripts driving the tools** (frontmatter transforms, id remap for the cross-kind collisions, `[[title]]` → `[[kind/id|name]]` conversion); a packaged migrator only if ad-hoc proves painful. Sequence: wrap a2kay as a product → test against sample data → then import.

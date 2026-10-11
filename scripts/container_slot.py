@@ -1,13 +1,13 @@
-# ruff: noqa: INP001, T201 — a host-side make helper: its waiting notice goes to stderr
+# ruff: noqa: INP001, T201 — a host-side just helper: its waiting notice goes to stderr
 """Run a command in one of N machine-wide slots, waiting while every slot is taken.
 
-The heavy container jobs (`make check-container`, `test-container`, `prune`) each take a
+The heavy container jobs (`just check-container`, `test-container`, `prune`) each take a
 whole Linux VM's worth of CPU; more than a couple at once and every one of them slows to a
 crawl, and timing-sensitive tests fail. Each slot is an exclusive `flock` on
 `~/.cache/a2kay/container-slots/slot-<i>.lock`: the kernel releases it when the holder dies,
 so a killed job never leaves a slot taken. The descriptor is not inherited by the command.
 
-    python3 scripts/container_slot.py --slots 2 -- make _check-container
+    python3 scripts/container_slot.py --slots 2 -- just _check-container
 
 Standard library only: it runs under the host's own python3, before any venv exists.
 """
