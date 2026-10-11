@@ -30,6 +30,8 @@ ENV UV_LINK_MODE=copy \
 # at the version the lock pins. mutmut asks for click>=8.4.2; it is installed without letting it move
 # the lock's click.
 FROM base AS req
+# The export below pipes; a failing grep must fail the build, not be masked by the next command.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 WORKDIR /req
 COPY pyproject.toml uv.lock README.md ./
 RUN uv export --frozen --no-emit-project --no-hashes --all-groups -o req.txt \

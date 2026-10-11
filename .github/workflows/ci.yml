@@ -21,21 +21,32 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           lfs: true
+          # The whole history: `just secrets` (gitleaks) scans every commit, not only the checked-out one.
+          fetch-depth: 0
 
       - name: Shelf clone (for guard, preset and blueprint)
         run: git clone --depth 1 https://github.com/yoselabs/shelf "$SHELF_HOME"
 
-      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
+      # The pinned tools, uv included (mise.toml, mise.lock; the shelf's ADR 0024): no setup-uv, which
+      # would install another uv. Then the beads database from refs/dolt/data, so `beads-lint` judges the
+      # beads as pushed; the repo is public, so the Dolt data is read over HTTPS, with no SSH key.
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
         with:
-          enable-cache: true
-          # mise.toml pins the same uv; [tool.uv] required-version is the floor.
-          version: "0.13.0"
+          install_args: --locked
 
       - name: Sync
-        run: uv sync --frozen
+        run: uv sync --locked
 
-      # The same gate as local: guard preset blueprint lint typecheck archlint spell deps test
-      # test-model (test = real-git scenarios, coverage, --fail-under floor; test-model says
-      # SKIPPED without the model cache). AGENTS.md section 1.
+      - name: Beads database
+        run: bd bootstrap
+        env:
+          BD_DISABLE_METRICS: "1"
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: ssh://git@github.com/
+
+      # The same gate as local (CI is set, so it runs in place): beads-lint secrets images scripts, then
+      # guard preset blueprint lint typecheck archlint spell deps test, then test-model (SKIPPED without
+      # the model cache). AGENTS.md section 1.
       - name: just check
-        run: uv run just check-host
+        run: uv run just check

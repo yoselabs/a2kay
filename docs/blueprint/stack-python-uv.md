@@ -2,11 +2,11 @@
 
 Written by `blueprint check --write` on 2026-10-11; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock) · surfaces: - · traits: - · tracker: beads · checkpoint set: `a08fda649746`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from Dockerfile, scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `6dcec71a7fd7`
 
-engine: shelf `b2f0ecc78` · blueprint 0.1.0
+engine: shelf `05281ae62` · blueprint 0.1.0
 
-concerns checked: gate, backlog, knowledge, stack, framework, agents · not run: none · audit-only checkpoints included
+concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents · not run: none · audit-only checkpoints included
 
 | | checkpoint | set up | working | evidence | remediation | fixed by |
 |---|---|---|---|---|---|---|
@@ -27,4 +27,5 @@ concerns checked: gate, backlog, knowledge, stack, framework, agents · not run:
 | ✅ | `stack.python-uv.python-range-tested` | yes | yes | every lower bound is the pin 3.12 or has a CI run | - | - |
 | ✅ | `stack.python-uv.python-ci` | yes | yes | CI takes Python from .python-version through uv | - | - |
 | ✅ | `stack.python-uv.uv-version` | yes | yes | pyproject.toml: required-version >=0.13.0 | - | - |
+| ✅ | `stack.python-uv.uv-ci` | yes | yes | CI and images install uv 0.13.0, the mise.toml pin | - | - |
 | - | `stack.python-uv.uv-tool` | - | - | a2kay is not installed as a uv tool on this machine | - | - |

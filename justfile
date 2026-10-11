@@ -39,7 +39,7 @@ queue := if env("CI", "") != "" { "" } else if path_exists("/.dockerenv") == "tr
 # ~340 s, 2026-10-10). In CI (`CI` set) or inside a container it runs in place.
 # `A2KAY_HOST_CHECK=1 just check`, or `just check-host`, forces the host.
 [group('gate')]
-check: beads-lint (gate "check-host")
+check: beads-lint secrets images scripts (gate "check-host")
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria: criteria are what make a bead
 # ready (owner, 2026-10-10); claimed work is past that gate and a deferred idea may stay unfinished. Runs on the
@@ -59,6 +59,32 @@ beads-lint:
     rc=0
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
+
+# No secret in the history (gitleaks, pinned in mise.toml; each false positive's reason is in .gitleaks.toml).
+[group('gate')]
+secrets:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v gitleaks >/dev/null || { echo "secrets: gitleaks is not installed -- run just tools" >&2; exit 2; }
+    gitleaks git --no-banner --redact --log-level warn .
+
+# Every Dockerfile passes hadolint (pinned in mise.toml; each ignored rule's reason is in .hadolint.yaml). On the
+# host, beside secrets: the test image has no hadolint.
+[group('gate')]
+images:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v hadolint >/dev/null || { echo "images: hadolint is not installed -- run just tools" >&2; exit 2; }
+    git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r hadolint
+
+# Every tracked shell script passes shellcheck (pinned in mise.toml) at its default severity; a disable is inline,
+# with its reason. On the host, beside images.
+[group('gate')]
+scripts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
+    git ls-files -z '*.sh' | xargs -0 -r shellcheck
 
 # The dispatch sits in its own private recipe so `check` stays a plain dependency edge for the
 # graph reader.
