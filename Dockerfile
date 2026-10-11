@@ -38,7 +38,7 @@ ENV HF_HOME=/opt/cache/hf \
     UV_TORCH_BACKEND=cpu \
     PIP_INDEX_URL=https://pypi.org/simple
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
 
 # llama-cpp-python (the GGUF embedder) builds llama.cpp from source: a compiler and cmake.
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
