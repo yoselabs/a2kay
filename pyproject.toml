@@ -454,6 +454,9 @@ project-includes = ["src", "tests"]
 search-path = ["src", "."]
 preset = "strict"
 project-excludes = ["**/__pycache__", "**/.[!/.]*"]
+# Ignore files are matched against absolute paths: in a worktree under .claude/worktrees/ (listed in
+# .git/info/exclude) pyrefly would check no file and pass. `project-excludes` already says what to skip.
+use-ignore-files = false
 
 # Opt-ins above `strict`, taken from `all` because each is about correctness, not
 # house style. What was deliberately LEFT OFF, and why:
@@ -553,6 +556,25 @@ unknown-variable-type = false
 # __init__) import the spine by design.
 [tool.importlinter]
 root_package = "a2kay"
+# External packages join the graph, so a contract can forbid one (the MCP framework, below).
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+# The MCP framework stays at the edge (the shelf's mcp profile, architecture role): the domain,
+# the verbs and the composition root never import fastmcp or the mcp SDK; the server, the CLI's
+# server client, the owner bridge and the transport adapt them. Two service modules read the
+# live request (the caller's headers for the audit principal, the session for a consent ask)
+# from fastmcp's context, lazily and optional per request; the job spoke client talks MCP to the
+# server over the loopback through `transport.endpoint`. Those three are the named exceptions.
+name = "the MCP framework stays at the edge: no fastmcp or mcp below the surface"
+type = "forbidden"
+source_modules = ["a2kay.core", "a2kay.wire", "a2kay.services", "a2kay.routers", "a2kay.app"]
+forbidden_modules = ["fastmcp", "mcp"]
+ignore_imports = [
+    "a2kay.services.audit_middleware -> fastmcp",
+    "a2kay.services.consent -> fastmcp",
+    "a2kay.services.jobs.spoke_client -> a2kay.transport.endpoint",
+]
 
 [[tool.importlinter.contracts]]
 # The stack, stated. Everything below this line was folklore until 2026-09-21, when
