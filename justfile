@@ -172,14 +172,16 @@ lineage:
 change-report base="":
     uv run python scripts/lineage/check.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
 
+# scripts/ (prune, lineage, change-report) is linted and formatted with the code. It is not
+# type-checked: the prune runner drives mutmut's untyped internals by design.
 [group('gate')]
 lint:
-    uv run ruff check src tests
-    uv run ruff format --check src tests
+    uv run ruff check src tests scripts
+    uv run ruff format --check src tests scripts
 
 format:
-    uv run ruff format src tests
-    uv run ruff check --fix src tests
+    uv run ruff format src tests scripts
+    uv run ruff check --fix src tests scripts
 
 [group('gate')]
 typecheck:

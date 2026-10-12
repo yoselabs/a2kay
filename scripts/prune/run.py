@@ -88,6 +88,8 @@ def use_domain(domain: str) -> None:
     DOM = STATE / domain
     TREE = DOM / "a" / "tree"
     MUTANTS = TREE / "mutants"
+
+
 # pytest's own exit codes: 0 passed, 1 tests failed, 2 interrupted, 3 internal error, 4 usage, 5 none.
 KILL = 1
 
@@ -533,12 +535,12 @@ def cache_key(info: dict, tests: list[str], file_hash: dict[str, str], *, stop_f
 def run_stage(
     tag: str,
     jobs: dict[str, list[str]],
+    *,
     infos: dict[str, dict],
     durations: dict[str, float],
     marks: str,
     workers: int,
     file_hash: dict[str, str],
-    *,
     stop_first: bool,
 ) -> dict[str, dict]:
     """Run every mutant in `jobs` against its tests, in parallel, with a per-mutant result cache."""
@@ -685,7 +687,16 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
     t = time.time()
     first = sorted(set(owned) - bad) if a.full else cands
     jobs_a = {m: covering(first, by, i) for m, i in infos.items()}
-    res_a = run_stage("census" if a.full else "a", jobs_a, infos, passed, marks, a.workers, file_hash, stop_first=not a.full)
+    res_a = run_stage(
+        "census" if a.full else "a",
+        jobs_a,
+        infos=infos,
+        durations=passed,
+        marks=marks,
+        workers=a.workers,
+        file_hash=file_hash,
+        stop_first=not a.full,
+    )
     timings["stage_a"] = time.time() - t
     credit = {m: credited(r, jobs_a[m]) for m, r in res_a.items()}
     k = sorted(m for m, ks in credit.items() if ks & cand_set)
@@ -699,7 +710,7 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
     killed_by_kept_a = {m for m, ks in credit.items() if res_a[m]["status"] in ("killed", "timeout") and ks - cand_set}
     need_b = [m for m in infos if m not in killed_by_kept_a] if a.full else k
     jobs_b = {m: covering(kept_ok, by, infos[m]) for m in need_b}
-    res_b = run_stage("b", jobs_b, infos, passed, marks, a.workers, file_hash, stop_first=True)
+    res_b = run_stage("b", jobs_b, infos=infos, durations=passed, marks=marks, workers=a.workers, file_hash=file_hash, stop_first=True)
     timings["stage_b"] = time.time() - t
 
     def kept_kills(m: str) -> bool:
@@ -712,7 +723,16 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
     # clean kill naming its tests credits every candidate that ran. Full mode: the census named them.
     t = time.time()
     if not a.full:
-        res_l = run_stage("a_full", {m: jobs_a[m] for m in lost}, infos, passed, marks, a.workers, file_hash, stop_first=False)
+        res_l = run_stage(
+            "a_full",
+            {m: jobs_a[m] for m in lost},
+            infos=infos,
+            durations=passed,
+            marks=marks,
+            workers=a.workers,
+            file_hash=file_hash,
+            stop_first=False,
+        )
         for m, r in res_l.items():
             credit[m] = credited(r, jobs_a[m]) or set(jobs_a[m])
     timings["stage_a_full"] = time.time() - t
@@ -729,7 +749,7 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
     t = time.time()
     keepers = sorted(i for i in candidates if func_of(i) in keep_funcs and i not in bad)
     jobs_v = {m: covering(kept_ok + keepers, by, infos[m]) for m in lost}
-    res_v = run_stage("verify", jobs_v, infos, passed, marks, a.workers, file_hash, stop_first=True)
+    res_v = run_stage("verify", jobs_v, infos=infos, durations=passed, marks=marks, workers=a.workers, file_hash=file_hash, stop_first=True)
     timings["verify"] = time.time() - t
     v_lost = sorted(m for m, r in res_v.items() if r["status"] not in ("killed", "timeout"))
     # A mutant the keepers do not kill when run with the kept set (flaky, or order-dependent):
@@ -751,7 +771,9 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
         jobs_c = {m: [x for x in jobs_a[m] if x in suspects] for m, r in res_a.items() if r["status"] == "killed" and m not in lost_set}
         jobs_c = {m: ts for m, ts in jobs_c.items() if ts}
         t = time.time()
-        res_c = run_stage("catch", jobs_c, infos, passed, marks, a.workers, file_hash, stop_first=False)
+        res_c = run_stage(
+            "catch", jobs_c, infos=infos, durations=passed, marks=marks, workers=a.workers, file_hash=file_hash, stop_first=False
+        )
         timings["catch_nothing"] = time.time() - t
         credited_any |= {x for m, r in res_c.items() for x in credited(r, jobs_c[m])}
     catch_nothing = sorted(ran_any - credited_any)
@@ -792,10 +814,14 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
         f"# prune {a.domain}{' (full)' if a.full else ''}",
         "",
         f"- filter: {sel}",
-        f"- mutants: {len(infos)}; stage A ({'census' if a.full else '-x'}): {report['stage_a']}, "
-        f"{report['tests_per_mutant_a']} tests per mutant; K = {len(k)}",
-        f"- stage B: {report['stage_b']}, {report['tests_per_mutant_b']} tests per mutant; "
-        f"killed by the kept set {len(k) - len(lost)}/{len(k)}; L = {len(lost)}",
+        (
+            f"- mutants: {len(infos)}; stage A ({'census' if a.full else '-x'}): {report['stage_a']}, "
+            f"{report['tests_per_mutant_a']} tests per mutant; K = {len(k)}"
+        ),
+        (
+            f"- stage B: {report['stage_b']}, {report['tests_per_mutant_b']} tests per mutant; "
+            f"killed by the kept set {len(k) - len(lost)}/{len(k)}; L = {len(lost)}"
+        ),
         f"- keep {len(keep_funcs)} candidate functions; delete {len(delete_funcs)} functions",
         f"- verify: lost {len(v_lost)}",
         f"- left out by the clean run: {len(bad)}",
