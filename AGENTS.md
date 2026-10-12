@@ -92,7 +92,7 @@ deferral.
   well-known fictional placeholders (`Robin Vale`, `Acme`, `Fabrikam`,
   `Contoso`, `Zephyr`) or a seeded `faker`; hard-coding is fine as long as it is
   anonymous. Instance ids in tests are neutral (`kay-demo`, not a person). This is
-  a hard gate: a2kay is a public repo and a personal knowledge engine — real data
+  a hard gate: a2kay is written to be published (the GitHub repo is private today, so CI reads it with the job token) and is a personal knowledge engine — real data
   must not leak through a test scenario or an example. If you catch real data in a
   diff or in history, scrub it (and rewrite history if already committed).
 - Before hand-rolling a private helper, grep the primitive shelf

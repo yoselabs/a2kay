@@ -15,6 +15,8 @@ jobs:
     env:
       # `just check` runs in place when CI is set: no Docker container is started.
       CI: "1"
+      # uv's own Python, the one the dev boxes run: the runner's /usr/bin/python3.12 is another patch release.
+      UV_PYTHON_PREFERENCE: only-managed
       # `just guard`, `preset` and `blueprint` read the shelf clone (public repo).
       SHELF_HOME: ${{ github.workspace }}/../shelf
     steps:
@@ -29,7 +31,8 @@ jobs:
 
       # The pinned tools, uv included (mise.toml, mise.lock; the shelf's ADR 0024): no setup-uv, which
       # would install another uv. Then the beads database from refs/dolt/data, so `beads-lint` judges the
-      # beads as pushed; the repo is public, so the Dolt data is read over HTTPS, with no SSH key.
+      # beads as pushed. The repo is private and the runner has no SSH key: the sync remote's ssh URL is
+      # rewritten to HTTPS with the job's token (contents: read covers it).
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
         with:
           install_args: --locked
@@ -42,7 +45,7 @@ jobs:
         env:
           BD_DISABLE_METRICS: "1"
           GIT_CONFIG_COUNT: "1"
-          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/.insteadOf
           GIT_CONFIG_VALUE_0: ssh://git@github.com/
 
       # The same gate as local (CI is set, so it runs in place): beads-lint secrets images scripts, then

@@ -41,8 +41,9 @@ ENV HF_HOME=/opt/cache/hf \
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168 /uv /usr/local/bin/uv
 
-# llama-cpp-python (the GGUF embedder) builds llama.cpp from source: a compiler and cmake.
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
+# llama-cpp-python (the GGUF embedder) builds llama.cpp from source: a compiler and cmake. uv fetches the shelf
+# packages (git sources in uv.lock) with git, which the slim image lacks.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
