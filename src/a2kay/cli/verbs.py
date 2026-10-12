@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     ``own_commands`` (name → one line) are listed by the top-level ``--help``.
     """
     argv = sys.argv[1:] if argv is None else argv
-    # lenient: a pre-parser for the global options only; the rest goes to the verbs' strict parse_args below.
+    # A pre-parser for the global options only; the rest goes to the verbs' strict parse_args below.
     globals_parser = argparse.ArgumentParser(add_help=False)
     _add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)

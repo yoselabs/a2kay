@@ -47,3 +47,9 @@ def test_every_slot_taken_holds_the_command_back_and_names_the_holder(tmp_path: 
         proc.kill()
         proc.communicate(timeout=10)
         os.close(held)
+
+
+def test_help_explains_the_queue_and_runs_nothing(tmp_path: Path) -> None:
+    run = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, check=False, timeout=10, cwd=tmp_path)
+    assert run.returncode == 0
+    assert "--slots" in run.stdout
