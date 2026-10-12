@@ -43,6 +43,8 @@ _SECTION_ROWS = 5
 
 
 class MetaRouter(verb.Router):
+    """Start here: `intro` explains the vault and its kinds; `feedback` reports what did not work."""
+
     slug = "meta"
 
     def __init__(

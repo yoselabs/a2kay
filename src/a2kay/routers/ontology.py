@@ -77,6 +77,8 @@ _CLI: tuple[verb.Surface, ...] = ("cli",)
 
 
 class OntologyRouter(verb.Router):
+    """The vault's kinds: list, describe, register and change them, and the ingestion constitution."""
+
     slug = "ontology"
 
     def __init__(
@@ -102,6 +104,7 @@ class OntologyRouter(verb.Router):
     @verb.list_(surfaces=_CLI)
     @audited("ontology.list")
     async def list_types(self) -> list[TypeSummary]:
+        """List the vault's registered kinds, each with the file pattern its entities live under."""
         return [TypeSummary(name=s.name, file_pattern=s.file_pattern) for s in self._store.schemas.values()]
 
     @verb.read(surfaces=_CLI)
@@ -166,6 +169,7 @@ class OntologyRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("ontology.delete")
     async def delete_type(self, *, type_: Annotated[str, Field(alias="type")]) -> DeletedType:
+        """Remove a kind from the vault's ontology. Its entity files stay where they are."""
         async with self._write_scope():
             self._store.delete(type_)
         return DeletedType(deleted=type_)

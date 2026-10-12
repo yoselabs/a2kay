@@ -8,6 +8,20 @@ import sys
 
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 
+#: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
+#: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
+OWN_COMMANDS: dict[str, str] = {
+    "init": "Make the folder a vault, or bring its a2kay files up to date.",
+    "serve": "Serve the vault to MCP clients.",
+    "token": "Print the agent token a client sends to the shared server.",
+    "bridge": "Relay MCP between stdio and the running server, for clients that only start programs.",
+    "snippet": "Print the .mcp.json entry that attaches a client to the shared server.",
+    "status": "Report whether the shared server is up, its version, and the vault history's state.",
+    "owner-login-item": "Install, remove or report the macOS login item that keeps the server running.",
+    "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
+    "doctor": "Same as `graph doctor`: lint every file with the write rules.",
+}
+
 # The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
 _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
 
@@ -52,7 +66,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     :class:`OwnerConflictError` — refused cleanly on stderr, never an opaque
     ``-32000``.
     """
-    parser = argparse.ArgumentParser(prog="a2kay serve", description="Serve the vault to MCP clients.")
+    parser = argparse.ArgumentParser(prog="a2kay serve", description=OWN_COMMANDS["serve"])
     parser.add_argument("--transport", default="stdio", choices=["stdio", "http"], help="stdio (one client) or http (the shared server)")
     parser.add_argument("--host", default="127.0.0.1", help="http: the address to bind")
     parser.add_argument("--port", type=int, default=8000, help="http: the port to bind")
@@ -92,9 +106,9 @@ def _run_token(argv: list[str]) -> None:
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
 
-    parser = argparse.ArgumentParser(prog="a2kay token")
-    parser.add_argument("--instance", default="default")
-    parser.add_argument("--header-json", action="store_true")
+    parser = argparse.ArgumentParser(prog="a2kay token", description=OWN_COMMANDS["token"])
+    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
+    parser.add_argument("--header-json", action="store_true", help='print it as {"X-A2kay-Token": "<token>"}, for a headersHelper')
     args = parser.parse_args(_own_args(argv, "token"))
     token = resolve_server_token(VaultLayout.resolve(args.instance, Path.cwd()))
     print(json.dumps({SERVER_TOKEN_HEADER: token}) if args.header_json else token)
@@ -114,11 +128,11 @@ def _run_bridge(argv: list[str]) -> None:
     from a2kay.owner import bridge  # noqa: PLC0415
     from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
-    parser = argparse.ArgumentParser(prog="a2kay bridge")
-    parser.add_argument("--instance", default="default")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT)
+    parser = argparse.ArgumentParser(prog="a2kay bridge", description=OWN_COMMANDS["bridge"])
+    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
+    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
+    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT, help="seconds to wait for a server that is down to come up")
     args = parser.parse_args(_own_args(argv, "bridge"))
     token = resolve_server_token(VaultLayout.resolve(args.instance, Path.cwd()))
     url = f"http://{args.host}:{args.port}/mcp/"
@@ -143,10 +157,10 @@ def _run_snippet(argv: list[str]) -> None:
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.owner.attach_recipe import mcp_json_snippet  # noqa: PLC0415
 
-    parser = argparse.ArgumentParser(prog="a2kay snippet")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--instance", default="default")
+    parser = argparse.ArgumentParser(prog="a2kay snippet", description=OWN_COMMANDS["snippet"])
+    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
+    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     args = parser.parse_args(_own_args(argv, "snippet"))
     layout = VaultLayout.resolve(args.instance, Path.cwd())
     print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port, layout=layout))
@@ -170,9 +184,9 @@ def _run_status(argv: list[str]) -> None:
     from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
-    parser = argparse.ArgumentParser(prog="a2kay status")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
+    parser = argparse.ArgumentParser(prog="a2kay status", description=OWN_COMMANDS["status"])
+    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
+    parser.add_argument("--port", type=int, default=8000, help="the server's port")
     args = parser.parse_args(_own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
     token = resolve_server_token(VaultLayout.resolve("default", Path.cwd()))
@@ -221,12 +235,12 @@ def _run_init(argv: list[str]) -> None:
     from a2kay.app import init_vault  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
-    parser = argparse.ArgumentParser(prog="a2kay init")
+    parser = argparse.ArgumentParser(prog="a2kay init", description=OWN_COMMANDS["init"])
     parser.add_argument("--pack", default=None, help="ontology pack for a new vault: kernel (default), k, none")
     parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
-    parser.add_argument("--instance", default="default")
-    parser.add_argument("--config", type=Path, default=None)
-    args = parser.parse_args([tok for tok in argv if tok != "init"])
+    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
+    parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
+    args = parser.parse_args(_own_args(argv, "init"))
     existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
     layout = init_vault(args.instance, vault_root=args.vault, config_root=args.config, pack=args.pack)
     print(f"a2kay: {'updated' if existed else 'created'} the knowledge base at {layout.vault_root}")
@@ -246,9 +260,9 @@ def _run_owner_login_item(argv: list[str]) -> None:
 
     from a2kay.owner import login_item as li  # noqa: PLC0415 — only this verb pays for it
 
-    parser = argparse.ArgumentParser(prog="a2kay owner-login-item")
-    parser.add_argument("action", choices=["install", "uninstall", "status"])
-    parser.add_argument("--instance", default="default")
+    parser = argparse.ArgumentParser(prog="a2kay owner-login-item", description=OWN_COMMANDS["owner-login-item"])
+    parser.add_argument("action", choices=["install", "uninstall", "status"], help="install and load it, remove it, or report it")
+    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--vault", default=None, help="vault to serve (defaults to cwd)")
     parser.add_argument("--inbox", default=None, help="folder the adopt-inbox sweep copies into the vault (off when absent)")
     args = parser.parse_args(_own_args(argv, "owner-login-item"))
@@ -315,7 +329,7 @@ def main(argv: list[str] | None = None) -> None:
 
     from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
 
-    raise SystemExit(run_verb_cli(argv))
+    raise SystemExit(run_verb_cli(argv, own_commands=OWN_COMMANDS))
 
 
 if __name__ == "__main__":

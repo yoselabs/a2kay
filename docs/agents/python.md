@@ -37,7 +37,8 @@ Always `uv run <tool>`; never a global interpreter or `pip install`. Add a depen
 | Full type annotations; no `Any` without a one-line reason; no `# type: ignore` without the error code and a reason | Strict types catch what tests do not |
 | Suppress a lint rule per path in `pyproject.toml` with a reason, not inline `# noqa` | Inline hides where the rule is weakened |
 | `pathlib` over `os.path`; `from __future__ import annotations`; `X \| None` over `Optional` | One style, fewer imports |
-| A CLI rejects flags it does not know: `parse_args`, not `parse_known_args`, and keep `--help` (`add_help=True`) | A swallowed `--help` runs the command: `a2kay serve --help` started a server that committed to main (a2kay-1k99, still open) |
+| A CLI rejects flags it does not know: `parse_args`, not `parse_known_args`, and keep `--help` (`add_help=True`) | A swallowed `--help` runs the command: `a2kay serve --help` started a server that committed to main (a2kay-1k99, fixed) |
+| Every command and subcommand describes itself and each option in `--help`; a verb's description is its whole docstring, the text its MCP tool carries. `tests/test_main_routing.py` walks the tree | `--help` is how an agent discovers the CLI: verbs printed usage only, 13 had no docstring and were missing from the listing, and `a2kay --help` hid `serve`, `init` and the global options (a2kay-f971) |
 | Dependencies injected at the edge (parameters, a factory); no module-level I/O or global state | Hermetic tests ([testing.md](testing.md)) |
 | Comments say why (units, invariant, workaround with a link), never what; a docstring only states a public contract | The code already says what |
 | No `print` in library code; return values or log | Output belongs to the surface |

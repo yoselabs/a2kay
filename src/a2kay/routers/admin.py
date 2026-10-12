@@ -117,6 +117,8 @@ def _parse_instant(value: str | None, *, argument: str = "since") -> datetime | 
 
 
 class AdminRouter(verb.Router):
+    """The owner's maintenance: history and sync, jobs and trust, indexes, the audit log, export."""
+
     slug = "admin"
 
     def __init__(
@@ -184,6 +186,9 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.health")
     async def health(self) -> HealthResult:
+        """Check this instance: the vault is writable, its stores exist, kinds are registered, and history
+        can commit and push (push access is probed).
+        """
         vault = self._layout.vault_root
         return HealthResult(
             vault_writable=vault.exists() and _writable(vault),
@@ -253,6 +258,7 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.instance_info")
     async def instance_info(self) -> InstanceInfo:
+        """Name this instance: its vault folder, its derived-data folder, its node count and its kinds."""
         return InstanceInfo(
             instance=self._layout.instance,
             vault_root=str(self._layout.vault_root),
@@ -264,6 +270,7 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.reindex")
     async def reindex(self) -> ReindexResult:
+        """Rebuild every derived index (graph and search) from the vault files, in one pass."""
         before = len(self._graph.all_nodes(visibility=FULL))
         # Every derived model, rebuilt in one pass (ADR 0023). Graph and search stay
         # consistent because one call reaches both, not because two calls happen to
@@ -283,6 +290,9 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.reconcile")
     async def reconcile(self) -> ReconcileResult:
+        """Bring the indexes in line with files changed outside a2kay: report what was created, modified or
+        deleted. A running server does this by itself (`sync`).
+        """
         # CLI-only on the MCP surface (lean-mcp-surface): agents call `sync`, which
         # reconciles internally. `surfaces=_CLI` gates only MCP-client exposure, not
         # in-process/spoke calls, so a running server still reconciles in-process and
@@ -393,6 +403,7 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
+        """Read the identity kernel (the vault's `profile` entity): its frontmatter and body."""
         kernel = self._store.get(_KERNEL)
         return ProfileResult(frontmatter=frontmatter_out(kernel, self._graph, self._ontology.schemas.get(kernel.type)), body=kernel.body)
 
@@ -504,6 +515,7 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
+        """Report the last run of the job `name`: its status, duration, result or error."""
         # Run history is its own sidecar, never a build_components store (the
         # DirectCtx job subprocess re-opens those). Open it transiently to read the
         # last outcome.
@@ -526,6 +538,7 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.untrust_vault")
     async def untrust_vault(self) -> TrustResult:
+        """Stop trusting this vault's jobs on this machine; scheduled jobs are refused until trusted again."""
         store = TrustStore(self._layout.trust_path)
         store.revoke(self._layout.vault_root)
         return TrustResult(vault=str(self._layout.vault_root), trusted=False)

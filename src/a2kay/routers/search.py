@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
 
 class SearchRouter(verb.Router):
+    """Find entities by text: keyword ranking alone (`lex`), or with semantic ranking (`hybrid`)."""
+
     slug = "search"
 
     def __init__(

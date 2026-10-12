@@ -122,6 +122,8 @@ _ATTACH_ARGUMENTS = {"file_path": "attach.local_file", "name": "attach.name", "m
 
 
 class EntityRouter(EntityHelpers, verb.Router):
+    """Entities: create, read, change and delete them, and the files they hold."""
+
     slug = "entity"
 
     def __init__(

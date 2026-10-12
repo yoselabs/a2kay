@@ -24,7 +24,7 @@ import inspect
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2effect import AppError
 from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
@@ -34,6 +34,9 @@ from verb_cli import FlagJsonError, FlagSpec, flags_of, kwargs_of, to_argparse
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.verb_derivation import derive_cli_verbs
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 # kind → CLI exit code (ADR 0004), read off a2effect's kind bases, which a2kay's errors
 # do not subclass. `input` collides with argparse's own usage-error code 2 by design (both
@@ -102,19 +105,51 @@ def _render_error(exc: AppError) -> int:
     return _BUG_EXIT if code is None else code
 
 
-def _build_parser() -> tuple[argparse.ArgumentParser, dict[tuple[str, str], list[FlagSpec]]]:
+def _summary(doc: str) -> str:
+    """A docstring's first sentence, for a one-line listing: docstrings wrap mid-sentence."""
+    paragraph = " ".join(doc.split("\n\n", 1)[0].split())
+    sentence, dot, _ = paragraph.partition(". ")
+    return sentence + dot.strip()
+
+
+def _add_global_options(parser: argparse.ArgumentParser) -> None:
+    """The options every verb takes; they go before ``<router> <verb>``."""
+    parser.add_argument("--vault", type=Path, default=None, help="the vault to use (default: the current folder)")
+    parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
+    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
+    parser.add_argument("--json", dest="_json", action="store_true", help="print the result as JSON (the default today)")
+
+
+def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], list[FlagSpec]]]:
     """Build the two-level `<slug> <leaf>` parser + a `(slug, leaf) → specs` map.
 
     From the router classes, so a command parses without opening the vault, whoever runs it.
+    ``--help`` is how an agent finds its way (a2kay-f971): a router describes itself from its
+    docstring, a verb prints its whole docstring (the text its MCP tool carries), and the top
+    level lists ``own_commands``, the commands ``a2kay`` runs before this parser.
     """
-    parser = argparse.ArgumentParser(prog="a2kay", description="a2kay knowledge-vault CLI")
-    slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>")
+    epilog = None
+    if own_commands:
+        width = max(map(len, own_commands))
+        epilog = "commands:\n" + "\n".join(f"  {name:<{width}}  {text}" for name, text in own_commands.items())
+    parser = argparse.ArgumentParser(
+        prog="a2kay",
+        description="a2kay knowledge-vault CLI. `a2kay <router> <verb> --help` explains a verb.",
+        epilog=epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    _add_global_options(parser)
+    slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>", title="routers")
     dispatch: dict[tuple[str, str], list[FlagSpec]] = {}
     for router in ROUTER_TYPES:
-        router_parser = slug_sub.add_parser(router.slug, help=f"{router.slug} verbs")
-        leaf_sub = router_parser.add_subparsers(dest="_leaf", required=True, metavar="<verb>")
+        about = inspect.getdoc(router) or ""
+        router_parser = slug_sub.add_parser(router.slug, help=_summary(about), description=about)
+        leaf_sub = router_parser.add_subparsers(dest="_leaf", required=True, metavar="<verb>", title="verbs")
         for leaf, fn in derive_cli_verbs(router):
-            verb_parser = leaf_sub.add_parser(leaf, help=(inspect.getdoc(fn) or "").split("\n", 1)[0] or None)
+            doc = inspect.getdoc(fn) or ""
+            verb_parser = leaf_sub.add_parser(
+                leaf, help=_summary(doc), description=doc, formatter_class=argparse.RawDescriptionHelpFormatter
+            )
             dispatch[(router.slug, leaf)] = _add_verb_flags(verb_parser, fn)
     return parser, dispatch
 
@@ -187,24 +222,22 @@ def _spoke_for_run(components: Any) -> Any:
     return serve_internal_spoke(components)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
     Global `--vault`/`--config`/`--instance` are parsed first (they must precede the
     `<slug> <verb>`). The verb runs here, this process owning the vault for the one call; or,
     when a server owns it, on that server (cli-through-the-server). A typed error returns
     its `kind` exit code; argparse usage errors exit 2 (raised as `SystemExit`).
+    ``own_commands`` (name → one line) are listed by the top-level ``--help``.
     """
     argv = sys.argv[1:] if argv is None else argv
     # lenient: a pre-parser for the global options only; the rest goes to the verbs' strict parse_args below.
     globals_parser = argparse.ArgumentParser(add_help=False)
-    globals_parser.add_argument("--vault", type=Path, default=None)
-    globals_parser.add_argument("--config", type=Path, default=None)
-    globals_parser.add_argument("--instance", default="default")
-    globals_parser.add_argument("--json", dest="_json", action="store_true")
+    _add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)
 
-    parser, dispatch = _build_parser()
+    parser, dispatch = _build_parser(own_commands)
     ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
     # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
     # collide with them — not another object's private.

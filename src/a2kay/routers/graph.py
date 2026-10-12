@@ -74,6 +74,8 @@ _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class GraphRouter(verb.Router):
+    """The links between entities: query and walk them, and check the vault for broken or pending ones."""
+
     slug = "graph"
 
     def __init__(
@@ -103,6 +105,10 @@ class GraphRouter(verb.Router):
     async def backlinks(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")], origin: str | None = None
     ) -> list[dict[str, Any]]:
+        """List the entities that link to one entity: one row per source, edge type and origin.
+
+        `origin` keeps only the links of that origin. A withheld source is not listed.
+        """
         uri = str(kay_uri.ref(type_, id_))
         edges = self._graph.backlinks(uri)
         if origin is not None:
@@ -119,6 +125,7 @@ class GraphRouter(verb.Router):
     @verb.list_(surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
+        """List the links whose target entity does not exist."""
         return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
     @verb.list_(surfaces=_CLI)
@@ -147,6 +154,7 @@ class GraphRouter(verb.Router):
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
     ) -> list[dict[str, Any]]:
+        """List the containers one entity sits in (its `contained_in` edges)."""
         uri = str(kay_uri.ref(type_, id_))
         return [
             {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
@@ -192,6 +200,11 @@ class GraphRouter(verb.Router):
         steps: int = 1,
         edge_filter: list[str] | None = None,
     ) -> WalkResult:
+        """Walk the link graph from one entity, both directions, up to `steps` hops.
+
+        `edge_filter` keeps only those edge types. Returns the entities reached and the edges walked; a
+        withheld entity is not reached.
+        """
         start = str(kay_uri.ref(type_, id_))
         visibility = base_visibility(current_call())
         visited: set[str] = {start}
