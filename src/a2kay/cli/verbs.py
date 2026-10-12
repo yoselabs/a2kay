@@ -196,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     its `kind` exit code; argparse usage errors exit 2 (raised as `SystemExit`).
     """
     argv = sys.argv[1:] if argv is None else argv
+    # lenient: a pre-parser for the global options only; the rest goes to the verbs' strict parse_args below.
     globals_parser = argparse.ArgumentParser(add_help=False)
     globals_parser.add_argument("--vault", type=Path, default=None)
     globals_parser.add_argument("--config", type=Path, default=None)
