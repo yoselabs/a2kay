@@ -22,6 +22,25 @@ Feature: Trust the vault so its jobs run
     And the config home holds "a2kay/trust.yml"
     And the vault holds no "**/trust.yml"
 
+  @git @bug:a2kay-w9bm
+  Scenario: A scheduled run leaves no bytecode in the vault, and a restart commits none
+    Given the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "stamp" field "status" is "success"
+    And the vault holds no ".a2kay/jobs/__pycache__/*"
+    When the server stops
+    And the server starts
+    And the owner runs "git log --name-only --format="
+    Then the output does not contain ".pyc"
+
+  @bug:a2kay-w9bm
+  Scenario: A run by hand leaves no bytecode in the vault
+    Given the owner runs "a2kay admin trust_vault"
+    When the owner runs "a2kay admin run_job --name stamp"
+    Then the exit code is "0"
+    And the vault holds no ".a2kay/jobs/__pycache__/*"
+
   Scenario: Before the owner trusts the vault, the scheduler runs nothing
     Given the vault is served with its job runtime
     When the scheduler ticks

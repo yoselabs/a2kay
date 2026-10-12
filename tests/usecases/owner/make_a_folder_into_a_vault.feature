@@ -30,6 +30,21 @@ Feature: Make a folder into a vault
     And the output contains "updated the knowledge base"
     And the vault file ".gitignore" contains "scratch/"
 
+  @bug:a2kay-w9bm
+  Scenario: Init keeps bytecode and the scratch files of the owner's tools out of history
+    Given the owner runs "git init -q"
+    When the owner runs "a2kay init"
+    And the owner runs "git check-ignore .a2kay/jobs/__pycache__/stamp.cpython-312.pyc Notes/.DS_Store Notes/._Harbor.md Notes/Thumbs.db Notes/~$deck.pptx Notes/.~lock.deck.pptx# Notes/Harbor.md.swp"
+    Then the output contains ".a2kay/jobs/__pycache__/stamp.cpython-312.pyc"
+    And the output contains "Notes/.DS_Store"
+    And the output contains "Notes/._Harbor.md"
+    And the output contains "Notes/Thumbs.db"
+    And the output contains "Notes/~$deck.pptx"
+    And the output contains "Notes/.~lock.deck.pptx#"
+    And the output contains "Notes/Harbor.md.swp"
+    When the owner runs "git check-ignore Projects/7/README.md"
+    Then the exit code is "1"
+
   Scenario: The none pack gives only the kernel kinds
     When the owner runs "a2kay init --pack none"
     Then the vault holds ".a2kay/ontology/profile.yml"

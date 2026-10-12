@@ -91,7 +91,9 @@ def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collec
 # A job runs under a process cap (`nproc`), and anything that loads numpy (sqlite-vec does) starts
 # an OpenBLAS pool of one thread per core at import; numpy 2's OpenBLAS aborts the job when the cap
 # refuses one. A job needs no BLAS pool: one thread each, unless the operator's env says otherwise.
-_ONE_THREAD_POOLS = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+# Importing the job file would write its bytecode into the vault's .a2kay/jobs/, which boot
+# recovery commits as the owner's config (a2kay-w9bm): a job run writes no bytecode.
+_JOB_ENV = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def _limits(overrides: dict[str, int]) -> Limits:
@@ -130,7 +132,7 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
         out = call(
             argv,
             args={} if args is None else args,
-            env={**_ONE_THREAD_POOLS, **env},
+            env={**_JOB_ENV, **env},
             timeout=timeout,
             limits=_limits(meta.resource_limits),
         )
