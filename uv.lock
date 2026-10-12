@@ -58,6 +58,7 @@ dependencies = [
     { name = "mcp" },
     { name = "mcp-arg-errors" },
     { name = "mcp-bridge" },
+    { name = "mcp-call" },
     { name = "mcp-clients" },
     { name = "page-tsv" },
     { name = "partial-time" },
@@ -131,6 +132,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.20,<2" },
     { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.2.0" },
     { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0" },
+    { name = "mcp-call", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=mcp-call-v0.1.0" },
     { name = "mcp-clients", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=mcp-clients-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
     { name = "partial-time", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=partial-time-v0.1.0" },
@@ -2031,6 +2033,14 @@ version = "0.1.0"
 source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0#ceea71387a91fcb477befc9c9309a00d8172a25c" }
 dependencies = [
     { name = "fastmcp" },
+    { name = "httpx" },
+]
+
+[[package]]
+name = "mcp-call"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=mcp-call-v0.1.0#beb1de3ad5d4235bc7e9ace723cb6ed651c525a0" }
+dependencies = [
     { name = "httpx" },
 ]
 

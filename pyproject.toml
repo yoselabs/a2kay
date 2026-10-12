@@ -23,6 +23,8 @@ dependencies = [
     "mcp-arg-errors",
     # `a2kay bridge`: a stdio client reaches the server and outlives its restarts.
     "mcp-bridge",
+    # `a2kay <verb>` beside a running server: one call without loading the app.
+    "mcp-call",
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
     # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
@@ -185,6 +187,7 @@ json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packag
 bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "bdd-tags-v0.1.1" }
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.3.0" }
 mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.2.0" }
+mcp-call = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-call", tag = "mcp-call-v0.1.0" }
 mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "mcp-bridge-v0.1.0" }
 # page-tsv and lean-wire must name the SAME tag. The shelf's tags are namespaced
 # (`<package>-vX.Y.Z`) but repo-wide: each is a snapshot of every package. page-tsv

@@ -43,6 +43,13 @@ reason = "a pre-parser for the global options only; the rest goes to the verbs' 
 decided_by = "agent"
 expires = 2027-04-12
 
+[[override]]
+id = "stack.python-uv.cli-parse"
+scope = "src/a2kay/cli/fast.py"
+reason = "a pre-parser for the global options only; the rest goes to the verb's strict parse_args, or to the full CLI"
+decided_by = "agent"
+expires = 2027-04-12
+
 # What a2kay is, judged from the engine's low-confidence evidence (2026-10-12).
 [[profile.classified]]
 claim = "mcp-server"

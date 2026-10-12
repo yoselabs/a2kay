@@ -34,7 +34,7 @@ def run(argv: list[str]) -> int | None:
     if plan is None:
         return None
     layout, url, slug, leaf, flags, specs = plan
-    parser = argparse.ArgumentParser(prog=f"a2kay {slug} {leaf}", add_help=False)
+    parser = argparse.ArgumentParser(prog=f"a2kay {slug} {leaf}")
     to_argparse(parser, specs)
     ns = parser.parse_args(flags)  # argparse exits 2 on unknown/missing, as the full parser does
     try:
