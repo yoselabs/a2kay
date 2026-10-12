@@ -1,24 +1,18 @@
 # a2kay — self-contained offline image (ADR 0023 / a2kay-container).
 #
-# Serves the a2kay surfaces over HTTP. With a2kit 0.44 `serve --transport http`
-# multiplexes the MCP surface under /mcp and the REST API under /api (narrow with
-# --select 'surface=mcp'). Every ML/extension asset (embedding model, docling
-# models; sqlite-vec ships in its wheel and is load-checked) is BAKED at build so
+# Serves a2kay's MCP surface over HTTP (`a2kay serve --transport http`). Every ML/extension asset (the
+# embedding model and the reranker; sqlite-vec ships in its wheel and is load-checked) is BAKED at build so
 # the runtime container needs no network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
-# copies the venv and the asset caches.
+# copies the venv and the asset caches. CI builds it and runs `a2kay --help` in it (ci.yml, job `image`).
 #
-# The internal spoke (first-party jobs over a 0600 UDS, ADR-0029) IS enabled here:
-# the CMD passes `--internal-uds`, so the on-serve scheduler runs the bundled jobs
-# (reactive + scheduled) out of the box. Job *execution* stays gated by vault trust
-# — a fresh/untrusted vault runs the scheduler but executes nothing until
-# `a2kay admin trust_vault` grants trust (hash-pinned). Drop the flag from the CMD
-# to run without the spoke (no jobs).
+# The server runs the bundled jobs itself (its internal spoke binds an ephemeral loopback port). Job
+# *execution* stays gated by vault trust: a fresh/untrusted vault runs the scheduler but executes nothing
+# until `a2kay admin trust_vault` grants trust (hash-pinned).
 #
 #   docker build -t a2kay .
 #   docker run --rm -p 8000:8000 \
 #       -v /path/to/vault:/vault \
-#       -v a2kay-derived:/derived \
-#       -e A2KIT_CONFIG_HOME=/derived a2kay
+#       -v a2kay-derived:/derived a2kay
 #
 # Then warm the index once:  docker exec <id> a2kay admin reindex
 
@@ -53,7 +47,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra-index-url "${TORCH_INDEX_URL}"
 
 COPY scripts ./scripts
-# Bake the embedding model (embeddinggemma GGUF), the reranker and docling models; check sqlite-vec loads.
+# Bake the embedding model (embeddinggemma GGUF) and the reranker; check sqlite-vec loads.
 RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
 
 # ---- runtime: lean, offline -------------------------------------------------
@@ -63,7 +57,7 @@ ENV HF_HOME=/opt/cache/hf \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
     PATH=/opt/venv/bin:$PATH \
-    A2KIT_CONFIG_HOME=/derived
+    A2KAY_CONFIG_HOME=/derived
 
 # llama.cpp's CPU backend links OpenMP.
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
@@ -80,7 +74,5 @@ RUN HF_HUB_OFFLINE=1 /opt/venv/bin/python /app/scripts/offline_smoke.py
 WORKDIR /vault
 VOLUME ["/vault", "/derived"]
 EXPOSE 8000
-# `--internal-uds` enables the on-serve job runtime; `/tmp` is container-local +
-# writable and outside the vault (the socket is never indexed). Execution is still
-# trust-gated (see the comment near the top).
-CMD ["a2kay", "serve", "--transport", "http", "--host", "0.0.0.0", "--port", "8000", "--internal-uds", "/tmp/a2kay-spoke.sock"]
+# Derived data (indexes, owner lock, run history) lives under $A2KAY_CONFIG_HOME, the /derived volume.
+CMD ["a2kay", "serve", "--transport", "http", "--host", "0.0.0.0", "--port", "8000"]
