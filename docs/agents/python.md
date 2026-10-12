@@ -37,6 +37,7 @@ Always `uv run <tool>`; never a global interpreter or `pip install`. Add a depen
 | Full type annotations; no `Any` without a one-line reason; no `# type: ignore` without the error code and a reason | Strict types catch what tests do not |
 | Suppress a lint rule per path in `pyproject.toml` with a reason, not inline `# noqa` | Inline hides where the rule is weakened |
 | `pathlib` over `os.path`; `from __future__ import annotations`; `X \| None` over `Optional` | One style, fewer imports |
+| A CLI rejects flags it does not know: `parse_args`, not `parse_known_args`, and keep `--help` (`add_help=True`) | A swallowed `--help` runs the command: `a2kay serve --help` started a server that committed to main (a2kay-1k99, still open) |
 | Dependencies injected at the edge (parameters, a factory); no module-level I/O or global state | Hermetic tests ([testing.md](testing.md)) |
 | Comments say why (units, invariant, workaround with a link), never what; a docstring only states a public contract | The code already says what |
 | No `print` in library code; return values or log | Output belongs to the surface |
