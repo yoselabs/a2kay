@@ -1,4 +1,4 @@
-# The test image needs tests/, docs/ and openspec/, which the shipped .dockerignore drops.
+# The test image needs tests/, docs/ and openspec/; everything else heavy or local stays out.
 .git
 .venv
 # .beads and .claude hold local state, but `just blueprint` judges their tracked setup files.

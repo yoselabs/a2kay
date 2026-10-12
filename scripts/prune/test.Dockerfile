@@ -2,8 +2,8 @@
 # Linux container. On the macOS host every process and file is scanned, which makes the suite and
 # mutmut 12-17x slower (docs/research/test-pruning-method.md §1).
 #
-# Build context = the repo; ignore file = test.Dockerfile.dockerignore (the shipped .dockerignore
-# drops tests/). The shelf clone is a second, named context (`--build-context shelf=<clone>`):
+# Build context = the repo; ignore file = test.Dockerfile.dockerignore. The shelf clone is a second,
+# named context (`--build-context shelf=<clone>`):
 # `just guard` and `just preset` read its tools/ and its pyproject. A third, `head`, holds the
 # committed pyproject.toml (`just test-image` writes it).
 #
