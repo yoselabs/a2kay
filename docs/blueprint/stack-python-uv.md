@@ -2,9 +2,9 @@
 
 Written by `blueprint check --write` on 2026-10-12; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `a3e179bdf172`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `3ea16ea889f1`
 
-engine: shelf `1772294b1` · blueprint 0.1.0
+engine: shelf `bd9347d92` · blueprint 0.1.0
 
 concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents · not run: none · audit-only checkpoints included
 
@@ -28,4 +28,5 @@ concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents ·
 | ✅ | `stack.python-uv.python-ci` | yes | yes | CI takes Python from .python-version through uv | - | - |
 | ✅ | `stack.python-uv.uv-version` | yes | yes | pyproject.toml: required-version >=0.13.0 | - | - |
 | ✅ | `stack.python-uv.uv-ci` | yes | yes | CI and images install uv 0.13.0, the mise.toml pin | - | - |
+| ✅ | `stack.python-uv.cli-parse` | yes | yes | no parse_known_args or add_help=False outside tests, or each one waived with `# lenient: <reason>` | - | - |
 | - | `stack.python-uv.uv-tool` | - | - | a2kay is not installed as a uv tool on this machine | - | - |

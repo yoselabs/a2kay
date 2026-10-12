@@ -60,6 +60,7 @@ stack.dockerfile.toolchain@3
 stack.dockerfile.types@3
 stack.python-uv.agent-guidance@3
 stack.python-uv.architecture@3
+stack.python-uv.cli-parse@1
 stack.python-uv.coverage@3
 stack.python-uv.dependencies@3
 stack.python-uv.formatter@3

@@ -2,9 +2,9 @@
 
 Written by `blueprint check --write` on 2026-10-12; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `a3e179bdf172`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `3ea16ea889f1`
 
-engine: shelf `1772294b1` · blueprint 0.1.0
+engine: shelf `bd9347d92` · blueprint 0.1.0
 
 concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents · not run: none · audit-only checkpoints included
 
@@ -14,7 +14,7 @@ concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents ·
 |  | backlog | 8 | 0 | 0 | 0 | - |
 |  | knowledge | 3 | 0 | 0 | 0 | - |
 |  | secrets | 1 | 0 | 0 | 0 | - |
-| Stack-specific | stack/python-uv | 18 | 0 | 0 | 0 | - |
+| Stack-specific | stack/python-uv | 19 | 0 | 0 | 0 | - |
 |  | stack/dockerfile | 6 | 0 | 0 | 0 | - |
 |  | stack/shell-scripts | 3 | 0 | 0 | 0 | - |
 |  | stack | 2 | 0 | 0 | 0 | - |
