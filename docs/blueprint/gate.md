@@ -1,10 +1,10 @@
 # Blueprint: gate (Generic: any repo)
 
-Written by `blueprint check --write` on 2026-10-11; rewritten on every run.
+Written by `blueprint check --write` on 2026-10-12; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from Dockerfile, scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `6dcec71a7fd7`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from Dockerfile, scripts/prune/test.Dockerfile), shell-scripts (from packaging/macos/build_app.sh) · surfaces: - · traits: - · tracker: beads · checkpoint set: `ecd334830a5c`
 
-engine: shelf `05281ae62` · blueprint 0.1.0
+engine: shelf `7bb3db68e` · blueprint 0.1.0
 
 concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents · not run: none · audit-only checkpoints included
 
@@ -18,8 +18,8 @@ concerns checked: gate, backlog, knowledge, stack, secrets, framework, agents ·
 | ✅ | `gate.hooks-installed` | yes | yes | prek's hooks installed in .git/hooks; no bd block injected | - | - |
 | ✅ | `gate.runs-blueprint` | yes | yes | `just check` reaches `blueprint check --gate` | - | - |
 | - | `gate.guards-have-red-tests` | - | - | `just check` runs no repo-local Python script | - | - |
-| ✅ | `gate.clean-clone` | yes | yes | fresh-clone gate passed in 150s (budget 228s) | - | - |
-| - | `gate.checkers-wired` | - | - | no check_*/lint_* script under tools/ or scripts/ | - | - |
+| ✅ | `gate.clean-clone` | yes | yes | fresh-clone gate passed in 152s (budget 228s) | - | - |
+| ✅ | `gate.checkers-wired` | yes | yes | 1 checker script(s), each run by the gate | - | - |
 | ✅ | `gate.default-branch` | yes | yes | the default branch is main | - | - |
 | ✅ | `gate.git-remote` | yes | yes | origin: git@github.com:yoselabs/a2kay.git | - | - |
 | - | `gate.lfs-binaries` | - | - | the repo declares no LFS pattern (.gitattributes has no filter=lfs) | - | - |

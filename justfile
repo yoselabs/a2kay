@@ -68,14 +68,20 @@ secrets:
     command -v gitleaks >/dev/null || { echo "secrets: gitleaks is not installed -- run just tools" >&2; exit 2; }
     gitleaks git --no-banner --redact --log-level warn .
 
-# Every Dockerfile passes hadolint (pinned in mise.toml; each ignored rule's reason is in .hadolint.yaml). On the
-# host, beside secrets: the test image has no hadolint.
+# Every Dockerfile passes hadolint (each ignored rule's reason is in .hadolint.yaml), is dockerfmt-formatted, and pulls
+# every image by digest (tools/check_dockerfile_pins.py, a blueprint recipe; `shelf` and `head` are build contexts).
+# Tools pinned in mise.toml. On the host, beside secrets: the test image has none of them.
 [group('gate')]
 images:
     #!/usr/bin/env bash
     set -euo pipefail
-    command -v hadolint >/dev/null || { echo "images: hadolint is not installed -- run just tools" >&2; exit 2; }
-    git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r hadolint
+    for tool in hadolint dockerfmt; do
+        command -v "$tool" >/dev/null || { echo "images: $tool is not installed -- run just tools" >&2; exit 2; }
+    done
+    files() { git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$'; }
+    files | xargs -0 -r hadolint
+    files | xargs -0 -r -n1 dockerfmt --check -n
+    files | xargs -0 -r python3 -I tools/check_dockerfile_pins.py --context shelf --context head
 
 # Every tracked shell script passes shellcheck (pinned in mise.toml) at its default severity; a disable is inline,
 # with its reason. On the host, beside images.

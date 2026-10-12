@@ -22,7 +22,8 @@
 #
 # Then warm the index once:  docker exec <id> a2kay admin reindex
 
-ARG PYTHON_VERSION=3.12
+# The base image, pinned by digest (dependabot bumps it; tools/check_dockerfile_pins.py checks it).
+ARG PYTHON_IMAGE=python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
 # CPU-only torch: a2kay forces CPU accelerators and the GPU wheel is multi-GB.
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
@@ -30,7 +31,7 @@ ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 # the baked caches copy cleanly from builder to runtime.
 
 # ---- builder: install deps + bake assets -----------------------------------
-FROM python:${PYTHON_VERSION}-slim AS builder
+FROM ${PYTHON_IMAGE} AS builder
 ARG TORCH_INDEX_URL
 ENV HF_HOME=/opt/cache/hf \
     HOME=/opt/cache/home \
@@ -38,7 +39,7 @@ ENV HF_HOME=/opt/cache/hf \
     UV_TORCH_BACKEND=cpu \
     PIP_INDEX_URL=https://pypi.org/simple
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168 /uv /usr/local/bin/uv
 
 # llama-cpp-python (the GGUF embedder) builds llama.cpp from source: a compiler and cmake.
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
@@ -55,7 +56,7 @@ COPY scripts ./scripts
 RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
 
 # ---- runtime: lean, offline -------------------------------------------------
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
 ENV HF_HOME=/opt/cache/hf \
     HOME=/opt/cache/home \
     HF_HUB_OFFLINE=1 \

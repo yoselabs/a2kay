@@ -9,10 +9,10 @@
 #
 # Code is copied into the image filesystem, never bind-mounted: a bind mount brings the slow path back.
 
-FROM python:3.12-slim AS base
+FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS base
 RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs media-types time procps \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168 /uv /usr/local/bin/uv
 ENV UV_LINK_MODE=copy \
     VIRTUAL_ENV=/opt/venv \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -45,15 +45,15 @@ FROM base
 ENV UV_NO_SOURCES=1
 COPY --from=req /req/req2.txt /req/torch.txt /req/llama.txt /req/local.txt /tmp/
 RUN uv venv /opt/venv --python /usr/local/bin/python3.12 \
- && uv pip install --no-deps -r /tmp/req2.txt \
- && uv pip install --no-deps -r /tmp/torch.txt --index-url https://download.pytorch.org/whl/cpu \
- && uv pip install -c /tmp/req2.txt "libcst>=1.9" "setproctitle>=1.3.7" "textual>=1" \
- && uv pip install --no-deps mutmut==3.8.0
+    && uv pip install --no-deps -r /tmp/req2.txt \
+    && uv pip install --no-deps -r /tmp/torch.txt --index-url https://download.pytorch.org/whl/cpu \
+    && uv pip install -c /tmp/req2.txt "libcst>=1.9" "setproctitle>=1.3.7" "textual>=1" \
+    && uv pip install --no-deps mutmut==3.8.0
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
- && CMAKE_ARGS="-DGGML_NATIVE=OFF" uv pip install --no-deps -r /tmp/llama.txt \
- && rm -rf /var/lib/apt/lists/*
+    && CMAKE_ARGS="-DGGML_NATIVE=OFF" uv pip install --no-deps -r /tmp/llama.txt \
+    && rm -rf /var/lib/apt/lists/*
 RUN git config --global user.name "a2kay test" && git config --global user.email "test@example.invalid" \
- && git config --global init.defaultBranch main && git config --global --add safe.directory '*'
+    && git config --global init.defaultBranch main && git config --global --add safe.directory '*'
 COPY --from=shelf pyproject.toml justfile /shelf/
 COPY --from=shelf tools /shelf/tools
 # Shelf packages the tree takes from a local path while they are co-developed (an uncommitted
@@ -67,5 +67,5 @@ COPY . /app/
 # context): the guard asks what is committed, and the working copy may carry a local shelf path.
 COPY --from=head pyproject.toml /tmp/head-pyproject.toml
 RUN uv pip install --no-deps -e /app \
- && git init -q && cp pyproject.toml /tmp/wt-pyproject.toml && cp /tmp/head-pyproject.toml pyproject.toml \
- && git add -A && git commit -qm "test image" --no-verify && cp /tmp/wt-pyproject.toml pyproject.toml
+    && git init -q && cp pyproject.toml /tmp/wt-pyproject.toml && cp /tmp/head-pyproject.toml pyproject.toml \
+    && git add -A && git commit -qm "test image" --no-verify && cp /tmp/wt-pyproject.toml pyproject.toml
