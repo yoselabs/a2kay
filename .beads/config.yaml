@@ -78,5 +78,7 @@ validation:
         mode: error
 import:
     auto: false
+# SSH, the transport every dev box has; CI rewrites ssh://git@github.com/ to HTTPS for the public read.
+# HTTPS here failed every dolt push on an SSH-only box (2026-10-11).
 sync:
-    remote: "git+https://github.com/yoselabs/a2kay.git"
+    # remote: "git+ssh://git@github.com/yoselabs/a2kay.git"
