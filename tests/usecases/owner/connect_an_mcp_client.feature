@@ -58,3 +58,30 @@ Feature: Connect an MCP client to the running server
     When the owner runs "a2kay status --port $PORT"
     Then the exit code is "0"
     And the output contains "server up"
+
+  @bug:a2kay-1k99
+  Scenario: serve --help lists the serve options and starts no server
+    When the owner runs "a2kay serve --help"
+    Then the exit code is "0"
+    And the output contains "--transport"
+    And the output contains "--vault"
+    When the owner runs "a2kay status"
+    Then the output does not contain "server up"
+
+  @bug:a2kay-1k99
+  Scenario Outline: Every owner command prints its options for --help and refuses a flag it does not know
+    When the owner runs "a2kay <command> --help"
+    Then the exit code is "0"
+    And the output contains "usage: a2kay <command>"
+    When the owner runs "a2kay <command> <args> --no-such-flag"
+    Then the exit code is "2"
+    And the output contains "--no-such-flag"
+
+    Examples:
+      | command          | args   |
+      | serve            |        |
+      | token            |        |
+      | bridge           |        |
+      | snippet          |        |
+      | status           |        |
+      | owner-login-item | status |

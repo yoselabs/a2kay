@@ -290,6 +290,7 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 8000,
     vault_root: Path | None = None,
+    config_root: Path | None = None,
 ) -> None:
     """Build components over the vault and run the FastMCP server (blocking).
 
@@ -304,7 +305,7 @@ def serve(
     :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
     this stays a thin build-then-run.
     """
-    c = build_components(instance, vault_root=vault_root)
+    c = build_components(instance, vault_root=vault_root, config_root=config_root)
     server = build_serve_server(c, transport=transport, host=host, enable_spoke=True)
     if transport == "stdio":
         server.run(transport="stdio")
