@@ -43,7 +43,7 @@ Feature: Connect an MCP client to the running server
     And the output contains "no server reachable"
     And the output contains "a2kay serve --transport http --port"
 
-  @pending @git
+  @pending
   Scenario: A client newer than the running server is told to restart it
     Given the vault is served over HTTP
     And a commit changing "src/a2kay/serve.py" lands in the a2kay checkout after the server started
@@ -51,7 +51,7 @@ Feature: Connect an MCP client to the running server
     Then the exit code is "1"
     And the output contains "Restart the a2kay server"
 
-  @pending @git @bug:a2kay-c26
+  @pending @bug:a2kay-c26
   Scenario: A commit that changes no code is not a version skew
     Given the vault is served over HTTP
     And a commit changing "docs/notes.md" lands in the a2kay checkout after the server started

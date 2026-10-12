@@ -109,11 +109,10 @@ tools:
 # each `xdist_group` on one worker: the cold-vault contracts (`tests/contracts/`) then build one
 # vault and load the embedding model once, not once per worker. Coverage via
 # `coverage run -m pytest` (NOT the pytest-cov plugin: it breaks duckdb's lazy C-extension import).
-# The gate runs every scenario on real git (`A2KAY_USECASES_GIT=1`), as production does.
 [group('gate')]
 test:
     rm -f .coverage .coverage.*
-    A2KAY_USECASES_GIT=1 COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
+    COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
     uv run coverage combine -q
     uv run coverage report --fail-under=90
 
@@ -121,7 +120,7 @@ test:
 # `just test-fast tests/usecases`, `just test-fast --ignore=tests/usecases`, `just test-fast -n0 <file>`.
 # Iterate here; finish on `just check`.
 test-fast *args:
-    A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
+    uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
 
 # The real-model layer: every `model` test, the cold-vault contracts' text questions
 # (`tests/contracts/_cases.py`) among them, on the embedding model in the Hugging Face cache.
@@ -142,7 +141,7 @@ test-model:
 test-slow:
     #!/usr/bin/env bash
     set -uo pipefail
-    A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
+    uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
     rc=$?
     if [ $rc -eq 5 ]; then echo "test-slow: no test is marked slow"; rc=0; fi
     exit $rc

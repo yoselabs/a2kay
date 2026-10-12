@@ -420,7 +420,6 @@ markers = [
     "owner: a use case the owner performs at the CLI, daemon or menubar (tests/usecases)",
     "scheduler: a use case the job runtime performs (tests/usecases)",
     "pending: a use-case scenario whose steps are not implemented yet; skipped, never failed",
-    "expects_refusal: a use-case scenario that means to write a path history refuses; the history invariant skips it",
 ]
 
 [tool.coverage.run]

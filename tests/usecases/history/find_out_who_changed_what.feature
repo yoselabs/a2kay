@@ -1,4 +1,4 @@
-@owner @git @spec:vault-history @spec:audit-log @spec:surface-reconciler
+@owner @spec:vault-history @spec:audit-log @spec:surface-reconciler
 Feature: Find out who changed what
   The owner traces each change to an entity back to the verb, the client and the session that made it.
 

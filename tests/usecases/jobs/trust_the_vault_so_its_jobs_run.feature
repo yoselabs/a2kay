@@ -22,7 +22,7 @@ Feature: Trust the vault so its jobs run
     And the config home holds "a2kay/trust.yml"
     And the vault holds no "**/trust.yml"
 
-  @git @bug:a2kay-w9bm
+  @bug:a2kay-w9bm
   Scenario: A scheduled run leaves no bytecode in the vault, and a restart commits none
     Given the owner runs "a2kay admin trust_vault"
     And the vault is served with its job runtime

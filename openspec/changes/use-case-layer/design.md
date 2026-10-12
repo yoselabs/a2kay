@@ -119,7 +119,8 @@ that rule, so it would have missed the bug. The fake therefore sits at the proce
 6. **Gate (owner, 2026-10-09):** `just check` runs every scenario on real git, with the
    adapter suite. Measured: 56 s against 39 s plain for 205 scenarios, after the fork trim.
    A nightly run was ❌: a break would surface a day after the commit that caused it.
-   The recording history and its invariant serve the inner loop (`just test-usecases`).
+   The recording history and its invariant served the inner loop (`just test-usecases`); both
+   are retired (a2kay-myym, 2026-10-12): every scenario runs on real git.
 
 No design fixes an absent example: the path-shape table (3) is where a new kind of name gets
 its row.
