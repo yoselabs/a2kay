@@ -133,6 +133,43 @@ def test_a_rejected_push_asks_for_a_sync_and_the_sync_pushes(tmp_path: Path) -> 
     assert _git(vault, "merge-base", "--is-ancestor", theirs, "HEAD") == ""
 
 
+# The suite turns hooks and auto-maintenance off for every git it runs; these two drop that, so
+# what is left off is what a2kay turns off itself (SERVER_COMMIT_CONFIG, git-porcelain v0.6.0).
+
+
+def test_a_server_push_runs_no_pre_push_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, remote = _setup(tmp_path)
+    mine = _commit(vault, "a.md")
+    marker = tmp_path / "fired"
+    hook = vault / ".git" / "hooks" / "pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+    hook.chmod(0o755)
+    monkeypatch.delenv("GIT_CONFIG_COUNT")
+
+    status = _engine(vault, tmp_path, _Clock()).push_now()
+
+    assert status.state == "ok"
+    assert _remote_head(remote) == mine
+    assert not marker.exists()
+
+
+def test_a_sync_fetch_starts_no_background_maintenance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, remote = _setup(tmp_path)
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(remote), str(other))
+    theirs = _publish(other, "b.md")
+    trace = tmp_path / "git.trace"
+    monkeypatch.delenv("GIT_CONFIG_COUNT")
+    monkeypatch.setenv("GIT_TRACE", str(trace))
+
+    result = run(_engine(vault, tmp_path, _Clock()).sync())
+
+    assert result.state == "ok"
+    assert _git(vault, "rev-parse", "HEAD").strip() == theirs
+    assert "maintenance run" not in trace.read_text(encoding="utf-8")
+
+
 def _run_service(service: Any, done: Callable[[], bool], *, settle: float = 0.0) -> None:
     async def scenario() -> None:
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))

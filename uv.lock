@@ -5,8 +5,8 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform != 'win32'",
 ]
 
@@ -121,7 +121,7 @@ requires-dist = [
     { name = "event-bus", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=event-bus-v0.1.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "fts-query", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=fts-query-v0.1.0" },
-    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.5.0" },
+    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.6.0" },
     { name = "jsonl-log", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=jsonl-log-v0.1.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "launchd-agent", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=launchd-agent-v0.2.0" },
@@ -1218,8 +1218,8 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.5.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.5.0#e8bd18be5c0ea7579d1489ff8d2c4e83a840a4bc" }
+version = "0.6.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.6.0#3a515550a0062d7a0c1c2c42b2d4529bb6f7dc7b" }
 
 [[package]]
 name = "griffelib"

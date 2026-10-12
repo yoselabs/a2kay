@@ -386,8 +386,8 @@ class HistorySync:
                 if self._history.lfs_ready():
                     # No LFS hook is installed: the objects go up here, before the ref (D6).
                     remote, _branch = _split_upstream(git.upstream(self.vault))
-                    git.lfs_push(self.vault, remote, "HEAD")
-                git.push(self.vault)
+                    git.lfs_push(self.vault, remote, "HEAD", config=SERVER_COMMIT_CONFIG)
+                git.push(self.vault, config=SERVER_COMMIT_CONFIG)
         except git.RemoteError as exc:
             return self._failed(exc)
         self._m.offline_since = None
@@ -408,10 +408,10 @@ class HistorySync:
         with _remote_lock(self.vault):
             upstream = git.upstream(self.vault)
             remote, _branch = _split_upstream(upstream)
-            git.fetch(self.vault, remote, timeout=fetch_timeout)
+            git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG)
             lfs = upstream is not None and self._history.lfs_ready()
             if lfs:
-                git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout)
+                git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG)
             return lfs
 
     def _merge_locally(self, *, lfs: bool) -> git.MergeResult:

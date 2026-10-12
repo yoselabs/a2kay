@@ -48,9 +48,10 @@ REFUSED_PATTERNS: tuple[str, ...] = SECRET_NAME_PATTERNS
 
 COMMITTER = git.Identity("a2kay", "a2kay@a2kay.invalid")
 
-#: Server commits skip client-side hooks (vault-history) and never start git's background
-#: maintenance: ``--no-verify`` stops neither ``post-commit`` (git-lfs installs one) nor
-#: ``maintenance run --auto``, which each commit would otherwise spawn.
+#: Server git calls (commit, merge, fetch, push, and their LFS halves) skip client-side hooks
+#: (vault-history) and never start git's background maintenance: ``--no-verify`` stops neither
+#: ``post-commit`` nor ``pre-push`` (git-lfs installs both), and a commit or a fetch would
+#: otherwise spawn ``maintenance run --auto`` beside the server's next write.
 SERVER_COMMIT_CONFIG: dict[str, str] = {"core.hooksPath": "/dev/null", "maintenance.auto": "false"}
 
 
