@@ -76,11 +76,13 @@ Guards:
 - [x] 2.13d Test git config through the environment: `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null`,
       `maintenance.auto=false`, `gc.auto=0`, `core.hooksPath=/dev/null`, `commit.gpgSign=false`,
       a local identity.
-- [ ] 2.13e Optional container runner for the agent loop (OrbStack, code on the image filesystem,
-      `docker cp` + exec, ~12 s turnaround); CPU-only torch for Linux (`a2kay-i17x`).
-- [ ] 2.13f `just test-unit` (everything except `tests/usecases`) and `just test-usecases`;
-      `just test` runs both. No folder move: unit tests reach their domain folders with the code
-      (ADR 0045).
+- [x] 2.13e ~~Optional container runner for the agent loop~~ — dropped (`a2kay-sf3n`): development
+      moved to a Linux dev box with no Docker, where the gate runs flat on the host; the container
+      path (test image, queue) is removed.
+- [x] 2.13f One layer at a time: `just test-fast tests/usecases` or `just test-fast
+      --ignore=tests/usecases` (`a2kay-sf3n` folded `test-unit`/`test-usecases` into `test-fast`'s
+      arguments); `just test` runs both. No folder move: unit tests reach their domain folders with
+      the code (ADR 0045).
 - [ ] 2.14 A lock (`flock`) around `just test`/`test-fast` so parallel sessions queue instead of
       stacking.
 

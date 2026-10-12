@@ -1,11 +1,11 @@
-# ruff: noqa: INP001, T201, PLC0415 — a container-only script; coverage exists only in the test image
+# ruff: noqa: INP001, T201, PLC0415 — a script: progress on stdout; the prune runner is imported where used
 """`just lineage`: which function each unit test aims at, and how many tests aim at each function.
 
-Runs inside the test image (scripts/prune/test.Dockerfile). Method: docs/research/
+Runs on the host, from `just lineage`. Method: docs/research/
 test-merge-and-complexity.md §2.
 
 1. contexts  the whole suite once with per-test coverage contexts: `scripts/prune/run.py`'s own run,
-             in the same `a2kay-prune-ctx` volume, so it is cached while src/ and tests/ are unchanged
+             in the same cache (~/.cache/a2kay/prune/<checkout>/ctx), so it is cached while src/ and tests/ are unchanged
              and shared with `just prune`. Marks in `scripts/prune/domains.toml` `exclude_marks` do
              not run, so those tests have no lineage.
 2. reach     a test reaches a function when a covered line falls in its body (not its `def` line).
@@ -20,8 +20,8 @@ test-merge-and-complexity.md §2.
              resolve to nothing. Checked against the hand-read top 11 of
              docs/research/test-shape-and-ownership.md §3: 147 of its 176 mis-attributions fixed.
 
-Writes `/out/index.json` (every function's shape, its aimed and reaching test counts, every test's
-target) and `/out/ranking.md`, mounted at `.lineage/`. Generated, never committed.
+Writes `.lineage/index.json` (every function's shape, its aimed and reaching test counts, every test's
+target) and `.lineage/ranking.md`. Generated, never committed.
 """
 
 from __future__ import annotations
@@ -43,8 +43,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "prune"))
 from metrics import functions  # noqa: E402 — the sibling module, after the path insert
 
-APP = Path("/app")
-OUT = Path("/out")
+ROOT = HERE.parent.parent
+OUT = ROOT / ".lineage"
 BASELINE_SHARE = 0.5
 LAYERS = ["entrypoints", "app", "routers", "verb_derivation", "services", "wire", "transport", "core", "bootstrap"]
 ENTRYPOINTS = {"serve", "__main__", "cli", "jobsdk", "mcp", "owner", "menubar"}
@@ -293,9 +293,9 @@ def ranking_md(index: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    ap.add_argument("--root", type=Path, default=APP, help="the repo tree (default: the image's /app)")
+    ap.add_argument("--root", type=Path, default=ROOT, help="the repo tree (default: this checkout)")
     ap.add_argument("--out", type=Path, default=OUT, help="where index.json and ranking.md go")
-    ap.add_argument("--ctx-json", type=Path, help="reuse a contexts file (the volume's ctx.json) instead of running the suite")
+    ap.add_argument("--ctx-json", type=Path, help="reuse a contexts file (the cache's ctx.json) instead of running the suite")
     a = ap.parse_args()
     t0 = time.time()
     cfg = tomllib.loads((HERE.parent / "prune" / "domains.toml").read_text())

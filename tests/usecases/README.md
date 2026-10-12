@@ -60,9 +60,9 @@ history went degraded, or a touched path is missing from its commit. A verb refu
 file's name (a `.env`, an `id_rsa`) before it writes (secret-names), so no verb's scenario should
 reach history's refuse-list; one that writes such a file by hand carries `@expects_refusal`.
 
-The `history/` domain and every `@git` scenario run on a real git vault. `just test-usecases`
-runs the rest on the recording history, for iterating. `just check` and `just test-usecases-git`
-(`A2KAY_USECASES_GIT=1`) run every scenario on real git. A new kind of path name gets its row in the path-shape table in
+The `history/` domain and every `@git` scenario run on a real git vault. A plain
+`uv run pytest tests/usecases` runs the rest on the recording history. `just check` and
+`just test-fast tests/usecases` (`A2KAY_USECASES_GIT=1`) run every scenario on real git. A new kind of path name gets its row in the path-shape table in
 `tests/services/test_history.py`, not a scenario.
 
 Each domain folder is collected by one `test_<domain>.py` (`scenarios("<domain>")`), so every

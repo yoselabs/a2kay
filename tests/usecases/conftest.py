@@ -356,7 +356,7 @@ def git_vault(vault: Path) -> Components:
 
 
 #: Read once at import: the suite's hermetic env clears every `A2KAY_*` before a test runs.
-#: `1` runs every scenario on real git (`just check`, `just test-usecases-git`).
+#: `1` runs every scenario on real git (`just check`, `just test-fast`).
 _ALL_GIT = os.environ.get("A2KAY_USECASES_GIT") == "1"
 
 

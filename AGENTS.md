@@ -8,15 +8,16 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-uv run just check    # guard preset blueprint lint typecheck archlint spell deps test
+uv run just check    # beads-lint secrets scripts guard preset blueprint lint typecheck archlint spell deps test
 ```
 
-`just check` runs that gate inside the Linux test container when Docker answers (64 s against
-~340 s on the macOS host, whose scanner reads every process start). Without Docker, and in CI (`CI`
-set), it runs in place; `just check-host` forces the host.
+`just check` runs every step at once on the host, the suite across every core, and prints one timing
+line (~2 min on the 8-core dev box, the suite being nearly all of it). There is no container and no
+other mode: the dev box, CI and a laptop run the same command the same way.
 
-While iterating, `just test-fast` runs the same suite on every core without coverage
-(~50 s against ~300 s). It is the inner loop, never the gate: Done is `just check`.
+While iterating, `just test-fast` runs the same suite without coverage and passes any pytest
+arguments on (`just test-fast tests/usecases`, `just test-fast -n0 <file>`). It is the inner loop,
+never the gate: Done is `just check`.
 The suite in the gate leaves out two layers (§2): `model` runs after it as `just test-model`
 where the model cache exists (SKIPPED, and said so, where it does not: cloud, CI), and `slow`
 runs only as `just test-slow`.

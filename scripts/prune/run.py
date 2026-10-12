@@ -1,8 +1,10 @@
-# ruff: noqa: INP001, T201, PLC0415 — a container-only script: progress on stdout; coverage, mutmut and
-# libcst exist only in the test image, so they are imported where used.
+# ruff: noqa: INP001, T201, PLC0415 — a script: progress on stdout; mutmut and libcst are not project
+# dependencies (`just prune` adds them for its run), so they are imported where used.
 """Prove which unit tests of one domain can be deleted: `just prune <domain>`.
 
-Runs inside the test image (scripts/prune/test.Dockerfile), never on the host. The pipeline is
+Runs on the host, from `just prune`, which adds mutmut to the project's environment. The contexts run
+reads the checkout; everything after it works on a copy (the checkout's tracked and unignored files)
+under the cache folder, so nothing here writes into the checkout but the report. The pipeline is
 docs/research/test-pruning-method.md §3.3, with one change learned on the index domain: mutmut
 only generates the mutants, and this script runs them, so each mutant runs against only the tests
 whose coverage context reaches *its lines* (not every test that reaches its function).
@@ -27,7 +29,7 @@ most tests reach. With -x a killed mutant stops at its first failing candidate; 
 Every report also lists the candidates that catch nothing (stage A ran them against a mutant and
 none failed). `--full` (`just prune <d> full`) mutates every line any test covers in the
 domain, runs stage A without -x as a census over every owned unit test, and stage B over every mutant the
-census left to the kept set: the report (to /out/<domain>-full) then lists every owned test that
+census left to the kept set: the report (to .prune/<domain>-full) then lists every owned test that
 catches nothing and the surviving mutants by function, the behaviour nothing checks.
 
 The contexts run follows child processes (`a2kay serve`, the daemon, the bridge, jobsdk): see
@@ -38,9 +40,10 @@ stage A a hang or a run pytest cannot complete (exit 2-4: a mutant that renames 
 test or breaks collection) counts as a kill credited to every candidate that ran: the safe
 direction both times.
 
-Results are cached per mutant (keyed by its diff, its tests and their files) under /state/a and
-/state/b, so a repeat re-runs only what changed. The report goes to /out/<domain>. Nothing here
-edits tests/: deleting is a separate, reviewed step.
+Results are cached per mutant (keyed by its diff, its tests and their files) under
+~/.cache/a2kay/prune/<checkout>/<domain>/{a,b}, so a repeat re-runs only what changed; the contexts
+are cached beside them in ctx/, shared by every domain and by `just lineage`. The report goes to
+.prune/<domain>. Nothing here edits tests/: deleting is a separate, reviewed step.
 """
 
 from __future__ import annotations
@@ -64,12 +67,27 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-APP = Path("/app")
-STATE = Path("/state")
-OUT = Path("/out")
 HERE = Path(__file__).resolve().parent
-TREE = STATE / "a" / "tree"
+ROOT = HERE.parents[1]
+# One cache per checkout: two worktrees never share a mutants tree or each other's results.
+STATE = (
+    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    / "a2kay"
+    / "prune"
+    / f"{ROOT.name}-{hashlib.sha256(str(ROOT).encode()).hexdigest()[:8]}"
+)
+OUT = ROOT / ".prune"
+# The domain's own folders, set by `use_domain`: stage A's tree and results in a/, stage B's in b/.
+DOM = STATE / "_"
+TREE = DOM / "a" / "tree"
 MUTANTS = TREE / "mutants"
+
+
+def use_domain(domain: str) -> None:
+    global DOM, TREE, MUTANTS  # noqa: PLW0603 — one run, one domain: set once, before any stage
+    DOM = STATE / domain
+    TREE = DOM / "a" / "tree"
+    MUTANTS = TREE / "mutants"
 # pytest's own exit codes: 0 passed, 1 tests failed, 2 interrupted, 3 internal error, 4 usage, 5 none.
 KILL = 1
 
@@ -148,7 +166,7 @@ def contexts(cfg: dict, workers: int) -> tuple[dict[str, set[tuple[str, int]]], 
     d = STATE / "ctx"
     d.mkdir(parents=True, exist_ok=True)
     cov_cfg = HERE / "coverage.toml"
-    key = "|".join([tree_hash(APP), marks_expr(cfg), hashlib.sha256(cov_cfg.read_bytes()).hexdigest()[:8]])
+    key = "|".join([tree_hash(ROOT), marks_expr(cfg), hashlib.sha256(cov_cfg.read_bytes()).hexdigest()[:8]])
     if (d / "key").exists() and (d / "key").read_text() == key and (d / "ctx.json").exists():
         log(f"contexts: cached ({key})")
     else:
@@ -176,7 +194,7 @@ def contexts(cfg: dict, workers: int) -> tuple[dict[str, set[tuple[str, int]]], 
                 "--cov-report=",
                 f"--junitxml={d / 'junit.xml'}",
             ],
-            cwd=APP,
+            cwd=ROOT,
             env={"COVERAGE_FILE": str(d / ".coverage")},
             out=d / "pytest.log",
         )
@@ -224,7 +242,7 @@ def junit_ids(path: Path, root: Path) -> list[tuple[str, ET.Element]]:
 
 def junit_passed(path: Path) -> dict[str, float]:
     return {
-        t: float(tc.get("time", "0")) for t, tc in junit_ids(path, APP) if not any(ch.tag in ("failure", "error", "skipped") for ch in tc)
+        t: float(tc.get("time", "0")) for t, tc in junit_ids(path, ROOT) if not any(ch.tag in ("failure", "error", "skipped") for ch in tc)
     }
 
 
@@ -276,19 +294,21 @@ def select(cfg: dict, domain: str, by: dict, passed: dict) -> tuple[list[str], l
 
 
 def sync_tree(dst: Path) -> None:
-    """dst becomes a copy of /app, keeping dst/mutants."""
+    """dst becomes a copy of the checkout (its tracked and unignored files), keeping dst/mutants."""
     dst.mkdir(parents=True, exist_ok=True)
     for p in dst.iterdir():
         if p.name == "mutants":
             continue
         shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
-    for p in APP.iterdir():
-        if p.name in ("mutants", ".git") or p.name.startswith(".coverage"):
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, check=True
+    ).stdout
+    for rel in sorted({f for f in listed.decode().split("\0") if f}):
+        src = ROOT / rel
+        if rel.split("/", 1)[0] == "mutants" or not (src.exists() or src.is_symlink()):
             continue
-        if p.is_dir():
-            shutil.copytree(p, dst / p.name, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
-        else:
-            shutil.copy2(p, dst / p.name)
+        (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst / rel, follow_symlinks=False)
 
 
 def toml_list(xs: list[str]) -> str:
@@ -315,7 +335,7 @@ def generate(cfg: dict, domain: str, covered: dict[str, list[int]], workers: int
     """Mutants on the domain's modules, on the lines the candidates cover."""
     sync_tree(TREE)
     shutil.rmtree(MUTANTS, ignore_errors=True)
-    base = (APP / "pyproject.toml").read_text()
+    base = (ROOT / "pyproject.toml").read_text()
     # The suite's coverage settings would measure the original tree, not mutants/src.
     base = re.sub(r"(?ms)^\[tool\.coverage\.run\]\n.*?(?=^\[)", "", base)
     base += f"""
@@ -326,8 +346,8 @@ mutate_only_covered_lines = true
 also_copy = ["README.md", "docs/", "AGENTS.md", "CLAUDE.md", "openspec/", "policies/"]
 """
     (TREE / "pyproject.toml").write_text(base)
-    (STATE / "a" / "covered.json").write_text(json.dumps(covered))
-    rc = run(["python", "-c", GEN, str(STATE / "a" / "covered.json"), str(workers)], cwd=TREE, out=logdir / "generate.log")
+    (DOM / "a" / "covered.json").write_text(json.dumps(covered))
+    rc = run(["python", "-c", GEN, str(DOM / "a" / "covered.json"), str(workers)], cwd=TREE, out=logdir / "generate.log")
     if rc != 0:
         sys.exit(f"generate failed (exit {rc}); see {logdir / 'generate.log'}")
 
@@ -472,7 +492,7 @@ def clean_failures(tests: list[str], marks: str, workers: int, logdir: Path) -> 
     bad: set[str] = set()
     env = {"PYTHONPATH": str(MUTANTS / "src"), "MUTANT_UNDER_TEST": "", "PYTHONDONTWRITEBYTECODE": "1"}
     for i in (1, 2):
-        junit = STATE / "a" / f"clean{i}.xml"
+        junit = DOM / "a" / f"clean{i}.xml"
         cmd = [
             "python",
             "-m",
@@ -522,7 +542,7 @@ def run_stage(
     stop_first: bool,
 ) -> dict[str, dict]:
     """Run every mutant in `jobs` against its tests, in parallel, with a per-mutant result cache."""
-    cache_dir = STATE / ("a" if tag.startswith("a") else "b")
+    cache_dir = DOM / ("a" if tag.startswith("a") else "b")
     cache_f = cache_dir / f"cache_{tag}.json"
     cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
     results: dict[str, dict] = {}
@@ -613,8 +633,9 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
     marks = marks_expr(cfg)
     out = OUT / (a.domain + ("-full" if a.full else ""))
     out.mkdir(parents=True, exist_ok=True)
-    (STATE / "a").mkdir(parents=True, exist_ok=True)
-    (STATE / "b").mkdir(parents=True, exist_ok=True)
+    use_domain(a.domain)
+    (DOM / "a").mkdir(parents=True, exist_ok=True)
+    (DOM / "b").mkdir(parents=True, exist_ok=True)
     timings: dict[str, float] = {}
     t = time.time()
 
@@ -651,7 +672,7 @@ def main() -> None:  # noqa: PLR0915 — the pipeline's stages, read top to bott
     cands = [c for c in candidates if c not in bad]
     cand_set = set(cands)
     kept_ok = [k for k in kept if k not in bad]
-    file_hash = {str(p.relative_to(APP)): hashlib.sha256(p.read_bytes()).hexdigest()[:12] for p in (APP / "tests").rglob("*.py")}
+    file_hash = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()[:12] for p in (ROOT / "tests").rglob("*.py")}
 
     # Stage A. Candidate mode: the candidates covering each mutant, with -x. A mutant in a hot module
     # stops at the first candidate that fails, and a mutant no candidate kills costs one candidate run
