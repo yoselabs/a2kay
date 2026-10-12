@@ -21,35 +21,22 @@ import argparse
 import asyncio
 import functools
 import inspect
-import json
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2effect import AppError
-from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
 from pydantic import BaseModel
 from verb_cli import FlagJsonError, FlagSpec, flags_of, kwargs_of, to_argparse
 
 from a2kay.app import ROUTER_TYPES, build_components
+from a2kay.cli import verb_table
+from a2kay.cli.render import exit_for, print_server_result, render, render_error
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.verb_derivation import derive_cli_verbs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-# kind → CLI exit code (ADR 0004), read off a2effect's kind bases, which a2kay's errors
-# do not subclass. `input` collides with argparse's own usage-error code 2 by design (both
-# are "bad input"). `bug` has no base there: it exits EX_SOFTWARE.
-_KIND_EXIT = {base.kind: base.cli_exit_code for base in (InputError, AuthError, PolicyError, InfrastructureError)}
-_BUG_EXIT = 70
-_KIND_LABEL = {
-    "input": "Input error",
-    "auth": "Authentication required",
-    "policy": "Not allowed",
-    "infra": "Service unavailable",
-    "bug": "Internal error",
-}
 
 
 def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[FlagSpec]:
@@ -85,39 +72,11 @@ def _payload(result: Any) -> Any:
     return result
 
 
-def _render(payload: Any) -> str:
-    """Compact JSON of a verb result."""
-    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
-
-
-def _render_error(exc: AppError) -> int:
-    """Print a typed error to stderr — its code, message and hint, as the envelope names
-    them — and return its `kind` exit code (ADR 0004)."""
-    kind = getattr(exc, "base_kind", None) or getattr(exc, "kind", "bug")
-    label = _KIND_LABEL.get(kind, "Error")
-    envelope = exc.to_envelope_dict()
-    print(f"{label} ({envelope['code']}): {envelope['message']}", file=sys.stderr)
-    if envelope["hint"]:
-        print(f"\nHint: {envelope['hint']}", file=sys.stderr)
-    code = getattr(type(exc), "cli_exit_code", None)
-    if code is None:
-        code = _KIND_EXIT.get(kind)
-    return _BUG_EXIT if code is None else code
-
-
 def _summary(doc: str) -> str:
     """A docstring's first sentence, for a one-line listing: docstrings wrap mid-sentence."""
     paragraph = " ".join(doc.split("\n\n", 1)[0].split())
     sentence, dot, _ = paragraph.partition(". ")
     return sentence + dot.strip()
-
-
-def _add_global_options(parser: argparse.ArgumentParser) -> None:
-    """The options every verb takes; they go before ``<router> <verb>``."""
-    parser.add_argument("--vault", type=Path, default=None, help="the vault to use (default: the current folder)")
-    parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
-    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    parser.add_argument("--json", dest="_json", action="store_true", help="print the result as JSON (the default today)")
 
 
 def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], list[FlagSpec]]]:
@@ -138,7 +97,7 @@ def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argpar
         epilog=epilog,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    _add_global_options(parser)
+    verb_table.add_global_options(parser)
     slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>", title="routers")
     dispatch: dict[tuple[str, str], list[FlagSpec]] = {}
     for router in ROUTER_TYPES:
@@ -151,46 +110,20 @@ def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argpar
                 leaf, help=_summary(doc), description=doc, formatter_class=argparse.RawDescriptionHelpFormatter
             )
             dispatch[(router.slug, leaf)] = _add_verb_flags(verb_parser, fn)
+    verb_table.write(dispatch)
     return parser, dispatch
 
 
-def _exit_for(verb: tuple[str, str], payload: Any) -> int:
-    """Non-zero when an owner command found something to fix, so scripts can act on it."""
-    found: dict[str, Any] = payload if isinstance(payload, dict) else {}
-    if verb == ("admin", "sync"):
-        return 1 if found.get("state") in _SYNC_NEEDS_OWNER else 0
-    if verb == ("admin", "verify_attachments"):
-        return 1 if found.get("problems") else 0
-    if verb == ("graph", "doctor"):
-        failing = [f for f in found.get("schema_findings") or () if f.get("severity") in {"warn", "block"}]
-        return 1 if failing or found.get("broken_refs") else 0
-    return 0
-
-
-_SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
-
-
-def _wire_args(kwargs: dict[str, Any], specs: list[FlagSpec]) -> dict[str, Any]:
-    """Verb kwargs as the CLI endpoint's tool takes them: by wire name, as JSON data.
-
-    The wire name is the one the flag was made from (the `Field` alias, `type` for `type_`):
-    no a2kay alias carries a `-`, so the flag reads back to it.
-    """
-    wire = {spec.dest: spec.flag.removeprefix("--").replace("-", "_") for spec in specs}
-    return {wire[k]: _json_value(v) for k, v in kwargs.items()}
-
-
-def _json_value(value: Any) -> Any:
-    if isinstance(value, BaseModel):
-        return value.model_dump(mode="json", by_alias=True)
-    return str(value) if isinstance(value, Path) else value
+def write_verb_table() -> None:
+    """Make sure this build's verb table is written (the server does, before it opens its CLI
+    endpoint, so the first CLI call beside it is already the fast one)."""
+    _build_parser()
 
 
 def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments: dict[str, Any]) -> int:
     """Run ``verb`` on the server that owns the vault and print what it returned."""
     from a2kay.cli import through_server  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.services.jobs.spoke_client import rehydrate  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
 
     layout = VaultLayout.resolve(gopts.instance, gopts.vault or Path.cwd(), gopts.config)
@@ -199,20 +132,8 @@ def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments:
     except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         return 1
-    if result.is_error:
-        envelope = (result.structured_content or {}).get("error") or {}
-        exc = rehydrate(envelope)
-        if isinstance(exc, AppError):
-            return _render_error(exc)
-        print(f"a2kay: {exc}", file=sys.stderr)
-        return _BUG_EXIT
     text = "".join(getattr(block, "text", "") for block in result.content)
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        payload = text
-    print(_render(payload))
-    return _exit_for(verb, payload)
+    return print_server_result(verb, is_error=result.is_error, structured=result.structured_content, text=text)
 
 
 def _spoke_for_run(components: Any) -> Any:
@@ -234,7 +155,7 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     argv = sys.argv[1:] if argv is None else argv
     # A pre-parser for the global options only; the rest goes to the verbs' strict parse_args below.
     globals_parser = argparse.ArgumentParser(add_help=False)
-    _add_global_options(globals_parser)
+    verb_table.add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)
 
     parser, dispatch = _build_parser(own_commands)
@@ -251,7 +172,7 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
         print(f"a2kay: {exc}", file=sys.stderr)
         return 1
     except OwnerConflictError:
-        return _through_server(gopts, verb, _wire_args(kwargs, specs))
+        return _through_server(gopts, verb, verb_table.wire_args(kwargs, specs))
     # A job run by hand reaches the stores this process holds through a spoke opened for
     # the run; it cannot open them beside the owner lock (a2kay-1tga).
     components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
@@ -259,12 +180,12 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
         router = next(r for r in components.routers if r.slug == verb[0])
         result = asyncio.run(getattr(router, verb[1])(**kwargs))
     except AppError as exc:
-        return _render_error(exc)
+        return render_error(exc)
     finally:
         components.close()
     payload = _payload(result)
-    print(_render(payload))
-    return _exit_for(verb, payload)
+    print(render(payload))
+    return exit_for(verb, payload)
 
 
 if __name__ == "__main__":

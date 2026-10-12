@@ -20,12 +20,13 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from mcp.types import Implementation
 
-from a2kay.cli import through_server, verbs
+from a2kay.cli import fast, through_server, verbs
 from a2kay.core.layout import VaultLayout
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
+from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -147,3 +148,60 @@ def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
 
     asyncio.run(scenario())
     assert [e.principal for e in c.audit.query(verb="entity.create")] == ["mcp:a2kay-cli"]
+
+
+@pytest.fixture
+def table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """This build's verb table in a cache folder of its own, written by one full CLI parse."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    verbs._build_parser()
+
+
+@pytest.mark.usefixtures("table")
+def test_a_read_beside_a_server_loads_neither_the_app_nor_the_mcp_stack(served: list[str], tmp_path: Path) -> None:
+    """serve-single-owner "A fast read beside a server": the child imports no app, no router, no MCP SDK."""
+    probe = (
+        "import sys, json\n"
+        "from a2kay.__main__ import main\n"
+        "try:\n"
+        "    main(sys.argv[1:])\n"
+        "except SystemExit as exc:\n"
+        "    code = exc.code\n"
+        "loaded = [m for m in ('a2kay.app', 'a2kay.routers', 'fastmcp', 'mcp') if m in sys.modules]\n"
+        "print(json.dumps(loaded), file=sys.stderr)\n"
+    )
+    env = {**os.environ, "XDG_CACHE_HOME": str(tmp_path / "cache")}
+    done = subprocess.run(
+        [sys.executable, "-c", probe, *served, "admin", "locate", "--ref", "project/7"], env=env, capture_output=True, text=True, check=True
+    )
+    assert "Projects/" in done.stdout
+    assert json.loads(done.stderr.splitlines()[-1]) == []
+
+
+@pytest.mark.usefixtures("table")
+def test_a_fast_read_prints_and_exits_as_the_full_path_does(served: list[str]) -> None:
+    ok = run_cli(*served, "admin", "locate", "--ref", "project/7")
+    assert (ok.returncode, "Projects/" in ok.stdout) == (0, True)
+    missing = run_cli(*served, "entity", "read", "--ref", "project/99")
+    assert missing.returncode == 2
+    assert "not_found" in missing.stderr
+
+
+@pytest.mark.usefixtures("table")
+def test_a_newer_cli_refuses_on_the_fast_path_too(served: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fast, "build_identity", lambda: "0.1.0+999999.gabcdef0")
+    refused = run_cli(*served, "admin", "locate", "--ref", "project/7")
+    assert refused.returncode == 1
+    assert "Restart the a2kay server" in refused.stderr
+
+
+@pytest.mark.usefixtures("table")
+def test_a_cli_url_left_by_a_stopped_server_runs_the_verb_here(tmp_path: Path) -> None:
+    """serve-single-owner "A stale endpoint file is passed over"."""
+    c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+    layout = c.layout
+    c.close()
+    layout.cli_url_path.write_text("http://127.0.0.1:9/mcp/", encoding="utf-8")
+    ran = run_cli("--vault", str(layout.vault_root), "--config", str(tmp_path / "config"), "admin", "locate", "--ref", "project/7")
+    assert (ran.returncode, "Projects/" in ran.stdout) == (0, True)

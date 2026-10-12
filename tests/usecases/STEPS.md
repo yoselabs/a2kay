@@ -91,9 +91,10 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
   - The world uses the CLI's instance, `default`, and the hermetic config home, so the owner's
     commands and the server meet on one lock and one derived folder.
   - `the owner runs "a2kay ..."` runs in this process (cwd the vault, output captured, the exit
-    code from `SystemExit`). While this process serves the vault it runs as a child process
-    (`python -m a2kay`) instead, on the server's loop, as it would beside a real server: the
-    owner lock lets this process's own calls through, and `a2kay sync` waits on the server.
+    code from `SystemExit`). While a server serves the vault it runs on a worker thread, so the
+    server answers it, and it goes to the server's CLI endpoint as it would beside a real one
+    (the CLI decides from `cli.url` before it takes the owner lock, so this process's own lock
+    does not let it through), and `a2kay sync` waits on the server.
   - `the vault is served over HTTP` is `a2kay serve --transport http --port $PORT` as a child
     process; sessions then connect over HTTP with the token. `with its job runtime` is the
     in-process server with the spoke bound and one scheduler on the scenario's clock and no

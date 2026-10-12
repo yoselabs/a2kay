@@ -327,6 +327,12 @@ def main(argv: list[str] | None = None) -> None:
         at = argv.index("doctor")
         argv = [*argv[:at], "graph", "doctor", *argv[at + 1 :]]
 
+    from a2kay.cli import fast  # noqa: PLC0415 — beside a running server this is all that loads
+
+    handled = fast.run(argv)
+    if handled is not None:
+        raise SystemExit(handled)
+
     from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
 
     raise SystemExit(run_verb_cli(argv, own_commands=OWN_COMMANDS))

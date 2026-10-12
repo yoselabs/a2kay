@@ -27,10 +27,9 @@ import contextlib
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any, cast
 
-from a2effect import codes
 from pydantic import BaseModel
 
-from a2kay.core.typed_errors import A2KayError
+from a2kay.core.typed_errors import error_for
 from a2kay.transport import endpoint as mcp_endpoint
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
@@ -66,22 +65,16 @@ class JobSpokeError(RuntimeError):
 
 
 def rehydrate(envelope: dict[str, Any]) -> BaseException:
-    """The typed error an envelope v2 stands for, as the verb raised it in-process.
-
-    Looked up by ``code`` in the catalogue, with the same message, hint, retryable flag and
-    details — so a job branches on a spoke failure the way an in-process caller does
-    (self-correcting-errors). An unknown code is a :class:`JobSpokeError` carrying the
-    envelope.
+    """The typed error an envelope v2 stands for, as the verb raised it in-process
+    (:func:`~a2kay.core.typed_errors.error_for`), so a job branches on a spoke failure the way
+    an in-process caller does (self-correcting-errors). An unknown code is a
+    :class:`JobSpokeError` carrying the envelope.
     """
+    found = error_for(envelope)
+    if found is not None:
+        return found
     code = str(envelope.get("code") or "")
-    message = str(envelope.get("message") or code or "spoke call failed")
-    cls = _CATALOGUE.get(code)
-    if cls is None:
-        return JobSpokeError(message, envelope=envelope)
-    return cls(message, hint=envelope.get("hint"), retryable=bool(envelope.get("retryable")), details=dict(envelope.get("details") or {}))
-
-
-_CATALOGUE = codes(A2KayError)
+    return JobSpokeError(str(envelope.get("message") or code or "spoke call failed"), envelope=envelope)
 
 
 class JobVersionError(RuntimeError):
