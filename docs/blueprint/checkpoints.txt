@@ -26,6 +26,7 @@ framework.mcp.project-hygiene@1
 framework.mcp.surface-integrity@1
 framework.mcp.tests@1
 gate.checkers-wired@1
+gate.ci-green@1
 gate.ci-no-manifest-edit@1
 gate.ci@1
 gate.clean-clone@1
@@ -33,7 +34,7 @@ gate.default-branch@1
 gate.git-remote@1
 gate.guards-have-red-tests@2
 gate.hooks-installed@2
-gate.hooks-recipe@2
+gate.hooks-recipe@3
 gate.lfs-binaries@1
 gate.lfs-installed@1
 gate.one-command@1
