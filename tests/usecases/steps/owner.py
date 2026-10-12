@@ -19,6 +19,8 @@ from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
+from a2kay.app import init_vault
+from a2kay.bootstrap import jobs as bundled_jobs
 from a2kay.services.jobs.manifest import discover
 
 if TYPE_CHECKING:
@@ -70,19 +72,21 @@ def _empty_folder(agent: Agent) -> None:
 
 @given(parsers.re(r'a vault with (?P<jobs>no jobs|only the shipped job "(?P<keep>[^"]+)")'))
 def _vault_with_jobs(agent: Agent, jobs: str, keep: str | None) -> None:
-    # The owner's vault, under git as production keeps one, made by `a2kay init`; the
-    # shipped jobs are removed before the first commit, so boot recovery finds nothing.
+    # The owner's vault, under git as production keeps one, made as `a2kay init` makes it
+    # but shipped with exactly the jobs the scenario names; committed whole, so boot
+    # recovery finds nothing.
     agent.vault.mkdir()
     git(agent.vault, "init", "-q", "-b", "main")
-    run_owner(agent, "a2kay init")
-    assert agent.output is not None
-    assert agent.output[2] == 0, agent.output
-    for record in discover(agent.vault / ".a2kay" / "jobs"):
-        name = record.meta.name if record.meta is not None else record.path.stem
-        if name != keep:
-            record.path.unlink()
+    init_vault(vault_root=agent.vault, jobs=() if keep is None else (_shipped_job_file(keep),))
     git(agent.vault, "add", "-A")
     git(agent.vault, "commit", "-qm", "bootstrap")
+
+
+def _shipped_job_file(name: str) -> str:
+    """The stem of the bundled job file that declares the job `name`."""
+    files = {r.meta.name: r.path.stem for r in discover(Path(bundled_jobs.__file__).parent) if r.meta is not None}
+    assert name in files, f"no shipped job is named {name!r}: {sorted(files)}"
+    return files[name]
 
 
 @given(parsers.re(r'a fake "(?P<program>[^"]+)" on the path that exits (?P<code>\d+)'))

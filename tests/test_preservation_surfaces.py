@@ -11,7 +11,8 @@ captured HERE, before any swap, so the strangler migration has a regression net:
 These assert on a2kay-owned behaviour, not a2kit internals, so they survive the
 transport swap and fail loudly if it drifts. (Surface D's *runtime* lifecycle —
 watchers stop before DuckDB closes — is additionally exercised e2e by
-``test_scheduler_e2e`` / ``test_fs_watcher_e2e`` / ``test_serve_runs_jobs_e2e``.)
+``test_fs_watcher_e2e`` / ``test_serve_runs_jobs_e2e`` and the scheduler scenarios in
+``tests/usecases/jobs/``.)
 """
 
 from __future__ import annotations

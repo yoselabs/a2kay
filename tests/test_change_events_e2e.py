@@ -9,7 +9,8 @@ publishes a ChangeEvent, the dispatcher matches the trigger and fires the job of
 the loop through the loopback spawner, and the job's `ctx` write lands back in the
 core.
 
-Counterpart to `test_scheduler_e2e`: success while the parent holds the DB proves
+The triggered counterpart of the scheduled run in
+`tests/usecases/jobs/a_job_reads_and_writes_through_the_spoke.feature`: success while the parent holds the DB proves
 the child opened no store of its own. We also assert the run was recorded and the
 per-run lease revoked.
 """
@@ -44,7 +45,7 @@ _TRIGGERED_JOB = (
 
 
 def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, monkeypatch: Any) -> None:
-    components = init_and_build("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", jobs=())
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)

@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING, Any
 from ruamel.yaml import YAML
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.core.layout import VaultLayout
 
 # The clean-slate sentinel: install no kinds.
@@ -132,14 +134,20 @@ def install_bootstrap(
     *,
     pack: str = DEFAULT_PACK,
     force: bool = False,
+    jobs: Collection[str] | None = None,
 ) -> dict[str, list[str]]:
     """Copy the selected ontology pack into the vault's ``.a2kay/`` (ADR 0014).
 
     Returns ``{"copied": [...], "skipped": [...]}`` of relative paths under
     ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
     run are skipped unless ``force=True``. ``pack="none"`` installs only the core kinds
-    (still writes the marker).
+    (still writes the marker). ``jobs`` names the bundled job files to ship, by stem
+    (``"profile_regen"``); ``None`` ships every one, ``()`` none. A name not bundled is refused.
     """
+    unknown = sorted(set(jobs or ()) - set(BOOTSTRAP_JOB_NAMES))
+    if unknown:
+        msg = f"not a bundled job: {', '.join(unknown)} (bundled: {', '.join(BOOTSTRAP_JOB_NAMES)})"
+        raise ValueError(msg)
     target_ontology = layout.ontology_dir
     target_jobs = layout.jobs_dir
     for d in (target_ontology, target_jobs):
@@ -161,7 +169,8 @@ def install_bootstrap(
         if const_seed.exists():
             plan["constitution.md"] = const_seed
     jobs_src = _bootstrap_root() / "jobs"
-    for job in BOOTSTRAP_JOB_NAMES if chain else ():
+    shipped = BOOTSTRAP_JOB_NAMES if jobs is None else tuple(j for j in BOOTSTRAP_JOB_NAMES if j in jobs)
+    for job in shipped if chain else ():
         plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
 
     dest_dirs = {"ontology": target_ontology, "jobs": target_jobs}
