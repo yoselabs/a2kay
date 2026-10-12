@@ -2,9 +2,9 @@
 
 Written by `blueprint check --write` on 2026-10-12; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from scripts/prune/test.Dockerfile) · surfaces: cli, mcp-server, http-server · traits: stores-data, llm-backed · tracker: beads · checkpoint set: `3ea16ea889f1`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock) · surfaces: cli, mcp-server, http-server · traits: stores-data, llm-backed · tracker: beads · checkpoint set: `d7b94b9e55c0`
 
-engine: shelf `32bb735b6` · blueprint 0.1.0
+engine: shelf `c91558c46` · blueprint 0.1.0
 
 concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents · not run: none · audit-only checkpoints included
 
@@ -17,12 +17,11 @@ concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents ·
 
 | layer | concern | ✅ | ❌ | ⚠️ | 🔒 | first to fix |
 |---|---|---|---|---|---|---|
-| Generic: any repo | gate | 13 | 0 | 0 | 0 | - |
+| Generic: any repo | gate | 11 | 0 | 0 | 0 | - |
 |  | backlog | 8 | 0 | 0 | 0 | - |
 |  | knowledge | 3 | 0 | 0 | 0 | - |
 |  | secrets | 1 | 0 | 0 | 0 | - |
 | Stack-specific | stack/python-uv | 20 | 0 | 0 | 0 | - |
-|  | stack/dockerfile | 6 | 0 | 0 | 0 | - |
 |  | stack | 2 | 0 | 0 | 0 | - |
 | Framework-specific | framework/mcp | 8 | 0 | 0 | 0 | - |
 | Agent harness | agents | 7 | 0 | 0 | 0 | - |

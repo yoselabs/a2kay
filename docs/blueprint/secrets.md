@@ -2,9 +2,9 @@
 
 Written by `blueprint check --write` on 2026-10-12; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock), dockerfile (from scripts/prune/test.Dockerfile) · surfaces: cli, mcp-server, http-server · traits: stores-data, llm-backed · tracker: beads · checkpoint set: `3ea16ea889f1`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock) · surfaces: cli, mcp-server, http-server · traits: stores-data, llm-backed · tracker: beads · checkpoint set: `d7b94b9e55c0`
 
-engine: shelf `32bb735b6` · blueprint 0.1.0
+engine: shelf `c91558c46` · blueprint 0.1.0
 
 concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents · not run: none · audit-only checkpoints included
 

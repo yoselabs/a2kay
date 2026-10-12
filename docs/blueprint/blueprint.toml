@@ -1,9 +1,10 @@
 # Blueprint state for a2kay (the shelf's packages/blueprint README: the format). Human-owned.
 
 [settings]
-# gate.clean-clone: a fresh clone's `just check` passed in 114 s (2026-10-11, container gate,
-# image layers cached); the budget is twice that. A uv.lock change rebuilds the dependency layer
-# and may exceed it; the row then asks the owner to raise the budget or speed the gate up.
+# gate.clean-clone: a fresh clone's `just check`, flat on the host (no container since a2kay-sf3n),
+# passed in 153 s on the 8-core dev box while other sessions ran their suites (load ~19; ~125 s
+# when quiet), 2026-10-12. The budget keeps room for a busy shared box; past it, the row asks the
+# owner to raise the budget or speed the gate up.
 clean-clone-seconds = 228
 
 [[override]]
