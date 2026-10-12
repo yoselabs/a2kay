@@ -9,6 +9,7 @@ fetch) runs only when the scenario says `the background push runs ...`, one pass
 from __future__ import annotations
 
 import asyncio
+import socket
 import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -82,8 +83,13 @@ def _remote(agent: Agent, state: str) -> None:
     elif state == "removed":
         git(vault, "remote", "remove", "origin")
     elif state == "unreachable":
-        # The upstream stays configured; the address answers nothing.
-        git(vault, "remote", "set-url", "origin", f"http://127.0.0.1:{agent.port}/remote.git")
+        # The upstream stays configured; the address answers nothing. A port this scenario holds
+        # bound and never listens on refuses every connection: a probed-then-freed port could be
+        # taken by a parallel scenario's server, whose 401 reads as `auth`, not `offline`.
+        dead = socket.socket()
+        dead.bind(("127.0.0.1", 0))
+        agent.cleanups.append(dead.close)
+        git(vault, "remote", "set-url", "origin", f"http://127.0.0.1:{dead.getsockname()[1]}/remote.git")
     # The server runs its history sync from now on, on the scenario's clock.
     gate = _Gate()
     agent.monkeypatch.setattr(history_sync, "asyncio", gate)
