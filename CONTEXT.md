@@ -616,12 +616,13 @@ the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMet
 ### find
 The one MCP read-path: `text` (the search tiers `name` / `text` / `related`), `type`, `parent`
 (`"/"` = the roots), `backlinks_of`, `outgoing_of` with `edge`, `where` with operator suffixes
-and partial dates, `order`, `facet`, a query-bound cursor. It is the graph router's `query`
+and partial dates, `order`, `counts`, `fields`, a query-bound cursor. It is the graph router's `query`
 verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph query`.
 
-### facet
-`find(facet=<field>)`: counts of the whole match set by one field (or `type`), up to 20
-`{value, count}`, a link field's value as its ref. The generic answer to "how many by X".
+### counts
+`find(counts=[<field>, …])`: counts of the whole match set, one breakdown per named field (or
+`type`), each up to 20 `{value, count}`, a link field's value as its ref. The generic answer to
+"how many by X". `find(fields=[…])` is its row-side twin: the chosen fields' values on every row.
 
 ### summary
 A kind's `summary:` — up to four scalar or single-link fields — rendered on its `find` rows as

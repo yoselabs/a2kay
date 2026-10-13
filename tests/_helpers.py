@@ -179,8 +179,7 @@ def assert_page_invariants(page: object, *, offset: int, limit: int, single_valu
     assert len(set(refs)) == n, f"an entity came back twice: {refs}"
     shown = sum(1 for row in items if row.get("match") == "related")
     assert shown <= related, f"{shown} related rows shown, over related {related}"
-    facets = data.get("facets")
-    if facets:
+    for facets in data.get("counts") or []:
         counts = [v["count"] for v in facets["values"]]
         assert all(c <= total for c in counts), f"a facet count is over total {total}: {counts}"
         if single_valued_facet and not facets.get("truncated"):

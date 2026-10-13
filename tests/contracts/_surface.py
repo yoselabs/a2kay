@@ -68,7 +68,7 @@ def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
             )
             out["attachment"] = await call("attachment", {"ref": ref})
             out["find"] = await call("find", {"text": "DuckDB"})
-            out["find_facet"] = await call("find", {"type": "decision", "facet": "status"})
+            out["find_facet"] = await call("find", {"type": "decision", "counts": ["status"]})
             out["intro"] = await call("intro", {})
             out["intro_kind"] = await call("intro", {"kind": "project"})
             out["feedback"] = await call("feedback", {"situation": "reading a project", "friction": "none"})

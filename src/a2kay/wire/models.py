@@ -242,7 +242,7 @@ class FacetValue(BaseModel):
 
 
 class Facets(BaseModel):
-    """Counts of the whole match set by one field (``find(facet=…)``).
+    """Counts of the whole match set by one field (one of ``find(counts=[…])``).
 
     ``truncated`` is set when more values exist than ``values`` lists: the counts of a
     single-valued field then add up to less than ``total``."""
@@ -257,7 +257,7 @@ class Facets(BaseModel):
 
 
 class FindPage(Page[EntityRow]):
-    """A ``find`` page: the rows, the cursor, how many match in all, and the facet counts.
+    """A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.
 
     ``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).
     ``related`` counts the ``related`` rows this page carries after them: similar entities
@@ -267,12 +267,12 @@ class FindPage(Page[EntityRow]):
 
     total: int = 0
     related: int | None = None
-    facets: Facets | None = None
+    counts: list[Facets] | None = None
     withheld: int | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("next_cursor", "related", "facets", "withheld"))
+        return _drop_none(handler(self), ("next_cursor", "related", "counts", "withheld"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword

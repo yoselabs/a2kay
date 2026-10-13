@@ -129,7 +129,7 @@ questions:
   - id: q25_captures_by_status
     review: "How many captures in each status?"
     ask: "How many captures are in each status?"
-    call: {tool: find, args: {type: capture, facet: status, limit: 1}}
+    call: {tool: find, args: {type: capture, counts: [status], limit: 1}}
     expect: {contains: ['{"value":"new","count":46}', '{"value":"parked","count":8}']}
     max_bytes: 800
     needs: []

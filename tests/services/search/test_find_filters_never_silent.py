@@ -3,7 +3,7 @@
 Two silent empties a cold agent hit on the real vault (2026-10-06 review):
 
 - a link field compared as text: ``where={"people": "person/105"}`` matched nothing, because
-  the store keeps the file's spelling (``[[person/105|Name]]``), while ``facet=people``
+  the store keeps the file's spelling (``[[person/105|Name]]``), while ``counts=[people]``
   counted 28 calls for the same person;
 - the related tier ranked the whole vault, then dropped what the filters rule out: a narrow
   filter (``type``, ``backlinks_of``, ``where``) left nothing of the top candidates.

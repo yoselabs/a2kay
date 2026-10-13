@@ -147,24 +147,24 @@ def test_edge_narrows_a_link_walk(c: Components) -> None:
 
 def test_facet_counts_the_whole_match_set(c: Components) -> None:
     _people_and_projects(c)
-    page = run(c.graph_router.query(type_="project", facet="status", limit=1))
+    page = run(c.graph_router.query(type_="project", counts=["status"], limit=1))
     assert len(page.items) == 1
-    assert page.facets is not None
-    assert [(v.value, v.count) for v in page.facets.values] == [("active", 2), ("paused", 1)]
-    by_kind = run(c.graph_router.query(facet="type"))
-    assert by_kind.facets is not None
-    assert {(v.value, v.count) for v in by_kind.facets.values} >= {("project", 3), ("person", 1)}
+    assert page.counts is not None
+    assert [(v.value, v.count) for v in page.counts[0].values] == [("active", 2), ("paused", 1)]
+    by_kind = run(c.graph_router.query(counts=["type"]))
+    assert by_kind.counts is not None
+    assert {(v.value, v.count) for v in by_kind.counts[0].values} >= {("project", 3), ("person", 1)}
     with pytest.raises(InvalidArgumentError) as caught:
-        run(c.graph_router.query(type_="project", facet="mood"))
-    assert caught.value.details["argument"] == "facet"
+        run(c.graph_router.query(type_="project", counts=["mood"]))
+    assert caught.value.details["argument"] == "counts"
     assert "status" in caught.value.details["allowed"]
 
 
 def test_a_link_facet_counts_by_ref(c: Components) -> None:
     _people_and_projects(c)
-    page = run(c.graph_router.query(type_="project", facet="origin"))
-    assert page.facets is not None
-    assert ("person/12", 2) in [(v.value, v.count) for v in page.facets.values]
+    page = run(c.graph_router.query(type_="project", counts=["origin"]))
+    assert page.counts is not None
+    assert ("person/12", 2) in [(v.value, v.count) for v in page.counts[0].values]
 
 
 def test_a_row_carries_its_kinds_summary_with_defaults_and_link_refs(c: Components) -> None:
@@ -252,13 +252,13 @@ def test_an_id_collision_does_not_carry_the_kind(c: Components) -> None:
 
 def test_a_link_facet_value_carries_its_title(c: Components) -> None:
     _people_and_projects(c)
-    page = run(c.graph_router.query(type_="project", facet="origin"))
-    assert page.facets is not None
-    robin = next(v for v in page.facets.values if v.value == "person/12")
+    page = run(c.graph_router.query(type_="project", counts=["origin"]))
+    assert page.counts is not None
+    robin = next(v for v in page.counts[0].values if v.value == "person/12")
     assert robin.title == "Robin Vale"
-    status = run(c.graph_router.query(type_="project", facet="status"))
-    assert status.facets is not None
-    assert all(v.title is None for v in status.facets.values)
+    status = run(c.graph_router.query(type_="project", counts=["status"]))
+    assert status.counts is not None
+    assert all(v.title is None for v in status.counts[0].values)
 
 
 def test_a_row_says_how_many_linked_entities_its_related_left_out(c: Components) -> None:
