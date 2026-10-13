@@ -129,8 +129,10 @@ def render_intro(intro: IntroResult) -> str:
         lines.extend(["## Menu", ""])
         lines.extend(f"- {t.name} ({t.count}): {t.when_to_use}" for t in intro.ontology)
         lines.append("")
-    if intro.constitution is not None and intro.constitution.global_rules:
-        lines.extend(["## Rules", "", intro.constitution.global_rules.strip(), ""])
+    if intro.constitution is not None:
+        for rules in (intro.constitution.engine_rules, intro.constitution.global_rules):
+            if rules:
+                lines.extend(["## Rules", "", rules.strip(), ""])
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

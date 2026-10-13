@@ -1047,8 +1047,14 @@ class ConstitutionSection(BaseModel):
     non-`global` scope headings (the domains).
     """
 
+    #: a2kay's own rules, read before the vault's; absent when the vault switched them off.
+    engine_rules: str | None = None
     global_rules: str | None = None
     scopes: list[str] = []
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _drop_none(handler(self), ("engine_rules", "global_rules"))
 
 
 class ProfileBacklink(BaseModel):

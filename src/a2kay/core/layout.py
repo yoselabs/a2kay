@@ -138,6 +138,12 @@ class VaultLayout:
         return self.dot_a2kay / "jobs"
 
     @property
+    def config_path(self) -> Path:
+        """The vault's own settings (``.a2kay/config.yml``), travelling with the vault. Today one:
+        ``engine_constitution: false`` leaves a2kay's own constitution out of ``intro``."""
+        return self.dot_a2kay / "config.yml"
+
+    @property
     def pack_marker(self) -> Path:
         """Descriptive record of the installed ontology pack(s) (ADR 0014 companion), and the
         mark that this folder is a vault (init-only-vaults D1)."""

@@ -557,15 +557,17 @@ def constitution_section(layout: VaultLayout, *, detail: bool = False) -> Consti
 
     Returns the `global` rules + the non-`global` scope headings. The scoped bodies
     are the write-time slice (`ontology.describe`), deliberately not inlined here. An
-    absent constitution file yields `None` (a missing constitution is not an error).
+    absent constitution file yields `None` (a missing constitution is not an error) unless a2kay's own
+    rules are in: those come first, then the vault's.
     """
     parsed = constitution_svc.read(layout.constitution_path)
-    if parsed.is_empty:
+    engine_rules = constitution_svc.ENGINE_RULES.strip() if constitution_svc.engine_enabled(layout.config_path) else None
+    if parsed.is_empty and engine_rules is None:
         return None
     global_rules = parsed.global_body
     if global_rules is not None and not detail:
         global_rules = _truncate(global_rules, detail=detail)
-    return ConstitutionSection(global_rules=global_rules, scopes=sorted(parsed.sections))
+    return ConstitutionSection(engine_rules=engine_rules, global_rules=global_rules, scopes=sorted(parsed.sections))
 
 
 __all__ = [

@@ -167,13 +167,18 @@ def test_intro_constitution_carries_global_and_scope_spine(tmp_path: Path) -> No
     assert "Confidence never becomes basis" not in (out.constitution.global_rules or "")
 
 
-def test_intro_constitution_absent_is_null(tmp_path: Path) -> None:
+def test_intro_constitution_without_a_vault_one_is_the_engine_rules_until_switched_off(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
     # No constitution seed in this vault (k pack ships none yet at test time).
     layout = _setup(tmp_path)[2]
     layout.constitution_path.unlink(missing_ok=True)
     out = run(meta.intro(sections=["constitution"]))
-    assert out.constitution is None
+    assert out.constitution is not None
+    assert out.constitution.global_rules is None
+    assert "admission ladder" in (out.constitution.engine_rules or "")
+    assert list(out.constitution.model_dump()) == ["engine_rules", "scopes"]  # the engine's come first
+    layout.config_path.write_text("engine_constitution: false\n", encoding="utf-8")
+    assert run(meta.intro(sections=["constitution"])).constitution is None
 
 
 def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
