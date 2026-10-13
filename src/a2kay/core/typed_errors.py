@@ -19,9 +19,10 @@ Convention for ``kind``:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+import functools
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-from a2effect import AppError, ErrorKind
+from a2effect import AppError, ErrorKind, codes
 
 if TYPE_CHECKING:
     from a2kay.core.entity import Entity
@@ -453,3 +454,20 @@ def ambiguous_ref(
     msg = f"ambiguous_ref: {where} {text!r} names {len(candidates)} entities — write the one you mean as type/id"
     details: dict[str, Any] = {"field": field} if field is not None else {"argument": argument}
     return AmbiguousRefError(msg, details={**details, "text": text, "candidates": candidates})
+
+
+def error_for(envelope: dict[str, Any]) -> A2KayError | None:
+    """The typed error an envelope v2 stands for, as the verb raised it in-process: looked up
+    by ``code`` in the catalogue, with the same message, hint, retryable flag and details
+    (self-correcting-errors). ``None`` for a code a2kay does not raise."""
+    cls = _catalogue().get(str(envelope.get("code") or ""))
+    if cls is None:
+        return None
+    message = str(envelope.get("message") or cls.code)
+    return cls(message, hint=envelope.get("hint"), retryable=bool(envelope.get("retryable")), details=dict(envelope.get("details") or {}))
+
+
+@functools.cache
+def _catalogue() -> dict[str, type[A2KayError]]:
+    """Every code a2kay raises, built once after every error class above is defined."""
+    return cast("dict[str, type[A2KayError]]", codes(A2KayError))

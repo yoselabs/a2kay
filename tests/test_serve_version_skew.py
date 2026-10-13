@@ -111,3 +111,25 @@ def test_a_docs_only_commit_leaves_the_identity_alone(tmp_path: Path) -> None:
     (pkg / "code.py").write_text("x = 2\n")
     subprocess.run([*git, "commit", "-qam", "code again"], check=True)
     assert build_identity(pkg) != before
+
+
+@pytest.mark.parametrize("leak", ["GIT_DIR", "GIT_WORK_TREE"])
+def test_a_hooks_git_variables_leave_the_identity_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leak: str) -> None:
+    """A git hook exports GIT_DIR and its kin; the identity still counts a2kay's own tree (a2kay-ftqi)."""
+    import subprocess  # noqa: PLC0415
+
+    def repo(root: Path, commits: int) -> Path:
+        git = ["git", "-C", str(root), "-c", "user.name=S", "-c", "user.email=s@example.com"]
+        pkg = root / "src" / "pkg"
+        pkg.mkdir(parents=True)
+        subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+        for n in range(commits):
+            (pkg / "code.py").write_text(f"x = {n}\n")
+            subprocess.run([*git, "add", "-A"], check=True)
+            subprocess.run([*git, "commit", "-q", "-m", f"code {n}"], check=True)
+        return pkg
+
+    pkg, other = repo(tmp_path / "a2kay", 1), repo(tmp_path / "other", 3)
+    expected = build_identity(pkg)
+    monkeypatch.setenv(leak, str(other.parents[1] / ".git") if leak == "GIT_DIR" else str(other.parents[1]))
+    assert build_identity(pkg) == expected

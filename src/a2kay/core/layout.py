@@ -46,6 +46,18 @@ _GITIGNORE_REGION = """\
 # A crashed atomic write leaves its temp file behind.
 .*.tmp
 *.conflict.*.md
+# Python bytecode: a job's import would write it beside the job file (a2kay-w9bm).
+__pycache__/
+*.py[cod]
+# What the owner's own tools leave in a folder: macOS and Windows folder files, an editor's
+# swap and backup files, an office suite's lock file beside an open document.
+._*
+Thumbs.db
+desktop.ini
+*.swp
+*~
+~$*
+.~lock.*#
 """
 _REGION_START = "# >>> a2kay (managed: edits between these markers are replaced) >>>"
 _REGION_END = "# <<< a2kay <<<"

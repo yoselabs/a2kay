@@ -1,4 +1,4 @@
-@owner @git @spec:vault-history @spec:vault-sync
+@owner @spec:vault-history @spec:vault-sync
 Feature: Sync the vault with a remote
   The owner keeps one vault on two machines: work from the other machine arrives, local work is pushed soon after.
 

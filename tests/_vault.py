@@ -15,6 +15,8 @@ from a2kay.app import Components, build_components, init_vault
 from a2kay.core.schema import EntityType
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.services.ontology_store import OntologyStore
 
 #: Kinds only tests install (see `fixture_kinds/note.yml`).
@@ -53,8 +55,11 @@ def init_and_build(
     vault_root: Path | None = None,
     config_root: Path | None = None,
     pack: str | None = None,
+    jobs: Collection[str] | None = None,
 ) -> Components:
-    layout = init_vault(instance, vault_root=vault_root, config_root=config_root, pack=pack)
+    """A vault made as `a2kay init` makes it, plus the test kinds, opened. ``jobs`` picks the
+    bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own)."""
+    layout = init_vault(instance, vault_root=vault_root, config_root=config_root, pack=pack, jobs=jobs)
     if pack != "none":
         install_fixture_kinds(layout.ontology_dir)
     return build_components(instance, vault_root=vault_root, config_root=config_root)

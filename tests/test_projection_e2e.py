@@ -53,10 +53,13 @@ _HTML = b"<html><body><h1>Deck</h1><p>hello projection world</p></body></html>"
 
 
 def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path) -> None:
-    components = init_and_build("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    # Only the job under test ships: the scheduler would start every trusted job it finds.
+    components = init_and_build(
+        "projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k", jobs=("project_attachment",)
+    )
     layout = components.layout
 
-    # The bundled project-attachment job is installed by build_components; trust the vault.
+    # Trust the vault, so the reactive dispatch runs the job.
     TrustStore(layout.trust_path).grant(layout.vault_root, layout.jobs_dir)
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).

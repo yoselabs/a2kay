@@ -84,18 +84,17 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
     `restart_enabled`, ...). `last run of "<name>"` is the job's latest recorded run (`status`,
     `result`, `error`); `job "<name>" run count` counts its recorded runs of any status, so a
     dispatch refused for trust or a missing kind counts none.
-  - A `@git` scenario's vault, and every `history/` one, is a git repository with history on:
-    `git init`, `a2kay init`, one commit, then the build. Any other vault is plain, and its
-    history records each commit instead of running git (design §3a-revised, README "History in
-    scenarios"). `an empty folder the owner works in` is only a folder until the owner runs
-    `git init` (so `a2kay init` can say it is not one). `, with its history in git` is the same
-    Given, and fails unless the scenario runs on git.
+  - Every scenario's vault is a git repository with history on: `git init`, `a2kay init`, one
+    commit, then the build (README "History in scenarios"). `an empty folder the owner works in`
+    is only a folder until the owner runs `git init` (so `a2kay init` can say it is not one).
+    `, with its history in git` is the same Given; it says the scenario reads its history.
   - The world uses the CLI's instance, `default`, and the hermetic config home, so the owner's
     commands and the server meet on one lock and one derived folder.
   - `the owner runs "a2kay ..."` runs in this process (cwd the vault, output captured, the exit
-    code from `SystemExit`). While this process serves the vault it runs as a child process
-    (`python -m a2kay`) instead, on the server's loop, as it would beside a real server: the
-    owner lock lets this process's own calls through, and `a2kay sync` waits on the server.
+    code from `SystemExit`). While a server serves the vault it runs on a worker thread, so the
+    server answers it, and it goes to the server's CLI endpoint as it would beside a real one
+    (the CLI decides from `cli.url` before it takes the owner lock, so this process's own lock
+    does not let it through), and `a2kay sync` waits on the server.
   - `the vault is served over HTTP` is `a2kay serve --transport http --port $PORT` as a child
     process; sessions then connect over HTTP with the token. `with its job runtime` is the
     in-process server with the spoke bound and one scheduler on the scenario's clock and no
@@ -156,9 +155,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
-| `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build); the scenario must be `@git` |
+| `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build), like every vault; says the scenario reads its history |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
-| `a vault with {jobs}` | implemented | the owner's world plus `a2kay init`, with the shipped jobs removed, or all but one |
+| `a vault with {jobs}` | implemented | a git vault made as `a2kay init` makes it, shipped with no bundled job or only the named one (`init_vault(jobs=...)`), committed |
 | `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
 | `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |

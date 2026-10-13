@@ -18,12 +18,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.cli import verb_table, verbs
 from a2kay.core.typed_errors import CardinalityError, NotFoundError, ValidationFailedError, VersionConflictError
 from a2kay.verb_derivation import VerbDescriptor, derive_descriptors
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
+    from verb_cli import FlagSpec
 
     from a2kay.app import Components
 
@@ -115,3 +119,19 @@ def test_typed_errors_carry_a2effect_kind() -> None:
     assert ValidationFailedError.kind == "input"
     assert CardinalityError.kind == "policy"
     assert VersionConflictError.kind == "policy"
+
+
+def test_the_cached_verb_table_equals_a_fresh_walk_of_the_routers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fast path rebuilds a verb's flags from the table, so the table must say what the routers say."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    _, dispatch = verbs._build_parser()
+    assert dispatch
+    for (slug, leaf), fresh in dispatch.items():
+        cached = verb_table.specs_for(slug, leaf)
+        assert cached is not None, f"{slug} {leaf} is missing from the table"
+        assert [_shape(s) for s in cached] == [_shape(s) for s in fresh], f"{slug} {leaf}"
+
+
+def _shape(spec: FlagSpec) -> tuple[object, ...]:
+    base = "json" if spec.needs_json else spec.base
+    return (spec.dest, spec.flag, base, spec.required, spec.default, spec.help)

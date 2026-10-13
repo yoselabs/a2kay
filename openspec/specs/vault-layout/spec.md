@@ -46,7 +46,7 @@ The system SHALL store derived and machine-local data under `$A2KIT_CONFIG_HOME/
 
 `a2kay init` SHALL write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. Each SHALL carry one a2kay-managed region between fixed markers; when the file already exists `a2kay init` SHALL write or replace only that region and SHALL preserve every line outside it. Rewriting the region with unchanged content SHALL leave the file byte-identical. Only `a2kay init` SHALL write or refresh these files.
 
-`.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), and version-conflict siblings (`*.conflict.*.md`).
+`.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), version-conflict siblings (`*.conflict.*.md`), Python bytecode (`__pycache__/`, `*.py[cod]`), the operating systems' folder files (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`), and editor and office scratch files (`*.swp`, `*~`, `~$*`, `.~lock.*#`). It SHALL NOT match an entity's markdown file or an attachment by its ordinary name.
 
 `.gitattributes` SHALL route every file in the attachment folders of the real layout (`*.attachments/` beside a leaf entity, `attachments/` beside a container's `README.md`, at any depth) through the git LFS filter, and SHALL except the text extensions (entity-attachments), matched case-insensitively, so they stay ordinary git content with git's default diff, merge and line-ending handling. The region SHALL depend on no vault content, so no write changes it. It SHALL NOT name a layout that does not exist (the former `raw/**`, `artifacts/**`).
 
@@ -58,6 +58,13 @@ Writing these files SHALL run no git command. The system SHALL NOT be described 
 - **WHEN** the user runs `git init` in the vault
 - **THEN** a `.gitignore` and `.gitattributes` already exist at the root
 - **AND** `*.duckdb`, `.*.tmp` and `*.conflict.*.md` are ignored
+
+#### Scenario: Scratch files stay out of history and notes stay in
+
+- **GIVEN** a git repository the owner ran `a2kay init` in
+- **WHEN** git is asked whether `.a2kay/jobs/__pycache__/stamp.cpython-312.pyc`, `Notes/.DS_Store`, `Notes/._Harbor.md`, `Notes/Thumbs.db`, `Notes/~$deck.pptx`, `Notes/.~lock.deck.pptx#` and `Notes/Harbor.md.swp` are ignored
+- **THEN** every one of them is ignored
+- **AND** `Projects/7/README.md` is not
 
 #### Scenario: Synchronization is off unless asked for
 

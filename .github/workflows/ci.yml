@@ -13,8 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # `just check` runs in place when CI is set: no Docker container is started.
-      CI: "1"
       # uv's own Python, the one the dev boxes run: the runner's /usr/bin/python3.12 is another patch release.
       UV_PYTHON_PREFERENCE: only-managed
       # `just guard`, `preset` and `blueprint` read the shelf clone (public repo).
@@ -48,8 +46,7 @@ jobs:
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/.insteadOf
           GIT_CONFIG_VALUE_0: ssh://git@github.com/
 
-      # The same gate as local (CI is set, so it runs in place): beads-lint secrets images scripts, then
-      # guard preset blueprint lint typecheck archlint spell deps test, then test-model (SKIPPED without
-      # the model cache). AGENTS.md section 1.
+      # The same gate as local: beads-lint secrets scripts guard preset blueprint lint typecheck archlint
+      # spell deps test at once, then test-model (SKIPPED without the model cache). AGENTS.md section 1.
       - name: just check
         run: uv run just check

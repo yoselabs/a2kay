@@ -109,6 +109,13 @@ as the owner. A CLI whose build is newer than the server's SHALL refuse to call 
 say to restart the server. When the owner holds the lock but has not written `cli.url` yet,
 the CLI SHALL wait for it up to a minute, then say the server is starting and to retry.
 
+The CLI SHALL decide from `cli.url` before it opens anything: when the file names an endpoint
+that answers, the verb SHALL be called there without loading the vault's ontology, opening its
+stores or importing the server's code, and a call that does little work SHALL return within half a
+second on a current machine. A `cli.url` whose endpoint refuses the connection while the owner lock
+is free was left by a stopped server: the CLI SHALL run as the owner. The rule SHALL hold inside
+the owning process too, so a CLI called from the server's own process goes through its endpoint.
+
 #### Scenario: A CLI write goes through the server
 
 - **GIVEN** a server owns a vault
@@ -127,3 +134,22 @@ the CLI SHALL wait for it up to a minute, then say the server is starting and to
 - **GIVEN** a server owning a vault
 - **WHEN** an MCP client named `a2kay-cli` calls `create` on the agent endpoint
 - **THEN** the audit line's principal is `mcp:a2kay-cli`, not `cli`
+
+#### Scenario: A CLI read beside a server is fast
+
+- **GIVEN** a server owns a vault
+- **WHEN** `a2kay admin history_status` runs from the CLI
+- **THEN** it prints the server's answer and exits zero within half a second
+- **AND** the CLI process never loaded the ontology or opened a store
+
+#### Scenario: A stale endpoint file is passed over
+
+- **GIVEN** a vault whose `cli.url` was left by a server that stopped, and no owner
+- **WHEN** a CLI verb runs
+- **THEN** it runs as the owner and exits as it would with no file there
+
+#### Scenario: Inside the owning process, the CLI still goes through the endpoint
+
+- **GIVEN** a process that owns a vault and serves its CLI endpoint
+- **WHEN** that same process runs a CLI write
+- **THEN** the write arrives through the endpoint, attributed to principal `cli`

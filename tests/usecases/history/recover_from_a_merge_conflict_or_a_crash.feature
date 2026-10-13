@@ -1,4 +1,4 @@
-@owner @git @spec:vault-history @spec:vault-sync @spec:serve-single-owner
+@owner @spec:vault-history @spec:vault-sync @spec:serve-single-owner
 Feature: Recover from a merge conflict or a crash
   The owner fixes a conflicting sync by hand and gets an unlocked vault; a crash leaves nothing uncommitted.
 

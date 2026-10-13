@@ -1,0 +1,89 @@
+"""How a verb's outcome reaches the terminal: its JSON on stdout, a typed error's prose on
+stderr, and the exit code each means (ADR 0004).
+
+Shared by the verb run in this process and the one run on the server that owns the vault, so
+the two print the same thing and exit the same way (cli-through-the-server). It imports no
+router and no server code: the fast path beside a running server loads it (cli-fast-path).
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import TYPE_CHECKING, Any
+
+from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
+
+if TYPE_CHECKING:
+    from a2effect import AppError
+
+# kind → CLI exit code (ADR 0004), read off a2effect's kind bases, which a2kay's errors
+# do not subclass. `input` collides with argparse's own usage-error code 2 by design (both
+# are "bad input"). `bug` has no base there: it exits EX_SOFTWARE.
+_KIND_EXIT = {base.kind: base.cli_exit_code for base in (InputError, AuthError, PolicyError, InfrastructureError)}
+BUG_EXIT = 70
+_KIND_LABEL = {
+    "input": "Input error",
+    "auth": "Authentication required",
+    "policy": "Not allowed",
+    "infra": "Service unavailable",
+    "bug": "Internal error",
+}
+_SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
+
+
+def render(payload: Any) -> str:
+    """Compact JSON of a verb result."""
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
+def render_error(exc: AppError) -> int:
+    """Print a typed error to stderr — its code, message and hint, as the envelope names
+    them — and return its `kind` exit code (ADR 0004)."""
+    kind = getattr(exc, "base_kind", None) or getattr(exc, "kind", "bug")
+    label = _KIND_LABEL.get(kind, "Error")
+    envelope = exc.to_envelope_dict()
+    print(f"{label} ({envelope['code']}): {envelope['message']}", file=sys.stderr)
+    if envelope["hint"]:
+        print(f"\nHint: {envelope['hint']}", file=sys.stderr)
+    code = getattr(type(exc), "cli_exit_code", None)
+    if code is None:
+        code = _KIND_EXIT.get(kind)
+    return BUG_EXIT if code is None else code
+
+
+def exit_for(verb: tuple[str, str], payload: Any) -> int:
+    """Non-zero when an owner command found something to fix, so scripts can act on it."""
+    found: dict[str, Any] = payload if isinstance(payload, dict) else {}
+    if verb == ("admin", "sync"):
+        return 1 if found.get("state") in _SYNC_NEEDS_OWNER else 0
+    if verb == ("admin", "verify_attachments"):
+        return 1 if found.get("problems") else 0
+    if verb == ("graph", "doctor"):
+        findings: list[dict[str, Any]] = found.get("schema_findings") or []
+        failing = [f for f in findings if f.get("severity") in {"warn", "block"}]
+        return 1 if failing or found.get("broken_refs") else 0
+    return 0
+
+
+def print_server_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str) -> int:
+    """Print what the server returned for ``verb`` and return the exit code, as the verb run
+    here would: an error envelope becomes its typed error, a result its JSON."""
+    from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
+
+    if is_error:
+        envelope = (structured or {}).get("error") or {}
+        exc = error_for(envelope)
+        if exc is not None:
+            return render_error(exc)
+        print(f"a2kay: {envelope.get('message') or text or 'the server reported an error'}", file=sys.stderr)
+        return BUG_EXIT
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        payload = text
+    print(render(payload))
+    return exit_for(verb, payload)
+
+
+__all__ = ["BUG_EXIT", "exit_for", "print_server_result", "render", "render_error"]

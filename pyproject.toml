@@ -23,6 +23,8 @@ dependencies = [
     "mcp-arg-errors",
     # `a2kay bridge`: a stdio client reaches the server and outlives its restarts.
     "mcp-bridge",
+    # `a2kay <verb>` beside a running server: one call without loading the app.
+    "mcp-call",
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
     # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
@@ -125,8 +127,8 @@ a2kay = "a2kay.__main__:main"
 [dependency-groups]
 dev = [
     "pytest>=8,<9",
-    # `just test-fast` only: the agent inner loop. The gate (`just test`) stays serial —
-    # coverage needs one process, see the justfile.
+    # Every run of the suite spreads across every core (`-n auto --dist loadgroup`), the gate's
+    # `just test` included: coverage measures each worker and `combine` merges them (the justfile).
     "pytest-xdist>=3.6,<4",
     "pytest-cov>=5,<7",
     "ruff>=0.7,<1",
@@ -185,6 +187,7 @@ json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packag
 bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "bdd-tags-v0.1.1" }
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.3.0" }
 mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.2.0" }
+mcp-call = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-call", tag = "mcp-call-v0.1.0" }
 mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "mcp-bridge-v0.1.0" }
 # page-tsv and lean-wire must name the SAME tag. The shelf's tags are namespaced
 # (`<package>-vX.Y.Z`) but repo-wide: each is a snapshot of every package. page-tsv
@@ -197,7 +200,7 @@ lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "package
 convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.10.0" }
 anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.7.0" }
 anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "anyembed-v0.4.0" }
-git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.6.0" }
+git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.6.1" }
 atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "atomic-io-v0.1.0" }
 managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "managed-region-v0.1.0" }
 sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "sqlite-sidecar-v0.2.0" }
@@ -243,21 +246,19 @@ pyrefly-errors-extra = ["unknown-argument-type", "unknown-variable-type"]
 pyrefly-errors-disabled = ["implicit-bool", "unused-call-result"]
 pyrefly-includes-omitted = []
 # import-linter contracts (the layer DAG, spine isolation). No shelf equivalent: the
-# shelf's architectural rules are authored in Rego. `test-fast` is the parallel inner
-# loop (pytest-xdist, no coverage): a2kay's serial gate is ~300s, the shelf's is not.
+# shelf's architectural rules are authored in Rego. `test-fast` is the inner loop: the gate's
+# suite without coverage, taking pytest arguments (a path, `-n0`); the shelf iterates with
+# `test-affected`. `test-model`/`test-slow` run the two layers the gate leaves out (AGENTS.md §2).
 # `eval-retrieval` scores a2kay's own search ranking (tests/retrieval_eval/); the shelf has
-# no search to score. `test-usecases`/`test-unit` split a2kay's two test layers (ADR 0047) and
-# `check-fast` is every gate but the suite, for iterating on scenarios; the shelf has one layer.
-# `test-image`/`check-container`/`test-container` run the gate in a Linux container (the macOS
-# host scans every process, 12-17x slower), and `prune` proves unit tests redundant by mutation.
-# `lineage` maps each unit test to the function it aims at; `change-report` shows the shape of
-# every function changed against main, with its test count from the last `lineage`.
-# `_check-container`/`_test-container`/`_prune` are the private halves the container queue
-# (`scripts/container_slot.py`) runs once a slot is free; the shelf has no queue.
-recipes-extra = ["_check-container", "_prune", "_test-container", "archlint", "app", "change-report", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-container", "test-fast", "test-image", "test-model", "test-slow", "test-unit", "test-usecases", "test-usecases-git"]
+# no search to score. `prune` proves unit tests redundant by mutation; `lineage` maps each
+# unit test to the function it aims at; `change-report` shows the shape of every function
+# changed against main, with its test count from the last `lineage`.
+recipes-extra = ["archlint", "app", "change-report", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-fast", "test-model", "test-slow"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
-recipes-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]
+# `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to
+# read it again was a duplicate.
+recipes-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser", "cov"]
 
 [tool.ruff]
 target-version = "py312"
@@ -422,7 +423,6 @@ markers = [
     "owner: a use case the owner performs at the CLI, daemon or menubar (tests/usecases)",
     "scheduler: a use case the job runtime performs (tests/usecases)",
     "pending: a use-case scenario whose steps are not implemented yet; skipped, never failed",
-    "expects_refusal: a use-case scenario that means to write a path history refuses; the history invariant skips it",
 ]
 
 [tool.coverage.run]
