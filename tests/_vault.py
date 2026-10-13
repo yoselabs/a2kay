@@ -30,24 +30,24 @@ def install_fixture_kinds(ontology_dir: Path) -> None:
 
 
 def add_timeline_companion(ontology: OntologyStore) -> None:
-    """Give `project` and `research` a test-only `timeline` child required exactly once.
+    """Give `project` and `research` a test-only `timeline` child they emit on create.
 
-    The engine still creates every child a kind requires exactly once (`children: {x: "1"}`)
-    beside a new entity, and checks there is only one. ontology-v2 left no shipped kind
-    declaring one, so tests that cover the mechanism add it. Persisted, so a vault
-    reopened afterwards keeps it.
+    The engine creates every kind a kind lists in `on_create_emit` beside a new entity.
+    ontology-v2 left no shipped kind declaring one, so tests that cover the mechanism add
+    it. Persisted, so a vault reopened afterwards keeps it.
     """
     ontology.upsert(
         EntityType(
             name="timeline",
             file_pattern="{parent_path}/timeline.md",
             shape="leaf",
+            parents=("project", "research"),
             when_to_use="A test-only dated log, one per project or research.",
         )
     )
     for kind in ("project", "research"):
         schema = ontology.get(kind)
-        ontology.upsert(schema.model_copy(update={"children": {**schema.children, "timeline": "1"}}))
+        ontology.upsert(schema.model_copy(update={"on_create_emit": (*schema.on_create_emit, "timeline")}))
 
 
 def init_and_build(

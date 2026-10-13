@@ -10,6 +10,7 @@ guidance: >-
   paper, write only the claims we reason with, each pointing at the paper's one source.
 shape: leaf
 body: expected
+parents: [project, research]
 fields:
   - name: title
     type: string

@@ -35,8 +35,8 @@ _KERNEL_KINDS = {
     "register_item",
     "capture",
     "journal",
+    "company",
 }
-_K_ADDS = {"company"}
 #: Installed on every vault whatever the plugin (ADR 0037).
 _CORE = {"ask", "profile"}
 # Core kinds stored inline in their owner (ADR 0038): a definition file, never a file kind.
@@ -58,7 +58,6 @@ def test_default_plugin_is_kernel_only(tmp_path: Path) -> None:
     install_bootstrap(layout)
     kinds = _installed_kinds(layout)
     assert kinds == _KERNEL_KINDS | _CORE
-    assert _K_ADDS.isdisjoint(kinds), "kernel must not ship company"
 
 
 def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
@@ -72,6 +71,7 @@ def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
         assert id_field is None or id_field.required is False, f"{kind} id must be optional in kernel"
     assert store.get("project").file_pattern == "Projects/{slug}/README.md"
     assert store.get("research").file_pattern == "Researches/{slug}/README.md"
+    assert store.get("company").file_pattern == "Companies/{slug}/README.md"
 
 
 def test_k_plugin_layers_over_kernel(tmp_path: Path) -> None:
@@ -79,12 +79,13 @@ def test_k_plugin_layers_over_kernel(tmp_path: Path) -> None:
     install_bootstrap(layout, plugin="k")
     kinds = _installed_kinds(layout)
     assert kinds >= _KERNEL_KINDS
-    assert kinds >= _K_ADDS
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     # k overrides research/project with the Robin convention (padded numeric id, K paths).
     assert store.get("research").file_pattern == "Researches/{id:03}-{slug}/readme.md"
     assert store.get("project").file_pattern == "Projects/{id:03}-{slug}/README.md"
+    # company is a kernel kind; k's override of it still applies.
+    assert store.get("company").file_pattern == "Companies/{id:03}-{slug}/README.md"
     # The folder holds the id, so the numbered kind declares no frontmatter id field.
     assert not any(f.name == "id" for f in store.get("research").fields)
 
@@ -170,7 +171,7 @@ def test_resolve_plugin_chain_is_base_first() -> None:
 
 def test_plugin_kinds_merges_bases() -> None:
     assert set(plugin_kinds("kernel")) == _KERNEL_KINDS
-    assert set(plugin_kinds("k")) == _KERNEL_KINDS | _K_ADDS
+    assert set(plugin_kinds("k")) == _KERNEL_KINDS
     assert plugin_kinds("none") == []
 
 

@@ -32,6 +32,7 @@ from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.field_schema import CONTENT_KEYWORDS, TIME_FORMS, field_schema, format_checker
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.link import Link, iter_links, parse_link_fields
+from a2kay.core.schema import children_of
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
@@ -63,17 +64,6 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # ontology being wrong about its own data. Block.
     "required_field": "block",
     # Deliberately NOT blocking, each for its own reason:
-    #   required_relation
-    #                 — BLOCKED ON on_create_emit ORDERING, not on principle.
-    #                   `project` requires a `timeline` relation whose target is
-    #                   the companion `on_create_emit` produces, and the parent is
-    #                   validated before that companion exists — so blocking makes
-    #                   `entity.create` reject every kind that emits its own
-    #                   required target (measured 2026-08-31: 135 test failures,
-    #                   all of this shape). Blocking this needs the emit to be part
-    #                   of the same transaction as the parent write. Until then the
-    #                   check stays advisory and `graph validate_vault` is where it
-    #                   is caught.
     #   body_policy   — a body that contradicts its type says the author and the
     #                   schema disagree about what the type is FOR, which is a
     #                   conversation, not a refusal. Blocking an empty `expected`
@@ -89,7 +79,6 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     #                   types during bootstrap. Blocking would make a vault
     #                   unwritable after any kind edit, until a migrator exists.
     "body_policy": "warn",
-    "required_relation": "warn",
     "type_coerce": "warn",
     "broken_ref": "warn",
     "schema_drift": "warn",
@@ -288,66 +277,40 @@ class SchemaFinding:
 # --- schema (ontology) consistency checks -------------------------------------
 
 
-def _child_cardinality_class(child_type: str, schemas: Iterable[EntityType]) -> str | None:
-    """Return ``"1"`` | ``"n"`` for a child type's max cardinality across all
-    parents whose composition includes it, or ``None`` when no type composes it
-    (a top-level type has no child-cardinality rule)."""
-    found = False
-    is_many = False
-    for schema in schemas:
-        comp = schema.composition()
-        if child_type in comp:
-            found = True
-            _mn, mx, _rel = comp[child_type]
-            if mx is None or mx > 1:
-                is_many = True
-    if not found:
-        return None
-    return "n" if is_many else "1"
-
-
 def check_composition_targets(schema: EntityType, known_types: frozenset[str]) -> list[str]:
-    """Reasons for composition entries naming a type that is not registered."""
-    return [
-        f"composition_unknown_type:{rel}->{child}" for child, (_mn, _mx, rel) in schema.composition().items() if child not in known_types
-    ]
+    """Reasons for ``parents`` naming a kind that is not registered."""
+    return [f"composition_unknown_type:{parent}->{schema.name}" for parent in schema.parents if parent not in known_types]
 
 
-def _is_sole_cardn_child(child_type: str, schemas: Iterable[EntityType]) -> bool:
-    """True when ``child_type`` is the only card-``n`` child of every parent that
-    composes it — the parent's own folder already groups them (``register`` →
-    ``register_item``), so no extra grouping folder is needed. False if any parent
-    also holds another card-``n`` kind (``project`` needs ``decisions/``, … apart)."""
-    comps = [c for c in (s.composition() for s in schemas) if child_type in c]
-    return bool(comps) and all({t for t, (_mn, mx, _r) in comp.items() if mx is None or mx > 1} <= {child_type} for comp in comps)
+def _is_sole_child(child_type: str, schemas: Iterable[EntityType]) -> bool:
+    """True when ``child_type`` is the only kind under every parent it names — the parent's
+    own folder already groups them (``register`` → ``register_item``), so no extra grouping
+    folder is needed. False if any parent also holds another kind (``project`` needs
+    ``decisions/``, … apart)."""
+    all_schemas = list(schemas)
+    parents = next((s.parents for s in all_schemas if s.name == child_type), ())
+    return bool(parents) and all(children_of(parent, all_schemas) == [child_type] for parent in parents)
 
 
 def check_pattern_shape(schema: EntityType, all_schemas: list[EntityType]) -> list[str]:
-    """Reasons for a ``file_pattern`` inconsistent with the type's child cardinality.
+    """Reasons for a ``file_pattern`` inconsistent with being a child.
 
-    A card-``n`` child MUST have a grouping folder segment under ``{parent_path}``;
-    a card-``1`` child MUST sit flat (no per-type folder). Types that are not a
-    child of anything (top-level) are exempt. Design D-5.
+    A child MUST have a grouping folder segment under ``{parent_path}``. Types that are not
+    a child of anything (top-level) are exempt. Design D-5.
 
-    Exception: a card-``n`` child whose parent is *dedicated* to it (the parent
-    composes no other card-``n`` kind, so its folder already groups the children —
-    ``register`` → ``register_item``) may sit flat, mirroring how ``decision`` uses
-    ``decisions/`` only because ``project`` mixes many kinds.
+    Exception: a child whose parent is *dedicated* to it (the parent holds no other kind,
+    so its folder already groups the children — ``register`` → ``register_item``) may sit
+    flat, mirroring how ``decision`` uses ``decisions/`` only because ``project`` mixes many kinds.
     """
-    klass = _child_cardinality_class(schema.name, all_schemas)
-    if klass is None:
+    if not schema.parents:
         return []
     marker = "{parent_path}/"
     if marker not in schema.file_pattern:
         return []  # cannot assess (child pattern is expected to be parent-rooted)
     suffix = schema.file_pattern.split(marker, 1)[1]
-    has_grouping_folder = "/" in suffix
-    reasons: list[str] = []
-    if klass == "n" and not has_grouping_folder and not _is_sole_cardn_child(schema.name, all_schemas):
-        reasons.append("pattern_cardinality_mismatch:missing_grouping_folder")
-    if klass == "1" and has_grouping_folder:
-        reasons.append("pattern_cardinality_mismatch:unexpected_folder")
-    return reasons
+    if "/" not in suffix and not _is_sole_child(schema.name, all_schemas):
+        return ["pattern_cardinality_mismatch:missing_grouping_folder"]
+    return []
 
 
 def check_shape_mismatch(schema: EntityType) -> list[str]:
@@ -391,24 +354,24 @@ def _severity_for(check: CheckName, schema: EntityType | None) -> Severity:
     return DEFAULT_SEVERITY[check]
 
 
-def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any]) -> list[Finding]:
+def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any], child_kinds: Collection[str]) -> list[Finding]:
     """A frontmatter key named after a child kind: a second way to store the child."""
     fields = {f.name for f in schema.fields}
     return [
         Finding("relation_as_field", f"{kind}: a {kind} is stored as a file in this entity's folder, not as a field", field=kind)
-        for kind in schema.children
+        for kind in child_kinds
         if kind in frontmatter and kind not in fields
     ]
 
 
-def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[Finding]:
+def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any], child_kinds: Collection[str]) -> list[Finding]:
     """A key that is no field of the kind and no key the server owns (strict-kind-fields).
 
     A key named after a child kind is ``relation_as_field``'s finding, not this one.
     """
     # `base` is read here too, not only merged by the store: a schema built by hand
     # (a test, a register payload) has not been through `OntologyStore.load`.
-    known = {f.name for f in (*schema.fields, *base_fields())} | set(schema.children)
+    known = {f.name for f in (*schema.fields, *base_fields())} | set(child_kinds)
     return [
         Finding("undeclared_field", f"{key}: {schema.name} declares no such field — declare it in the kind or leave it out", field=key)
         for key in frontmatter
@@ -917,14 +880,15 @@ class ValidationService:
                 warnings.append(Finding(check="schema_drift", reason=reason))
             return ValidationResult(severity=sev, warnings=tuple(warnings), errors=tuple(errors))
 
+        child_kinds = children_of(type_, self._schemas.values())
         findings = [
-            *_check_relation_as_field(schema, frontmatter),
+            *_check_relation_as_field(schema, frontmatter, child_kinds),
             *_check_fields(self._field_validator(schema), schema, frontmatter),
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
-            *_check_undeclared_fields(schema, frontmatter),
+            *_check_undeclared_fields(schema, frontmatter, child_kinds),
             *_check_conditions(schema, frontmatter, body),
         ]
         for finding in findings:

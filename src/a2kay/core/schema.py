@@ -61,7 +61,6 @@ CheckName = Literal[
     "body_policy",
     "type_coerce",
     "broken_ref",
-    "required_relation",
     "schema_drift",
     "frontmatter_parse",
     "id_written_twice",
@@ -195,35 +194,6 @@ class FieldSpec(_Spec):
         return kept
 
 
-# Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.
-ChildCardinality = tuple[int, "int | None", str]
-
-_CARDINALITY: dict[str, tuple[int, int | None]] = {
-    "1": (1, 1),
-    "0..1": (0, 1),
-    "0..n": (0, None),
-    "1..n": (1, None),
-}
-
-# The cardinality vocabulary (the meta-schema validates relation tokens against this).
-CARDINALITY_TOKENS: frozenset[str] = frozenset(_CARDINALITY)
-
-
-def parse_cardinality(token: str) -> tuple[int, int | None]:
-    """Map a cardinality token to ``(min, max)``; ``max=None`` means unbounded.
-
-    Unknown tokens fall back to ``(0, None)``, the permissive default.
-    """
-    return _CARDINALITY.get(token, (0, None))
-
-
-def format_cardinality(minimum: int, maximum: int | None) -> str:
-    """Inverse of :func:`parse_cardinality`: ``(min, max)`` → a display token."""
-    if (minimum, maximum) == (1, 1):
-        return "1"
-    return f"{minimum}..{'n' if maximum is None else maximum}"
-
-
 class ProjectionSpec(_Spec):
     """A type's declared projection (attachment-projection D-1).
 
@@ -305,10 +275,11 @@ class EntityType(_Spec):
     #: effective value from :attr:`body_policy`, never from this field.
     body: BodyPolicy | None = None
     fields: tuple[FieldSpec, ...] = ()
-    # What this kind contains: child kind → cardinality token (strict-kind-fields). A
-    # child is a file in this entity's folder (one-way-to-store-children). Anything else
-    # this kind points at is a link field.
-    children: dict[str, str] = Field(default_factory=dict)
+    #: The kinds this kind may live under (ADR 0042 item 14). The child names its parents,
+    #: so a plugin kind can sit under a kernel kind without editing it. A child is a file in
+    #: its parent's folder (one-way-to-store-children); anything else this kind points at is
+    #: a link field. What a kind expects inside it is ``guidance`` and ``conditions``, not a list.
+    parents: tuple[str, ...] = ()
     on_create_emit: tuple[str, ...] = ()
     #: What is required while a field has a value — see :class:`Condition`.
     conditions: tuple[Condition, ...] = ()
@@ -338,16 +309,8 @@ class EntityType(_Spec):
     guidance: str = ""
 
     def companion_kinds(self) -> list[str]:
-        """Kinds created alongside a new entity of this kind (depth 1, ADR 0012 / 0027).
-
-        ``on_create_emit`` first, then every child kind its composition requires exactly
-        once (``"1"``) — a project's timeline (kinds-without-templates D4).
-        """
-        kinds = list(self.on_create_emit)
-        for child, (mn, mx, _rel) in self.composition().items():
-            if mn >= 1 and mx == 1 and child not in kinds:
-                kinds.append(child)
-        return kinds
+        """Kinds created alongside a new entity of this kind (depth 1, ADR 0012 / 0027): ``on_create_emit``."""
+        return list(self.on_create_emit)
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -404,18 +367,6 @@ class EntityType(_Spec):
         instead.
         """
         return VaultPlacement(pattern=self.file_pattern, shape=self.shape, root=self.root_pattern)
-
-    def composition(self) -> dict[str, ChildCardinality]:
-        """Canonical parent→child structure: ``{child_type: (min, max, child_type)}``.
-
-        Read off ``children`` (ADR 0027, strict-kind-fields): the single source for
-        foldering, referential validation, auto-emit, and ``intro``.
-        """
-        out: dict[str, ChildCardinality] = {}
-        for kind, card in self.children.items():
-            mn, mx = parse_cardinality(card)
-            out[kind] = (mn, mx, kind)
-        return out
 
 
 class InlineKind(_Spec):
@@ -484,11 +435,11 @@ def effective_fields(fields: Mapping[str, Any], schema: EntityType | None) -> tu
     return out, defaulted
 
 
-def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:
-    """Types whose composition includes ``child_type`` (design D-2).
+def children_of(parent: str, schemas: Iterable[EntityType]) -> list[str]:
+    """The kinds that may live under ``parent``: every kind naming it in its ``parents``, sorted.
 
-    A child's parents are derived from composition, never declared child-side,
-    so ``adr``'s parents (``project``, ``research``) come from those types
-    listing ``adr`` in their relations. Returns type names sorted for stability.
+    Read off the children's own declarations (ADR 0042 item 14), so a plugin's kind appears
+    under a kernel kind the moment the plugin is installed. The single source for foldering,
+    referential validation and ``intro``.
     """
-    return sorted(s.name for s in schemas if child_type in s.composition())
+    return sorted(s.name for s in schemas if parent in s.parents)

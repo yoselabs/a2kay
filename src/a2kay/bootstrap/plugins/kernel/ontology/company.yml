@@ -1,0 +1,20 @@
+name: company
+file_pattern: Companies/{slug}/README.md
+when_to_use: An organization you work with (client, vendor, partner).
+guidance: >-
+  Notes about the company go in the body. Supporting files (contacts, contracts) go in this company's folder and move with it.
+shape: container
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: website
+    type: string
+    required: false
+  - name: country
+    type: string
+    required: false
+  - name: relationship
+    type: string
+    required: false
+    enum: [client, partner, vendor, prospect]

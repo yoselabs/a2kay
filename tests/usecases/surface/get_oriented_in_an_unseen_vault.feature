@@ -47,6 +47,14 @@ Feature: Get oriented in a vault I have never seen
       """
     And the result field "kind.parents.*.kind" is "project, research"
 
+  Scenario: Before placing a child, the agent learns what may live under a kind
+    When the agent calls "intro" with:
+      """
+      {"kind": "project"}
+      """
+    Then the result field "kind.children.*.kind" contains "decision"
+    And the result field "kind.children.*.kind" contains "journal"
+
   Scenario: A vault with no owner profile says so and how to make one
     When the agent calls "intro" with:
       """

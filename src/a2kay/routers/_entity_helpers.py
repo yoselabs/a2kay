@@ -24,9 +24,9 @@ from llm_wobble import is_double_escaped
 
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import server_owned_frontmatter
-from a2kay.core.schema import effective_fields, valid_parents
+from a2kay.core.schema import children_of, effective_fields
 from a2kay.core.sensitivity import FULL
-from a2kay.core.typed_errors import CardinalityError, ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
+from a2kay.core.typed_errors import ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_view import current_view
 from a2kay.services.link_resolution import read_view
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.entity import Entity
-    from a2kay.core.schema import ChildCardinality, EntityType
+    from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
@@ -100,14 +100,12 @@ class EntityHelpers:
         return str(entity_ref(type_, id_))
 
     def _check_composition_or_raise(self, *, child_type: str, parent_ref: str | None) -> None:
-        """Block a child create the parent's composition does not permit (ADR 0027 D-6).
+        """Block a child create the child kind's ``parents`` do not permit (ADR 0027 D-6, ADR 0042 item 14).
 
-        No-op when there is no parent (top-level types). When the parent resolves, the
-        child type MUST appear in the parent's composition (``child_type_not_permitted``,
-        whose message names the parents that WOULD accept it) and, for a card-1 child,
-        the parent MUST NOT already contain one (``cardinality_exceeded``, per parent).
-        Runs before the store's path/id-collision check so a second card-1 child reports
-        the cardinality code rather than a generic path clash.
+        No-op when there is no parent (top-level types). When the parent resolves, its kind
+        MUST appear in the child kind's ``parents`` (``child_type_not_permitted``, whose
+        message names the parents that WOULD accept it). Runs before the store's
+        path/id-collision check.
         """
         if not parent_ref:
             return
@@ -117,32 +115,21 @@ class EntityHelpers:
         parent_node = self._graph.get_node(uri)
         if parent_node is None:
             return
-        parent_schema = self._ontology.schemas.get(parent_node.type)
-        if parent_schema is None:
+        child_schema = self._ontology.schemas.get(child_type)
+        if child_schema is None:
             return
-        comp = parent_schema.composition()
-        if child_type not in comp:
+        if parent_node.type not in child_schema.parents:
             # Self-correcting, like `UnknownTypeError`'s `registered` set (surface-hardening
             # F4): the refusal names where this child CAN go, so an agent retries from the
-            # error alone instead of guessing or asking. Parents are derived from the other
-            # types' compositions — a child never declares its own (ADR 0027 D-2).
-            allowed = valid_parents(child_type, self._ontology.schemas.values())
-            where = f"a {child_type} goes under: {', '.join(allowed)}" if allowed else f"no registered type composes {child_type}"
+            # error alone instead of guessing or asking.
+            allowed = sorted(child_schema.parents)
+            where = f"a {child_type} goes under: {', '.join(allowed)}" if allowed else f"{child_type} declares no parents"
             msg = f"child_type_not_permitted: {child_type} under {parent_node.type} — {where}"
+            permitted = children_of(parent_node.type, self._ontology.schemas.values())
             raise ChildTypeNotPermittedError(
                 msg,
                 hint=where,
-                details={"parent_type": parent_node.type, "child_type": child_type, "permitted": sorted(comp)},
-            )
-        _mn, mx, _rel = comp[child_type]
-        # Cardinality is a DIRECT-child count (a grandchild of the same type under a
-        # nested container must never count against this parent) — one-level only,
-        # never the transitive default (graph-index D-D).
-        if mx == 1 and any(n.type == child_type for n in self._graph.contains(uri, transitive=False)):
-            msg = f"cardinality_exceeded: {parent_node.type} {uri} already holds its one {child_type}"
-            raise CardinalityError(
-                msg,
-                details={"type": child_type, "scope": "per_parent", "limit": mx, "parent_type": parent_node.type},
+                details={"parent_type": parent_node.type, "child_type": child_type, "permitted": permitted},
             )
 
     def _required_referrers(self, uri: str) -> list[str]:
@@ -158,7 +145,7 @@ class EntityHelpers:
         if target is None:
             return []
         target_schema = self._ontology.schemas.get(target.type)
-        composition: dict[str, ChildCardinality] = target_schema.composition() if target_schema else {}
+        composition = set(children_of(target.type, self._ontology.schemas.values())) if target_schema else set()
         referrers: list[str] = []
         for edge in self._graph.backlinks(uri):
             if edge.source_uri in referrers:

@@ -22,7 +22,7 @@ from a2kay.core.meta_schema import validate_type_definition
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
-from a2kay.core.schema import EntityType, format_cardinality
+from a2kay.core.schema import EntityType, children_of
 from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -39,12 +39,13 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from a2kay.services.ontology_store import OntologyStore
 
 
-def _describe(schema: EntityType) -> TypeDescription:
+def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescription:
     """Build the schema-derived description model from an EntityType.
 
     Deliberately NOT ``TypeDescription.model_validate(schema.model_dump())``, even
@@ -60,7 +61,8 @@ def _describe(schema: EntityType) -> TypeDescription:
         time=list(schema.time_fields),
         summary=list(schema.summary),
         unique=list(schema.unique),
-        children={kind: format_cardinality(mn, mx) for kind, (mn, mx, _name) in schema.composition().items()},
+        parents=list(schema.parents),
+        children=children_of(schema.name, schemas),
         on_create_emit=list(schema.on_create_emit),
         conditions=[c.model_dump(mode="json") for c in schema.conditions],
         cardinality_per_instance=schema.cardinality_per_instance,
@@ -117,7 +119,7 @@ class OntologyRouter(verb.Router):
         declares — the write-time delivery of the rules an ingest must apply.
         """
         schema = self._store.get(type_)
-        described = _describe(schema)
+        described = _describe(schema, self._store.schemas.values())
         described.constitution = self._constitution_for(schema)
         return described
 
@@ -199,7 +201,7 @@ class OntologyRouter(verb.Router):
         inline-kind fields expanded. Validation reads the store, so it sees it too."""
         async with self._write_scope():
             self._store.upsert(schema)
-        return _describe(self._store.get(schema.name))
+        return _describe(self._store.get(schema.name), self._store.schemas.values())
 
     def _guard_meta_schema(self, definition: dict[str, Any]) -> None:
         """Block a register/update whose type definition violates the meta-schema

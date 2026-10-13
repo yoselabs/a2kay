@@ -58,7 +58,7 @@ from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items, link_values
-from a2kay.services.graph_store import MENTION, REFERENCES, GraphReads, GraphStore, GraphWrites, Node, Prop
+from a2kay.services.graph_store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
@@ -103,26 +103,6 @@ def ids_written_twice(
         if not path_id:
             continue
         out.append((node, str(node.declared_id), path_id))
-    return out
-
-
-def missing_children(nodes: Iterable[Node], schemas: Mapping[str, EntityType], graph: GraphReads) -> list[tuple[Node, str, str]]:
-    """Entities that contain fewer children of a required kind than its minimum.
-
-    Returns ``(node, relation, child_kind)``. A required relation that names a kind is
-    the kind's composition (ADR 0027): a project's timeline is a file in its folder, so
-    the answer is in the index's containment, not in the project's frontmatter.
-    """
-    out: list[tuple[Node, str, str]] = []
-    for node in nodes:
-        schema = schemas.get(node.type)
-        if schema is None or node.derived_from is not None:
-            continue
-        required = [(child, mn, rel) for child, (mn, _mx, rel) in schema.composition().items() if mn > 0]
-        if not required:
-            continue
-        kinds = [c.type for c in graph.contains(node.uri, transitive=False)]
-        out.extend((node, rel, child) for child, mn, rel in required if kinds.count(child) < mn)
     return out
 
 
@@ -617,4 +597,4 @@ def _coerce_ref_strings(value: Any) -> list[str]:
     return out
 
 
-__all__ = ["IndexStats", "ids_written_twice", "index_vault", "missing_children", "type_mismatches"]
+__all__ = ["IndexStats", "ids_written_twice", "index_vault", "type_mismatches"]

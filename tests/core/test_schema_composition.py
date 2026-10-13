@@ -1,55 +1,86 @@
-"""Composition accessor + valid-parents derivation (ADR 0027, strict-kind-fields)."""
+"""`parents:` declares where a kind may live; children are read off it (ADR 0042 item 14)."""
 
 from __future__ import annotations
 
-from a2kay.core.schema import EntityType, parse_cardinality, valid_parents
+from typing import TYPE_CHECKING
+
+from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.schema import EntityType, children_of
+from a2kay.services.ontology_store import OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
-def _project() -> EntityType:
-    return EntityType(
-        name="project",
-        file_pattern="Projects/{id}-{slug}/README.md",
-        shape="container",
-        children={"timeline": "1", "decision": "0..n", "scoping_doc": "0..1", "note": "1..n"},
-    )
+def _kind(name: str, *parents: str) -> EntityType:
+    return EntityType(name=name, file_pattern=f"{{parent_path}}/{name}s/{{slug}}.md", shape="leaf", parents=parents)
 
 
-def test_parse_cardinality_all_four_tokens() -> None:
-    assert parse_cardinality("1") == (1, 1)
-    assert parse_cardinality("0..1") == (0, 1)
-    assert parse_cardinality("0..n") == (0, None)
-    assert parse_cardinality("1..n") == (1, None)
+def test_children_of_reads_the_children_s_own_parents() -> None:
+    project = EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container")
+    schemas = [project, _kind("decision", "project", "research"), _kind("note", "project"), _kind("photo", "album")]
+
+    assert children_of("project", schemas) == ["decision", "note"]
+    assert children_of("research", schemas) == ["decision"]
+    assert children_of("nonexistent", schemas) == []
 
 
-def test_composition_maps_child_to_min_max_kind() -> None:
-    comp = _project().composition()
-    assert comp["timeline"] == (1, 1, "timeline")
-    assert comp["decision"] == (0, None, "decision")
-    assert comp["scoping_doc"] == (0, 1, "scoping_doc")
-    assert comp["note"] == (1, None, "note")
+def test_a_kind_with_no_parents_lives_nowhere_but_the_root() -> None:
+    thing = EntityType(name="thing", file_pattern="Things/{slug}.md", shape="leaf")
+
+    assert thing.parents == ()
+    assert children_of("thing", [thing]) == []
 
 
-def test_a_kind_with_no_children_composes_nothing() -> None:
-    assert EntityType(name="thing", file_pattern="Things/{slug}.md", shape="leaf").composition() == {}
-
-
-def test_the_old_relation_lists_are_not_read() -> None:
+def test_the_old_relation_lists_are_reported_and_not_read() -> None:
     raw = {
         "name": "p",
         "file_pattern": "P/{id}/README.md",
         "shape": "container",
+        "when_to_use": "A p.",
         "required_relations": [{"name": "timeline", "type": "timeline", "cardinality": "1"}],
     }
-    assert EntityType.model_validate(raw).composition() == {}
+
+    assert any("parents" in r for r in validate_type_definition(raw))
+    assert EntityType.model_validate(raw).parents == ()
 
 
-def test_valid_parents_derived_from_composition() -> None:
-    project = _project()
-    research = EntityType(
-        name="research", file_pattern="Researches/{id}-{slug}/readme.md", shape="container", children={"decision": "0..n"}
-    )
-    adr = EntityType(name="decision", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md", shape="leaf")
+def test_a_children_list_is_refused_with_where_it_went() -> None:
+    raw = {
+        "name": "project",
+        "file_pattern": "Projects/{slug}/README.md",
+        "shape": "container",
+        "when_to_use": "A project.",
+        "children": {"decision": "0..n"},
+    }
 
-    assert valid_parents("decision", [project, research, adr]) == ["project", "research"]
-    assert valid_parents("timeline", [project, research, adr]) == ["project"]
-    assert valid_parents("nonexistent", [project, research, adr]) == []
+    assert any("children" in r and "parents" in r for r in validate_type_definition(raw))
+
+
+def test_parents_pass_the_meta_schema() -> None:
+    raw = {
+        "name": "decision",
+        "file_pattern": "{parent_path}/decisions/{slug}.md",
+        "shape": "leaf",
+        "when_to_use": "A decision.",
+        "parents": ["project"],
+    }
+
+    assert validate_type_definition(raw) == []
+    assert validate_type_definition({**raw, "parents": "project"}) != []
+
+
+def test_the_shipped_plugins_place_their_kinds_by_parents(tmp_path: Path) -> None:
+    from a2kay.bootstrap.install import install_bootstrap  # noqa: PLC0415
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+
+    layout = VaultLayout.resolve("t", tmp_path / "vault", tmp_path / "cfg")
+    layout.scaffold_config()
+    install_bootstrap(layout, plugin="k")
+    store = OntologyStore(dir_=layout.ontology_dir)
+    store.load()
+
+    assert store.load_findings() == []
+    assert "decision" in children_of("project", store.schemas.values())
+    assert store.get("decision").parents == ("project", "research")
+    assert {f.name: f.type for f in store.get("person").fields}["profile"] == "link[profile]"

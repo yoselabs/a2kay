@@ -9,6 +9,7 @@ guidance: >-
 shape: leaf
 projection:
   source_role: source
+parents: [project, research, person, company]
 fields:
   - name: title
     type: string

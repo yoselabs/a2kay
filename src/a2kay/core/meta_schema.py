@@ -22,7 +22,6 @@ from a2kay.core import file_pattern as fp
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_token_error
-from a2kay.core.schema import CARDINALITY_TOKENS
 from a2kay.core.sensitivity import LEVELS
 
 if TYPE_CHECKING:
@@ -95,10 +94,9 @@ META_SCHEMA: dict[str, Any] = {
             },
         },
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
-        # What this kind contains: child kind → cardinality (strict-kind-fields). A child
-        # is a file in this entity's folder; anything else this kind points at is a link
-        # field.
-        "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
+        # The kinds this kind may live under (ADR 0042 item 14). A child is a file in its
+        # parent's folder; anything else this kind points at is a link field.
+        "parents": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": True},
         # Fields no two entities of the kind share a value of (ontology-v2: a source's url).
         "unique": {"type": "array", "items": {"type": "string"}},
         # The fields a `find` row summarizes the entity by (mcp-wire-v2 D14), at most four.
@@ -238,8 +236,9 @@ def _condition_reasons(raw: dict[str, Any]) -> list[str]:
 REPLACED_KEYS: dict[str, str] = {
     "supports_statements": "declare a field `statements` of type `list[statement]`",
     "default_strength": "declare a `strength` field with a `default`",
-    "required_relations": 'list contained kinds under `children:` (`timeline: "1"`); declare any other target as a link field',
-    "allowed_relations": "list contained kinds under `children:` (`decision: 0..n`); declare any other target as a link field",
+    "required_relations": "name the parent on the child kind (`parents: [project]`); declare any other target as a link field",
+    "allowed_relations": "name the parent on the child kind (`parents: [project]`); declare any other target as a link field",
+    "children": "name the parent on the child kind (`parents: [<this kind>]`); say what it expects inside in `guidance`",
     "template": "a kind has no template: put writing advice in `guidance` and a starting value in the field's `default`",
 }
 

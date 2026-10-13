@@ -72,8 +72,9 @@ class TypeDescription(BaseModel):
     time: list[str] = []
     summary: list[str] = []
     unique: list[str] = []
-    # What this kind contains: child kind → cardinality token ("1", "0..n", ...).
-    children: dict[str, str] = {}
+    # The kinds this one may live under, and the kinds that may live under it.
+    parents: list[str] = []
+    children: list[str] = []
     on_create_emit: list[str] = []
     # What is required while a field has a value (ontology-v2 D9), as the kind declares it.
     conditions: list[dict[str, Any]] = []
@@ -909,8 +910,8 @@ class TypeStructure(BaseModel):
     # Effective file shape ("leaf" | "container"), so an agent learns which types are
     # per-node folders.
     shape: str = "container"
-    # Parent→child composition: child type → cardinality token ("1", "0..n", ...).
-    composition: dict[str, str] = {}
+    # The kinds that may live under this one (named by their own ``parents``).
+    composition: list[str] = []
 
 
 class InlineCount(BaseModel):
@@ -995,11 +996,8 @@ class KindField(_Lean):
 class KindLink(_Lean):
     """A kind this one sits under, or one it holds, with when to reach for it."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("cardinality",)
-
     kind: str
     when_to_use: str = ""
-    cardinality: str | None = None
 
 
 class KindStructure(_Lean):

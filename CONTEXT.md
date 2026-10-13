@@ -47,6 +47,11 @@ A folder is a vault when it holds `.a2kay/plugin.yml`; only `a2kay init` writes 
 command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vault`, `init_vault`,
 `validate_vault`, `trust_vault`.
 
+A vault's own settings live in `.a2kay/config.yml`. `root: project/<slug>` names the vault's **root
+project**: a repo vault holds exactly that one project (it carries the description and the one-off
+facts), and a kind that lives under a project, created without a parent, goes under it.
+Code: `VaultConfig`, `read_vault_config` (`core/vault_config.py`).
+
 ### Entity
 The domain object as the agent and user see it: one addressable note, identified by its **path**
 (path-as-identity, ADR 0032). Canonical: **entity**. Code: `Entity` (`core/entity.py`), `EntityURI`,

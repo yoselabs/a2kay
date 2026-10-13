@@ -10,6 +10,7 @@ shape: leaf
 time: date
 summary: [date, nature, strength, status]
 body: expected
+parents: [project, research]
 fields:
   - name: title
     type: string
