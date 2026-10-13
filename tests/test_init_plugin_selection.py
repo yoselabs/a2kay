@@ -36,11 +36,12 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "register_item",
         "capture",
         "journal",
+        "company",
         "ask",  # core kinds, on every vault (ADR 0037)
         "profile",
         "note",  # test-only, installed by `init_and_build` (tests/fixture_kinds)
     } == kinds
-    assert "company" not in kinds
+    assert "company" in kinds
 
 
 def test_plugin_k_installs_layered_set(tmp_path: Path) -> None:

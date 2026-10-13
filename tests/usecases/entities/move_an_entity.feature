@@ -84,6 +84,21 @@ Feature: Move an entity to another project
     Then the entity "artifact/brief" field "ancestors.-1.ref" is "project/14"
     And the entity "artifact/estimate" field "ancestors.-1.ref" is "project/7"
 
+  Scenario: A company, a kernel kind, can hold an artifact in any vault
+    Given a company "Acme" with:
+      """
+      {"id": "acme"}
+      """
+    And an artifact "Harbor brief" with:
+      """
+      {"id": "brief", "parent": "project/7"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "artifact/brief", "parent": "company/acme"}
+      """
+    Then the entity "artifact/brief" field "ancestors.-1.ref" is "company/acme"
+
   Scenario: A parent that cannot hold the kind is refused and nothing moves
     When the agent calls "update" with:
       """

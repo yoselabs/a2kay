@@ -18,5 +18,6 @@ kinds:
   - probe
   - register
   - register_item
+  - company
   - capture
   - journal

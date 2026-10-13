@@ -130,9 +130,9 @@ def test_projection_bad_source_role_rejected() -> None:
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted([*_PLUGINS.glob("*/ontology/*.yml"), *(_PLUGINS.parent / "core").glob("ontology/*.yml")])
-    # kernel (16) + k (6 overrides/additions) + the core `ask` and `profile` (ADR 0037) = 24
+    # kernel (17) + k (6 overrides) + the core `ask` and `profile` (ADR 0037) = 25
     # shipped kind definitions.
-    assert len(yml_files) == 24, f"expected 24 shipped kind files, found {len(yml_files)}"
+    assert len(yml_files) == 25, f"expected 25 shipped kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"
