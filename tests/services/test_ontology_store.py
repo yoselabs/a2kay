@@ -18,12 +18,11 @@ def _project() -> EntityType:
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-        children={"timeline": "1"},
     )
 
 
 def _timeline() -> EntityType:
-    return EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf")
+    return EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf", parents=("project",))
 
 
 def test_upsert_persists_yaml(tmp_path: Path) -> None:
@@ -64,7 +63,7 @@ def test_load_restores_schemas(tmp_path: Path) -> None:
     assert set(fresh.names()) == {"project", "timeline", "ask", "profile"}  # + the core kinds (ADR 0037)
     assert fresh.get("project").file_pattern == "Projects/{id}-{slug}/README.md"
     assert fresh.get("project").fields[0].name == "id"
-    assert fresh.get("project").children == {"timeline": "1"}
+    assert fresh.get("timeline").parents == ("project",)
 
 
 def test_file_pattern_collision_raises(tmp_path: Path) -> None:

@@ -28,7 +28,6 @@ def _project_schema_dict() -> dict:
         "shape": "container",
         "when_to_use": "Track a delivery with a lifecycle and decisions.",
         "fields": [{"name": "code", "type": "string", "required": True}],
-        "children": {"timeline": "1"},
         "on_create_emit": ["timeline"],
     }
 

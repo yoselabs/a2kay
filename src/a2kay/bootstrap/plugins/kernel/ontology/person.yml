@@ -33,5 +33,3 @@ fields:
       - name: influences
         type: set[link[person|company]]
         required: false
-children:
-  artifact: 0..n

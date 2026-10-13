@@ -18,5 +18,3 @@ fields:
     type: string
     required: false
     enum: [client, partner, vendor, prospect]
-children:
-  artifact: 0..n

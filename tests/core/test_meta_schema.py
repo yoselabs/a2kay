@@ -36,8 +36,8 @@ _ARTIFACT = {"name": "artifact", "file_pattern": "Artifacts/{slug}.md", "shape":
             id="empty-enum",
         ),
         pytest.param(
-            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "children": {"project": "many"}},
-            id="bad-cardinality-token",
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "parents": "project"},
+            id="parents-not-a-list",
         ),
     ],
 )

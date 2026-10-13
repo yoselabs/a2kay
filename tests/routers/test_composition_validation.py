@@ -13,17 +13,14 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.validation import ValidationService, check_pattern_shape, check_shape_mismatch, schema_findings
-from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _setup(tmp_path: Path, *, companion: bool = False):
+def _setup(tmp_path: Path):
     v = build_vault(tmp_path)
-    if companion:
-        add_timeline_companion(v.ontology)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = v.entity_router()
@@ -49,63 +46,29 @@ def test_bootstrap_schemas_have_no_findings_of(tmp_path: Path, check: str) -> No
     assert [f for f in report.schema_findings if f.check == check] == []
 
 
-def test_card_n_pattern_without_grouping_folder_flagged() -> None:
-    # A parent that mixes MULTIPLE card-n kinds needs each grouped into its own
+def test_child_pattern_without_grouping_folder_flagged() -> None:
+    # A parent that holds MULTIPLE kinds needs each grouped into its own
     # folder so the kinds don't collide in the parent's directory.
-    parent = EntityType(
-        name="album",
-        file_pattern="Albums/{id}/README.md",
-        shape="container",
-        children={"photo": "0..n", "clip": "0..n"},
-    )
-    # card-n child but a FLAT pattern (no grouping folder under {parent_path}).
-    photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md", shape="leaf")
-    assert check_pattern_shape(photo_flat, [parent, photo_flat]) == ["pattern_cardinality_mismatch:missing_grouping_folder"]
+    parent = EntityType(name="album", file_pattern="Albums/{id}/README.md", shape="container")
+    clip = EntityType(name="clip", file_pattern="{parent_path}/clips/{slug}.md", shape="leaf", parents=("album",))
+    # a child but a FLAT pattern (no grouping folder under {parent_path}).
+    photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md", shape="leaf", parents=("album",))
+    assert check_pattern_shape(photo_flat, [parent, clip, photo_flat]) == ["pattern_cardinality_mismatch:missing_grouping_folder"]
     # add a grouping folder → clean
-    photo_grouped = EntityType(name="photo", file_pattern="{parent_path}/photos/{slug}.md", shape="leaf")
-    assert check_pattern_shape(photo_grouped, [parent, photo_grouped]) == []
+    photo_grouped = EntityType(name="photo", file_pattern="{parent_path}/photos/{slug}.md", shape="leaf", parents=("album",))
+    assert check_pattern_shape(photo_grouped, [parent, clip, photo_grouped]) == []
 
 
-@pytest.mark.parametrize(
-    ("parent", "child"),
-    [
-        # A container whose ONLY card-n child is one kind is itself the grouping folder
-        # (register → register_item): the child may sit flat, no `items/` needed.
-        pytest.param(
-            EntityType(
-                name="register",
-                file_pattern="{parent_path}/registers/{slug}/README.md",
-                shape="container",
-                children={"register_item": "0..n"},
-            ),
-            EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf"),
-            id="sole-card-n-child-of-a-dedicated-container",
-        ),
-        pytest.param(
-            EntityType(name="p", file_pattern="P/{id}/README.md", shape="container", children={"tl": "1"}),
-            EntityType(name="tl", file_pattern="{parent_path}/tl.md", shape="leaf"),
-            id="card-1-child",
-        ),
-    ],
-)
-def test_a_flat_child_pattern_passes(parent: EntityType, child: EntityType) -> None:
+def test_the_sole_child_of_a_dedicated_container_may_sit_flat() -> None:
+    # A container whose ONLY child kind is one kind is itself the grouping folder
+    # (register → register_item): the child may sit flat, no `items/` needed.
+    parent = EntityType(name="register", file_pattern="{parent_path}/registers/{slug}/README.md", shape="container")
+    child = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf", parents=("register",))
     assert check_pattern_shape(child, [parent, child]) == []
 
 
-def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None:
+def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds(tmp_path: Path) -> None:
     _, ontology_router, _, _ = _setup(tmp_path)
-    # register photo (grouped, valid) then album referencing it card-n
-    asyncio.run(
-        ontology_router.register(
-            definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md", "shape": "leaf", "when_to_use": "x"}
-        )
-    )
-    asyncio.run(
-        ontology_router.register(
-            definition={"name": "clip", "file_pattern": "{parent_path}/clips/{slug}.md", "shape": "leaf", "when_to_use": "x"}
-        )
-    )
-    # album mixes TWO card-n kinds, so each needs its own grouping folder.
     asyncio.run(
         ontology_router.register(
             definition={
@@ -113,34 +76,57 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
                 "file_pattern": "Albums/{id}/README.md",
                 "shape": "container",
                 "when_to_use": "x",
-                "children": {"photo": "0..n", "clip": "0..n"},
             }
         )
     )
-    # photo is now card-n; updating it to a FLAT pattern must block (D-5)
+    # register photo and clip under album (grouped, valid)
+    asyncio.run(
+        ontology_router.register(
+            definition={
+                "name": "photo",
+                "file_pattern": "{parent_path}/photos/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "x",
+                "parents": ["album"],
+            }
+        )
+    )
+    asyncio.run(
+        ontology_router.register(
+            definition={
+                "name": "clip",
+                "file_pattern": "{parent_path}/clips/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "x",
+                "parents": ["album"],
+            }
+        )
+    )
+    # album now holds TWO kinds, so each needs its own grouping folder; updating
+    # photo to a FLAT pattern must block (D-5)
     with pytest.raises(A2KayError) as exc:
         asyncio.run(ontology_router.update(type_="photo", patch={"file_pattern": "{parent_path}/{slug}.md", "shape": "leaf"}))
     assert exc.value.code == "ontology_invalid"
 
 
-def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> None:
+def test_register_child_before_parent_is_allowed_and_warns(tmp_path: Path) -> None:
     _, ontology_router, graph_router, _ = _setup(tmp_path)
-    # Registering a parent whose composition names a not-yet-registered child is
+    # Registering a child whose parents name a not-yet-registered kind is
     # allowed (incremental authoring); the dangling reference surfaces as a warn.
     asyncio.run(
         ontology_router.register(
             definition={
-                "name": "box",
-                "file_pattern": "Boxes/{id}/README.md",
-                "shape": "container",
+                "name": "page",
+                "file_pattern": "{parent_path}/pages/{slug}.md",
+                "shape": "leaf",
                 "when_to_use": "x",
-                "children": {"ghost": "0..n"},
+                "parents": ["ghost"],
             }
         )
     )
     report = asyncio.run(graph_router.validate_vault())
     unknown = [f for f in report.schema_findings if f.check == "composition_unknown_type"]
-    assert any(f.type == "box" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
+    assert any(f.type == "page" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
 
 
 # --- shape↔pattern consistency (shape-and-convert, D-2) ----------------------
@@ -185,37 +171,27 @@ def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
 def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_path: Path) -> None:
     # Loaded (bootstrapped-style) drift is baselined to a warning, not a block.
     schemas = {
-        "box": EntityType(
-            name="box",
-            file_pattern="Boxes/{id}/README.md",
-            shape="container",
-            children={"ghost": "0..n"},
-        ),
+        "page": EntityType(name="page", file_pattern="{parent_path}/pages/{slug}.md", shape="leaf", parents=("ghost",)),
     }
     graph = GraphStore.open(tmp_path / "g.sqlite")
     validation = ValidationService(schemas=schemas, ref_resolver=graph)
     graph_router = GraphRouter(graph=graph, validation=validation, vault=tmp_path)
     report = asyncio.run(graph_router.validate_vault())
     unknown = [f for f in report.schema_findings if f.check == "composition_unknown_type"]
-    assert any(f.type == "box" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
+    assert any(f.type == "page" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
 
 
 def test_schema_findings_pure_unknown_type() -> None:
     schemas = {
-        "box": EntityType(
-            name="box",
-            file_pattern="Boxes/{id}/README.md",
-            shape="container",
-            children={"ghost": "0..n"},
-        ),
+        "page": EntityType(name="page", file_pattern="{parent_path}/pages/{slug}.md", shape="leaf", parents=("ghost",)),
     }
     findings = schema_findings(schemas)
-    assert any(f.type_ == "box" and f.check == "composition_unknown_type" for f in findings)
+    assert any(f.type_ == "page" and f.check == "composition_unknown_type" for f in findings)
 
 
 def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
-    # a container type with an EMPTY composition
+    # a container type no `decision` names as a parent
     asyncio.run(
         ontology_router.register(
             definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
@@ -231,8 +207,7 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     """Self-correcting, like `UnknownTypeError`'s `registered` set (a2kay-ryi).
 
     A refusal that only says no makes an agent guess. `decision` is composed by
-    `project` and `research`, and neither the child nor the rejected parent
-    declares that — it is read off every other type's composition (ADR 0027 D-2).
+    `project` and `research`: the child's own `parents` name them (ADR 0042 item 14).
     """
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
@@ -250,7 +225,7 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
 
 
 def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
-    """An empty `valid_parents` is a different answer from a wrong parent, and says so."""
+    """A kind with no `parents` is a different answer from a wrong parent, and says so."""
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
         ontology_router.register(
@@ -265,16 +240,24 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(ChildTypeNotPermittedError) as exc:
         asyncio.run(entity.create(type_="orphan", parent="b1", title="X"))
-    assert exc.value.hint == "no registered type composes orphan"
-    assert "no registered type composes orphan" in str(exc.value)
+    assert exc.value.hint == "orphan declares no parents"
+    assert "orphan declares no parents" in str(exc.value)
 
 
-def test_second_card1_child_rejected(tmp_path: Path) -> None:
-    entity, _, _, _layout = _setup(tmp_path, companion=True)
-    # project auto-emits its required card-1 timeline
+def test_a_new_kind_lives_under_a_kernel_kind_without_editing_it(tmp_path: Path) -> None:
+    """The child names its parent (ADR 0042 item 14): `project` is never touched."""
+    entity, ontology_router, _, _layout = _setup(tmp_path)
+    asyncio.run(
+        ontology_router.register(
+            definition={
+                "name": "deal",
+                "file_pattern": "{parent_path}/deals/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "x",
+                "parents": ["project"],
+            }
+        )
+    )
     asyncio.run(entity.create(type_="project", id_="136", title="a2kay"))
-    # a second timeline under the same project must be rejected on cardinality
-    with pytest.raises(A2KayError) as exc:
-        asyncio.run(entity.create(type_="timeline", parent="136", title="Extra"))
-    assert exc.value.code == "cardinality_exceeded"
-    assert exc.value.details == {"type": "timeline", "scope": "per_parent", "limit": 1, "parent_type": "project"}
+    out = asyncio.run(entity.create(type_="deal", parent="136", title="Pilot"))
+    assert out.ref.startswith("deal/")

@@ -23,7 +23,7 @@ from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
 from a2kay.core.coerce import str_seq
 from a2kay.core.link import Link
-from a2kay.core.schema import format_cardinality
+from a2kay.core.schema import children_of
 from a2kay.core.sensitivity import FULL, level_of
 from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
 from a2kay.services.addressing import ref_of
@@ -276,15 +276,8 @@ def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
         fields = [field_definition(f) for f in item.fields]
         return KindStructure(kind=kind, when_to_use=item.when_to_use, fields=fields, inline_in=holders or None)
     schema = require_type(schemas, kind)
-    parents = [
-        KindLink(kind=p.name, when_to_use=p.when_to_use, cardinality=format_cardinality(*p.composition()[kind][:2]))
-        for p in sorted(schemas.values(), key=lambda s: s.name)
-        if kind in p.composition()
-    ]
-    children = [
-        KindLink(kind=child, when_to_use=schemas[child].when_to_use if child in schemas else "", cardinality=format_cardinality(mn, mx))
-        for child, (mn, mx, _rel) in sorted(schema.composition().items())
-    ]
+    parents = [KindLink(kind=p, when_to_use=schemas[p].when_to_use if p in schemas else "") for p in sorted(schema.parents)]
+    children = [KindLink(kind=child, when_to_use=schemas[child].when_to_use) for child in children_of(kind, schemas.values())]
     return KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,
@@ -397,7 +390,7 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
         if detail:
             line.structure = TypeStructure(
                 shape=s.shape,
-                composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},
+                composition=children_of(s.name, ontology.schemas.values()),
             )
         lines.append(line)
     return lines

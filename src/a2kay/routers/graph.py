@@ -30,7 +30,7 @@ from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import content_findings
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
-from a2kay.services.graph_indexer import ids_written_twice, missing_children, type_mismatches
+from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
@@ -318,16 +318,6 @@ class GraphRouter(verb.Router):
                     check="id_written_twice",
                     reason=f"{node.uri}: frontmatter_id={fm_id} name_id={path_id}{disagree} (the name wins)",
                     severity=self._validation.severity_for("id_written_twice", node.type),
-                ),
-            )
-        # A required relation that names a kind is a child the entity contains (ADR 0027).
-        for node, rel, child in missing_children(self._graph.all_nodes(visibility=FULL), self._validation.schemas(), self._graph):
-            finding_rows.append(
-                SchemaFindingRow(
-                    type=node.type,
-                    check="required_relation",
-                    reason=f"{node.uri}: missing:{rel} (no {child} inside it)",
-                    severity=self._validation.severity_for("required_relation", node.type),
                 ),
             )
         # A file that declares a kind but whose name fits none of that kind's patterns

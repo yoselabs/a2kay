@@ -1,7 +1,7 @@
-"""Auto-emit derived from composition (ADR 0027 D-3, change 1 group 4).
+"""Auto-emit from `on_create_emit` (ADR 0027 D-3, change 1 group 4).
 
-No shipped kind requires a child exactly once since ontology-v2, so these hang a
-test-only `timeline` on project and research.
+No shipped kind emits a child since ontology-v2, so these hang a test-only
+`timeline` on project and research.
 """
 
 from __future__ import annotations
@@ -30,28 +30,18 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore, Va
     return router, layout, ontology, validation
 
 
-def test_project_emits_timeline_from_composition_without_declaration(tmp_path: Path) -> None:
+def test_project_emits_its_declared_timeline(tmp_path: Path) -> None:
     router, layout, ontology, _validation = _setup(tmp_path)
-    assert ontology.get("project").on_create_emit == ()  # not hand-declared
+    assert ontology.get("project").on_create_emit == ("timeline",)
     out = asyncio.run(router.create(type_="project", id_="137", title="Ex"))
     assert (layout.vault_root / "Projects" / "137-ex" / "timeline.md").exists()
     assert any(e.startswith("timeline/") for e in out.emitted)
 
 
-def test_research_emits_timeline_from_composition(tmp_path: Path) -> None:
+def test_research_emits_its_declared_timeline(tmp_path: Path) -> None:
     router, layout, _ontology, _validation = _setup(tmp_path)
     asyncio.run(router.create(type_="research", id_="141", title="Ex"))
     assert (layout.vault_root / "Researches" / "141-ex" / "timeline.md").exists()
-
-
-def test_explicit_on_create_emit_does_not_double_emit(tmp_path: Path) -> None:
-    router, _layout, ontology, _validation = _setup(tmp_path)
-    # Force an explicit declaration alongside the required card-1 composition.
-    project = ontology.get("project")
-    ontology.upsert(project.model_copy(update={"on_create_emit": ("timeline",)}))
-    out = asyncio.run(router.create(type_="project", id_="150", title="Ex"))
-    emitted_timelines = [e for e in out.emitted if e.startswith("timeline/")]
-    assert len(emitted_timelines) == 1  # exactly one, no duplicate
 
 
 def test_no_transitive_emit_cascade(tmp_path: Path) -> None:

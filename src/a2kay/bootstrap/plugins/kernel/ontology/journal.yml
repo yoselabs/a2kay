@@ -7,6 +7,7 @@ guidance: >-
 shape: leaf
 time: date
 body: expected
+parents: [project, research]
 fields:
   - name: title
     type: string

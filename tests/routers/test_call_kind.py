@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.schema import children_of
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
@@ -75,10 +76,10 @@ def test_a_transcript_satisfies_the_policy(tmp_path: Path) -> None:
 
 
 def test_nothing_is_a_child_of_a_call(tmp_path: Path) -> None:
-    # A declared relation is composition. A call refers to a project; it does not
-    # contain one, so `composition()` must stay empty.
+    # A kind naming a parent is placement. A call refers to a project; it does not
+    # contain one, so no kind may name `call` as a parent.
     _, _, v = _setup(tmp_path, plugin="kernel")
-    assert v.ontology.schemas["call"].composition() == {}
+    assert children_of("call", v.ontology.schemas.values()) == []
 
 
 def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:

@@ -28,17 +28,18 @@ def _schemas() -> dict[str, EntityType]:
             file_pattern="Projects/{id}-{slug}/README.md",
             shape="container",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-            children={"timeline": "1"},
         ),
         "timeline": EntityType(
             name="timeline",
             file_pattern="{parent_path}/timeline.md",
             shape="leaf",
+            parents=("project",),
         ),
         "decision": EntityType(
             name="decision",
             file_pattern="{parent_path}/decisions/{n:04}-{slug}.md",
             shape="leaf",
+            parents=("project",),
         ),
         "note": EntityType(
             name="note",

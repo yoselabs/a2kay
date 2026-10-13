@@ -18,13 +18,12 @@ def _project_schema(**overrides: Severity) -> EntityType:
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",
         fields=(FieldSpec(name="title", type="string", required=True),),
-        children={"timeline": "1"},
         validation_overrides=cast("dict[CheckName, Severity]", overrides),
     )
 
 
 # A kind placed inside its parent's folder, so `project → timeline` is a child relation.
-_TIMELINE = EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf")
+_TIMELINE = EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf", parents=("project",))
 
 
 def test_validate_entity_ok_when_all_required_present() -> None:
