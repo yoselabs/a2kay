@@ -271,7 +271,9 @@ class MemoryEntityStore:
             projection=held.projection if projection is None else projection,
             blobs=held.blobs,
         )
-        candidate.aspects = attached(candidate.fields, self._schema(held.type))
+        candidate.aspects = attached(
+            candidate.fields, self._schema(held.type), held=held.aspects, installed=self._ontology.installed_plugins()
+        )
         before = current.meta.version if current.meta is not None else None
         after = candidate.entity().meta
         if after is not None and after.version == before:

@@ -18,6 +18,7 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.aspects import plugin_of, removed_keys
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -50,6 +51,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
@@ -445,6 +447,7 @@ class GraphRouter(verb.Router):
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="block")
                 for f in result.errors
             )
+        rows.extend(self._removed_plugin_notes(read))
         # What the write rules let through (content-homes D3): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
@@ -454,6 +457,34 @@ class GraphRouter(verb.Router):
         for row in rows:
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=report.broken_refs, schema_findings=rows, summary=summary)
+
+    def _removed_plugin_notes(self, entities: Sequence[Entity]) -> list[SchemaFindingRow]:
+        """One note per plugin that is gone but whose prefixed fields entities still hold (ADR 0042 item 11).
+
+        The fields are kept as written, hidden from a plain read and refused as writes; the note says
+        so once, however many entities hold them, and that reinstalling the plugin brings them back.
+        """
+        installed = self._validation.installed_plugins()
+        if installed is None:
+            return []
+        kept: dict[str, tuple[set[str], set[str]]] = {}
+        for entity in entities:
+            for key in removed_keys(entity.fields, installed):
+                fields, holders = kept.setdefault(plugin_of(key) or key, (set(), set()))
+                fields.add(key)
+                holders.add(str(entity.ref))
+        return [
+            SchemaFindingRow(
+                type="plugin",
+                check="plugin_not_installed",
+                reason=(
+                    f"{plugin}: not installed; {len(holders)} entit{'y' if len(holders) == 1 else 'ies'} keep its fields "
+                    f"({', '.join(sorted(fields))}), hidden from a plain read and not writable until it is installed again"
+                ),
+                severity="info",
+            )
+            for plugin, (fields, holders) in sorted(kept.items())
+        ]
 
     @verb.list_(surfaces=_SPOKE)
     @audited("graph.pending")

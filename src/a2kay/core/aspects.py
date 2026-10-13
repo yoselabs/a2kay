@@ -77,12 +77,26 @@ def with_aspects(schema: EntityType, aspects: Iterable[Aspect]) -> EntityType:
     return schema.model_copy(update={"fields": (*schema.fields, *added.values())}) if added else schema
 
 
-def attached(fields: Mapping[str, Any], schema: EntityType) -> list[str]:
-    """The aspects ``fields`` attaches on ``schema``: those with at least one field that has a value."""
+def attached(
+    fields: Mapping[str, Any], schema: EntityType, *, held: Iterable[str] = (), installed: Collection[str] | None = None
+) -> list[str]:
+    """The aspects ``fields`` attaches on ``schema``: those with at least one field that has a value.
+
+    ``held`` are the aspects the entity already lists. One whose plugin is not in ``installed`` is
+    no aspect of the schema, and stays while a field of its plugin has a value: a write must not
+    forget it, or a reinstalled plugin would find its contacts unmarked.
+    """
     names: list[str] = []
     for spec in schema.fields:
         if spec.aspects and not is_empty(fields.get(spec.name)):
             names.extend(a for a in spec.aspects if a not in names)
+    if installed is not None:
+        for name in held:
+            plugin = plugin_of(name)
+            if plugin is None or plugin in installed or name in names:
+                continue
+            if any(k.startswith(f"{plugin}.") and not is_empty(v) for k, v in fields.items()):
+                names.append(name)
     return names
 
 

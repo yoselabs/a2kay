@@ -629,7 +629,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         it changes. The store still validates the whole entity after merging, at the
         severities a file is held to."""
         resolution = self._links.resolve_input(kind, sent, visibility=visibility, held=held)
-        findings = [*self._validation.validate_input(kind, sent if checked is None else checked), *resolution.findings, *mentions]
+        findings = [
+            *self._validation.removed_plugin_fields(kind, sent),
+            *self._validation.validate_input(kind, sent if checked is None else checked),
+            *resolution.findings,
+            *mentions,
+        ]
         if findings:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
         return resolution

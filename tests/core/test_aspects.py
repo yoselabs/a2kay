@@ -63,6 +63,14 @@ def test_clearing_every_field_of_an_aspect_detaches_it() -> None:
     assert attached({"crm.stage": None, "crm.owner": ""}, schema) == []
 
 
+def test_a_gone_plugins_aspect_stays_listed_while_its_fields_are_held() -> None:
+    schema = _person()  # the plugin is gone: no aspect fields in the kind
+    held = ["crm.contact"]
+    assert attached({"crm.stage": "warm"}, schema, held=held, installed=set()) == ["crm.contact"]
+    assert attached({"title": "Robin"}, schema, held=held, installed=set()) == []
+    assert attached({"crm.stage": "warm"}, schema, held=held, installed={"crm"}) == []
+
+
 def test_a_prefixed_key_of_a_plugin_that_is_gone_is_kept_data() -> None:
     assert plugin_of("crm.stage") == "crm"
     assert plugin_of("stage") is None

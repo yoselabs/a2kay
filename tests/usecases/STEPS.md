@@ -175,6 +175,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
 | `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
 | `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
+| `the owner removes the test plugin "{plugin}"` | implemented | deletes the plugin's aspect files from the vault and has the server reload its ontology, as its file watcher does on that change |
+| `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
 | `the owner runs "{command}"` | implemented | the CLI in process (`a2kay ...`) or `git -C <vault> ...`, split with `shlex`; remembers output and exit code |

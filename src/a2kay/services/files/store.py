@@ -201,7 +201,7 @@ class VaultEntityStore:
         # (kinds-without-templates).
         doc = Document(frontmatter=render_link_fields(dict(fields)), body=body or "")
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
-        render_aspects(doc.frontmatter, schema=schema)
+        render_aspects(doc.frontmatter, schema=schema, installed=self._ontology.installed_plugins())
         render_stamps(doc.frontmatter, created=now, updated=now)
         self._validate_or_raise(type_, doc)
         duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
@@ -235,7 +235,7 @@ class VaultEntityStore:
 
         def patch(fm: dict[str, Any]) -> None:
             apply_patch(fm, specs, kinds, fields=fields, add=add, remove=remove)
-            render_aspects(fm, schema=schema)
+            render_aspects(fm, schema=schema, installed=self._ontology.installed_plugins())
 
         def anchor(fm: dict[str, Any]) -> None:
             fm.update(anchored)

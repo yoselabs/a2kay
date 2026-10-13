@@ -785,7 +785,7 @@ class ValidationService:
         source = self._source
         return {} if isinstance(source, Mapping) else source.aspects
 
-    def _installed(self) -> frozenset[str] | None:
+    def installed_plugins(self) -> frozenset[str] | None:
         """The plugins the vault has, or ``None`` when the schemas are a fixed mapping that does not say."""
         source = self._source
         return None if isinstance(source, Mapping) else source.installed_plugins()
@@ -934,15 +934,17 @@ class ValidationService:
         def validator_for(specs: Sequence[FieldSpec]) -> Validator:
             return Draft202012Validator(field_schema(specs), format_checker=format_checker())
 
-        return [*self._removed_plugin_fields(schema, fields), *_check_input(validator_for, schema, fields)]
+        return _check_input(validator_for, schema, fields)
 
-    def _removed_plugin_fields(self, schema: EntityType, fields: Mapping[str, Any]) -> list[Finding]:
+    def removed_plugin_fields(self, type_: str, fields: Mapping[str, Any]) -> list[Finding]:
         """``plugin_not_installed`` for each prefixed key a write names whose plugin is not installed.
 
         Such a field is kept as written and refused as a write until the plugin is back (ADR 0042 item 11).
+        A null is a write too: it would remove what the plugin's owner expects to find again.
         """
-        installed = self._installed()
-        if installed is None:
+        schema = self._schemas.get(type_)
+        installed = self.installed_plugins()
+        if schema is None or installed is None:
             return []
         out: list[Finding] = []
         for key in removed_keys(fields, installed):
@@ -979,7 +981,7 @@ class ValidationService:
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
-            *_check_undeclared_fields(schema, frontmatter, self._installed()),
+            *_check_undeclared_fields(schema, frontmatter, self.installed_plugins()),
             *_check_conditions(schema, frontmatter, body),
         ]
         for finding in findings:
