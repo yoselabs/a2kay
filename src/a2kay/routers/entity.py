@@ -54,6 +54,7 @@ from a2kay.core.typed_errors import (
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.uri import resolution_key
+from a2kay.core.vault_config import ROOT_KIND, read_vault_config
 from a2kay.core.version import partial, unseal
 from a2kay.core.write_plan import create_fields, members, own_keys, plan_update
 from a2kay.routers import _base as verb
@@ -212,7 +213,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach)
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
-        parent_ref = self._parent(parent, visibility)
+        parent_ref = self._under_root(type_, args.supplied_id, self._parent(parent, visibility))
         # Read and checked before anything is written: a refused attach used to leave the
         # entity behind, and every retry another (attach-allowlist r6).
         staged = self._stage(args.attach, type_) if args.attach is not None else None
@@ -562,6 +563,33 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     def _address(self, ref: str, visibility: Visibility) -> EntityURI:
         return addressing.resolve(self._graph, ref, kinds=self._kinds(), argument="ref", visibility=visibility)
+
+    def _under_root(self, type_: str, supplied_id: str | None, parent: EntityURI | None) -> EntityURI | None:
+        """Where a create goes in a vault that names a root project (``root:`` in its config).
+
+        The vault holds that one project, so another is refused; a kind that can only live under
+        a project, and was given no parent, goes under the root. A vault with no root is as it was.
+        """
+        root_id = read_vault_config(self._vault).root_id
+        if root_id is None:
+            return parent
+        root = f"{ROOT_KIND}/{root_id}"
+        root_uri = entity_ref(ROOT_KIND, root_id)
+        exists = self._graph.get_node(str(root_uri)) is not None
+        if type_ == ROOT_KIND:
+            if supplied_id == root_id:
+                return parent
+            msg = f"this vault has one {ROOT_KIND}, its root {root}; another cannot be created"
+            hint = (
+                f"put what you meant to make under {root}, as a kind that lives under a {ROOT_KIND}"
+                if exists
+                else f'create the root first: {{"type": "{ROOT_KIND}", "id": "{root_id}"}}'
+            )
+            raise InvalidArgumentError(msg, hint=hint, details={"argument": "type", "value": type_, "root": root})
+        schema = self._ontology.schemas.get(type_)
+        if parent is None and exists and schema is not None and ROOT_KIND in schema.parents and schema.root_pattern is None:
+            return root_uri
+        return parent
 
     def _parent(self, parent: str | None, visibility: Visibility) -> EntityURI | None:
         """The wire's ``parent`` (a ref or a name) as an address that exists."""

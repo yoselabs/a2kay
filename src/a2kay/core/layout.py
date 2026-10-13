@@ -32,6 +32,7 @@ from managed_region import replace_region
 
 from a2kay.core.attachments import TEXT_EXTENSIONS
 from a2kay.core.config_home import default_config_root
+from a2kay.core.vault_config import config_path
 
 # What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
 # write's temp file and conflict copies (server-owned-history D5, D25).
@@ -128,6 +129,11 @@ class VaultLayout:
         """The ratchet baseline (two-gate-validation D-2): block-severity findings a node
         already had when the gate was seeded. In the vault so it travels with it."""
         return self.dot_a2kay / "validation-baseline.yml"
+
+    @property
+    def config_path(self) -> Path:
+        """The vault's own settings (:mod:`a2kay.core.vault_config`)."""
+        return config_path(self.vault_root)
 
     @property
     def skills_dir(self) -> Path:
