@@ -554,6 +554,22 @@ The **JSON Schema that validates a Type *definition***. Canonical: **`meta_schem
 Not to be conflated with an [EntityType](#entitytype) (one type's schema) — the meta-schema validates
 that an EntityType is itself well-formed.
 
+### plugin
+**What extends a vault** (ADR 0042 items 11-13): one installable, versioned, trusted unit shipping
+kinds, [aspects](#aspect), guidance, jobs, importers and screens. An agent discovers by plugin:
+`intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. A kind is named
+`plugin.kind` (`crm.contact`); two plugins with one name are refused, and a plugin whose required
+plugins are missing does not install. The code still says `pack` (`bootstrap/packs/`, `pack.yml`)
+until it is renamed. _Avoid_: pack (in new text), module, add-on, extension.
+
+### aspect
+**A plugin's fields on another kind's entity**, in the same file (ADR 0042 item 11). Robin stays a
+`person`; writing `crm.stage` makes her a CRM contact, and a2kay keeps `aspects: [crm.contact]` on her.
+Fields only, never a body; anything with its own text, history or lifecycle is its own entity
+linking to the thing. Fields carry the plugin's prefix (`crm.stage`). `find(…, aspect=…)` filters by
+it, `read(…, aspect=…)` shows its fields. _Avoid_: variant, profile (that is the identity kind),
+role (a job-title field), extension, marker, sub-kind.
+
 ---
 
 ## Addressing (URIs)

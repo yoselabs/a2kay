@@ -5,7 +5,7 @@ statement: A pack ships a finished solution (kinds, importers, tools, screens, s
 concerns: [packs]
 status: proposed
 decided_by: Alex
-updated: 2026-10-01
+updated: 2026-10-13
 ---
 
 # 0042 — A pack ships a solution — kinds, importers, tools and screens
@@ -34,6 +34,30 @@ updated: 2026-10-01
 9. **Packs are closed at launch** (Alex, 2026-10-01). No marketplace and no automatic install: a pack is files the owner copies into the vault — kind definitions into `.a2kay/ontology/*.yml` (loaded at start by `OntologyStore`), code into `.a2kay/jobs/*.py` (discovered by reading the source without running it, inert until the owner trusts the vault's job set, ADR 0018). The trust prompt is the only check on copied code; a stranger's file is still stranger code, and the import prompt-injection risk is unchanged.
 10. **`consult` (GBrain calls it `think`) is an optional, budgeted verb that routes to a stronger model** (Alex, 2026-10-01, reversing a first "skill only" draft). GBrain's `think` searches pages and facts, makes one large-model call and returns an answer with citations plus conflicts and gaps. Its use in a2kay: an agent running on a cheap model calls `consult` when it has to dig into the knowledge base; a stronger model, configured by the owner, gathers the relevant facts **with references** and returns them; the cheap host model does the rest. It falls under item 4 (declared budget, stop on failures) and item 5 (a declared step, not the engine). It needs an API key the owner pays for separately from a chat subscription. A **skill** still teaches strong host models to research and cite without it, and the parts code can compute — statements with no evidence, conflicting statements on one entity — are one deterministic verb. Neither is built.
 
+11. **A plugin adds fields to another kind's entities as an aspect, never as a sub-kind** (Alex, 2026-10-13). This answers "how does a plugin add fields to `person` without editing it" (item 2).
+    - **One thing, one file.** Robin is a `person` whether or not the CRM knows her. The CRM plugin does not create a `contact` entity next to her: it adds its fields to her file under the plugin's prefix, and that makes her a CRM contact.
+      ```yaml
+      type: person
+      aspects: [crm.contact]        # kept by a2kay, never written by an agent
+      title: Robin Vale
+      crm.stage: warm
+      crm.last_contact: 2026-10-01
+      ```
+      Rename Robin and the contact is renamed: there is one file. A colleague or a family member stays a plain `person`.
+    - **Writing an aspect's field attaches it.** `update(ref, version, fields={"crm.stage": "cold"})` makes Kai a contact; clearing the last of its fields detaches it. There is no attach step: four cold agents in a test (two models, two names) all guessed exactly this, and an explicit step would have made each guess an error. A field name nobody declared (`crm.stge`, or a bare `stage` on a person) is refused with the valid names listed, so a small model corrects itself from the error. A plugin that wants a bare "is a contact" state declares a field with a default.
+    - **The prefix is the plugin's name** (`crm.stage`, not `crm.contact.stage`): the plugin is the namespace and the entity is one file; two aspects of one plugin may share fields; within a plugin a field name has one type. `intro` and the refusal state the spelling, because models guess the longer form.
+    - **Fields only, never a body.** The body belongs to the thing itself. Anything with its own text, history or lifecycle (meeting notes, "client 2019-2021 and again since 2024") is its own entity linking to the thing. That one rule decides between an aspect and a separate entity; an aspect is a one-to-one relationship stored in the same file (a database's extension table).
+    - **The plugin declares it; the kind never changes.** `crm/contact.yml` names the kinds it attaches to (`aspect_of: [person]`, or `[person, company]` for a counterparty), its fields and its guidance. `person.yml` is untouched (item 2).
+    - **Reading and finding, token-bounded.** `intro(kind="person")` lists the aspects that can attach, with their field names, once. A `read` names the aspects the entity has, without their fields; `read(ref, aspect="crm.contact")` shows them. `find(type="person", aspect="crm.contact")` returns only contacts, and `find(..., fields=[...])` (a2kay-u4gd) selects columns, so a page of 100 contacts is one call, not 100 reads.
+    - **Guidance stacks:** the plugin's (how the CRM is worked), the kind's (any person), the aspect's (a contact). Discovery is a tree, plugin then kinds and aspects; identity is flat, one kind plus any aspects. Hierarchy for finding, flat for being.
+    - **Why not a sub-kind.** A `contact` sub-kind would be the only child of `person` and would differ from it by purpose, which ontology engineering treats as a role, not a kind (OntoClean: a role is something an entity can start and stop being). Override inheritance (Odoo `_inherit`) is the most-reported upgrade pain. FHIR profiles, where an instance keeps its base type and a profile adds and constrains, have held up across about 3,000 profiles; an aspect is that shape.
+    - **Add, never narrow.** An aspect may require and constrain its own prefixed fields (enforced on write, since the agent asked for the aspect by writing it), and may require a link to a kind its own plugin owns. It never changes whether a base field is valid: "a contact without an email" ships as a `doctor` finding under the plugin's name, never a refusal. Narrowing base fields would refuse writes the agent never made, give two plugins no way to combine, and break every plugin when the kernel changes the field (FHIR's cost: a validator per profile).
+    - **Removing a plugin loses nothing.** Its fields stay in the file as written, like `extra`: hidden from a plain read, shown by `read(section="*")`, kept by every write, not writable until the plugin is back; `doctor` notes them once. Reinstalling restores them with no migration.
+    - **Names that lost:** variant (one chosen form; aspects stack), role (a job-title field in three kinds; wrong for "software project"), profile (the identity kind keeps it, and `person.profile` already links to it), extension (reads as installed software), marker (no hint that fields come with it; a cold agent wrote a bare flag), trait and mixin (read as a second type).
+12. **When a plugin adds a kind at all** (Alex, 2026-10-13; the rule goes into a2kay's own constitution, which a2kay sends before the vault's, and which a vault may switch off). Four places a new idea can land, lowest first: a field value or tag (states, roles, purposes: shared, paid, for-the-renovation); a `list` that declares its item fields (groceries, bicycles, a toy collection); an aspect of an existing kind (item 11); a kind. A kind passes three gates (permanent for the instance's whole life; a question an agent must answer needs it; it differs from its nearest kind by what it is, not by purpose or owner) and gives one reason (another kind links to it as itself; the engine enforces something only it has; agents would misfile it otherwise). Sources: Noy & McGuinness, Ontology Development 101, 4.4-4.5; OntoClean; Rector; gist's class / collection / category; Capacities' and Salesforce's gates for a new type.
+13. **The installable unit is a plugin; a plugin names the plugins it needs** (Alex, 2026-10-13). It ships kinds, aspects, guidance, jobs, importers, screens and later MCP-app templates, so a word that says "adds capability" fits. Kinds are named `plugin.kind`; two plugins with one name are refused. Installing a plugin whose required plugins are missing fails and names them. The code still says `pack` until the rename.
+
+14. **Where a kind may live is declared by the kind itself** (Alex, 2026-10-13). `parents: [project, research]` on the child replaces the parent-side `children:` lists, whose `0..n` rows only ever permitted and prescribed nothing; a plugin kind names kernel parents without editing them. `parents:` is a permission on the kind, not a field on entities: an entity's actual parent stays its `parent` key, and "what is under research/12" stays `find(parent=…)`. What a kind is expected to contain is said by its own guidance (suggest) and `conditions` (require, e.g. `require_section`), never by a list. A plugin may not add a requirement to a kernel kind; it says so in its own guidance. Rule used: every declaration permits, requires or suggests, and each has one enforcer (refusal, `doctor`, guidance).
 ## Context
 
 - Research: `K/Researches/190-agent-memory-vs-curated-library/` (readme addenda 6–8; `prior-art-packs-and-tool-building.md`, `gbrain-lessons.md`, `byterover-v3-to-v4.md`, `competitor-matrix.md`).
@@ -54,7 +78,7 @@ updated: 2026-10-01
 - **Audience** (Alex, 2026-10-01): first user is the owner; first outside audience is coding teams (project knowledge in the repo, shared knowledge bases for BA / QA / developers); professionals who must back up what they know are a later maybe. Needs repo vaults and many sessions per vault (`a2kay-dqn`).
 - **Philosophy sections to rewrite on acceptance:** §1 (identity: platform, not only a system of record), §3 ("not a workspace", "not multi-tenant" — team knowledge bases are many writers), §6 (repo vaults are folders you code in), §7 (one human per vault).
 - **First packs to prove it:** a CRM over `person` / `company` with a mail + contacts importer is the natural first one; a kanban over tasks second.
-- **Extending core kinds:** the exact rule for a pack adding fields to `person` without editing it.
+- **Plugin kinds in a kernel kind's intro (item 14):** `intro(kind="research")` would list every kind that may live under a research, including other plugins' (`crm.thread`). The kernel is meant to serve many applications at once; whether each kind's intro should show only its own plugin's and the kernel's kinds, or group the rest by plugin, is undecided.
 
 ## Rejected
 
@@ -64,4 +88,5 @@ updated: 2026-10-01
 
 ## History
 
+- 2026-10-13: item 14 (child-declared parents) and item 11's add-never-narrow and plugin-removal rules. Items 11-13 (aspects, the admission ladder, plugins), from an ontology grilling session with cold-agent naming tests. Item 11 first read "variants"; renamed after the test: names performed alike, the failures were the missing attach rule and undiscoverable field names, which item 11 now settles. Earlier same day: item 11 added (variants), from an ontology grilling session: research on OntoClean, FHIR profiles, Odoo `_inherit` and Capacities/Salesforce type gates; answers the open item on extending core kinds. Still proposed.
 - 2026-10-01: proposed (Alex: "platform — packs with screens, importers and tools"; mechanism not yet designed). Amends `docs/design/philosophy.md` §1 and §3 once accepted.
