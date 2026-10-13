@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
+from a2kay.core.aspects import attached
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
 from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, moved_stamp, server_owned_frontmatter
 from a2kay.core.field_patch import apply_patch
@@ -78,6 +79,7 @@ class _Held:
     attachments: list[AttachmentEntry] = field(default_factory=list)
     projection: Projection | None = None
     blobs: dict[str, bytes] = field(default_factory=dict)
+    aspects: list[str] = field(default_factory=list)
 
     def entity(self) -> Entity:
         ref = EntityURI(type=self.type, id=self.id)
@@ -93,6 +95,7 @@ class _Held:
             updated=self.updated,
             attachments=list(self.attachments),
             projection=self.projection,
+            aspects=list(self.aspects),
         )
 
 
@@ -192,14 +195,16 @@ class MemoryEntityStore:
             msg = f"id_exists: {type_}/{resolved_id}"
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
         now = datetime.now(UTC)
+        held_fields = self._links(type_, fields)
         held = _Held(
             type=type_,
             id=resolved_id,
             parent=parent,
-            fields=self._links(type_, fields),
+            fields=held_fields,
             body=body or "",
             created=now,
             updated=now,
+            aspects=attached(held_fields, schema),
         )
         self._validate_or_raise(held)
         self._held[str(ref)] = held
@@ -266,6 +271,7 @@ class MemoryEntityStore:
             projection=held.projection if projection is None else projection,
             blobs=held.blobs,
         )
+        candidate.aspects = attached(candidate.fields, self._schema(held.type))
         before = current.meta.version if current.meta is not None else None
         after = candidate.entity().meta
         if after is not None and after.version == before:

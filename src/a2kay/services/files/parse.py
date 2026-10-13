@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
+from a2kay.core.coerce import str_seq
 from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp, projection_of
 from a2kay.core.link import parse_link_fields
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -128,6 +129,7 @@ def _entity(
         updated=parse_timestamp(fm.get("updated")),
         attachments=attachment_entries(fm.get("attachments")),
         projection=projection_of(fm.get("projection_status"), fm.get("projection")),
+        aspects=list(str_seq(fm.get("aspects"))),
     )
     return Entity(
         type=ref.type,

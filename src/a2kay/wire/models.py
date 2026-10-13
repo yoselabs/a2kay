@@ -352,13 +352,15 @@ class EntityMeta(_Lean):
     with their kind's default; ``truncated`` says the body is its lead and an outline.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "projection", "defaulted", "truncated")
+    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "projection", "defaulted", "truncated", "aspects")
 
     created: str | None = None
     updated: str | None = None
     version: str = ""
     attachments: list[AttachmentInfo] = []
     projection: ProjectionInfo | None = None
+    #: The aspects the entity's fields attach (``crm.contact``), names only; ``read(aspect=…)`` has their fields.
+    aspects: list[str] | None = None
     defaulted: list[str] | None = None
     truncated: bool | None = None
 
@@ -373,7 +375,16 @@ class EntityRead(_Lean):
     A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("title", "section", "outline", "link_counts", "sensitivity", "withheld_fields", "omitted_fields")
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "title",
+        "section",
+        "aspect",
+        "outline",
+        "link_counts",
+        "sensitivity",
+        "withheld_fields",
+        "omitted_fields",
+    )
     #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
 
@@ -383,12 +394,14 @@ class EntityRead(_Lean):
     title: str | None = None
     #: The section this read returns, when it is one; it then carries no fields, ancestors or links.
     section: str | None = None
+    #: The aspect this read returns the fields of, when it is one: no body, ancestors or links.
+    aspect: str | None = None
     #: The entity's effective level, when it is private or restricted (the call opted in).
     sensitivity: Sensitivity | None = None
     #: Fields declared sensitive above what the call may see, left out of ``fields``.
     withheld_fields: list[str] | None = None
     #: Fields a plain read leaves out for size (``extra``: what a migration kept and no kind
-    #: declares); ``section="*"`` returns them.
+    #: declares; the fields of a plugin no longer installed); ``section="*"`` returns them.
     omitted_fields: list[str] | None = None
     ancestors: list[RefTitle] = []
     fields: dict[str, Any] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
@@ -404,6 +417,9 @@ class EntityRead(_Lean):
         data = _drop_none(handler(self), self._OMIT)
         if self.section is not None and isinstance(data, dict):
             for key in self._SECTION_OMITS:
+                data.pop(key, None)
+        if self.aspect is not None and isinstance(data, dict):
+            for key in ("ancestors", "links"):
                 data.pop(key, None)
         return data
 
@@ -998,11 +1014,24 @@ class KindLink(_Lean):
     cardinality: str | None = None
 
 
+class KindAspect(_Lean):
+    """An aspect that may attach to a kind: a plugin's fields on its entities, named with the plugin's prefix.
+
+    Writing any of ``fields`` attaches the aspect and clearing the last detaches it (ADR 0042 item 11).
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("guidance",)
+
+    name: str
+    fields: builtins.list[KindField] = []
+    guidance: str | None = None
+
+
 class KindStructure(_Lean):
     """One kind's structure: what ``intro(kind=…)`` returns, and what a write refused for
-    its fields carries in ``details.kind``."""
+    its fields carries in ``details.kind``. ``aspects`` are the ones that may attach to it."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("time", "summary", "parents", "children", "inline_in")
+    _OMIT: ClassVar[tuple[str, ...]] = ("time", "summary", "parents", "children", "inline_in", "aspects")
 
     kind: str
     when_to_use: str = ""
@@ -1012,6 +1041,7 @@ class KindStructure(_Lean):
     parents: list[KindLink] | None = None
     children: list[KindLink] | None = None
     inline_in: list[str] | None = None
+    aspects: list[KindAspect] | None = None
 
 
 class AskLine(BaseModel):

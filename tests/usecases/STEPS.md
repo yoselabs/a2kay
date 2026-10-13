@@ -154,6 +154,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `someone else retitles "{ref}" to "{title}"` | implemented | a concurrent write from another session |
 | `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
+| `a fresh vault served over MCP with the test plugin "{plugin}"` | implemented | the fresh vault with a test-only plugin (`tests/fixture_plugins/<plugin>`) installed before the server opens: `crm` adds `crm.stage` and `crm.last_contact` to a person as the aspect `crm.contact` |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
 | `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build), like every vault; says the scenario reads its history |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |

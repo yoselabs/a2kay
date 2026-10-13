@@ -171,24 +171,43 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     @verb.read()
     @audited("entity.read")
-    async def read(self, *, ref: str, section: str | None = None, sensitive: Sensitive | None = None) -> EntityRead:
+    async def read(
+        self, *, ref: str, section: str | None = None, aspect: str | None = None, sensitive: Sensitive | None = None
+    ) -> EntityRead:
         """Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults
         filled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and
         edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the body is its
         opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns that part
         alone, with ref, title and version but no fields or links; "*" returns everything. A read that shows less
-        than the whole body returns a version ending `~part`: good for any update except a whole `body`. Private and restricted
+        than the whole body returns a version ending `~part`: good for any update except a whole `body`. An aspect
+        (a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone;
+        "*" has every one. Private and restricted
         content is withheld; `sensitive` opts in.
         """
         visibility = await visibility_for(sensitive)
         address = self._address(ref, visibility)
         entity = self._store.get(address)
         schema = self._ontology.schemas.get(entity.type)
-        view = entity_view(entity, schema, self._graph, section=section, visibility=visibility)
+        if aspect is not None:
+            self._require_aspect(entity.type, aspect, section)
+        view = entity_view(
+            entity, schema, self._graph, section=section, aspect=aspect, installed=self._ontology.installed_plugins(), visibility=visibility
+        )
         # The entity's own level, and the level of each sensitive field the read showed.
         shown = [f.sensitivity for f in (schema.fields if schema is not None else ()) if f.sensitivity and f.name in view.fields]
         note_exposed([(view.ref, view.sensitivity), *((view.ref, level) for level in shown)])
         return view
+
+    def _require_aspect(self, kind: str, aspect: str, section: str | None) -> None:
+        """Refuse an ``aspect`` that does not attach to ``kind`` (naming the ones that do) or that comes with a ``section``."""
+        if section is not None:
+            msg = "invalid_argument: read an aspect or a section, not both"
+            raise InvalidArgumentError(msg, details={"argument": "aspect", "reason": "with_section"})
+        allowed = [a.name for a in self._ontology.aspects_for(kind)]
+        if aspect not in allowed:
+            msg = f"invalid_argument: {aspect!r} is no aspect of a {kind}"
+            hint = f"aspects of a {kind}: {', '.join(allowed)}" if allowed else f"a {kind} has no aspects"
+            raise InvalidArgumentError(msg, hint=hint, details={"argument": "aspect", "value": aspect, "allowed": allowed})
 
     # --- writes -----------------------------------------------------------
 

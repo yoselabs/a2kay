@@ -240,6 +240,7 @@ class GraphRouter(verb.Router):
         outgoing_of: str | None = None,
         edge: str | None = None,
         where: dict[str, Any] | None = None,
+        aspect: str | None = None,
         order: str | None = None,
         facet: str | None = None,
         limit: int | None = None,
@@ -258,10 +259,10 @@ class GraphRouter(verb.Router):
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where`: {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}};
         dates may be partial; "@live" matches a status class; null matches a missing field ({"due": null}), and
-        {"due!=": null} a present one. Without `order` rows go by kind, then id (numbers in number order); "-when" is
-        newest first. Returns rows and their total; `facet` counts them by one field. An unknown
-        kind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld
-        counts the private ones); `sensitive` opts in.
+        {"due!=": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by
+        kind, then id (numbers in number order); "-when" is newest first. Returns rows and their total; `facet`
+        counts them by one field. An unknown kind, field or value is refused with the valid ones. Private and
+        restricted entities are left out (withheld counts the private ones); `sensitive` opts in.
         """
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
@@ -285,6 +286,8 @@ class GraphRouter(verb.Router):
             outgoing_of=outgoing_of,
             edge=edge,
             where=where,
+            aspect=aspect,
+            aspects=self._validation.aspects().keys(),
             order=order,
             facet=facet,
             limit=limit if limit is not None else (_TEXT_LIMIT if texts else _LIST_LIMIT),

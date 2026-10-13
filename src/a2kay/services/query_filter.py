@@ -37,7 +37,7 @@ from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from a2kay.core.schema import EntityType, FieldSpec
 
@@ -144,11 +144,12 @@ class QueryShape:
 
     def level(self, name: str) -> int:
         """The sensitivity rank a field is declared with (its root, for a dotted name); 0 for none."""
-        return self._levels.get(name.split(".", 1)[0], 0)
+        return self._levels.get(name, self._levels.get(name.split(".", 1)[0], 0))
 
     def opaque(self, name: str) -> bool:
+        """Whether ``name`` reaches into free-form data: a dotted path into an object, not a plugin's ``crm.stage``."""
         root = name.split(".", 1)[0]
-        return root in self._opaque or "." in name
+        return root in self._opaque or ("." in name and name not in self._fields)
 
 
 def _finding(check: str, field: str, reason: str, **more: Any) -> dict[str, Any]:
@@ -293,6 +294,18 @@ def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> In
     )
 
 
+def aspect_predicate(aspect: str, known: Collection[str], type_: str | None = None) -> Predicate:
+    """The condition ``find(aspect=…)`` means: the entity has that aspect attached (``aspects`` lists it).
+
+    An aspect no plugin declares is refused with the ones there are.
+    """
+    if aspect not in known:
+        allowed = sorted(known)
+        reason = f"{aspect!r} is not an aspect" + (f"; the aspects are {', '.join(allowed)}" if allowed else "; no plugin declares one")
+        raise _invalid_filter(type_, [_finding("invalid_value", "aspect", reason, value=aspect, allowed=allowed)])
+    return Predicate("aspects", "=", "text", aspect)
+
+
 def compile_order(shape: QueryShape, order: str | None) -> Sort:
     """``order`` as a :class:`Sort` — ``-`` first for descending; ``None`` is kind, then id with
     numbers in number order."""
@@ -316,4 +329,4 @@ def compile_order(shape: QueryShape, order: str | None) -> Sort:
     return Sort(name, field.kind, descending)
 
 
-__all__ = ["CLASS_PREFIX", "FILTER_COLUMNS", "QueryShape", "compile_order", "compile_where"]
+__all__ = ["CLASS_PREFIX", "FILTER_COLUMNS", "QueryShape", "aspect_predicate", "compile_order", "compile_where"]

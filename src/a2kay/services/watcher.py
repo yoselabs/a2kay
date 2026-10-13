@@ -11,8 +11,8 @@ re-indexes the divergence AND publishes ``ChangeEvent``s so reactive jobs fire.
 It is the *automatic driver* of reconcile — identical to what
 ``test_reactive_reconcile_e2e`` does by hand, on every FS burst instead of once.
 
-A hand edit to a kind definition (``.a2kay/ontology/*.yml``) reloads the ontology and
-re-indexes the vault: every reader holds the one store, so the edited kind applies at
+A hand edit to a kind definition (``.a2kay/ontology/*.yml``), an aspect (``.a2kay/aspects/*.yml``)
+or the plugin marker reloads the ontology and re-indexes the vault: every reader holds the one store, so the edited kind applies at
 once, and entities already indexed are re-derived under it.
 
 After each burst the hand edits are committed to history as one "external edit"
@@ -84,7 +84,10 @@ def classify_change(path: str, layout: VaultLayout) -> WatchedChange | None:
     if rel is None:
         return None
     changed = Path(path).resolve()
-    if changed.parent == layout.ontology_dir.resolve() and changed.suffix == ".yml":
+    # A kind, an aspect a plugin declares, or the marker that lists the installed plugins.
+    if changed.parent in {layout.ontology_dir.resolve(), layout.aspects_dir.resolve()} and changed.suffix == ".yml":
+        return "ontology"
+    if changed == layout.plugin_marker.resolve():
         return "ontology"
     return "entity" if vault_paths.is_indexable(rel) else None
 

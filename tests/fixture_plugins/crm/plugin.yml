@@ -1,0 +1,6 @@
+# A test-only plugin: a CRM that adds its fields to a person instead of a kind of its own
+# (ADR 0042 item 11). The product bundles no such plugin; scenarios install this one.
+name: crm
+description: Contact tracking on people.
+aspects:
+  - contact

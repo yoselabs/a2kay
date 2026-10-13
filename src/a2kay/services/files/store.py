@@ -48,7 +48,7 @@ from a2kay.services.files.attachments import AttachmentStore
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
-from a2kay.services.files.render import render_identity, render_projection, render_stamps
+from a2kay.services.files.render import render_aspects, render_identity, render_projection, render_stamps
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import ValidationService
@@ -201,6 +201,7 @@ class VaultEntityStore:
         # (kinds-without-templates).
         doc = Document(frontmatter=render_link_fields(dict(fields)), body=body or "")
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
+        render_aspects(doc.frontmatter, schema=schema)
         render_stamps(doc.frontmatter, created=now, updated=now)
         self._validate_or_raise(type_, doc)
         duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
@@ -228,11 +229,13 @@ class VaultEntityStore:
         anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
-        specs = self._schema(ref.type).fields
+        schema = self._schema(ref.type)
+        specs = schema.fields
         kinds = self._ontology.schemas.keys()
 
         def patch(fm: dict[str, Any]) -> None:
             apply_patch(fm, specs, kinds, fields=fields, add=add, remove=remove)
+            render_aspects(fm, schema=schema)
 
         def anchor(fm: dict[str, Any]) -> None:
             fm.update(anchored)

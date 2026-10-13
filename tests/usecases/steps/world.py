@@ -31,6 +31,13 @@ def _fresh(agent: Agent, git: str | None) -> None:
     assert agent.ok("find", {})["total"] == 0
 
 
+@given(parsers.parse('a fresh vault served over MCP with the test plugin "{plugin}"'))
+def _fresh_with_plugin(agent: Agent, plugin: str) -> None:
+    # The plugin's aspects are in the vault before the server opens, as an installed plugin's are.
+    agent.fresh(plugins=(plugin,))
+    assert agent.ok("find", {})["total"] == 0
+
+
 @given("a fresh vault served over MCP, reachable from other machines")
 def _fresh_remote(agent: Agent) -> None:
     # Served on an address other hosts reach, so the server cannot read the client's files.
