@@ -36,13 +36,61 @@ Feature: List what is live, new or due
     Then the results are "decision/4, decision/3, decision/2"
     When the agent calls "find" with:
       """
-      {"type": "decision", "where": {"date>=": "2026-08"}, "facet": "status"}
+      {"type": "decision", "where": {"date>=": "2026-08"}, "counts": ["status"]}
       """
     Then the results are "decision/3, decision/4"
     And the result matches:
       """
-      {"facets": {"field": "status", "values": [{"value": "accepted", "count": 2}]}}
+      {"counts": [{"field": "status", "values": [{"value": "accepted", "count": 2}]}]}
       """
+
+  Scenario: The agent counts by several fields in one call
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "counts": ["status", "type"]}
+      """
+    Then the result matches:
+      """
+      {"counts": [{"field": "status", "values": [{"value": "accepted", "count": 3}, {"value": "reversed", "count": 1}]}, {"field": "type", "values": [{"value": "decision", "count": 4}]}]}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "counts": ["status", "mood"]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "counts"
+    And the refusal suggests "status"
+
+  Scenario: The agent asks for the columns it needs and gets them in the rows, at no cost to a plain find
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date>=": "2026-08"}, "fields": ["status", "stage"]}
+      """
+    Then the results are "decision/3, decision/4"
+    And the result matches:
+      """
+      {"items": [{"ref": "decision/3", "fields": {"status": "accepted"}}, {"ref": "decision/4", "fields": {"status": "accepted"}}]}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date>=": "2026-08"}}
+      """
+    Then the result field "items.0.fields" is not set
+
+  Scenario: A column that is no field is refused with the ones that exist, whichever verb form carries it
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "fields": ["mood"]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "fields"
+    And the refusal suggests "status"
+    When the agent calls "find" with:
+      """
+      {"text": "cranes", "type": "decision", "fields": ["crm.stge"]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal suggests "status"
 
   @bug:a2kay-p0h0.95
   Scenario: A date range reads the same with nested operators and with suffixed keys

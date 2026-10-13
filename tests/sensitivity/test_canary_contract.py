@@ -28,7 +28,7 @@ def _calls(rig: Rig) -> dict[str, list[dict[str, Any]]]:
         "intro": [{}, {"detail": True}, {"kind": "project"}],
         "find": [
             {"type": "project"},
-            {"type": "decision", "facet": "status"},
+            {"type": "decision", "counts": ["status"]},
             {"backlinks_of": r["person"]},
             {"outgoing_of": r["note"]},
             {"outgoing_of": r["decision"]},
@@ -38,8 +38,8 @@ def _calls(rig: Rig) -> dict[str, list[dict[str, Any]]]:
             {"backlinks_of": r["source"]},
             # A field declared sensitive is no filter or facet: either would confirm or list values.
             {"type": "person", "where": {"relationship.status": "x"}},
-            {"type": "person", "facet": "relationship"},
-            {"type": "person", "facet": "tags"},
+            {"type": "person", "counts": ["relationship"]},
+            {"type": "person", "counts": ["tags"]},
         ],
         "read": [
             {"ref": r["note"]},

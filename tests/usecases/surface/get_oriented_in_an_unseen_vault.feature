@@ -69,6 +69,31 @@ Feature: Get oriented in a vault I have never seen
       {"user": {"status": "ok", "name": "Dana Reyes"}}
       """
 
+  Scenario: The rules the engine ships come before the vault's own, and a vault may switch them off
+    Given the owner puts the file ".a2kay/constitution.md" in the vault containing:
+      """
+      ## global
+
+      Harbor notes name the berth first.
+      """
+    When the agent calls "intro" with:
+      """
+      {"sections": ["constitution"]}
+      """
+    Then the result field "constitution.engine_rules" contains "admission ladder"
+    And the result field "constitution.engine_rules" contains "three gates"
+    And the result field "constitution.global_rules" contains "name the berth first"
+    Given the owner puts the file ".a2kay/config.yml" in the vault containing:
+      """
+      engine_constitution: false
+      """
+    When the agent calls "intro" with:
+      """
+      {"sections": ["constitution"]}
+      """
+    Then the result field "constitution.engine_rules" is not set
+    And the result field "constitution.global_rules" contains "name the berth first"
+
   @bug:a2kay-a7sw
   Scenario: An argument the tool no longer has says the client's tool list is stale
     When the agent calls "intro" with:

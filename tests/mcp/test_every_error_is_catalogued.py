@@ -70,7 +70,7 @@ def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
         ("find", {"type": "project", "where": {"path": "x"}}, "invalid_filter"),
         ("find", {"backlinks_of": "project/1", "edge": "sponsor"}, "invalid_filter"),
         ("find", {"type": "project", "edge": "owner"}, "invalid_argument"),
-        ("find", {"type": "project", "facet": "mood"}, "invalid_argument"),
+        ("find", {"type": "project", "counts": ["mood"]}, "invalid_argument"),
         ("find", {"type": "project", "order": "-priority"}, "bad_order"),
         ("find", {"type": "project", "cursor": "not-a-cursor"}, "invalid_argument"),
         ("find", {"type": "note", "cursor": cursor}, "cursor_mismatch"),

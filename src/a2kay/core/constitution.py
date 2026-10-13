@@ -21,11 +21,34 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from any_markdown import Markdown
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 GLOBAL_SCOPE = "global"
+
+#: a2kay's own constitution (ADR 0042 item 12): what the engine tells every agent before the
+#: vault's rules. A vault switches it off with ``engine_constitution: false`` in its config.
+ENGINE_RULES = """\
+## The admission ladder
+
+A new idea lands on the lowest rung that holds it:
+
+1. A field value or tag: a state, a role, a purpose (shared, paid, for-the-renovation).
+2. A list that declares its item fields: groceries, bicycles, a toy collection.
+3. An aspect of an existing kind: the plugin's own prefixed fields on that kind's entity (crm.stage on a person).
+4. A kind.
+
+A kind must pass three gates:
+
+- It stays for the instance's whole life (permanent).
+- A question an agent must answer needs it.
+- It differs from its nearest kind by what it is, not by purpose or owner.
+
+And it needs one reason: another kind links to it as itself; the engine enforces something only it has; agents would misfile it otherwise.
+"""
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
@@ -72,6 +95,20 @@ def parse(text: str) -> Constitution:
         else:
             sections[scope] = body
     return Constitution(global_body=global_body, sections=sections)
+
+
+def engine_enabled(config_path: Path) -> bool:
+    """Whether the vault leaves a2kay's own constitution in: ``engine_constitution`` in its config,
+    on unless the file says ``false``. An absent or unreadable config leaves it on."""
+    try:
+        text = config_path.read_text(encoding="utf-8")
+    except OSError:
+        return True
+    try:
+        config = YAML(typ="safe").load(text)
+    except YAMLError:
+        return True
+    return not (isinstance(config, dict) and config.get("engine_constitution") is False)
 
 
 def read(path: Path) -> Constitution:

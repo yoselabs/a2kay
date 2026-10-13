@@ -270,7 +270,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked\nby meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. Each row says how it\nmatched: name, text (holds every word; a word matches its forms, \"totally\" finds \"total\"), related (close in\nmeaning). total counts the entities holding the words;\nrelated counts the rows close in meaning (total 0 with related rows: nothing holds the words). `text` may be a\nlist: the question first, then other wordings (another language, a note's own words) that widen only the\nranking, not total. limit defaults to 10 with text, 20 without. A text row carries passages (the\n`section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}};\ndates may be partial; \"@live\" matches a status class; null matches a missing field ({\"due\": null}), and\n{\"due!=\": null} a present one. Without `order` rows go by kind, then id (numbers in number order); \"-when\" is\nnewest first. Returns rows and their total; `facet` counts them by one field. An unknown\nkind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld\ncounts the private ones); `sensitive` opts in.",
+  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked\nby meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. Each row says how it\nmatched: name, text (holds every word; a word matches its forms, \"totally\" finds \"total\"), related (close in\nmeaning). total counts the entities holding the words;\nrelated counts the rows close in meaning (total 0 with related rows: nothing holds the words). `text` may be a\nlist: the question first, then other wordings (another language, a note's own words) that widen only the\nranking, not total. limit defaults to 10 with text, 20 without. A text row carries passages (the\n`section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}};\ndates may be partial; \"@live\" matches a status class; null matches a missing field ({\"due\": null}), and\n{\"due!=\": null} a present one. Without `order` rows go by kind, then id (numbers in number order); \"-when\" is\nnewest first. Returns rows and their total; `counts` ([\"status\", \"horizon\"]) counts them by each field named;\n`fields` adds those fields' values to every row ([\"status\", \"stage\"]). An unknown\nkind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld\ncounts the private ones); `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -278,6 +278,20 @@
      "anyOf": [
       {
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "counts": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
       },
       {
        "type": "null"
@@ -307,10 +321,13 @@
      ],
      "default": null
     },
-    "facet": {
+    "fields": {
      "anyOf": [
       {
-       "type": "string"
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
       },
       {
        "type": "null"

@@ -67,6 +67,9 @@ if TYPE_CHECKING:
 
 #: Kinds search never returns (an ask is a question waiting for the owner).
 _UNSEARCHED = frozenset({ASK_KIND})
+#: The columns a `find` was asked to put on each row (`fields=[…]`): each a prop or a link field.
+Columns = tuple[FacetOn, ...]
+
 #: Most values a facet counts (graph-index: "A query can count its rows by one field").
 _FACET_VALUES = 20
 #: Most entities a related tier offers.
@@ -128,7 +131,8 @@ class Retrieval:
         edge: str | None = None,
         where: dict[str, str] | None = None,
         order: str | None = None,
-        facet: str | None = None,
+        counts: Sequence[str] | None = None,
+        fields: Sequence[str] | None = None,
         limit: int = 10,
         cursor: str | None = None,
         transitive: bool = True,
@@ -137,9 +141,9 @@ class Retrieval:
         phrasing_vectors: Sequence[list[float] | None] = (),
         visibility: Visibility,
     ) -> FindPage:
-        """One page of entities, with the total match count and, with ``facet``, counts.
+        """One page of entities, with the total match count and, with ``counts``, one breakdown per field.
 
-        ``type``, every ``where`` key and value, ``edge``, ``order`` and ``facet`` are
+        ``type``, every ``where`` key and value, ``edge``, ``order`` and every ``counts`` field are
         checked against ``schemas`` first (04-loud-closed-world) and typed by it
         (02-time-and-order); the addressing arguments take a ref or a name. With ``text``
         the filters narrow the candidates before the text is ranked (vault-search). The
@@ -151,9 +155,9 @@ class Retrieval:
         """
         types = None if is_empty(type_) else type_
         shape = QueryShape(schemas, types)
-        # A field declared sensitive is no filter, order or facet above the caller's level:
+        # A field declared sensitive is no filter, order or count above the caller's level:
         # each would confirm or list its values (entity-sensitivity).
-        for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), facet or ""]:
+        for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), *(counts or ()), *(fields or ())]:
             if name:
                 require_visible(shape.level(name), name, visibility, member="field")
         kinds = _addressable(schemas)
@@ -165,9 +169,22 @@ class Retrieval:
         backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
         outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of", visibility)
         edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
-        facet_on = _facet(shape, facet)
+        counts_on = _counts(shape, counts)
+        columns = _columns(shape, fields)
         query_print = cursor_codec.fingerprint(
-            [text, types, parent_uri, backlinks_uri, outgoing_uri, edge_type, where or {}, order, facet, transitive, list(phrasings)]
+            [
+                text,
+                types,
+                parent_uri,
+                backlinks_uri,
+                outgoing_uri,
+                edge_type,
+                where or {},
+                order,
+                list(counts or ()),
+                transitive,
+                list(phrasings),
+            ]
         )
         after = cursor_codec.decode_bound(cursor, query_print)
         scope = _Scope(
@@ -186,7 +203,8 @@ class Retrieval:
                 scope,
                 sort=sort,
                 ordered=order is not None,
-                facet_on=facet_on,
+                counts_on=counts_on,
+                columns=columns,
                 limit=limit,
                 after=after,
                 print_=query_print,
@@ -200,12 +218,12 @@ class Retrieval:
         if len(rows) > limit and window:
             last, value = window[-1]
             next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
-        items = self._rows([n for n, _ in window], schemas, visibility)
-        facets = self._facets(facet_on, scope) if facet_on is not None else None
+        items = self._rows([n for n, _ in window], schemas, visibility, columns=columns)
+        counts_page = self._counts(counts_on, scope)
         withheld = None
         if not visibility.admits("private"):
             withheld = len(self._graph.match_uris(**scope.counting(PRIVATE).kwargs())) - total or None
-        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld)
+        return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld)
 
     async def _text_page(
         self,
@@ -214,7 +232,8 @@ class Retrieval:
         *,
         sort: Sort,
         ordered: bool,
-        facet_on: FacetOn | None,
+        counts_on: Sequence[FacetOn],
+        columns: Columns,
         limit: int,
         after: tuple[object, str] | None,
         print_: str,
@@ -235,7 +254,7 @@ class Retrieval:
         vis = scope.visibility
         base, allowed, found = self._exact(text, scope, vectors[0])
         exact = scope.within(base.uris())
-        facets = self._facets(facet_on, exact) if facet_on is not None else None
+        counts_page = self._counts(counts_on, exact)
         withheld = base.withheld if not vis.admits("private") else 0
         if ordered:
             # `order` sorts the exact rows by a field: the structured keyset, over them only.
@@ -246,8 +265,10 @@ class Retrieval:
                 last, value = window[-1]
                 next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
             nodes = [n for n, _ in window]
-            items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text))
-            return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld or None)
+            items = self._rows(
+                nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text), columns=columns
+            )
+            return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld or None)
         question = _fills(base, found) if after is None else _filled(after)
         related = 0
         if question:
@@ -267,11 +288,11 @@ class Retrieval:
         nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
         shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
         return FindPage(
-            items=self._rows(nodes, schemas, vis, shown),
+            items=self._rows(nodes, schemas, vis, shown, columns=columns),
             next_cursor=win.next_cursor,
             total=len(base.matches),
             related=related or None,
-            facets=facets,
+            counts=counts_page,
             withheld=withheld or None,
         )
 
@@ -500,8 +521,11 @@ class Retrieval:
         schemas: Mapping[str, EntityType],
         visibility: Visibility,
         shown: Mapping[str, _Shown] | None = None,
+        *,
+        columns: Columns = (),
     ) -> list[EntityRow]:
         summaries = self._summaries(nodes, schemas, visibility)
+        chosen = self._columns_of(nodes, columns)
         children = self._graph.child_counts([n.uri for n in nodes], visibility=visibility)
         out: list[EntityRow] = []
         for node in nodes:
@@ -524,8 +548,28 @@ class Retrieval:
                     related=row.related,
                     related_more=row.related_more,
                     alias=row.alias,
+                    fields=chosen.get(node.uri),
                 )
             )
+        return out
+
+    def _columns_of(self, nodes: Sequence[Node], columns: Columns) -> dict[str, dict[str, str | list[str]]]:
+        """Each node's values of the chosen ``columns``, one query for the page (links as refs)."""
+        if not columns or not nodes:
+            return {}
+        held = self._graph.field_values(
+            [n.uri for n in nodes], [c.field for c in columns if c.kind == "prop"], [c.field for c in columns if c.kind == "link"]
+        )
+        links = {c.field for c in columns if c.kind == "link"}
+        out: dict[str, dict[str, str | list[str]]] = {}
+        for uri, values in held.items():
+            row: dict[str, str | list[str]] = {}
+            for column in columns:
+                shown = [ref_of(v) if column.field in links else v for v in values.get(column.field, []) if v]
+                if shown:
+                    row[column.field] = shown[0] if len(shown) == 1 else shown
+            if row:
+                out[uri] = row
         return out
 
     def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility) -> dict[str, str]:
@@ -553,6 +597,10 @@ class Retrieval:
             if parts:
                 out[uri] = " · ".join(parts)
         return out
+
+    def _counts(self, counts_on: Sequence[FacetOn], scope: _Scope) -> list[Facets] | None:
+        """One breakdown per field of ``counts_on`` over ``scope``, or None when none was asked."""
+        return [self._facets(on, scope) for on in counts_on] or None
 
     def _facets(self, facet_on: FacetOn, scope: _Scope) -> Facets:
         """The counts by ``facet_on`` over ``scope``: one more value is asked for than is
@@ -974,19 +1022,47 @@ def _edge(schemas: Mapping[str, EntityType], types: str | list[str] | None, edge
     )
 
 
-def _facet(shape: QueryShape, facet: str | None) -> FacetOn | None:
-    """What ``facet`` counts by, or ``invalid_argument`` naming the fields it may."""
-    if is_empty(facet) or facet is None:
-        return None
-    if facet == "type" or facet in FILTER_COLUMNS:
-        return FacetOn(facet, "column")
-    field = shape.field(facet)
-    if field is not None and facet != VIRTUAL_TIME_FIELD and not shape.opaque(facet) and field.kind not in {"column", "when"}:
-        return FacetOn(facet, "link" if field.is_link else "prop")
-    allowed = sorted({n for n in shape.names() if n != VIRTUAL_TIME_FIELD} | {"type"})
-    msg = f"invalid_argument: cannot count by {facet!r}"
-    details = {"argument": "facet", "value": facet, "allowed": allowed}
-    raise InvalidArgumentError(msg, hint="facet by a field from `details.allowed`", details=details)
+def _columns(shape: QueryShape, fields: Sequence[str] | None) -> Columns:
+    """What ``fields`` asks each row to carry, or ``invalid_argument`` naming the fields it may."""
+    if fields is None or is_empty(list(fields)):
+        return ()
+    chosen: list[FacetOn] = []
+    for name in fields:
+        field = shape.field(name)
+        if field is None or shape.opaque(name) or field.kind in {"column", "when", "time"}:
+            allowed = sorted(
+                n
+                for n in shape.names()
+                if n != VIRTUAL_TIME_FIELD
+                and not shape.opaque(n)
+                and (f := shape.field(n)) is not None
+                and f.kind not in {"column", "when", "time"}
+            )
+            msg = f"invalid_argument: {name!r} is not a field a row can carry"
+            details = {"argument": "fields", "value": name, "allowed": allowed}
+            raise InvalidArgumentError(msg, hint="name fields from `details.allowed`", details=details)
+        chosen.append(FacetOn(name, "link" if field.is_link else "prop"))
+    return tuple(dict.fromkeys(chosen))
+
+
+def _counts(shape: QueryShape, counts: Sequence[str] | None) -> list[FacetOn]:
+    """What ``counts`` counts by, field by field, or ``invalid_argument`` naming the fields it may."""
+    if counts is None or is_empty(list(counts)):
+        return []
+    chosen: list[FacetOn] = []
+    for name in dict.fromkeys(counts):
+        if name == "type" or name in FILTER_COLUMNS:
+            chosen.append(FacetOn(name, "column"))
+            continue
+        field = shape.field(name)
+        if field is not None and name != VIRTUAL_TIME_FIELD and not shape.opaque(name) and field.kind not in {"column", "when"}:
+            chosen.append(FacetOn(name, "link" if field.is_link else "prop"))
+            continue
+        allowed = sorted({n for n in shape.names() if n != VIRTUAL_TIME_FIELD} | {"type"})
+        msg = f"invalid_argument: cannot count by {name!r}"
+        details = {"argument": "counts", "value": name, "allowed": allowed}
+        raise InvalidArgumentError(msg, hint="count by fields from `details.allowed`", details=details)
+    return chosen
 
 
 __all__ = ["Retrieval", "ref_to_uri"]

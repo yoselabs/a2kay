@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import any_frontmatter
 import pytest
 
 from a2kay.core import frontmatter_io
@@ -29,11 +30,11 @@ def test_stale_precondition_is_refused_and_preserves_canonical(tmp_path: Path) -
         return Document(frontmatter={**cur.frontmatter, "status": "mine"}, body="my-content\n")
 
     with pytest.raises(VersionConflictError) as exc:
-        write_with_precondition(path, merge=merge, if_version="deadbeef" * 8)
+        write_with_precondition(path, merge=merge, if_version="deadbeef")
 
     assert path.read_text(encoding="utf-8") == canonical_before
     assert not list(tmp_path.glob("*.conflict.*"))
-    assert exc.value.details == {"expected": "deadbeef" * 8, "actual": version_of_file(path)}
+    assert exc.value.details == {"expected": "deadbeef", "actual": version_of_file(path)}
 
 
 def test_force_bypasses_precondition_no_conflict_file(tmp_path: Path) -> None:
@@ -57,3 +58,19 @@ def test_a_stale_delete_or_move_is_the_same_conflict(tmp_path: Path) -> None:
     with pytest.raises(VersionConflictError) as exc:
         check_precondition(path, "stale")
     assert exc.value.details == {"expected": "stale", "actual": version_of_file(path)}
+
+
+def test_a_version_is_8_hex_and_a_write_accepts_only_that_short_form(tmp_path: Path) -> None:
+    path = tmp_path / "e.md"
+    frontmatter_io.write(path, _doc({"id": "1"}))
+    short = version_of_file(path)
+    assert len(short) == 8
+    full = any_frontmatter.version_of_file(path)
+    assert full.startswith(short)
+
+    with pytest.raises(VersionConflictError):  # the whole hash is not a version a2kay accepts
+        write_with_precondition(path, merge=lambda cur: cur, if_version=full)
+    with pytest.raises(VersionConflictError):
+        check_precondition(path, full)
+    check_precondition(path, short)
+    write_with_precondition(path, merge=lambda cur: cur, if_version=short)

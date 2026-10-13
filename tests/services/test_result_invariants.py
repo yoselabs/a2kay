@@ -186,7 +186,7 @@ PAIRWISE: list[tuple[str | None, str, str | None, str, str, int]] = [
 def test_every_find_page_keeps_its_invariants(
     shared: Components, *, text: str | None, flt: str, order: str | None, facet: str, principal: str, limit: int
 ) -> None:
-    args: dict[str, Any] = {**FILTERS[flt], "order": order, "facet": FACETS[facet], "limit": limit}
+    args: dict[str, Any] = {**FILTERS[flt], "order": order, "counts": [FACETS[facet]] if FACETS[facet] else None, "limit": limit}
     if text is not None:
         args["text"] = TEXTS[text]
 
@@ -214,14 +214,14 @@ def test_the_exact_rows_a_query_pages_through_do_not_depend_on_limit(shared: Com
 def test_related_rows_are_counted_beside_total_never_in_it(shared: Components) -> None:
     """R1, R1b: no entity holds the words; the related rows are counted as ``related``, over
     every page of the query, and the cursor leads to the rest of them."""
-    page = run(shared.graph_router.query(text=TEXTS["related"], limit=3, facet="type"))
+    page = run(shared.graph_router.query(text=TEXTS["related"], limit=3, counts=["type"]))
     assert page.total == 0
     assert {r.match for r in page.items} == {"related"}
     assert page.related is not None
     assert page.related >= len(page.items) == 3
     assert (page.next_cursor is not None) == (page.related > 3)
-    assert page.facets is not None
-    assert page.facets.values == []
+    assert page.counts is not None
+    assert page.counts[0].values == []
 
 
 def test_every_page_of_a_question_carries_the_same_related_count(shared: Components) -> None:
@@ -245,14 +245,14 @@ def test_withheld_is_what_the_opt_in_adds(shared: Components) -> None:
 
 def test_a_wide_facet_says_it_was_cut(shared: Components) -> None:
     """R3: more than 20 values; the counts cover less than ``total`` and say so."""
-    page = run(shared.graph_router.query(type_="capture", facet="subtype", limit=1))
-    assert page.facets is not None
-    assert len(page.facets.values) == 20
-    assert page.facets.truncated is True
-    narrow = run(shared.graph_router.query(type_="decision", facet="type", limit=1))
-    assert narrow.facets is not None
-    assert narrow.facets.truncated is None
-    assert sum(v.count for v in narrow.facets.values) == narrow.total
+    page = run(shared.graph_router.query(type_="capture", counts=["subtype"], limit=1))
+    assert page.counts is not None
+    assert len(page.counts[0].values) == 20
+    assert page.counts[0].truncated is True
+    narrow = run(shared.graph_router.query(type_="decision", counts=["type"], limit=1))
+    assert narrow.counts is not None
+    assert narrow.counts[0].truncated is None
+    assert sum(v.count for v in narrow.counts[0].values) == narrow.total
 
 
 def test_the_name_tier_is_filtered_before_any_cut(shared: Components) -> None:

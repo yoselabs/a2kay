@@ -346,7 +346,7 @@ def test_a_sensitive_field_is_no_filter_facet_order_or_summary(rig: Rig) -> None
     ref = _with_sensitive_fields(rig)
     assert rig.call("find", {"type": "note", "where": {"mood": "CANARY-FIELD"}}).code == "private_withheld"
     assert rig.call("find", {"type": "note", "where": {"mood!=": "x"}}).code == "private_withheld"
-    assert rig.call("find", {"type": "note", "facet": "mood"}).code == "private_withheld"
+    assert rig.call("find", {"type": "note", "counts": ["mood"]}).code == "private_withheld"
     assert rig.call("find", {"type": "note", "order": "-mood"}).code == "private_withheld"
     listed = rig.call("find", {"type": "note"})
     assert ref in _refs(listed.data["items"])
