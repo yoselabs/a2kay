@@ -554,7 +554,7 @@ def constitution_section(layout: VaultLayout, *, detail: bool = False) -> Consti
     rules are in: those come first, then the vault's.
     """
     parsed = constitution_svc.read(layout.constitution_path)
-    engine_rules = constitution_svc.ENGINE_RULES.strip() if constitution_svc.engine_enabled(layout.config_path) else None
+    engine_rules = constitution_svc.ENGINE_RULES.strip() if constitution_svc.engine_enabled(layout.vault_root) else None
     if parsed.is_empty and engine_rules is None:
         return None
     global_rules = parsed.global_body

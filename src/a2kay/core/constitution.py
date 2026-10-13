@@ -21,8 +21,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from any_markdown import Markdown
-from ruamel.yaml import YAML
-from ruamel.yaml.error import YAMLError
+
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault_config import read_vault_config
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -97,18 +98,13 @@ def parse(text: str) -> Constitution:
     return Constitution(global_body=global_body, sections=sections)
 
 
-def engine_enabled(config_path: Path) -> bool:
-    """Whether the vault leaves a2kay's own constitution in: ``engine_constitution`` in its config,
-    on unless the file says ``false``. An absent or unreadable config leaves it on."""
+def engine_enabled(vault_root: Path) -> bool:
+    """Whether the vault leaves a2kay's own constitution in (``engine_constitution`` in its config).
+    A malformed config leaves it on: intro must still orient an agent in a vault with a broken file."""
     try:
-        text = config_path.read_text(encoding="utf-8")
-    except OSError:
+        return read_vault_config(vault_root).engine_constitution
+    except InvalidArgumentError:
         return True
-    try:
-        config = YAML(typ="safe").load(text)
-    except YAMLError:
-        return True
-    return not (isinstance(config, dict) and config.get("engine_constitution") is False)
 
 
 def read(path: Path) -> Constitution:
