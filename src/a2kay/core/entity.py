@@ -41,7 +41,9 @@ from a2kay.core.uri import EntityURI
 Fields = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
 
 #: The keys the system owns. Never an entity's field; a store refuses a write naming one.
-SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection"})
+SERVER_OWNED: frozenset[str] = frozenset(
+    {"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection", "aspects"}
+)
 
 
 class AttachmentEntry(BaseModel):
@@ -84,6 +86,8 @@ class Meta(BaseModel):
     updated: datetime | None = None
     attachments: list[AttachmentEntry] = []
     projection: Projection | None = None
+    #: The aspects the entity's fields attach (``crm.contact``): kept by the server on every write.
+    aspects: list[str] = []
 
 
 def parse_timestamp(value: Any) -> datetime | None:
@@ -172,7 +176,7 @@ def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
     """The server-owned keys an entity's file carries, as the wire still shows them.
 
     ``type`` always; ``created``/``updated`` when known; ``attachments`` when there are
-    any; ``projection_status`` and ``projection`` for a projecting entity.
+    any; ``aspects`` when it attaches any; ``projection_status`` and ``projection`` for a projecting entity.
     """
     out: dict[str, Any] = {"type": entity.type}
     meta = entity.meta
@@ -184,6 +188,8 @@ def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
         out["updated"] = format_timestamp(meta.updated)
     if meta.attachments:
         out["attachments"] = [a.model_dump() for a in meta.attachments]
+    if meta.aspects:
+        out["aspects"] = list(meta.aspects)
     if meta.projection is not None:
         out["projection_status"] = meta.projection.status
         detail = meta.projection.model_dump(exclude={"status"}, exclude_defaults=True)

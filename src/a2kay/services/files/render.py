@@ -12,10 +12,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.aspects import attached
+from a2kay.core.coerce import str_seq
 from a2kay.core.entity import format_timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
+    from collections.abc import Collection, MutableMapping
     from datetime import datetime
 
     from a2kay.core.entity import Projection
@@ -44,6 +46,19 @@ def render_stamps(fm: MutableMapping[str, Any], *, created: datetime | None, upd
     fm.pop("parent", None)
 
 
+def render_aspects(fm: MutableMapping[str, Any], *, schema: EntityType, installed: Collection[str] | None = None) -> None:
+    """``aspects:`` as the fields attach them: written when any is attached, gone when none is.
+
+    The server's key, recomputed on every write that changes fields (ADR 0042 item 11). The aspects
+    of a plugin that is not in ``installed`` are kept as they are while its fields are.
+    """
+    names = attached(fm, schema, held=str_seq(fm.get("aspects")), installed=installed)
+    if names:
+        fm["aspects"] = names
+    else:
+        fm.pop("aspects", None)
+
+
 def render_projection(fm: MutableMapping[str, Any], projection: Projection) -> None:
     """``projection_status`` plus the ``projection`` block, or no block when it is empty."""
     fm["projection_status"] = projection.status
@@ -54,4 +69,4 @@ def render_projection(fm: MutableMapping[str, Any], projection: Projection) -> N
         fm.pop("projection", None)
 
 
-__all__ = ["render_identity", "render_projection", "render_stamps"]
+__all__ = ["render_aspects", "render_identity", "render_projection", "render_stamps"]

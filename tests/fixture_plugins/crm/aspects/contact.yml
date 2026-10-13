@@ -1,0 +1,11 @@
+aspect_of:
+  - person
+guidance: A person you keep in touch with for business. Set stage when they become a contact.
+fields:
+  - name: stage
+    type: string
+    required: false
+    enum: [cold, warm, hot]
+  - name: last_contact
+    type: datetime
+    required: false

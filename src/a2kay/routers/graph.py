@@ -18,6 +18,7 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.aspects import plugin_of, removed_keys
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -50,6 +51,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
@@ -240,6 +242,7 @@ class GraphRouter(verb.Router):
         outgoing_of: str | None = None,
         edge: str | None = None,
         where: dict[str, Any] | None = None,
+        aspect: str | None = None,
         order: str | None = None,
         counts: list[str] | None = None,
         fields: list[str] | None = None,
@@ -259,11 +262,11 @@ class GraphRouter(verb.Router):
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where`: {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}};
         dates may be partial; "@live" matches a status class; null matches a missing field ({"due": null}), and
-        {"due!=": null} a present one. Without `order` rows go by kind, then id (numbers in number order); "-when" is
-        newest first. Returns rows and their total; `counts` (["status", "horizon"]) counts them by each field named;
-        `fields` adds those fields' values to every row (["status", "stage"]). An unknown
-        kind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld
-        counts the private ones); `sensitive` opts in.
+        {"due!=": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by
+        kind, then id (numbers in number order); "-when" is newest first. Returns rows and their total; `counts`
+        (["status", "horizon"]) counts them by each field named; `fields` adds those fields' values to every row
+        (["status", "crm.stage"]). An unknown kind, field or value is refused with the valid ones. Private and
+        restricted entities are left out (withheld counts the private ones); `sensitive` opts in.
         """
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
@@ -287,6 +290,8 @@ class GraphRouter(verb.Router):
             outgoing_of=outgoing_of,
             edge=edge,
             where=where,
+            aspect=aspect,
+            aspects=self._validation.aspects().keys(),
             order=order,
             counts=counts,
             fields=fields,
@@ -435,6 +440,7 @@ class GraphRouter(verb.Router):
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="block")
                 for f in result.errors
             )
+        rows.extend(self._removed_plugin_notes(read))
         # What the write rules let through (content-homes D3): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
@@ -444,6 +450,34 @@ class GraphRouter(verb.Router):
         for row in rows:
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=report.broken_refs, schema_findings=rows, summary=summary)
+
+    def _removed_plugin_notes(self, entities: Sequence[Entity]) -> list[SchemaFindingRow]:
+        """One note per plugin that is gone but whose prefixed fields entities still hold (ADR 0042 item 11).
+
+        The fields are kept as written, hidden from a plain read and refused as writes; the note says
+        so once, however many entities hold them, and that reinstalling the plugin brings them back.
+        """
+        installed = self._validation.installed_plugins()
+        if installed is None:
+            return []
+        kept: dict[str, tuple[set[str], set[str]]] = {}
+        for entity in entities:
+            for key in removed_keys(entity.fields, installed):
+                fields, holders = kept.setdefault(plugin_of(key) or key, (set(), set()))
+                fields.add(key)
+                holders.add(str(entity.ref))
+        return [
+            SchemaFindingRow(
+                type="plugin",
+                check="plugin_not_installed",
+                reason=(
+                    f"{plugin}: not installed; {len(holders)} entit{'y' if len(holders) == 1 else 'ies'} keep its fields "
+                    f"({', '.join(sorted(fields))}), hidden from a plain read and not writable until it is installed again"
+                ),
+                severity="info",
+            )
+            for plugin, (fields, holders) in sorted(kept.items())
+        ]
 
     @verb.list_(surfaces=_SPOKE)
     @audited("graph.pending")

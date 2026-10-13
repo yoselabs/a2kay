@@ -12,15 +12,26 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.app import Components, build_components, init_vault
+from a2kay.bootstrap.install import install_aspects
 from a2kay.core.schema import EntityType
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
+    from a2kay.core.layout import VaultLayout
     from a2kay.services.ontology_store import OntologyStore
 
 #: Kinds only tests install (see `fixture_kinds/note.yml`).
 FIXTURE_KINDS = Path(__file__).parent / "fixture_kinds"
+
+
+#: Plugins only tests install (see `fixture_plugins/crm`): a folder each, like a bundled plugin.
+FIXTURE_PLUGINS = Path(__file__).parent / "fixture_plugins"
+
+
+def install_fixture_plugin(layout: VaultLayout, name: str) -> list[str]:
+    """Install a test-only plugin's aspects into a vault, as installing a plugin does; the files written."""
+    return install_aspects(layout, name, FIXTURE_PLUGINS / name)
 
 
 def install_fixture_kinds(ontology_dir: Path) -> None:
@@ -56,10 +67,15 @@ def init_and_build(
     config_root: Path | None = None,
     plugin: str | None = None,
     jobs: Collection[str] | None = None,
+    *,
+    fixture_plugins: Collection[str] = (),
 ) -> Components:
     """A vault made as `a2kay init` makes it, plus the test kinds, opened. ``jobs`` picks the
-    bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own)."""
+    bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own).
+    ``fixture_plugins`` names the test-only plugins installed before it opens."""
     layout = init_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin, jobs=jobs)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
+    for name in fixture_plugins:
+        install_fixture_plugin(layout, name)
     return build_components(instance, vault_root=vault_root, config_root=config_root)

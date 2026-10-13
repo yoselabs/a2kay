@@ -57,7 +57,7 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         file_pattern=schema.file_pattern,
         root_pattern=schema.root_pattern,
         shape=schema.shape,
-        fields=[field_definition(f) for f in schema.fields],
+        fields=[field_definition(f) for f in schema.fields if not f.aspects],
         time=list(schema.time_fields),
         summary=list(schema.summary),
         unique=list(schema.unique),

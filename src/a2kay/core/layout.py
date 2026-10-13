@@ -125,6 +125,11 @@ class VaultLayout:
         return self.dot_a2kay / "ontology"
 
     @property
+    def aspects_dir(self) -> Path:
+        """The aspects the installed plugins declare, one ``<plugin>.<aspect>.yml`` each (ADR 0042 item 11)."""
+        return self.dot_a2kay / "aspects"
+
+    @property
     def validation_baseline(self) -> Path:
         """The ratchet baseline (two-gate-validation D-2): block-severity findings a node
         already had when the gate was seeded. In the vault so it travels with it."""

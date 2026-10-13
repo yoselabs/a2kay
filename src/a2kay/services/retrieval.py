@@ -49,7 +49,7 @@ from a2kay.services.graph_leg import GraphLeg
 from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
 from a2kay.services.link_resolution import mask_withheld_links
-from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, compile_order, compile_where
+from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, aspect_predicate, compile_order, compile_where
 from a2kay.services.suggest import closest
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
@@ -130,6 +130,8 @@ class Retrieval:
         outgoing_of: str | None = None,
         edge: str | None = None,
         where: dict[str, str] | None = None,
+        aspect: str | None = None,
+        aspects: Collection[str] = (),
         order: str | None = None,
         counts: Sequence[str] | None = None,
         fields: Sequence[str] | None = None,
@@ -144,7 +146,7 @@ class Retrieval:
         """One page of entities, with the total match count and, with ``counts``, one breakdown per field.
 
         ``type``, every ``where`` key and value, ``edge``, ``order`` and every ``counts`` field are
-        checked against ``schemas`` first (04-loud-closed-world) and typed by it
+        checked against ``schemas`` first (``aspect`` against the ``aspects`` there are; 04-loud-closed-world) and typed by it
         (02-time-and-order); the addressing arguments take a ref or a name. With ``text``
         the filters narrow the candidates before the text is ranked (vault-search). The
         cursor is bound to the query that minted it.
@@ -164,6 +166,8 @@ class Retrieval:
         # A link field's value names an entity like an addressing argument does: a ref or a
         # name, refused when it names none — never a text compared with the file's spelling.
         predicates = [self._linked(p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
+        if aspect is not None:
+            predicates.append(aspect_predicate(aspect, aspects, shape.type_))
         sort = compile_order(shape, order)
         parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent", visibility)
         backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
@@ -180,6 +184,7 @@ class Retrieval:
                 outgoing_uri,
                 edge_type,
                 where or {},
+                aspect,
                 order,
                 list(counts or ()),
                 transitive,

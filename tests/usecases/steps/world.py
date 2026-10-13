@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from pytest_bdd import given, parsers, when
 
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV
+from tests._vault import install_fixture_plugin
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
@@ -29,6 +30,29 @@ def _fresh(agent: Agent, git: str | None) -> None:
     # Every vault is under git; the longer phrase only says the scenario reads its history.
     agent.fresh()
     assert agent.ok("find", {})["total"] == 0
+
+
+@given(parsers.parse('a fresh vault served over MCP with the test plugin "{plugin}"'))
+def _fresh_with_plugin(agent: Agent, plugin: str) -> None:
+    # The plugin's aspects are in the vault before the server opens, as an installed plugin's are.
+    agent.fresh(plugins=(plugin,))
+    assert agent.ok("find", {})["total"] == 0
+
+
+@given(parsers.parse('the owner removes the test plugin "{plugin}"'))
+@when(parsers.parse('the owner removes the test plugin "{plugin}"'))
+def _remove_plugin(agent: Agent, plugin: str) -> None:
+    # Deleting a plugin's aspect files is removing it; the server reloads its ontology on the change.
+    for aspect in agent.c.layout.aspects_dir.glob(f"{plugin}.*.yml"):
+        aspect.unlink()
+    agent.c.ontology.load()
+
+
+@given(parsers.parse('the owner installs the test plugin "{plugin}"'))
+@when(parsers.parse('the owner installs the test plugin "{plugin}"'))
+def _install_plugin(agent: Agent, plugin: str) -> None:
+    install_fixture_plugin(agent.c.layout, plugin)
+    agent.c.ontology.load()
 
 
 @given("a fresh vault served over MCP, reachable from other machines")

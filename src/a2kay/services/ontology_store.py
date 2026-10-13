@@ -28,8 +28,10 @@ from pydantic import ValidationError
 from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
+from a2kay.core.aspects import parse_aspect, with_aspects
+from a2kay.core.coerce import str_seq
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, FieldSpec, InlineKind, expand_inline_fields, inherit_fields
+from a2kay.core.schema import Aspect, EntityType, FieldSpec, InlineKind, expand_inline_fields, inherit_fields
 from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 
@@ -131,17 +133,21 @@ class OntologyStore:
     single writer to the ontology directory.
     """
 
-    def __init__(self, dir_: Path, vault: Path | None = None) -> None:
+    def __init__(self, dir_: Path, vault: Path | None = None, *, aspects_dir: Path | None = None, marker: Path | None = None) -> None:
         self._dir = dir_
         self._vault = vault
+        self._aspects_dir = aspects_dir
+        self._marker = marker
         self._schemas: dict[str, EntityType] = {}
         self._inline: dict[str, InlineKind] = {}
+        self._aspects: dict[str, Aspect] = {}
+        self._installed: frozenset[str] = frozenset()
         self._load_findings: list[str] = []
 
     @classmethod
     def for_layout(cls, layout: VaultLayout) -> OntologyStore:
         """The vault's ontology, where its layout says it is."""
-        return cls(dir_=layout.ontology_dir, vault=layout.vault_root)
+        return cls(dir_=layout.ontology_dir, vault=layout.vault_root, aspects_dir=layout.aspects_dir, marker=layout.plugin_marker)
 
     @property
     def schemas(self) -> dict[str, EntityType]:
@@ -151,6 +157,19 @@ class OntologyStore:
     def inline_kinds(self) -> dict[str, InlineKind]:
         """Kinds stored inside their owner's frontmatter (ADR 0038), by name."""
         return dict(self._inline)
+
+    @property
+    def aspects(self) -> dict[str, Aspect]:
+        """The aspects the installed plugins declare, by their ``plugin.aspect`` name."""
+        return dict(self._aspects)
+
+    def aspects_for(self, kind: str) -> list[Aspect]:
+        """The aspects that may attach to ``kind``, by name."""
+        return sorted((a for a in self._aspects.values() if a.attaches_to(kind)), key=lambda a: a.name)
+
+    def installed_plugins(self) -> frozenset[str]:
+        """The plugins this vault has: those its marker lists and those that declare an aspect here."""
+        return self._installed
 
     @property
     def vault(self) -> Path | None:
@@ -191,12 +210,49 @@ class OntologyStore:
         for path in sorted(_core_ontology_dir().glob("*.yml")):
             if path.stem not in schemas and path.stem not in inline:
                 self._load_file(path, schemas, inline, findings)
+        aspects = self._load_aspects(findings)
         base = base_fields()
         for name, schema in list(schemas.items()):
             expanded, missing = expand_inline_fields(schema, inline)
             findings.extend(f"{name}:unknown_inline_kind:{kind}" for kind in missing)
-            schemas[name] = inherit_fields(expanded, base)
-        self._schemas, self._inline, self._load_findings = schemas, inline, findings
+            schemas[name] = with_aspects(inherit_fields(expanded, base), aspects.values())
+        findings.extend(
+            f"{a.name}:unknown_kind:{target}"
+            for a in aspects.values()
+            for target in a.aspect_of
+            if not any(n == target or n.endswith(f".{target}") for n in schemas)
+        )
+        self._schemas, self._inline, self._aspects, self._load_findings = schemas, inline, aspects, findings
+        self._installed = frozenset({*self._marker_plugins(), *(a.plugin for a in aspects.values())})
+
+    def _load_aspects(self, findings: list[str]) -> dict[str, Aspect]:
+        """Every aspect file of the vault; a file that is no aspect is a finding and the walk goes on."""
+        aspects: dict[str, Aspect] = {}
+        if self._aspects_dir is None or not self._aspects_dir.exists():
+            return aspects
+        for path in sorted(self._aspects_dir.glob("*.yml")):
+            try:
+                raw = _YAML.load(path.read_text(encoding="utf-8"))
+            except YAMLError:
+                raw = None
+            if not isinstance(raw, dict):
+                findings.append(f"{path.stem}:unparsable")
+                continue
+            aspect, reasons = parse_aspect(path.stem, cast("dict[str, object]", raw))
+            findings.extend(reasons)
+            if aspect is not None:
+                aspects[aspect.name] = aspect
+        return aspects
+
+    def _marker_plugins(self) -> list[str]:
+        """The plugins the vault's marker (``.a2kay/plugin.yml``) lists as installed."""
+        if self._marker is None or not self._marker.is_file():
+            return []
+        try:
+            raw = _YAML.load(self._marker.read_text(encoding="utf-8"))
+        except YAMLError:
+            return []
+        return list(str_seq(raw.get("installed"))) if isinstance(raw, dict) else []
 
     def _load_file(self, path: Path, schemas: dict[str, EntityType], inline: dict[str, InlineKind], findings: list[str]) -> None:
         kind, reasons = _parse_kind(path.stem, path.read_bytes())
@@ -252,7 +308,7 @@ class OntologyStore:
         if missing:
             msg = f"unknown_inline_kind: {schema.name} has a field of inline kind {missing[0]!r}, which is not defined"
             raise OntologyInvalidError(msg, details={"type": schema.name, "check": "unknown_inline_kind"})
-        schema = inherit_fields(schema, base_fields())
+        schema = with_aspects(inherit_fields(schema, base_fields()), self._aspects.values())
         self._check_file_pattern_unique(schema)
         self._schemas[schema.name] = schema
         self._persist(schema)

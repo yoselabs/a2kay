@@ -3,8 +3,9 @@
 On instance init we copy a selected **ontology plugin** into the vault's portable
 ``.a2kay/ontology/`` (ADR 0014) so the config travels with the vault.
 A plugin is a self-contained bundle under ``bootstrap/plugins/<name>/`` with a
-``plugin.yml`` manifest (``name``, ``description``, optional ``extends``, ``requires``, ``kinds``),
-and an ``ontology/`` dir of one ``*.yml`` per kind. Plugins
+``plugin.yml`` manifest (``name``, ``description``, optional ``extends``, ``requires``, ``kinds``,
+``aspects``), an ``ontology/`` dir of one ``*.yml`` per kind and an ``aspects/`` dir of one ``*.yml`` per
+aspect (fields it adds to other kinds, ADR 0042 item 11). Plugins
 layer: ``k`` ``extends: kernel`` so a same-named kind in ``k`` overrides the
 kernel's and new kinds are added.
 
@@ -151,6 +152,28 @@ def _write_marker(layout: VaultLayout, installed: list[str]) -> None:
     layout.plugin_marker.write_text(buf.getvalue(), encoding="utf-8")
 
 
+def _aspect_files(plugin: str, plugin_dir: Path) -> dict[str, Path]:
+    """A plugin's ``aspects/*.yml`` as the plan entries that install them: ``aspects/<plugin>.<aspect>.yml``.
+
+    The prefix is the plugin's name, so a file cannot declare fields for another plugin (ADR 0042 item 11).
+    """
+    return {f"aspects/{plugin}.{yml.name}": yml for yml in sorted((plugin_dir / "aspects").glob("*.yml"))}
+
+
+def install_aspects(layout: VaultLayout, plugin: str, plugin_dir: Path) -> list[str]:
+    """Copy the aspects a plugin folder declares into the vault's ``.a2kay/aspects/``; the files written.
+
+    For a plugin that is not bundled (an owner's own, a test's): a bundled one is installed by
+    :func:`install_bootstrap`. An aspect already there is replaced: this is the plugin installing.
+    """
+    layout.aspects_dir.mkdir(parents=True, exist_ok=True)
+    written: list[str] = []
+    for rel, src in _aspect_files(plugin, plugin_dir).items():
+        shutil.copyfile(src, layout.dot_a2kay / rel)
+        written.append(rel)
+    return written
+
+
 def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Path:
     """Resolve a plan entry to its destination path. A ``subdir/name`` entry lands in
     the matching `.a2kay/` subtree; a slash-less entry is a vault-root artifact
@@ -192,9 +215,10 @@ def install_bootstrap(
     # kinds come first, for every plugin including `none` (ADR 0037): the vault is then
     # self-describing to a reader that is not a2kay, and a plugin may still override one.
     plan: dict[str, Path] = {}
-    for plugin_dir in [_bootstrap_root() / "core", *(_plugin_dir(name) for name in chain)]:
+    for name, plugin_dir in [("core", _bootstrap_root() / "core"), *((name, _plugin_dir(name)) for name in chain)]:
         for yml in sorted((plugin_dir / "ontology").glob("*.yml")):
             plan[f"ontology/{yml.name}"] = yml
+        plan.update(_aspect_files(name, plugin_dir))
         # Optional plugin-level ingestion constitution seed (ingestion-constitution): a
         # single vault-root artifact, later-plugin-overrides, skip-if-exists (never
         # clobbers a live, accrued constitution).
@@ -206,7 +230,9 @@ def install_bootstrap(
     for job in shipped if chain else ():
         plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
 
-    dest_dirs = {"ontology": target_ontology, "jobs": target_jobs}
+    dest_dirs = {"ontology": target_ontology, "jobs": target_jobs, "aspects": layout.aspects_dir}
+    if any(rel.startswith("aspects/") for rel in plan):
+        layout.aspects_dir.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []
     skipped: list[str] = []
     for rel, src in plan.items():
@@ -225,6 +251,7 @@ __all__ = [
     "BOOTSTRAP_JOB_NAMES",
     "DEFAULT_PLUGIN",
     "NONE_PLUGIN",
+    "install_aspects",
     "install_bootstrap",
     "plugin_kinds",
     "resolve_plugin_chain",

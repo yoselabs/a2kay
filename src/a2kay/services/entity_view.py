@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from any_markdown import Markdown
 
 from a2kay.core import sections
+from a2kay.core.aspects import aspect_fields, removed_keys
 from a2kay.core.coerce import opt_str
 from a2kay.core.entity import format_timestamp
 from a2kay.core.schema import effective_fields
@@ -30,6 +31,8 @@ from a2kay.services.link_resolution import mask_withheld_links, read_view
 from a2kay.wire.models import AttachmentInfo, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
@@ -60,7 +63,14 @@ def entity_level(entity: Entity, schema: EntityType | None, graph: GraphReads) -
 
 
 def entity_view(
-    entity: Entity, schema: EntityType | None, graph: GraphReads, *, section: str | None = None, visibility: Visibility
+    entity: Entity,
+    schema: EntityType | None,
+    graph: GraphReads,
+    *,
+    section: str | None = None,
+    aspect: str | None = None,
+    installed: Collection[str] | None = None,
+    visibility: Visibility,
 ) -> EntityRead:
     """``entity`` as ``read`` returns it; ``section`` picks one part of a long body.
 
@@ -72,6 +82,11 @@ def entity_view(
     Under ``visibility`` (entity-sensitivity): an entity it does not admit is refused; a
     field declared above it is left out and named in ``withheld_fields``; a link, an
     ancestor and a body wikilink to a withheld entity show its ref only.
+
+    A plain read names the aspects the entity has (``meta.aspects``) and leaves their fields out;
+    ``aspect`` is a read of that aspect's fields alone and ``"*"`` has every field. ``installed``
+    are the plugins the vault has: the prefixed fields of any other are kept data, left out of a
+    plain read like ``extra`` and named in ``omitted_fields``.
     """
     uri = str(entity.ref)
     level = entity_level(entity, schema, graph)
@@ -88,8 +103,12 @@ def entity_view(
     defaulted = [d for d in defaulted if d not in hidden]
     shown = read_view(graph, uri, schema, effective, visibility=visibility)
     fields = {k: v for k, v in shown.items() if k != "title"}
-    omitted: list[str] = sorted(k for k in OMITTED_FIELDS if k in fields) if section != sections.ALL else []
-    fields = {k: v for k, v in fields.items() if k not in omitted}
+    if aspect is not None:
+        return _aspect_view(entity, aspect, level, hidden, {k: v for k, v in fields.items() if k in aspect_fields(schema, aspect)})
+    kept = removed_keys(fields, installed) if installed is not None else []
+    omitted: list[str] = sorted([*(k for k in OMITTED_FIELDS if k in fields), *kept]) if section != sections.ALL else []
+    own_aspects = set(aspect_fields(schema)) if section != sections.ALL else set()
+    fields = {k: v for k, v in fields.items() if k not in omitted and k not in own_aspects}
     links, counts = link_rows(graph, uri, entity.body, visibility=visibility)
     chain = graph.ancestors(uri, visibility=visibility)
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
@@ -123,6 +142,24 @@ def entity_view(
         return envelope.model_copy(update={"body": mask_withheld_links(graph, uri, entity.body, visibility)})
     room = sections.READ_BYTES - _wire_bytes(envelope)
     return _with_body(envelope, sections.budgeted(entity.body, budget=room, room=room - _CUT_BYTES), graph, uri, visibility)
+
+
+def _aspect_view(entity: Entity, aspect: str, level: int, hidden: list[str], fields: dict[str, Any]) -> EntityRead:
+    """One aspect as ``read(ref, aspect=<name>)`` returns it: its fields and a minimal header.
+
+    Like one section it shows part of the entity, so its version cannot carry a body write.
+    """
+    return EntityRead(
+        ref=f"{entity.type}/{entity.id}",
+        type=entity.type,
+        id=entity.id,
+        title=entity.title,
+        sensitivity=level_of(level),
+        withheld_fields=hidden or None,
+        aspect=aspect,
+        fields=fields,
+        meta=EntityMeta(version=partial(meta_of(entity).version)),
+    )
 
 
 def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, visibility: Visibility) -> EntityRead:
@@ -181,6 +218,7 @@ def meta_of(entity: Entity) -> EntityMeta:
             AttachmentInfo(name=a.name, media_type=a.media_type, size=a.size, role=a.role, sha256=a.sha256) for a in meta.attachments
         ],
         projection=projection,
+        aspects=list(meta.aspects) or None,
     )
 
 

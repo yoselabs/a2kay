@@ -154,6 +154,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `someone else retitles "{ref}" to "{title}"` | implemented | a concurrent write from another session |
 | `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
+| `a fresh vault served over MCP with the test plugin "{plugin}"` | implemented | the fresh vault with a test-only plugin (`tests/fixture_plugins/<plugin>`) installed before the server opens: `crm` adds `crm.stage` and `crm.last_contact` to a person as the aspect `crm.contact` |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
 | `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build), like every vault; says the scenario reads its history |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
@@ -174,6 +175,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
 | `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
 | `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
+| `the owner removes the test plugin "{plugin}"` | implemented | deletes the plugin's aspect files from the vault and has the server reload its ontology, as its file watcher does on that change |
+| `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
 | `the owner runs "{command}"` | implemented | the CLI in process (`a2kay ...`) or `git -C <vault> ...`, split with `shlex`; remembers output and exit code |

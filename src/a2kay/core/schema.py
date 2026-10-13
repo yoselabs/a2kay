@@ -88,6 +88,7 @@ CheckName = Literal[
     "link_label_mismatch",
     "duplicate_entity",
     "known_key_in_extra",
+    "plugin_not_installed",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -137,6 +138,9 @@ class FieldSpec(_Spec):
     # Inherited from the core ``base`` definition rather than declared by the kind. In
     # memory only: the kind's file never carries it.
     inherited: bool = Field(default=False, exclude=True)
+    # The aspects (``plugin.aspect``) that declare this field of the kind, when it is one a
+    # plugin's aspect adds (ADR 0042 item 11). In memory only: the kind's file never carries it.
+    aspects: tuple[str, ...] = Field(default=(), exclude=True)
 
     @property
     def _parsed(self) -> FieldType | None:
@@ -317,7 +321,7 @@ class EntityType(_Spec):
         """The file: empties dropped (see :class:`_Spec`), inherited fields left to ``base``."""
         dumped: dict[str, Any] = handler(self)
         if isinstance(dumped.get("fields"), list):
-            dumped["fields"] = [d for d, f in zip(dumped["fields"], self.fields, strict=True) if not f.inherited]
+            dumped["fields"] = [d for d, f in zip(dumped["fields"], self.fields, strict=True) if not (f.inherited or f.aspects)]
         written: dict[str, Any] = prune_dict(dumped)
         return written
 
@@ -382,6 +386,34 @@ class InlineKind(_Spec):
     key: str
     when_to_use: str = ""
     fields: tuple[FieldSpec, ...] = ()
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = prune_dict(handler(self))
+        return written
+
+
+class Aspect(_Spec):
+    """A plugin's fields on another kind's entity, as ``.a2kay/aspects/<plugin>.<aspect>.yml`` declares it.
+
+    ``name`` is the full ``plugin.aspect`` id (``crm.contact``), taken from the file's name; each
+    field's name carries the plugin prefix once loaded (``crm.stage``). ``aspect_of`` names the
+    kinds it attaches to. Fields only: no body, no statuses of its own (ADR 0042 item 11).
+    """
+
+    name: str
+    aspect_of: tuple[str, ...] = ()
+    guidance: str = ""
+    fields: tuple[FieldSpec, ...] = ()
+
+    @property
+    def plugin(self) -> str:
+        """The plugin that declares it: the prefix of its fields."""
+        return self.name.partition(".")[0]
+
+    def attaches_to(self, kind: str) -> bool:
+        """Whether it may attach to ``kind``: named in full, or by the bare name of a plugin kind."""
+        return any(kind == target or kind.endswith(f".{target}") for target in self.aspect_of)
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

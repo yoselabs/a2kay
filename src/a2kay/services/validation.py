@@ -27,6 +27,7 @@ from any_markdown import Markdown
 from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
 
+from a2kay.core.aspects import plugin_of, removed_keys
 from a2kay.core.entity import Entity
 from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.field_schema import CONTENT_KEYWORDS, TIME_FORMS, field_schema, format_checker
@@ -49,7 +50,7 @@ if TYPE_CHECKING:
     from jsonschema.exceptions import ValidationError as JSONSchemaError
     from jsonschema.protocols import Validator
 
-    from a2kay.core.schema import CheckName, EntityType, FieldSpec, Severity
+    from a2kay.core.schema import Aspect, CheckName, EntityType, FieldSpec, Severity
     from a2kay.core.uri import EntityURI
 
 
@@ -126,6 +127,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "link_label_mismatch": "warn",
     "duplicate_entity": "warn",
     "known_key_in_extra": "warn",
+    # A write names a field of a plugin the vault no longer has (ADR 0042 item 11): its fields are
+    # kept, and nothing validates new data for them. Block.
+    "plugin_not_installed": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -364,18 +368,41 @@ def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any], ch
     ]
 
 
-def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any], child_kinds: Collection[str]) -> list[Finding]:
+def valid_names(schema: EntityType, key: str) -> list[str]:
+    """The field names a write could have meant by ``key``, for a refusal to list.
+
+    A prefixed key (``crm.stge``) is met with the aspect fields that attach to the kind, those of
+    its plugin first; a bare one with the kind's own fields and then the aspect fields.
+    """
+    aspect = [f.name for f in schema.fields if f.aspects]
+    plugin = plugin_of(key)
+    if plugin is not None:
+        return [n for n in aspect if n.startswith(f"{plugin}.")] or aspect
+    return [*(f.name for f in schema.fields if not f.inherited and not f.aspects), *aspect]
+
+
+def _check_undeclared_fields(
+    schema: EntityType, frontmatter: dict[str, Any], child_kinds: Collection[str], installed: Collection[str] | None = None
+) -> list[Finding]:
     """A key that is no field of the kind and no key the server owns (strict-kind-fields).
 
-    A key named after a child kind is ``relation_as_field``'s finding, not this one.
+    A key named after a child kind is ``relation_as_field``'s finding, not this one. A prefixed
+    key of a plugin that is not installed is kept data (:func:`~a2kay.core.aspects.removed_keys`),
+    not an undeclared field; ``installed`` of ``None`` is a caller that does not know the plugins.
     """
     # `base` is read here too, not only merged by the store: a schema built by hand
     # (a test, a register payload) has not been through `OntologyStore.load`.
     known = {f.name for f in (*schema.fields, *base_fields())} | set(child_kinds)
+    kept = set(removed_keys(frontmatter, installed)) if installed is not None else set()
     return [
-        Finding("undeclared_field", f"{key}: {schema.name} declares no such field — declare it in the kind or leave it out", field=key)
+        Finding(
+            "undeclared_field",
+            f"{key}: {schema.name} declares no such field — declare it in the kind or leave it out",
+            field=key,
+            facts={"allowed": valid_names(schema, key)},
+        )
         for key in frontmatter
-        if key not in known
+        if key not in known and key not in kept
     ]
 
 
@@ -681,6 +708,11 @@ class SchemaSource(Protocol):
     @property
     def schemas(self) -> dict[str, EntityType]: ...
 
+    @property
+    def aspects(self) -> dict[str, Aspect]: ...
+
+    def installed_plugins(self) -> frozenset[str]: ...
+
 
 class ValidationService:
     """Single-instance validator over the ontology it is given.
@@ -712,6 +744,16 @@ class ValidationService:
     def _schemas(self) -> Mapping[str, EntityType]:
         source = self._source
         return source if isinstance(source, Mapping) else source.schemas
+
+    def aspects(self) -> Mapping[str, Aspect]:
+        """The aspects the installed plugins declare; none for a fixed mapping of kinds."""
+        source = self._source
+        return {} if isinstance(source, Mapping) else source.aspects
+
+    def installed_plugins(self) -> frozenset[str] | None:
+        """The plugins the vault has, or ``None`` when the schemas are a fixed mapping that does not say."""
+        source = self._source
+        return None if isinstance(source, Mapping) else source.installed_plugins()
 
     def _field_validator(self, schema: EntityType) -> Validator:
         """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
@@ -859,6 +901,23 @@ class ValidationService:
 
         return _check_input(validator_for, schema, fields)
 
+    def removed_plugin_fields(self, type_: str, fields: Mapping[str, Any]) -> list[Finding]:
+        """``plugin_not_installed`` for each prefixed key a write names whose plugin is not installed.
+
+        Such a field is kept as written and refused as a write until the plugin is back (ADR 0042 item 11).
+        A null is a write too: it would remove what the plugin's owner expects to find again.
+        """
+        schema = self._schemas.get(type_)
+        installed = self.installed_plugins()
+        if schema is None or installed is None:
+            return []
+        out: list[Finding] = []
+        for key in removed_keys(fields, installed):
+            plugin = plugin_of(key) or key
+            reason = f"{key}: plugin_not_installed — {plugin} is not installed, so its fields are kept and cannot be written"
+            out.append(Finding("plugin_not_installed", reason, field=key, facts={"plugin": plugin, "allowed": valid_names(schema, key)}))
+        return out
+
     # --- validate_entity ---------------------------------------------------
 
     def validate_entity(self, entity: Entity) -> ValidationResult:
@@ -888,7 +947,7 @@ class ValidationService:
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
-            *_check_undeclared_fields(schema, frontmatter, child_kinds),
+            *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins()),
             *_check_conditions(schema, frontmatter, body),
         ]
         for finding in findings:

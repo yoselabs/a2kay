@@ -51,8 +51,8 @@ def test_a_timestamp_that_does_not_parse_is_none() -> None:
     assert parse_timestamp(datetime(2026, 1, 2, tzinfo=UTC)) == datetime(2026, 1, 2, tzinfo=UTC)
 
 
-def test_server_owned_names_eight_keys() -> None:
-    assert {"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection"} == SERVER_OWNED
+def test_server_owned_names_nine_keys() -> None:
+    assert {"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection", "aspects"} == SERVER_OWNED
 
 
 def test_a_version_over_fields_and_body_equals_the_document_version() -> None:

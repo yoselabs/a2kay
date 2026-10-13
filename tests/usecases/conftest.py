@@ -156,10 +156,11 @@ class Agent:
             self.components = build_components(INSTANCE, vault_root=self.vault)
         return self.components
 
-    def fresh(self) -> None:
-        """A new vault, under git as production keeps one: every write is a real commit."""
+    def fresh(self, plugins: tuple[str, ...] = ()) -> None:
+        """A new vault, under git as production keeps one: every write is a real commit.
+        ``plugins`` are test-only plugins installed into it before it opens."""
         assert self.components is None, "the vault is already built"
-        self.components = git_vault(self.vault)
+        self.components = git_vault(self.vault, plugins)
 
     # --- sessions -------------------------------------------------------------
 
@@ -334,14 +335,14 @@ class Agent:
         return str(int(str(self.attachment_reads[-1]["lines"]).split("-")[-1]) + 1)
 
 
-def git_vault(vault: Path) -> Components:
+def git_vault(vault: Path, plugins: tuple[str, ...] = ()) -> Components:
     """A vault as production keeps it: a git repository with history on (design §3a).
 
     `git init`, then `a2kay init` and the test kinds, then one commit of all of it, so the
     tree is clean when the server's boot recovery looks. The identity is the hermetic env's."""
     vault.mkdir(parents=True, exist_ok=True)
     git(vault, "init", "-q", "-b", "main")
-    components = init_and_build(INSTANCE, vault_root=vault)
+    components = init_and_build(INSTANCE, vault_root=vault, fixture_plugins=plugins)
     git(vault, "add", "-A")
     git(vault, "commit", "-qm", "bootstrap")
     return components

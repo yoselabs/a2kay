@@ -39,6 +39,7 @@ from a2kay.wire.models import (
     ConstitutionSection,
     CopilotSection,
     InlineCount,
+    KindAspect,
     KindField,
     KindLink,
     KindStructure,
@@ -283,9 +284,14 @@ def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
         when_to_use=schema.when_to_use,
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
-        fields=[field_definition(f) for f in schema.fields],
+        fields=[field_definition(f) for f in schema.fields if not f.aspects],
         parents=parents or None,
         children=children or None,
+        aspects=[
+            KindAspect(name=a.name, fields=[field_definition(f) for f in a.fields], guidance=a.guidance or None)
+            for a in ontology.aspects_for(kind)
+        ]
+        or None,
     )
 
 
