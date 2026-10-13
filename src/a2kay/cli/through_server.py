@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_bridge import refused
 
+from a2kay.cli.fast import CALL_TIMEOUT_SECONDS
 from a2kay.transport.endpoint import connect
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_cli_token
 from a2kay.transport.version import build_identity, check_attach_version
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 #: one starting up indexes the vault first.
 WAIT_FOR_ENDPOINT = 60.0
 #: How long one verb may run on the server: a cold reindex of a large vault takes minutes.
-CALL_TIMEOUT = timedelta(minutes=30)
+CALL_TIMEOUT = timedelta(seconds=CALL_TIMEOUT_SECONDS)
 _POLL = 0.5
 
 

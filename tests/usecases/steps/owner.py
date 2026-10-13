@@ -19,6 +19,8 @@ from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
+from a2kay.app import init_vault
+from a2kay.bootstrap import jobs as bundled_jobs
 from a2kay.services.jobs.manifest import discover
 
 if TYPE_CHECKING:
@@ -30,7 +32,6 @@ if TYPE_CHECKING:
 _SETTLED_SECONDS = 3600
 _PLACE = r"(?P<place>vault|config home|home|inbox|attachment)"
 #: How long one owner command may take before the step fails instead of hanging.
-_COMMAND_TIMEOUT = 180
 
 
 def place_root(agent: Agent, place: str) -> Path:
@@ -70,19 +71,21 @@ def _empty_folder(agent: Agent) -> None:
 
 @given(parsers.re(r'a vault with (?P<jobs>no jobs|only the shipped job "(?P<keep>[^"]+)")'))
 def _vault_with_jobs(agent: Agent, jobs: str, keep: str | None) -> None:
-    # The owner's vault, under git as production keeps one, made by `a2kay init`; the
-    # shipped jobs are removed before the first commit, so boot recovery finds nothing.
+    # The owner's vault, under git as production keeps one, made as `a2kay init` makes it
+    # but shipped with exactly the jobs the scenario names; committed whole, so boot
+    # recovery finds nothing.
     agent.vault.mkdir()
     git(agent.vault, "init", "-q", "-b", "main")
-    run_owner(agent, "a2kay init")
-    assert agent.output is not None
-    assert agent.output[2] == 0, agent.output
-    for record in discover(agent.vault / ".a2kay" / "jobs"):
-        name = record.meta.name if record.meta is not None else record.path.stem
-        if name != keep:
-            record.path.unlink()
+    init_vault(vault_root=agent.vault, jobs=() if keep is None else (_shipped_job_file(keep),))
     git(agent.vault, "add", "-A")
     git(agent.vault, "commit", "-qm", "bootstrap")
+
+
+def _shipped_job_file(name: str) -> str:
+    """The stem of the bundled job file that declares the job `name`."""
+    files = {r.meta.name: r.path.stem for r in discover(Path(bundled_jobs.__file__).parent) if r.meta is not None}
+    assert name in files, f"no shipped job is named {name!r}: {sorted(files)}"
+    return files[name]
 
 
 @given(parsers.re(r'a fake "(?P<program>[^"]+)" on the path that exits (?P<code>\d+)'))
@@ -100,8 +103,9 @@ def run_owner(agent: Agent, command: str) -> None:
     """Run `command` as the owner in the vault folder; remember stdout, stderr and the code.
 
     `git ...` runs git in the vault. `a2kay ...` runs the CLI in this process, as fast as a
-    function call; while this process serves the vault it runs as a child process instead,
-    as it would beside a real server (the owner lock lets this process's own calls through)."""
+    function call. While a server serves the vault it runs on a worker thread, so the server
+    (in this process or a child) answers it, and it goes to the server's CLI endpoint as it would
+    beside a real one."""
     # A shell expands `~`; the owner types it.
     argv = [str(Path(tok).expanduser()) if tok.startswith("~") else tok for tok in shlex.split(agent.substitute(command))]
     if argv[0] == "git":
@@ -111,7 +115,7 @@ def run_owner(agent: Agent, command: str) -> None:
         msg = f"the owner runs only a2kay or git: {command}"
         raise AssertionError(msg)
     elif agent.serving:
-        agent.output = agent.runner.run(_child(agent, argv[1:]))
+        agent.output = agent.runner.run(asyncio.to_thread(_in_process, agent, argv[1:]))
     else:
         agent.output = _in_process(agent, argv[1:])
 
@@ -150,24 +154,6 @@ def _open_terminal() -> Generator[None]:
         os.dup2(saved, 0)
         os.close(saved)
         os.close(write_end)
-
-
-async def _child(agent: Agent, argv: list[str]) -> tuple[str, str, int]:
-    # Awaited on the server's loop, so the server answers the child while it runs.
-    proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-m",
-        "a2kay",
-        *argv,
-        cwd=agent.vault,
-        env=dict(os.environ),
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    out, err = await asyncio.wait_for(proc.communicate(), _COMMAND_TIMEOUT)
-    assert proc.returncode is not None
-    return out.decode(), err.decode(), proc.returncode
 
 
 @given(parsers.parse('the owner runs "{command}"'))

@@ -49,7 +49,7 @@ _TRIGGERED_JOB = (
 
 
 def _setup(tmp_path: Path) -> Any:
-    components = init_and_build("serve-jobs-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("serve-jobs-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", jobs=())
     layout = components.layout
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
     (layout.jobs_dir / "serve_proof.py").write_text(_TRIGGERED_JOB, encoding="utf-8")

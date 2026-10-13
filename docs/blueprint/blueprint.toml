@@ -1,9 +1,10 @@
 # Blueprint state for a2kay (the shelf's packages/blueprint README: the format). Human-owned.
 
 [settings]
-# gate.clean-clone: a fresh clone's `just check` passed in 114 s (2026-10-11, container gate,
-# image layers cached); the budget is twice that. A uv.lock change rebuilds the dependency layer
-# and may exceed it; the row then asks the owner to raise the budget or speed the gate up.
+# gate.clean-clone: a fresh clone's `just check`, flat on the host (no container since a2kay-sf3n),
+# passed in 153 s on the 8-core dev box while other sessions ran their suites (load ~19; ~125 s
+# when quiet), 2026-10-12. The budget keeps room for a busy shared box; past it, the row asks the
+# owner to raise the budget or speed the gate up.
 clean-clone-seconds = 228
 
 [[override]]
@@ -14,4 +15,58 @@ clean-clone-seconds = 228
 id = "stack.python-uv.coverage"
 code = "not-detected"
 reason = "just test enforces coverage report --fail-under=90 through coverage.py, not pytest-cov (shelf-2hl)"
+decided_by = "owner"
 expires = 2026-11-11
+
+# The two shell scripts are macOS-only tools the owner runs by hand: build_app.sh builds the
+# launcher a2kay.app (codesign, hdiutil, plutil), mac-update.sh restarts the LaunchAgent
+# (launchctl). Nothing in the gate can run either, so the shell stack (shfmt, bats, hooks,
+# docs/agents/shell.md) would check nothing. Owner's decision, 2026-10-12.
+[[override]]
+id = "detection"
+scope = "packaging/macos/build_app.sh"
+reason = "macOS-only tool the owner runs by hand; nothing in the gate can execute it"
+decided_by = "owner"
+expires = 2027-04-12
+
+[[override]]
+id = "detection"
+scope = "scripts/mac-update.sh"
+reason = "macOS-only tool the owner runs by hand; nothing in the gate can execute it"
+decided_by = "owner"
+expires = 2027-04-12
+
+[[override]]
+id = "stack.python-uv.cli-parse"
+scope = "src/a2kay/cli/verbs.py"
+reason = "a pre-parser for the global options only; the rest goes to the verbs' strict parse_args"
+decided_by = "agent"
+expires = 2027-04-12
+
+[[override]]
+id = "stack.python-uv.cli-parse"
+scope = "src/a2kay/cli/fast.py"
+reason = "a pre-parser for the global options only; the rest goes to the verb's strict parse_args, or to the full CLI"
+decided_by = "agent"
+expires = 2027-04-12
+
+# What a2kay is, judged from the engine's low-confidence evidence (2026-10-12).
+[[profile.classified]]
+claim = "mcp-server"
+decided_by = "agent"
+reason = "a FastMCP server; MCP is its main surface"
+
+[[profile.classified]]
+claim = "http-server"
+decided_by = "agent"
+reason = "`a2kay serve --transport http` is the shared server the daemon runs"
+
+[[profile.classified]]
+claim = "stores-data"
+decided_by = "agent"
+reason = "writes the markdown vault plus sqlite/duckdb sidecars (graph, search, run history, audit)"
+
+[[profile.classified]]
+claim = "llm-backed"
+decided_by = "agent"
+reason = "jobs call models through anyllm/anyembed and embeddings back hybrid search; optional, the core runs without a model"

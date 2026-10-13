@@ -14,36 +14,22 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`), so the gate needs no download.
 gate_marks := '-m "not model and not slow"'
 embed_model_dir := "models--ggml-org--embeddinggemma-300M-GGUF"
+# What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
+prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
-# One image per checkout, so parallel worktrees never run each other's code. Override the volume
-# prefix to keep another worktree's mutmut trees apart: `PRUNE_VOLUMES=a2kay-prune-x just prune jobs`.
-test_image := env("TEST_IMAGE", "a2kay-test-" + file_name(justfile_directory()))
-prune_volumes := env("PRUNE_VOLUMES", "a2kay-prune")
-
-# The `model` tests read the host's model cache, read-only (the image runs offline).
+# The `model` tests read the Hugging Face cache, where it exists.
 hf_cache := if path_exists(env("HF_HOME", "/nonexistent")) == "true" { env("HF_HOME") } else if path_exists(home_directory() / ".cache/huggingface") == "true" { home_directory() / ".cache/huggingface" } else { "" }
-test_run := "docker run --rm" + if hf_cache != "" { " -v " + hf_cache + ":/root/.cache/huggingface:ro" } else { "" }
-shelf_clone := if path_exists(env("SHELF_HOME", "/nonexistent")) == "true" { env("SHELF_HOME") } else if path_exists(justfile_directory() / "../shelf") == "true" { justfile_directory() / "../shelf" } else if path_exists(home_directory() / "Workspaces/shelf") == "true" { home_directory() / "Workspaces/shelf" } else { "" }
-
-# The queue: at most CONTAINER_SLOTS (default 2) of the heavy container jobs below run at once on
-# this machine, image build included; the rest wait and say so. A slot is a kernel lock under
-# ~/.cache/a2kay/, released when its holder dies (`scripts/container_slot.py`). In CI and inside a
-# container there is no queue.
-queue := if env("CI", "") != "" { "" } else if path_exists("/.dockerenv") == "true" { "" } else { "python3 scripts/container_slot.py --slots " + env("CONTAINER_SLOTS", "2") + " --" }
 
 # Definition of Done -- the full gate across the whole codebase, no carve-outs.
-# The shelf's gate (`guard preset blueprint lint typecheck spell deps test`) plus a2kay's own
-# `archlint` and the real-model layer. Fast, deterministic tools first; tests last.
-# `just check` runs inside the container when Docker answers and the shelf clone is found: the
-# macOS host scans every process start, so the same gate takes ~5x longer there (64 s against
-# ~340 s, 2026-10-10). In CI (`CI` set) or inside a container it runs in place.
-# `A2KAY_HOST_CHECK=1 just check`, or `just check-host`, forces the host.
+# The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`)
+# plus a2kay's own `archlint`, all at once on the host (`steps`); then the real-model layer, alone:
+# it and `test` each take every core. One place, the same everywhere: the dev box, CI, a laptop.
 [group('gate')]
-check: beads-lint secrets images scripts (gate "check-host")
+check: (steps "beads-lint" "secrets" "scripts" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test") test-model
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria: criteria are what make a bead
 # ready (owner, 2026-10-10); claimed work is past that gate and a deferred idea may stay unfinished. Runs on the
-# host, before the container: bd's database lives in this clone (CI bootstraps it from refs/dolt/data first).
+# clone's own bd database (CI bootstraps it from refs/dolt/data first).
 [group('gate')]
 beads-lint:
     #!/usr/bin/env bash
@@ -68,46 +54,14 @@ secrets:
     command -v gitleaks >/dev/null || { echo "secrets: gitleaks is not installed -- run just tools" >&2; exit 2; }
     gitleaks git --no-banner --redact --log-level warn .
 
-# Every Dockerfile passes hadolint (each ignored rule's reason is in .hadolint.yaml), is dockerfmt-formatted, and pulls
-# every image by digest (tools/check_dockerfile_pins.py, a blueprint recipe; `shelf` and `head` are build contexts).
-# Tools pinned in mise.toml. On the host, beside secrets: the test image has none of them.
-[group('gate')]
-images:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for tool in hadolint dockerfmt; do
-        command -v "$tool" >/dev/null || { echo "images: $tool is not installed -- run just tools" >&2; exit 2; }
-    done
-    files() { git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$'; }
-    files | xargs -0 -r hadolint
-    files | xargs -0 -r -n1 dockerfmt --check -n
-    files | xargs -0 -r python3 -I tools/check_dockerfile_pins.py --context shelf --context head
-
 # Every tracked shell script passes shellcheck (pinned in mise.toml) at its default severity; a disable is inline,
-# with its reason. On the host, beside images.
+# with its reason.
 [group('gate')]
 scripts:
     #!/usr/bin/env bash
     set -euo pipefail
     command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
     git ls-files -z '*.sh' | xargs -0 -r shellcheck
-
-# The dispatch sits in its own private recipe so `check` stays a plain dependency edge for the
-# graph reader.
-[private]
-gate target:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -z "${CI:-}" ] && [ -z "${A2KAY_HOST_CHECK:-}" ] && [ ! -f /.dockerenv ] && [ -n "{{ shelf_clone }}" ] && docker info >/dev/null 2>&1; then
-        {{ just_executable() }} check-container
-    else
-        {{ just_executable() }} {{ target }}
-    fi
-
-# The steps run at once (`steps`, copied from the shelf); the real-model layer runs after them, alone:
-# it and `test` each take every core.
-[group('gate')]
-check-host: (steps "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test") test-model
 
 # Runs the gate's steps at once, each into its own log, then prints one timing line (a step over its budget is
 # marked) and the log of every step that failed. Each name is a recipe, so the gate graph still reads the edges.
@@ -137,9 +91,6 @@ steps +names:
     [ "$total" -gt $gate_budget ] && echo "gate: ⚠ ${total}s is over the ${gate_budget}s gate budget: find the slow step above" >&2
     [ "${#failed[@]}" -eq 0 ] || { echo "gate: failed: ${failed[*]}" >&2; exit 1; }
 
-# Every gate except the test suite: the fast half of `check`, for iterating. Done is still `check`.
-check-fast: guard preset lint typecheck archlint spell deps
-
 bootstrap:
     uv sync
 
@@ -158,17 +109,18 @@ tools:
 # each `xdist_group` on one worker: the cold-vault contracts (`tests/contracts/`) then build one
 # vault and load the embedding model once, not once per worker. Coverage via
 # `coverage run -m pytest` (NOT the pytest-cov plugin: it breaks duckdb's lazy C-extension import).
-# The gate runs every scenario on real git (`A2KAY_USECASES_GIT=1`), as production does.
 [group('gate')]
 test:
     rm -f .coverage .coverage.*
-    A2KAY_USECASES_GIT=1 COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
+    COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
     uv run coverage combine -q
     uv run coverage report --fail-under=90
 
-# The inner loop: the same run without coverage. Iterate here; finish on `just check`.
-test-fast:
-    A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
+# The inner loop: the gate's run without coverage (~13% faster), and any pytest arguments after it:
+# `just test-fast tests/usecases`, `just test-fast --ignore=tests/usecases`, `just test-fast -n0 <file>`.
+# Iterate here; finish on `just check`.
+test-fast *args:
+    uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
 
 # The real-model layer: every `model` test, the cold-vault contracts' text questions
 # (`tests/contracts/_cases.py`) among them, on the embedding model in the Hugging Face cache.
@@ -189,79 +141,28 @@ test-model:
 test-slow:
     #!/usr/bin/env bash
     set -uo pipefail
-    A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
+    uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
     rc=$?
     if [ $rc -eq 5 ]; then echo "test-slow: no test is marked slow"; rc=0; fi
     exit $rc
 
-# The use-case scenarios only (`tests/usecases/`, ADR 0047), for iterating: plain vaults whose
-# history records each commit instead of running git, so every write still passes the
-# refuse-list; the `history` domain and `@git` scenarios on real git. `@pending` scenarios are
-# collected and skipped; a single feature runs faster with `-n0`.
-test-usecases:
-    uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup {{ gate_marks }}
-
-# Every scenario on real git (`A2KAY_USECASES_GIT=1`), as `just check` runs them.
-test-usecases-git:
-    A2KAY_USECASES_GIT=1 uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup {{ gate_marks }}
-
-# Everything except the use-case scenarios.
-test-unit:
-    uv run pytest -n auto --dist loadgroup -q -p no:cov --ignore=tests/usecases {{ gate_marks }}
-
-# The same gates in a Linux container (OrbStack or any Docker). On the macOS host every process and
-# file is scanned, which makes the suite and mutation runs 12-17x slower (research
-# `test-pruning-method.md` §1). The code is copied into the image (`scripts/prune/test.Dockerfile`),
-# never bind-mounted: a bind mount brings the slow path back. A code change rebuilds only the last
-# layer. The shelf clone goes in as a second build context, for `guard`, `preset` and `blueprint`
-# (and any shelf package on a local path); the committed pyproject.toml as a third, for `guard`.
-test-image:
-    @test -n "{{ shelf_clone }}" || { echo "test-image: shelf clone not found (set SHELF_HOME)" >&2; exit 2; }
-    @mkdir -p .prune/head && git show HEAD:pyproject.toml > .prune/head/pyproject.toml
-    docker build -q -f scripts/prune/test.Dockerfile --build-context shelf={{ shelf_clone }} \
-        --build-context head=.prune/head -t {{ test_image }} .
-
-# `just check`, whole, inside the container.
-check-container:
-    {{ queue }} {{ just_executable() }} _check-container
-
-[private]
-_check-container: test-image
-    {{ test_run }} {{ test_image }} just check-host
-
-# `just test` (the suite with its coverage floor) inside the container.
-test-container:
-    {{ queue }} {{ just_executable() }} _test-container
-
-[private]
-_test-container: test-image
-    {{ test_run }} {{ test_image }} just test
-
 # Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
-# `just prune jobs`. mutmut's trees stay in named volumes, one per domain and stage, so a repeat
-# re-runs only what changed; the report lands in `.prune/<domain>/`. It edits no test.
-# `just prune jobs full` mutates every line any test covers in the domain, not only the candidates'
-# lines, and lists the surviving mutants by function and the owned tests that catch nothing
-# (`.prune/<domain>-full/`).
+# `just prune jobs`. It runs on a copy of the checkout, never in it: mutmut's trees and the per-mutant
+# results stay under ~/.cache/a2kay/prune/, one folder per checkout, so a repeat re-runs only what
+# changed; the report lands in `.prune/<domain>/`. It edits no test. `just prune jobs full` mutates
+# every line any test covers in the domain, not only the candidates' lines, and lists the surviving
+# mutants by function and the owned tests that catch nothing (`.prune/<domain>-full/`).
+# mutmut and its generator's libraries are not project dependencies: uv adds them for this run only.
 prune domain full="":
-    {{ queue }} {{ just_executable() }} _prune {{ quote(domain) }} {{ quote(full) }}
-
-[private]
-_prune domain full="": test-image
-    @mkdir -p .prune
-    docker run --rm -v {{ prune_volumes }}-ctx:/state/ctx -v {{ prune_volumes }}-{{ domain }}-a:/state/a \
-        -v {{ prune_volumes }}-{{ domain }}-b:/state/b -v {{ justfile_directory() }}/.prune:/out \
-        {{ test_image }} python scripts/prune/run.py --domain {{ quote(domain) }} {{ if full != "" { "--full" } else { "" } }}
+    uv run {{ prune_with }} python scripts/prune/run.py --domain {{ quote(domain) }} {{ if full != "" { "--full" } else { "" } }}
 
 # Which function each unit test aims at (its act target: the last src call in its body), ranked by
 # tests per function, with fan-out and complexity (research `test-merge-and-complexity.md` §2). The
-# coverage contexts are `just prune`'s, in the same volume, so a run after either one is cached.
+# coverage contexts are `just prune`'s, in the same cache, so a run after either one is cached.
 # Output: `.lineage/index.json` and `.lineage/ranking.md`, generated and never committed.
-lineage: test-image
-    @mkdir -p .lineage
-    {{ queue }} docker run --rm -v {{ prune_volumes }}-ctx:/state/ctx -v {{ justfile_directory() }}/.lineage:/out \
-        -e LINEAGE_REV=$(git rev-parse HEAD) -e LINEAGE_DIRTY=$(git status --porcelain -- src tests | wc -l | tr -d ' ') \
-        {{ test_image }} python scripts/lineage/build.py
+lineage:
+    LINEAGE_REV=$(git rev-parse HEAD) LINEAGE_DIRTY=$(git status --porcelain -- src tests | wc -l | tr -d ' ') \
+        uv run python scripts/lineage/build.py
 
 # Every function changed against `git merge-base main HEAD` (the working tree included): complexity,
 # branches, statements, fan-out and IO kinds before and after, and its tests from the last
@@ -271,22 +172,16 @@ lineage: test-image
 change-report base="":
     uv run python scripts/lineage/check.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
 
-# The same run as `test`, scoped to the two layers worth reading a report about, with no floor.
-# `just test` is the gate; this is for looking.
-cov:
-    rm -f .coverage .coverage.*
-    uv run coverage run --source=src/a2kay/routers,src/a2kay/services -m pytest -n auto --dist loadgroup -q -p no:cov
-    uv run coverage combine -q
-    uv run coverage report
-
+# scripts/ (prune, lineage, change-report) is linted and formatted with the code. It is not
+# type-checked: the prune runner drives mutmut's untyped internals by design.
 [group('gate')]
 lint:
-    uv run ruff check src tests
-    uv run ruff format --check src tests
+    uv run ruff check src tests scripts
+    uv run ruff format --check src tests scripts
 
 format:
-    uv run ruff format src tests
-    uv run ruff check --fix src tests
+    uv run ruff format src tests scripts
+    uv run ruff check --fix src tests scripts
 
 [group('gate')]
 typecheck:
@@ -363,14 +258,12 @@ spell:
     uv run codespell src tests docs openspec README.md AGENTS.md CLAUDE.md CONTEXT.md justfile
 
 # Dependency hygiene. First, uv.lock must match pyproject.toml: `uv run` and `uv sync --frozen`
-# never notice a stale lock. The test image sets UV_FROZEN (which skips the check) and
-# UV_NO_SOURCES (which hides the shelf git sources the lock names), so both are unset for it.
-# Then deptry: declared-but-unused, used-but-undeclared, and used-via-transitive. The shelf runs it
+# never notice a stale lock. Then deptry: declared-but-unused, used-but-undeclared, and used-via-transitive. The shelf runs it
 # per package; a2kay is one package, so it runs once over `src`. --known-first-party silences the
 # src-layout self-import DEP003 noise.
 [group('gate')]
 deps:
-    env -u UV_FROZEN -u UV_NO_SOURCES uv lock --check
+    uv lock --check
     uv run deptry src --known-first-party a2kay
 
 # The linter preset, as a gate. Copied verbatim from the shelf: it resolves the shelf

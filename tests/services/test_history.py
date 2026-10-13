@@ -394,15 +394,6 @@ def test_a_recorded_commit_carries_the_author_and_the_principal_trailer(tmp_path
     assert ("A2kay-Principal", "mcp:claude-code") in made.trailers
 
 
-def test_the_scenario_invariant_names_a_refused_path_and_passes_a_clean_write(tmp_path: Path) -> None:
-    clean, dirty = RecordingHistory(tmp_path), RecordingHistory(tmp_path)
-    clean.record(_change("Notes/robin.md", "Notes/robin-vale.md"))
-    dirty.record(_change("Notes/robin.md", "Notes/.env"))
-
-    assert clean.problems() == []
-    assert dirty.problems() == ["refused: ['Notes/.env']"]
-
-
 @pytest.mark.parametrize(
     ("entries", "select", "committed", "refused_", "skipped"),
     [

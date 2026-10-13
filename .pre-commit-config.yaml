@@ -81,12 +81,6 @@ repos:
     language: system
     types: [python]
     stages: [pre-commit]
-  - id: hadolint
-    name: hadolint
-    entry: hadolint
-    language: system
-    files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
-    stages: [pre-commit]
 - repo: local
   hooks:
   - id: gate

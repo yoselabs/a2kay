@@ -1,9 +1,0 @@
-# hadolint config: every ignored rule carries why.
-ignored:
-  # Pin apt package versions: the base image tag fixes the Debian release, and Debian drops superseded
-  # package versions from its mirrors, so an exact pin breaks the build on the next security update.
-  - DL3008
-  # `COPY --from` a name that is no earlier stage: scripts/prune/test.Dockerfile copies from `shelf` and
-  # `head`, which are named build contexts (`docker build --build-context shelf=... head=...`, `just
-  # test-image`), not stages. hadolint cannot see build contexts.
-  - DL3022

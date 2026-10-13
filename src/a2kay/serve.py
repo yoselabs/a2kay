@@ -34,6 +34,7 @@ from async_scope import ResourceScope
 from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
+from a2kay.cli.verbs import write_verb_table
 from a2kay.core.sensitivity import NORMAL
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components
@@ -165,6 +166,7 @@ async def serve_cli_endpoint(c: Components) -> AsyncGenerator[str]:
         resolve_cli_token(c.layout),
     )
     path = c.layout.cli_url_path
+    write_verb_table()  # the fast path beside this server reads it (cli-fast-path D3)
     async with serve_mcp(app) as url:
         atomic_write_text(path, url)
         try:

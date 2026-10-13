@@ -51,6 +51,8 @@ from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.routers._base import Router
 
 
@@ -119,6 +121,7 @@ def init_vault(
     vault_root: Path | None = None,
     config_root: Path | None = None,
     pack: str | None = None,
+    jobs: Collection[str] | None = None,
 ) -> VaultLayout:
     """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
@@ -126,7 +129,8 @@ def init_vault(
     ``.gitattributes``, and installs the selected ontology pack into
     ``.a2kay/ontology/`` (ADR 0014), whose ``pack.yml`` marks the folder as a
     vault. The pack is chosen by ``pack``, else ``$A2KAY_PACK``, else the neutral ``kernel``
-    default; ``"none"`` is a clean slate (zero kinds). Idempotent: an existing vault gets
+    default; ``"none"`` is a clean slate (zero kinds). ``jobs`` picks the bundled jobs a new
+    vault gets (``None``: all of them; see :func:`install_bootstrap`). Idempotent: an existing vault gets
     only what is missing and a refreshed managed region; its pack is never re-selected. Runs
     no git command (init-only-vaults D3, D7).
     """
@@ -136,7 +140,7 @@ def init_vault(
     layout.ensure_derived()
     if not layout.is_vault():
         selected = pack if pack is not None else os.environ.get("A2KAY_PACK", DEFAULT_PACK)
-        install_bootstrap(layout, pack=selected)
+        install_bootstrap(layout, pack=selected, jobs=jobs)
     return layout
 
 

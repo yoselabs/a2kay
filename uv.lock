@@ -58,6 +58,7 @@ dependencies = [
     { name = "mcp" },
     { name = "mcp-arg-errors" },
     { name = "mcp-bridge" },
+    { name = "mcp-call" },
     { name = "mcp-clients" },
     { name = "page-tsv" },
     { name = "partial-time" },
@@ -121,7 +122,7 @@ requires-dist = [
     { name = "event-bus", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=event-bus-v0.1.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "fts-query", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=fts-query-v0.1.0" },
-    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.6.0" },
+    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.6.1" },
     { name = "jsonl-log", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=jsonl-log-v0.1.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "launchd-agent", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=launchd-agent-v0.2.0" },
@@ -131,6 +132,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.20,<2" },
     { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.2.0" },
     { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0" },
+    { name = "mcp-call", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=mcp-call-v0.1.0" },
     { name = "mcp-clients", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=mcp-clients-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
     { name = "partial-time", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=partial-time-v0.1.0" },
@@ -1218,8 +1220,8 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.6.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.6.0#3a515550a0062d7a0c1c2c42b2d4529bb6f7dc7b" }
+version = "0.6.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.6.1#b1714d45a419f6b8f3edbd9b499f7049bf994ba5" }
 
 [[package]]
 name = "griffelib"
@@ -2031,6 +2033,14 @@ version = "0.1.0"
 source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0#ceea71387a91fcb477befc9c9309a00d8172a25c" }
 dependencies = [
     { name = "fastmcp" },
+    { name = "httpx" },
+]
+
+[[package]]
+name = "mcp-call"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=mcp-call-v0.1.0#beb1de3ad5d4235bc7e9ace723cb6ed651c525a0" }
+dependencies = [
     { name = "httpx" },
 ]
 

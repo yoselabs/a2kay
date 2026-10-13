@@ -205,6 +205,27 @@ def test_a_reinstall_over_an_edited_type_yaml(tmp_path: Path, edit: str, force: 
     assert expected in yml.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("jobs", "installed"),
+    [
+        (None, set(BOOTSTRAP_JOB_NAMES)),
+        ((), set()),
+        (("profile_regen",), {"profile_regen"}),
+    ],
+)
+def test_install_ships_exactly_the_jobs_asked_for(tmp_path: Path, jobs: tuple[str, ...] | None, installed: set[str]) -> None:
+    """`jobs=None` ships every bundled job; a tuple ships exactly those, and the pack's kinds all the same."""
+    layout = _layout(tmp_path)
+    install_bootstrap(layout, pack="k", jobs=jobs)
+    assert {p.stem for p in layout.jobs_dir.glob("*.py")} == installed
+    assert (layout.ontology_dir / "project.yml").exists()
+
+
+def test_install_refuses_a_job_it_does_not_ship(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="profile-regen"):
+        install_bootstrap(_layout(tmp_path), pack="k", jobs=("profile-regen",))
+
+
 def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:
     """The regen job ships into the vault jobs dir but does not run until trusted."""
     layout = _layout(tmp_path)
