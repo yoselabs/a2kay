@@ -60,7 +60,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _components(tmp_path: Path) -> Components:
     vault, config = tmp_path / "vault", tmp_path / "cfg"
-    layout = init_vault("kay-test", vault_root=vault, config_root=config, pack="k")
+    layout = init_vault("kay-test", vault_root=vault, config_root=config, plugin="k")
     install_fixture_kinds(layout.ontology_dir)
     notes = layout.vault_root / "Notes"
     notes.mkdir(parents=True, exist_ok=True)
@@ -141,7 +141,7 @@ def test_a_cold_search_does_not_rebuild_the_graph(tmp_path: Path, monkeypatch: p
 
 
 def test_an_empty_vault_builds_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", pack="kernel")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", plugin="kernel")
     builds = _counting(monkeypatch, SearchStore, "build")
 
     run(c.search_router.search(query="nothing", mode="lex"))

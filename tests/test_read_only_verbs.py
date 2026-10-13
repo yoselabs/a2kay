@@ -32,7 +32,7 @@ def _populated(tmp_path: Path) -> Components:
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
-    c = init_and_build("read-only", vault_root=vault, config_root=tmp_path / "config", pack="k")
+    c = init_and_build("read-only", vault_root=vault, config_root=tmp_path / "config", plugin="k")
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "init")
     brief = tmp_path / "brief.txt"

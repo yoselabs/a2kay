@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from tests.conftest import Vault
 
 
-def test_vault_scaffolds_and_loads_the_pack(vault: Vault) -> None:
+def test_vault_scaffolds_and_loads_the_plugin(vault: Vault) -> None:
     """The default fixture reproduces the block 31 modules copied verbatim."""
     assert (vault.root / ".a2kay" / "ontology" / "project.yml").exists()
     assert "project" in vault.ontology.schemas
@@ -42,9 +42,9 @@ def test_git_vault_is_committable(git_vault: Vault) -> None:
     assert (git_vault.root / ".gitattributes").exists()
 
 
-@pytest.mark.parametrize("vault", [{"pack": "kernel"}], indirect=True)
-def test_vault_takes_an_indirect_pack(vault: Vault) -> None:
-    """`company` is a `k`-pack kind; the neutral kernel pack does not carry it."""
+@pytest.mark.parametrize("vault", [{"plugin": "kernel"}], indirect=True)
+def test_vault_takes_an_indirect_plugin(vault: Vault) -> None:
+    """`company` is a `k`-plugin kind; the neutral kernel plugin does not carry it."""
     assert "company" not in vault.ontology.schemas
     assert "person" in vault.ontology.schemas
 

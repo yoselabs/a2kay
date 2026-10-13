@@ -72,7 +72,7 @@ def test_init_makes_a_vault_and_running_it_again_changes_nothing(tmp_path: Path)
 
     assert first.returncode == 0, first.stderr
     assert second.returncode == 0, second.stderr
-    for path in (".a2kay/pack.yml", ".gitignore", ".gitattributes"):
+    for path in (".a2kay/plugin.yml", ".gitignore", ".gitattributes"):
         assert path in after_first
     assert any(p.startswith(".a2kay/ontology/") for p in after_first)
     assert _tree(folder) == after_first
@@ -89,14 +89,14 @@ def test_init_keeps_the_owners_gitignore_lines(tmp_path: Path) -> None:
     assert ".*.tmp" in text
 
 
-def test_init_with_a_pack_installs_that_pack(tmp_path: Path) -> None:
+def test_init_with_a_plugin_installs_that_plugin(tmp_path: Path) -> None:
     folder = tmp_path / "vault"
     folder.mkdir()
 
-    done = _a2kay(tmp_path, "init", "--pack", "none", "--vault", str(folder))
+    done = _a2kay(tmp_path, "init", "--plugin", "none", "--vault", str(folder))
 
     assert done.returncode == 0, done.stderr
-    # `none` installs no pack kinds; core kinds (`profile`, ADR 0037) come with every vault.
+    # `none` installs no plugin kinds; core kinds (`profile`, ADR 0037) come with every vault.
     installed = {p.name for p in (folder / ".a2kay" / "ontology").glob("*.yml")}
     assert "profile.yml" in installed
     assert not installed & {"note.yml", "person.yml", "project.yml"}

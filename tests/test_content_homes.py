@@ -22,17 +22,17 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 
-def _k(tmp_path: Path, pack: str = "k") -> Components:
-    return init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", pack=pack)
+def _k(tmp_path: Path, plugin: str = "k") -> Components:
+    return init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", plugin=plugin)
 
 
 def _targets(c: Components, ref: str, edge_type: str) -> list[str | None]:
     return [e.target_uri for e in c.graph.outgoing(f"kay://entity/{ref}") if e.edge_type == edge_type]
 
 
-@pytest.mark.parametrize("pack", ["kernel", "k"])
-def test_call_attendees_are_typed_edges(tmp_path: Path, pack: str) -> None:
-    c = _k(tmp_path, pack)
+@pytest.mark.parametrize("plugin", ["kernel", "k"])
+def test_call_attendees_are_typed_edges(tmp_path: Path, plugin: str) -> None:
+    c = _k(tmp_path, plugin)
     person = run(c.entity_router.create(type_="person", title="Robin Vale"))
     project = run(c.entity_router.create(type_="project", title="Acme rollout"))
     call = run(
@@ -66,18 +66,18 @@ def test_call_companies_link_to_a_company(tmp_path: Path) -> None:
     assert _targets(c, call.ref, "companies") == [f"kay://entity/{company.ref}"]
 
 
-@pytest.mark.parametrize("pack", ["kernel", "k"])
-def test_a_research_has_no_verdict_and_a_project_keeps_its_tags(tmp_path: Path, pack: str) -> None:
-    c = _k(tmp_path, pack)
+@pytest.mark.parametrize("plugin", ["kernel", "k"])
+def test_a_research_has_no_verdict_and_a_project_keeps_its_tags(tmp_path: Path, plugin: str) -> None:
+    c = _k(tmp_path, plugin)
     project = run(c.entity_router.create(type_="project", title="Zephyr pilot", fields={"tags": ["pilot"]}))
     assert run(c.entity_router.read(ref=project.ref)).fields["tags"] == ["pilot"]
     with pytest.raises(A2KayError, match="undeclared_field"):
         run(c.entity_router.create(type_="research", title="Harness survey", fields={"verdict": "Use the small one."}))
 
 
-@pytest.mark.parametrize("pack", ["kernel", "k"])
-def test_an_ongoing_open_research_filters_as_open(tmp_path: Path, pack: str) -> None:
-    c = _k(tmp_path, pack)
+@pytest.mark.parametrize("plugin", ["kernel", "k"])
+def test_an_ongoing_open_research_filters_as_open(tmp_path: Path, plugin: str) -> None:
+    c = _k(tmp_path, plugin)
     research = run(c.entity_router.create(type_="research", title="AI factories", fields={"horizon": "ongoing", "status": "open"}))
     run(c.entity_router.create(type_="research", title="Harness survey", fields={"status": "concluded"}))
 

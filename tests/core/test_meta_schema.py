@@ -9,7 +9,7 @@ from ruamel.yaml import YAML
 
 from a2kay.core.meta_schema import validate_type_definition
 
-_PACKS = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "packs"
+_PLUGINS = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "plugins"
 _YAML = YAML(typ="safe")
 
 
@@ -129,7 +129,7 @@ def test_projection_bad_source_role_rejected() -> None:
 
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
-    yml_files = sorted([*_PACKS.glob("*/ontology/*.yml"), *(_PACKS.parent / "core").glob("ontology/*.yml")])
+    yml_files = sorted([*_PLUGINS.glob("*/ontology/*.yml"), *(_PLUGINS.parent / "core").glob("ontology/*.yml")])
     # kernel (16) + k (6 overrides/additions) + the core `ask` and `profile` (ADR 0037) = 24
     # shipped kind definitions.
     assert len(yml_files) == 24, f"expected 24 shipped kind files, found {len(yml_files)}"
@@ -188,7 +188,7 @@ def test_a_kind_cannot_declare_a_field_named_when() -> None:
 
 def test_every_bundled_time_key_names_a_datetime_field() -> None:
     timed: list[str] = []
-    for path in sorted(_PACKS.glob("*/ontology/*.yml")):
+    for path in sorted(_PLUGINS.glob("*/ontology/*.yml")):
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert [r for r in validate_type_definition(raw) if r.startswith("time")] == [], path
         if "time" in raw:
@@ -244,7 +244,7 @@ def test_an_object_or_undeclared_field_in_a_summary_is_refused_naming_it() -> No
 
 def test_bundled_kinds_declare_a_valid_summary_with_domain_time_first() -> None:
     summarized: set[str] = set()
-    for path in sorted(_PACKS.glob("*/ontology/*.yml")):
+    for path in sorted(_PLUGINS.glob("*/ontology/*.yml")):
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert [r for r in validate_type_definition(raw) if r.startswith("summary")] == [], path
         if "summary" not in raw:
@@ -285,7 +285,7 @@ def test_a_bad_class_value_is_refused_naming_it(classes: dict[str, list[str]], n
 
 
 def test_bundled_status_enums_declare_valid_classes() -> None:
-    for path in sorted(_PACKS.glob("*/ontology/*.yml")):
+    for path in sorted(_PLUGINS.glob("*/ontology/*.yml")):
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert [r for r in validate_type_definition(raw) if "classes" in r] == [], path
         for field in raw.get("fields") or []:

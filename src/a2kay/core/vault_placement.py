@@ -19,7 +19,7 @@ for "does this type nest under a parent" — stops being written twice.
 
 **The ontology file format does not change.** ``file_pattern`` and ``shape`` stay
 authored keys on ``EntityType``, which IS the ``.yml`` (AGENTS.md §2: a model is a
-codec). A nested ``placement:`` block would be a migration of every pack and every
+codec). A nested ``placement:`` block would be a migration of every plugin and every
 user's vault to buy nothing a property does not already buy. :attr:`EntityType.placement`
 derives this from those keys.
 

@@ -55,7 +55,7 @@ def _vault(tmp_path: Path, *, remote: bool = False) -> Components:
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
-    c = init_and_build("lfs", vault_root=vault, config_root=tmp_path / "config", pack="k")
+    c = init_and_build("lfs", vault_root=vault, config_root=tmp_path / "config", plugin="k")
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap")
     if remote:

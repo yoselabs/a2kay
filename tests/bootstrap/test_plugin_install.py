@@ -1,4 +1,4 @@
-"""Pack-aware installer: kernel default, k layering, clean-slate, marker."""
+"""Plugin-aware installer: kernel default, k layering, clean-slate, marker."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from ruamel.yaml import YAML
 
 from a2kay.bootstrap.install import (
     install_bootstrap,
-    pack_kinds,
-    resolve_pack_chain,
+    plugin_kinds,
+    resolve_plugin_chain,
 )
 from a2kay.core.layout import VaultLayout
 from a2kay.services.ontology_store import OntologyStore
@@ -37,10 +37,10 @@ _KERNEL_KINDS = {
     "journal",
 }
 _K_ADDS = {"company"}
-#: Installed on every vault whatever the pack (ADR 0037).
+#: Installed on every vault whatever the plugin (ADR 0037).
 _CORE = {"ask", "profile"}
 # Core kinds stored inline in their owner (ADR 0038): a definition file, never a file kind.
-_CORE_INLINE: set[str] = set()  # `statement` moved to the kernel pack (a2kay-dhl.4)
+_CORE_INLINE: set[str] = set()  # `statement` moved to the kernel plugin (a2kay-dhl.4)
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -53,7 +53,7 @@ def _installed_kinds(layout: VaultLayout) -> set[str]:
     return set(store.names())
 
 
-def test_default_pack_is_kernel_only(tmp_path: Path) -> None:
+def test_default_plugin_is_kernel_only(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     kinds = _installed_kinds(layout)
@@ -74,9 +74,9 @@ def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
     assert store.get("research").file_pattern == "Researches/{slug}/README.md"
 
 
-def test_k_pack_layers_over_kernel(tmp_path: Path) -> None:
+def test_k_plugin_layers_over_kernel(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     kinds = _installed_kinds(layout)
     assert kinds >= _KERNEL_KINDS
     assert kinds >= _K_ADDS
@@ -103,7 +103,7 @@ def test_kernel_kinds_declare_identity_conventions(tmp_path: Path) -> None:
 
 def test_company_declares_enrichment_fields(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     company = {f.name for f in store.get("company").fields}
@@ -114,13 +114,13 @@ def test_company_declares_enrichment_fields(tmp_path: Path) -> None:
 
 def test_clean_slate_installs_only_the_core_kinds(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    result = install_bootstrap(layout, pack="none")
+    result = install_bootstrap(layout, plugin="none")
     assert result == {
         "copied": ["ontology/ask.yml", "ontology/profile.yml"],
         "skipped": [],
     }
     assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE | _CORE_INLINE
-    # No pack jobs either: a power user builds the rest via register.
+    # No plugin jobs either: a power user builds the rest via register.
     assert list(layout.jobs_dir.glob("*.py")) == []
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
@@ -138,7 +138,7 @@ def test_preexisting_user_file_not_clobbered(tmp_path: Path) -> None:
     assert "Initiatives" in yml.read_text(encoding="utf-8")
 
 
-def test_force_refreshes_pack(tmp_path: Path) -> None:
+def test_force_refreshes_plugin(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     yml = layout.ontology_dir / "project.yml"
@@ -148,37 +148,68 @@ def test_force_refreshes_pack(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("pack", "installed"),
+    ("plugin", "installed"),
     [
         pytest.param("k", ["kernel", "k"], id="installed-chain"),
         pytest.param("none", [], id="empty-for-clean-slate"),
     ],
 )
-def test_marker_records_installed_chain(tmp_path: Path, pack: str, installed: list[str]) -> None:
+def test_marker_records_installed_chain(tmp_path: Path, plugin: str, installed: list[str]) -> None:
     layout = _layout(tmp_path)
-    install_bootstrap(layout, pack=pack)
-    assert layout.pack_marker.exists()
-    marker = YAML(typ="safe").load(layout.pack_marker.read_text(encoding="utf-8"))
+    install_bootstrap(layout, plugin=plugin)
+    assert layout.plugin_marker.exists()
+    marker = YAML(typ="safe").load(layout.plugin_marker.read_text(encoding="utf-8"))
     assert marker["installed"] == installed
     assert marker["version"] == 1
 
 
-def test_resolve_pack_chain_is_base_first() -> None:
-    assert resolve_pack_chain("kernel") == ["kernel"]
-    assert resolve_pack_chain("k") == ["kernel", "k"]
+def test_resolve_plugin_chain_is_base_first() -> None:
+    assert resolve_plugin_chain("kernel") == ["kernel"]
+    assert resolve_plugin_chain("k") == ["kernel", "k"]
 
 
-def test_pack_kinds_merges_bases() -> None:
-    assert set(pack_kinds("kernel")) == _KERNEL_KINDS
-    assert set(pack_kinds("k")) == _KERNEL_KINDS | _K_ADDS
-    assert pack_kinds("none") == []
+def test_plugin_kinds_merges_bases() -> None:
+    assert set(plugin_kinds("kernel")) == _KERNEL_KINDS
+    assert set(plugin_kinds("k")) == _KERNEL_KINDS | _K_ADDS
+    assert plugin_kinds("none") == []
 
 
 def test_no_shipped_kind_carries_statements(tmp_path: Path) -> None:
     """ontology-v2 replaced inline statements with first-class claims."""
     layout = _layout(tmp_path)
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     for kind in store.names():
         assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"
+
+
+def _fake_plugins(base: Path, monkeypatch: pytest.MonkeyPatch, manifests: dict[str, str]) -> None:
+    """A bootstrap tree whose ``plugins/`` holds only these manifests (folder -> plugin.yml text)."""
+    for folder, text in manifests.items():
+        (base / "plugins" / folder / "ontology").mkdir(parents=True)
+        (base / "plugins" / folder / "plugin.yml").write_text(text, encoding="utf-8")
+    (base / "core" / "ontology").mkdir(parents=True)
+    monkeypatch.setattr("a2kay.bootstrap.install._bootstrap_root", lambda: base)
+
+
+def test_a_plugin_whose_required_plugin_is_missing_does_not_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_plugins(tmp_path / "tree", monkeypatch, {"crm": "name: crm\nrequires: [mail, calendar]\n", "mail": "name: mail\n"})
+    layout = _layout(tmp_path)
+    with pytest.raises(ValueError, match=r"requires .mail., .calendar.") as exc:
+        install_bootstrap(layout, plugin="crm")
+    assert "not installed" in str(exc.value)
+    assert not layout.plugin_marker.exists()
+
+
+def test_required_plugins_installed_alongside_satisfy_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_plugins(tmp_path / "tree", monkeypatch, {"crm": "name: crm\nrequires: [mail]\n", "mail": "name: mail\n"})
+    layout = _layout(tmp_path)
+    install_bootstrap(layout, plugin=["crm", "mail"], jobs=())
+    assert YAML(typ="safe").load(layout.plugin_marker.read_text(encoding="utf-8"))["installed"] == ["crm", "mail"]
+
+
+def test_two_plugins_with_one_name_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_plugins(tmp_path / "tree", monkeypatch, {"crm": "name: crm\n", "crm2": "name: crm\n"})
+    with pytest.raises(ValueError, match="duplicate plugin name 'crm'"):
+        install_bootstrap(_layout(tmp_path), plugin="crm")

@@ -332,3 +332,23 @@ def test_a_file_edited_between_loads_is_read_again(tmp_path: Path) -> None:
 
     assert store.get("timeline").shape == "container"
     assert twin.get("timeline").shape == "leaf"
+
+
+def _plugin_kind(name: str) -> EntityType:
+    return EntityType(name=name, file_pattern=f"{name}/{{id}}.md", shape="leaf")
+
+
+def test_a_bare_name_finds_the_one_plugin_kind_that_has_it(tmp_path: Path) -> None:
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_plugin_kind("crm.contact"))
+    assert store.get("contact").name == "crm.contact"
+    assert store.get("crm.contact").name == "crm.contact"
+
+
+def test_a_bare_name_two_plugins_share_is_refused_with_both(tmp_path: Path) -> None:
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_plugin_kind("crm.contact"))
+    store.upsert(_plugin_kind("mail.contact"))
+    with pytest.raises(UnknownTypeError) as exc:
+        store.get("contact")
+    assert exc.value.details["candidates"] == ["crm.contact", "mail.contact"]

@@ -45,8 +45,21 @@ Feature: Make a folder into a vault
     When the owner runs "git check-ignore Projects/7/README.md"
     Then the exit code is "1"
 
-  Scenario: The none pack gives only the kernel kinds
-    When the owner runs "a2kay init --pack none"
+  Scenario: Init renames the marker of a vault made before packs became plugins
+    Given the owner puts the file ".a2kay/pack.yml" in the vault containing:
+      """
+      version: 1
+      installed:
+        - kernel
+      """
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "updated the knowledge base"
+    And the vault holds ".a2kay/plugin.yml"
+    And the vault holds no ".a2kay/pack.yml"
+
+  Scenario: The none plugin gives only the kernel kinds
+    When the owner runs "a2kay init --plugin none"
     Then the vault holds ".a2kay/ontology/profile.yml"
     And the vault holds no ".a2kay/ontology/project.yml"
     And the vault holds no ".a2kay/jobs/*.py"

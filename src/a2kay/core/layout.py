@@ -138,14 +138,33 @@ class VaultLayout:
         return self.dot_a2kay / "jobs"
 
     @property
-    def pack_marker(self) -> Path:
-        """Descriptive record of the installed ontology pack(s) (ADR 0014 companion), and the
+    def plugin_marker(self) -> Path:
+        """Descriptive record of the installed ontology plugin(s) (ADR 0014 companion), and the
         mark that this folder is a vault (init-only-vaults D1)."""
+        return self.dot_a2kay / "plugin.yml"
+
+    @property
+    def legacy_marker(self) -> Path:
+        """The marker before the pack -> plugin rename; `a2kay init` renames it (:meth:`migrate_marker`)."""
         return self.dot_a2kay / "pack.yml"
 
     def is_vault(self) -> bool:
-        """True when `a2kay init` has made this folder a vault (or it is a clone of one)."""
-        return self.pack_marker.is_file()
+        """True when `a2kay init` has made this folder a vault (or it is a clone of one).
+
+        A vault not yet migrated from the old marker name still is one: it opens, and `init` renames it.
+        """
+        return self.plugin_marker.is_file() or self.legacy_marker.is_file()
+
+    def migrate_marker(self) -> bool:
+        """Rename the old ``.a2kay/pack.yml`` to ``plugin.yml``; True when it renamed one.
+
+        The content is unchanged (the same ``installed:`` list). When both exist the new one
+        wins and the old one is left alone, for the owner to remove.
+        """
+        if self.plugin_marker.exists() or not self.legacy_marker.is_file():
+            return False
+        self.legacy_marker.rename(self.plugin_marker)
+        return True
 
     @property
     def prompt_path(self) -> Path:

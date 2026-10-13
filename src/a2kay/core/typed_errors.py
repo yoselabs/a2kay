@@ -438,7 +438,7 @@ class DerivedStoreDamagedError(A2KayError):
 
 class NotAVaultError(A2KayError):
     """The folder a command was pointed at is not a knowledge base: it has no
-    ``.a2kay/pack.yml``. Only `a2kay init` makes one (init-only-vaults D1, D2).
+    ``.a2kay/plugin.yml``. Only `a2kay init` makes one (init-only-vaults D1, D2).
     ``details``: ``vault``."""
 
     kind: ClassVar[ErrorKind] = "input"

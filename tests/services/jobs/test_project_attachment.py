@@ -172,7 +172,7 @@ _HTML = b"<html><body><h1>Deck</h1><p>hello world</p></body></html>"
 
 def _real_world(tmp_path: Path) -> tuple[JobContext, str, Path]:
     """A kernel vault holding a pending ``artifact`` whose source is ``_HTML``; returns its stored copy."""
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     router = v.entity_router()
     ctx = JobContext(

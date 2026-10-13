@@ -32,7 +32,7 @@ def _entity(v: Vault) -> EntityRouter:
 
 
 def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
-    entity = _entity(build_vault(tmp_path, pack="kernel"))
+    entity = _entity(build_vault(tmp_path, plugin="kernel"))
 
     with pytest.raises(ValidationFailedError, match="undeclared_field") as exc:
         run(entity.create(type_="project", title="Acme", fields={"mood": "cautious"}))
@@ -43,7 +43,7 @@ def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
 
 
 def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     entity = _entity(v)
 
     created = run(entity.create(type_="project", title="Acme", fields={"extra": {"mood": "cautious", "seen": "[[note/x]]"}}))
@@ -53,14 +53,14 @@ def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None
 
 
 def test_every_kind_inherits_extra_and_base_is_not_a_kind(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
 
     assert all("extra" in {f.name for f in s.fields} for s in v.ontology.schemas.values())
     assert "base" not in v.ontology.names()
 
 
 def test_the_inherited_field_is_not_written_into_the_kind(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     v.ontology.upsert(v.ontology.get("note"))
 
     assert "extra" not in (v.layout.ontology_dir / "note.yml").read_text(encoding="utf-8")
@@ -72,7 +72,7 @@ def test_a_server_owned_key_never_reaches_the_check(tmp_path: Path) -> None:
     from a2kay.core import frontmatter_io  # noqa: PLC0415
     from a2kay.services.files.parse import parse  # noqa: PLC0415
 
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     svc = ValidationService(schemas=v.ontology)
     note = v.layout.vault_root / "Notes" / "x.md"
     note.parent.mkdir(parents=True, exist_ok=True)
@@ -86,7 +86,7 @@ def test_a_server_owned_key_never_reaches_the_check(tmp_path: Path) -> None:
 
 
 def test_the_doctor_reports_a_file_on_disk(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     root = v.layout.vault_root
     (root / "Notes").mkdir()
     (root / "Notes/idea.md").write_text("---\ntype: note\ntitle: Idea\nof: something\n---\nbody\n", encoding="utf-8")

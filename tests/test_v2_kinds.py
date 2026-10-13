@@ -1,7 +1,7 @@
 """The ontology-v2 kinds, one scenario per rule their specs state (openspec/changes/ontology-v2).
 
 Each kind has one job and names its neighbour; these pin what the kinds refuse, where they
-live and what links them, against the shipped packs.
+live and what links them, against the shipped plugins.
 """
 
 from __future__ import annotations
@@ -188,7 +188,7 @@ def test_a_person_keeps_an_optional_field(kb: _Kb, fields: dict[str, Any], key: 
 
 
 def test_a_kernel_person_may_say_where_they_are(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
         ontology=v.ontology,

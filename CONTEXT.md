@@ -43,7 +43,7 @@ Vault ─ the .md corpus; the single source of truth
 ### Vault
 The user's corpus of Markdown files and the root A2K governs. The single source of truth; everything
 else is derived from it. Canonical: **vault** (never "kb", "repo", or "store" for this concept).
-A folder is a vault when it holds `.a2kay/pack.yml`; only `a2kay init` writes one, and every other
+A folder is a vault when it holds `.a2kay/plugin.yml`; only `a2kay init` writes one, and every other
 command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vault`, `init_vault`,
 `validate_vault`, `trust_vault`.
 
@@ -122,7 +122,7 @@ resending it in `fields`, which is refused. A `list[…]` keeps its order and is
 ### Relation
 A **declared** ontology arc from one Type to another (design-time intent). Canonical: **relation**.
 Code: `RelationSpec`, `RelationDescription`, `required_relations` / `allowed_relations`. A relation is
-*materialized* at runtime as an [Edge](#edge). In both packs every relation is a folder child a
+*materialized* at runtime as an [Edge](#edge). In both plugins every relation is a folder child a
 kind may hold (project → decision); a link written in frontmatter is a [link field](#link-field).
 
 ---
@@ -343,7 +343,7 @@ and `is_indexable` for the walk all three compose into.
 ### declared location
 Where a type's entities live is stated **once**, by that type's `file_pattern`, and resolved from the
 ontology — never spelled in code. Code: `services/ontology_store.declared_path`, `profile_kernel_path`,
-`inbox_dir_path`. A vault whose pack registers no `profile` kind still has an identity kernel, so a
+`inbox_dir_path`. A vault whose plugin registers no `profile` kind still has an identity kernel, so a
 single fallback exists (`PROFILE_KERNEL_FALLBACK`, `core.inbox.INBOX_DIR`) and lives in one module.
 `tests/services/test_declared_locations.py` fails any module that spells one instead of asking.
 
@@ -407,10 +407,10 @@ only through it.
 
 ### core kind
 **A kind the engine itself depends on by name**, so every vault has it (ADR 0037). Packaged with
-a2kay (`a2kay.bootstrap.core`), registered on every vault whatever pack was installed, overridable
+a2kay (`a2kay.bootstrap.core`), registered on every vault whatever plugin was installed, overridable
 by the vault's own definition, and never deletable (`delete_type` refuses with `core_kind`). Today:
 `profile`, the identity kernel, and [`ask`](#ask). Code: `CORE_KINDS`. `statement` was one until the evidence
-matcher became the kernel-pack `match-evidence` job (a2kay-dhl.4). Not a core kind: a kind only a bundled job
+matcher became the kernel-plugin `match-evidence` job (a2kay-dhl.4). Not a core kind: a kind only a bundled job
 needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped while it is missing.
 
 ### link field
@@ -471,7 +471,7 @@ in its new folder. It is a [file storage](#file-storage) naming detail and **nev
 entity's [id](#id) is minted vault-wide and written in frontmatter. `0003` means "the third decision
 in this project"; `decision/3` is unrelated. _Avoid_: ordinal, counter, `n` as a name for the id.
 
-## Kinds (the kernel pack, ontology-v2)
+## Kinds (the kernel plugin, ontology-v2)
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 capture and containers:
@@ -559,8 +559,10 @@ that an EntityType is itself well-formed.
 kinds, [aspects](#aspect), guidance, jobs, importers and screens. An agent discovers by plugin:
 `intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. A kind is named
 `plugin.kind` (`crm.contact`); two plugins with one name are refused, and a plugin whose required
-plugins are missing does not install. The code still says `pack` (`bootstrap/packs/`, `pack.yml`)
-until it is renamed. _Avoid_: pack (in new text), module, add-on, extension.
+plugins are missing does not install. A plugin is `bootstrap/plugins/<name>/plugin.yml`
+(`name`, `description`, `extends`, `requires`, `kinds`); the vault records the installed ones in
+`.a2kay/plugin.yml`. A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
+_Avoid_: pack, module, add-on, extension.
 
 ### aspect
 **A plugin's fields on another kind's entity**, in the same file (ADR 0042 item 11). Robin stays a

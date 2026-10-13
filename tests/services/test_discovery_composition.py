@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 def _ontology(tmp_path: Path) -> OntologyStore:
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     store.load()
     return store

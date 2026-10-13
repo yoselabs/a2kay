@@ -89,7 +89,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     meta, _e, _l, ontology, _g = _setup(tmp_path)
     out = run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
-    # k pack = kernel's 15 kinds (10 original + register/register_item/journal/stage
+    # k plugin = kernel's 15 kinds (10 original + register/register_item/journal/stage
     # + dropped_file) + k's 3 additions (scoping_doc, profile, company) = 18.
     assert len(out.ontology) == 20
     for kind in out.ontology:
@@ -169,7 +169,7 @@ def test_intro_constitution_carries_global_and_scope_spine(tmp_path: Path) -> No
 
 def test_intro_constitution_absent_is_null(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    # No constitution seed in this vault (k pack ships none yet at test time).
+    # No constitution seed in this vault (k plugin ships none yet at test time).
     layout = _setup(tmp_path)[2]
     layout.constitution_path.unlink(missing_ok=True)
     out = run(meta.intro(sections=["constitution"]))

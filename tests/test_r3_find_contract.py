@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
-    comp = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    comp = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
     for i in (1, 2, 10, 100):
         run(comp.entity_router.create(type_="project", id_=str(i), title=f"P{i}", fields={"tags": ["kept"]} if i < 10 else {}))
     return comp

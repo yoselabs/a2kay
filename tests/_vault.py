@@ -24,7 +24,7 @@ FIXTURE_KINDS = Path(__file__).parent / "fixture_kinds"
 
 
 def install_fixture_kinds(ontology_dir: Path) -> None:
-    """Copy the test-only kinds into a vault's ontology folder, beside its pack's."""
+    """Copy the test-only kinds into a vault's ontology folder, beside its plugin's."""
     for src in FIXTURE_KINDS.glob("*.yml"):
         shutil.copyfile(src, ontology_dir / src.name)
 
@@ -54,12 +54,12 @@ def init_and_build(
     instance: str = "default",
     vault_root: Path | None = None,
     config_root: Path | None = None,
-    pack: str | None = None,
+    plugin: str | None = None,
     jobs: Collection[str] | None = None,
 ) -> Components:
     """A vault made as `a2kay init` makes it, plus the test kinds, opened. ``jobs`` picks the
     bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own)."""
-    layout = init_vault(instance, vault_root=vault_root, config_root=config_root, pack=pack, jobs=jobs)
-    if pack != "none":
+    layout = init_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin, jobs=jobs)
+    if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     return build_components(instance, vault_root=vault_root, config_root=config_root)

@@ -65,13 +65,13 @@ def test_a_bad_cardinality_is_a_finding() -> None:
     assert validate_type_definition(raw) != []
 
 
-def test_the_shipped_packs_use_children(tmp_path: Path) -> None:
+def test_the_shipped_plugins_use_children(tmp_path: Path) -> None:
     from a2kay.bootstrap.install import install_bootstrap  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve("t", tmp_path / "vault", tmp_path / "cfg")
     layout.scaffold_config()
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
 

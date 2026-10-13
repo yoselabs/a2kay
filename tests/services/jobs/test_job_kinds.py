@@ -79,7 +79,7 @@ def test_validate_vault_reports_a_job_whose_kind_is_missing(tmp_path: Path) -> N
     from tests._helpers import run  # noqa: PLC0415
     from tests.conftest import build_vault  # noqa: PLC0415
 
-    v = build_vault(tmp_path, pack="none")
+    v = build_vault(tmp_path, plugin="none")
     _job(v.layout, "needs-note", kinds=["note"])
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root, jobs_dir=v.layout.jobs_dir)

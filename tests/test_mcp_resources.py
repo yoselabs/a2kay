@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 
 def _resources(tmp_path: Path, *, audit: bool = True) -> tuple[FastMCP, Components]:
-    c = init_and_build("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    c = init_and_build("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
     mcp = FastMCP("res-test")
     register_entity_resources(
         mcp, store=c.entity_store, ontology=c.ontology, graph=c.graph, intro=c.meta_router.intro, audit=c.emitter if audit else None

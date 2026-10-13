@@ -254,7 +254,7 @@ def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path, vault: Vault
     `Projects/-alpha/README.md` — a leading hyphen — while the URI carried `alpha`.
     Path and URI disagreed about the same entity.
 
-    This needs the `k` pack specifically. Under the default `kernel` pack `project`
+    This needs the `k` plugin specifically. Under the default `kernel` plugin `project`
     is `Projects/{slug}/README.md`, which has no `{id}` to mint into, so both inputs
     look identical and the bug is invisible — which is how it survived one probe
     already.

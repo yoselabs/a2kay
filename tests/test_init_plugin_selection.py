@@ -1,4 +1,4 @@
-"""`a2kay init` honors pack selection (default kernel, env, none); reopening never re-selects."""
+"""`a2kay init` honors plugin selection (default kernel, env, none); reopening never re-selects."""
 
 from __future__ import annotations
 
@@ -43,29 +43,29 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
     assert "company" not in kinds
 
 
-def test_pack_k_installs_layered_set(tmp_path: Path) -> None:
-    c = init_and_build("k-k", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="k")
+def test_plugin_k_installs_layered_set(tmp_path: Path) -> None:
+    c = init_and_build("k-k", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="k")
     kinds = _kinds(c)
     assert {"profile", "company"} <= kinds
 
 
 def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
-    c = init_and_build("k-none", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="none")
+    c = init_and_build("k-none", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="none")
     assert _kinds(c) == {"ask", "profile"}
     # The vault still booted: routers + stores wired against the core ontology.
     assert c.entity_router is not None
 
 
-def test_env_var_selects_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("A2KAY_PACK", "k")
+def test_env_var_selects_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("A2KAY_PLUGIN", "k")
     c = init_and_build("k-env", vault_root=tmp_path / "v", config_root=tmp_path / "c")
     assert "company" in _kinds(c)
 
 
 def test_marker_wins_over_reselection(tmp_path: Path) -> None:
-    """Once provisioned, a later build with a different pack does not re-select."""
+    """Once provisioned, a later build with a different plugin does not re-select."""
     v, cfg = tmp_path / "v", tmp_path / "c"
-    init_and_build("k-marker", vault_root=v, config_root=cfg, pack="k")
-    c2 = init_and_build("k-marker", vault_root=v, config_root=cfg, pack="none")
+    init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="k")
+    c2 = init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="none")
     # k kinds persist — the marker'd vault is authoritative, no wipe to clean-slate.
     assert "profile" in _kinds(c2)

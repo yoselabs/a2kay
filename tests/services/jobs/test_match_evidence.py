@@ -1,4 +1,4 @@
-"""match-evidence — the kernel-pack job that asks whether a document bears on a claim.
+"""match-evidence — the kernel-plugin job that asks whether a document bears on a claim.
 
 Driven against a real `JobContext` over real routers: the job's whole contract is what
 it writes back through `ctx` (asks, then an update of one claim), so a fake ctx would

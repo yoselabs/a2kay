@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 def _vault_with_a_note(tmp_path: Path, body: str) -> tuple[Path, Path]:
     vault, config = tmp_path / "vault", tmp_path / "config"
     vault.mkdir()
-    c = init_and_build("boot", vault_root=vault, config_root=config, pack="kernel")
+    c = init_and_build("boot", vault_root=vault, config_root=config, plugin="kernel")
     try:
         run(c.entity_router.create(type_="note", id_="n1", title="N1", body=body))
         c.search.build(vault, c.ontology.schemas)

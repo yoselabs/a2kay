@@ -147,7 +147,7 @@ class EvalVault:
 
 def open_eval_vault(base: Path, *, warm: bool) -> EvalVault:
     vault, config = base / "vault", base / "config"
-    init_vault(_INSTANCE, vault_root=vault, config_root=config, pack="k")
+    init_vault(_INSTANCE, vault_root=vault, config_root=config, plugin="k")
     corpus = build_eval_vault(vault)
     components = build_components(_INSTANCE, vault_root=vault, config_root=config)
     stats = components.search.build(vault, components.ontology.schemas)

@@ -24,8 +24,8 @@ if TYPE_CHECKING:
 TRANSCRIPT = "[00:00] me: morning\n\n[00:04] others: morning\n"
 
 
-def _setup(tmp_path: Path, *, pack: str = "k") -> tuple[EntityRouter, ValidationService, Vault]:
-    v = build_vault(tmp_path, pack=pack)
+def _setup(tmp_path: Path, *, plugin: str = "k") -> tuple[EntityRouter, ValidationService, Vault]:
+    v = build_vault(tmp_path, plugin=plugin)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = v.entity_router()
     return entity, validation, v
@@ -77,7 +77,7 @@ def test_a_transcript_satisfies_the_policy(tmp_path: Path) -> None:
 def test_nothing_is_a_child_of_a_call(tmp_path: Path) -> None:
     # A declared relation is composition. A call refers to a project; it does not
     # contain one, so `composition()` must stay empty.
-    _, _, v = _setup(tmp_path, pack="kernel")
+    _, _, v = _setup(tmp_path, plugin="kernel")
     assert v.ontology.schemas["call"].composition() == {}
 
 
@@ -98,10 +98,10 @@ def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
     assert [(e.edge_type, e.origin) for e in edges] == [("projects", "wikilink")]
 
 
-# --- the pack ------------------------------------------------------------------
+# --- the plugin ------------------------------------------------------------------
 
 
-def test_the_k_pack_inherits_call_from_the_kernel(tmp_path: Path) -> None:
+def test_the_k_plugin_inherits_call_from_the_kernel(tmp_path: Path) -> None:
     _, _, v = _setup(tmp_path)
     assert "call" in v.ontology.schemas
 

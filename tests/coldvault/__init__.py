@@ -87,7 +87,7 @@ def _add_anchor(manifest: Manifest, spec: dict[str, Any], rng: random.Random) ->
 _SLUG_ID_KINDS = {"call", "journal", "register", "artifact", "decision", "signal"}
 
 
-#: Where each anchor kind lives (the k pack's patterns, ids zero-padded as on disk).
+#: Where each anchor kind lives (the k plugin's patterns, ids zero-padded as on disk).
 _PLACES = {
     "person": "People/{num:03d}-{slug}/README.md",
     "project": "Projects/{num:03d}-{slug}/README.md",

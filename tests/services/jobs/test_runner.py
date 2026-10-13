@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
 
 
-def _layout(tmp_path: Path, pack: str | None = None) -> VaultLayout:
-    return init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack=pack)
+def _layout(tmp_path: Path, plugin: str | None = None) -> VaultLayout:
+    return init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin=plugin)
 
 
 def _trust(layout: VaultLayout) -> None:
@@ -42,7 +42,7 @@ def test_untrusted_vault_is_refused_without_exec(tmp_path: Path) -> None:
 
 
 def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
-    layout = _layout(tmp_path, pack="k")  # id-based project path → K pack
+    layout = _layout(tmp_path, plugin="k")  # id-based project path → K plugin
     write_job(
         layout,
         "mkproj",

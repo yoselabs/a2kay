@@ -30,7 +30,7 @@ def _vault(tmp_path: Path) -> Path:
 
 
 def _components(tmp_path: Path) -> Components:
-    return init_and_build("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
+    return init_and_build("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", plugin="k")
 
 
 def test_search_is_off_mcp_and_on_the_spoke_as_search_search(tmp_path: Path) -> None:

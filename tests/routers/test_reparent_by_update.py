@@ -9,7 +9,7 @@ scenarios: `tests/usecases/entities/move_an_entity.feature` and `fix_a_stale_wri
 The relocation moves what the type's shape says it owns, and nothing more. ``_relocate``
 once decided container-ness by comparing filenames, and since reparenting keeps the
 basename, every ``{parent_path}``-rooted LEAF looked folder-rooted: the directory holding
-it — with every sibling in it — was moved instead of the file. The kernel pack declares
+it — with every sibling in it — was moved instead of the file. The kernel plugin declares
 both shapes under ``{parent_path}``: ``artifact`` is ``{parent_path}/artifacts/{slug}.md``
 (leaf) and ``register`` is ``{parent_path}/registers/{slug}/README.md`` (container).
 """
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, Path]:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     entity = v.entity_router()
     run(entity.create(type_="project", id_="alpha", title="Alpha"))
     run(entity.create(type_="project", id_="beta", title="Beta"))

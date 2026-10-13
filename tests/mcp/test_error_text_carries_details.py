@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 def _call(tmp_path: Path, steps: list[tuple[str, dict[str, Any]]]) -> Any:
-    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
     server = fastmcp_server_from_components(c)
 
     async def go() -> Any:

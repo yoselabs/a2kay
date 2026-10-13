@@ -18,12 +18,12 @@ if TYPE_CHECKING:
 
 
 def _store(tmp_path: Path) -> VaultEntityStore:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     return VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
 
 
 def test_a_dropped_file_is_not_projected(tmp_path: Path) -> None:
     """Until triage says what it is, a dropped file is not a projecting artifact."""
-    schema = build_vault(tmp_path, pack="kernel").ontology.schemas["capture"]
+    schema = build_vault(tmp_path, plugin="kernel").ontology.schemas["capture"]
     assert schema.projection is None

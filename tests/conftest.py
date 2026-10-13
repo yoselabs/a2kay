@@ -46,8 +46,8 @@ if TYPE_CHECKING:
 #: directory segment, which `tmp_path` already makes unique per test.
 DEFAULT_INSTANCE = "kay-test"
 
-#: The pack 61 of 75 `install_bootstrap` calls already used.
-DEFAULT_PACK = "k"
+#: The plugin 61 of 75 `install_bootstrap` calls already used.
+DEFAULT_PLUGIN = "k"
 
 
 @dataclass
@@ -126,7 +126,7 @@ def build_vault(
     tmp_path: Path,
     *,
     instance: str = DEFAULT_INSTANCE,
-    pack: str = DEFAULT_PACK,
+    plugin: str = DEFAULT_PLUGIN,
     git_files: bool = False,
 ) -> Vault:
     """Scaffold a throwaway vault and open its ontology + graph.
@@ -139,8 +139,8 @@ def build_vault(
     layout.ensure_derived()
     if git_files:
         layout.ensure_git_files()
-    install_bootstrap(layout, pack=pack)
-    if pack != "none":
+    install_bootstrap(layout, plugin=plugin)
+    if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
@@ -155,16 +155,16 @@ def build_vault(
 def _params(request: pytest.FixtureRequest) -> dict[str, Any]:
     """Indirect-parameterization kwargs, or an empty dict.
 
-    Used as `@pytest.mark.parametrize("vault", [{"pack": "kernel"}], indirect=True)`.
+    Used as `@pytest.mark.parametrize("vault", [{"plugin": "kernel"}], indirect=True)`.
     A kwargs dict rather than a bare value because there are three independent axes
-    (`pack`, `instance`, `git_files`) and a positional convention would not say which.
+    (`plugin`, `instance`, `git_files`) and a positional convention would not say which.
     """
     return dict(getattr(request, "param", None) or {})
 
 
 @pytest.fixture
 def vault(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Vault]:
-    """A scaffolded `k`-pack vault at `kay-test`, with ontology and graph open.
+    """A scaffolded `k`-plugin vault at `kay-test`, with ontology and graph open.
 
     Function-scoped, and it has to be: `config_root` derives from `tmp_path`, the
     DuckDB sidecars hold a process-exclusive lock, and most consumers write to the
@@ -200,7 +200,7 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
         instance=params.get("instance", DEFAULT_INSTANCE),
         vault_root=tmp_path / "vault",
         config_root=tmp_path / "config",
-        pack=params.get("pack", DEFAULT_PACK),
+        plugin=params.get("plugin", DEFAULT_PLUGIN),
     )
     yield built
     built.close()

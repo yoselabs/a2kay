@@ -2,7 +2,7 @@
 
 Driven against a **real** `JobContext` over a real `EntityRouter`, like the adopt
 sweep: the job's whole value is that it produces genuine `source` entities at the
-`Sources/{id}-{slug}.md` path the k pack declares, so a fake `create` would prove
+`Sources/{id}-{slug}.md` path the k plugin declares, so a fake `create` would prove
 nothing.
 
 The two behaviours worth guarding are the ones a migration gets wrong expensively:
@@ -53,7 +53,7 @@ def _world(tmp_path: Path, monkeypatch: Any) -> _World:
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout, pack="k")  # k declares Sources/{id}-{slug}.md
+    install_bootstrap(layout, plugin="k")  # k declares Sources/{id}-{slug}.md
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)

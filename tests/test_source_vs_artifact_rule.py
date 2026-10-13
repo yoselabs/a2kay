@@ -37,7 +37,7 @@ def _vault(tmp_path: Path) -> tuple[OntologyRouter, VaultLayout]:
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     store.load()
     graph = GraphStore.open(layout.graph_db)

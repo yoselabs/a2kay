@@ -65,7 +65,7 @@ class _World:
 
 
 def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> _World:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_log)
     validation = ValidationService(schemas=ontology, ref_resolver=graph)

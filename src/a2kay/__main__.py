@@ -224,9 +224,9 @@ def _run_init(argv: list[str]) -> None:
     """Make the folder a vault, or bring its a2kay files up to date (the only command that
     creates a vault; init-only-vaults D1-D3, D7).
 
-    Writes ``.a2kay/`` and the selected pack, the ``.gitignore`` managed region and
+    Writes ``.a2kay/`` and the selected plugin, the ``.gitignore`` managed region and
     ``.gitattributes``; safe to run again. Runs no git command. Usage:
-    ``a2kay init [--pack kernel|k|none] [--vault PATH]``.
+    ``a2kay init [--plugin kernel|k|none] [--vault PATH]``.
     """
     from pathlib import Path  # noqa: PLC0415
 
@@ -236,13 +236,13 @@ def _run_init(argv: list[str]) -> None:
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay init", description=OWN_COMMANDS["init"])
-    parser.add_argument("--pack", default=None, help="ontology pack for a new vault: kernel (default), k, none")
+    parser.add_argument("--plugin", action="append", default=None, help="plugin for a new vault: kernel (default), k, none; repeatable")
     parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     args = parser.parse_args(_own_args(argv, "init"))
     existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
-    layout = init_vault(args.instance, vault_root=args.vault, config_root=args.config, pack=args.pack)
+    layout = init_vault(args.instance, vault_root=args.vault, config_root=args.config, plugin=args.plugin)
     print(f"a2kay: {'updated' if existed else 'created'} the knowledge base at {layout.vault_root}")
     if not git.is_repo(layout.vault_root):
         print("a2kay: not a git repository yet — history needs one: run `git init` there")

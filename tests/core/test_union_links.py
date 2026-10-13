@@ -38,7 +38,7 @@ def test_resolution_is_narrowed_to_the_named_kinds() -> None:
 
 
 def test_a_union_link_accepts_each_named_kind_and_no_other(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     project = v.ontology.get("project")
     v.ontology.upsert(project.model_copy(update={"fields": (*project.fields, FieldSpec(name="origin", type="link[note|person]"))}))
     entity = v.entity_router()

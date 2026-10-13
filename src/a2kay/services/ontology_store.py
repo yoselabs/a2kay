@@ -51,6 +51,13 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
     """
     schema = schemas.get(type_)
     if schema is None:
+        # A plugin kind is `plugin.kind`; the bare name finds it when only one plugin has it.
+        named = sorted(name for name in schemas if name.endswith(f".{type_}"))
+        if len(named) == 1:
+            return schemas[named[0]]
+        if named:
+            msg = f"ambiguous_type: {type_} is {', '.join(named)}; use the full name"
+            raise UnknownTypeError(msg, details={"type": type_, "candidates": named, "registered": sorted(schemas)})
         msg = f"unknown_type: {type_}"
         raise UnknownTypeError(
             msg,
@@ -61,7 +68,7 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
 
 #: Kinds the engine itself names (ADR 0037). Packaged with a2kay, registered on every
 #: vault, overridable, never deletable. A core inline kind would sit in `inline_kinds`,
-#: never in `schemas`; there is none since `statement` moved to the kernel pack.
+#: never in `schemas`; there is none since `statement` moved to the kernel plugin.
 CORE_KINDS: frozenset[str] = frozenset({"ask", "profile"})
 
 
@@ -84,7 +91,7 @@ def base_fields() -> tuple[FieldSpec, ...]:
 def _parse_kind(stem: str, data: bytes) -> tuple[EntityType | InlineKind | None, tuple[str, ...]]:
     """One ontology file's kind and its findings, from the file's name and bytes.
 
-    Cached on the bytes: every vault installs the same pack files, and a server reloads its
+    Cached on the bytes: every vault installs the same plugin files, and a server reloads its
     ontology on every hand edit, so the same document would otherwise be parsed and
     validated again each time. The models are frozen, so one parse can be shared; the write
     path never reads this, it re-reads the file to keep its comments.
@@ -165,7 +172,7 @@ class OntologyStore:
         recorded in :meth:`load_findings` rather than silently accepted (Change 2 D-3).
 
         Core kinds (ADR 0037) are the ones the engine itself names. They register whether
-        or not the vault's pack installed them, and a vault definition of one wins — so a
+        or not the vault's plugin installed them, and a vault definition of one wins — so a
         vault can move its kernel, but can never be without one.
 
         Inline kinds load first so every file kind's ``list[<inline kind>]`` field can be

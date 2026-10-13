@@ -55,7 +55,7 @@ class ColdServer:
 def cold(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ColdServer]:
     base = tmp_path_factory.mktemp("coldvault")
     vault, config = base / "vault", base / "config"
-    init_vault(DEFAULT_INSTANCE, vault_root=vault, config_root=config, pack="k")
+    init_vault(DEFAULT_INSTANCE, vault_root=vault, config_root=config, plugin="k")
     manifest = build_cold_vault(vault)
     components = build_components(DEFAULT_INSTANCE, vault_root=vault, config_root=config)
     try:

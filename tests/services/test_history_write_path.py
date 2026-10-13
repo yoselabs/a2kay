@@ -122,7 +122,7 @@ def test_a_move_records_both_paths_and_the_relocation(tmp_path: Path) -> None:
 
 def test_a_container_move_carries_its_children_in_one_commit(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-move-container")
-    # A slug-named kind under the kernel pack: its id is its name.
+    # A slug-named kind under the kernel plugin: its id is its name.
     run(c.entity_router.create(type_="project", id_="acme", title="Acme"))
     run(c.entity_router.create(type_="project", id_="fabrikam", title="Fabrikam"))
     brief = tmp_path / "brief.txt"

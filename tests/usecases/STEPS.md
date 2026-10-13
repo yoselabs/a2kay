@@ -53,7 +53,7 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
   checked.
 - **Plurals.** `(s)` in a phrase means the word with or without its `s` (`1 attachment`,
   `0 attachments`).
-- **Files of entities** follow the kernel pack's layout, `Projects/{id}/README.md`: an explicit id
+- **Files of entities** follow the kernel plugin's layout, `Projects/{id}/README.md`: an explicit id
   (`Projects/8/README.md`), or the slug of the title when none was given
   (`Projects/harbor-migration/README.md`).
 - **Articles.** A pending phrase that starts `a {type}` also matches `an {type}` (`an option`).

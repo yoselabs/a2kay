@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore, Path]:
-    v = build_vault(tmp_path, pack="kernel")
+    v = build_vault(tmp_path, plugin="kernel")
     add_timeline_companion(v.ontology)
     entity = v.entity_router()
     return entity, v.graph, v.layout.vault_root

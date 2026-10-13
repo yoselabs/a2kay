@@ -1,14 +1,14 @@
-"""First-run bootstrap installer (pack-aware).
+"""First-run bootstrap installer (plugin-aware).
 
-On instance init we copy a selected **ontology pack** into the vault's portable
+On instance init we copy a selected **ontology plugin** into the vault's portable
 ``.a2kay/ontology/`` (ADR 0014) so the config travels with the vault.
-A pack is a self-contained bundle under ``bootstrap/packs/<name>/`` with a
-``pack.yml`` manifest (``name``, ``description``, optional ``extends``, ``kinds``),
-and an ``ontology/`` dir of one ``*.yml`` per kind. Packs
+A plugin is a self-contained bundle under ``bootstrap/plugins/<name>/`` with a
+``plugin.yml`` manifest (``name``, ``description``, optional ``extends``, ``requires``, ``kinds``),
+and an ``ontology/`` dir of one ``*.yml`` per kind. Plugins
 layer: ``k`` ``extends: kernel`` so a same-named kind in ``k`` overrides the
 kernel's and new kinds are added.
 
-Pack selection:
+Plugin selection:
 - ``kernel`` (default) — the neutral, universal starter ontology.
 - ``k`` — Robin's flavor, layered over the kernel.
 - ``none`` — clean-slate: install zero kinds; the user builds ontology via
@@ -16,8 +16,8 @@ Pack selection:
 
 The installer is idempotent: files that existed **before** this install run are
 NOT overwritten by default (a synced ``.a2kay/`` is authoritative). Within a
-single run, a later pack in the chain overrides an earlier one. Use ``force=True``
-to refresh the pack.
+single run, a later plugin in the chain overrides an earlier one. Use ``force=True``
+to refresh the plugin.
 """
 
 from __future__ import annotations
@@ -31,20 +31,20 @@ from typing import TYPE_CHECKING, Any
 from ruamel.yaml import YAML
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Sequence
 
     from a2kay.core.layout import VaultLayout
 
 # The clean-slate sentinel: install no kinds.
-NONE_PACK = "none"
-DEFAULT_PACK = "kernel"
+NONE_PLUGIN = "none"
+DEFAULT_PLUGIN = "kernel"
 
 # Marker schema version (bump if the marker layout changes).
 _MARKER_VERSION = 1
 
 # Jobs shipped into a fresh vault's jobs dir (ADR 0016 / ADR 0024). Present on
-# install (any non-``none`` pack), but inert until the vault is trusted for jobs
-# (the trust gate). Shared across packs — not pack-specific.
+# install (any non-``none`` plugin), but inert until the vault is trusted for jobs
+# (the trust gate). Shared across plugins — not plugin-specific.
 BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (
     "profile_regen",
     "project_attachment",
@@ -61,45 +61,77 @@ def _bootstrap_root() -> Path:
     return Path(str(files("a2kay.bootstrap")))
 
 
-def _pack_dir(pack: str) -> Path:
-    return _bootstrap_root() / "packs" / pack
+def _plugin_dir(plugin: str) -> Path:
+    return _bootstrap_root() / "plugins" / plugin
 
 
-def _load_manifest(pack: str) -> dict[str, Any]:
-    manifest_path = _pack_dir(pack) / "pack.yml"
+def _load_manifest(plugin: str) -> dict[str, Any]:
+    manifest_path = _plugin_dir(plugin) / "plugin.yml"
     if not manifest_path.exists():
-        msg = f"unknown ontology pack: {pack!r} (no {manifest_path})"
+        msg = f"unknown ontology plugin: {plugin!r} (no {manifest_path})"
         raise ValueError(msg)
     return _yaml.load(manifest_path.read_text(encoding="utf-8")) or {}
 
 
-def resolve_pack_chain(pack: str) -> list[str]:
-    """Resolve a pack's ``extends`` chain, base-first, ending with ``pack``.
+def _refuse_duplicate_names() -> None:
+    """Two plugins with one name are refused: a manifest's ``name`` is its folder's name.
 
-    Cycles and missing packs raise. ``none`` is not a real pack and must be
+    A folder declaring another's name would make ``crm.stage`` mean two things.
+    """
+    seen: dict[str, str] = {}
+    for manifest_path in sorted((_bootstrap_root() / "plugins").glob("*/plugin.yml")):
+        folder = manifest_path.parent.name
+        name = str(_load_manifest(folder).get("name", folder))
+        if name != folder or name in seen:
+            msg = f"duplicate plugin name {name!r}: declared by {seen.get(name, folder)!r} and {folder!r}"
+            raise ValueError(msg)
+        seen[name] = folder
+
+
+def _refuse_missing_requires(chain: list[str]) -> None:
+    """Every plugin the chain installs finds the plugins it ``requires`` in the chain, or none installs."""
+    for name in chain:
+        missing = [r for r in _load_manifest(name).get("requires") or () if r not in chain]
+        if missing:
+            msg = f"plugin {name!r} requires {', '.join(map(repr, missing))}, which {'is' if len(missing) == 1 else 'are'} not installed"
+            raise ValueError(msg)
+
+
+def resolve_plugin_chain(plugin: str) -> list[str]:
+    """Resolve a plugin's ``extends`` chain, base-first, ending with ``plugin``.
+
+    Cycles and missing plugins raise. ``none`` is not a real plugin and must be
     handled by the caller before calling this.
     """
     chain: list[str] = []
     seen: set[str] = set()
-    current: str | None = pack
+    current: str | None = plugin
     while current is not None:
         if current in seen:
-            msg = f"cyclic pack extends chain at {current!r}"
+            msg = f"cyclic plugin extends chain at {current!r}"
             raise ValueError(msg)
         seen.add(current)
         manifest = _load_manifest(current)
         chain.append(current)
         current = manifest.get("extends")
-    chain.reverse()  # base-first so later packs override earlier ones
+    chain.reverse()  # base-first so later plugins override earlier ones
     return chain
 
 
-def pack_kinds(pack: str) -> list[str]:
-    """The resolved kind names a pack installs (bases merged, later wins)."""
-    if pack == NONE_PACK:
+def resolve_plugins(plugins: str | Sequence[str]) -> list[str]:
+    """The chains of every named plugin, merged base-first without repeats."""
+    chain: list[str] = []
+    for root in [plugins] if isinstance(plugins, str) else plugins:
+        chain.extend(name for name in resolve_plugin_chain(root) if name not in chain)
+    return chain
+
+
+def plugin_kinds(plugin: str) -> list[str]:
+    """The resolved kind names a plugin installs (bases merged, later wins)."""
+    if plugin == NONE_PLUGIN:
         return []
     names: list[str] = []
-    for name in resolve_pack_chain(pack):
+    for name in resolve_plugin_chain(plugin):
         for kind in _load_manifest(name).get("kinds", []):
             if kind not in names:
                 names.append(kind)
@@ -112,11 +144,11 @@ def _write_marker(layout: VaultLayout, installed: list[str]) -> None:
     This used to build the YAML by string concatenation, which is fine until a name
     is not a plain word: a kind containing ``:`` or starting with ``-`` produced a
     file that is not YAML, and the marker is read back with ``YAML(typ="safe")``.
-    Kind names come from a pack manifest, which a vault can supply.
+    Kind names come from a plugin manifest, which a vault can supply.
     """
     buf = io.StringIO()
     _yaml.dump({"version": _MARKER_VERSION, "installed": list(installed)}, buf)
-    layout.pack_marker.write_text(buf.getvalue(), encoding="utf-8")
+    layout.plugin_marker.write_text(buf.getvalue(), encoding="utf-8")
 
 
 def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Path:
@@ -132,15 +164,15 @@ def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Pat
 def install_bootstrap(
     layout: VaultLayout,
     *,
-    pack: str = DEFAULT_PACK,
+    plugin: str | Sequence[str] = DEFAULT_PLUGIN,
     force: bool = False,
     jobs: Collection[str] | None = None,
 ) -> dict[str, list[str]]:
-    """Copy the selected ontology pack into the vault's ``.a2kay/`` (ADR 0014).
+    """Copy the selected ontology plugin into the vault's ``.a2kay/`` (ADR 0014).
 
     Returns ``{"copied": [...], "skipped": [...]}`` of relative paths under
     ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
-    run are skipped unless ``force=True``. ``pack="none"`` installs only the core kinds
+    run are skipped unless ``force=True``. ``plugin="none"`` installs only the core kinds
     (still writes the marker). ``jobs`` names the bundled job files to ship, by stem
     (``"profile_regen"``); ``None`` ships every one, ``()`` none. A name not bundled is refused.
     """
@@ -148,24 +180,25 @@ def install_bootstrap(
     if unknown:
         msg = f"not a bundled job: {', '.join(unknown)} (bundled: {', '.join(BOOTSTRAP_JOB_NAMES)})"
         raise ValueError(msg)
+    chain: list[str] = [] if plugin in (NONE_PLUGIN, [NONE_PLUGIN]) else resolve_plugins(plugin)
+    _refuse_duplicate_names()
+    _refuse_missing_requires(chain)
     target_ontology = layout.ontology_dir
     target_jobs = layout.jobs_dir
     for d in (target_ontology, target_jobs):
         d.mkdir(parents=True, exist_ok=True)
 
-    chain: list[str] = [] if pack == NONE_PACK else resolve_pack_chain(pack)
-
-    # Build dest->src plan across the chain; later packs override earlier ones. Core
-    # kinds come first, for every pack including `none` (ADR 0037): the vault is then
-    # self-describing to a reader that is not a2kay, and a pack may still override one.
+    # Build dest->src plan across the chain; later plugins override earlier ones. Core
+    # kinds come first, for every plugin including `none` (ADR 0037): the vault is then
+    # self-describing to a reader that is not a2kay, and a plugin may still override one.
     plan: dict[str, Path] = {}
-    for pack_dir in [_bootstrap_root() / "core", *(_pack_dir(name) for name in chain)]:
-        for yml in sorted((pack_dir / "ontology").glob("*.yml")):
+    for plugin_dir in [_bootstrap_root() / "core", *(_plugin_dir(name) for name in chain)]:
+        for yml in sorted((plugin_dir / "ontology").glob("*.yml")):
             plan[f"ontology/{yml.name}"] = yml
-        # Optional pack-level ingestion constitution seed (ingestion-constitution): a
-        # single vault-root artifact, later-pack-overrides, skip-if-exists (never
+        # Optional plugin-level ingestion constitution seed (ingestion-constitution): a
+        # single vault-root artifact, later-plugin-overrides, skip-if-exists (never
         # clobbers a live, accrued constitution).
-        const_seed = pack_dir / "constitution.md"
+        const_seed = plugin_dir / "constitution.md"
         if const_seed.exists():
             plan["constitution.md"] = const_seed
     jobs_src = _bootstrap_root() / "jobs"
@@ -190,9 +223,10 @@ def install_bootstrap(
 
 __all__ = [
     "BOOTSTRAP_JOB_NAMES",
-    "DEFAULT_PACK",
-    "NONE_PACK",
+    "DEFAULT_PLUGIN",
+    "NONE_PLUGIN",
     "install_bootstrap",
-    "pack_kinds",
-    "resolve_pack_chain",
+    "plugin_kinds",
+    "resolve_plugin_chain",
+    "resolve_plugins",
 ]

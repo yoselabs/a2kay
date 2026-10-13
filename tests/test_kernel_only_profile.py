@@ -1,5 +1,5 @@
 """A kernel-only vault serves `intro` from a hand-written `Profile/me.md`, and reconcile
-does not flag it: `profile` is a core kind, registered whatever the pack (ADR 0037)."""
+does not flag it: `profile` is a core kind, registered whatever the plugin (ADR 0037)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def _kernel_vault_with_identity(tmp_path: Path):
 def test_intro_works_on_kernel_only_vault_with_handwritten_profile(tmp_path: Path) -> None:
     c = _kernel_vault_with_identity(tmp_path)
     out = run(c.meta_router.intro())
-    # intro assembles from the kernel; a kernel-pack vault still has one.
+    # intro assembles from the kernel; a kernel-plugin vault still has one.
     assert out is not None
     assert out.ontology is not None  # kernel kinds are advertised
 

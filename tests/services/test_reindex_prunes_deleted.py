@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 def _setup(tmp_path: Path) -> tuple[Components, EntityURI]:
-    c = init_and_build("prune", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="kernel")
+    c = init_and_build("prune", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="kernel")
     created = run(c.entity_router.create(type_="research", title="Alpha"))
     run(c.entity_router.create(type_="research", title="Beta", body="See [[research/alpha]].\n"))
     type_, id_ = created.ref.split("/")

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def _k(tmp_path: Path) -> Components:
-    c = init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", pack="k")
+    c = init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", plugin="k")
     for title in ("Acme", "Fabrikam"):
         run(c.entity_router.create(type_="company", title=title))
     return c

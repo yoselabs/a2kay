@@ -1,4 +1,4 @@
-"""Opt-in first-light: validate the bootstrap pack against Robin's real Kay vault.
+"""Opt-in first-light: validate the bootstrap plugin against Robin's real Kay vault.
 
 Run with `KAY_VAULT=/path/to/vault uv run pytest tests/test_real_vault.py`.
 Default-skipped because it depends on a path outside the workspace and on user
@@ -35,7 +35,7 @@ def _bootstrap_store(tmp_path: Path) -> OntologyStore:
     """Install the bootstrap into a throwaway layout and return its loaded store."""
     layout = VaultLayout.resolve("kay-demo", tmp_path / "scratch-vault", tmp_path / "config")
     layout.scaffold_config()
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     return store

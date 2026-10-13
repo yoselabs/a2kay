@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
-    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
 
 
 def test_a_call_keeps_its_event_title_organiser_and_attendees_as_names(c: Components) -> None:

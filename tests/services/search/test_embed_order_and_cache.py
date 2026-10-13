@@ -57,7 +57,7 @@ def _write(root: Path, rel: str, text: str) -> None:
 
 def _components(tmp_path: Path) -> Components:
     vault, config = tmp_path / "vault", tmp_path / "cfg"
-    layout = init_vault("kay-test", vault_root=vault, config_root=config, pack="kernel")
+    layout = init_vault("kay-test", vault_root=vault, config_root=config, plugin="kernel")
     install_fixture_kinds(layout.ontology_dir)
     root = layout.vault_root
     # Written in the order the walk would NOT embed them in.

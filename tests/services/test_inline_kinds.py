@@ -17,7 +17,7 @@ _PERSON = (
 )
 
 
-#: The test-only `statement` inline kind (ontology-v2 removed it from the kernel pack).
+#: The test-only `statement` inline kind (ontology-v2 removed it from the kernel plugin).
 _STATEMENT = (Path(__file__).parents[1] / "fixture_kinds" / "statement.yml").read_text(encoding="utf-8")
 
 

@@ -29,7 +29,7 @@ def _entity(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
     layout = VaultLayout.resolve("kay-test", vault, tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
+    install_bootstrap(layout, plugin="k")
     install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()

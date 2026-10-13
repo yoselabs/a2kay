@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from sqlite_sidecar import is_corruption, prepare
 
-from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
+from a2kay.bootstrap.install import DEFAULT_PLUGIN, install_bootstrap
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
@@ -51,7 +51,7 @@ from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Sequence
 
     from a2kay.routers._base import Router
 
@@ -120,27 +120,28 @@ def init_vault(
     *,
     vault_root: Path | None = None,
     config_root: Path | None = None,
-    pack: str | None = None,
+    plugin: str | Sequence[str] | None = None,
     jobs: Collection[str] | None = None,
 ) -> VaultLayout:
     """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
     Writes the portable ``.a2kay/`` config tree, the ``.gitignore`` managed region and
-    ``.gitattributes``, and installs the selected ontology pack into
-    ``.a2kay/ontology/`` (ADR 0014), whose ``pack.yml`` marks the folder as a
-    vault. The pack is chosen by ``pack``, else ``$A2KAY_PACK``, else the neutral ``kernel``
+    ``.gitattributes``, and installs the selected ontology plugin into
+    ``.a2kay/ontology/`` (ADR 0014), whose ``plugin.yml`` marks the folder as a
+    vault. The plugin is chosen by ``plugin``, else ``$A2KAY_PLUGIN``, else the neutral ``kernel``
     default; ``"none"`` is a clean slate (zero kinds). ``jobs`` picks the bundled jobs a new
     vault gets (``None``: all of them; see :func:`install_bootstrap`). Idempotent: an existing vault gets
-    only what is missing and a refreshed managed region; its pack is never re-selected. Runs
+    only what is missing and a refreshed managed region; its plugin is never re-selected. Runs
     no git command (init-only-vaults D3, D7).
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
+    layout.migrate_marker()
     if not layout.is_vault():
-        selected = pack if pack is not None else os.environ.get("A2KAY_PACK", DEFAULT_PACK)
-        install_bootstrap(layout, pack=selected, jobs=jobs)
+        selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
+        install_bootstrap(layout, plugin=selected, jobs=jobs)
     return layout
 
 

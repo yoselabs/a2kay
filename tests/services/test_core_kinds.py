@@ -18,9 +18,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize("pack", ["none", "kernel", "k"])
-def test_every_vault_has_a_profile_kind_whatever_its_pack(tmp_path: Path, pack: str) -> None:
-    v = build_vault(tmp_path, pack=pack)
+@pytest.mark.parametrize("plugin", ["none", "kernel", "k"])
+def test_every_vault_has_a_profile_kind_whatever_its_plugin(tmp_path: Path, plugin: str) -> None:
+    v = build_vault(tmp_path, plugin=plugin)
     assert "profile" in CORE_KINDS
     assert "profile" in v.ontology.schemas
     assert profile_kernel_path(v.ontology.schemas) == "Profile/me.md"
@@ -44,7 +44,7 @@ def test_a_core_kind_cannot_be_deleted(tmp_path: Path) -> None:
 
 
 def test_a_vault_override_of_a_core_kind_wins(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="none")
+    v = build_vault(tmp_path, plugin="none")
     (v.layout.ontology_dir / "profile.yml").write_text(
         "name: profile\nfile_pattern: Identity/me.md\nwhen_to_use: Who I am.\nshape: leaf\n",
         encoding="utf-8",

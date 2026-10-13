@@ -25,8 +25,8 @@ if TYPE_CHECKING:
 
 
 def _vault(tmp_path: Path) -> Components:
-    # The `k` pack: it has the `company` kind an employer links to.
-    return init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    # The `k` plugin: it has the `company` kind an employer links to.
+    return init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
 
 
 def _with_kernel(c: Components) -> None:
