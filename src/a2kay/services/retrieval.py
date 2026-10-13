@@ -67,6 +67,9 @@ if TYPE_CHECKING:
 
 #: Kinds search never returns (an ask is a question waiting for the owner).
 _UNSEARCHED = frozenset({ASK_KIND})
+#: The columns a `find` was asked to put on each row (`fields=[…]`): each a prop or a link field.
+Columns = tuple[FacetOn, ...]
+
 #: Most values a facet counts (graph-index: "A query can count its rows by one field").
 _FACET_VALUES = 20
 #: Most entities a related tier offers.
@@ -129,6 +132,7 @@ class Retrieval:
         where: dict[str, str] | None = None,
         order: str | None = None,
         facet: str | None = None,
+        fields: Sequence[str] | None = None,
         limit: int = 10,
         cursor: str | None = None,
         transitive: bool = True,
@@ -153,7 +157,7 @@ class Retrieval:
         shape = QueryShape(schemas, types)
         # A field declared sensitive is no filter, order or facet above the caller's level:
         # each would confirm or list its values (entity-sensitivity).
-        for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), facet or ""]:
+        for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), facet or "", *(fields or ())]:
             if name:
                 require_visible(shape.level(name), name, visibility, member="field")
         kinds = _addressable(schemas)
@@ -166,6 +170,7 @@ class Retrieval:
         outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of", visibility)
         edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
         facet_on = _facet(shape, facet)
+        columns = _columns(shape, fields)
         query_print = cursor_codec.fingerprint(
             [text, types, parent_uri, backlinks_uri, outgoing_uri, edge_type, where or {}, order, facet, transitive, list(phrasings)]
         )
@@ -187,6 +192,7 @@ class Retrieval:
                 sort=sort,
                 ordered=order is not None,
                 facet_on=facet_on,
+                columns=columns,
                 limit=limit,
                 after=after,
                 print_=query_print,
@@ -200,7 +206,7 @@ class Retrieval:
         if len(rows) > limit and window:
             last, value = window[-1]
             next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
-        items = self._rows([n for n, _ in window], schemas, visibility)
+        items = self._rows([n for n, _ in window], schemas, visibility, columns=columns)
         facets = self._facets(facet_on, scope) if facet_on is not None else None
         withheld = None
         if not visibility.admits("private"):
@@ -215,6 +221,7 @@ class Retrieval:
         sort: Sort,
         ordered: bool,
         facet_on: FacetOn | None,
+        columns: Columns,
         limit: int,
         after: tuple[object, str] | None,
         print_: str,
@@ -246,7 +253,9 @@ class Retrieval:
                 last, value = window[-1]
                 next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
             nodes = [n for n, _ in window]
-            items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text))
+            items = self._rows(
+                nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text), columns=columns
+            )
             return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld or None)
         question = _fills(base, found) if after is None else _filled(after)
         related = 0
@@ -267,7 +276,7 @@ class Retrieval:
         nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
         shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
         return FindPage(
-            items=self._rows(nodes, schemas, vis, shown),
+            items=self._rows(nodes, schemas, vis, shown, columns=columns),
             next_cursor=win.next_cursor,
             total=len(base.matches),
             related=related or None,
@@ -500,8 +509,11 @@ class Retrieval:
         schemas: Mapping[str, EntityType],
         visibility: Visibility,
         shown: Mapping[str, _Shown] | None = None,
+        *,
+        columns: Columns = (),
     ) -> list[EntityRow]:
         summaries = self._summaries(nodes, schemas, visibility)
+        chosen = self._columns_of(nodes, columns)
         children = self._graph.child_counts([n.uri for n in nodes], visibility=visibility)
         out: list[EntityRow] = []
         for node in nodes:
@@ -524,8 +536,28 @@ class Retrieval:
                     related=row.related,
                     related_more=row.related_more,
                     alias=row.alias,
+                    fields=chosen.get(node.uri),
                 )
             )
+        return out
+
+    def _columns_of(self, nodes: Sequence[Node], columns: Columns) -> dict[str, dict[str, str | list[str]]]:
+        """Each node's values of the chosen ``columns``, one query for the page (links as refs)."""
+        if not columns or not nodes:
+            return {}
+        held = self._graph.field_values(
+            [n.uri for n in nodes], [c.field for c in columns if c.kind == "prop"], [c.field for c in columns if c.kind == "link"]
+        )
+        links = {c.field for c in columns if c.kind == "link"}
+        out: dict[str, dict[str, str | list[str]]] = {}
+        for uri, values in held.items():
+            row: dict[str, str | list[str]] = {}
+            for column in columns:
+                shown = [ref_of(v) if column.field in links else v for v in values.get(column.field, []) if v]
+                if shown:
+                    row[column.field] = shown[0] if len(shown) == 1 else shown
+            if row:
+                out[uri] = row
         return out
 
     def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility) -> dict[str, str]:
@@ -972,6 +1004,29 @@ def _edge(schemas: Mapping[str, EntityType], types: str | list[str] | None, edge
         hint="pick an edge from `details.findings[].allowed`",
         details={"type": ", ".join(names) if names else None, "findings": [{**finding, "value": edge, "allowed": allowed}]},
     )
+
+
+def _columns(shape: QueryShape, fields: Sequence[str] | None) -> Columns:
+    """What ``fields`` asks each row to carry, or ``invalid_argument`` naming the fields it may."""
+    if fields is None or is_empty(list(fields)):
+        return ()
+    chosen: list[FacetOn] = []
+    for name in fields:
+        field = shape.field(name)
+        if field is None or shape.opaque(name) or field.kind in {"column", "when", "time"}:
+            allowed = sorted(
+                n
+                for n in shape.names()
+                if n != VIRTUAL_TIME_FIELD
+                and not shape.opaque(n)
+                and (f := shape.field(n)) is not None
+                and f.kind not in {"column", "when", "time"}
+            )
+            msg = f"invalid_argument: {name!r} is not a field a row can carry"
+            details = {"argument": "fields", "value": name, "allowed": allowed}
+            raise InvalidArgumentError(msg, hint="name fields from `details.allowed`", details=details)
+        chosen.append(FacetOn(name, "link" if field.is_link else "prop"))
+    return tuple(dict.fromkeys(chosen))
 
 
 def _facet(shape: QueryShape, facet: str | None) -> FacetOn | None:

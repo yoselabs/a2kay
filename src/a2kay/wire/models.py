@@ -199,6 +199,7 @@ class EntityRow(_Lean):
         "related",
         "related_more",
         "sensitivity",
+        "fields",
     )
 
     ref: str
@@ -223,6 +224,9 @@ class EntityRow(_Lean):
     #: How many more linked entities there are than ``related`` names (``find(backlinks_of=…)``
     #: and ``outgoing_of`` list them); absent when ``related`` named them all.
     related_more: int | None = None
+    #: The values of the columns ``find(fields=[…])`` asked for; a field the entity holds
+    #: nothing for is left out. One value is a string, several are a list.
+    fields: dict[str, str | list[str]] | None = None
 
 
 class FacetValue(BaseModel):
