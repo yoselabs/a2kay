@@ -26,7 +26,7 @@ def test_create_project_makes_folder_readme_and_timeline(vault: Vault) -> None:
     assert (root / "Projects" / "137-example" / "README.md").exists()
     assert (root / "Projects" / "137-example" / "timeline.md").exists()
     assert out.ref == "project/137"
-    assert len(out.version) == 64
+    assert len(out.version) == 8
     assert any(e.startswith("timeline/") for e in out.emitted)
 
 

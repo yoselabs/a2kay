@@ -1,7 +1,8 @@
 """Content-hash version tokens + optimistic-concurrency helpers (ADR 0020).
 
-Every ``entity.read`` returns a ``version`` — a SHA-256 over the *canonicalized*
-file. Canonicalization makes the token stable regardless of how the file
+Every ``entity.read`` returns a ``version`` — the first 8 hex of a SHA-256 over the
+*canonicalized* file (the shelf computes the whole hash; a2kay cuts it here, at its boundary,
+so a token costs an agent a few tokens, not ~36). Canonicalization makes the token stable regardless of how the file
 happens to be laid out on disk:
 
 - frontmatter keys are sorted lexicographically (a reorder is not a change),
@@ -24,16 +25,13 @@ a2kay keeps the partial-read token and turns the shelf's ``StaleVersionError`` i
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+import any_frontmatter
 from any_frontmatter import (
     StaleVersionError,
     WriteOutcome,
     canonicalize,
-    check_version,
-    compute_version,
-    version_of,
-    version_of_file,
     write_checked,
 )
 
@@ -41,15 +39,48 @@ from a2kay.core import frontmatter_io
 from a2kay.core.typed_errors import VersionConflictError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from a2kay.core.document import Document
 
 
+#: How many hex characters of the shelf's hash a2kay hands out and accepts as a version.
+SHORT = 8
+
+
+def compute_version(doc: Document) -> str:
+    """The version of ``doc``: the first :data:`SHORT` hex of the shelf's hash."""
+    return any_frontmatter.compute_version(doc)[:SHORT]
+
+
+def version_of(frontmatter: Mapping[str, Any], body: str) -> str:
+    """The version of a frontmatter mapping plus a body: :data:`SHORT` hex."""
+    return any_frontmatter.version_of(frontmatter, body)[:SHORT]
+
+
+def version_of_file(path: Path) -> str:
+    """The version of the file at ``path``: :data:`SHORT` hex."""
+    return any_frontmatter.version_of_file(path)[:SHORT]
+
+
 def version_of_text(text: str) -> str:
     """Convenience: parse on-disk text then compute its version."""
     return compute_version(frontmatter_io.parse(text))
+
+
+def _expected(path: Path, given: str) -> str:
+    """What the shelf must compare the file to: the whole hash when ``given`` is the short form of
+    the file's current version. Anything else (stale, or a long form, which a write refuses) becomes
+    a value no hash equals, so it fails the check like any stale version."""
+    if len(given) == SHORT:
+        try:
+            current = any_frontmatter.version_of_file(path)
+        except FileNotFoundError:
+            return f"!{given}"
+        if current[:SHORT] == given:
+            return current
+    return f"!{given}"
 
 
 #: What a read that showed less than the whole body adds to its version (update-edits-body):
@@ -66,7 +97,7 @@ def partial(version: str) -> str:
     """
     if version.endswith(PARTIAL):
         return version
-    return hashlib.sha256(f"part:{version}".encode()).hexdigest() + PARTIAL
+    return hashlib.sha256(f"part:{version}".encode()).hexdigest()[:SHORT] + PARTIAL
 
 
 def unseal(given: str, current: str) -> str:
@@ -84,7 +115,9 @@ def split_partial(version: str) -> tuple[str, bool]:
 
 def _conflict(exc: StaleVersionError) -> VersionConflictError:
     """The one place the shelf's stale version becomes a2kay's ``version_conflict``."""
-    return VersionConflictError(str(exc), details={"expected": exc.expected, "actual": exc.actual})
+    expected = exc.expected.removeprefix("!")
+    actual = exc.actual[:SHORT] if exc.actual is not None else None
+    return VersionConflictError(str(exc), details={"expected": expected, "actual": actual})
 
 
 def check_precondition(path: Path, if_version: str | None, *, force: bool = False) -> None:
@@ -98,7 +131,7 @@ def check_precondition(path: Path, if_version: str | None, *, force: bool = Fals
     if force or if_version is None:
         return
     try:
-        check_version(path, if_version)
+        any_frontmatter.check_version(path, _expected(path, if_version))
     except StaleVersionError as exc:
         raise _conflict(exc) from exc
 
@@ -118,13 +151,15 @@ def write_with_precondition(
     slips in between the read and the rename is retried up to ``retries`` times.
     """
     try:
-        return write_checked(path, merge=merge, expected=None if force else if_version, retries=retries)
+        expected = None if force or if_version is None else _expected(path, if_version)
+        return write_checked(path, merge=merge, expected=expected, retries=retries)
     except StaleVersionError as exc:
         raise _conflict(exc) from exc
 
 
 __all__ = [
     "PARTIAL",
+    "SHORT",
     "WriteOutcome",
     "canonicalize",
     "check_precondition",
