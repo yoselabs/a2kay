@@ -63,6 +63,12 @@ internals.
 `type · id · parent · fields · body · meta`. `parent` is the address of the entity it is placed
 under, derived from where it is stored. `title` is a property over `fields`, never a second copy.
 
+**Writing rules** (what `doctor`'s content checks enforce; also in the engine constitution): a title
+is plain text, no link markup; link as `[[type/id|label]]`, never a file path; a label shares a word
+with the target's title, an alias or its id, so a short handle ("ADR 0008") goes in the target's
+`aliases`, not in a per-link nickname; a value for a declared field goes in that field, never in
+`extra`; `find` before creating.
+
 ### fields
 **The author's data on an entity**, title included — everything a person or agent writes about it.
 Code: `Entity.fields`. An open mapping, never validated on read, which is what keeps reads total;

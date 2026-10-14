@@ -176,6 +176,7 @@ def test_intro_constitution_without_a_vault_one_is_the_engine_rules_until_switch
     assert out.constitution is not None
     assert out.constitution.global_rules is None
     assert "admission ladder" in (out.constitution.engine_rules or "")
+    assert "## Writing entities" in (out.constitution.engine_rules or "")
     assert list(out.constitution.model_dump()) == ["engine_rules", "scopes"]  # the engine's come first
     layout.config_path.write_text("engine_constitution: false\n", encoding="utf-8")
     assert run(meta.intro(sections=["constitution"])).constitution is None

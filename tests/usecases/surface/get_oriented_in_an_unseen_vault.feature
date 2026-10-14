@@ -94,6 +94,7 @@ Feature: Get oriented in a vault I have never seen
       """
     Then the result field "constitution.engine_rules" contains "admission ladder"
     And the result field "constitution.engine_rules" contains "three gates"
+    And the result field "constitution.engine_rules" contains "Writing entities"
     And the result field "constitution.global_rules" contains "name the berth first"
     Given the owner puts the file ".a2kay/config.yml" in the vault containing:
       """

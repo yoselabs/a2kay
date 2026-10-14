@@ -49,6 +49,14 @@ A kind must pass three gates:
 - It differs from its nearest kind by what it is, not by purpose or owner.
 
 And it needs one reason: another kind links to it as itself; the engine enforces something only it has; agents would misfile it otherwise.
+
+## Writing entities
+
+- Title: plain text, no link markup.
+- Link as `[[type/id|label]]`, never a file path.
+- A label names its target; for a short handle ("ADR 8"), add it to the target's `aliases`.
+- A declared field's value goes in that field, not `extra`.
+- `find` before creating.
 """
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
