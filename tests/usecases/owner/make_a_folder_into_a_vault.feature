@@ -167,6 +167,136 @@ Feature: Make a folder into a vault
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
+  Scenario: Init gives a decision the owner made the owner's person, and lists the ones to review
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/config.yml" in the vault containing:
+      """
+      owner: person/robin
+      """
+    And the owner puts the file "People/robin/README.md" in the vault containing:
+      """
+      ---
+      title: Robin Vale
+      type: person
+      id: robin
+      ---
+      The owner.
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      id: harbor
+      ---
+      Cranes.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0001-adopt-gauges.md" in the vault containing:
+      """
+      ---
+      title: Adopt gauges
+      type: decision
+      id: "1"
+      decided_by: owner
+      ---
+      Decided.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0002-try-buoys.md" in the vault containing:
+      """
+      ---
+      title: Try buoys
+      type: decision
+      id: "2"
+      decided_by: session
+      ---
+      Tried.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0003-keep-cranes.md" in the vault containing:
+      """
+      ---
+      title: Keep cranes
+      type: decision
+      id: "3"
+      ---
+      Kept.
+      """
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "linked 1 decision(s) decided by the owner to person/robin"
+    And the output contains "2 decision(s) to review"
+    And the output contains "0002-try-buoys.md"
+    And the output contains "0003-keep-cranes.md"
+    And the vault file "Projects/harbor/decisions/0001-adopt-gauges.md" contains "decided_by: '[[person/robin]]'"
+    And the vault file "Projects/harbor/decisions/0002-try-buoys.md" contains "decided_by: session"
+    When the owner runs "a2kay init"
+    Then the output does not contain "linked 1 decision(s)"
+
+  Scenario: Init finds the owner's person by the profile when the config names none
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Profile/me.md" in the vault containing:
+      """
+      ---
+      title: Robin Vale
+      type: profile
+      ---
+      Who I am.
+      """
+    And the owner puts the file "People/robin/README.md" in the vault containing:
+      """
+      ---
+      title: Robin Vale
+      type: person
+      id: robin
+      ---
+      The owner.
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      id: harbor
+      ---
+      Cranes.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0001-adopt-gauges.md" in the vault containing:
+      """
+      ---
+      title: Adopt gauges
+      type: decision
+      id: "1"
+      decided_by: owner
+      ---
+      Decided.
+      """
+    When the owner runs "a2kay init"
+    Then the output contains "linked 1 decision(s) decided by the owner to person/robin"
+
+  Scenario: Init leaves the owner's decisions alone when it cannot tell who the owner is
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      id: harbor
+      ---
+      Cranes.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0001-adopt-gauges.md" in the vault containing:
+      """
+      ---
+      title: Adopt gauges
+      type: decision
+      id: "1"
+      decided_by: owner
+      ---
+      Decided.
+      """
+    When the owner runs "a2kay init"
+    Then the output contains "owner: person/<slug>"
+    And the vault file "Projects/harbor/decisions/0001-adopt-gauges.md" contains "decided_by: owner"
+
   Scenario: The none plugin gives only the kernel kinds
     When the owner runs "a2kay init --plugin none"
     Then the vault holds ".a2kay/ontology/profile.yml"

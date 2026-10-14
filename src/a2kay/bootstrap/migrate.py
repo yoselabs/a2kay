@@ -24,14 +24,16 @@ import io
 import re
 from dataclasses import dataclass, field
 from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 
+from a2kay.core.vault_config import read_vault_config
+
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
 
@@ -65,6 +67,8 @@ class _Tally:
     renamed_in_entities: dict[str, int] = field(default_factory=dict)
     renamed_in_ontology: set[str] = field(default_factory=set)
     notes: list[str] = field(default_factory=list)
+    owner_decisions: list[Path] = field(default_factory=list)
+    to_review: list[str] = field(default_factory=list)
 
 
 def migrate_vault(layout: VaultLayout, say: Callable[[str], None]) -> None:
@@ -75,6 +79,7 @@ def migrate_vault(layout: VaultLayout, say: Callable[[str], None]) -> None:
     for path in _entity_files(layout.vault_root):
         _migrate_entity_file(path, renamed, tally)
     _move_register_folders(layout.vault_root, tally)
+    _link_owner_decisions(layout, tally, say)
     if tally.kind_files or tally.retyped or tally.relinked or tally.folders:
         say(
             f"registers became lists: {tally.kind_files} kind file(s), {tally.retyped} entit(ies) retyped, "
@@ -217,7 +222,7 @@ def _migrate_entity_file(path: Path, renamed: dict[str, tuple[str, str]], tally:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return
-    if "register" not in text and not renamed:
+    if "register" not in text and not renamed and "decision" not in text:
         return
     match = _FRONT.match(text)
     front, rest = (match.group(2), text[match.end() :]) if match else ("", text)
@@ -240,8 +245,23 @@ def _migrate_entity_file(path: Path, renamed: dict[str, tuple[str, str]], tally:
         if swapped != new_front:
             new_front = swapped
             tally.renamed_in_entities[old] = tally.renamed_in_entities.get(old, 0) + 1
+    if kind == "decision":
+        _note_decider(path, new_front, tally)
     if (new_front, new_rest) != (front, rest):
         atomic_write_text(path, f"{head}{new_front}{tail}{new_rest}" if match else new_rest)
+
+
+_DECIDED_BY = re.compile(r"^decided_by:[ \t]*(?P<value>[^\n]*?)[ \t]*$", re.MULTILINE)
+
+
+def _note_decider(path: Path, front: str, tally: _Tally) -> None:
+    """Sort a decision by who made it: the owner (to be linked), or no one yet (to be reviewed)."""
+    found = _DECIDED_BY.search(front)
+    value = str(found.group("value")).strip("'\"[] ").lower() if found else ""
+    if value == "owner":
+        tally.owner_decisions.append(path)
+    elif value in {"", "session"}:
+        tally.to_review.append(str(path))
 
 
 def _new_link(match: re.Match[str]) -> str:
@@ -272,3 +292,65 @@ def _move_register_folders(vault_root: Path, tally: _Tally) -> None:
         tally.folders += 1
         if not any(folder.parent.iterdir()):
             folder.parent.rmdir()
+
+
+# --- decisions name a person -------------------------------------------------------------
+
+_OWNER_LINE = re.compile(r"^decided_by:[ \t]*['\"]?owner['\"]?[ \t]*$", re.MULTILINE)
+_TITLE_LINE = re.compile(r"^(?:title|legal_name):[ \t]*['\"]?(?P<value>.*?)['\"]?[ \t]*$", re.MULTILINE)
+_ID_LINE = re.compile(r"^id:[ \t]*['\"]?(?P<value>[^'\"\n]+?)['\"]?[ \t]*$", re.MULTILINE)
+_PERSON_TYPE = re.compile(r"^type:[ \t]*['\"]?person['\"]?[ \t]*$", re.MULTILINE)
+
+
+def _link_owner_decisions(layout: VaultLayout, tally: _Tally, say: Callable[[str], None]) -> None:
+    """Point ``decided_by: owner`` at the owner's person, and report the decisions that still name no one.
+
+    The owner is the person ``owner:`` names in ``.a2kay/config.yml``; failing that, the one person
+    whose title is the profile's title or legal name. A session's decision, and one that names no
+    one, stay as they are: they need a person, or to become an option, and only the owner can say which.
+    """
+    if tally.owner_decisions:
+        found = _owner_of(layout)
+        if found is None:
+            say(
+                f"{len(tally.owner_decisions)} decision(s) say decided_by: owner, and the owner's person is not known: "
+                "set `owner: person/<slug>` in .a2kay/config.yml and run `a2kay init` again"
+            )
+        else:
+            link, label = found
+            for path in tally.owner_decisions:
+                text = path.read_text(encoding="utf-8")
+                atomic_write_text(path, _OWNER_LINE.sub(f"decided_by: '{link}'", text, count=1))
+            say(f"linked {len(tally.owner_decisions)} decision(s) decided by the owner to {label}")
+    if tally.to_review:
+        shown = ", ".join(sorted(Path(p).relative_to(layout.vault_root).as_posix() for p in tally.to_review)[:10])
+        more = f" and {len(tally.to_review) - 10} more" if len(tally.to_review) > 10 else ""
+        say(
+            f"{len(tally.to_review)} decision(s) to review: decided_by is session or missing, and a decision names a person. "
+            f"Link one, or file the choice as an option or a question: {shown}{more}"
+        )
+
+
+def _owner_of(layout: VaultLayout) -> tuple[str, str] | None:
+    """The owner's person as a link and as a label for the report, or ``None`` when it cannot be told."""
+    named = read_vault_config(layout.vault_root).owner
+    if named is not None:
+        return f"[[{named}]]", named
+    profile = layout.vault_root / "Profile" / "me.md"
+    if not profile.is_file():
+        return None
+    card = _FRONT.match(profile.read_text(encoding="utf-8"))
+    titles = {str(m.group("value")).lower() for m in _TITLE_LINE.finditer(card.group(2))} - {""} if card else set()
+    people: list[tuple[str, str | None]] = []
+    for path in _entity_files(layout.vault_root):
+        person = _FRONT.match(path.read_text(encoding="utf-8"))
+        if person is None or not _PERSON_TYPE.search(person.group(2)):
+            continue
+        title = _TITLE_LINE.search(person.group(2))
+        if title is not None and str(title.group("value")).lower() in titles:
+            ident = _ID_LINE.search(person.group(2))
+            people.append((str(title.group("value")), str(ident.group("value")) if ident else None))
+    if len(people) != 1:
+        return None
+    title, ident = people[0]
+    return (f"[[person/{ident}]]", f"person/{ident}") if ident else (f"[[{title}]]", f"the person {title}")

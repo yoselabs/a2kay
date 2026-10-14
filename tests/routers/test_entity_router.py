@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.validation import Entity, ValidationService
-from tests._helpers import latest, run
+from tests._helpers import decider, latest, run
 from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
@@ -132,7 +132,7 @@ def test_company_accepts_website_country_and_minimal(vault: Vault) -> None:
 def test_delete_blocked_by_required_relation(vault: Vault) -> None:
     router = vault.entity_router()
     run(router.create(type_="project", id_="136", title="a2kay"))
-    run(router.create(type_="decision", id_="1", parent="project/136", title="Foundation"))
+    run(router.create(type_="decision", fields=decider(router), id_="1", parent="project/136", title="Foundation"))
     with pytest.raises(A2KayError) as exc:
         run(router.delete(ref="project/136"))
     assert exc.value.code == "referenced_required"
@@ -159,7 +159,7 @@ def test_reparenting_is_id_preserving(vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
     run(router.create(type_="project", id_="136", title="a2kay"))
     run(router.create(type_="project", id_="137", title="Zephyr"))
-    run(router.create(type_="decision", id_="1", parent="project/136", title="Foundation"))
+    run(router.create(type_="decision", fields=decider(router), id_="1", parent="project/136", title="Foundation"))
     run(router.create(type_="note", id_="n", title="N", body="See [[decision/1]].\n"))
     note_before = (layout.vault_root / "Notes" / "n.md").read_bytes()
 

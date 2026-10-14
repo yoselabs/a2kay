@@ -14,7 +14,7 @@ from git_porcelain.testing import git as _git
 
 from a2kay.core.uri import parse_anchor
 from a2kay.wire.models import Attach
-from tests._helpers import latest, run
+from tests._helpers import decider, latest, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -108,7 +108,7 @@ def test_a_move_records_both_paths_and_the_relocation(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-move")
     run(c.entity_router.create(type_="project", id_="11", title="Acme"))
     run(c.entity_router.create(type_="project", id_="12", title="Fabrikam"))
-    made = run(c.entity_router.create(type_="decision", parent="project/11", title="Pick a vendor"))
+    made = run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), parent="project/11", title="Pick a vendor"))
     old_path = c.entity_store.locate(parse_anchor(made.ref))
 
     run(c.entity_router.update(ref=made.ref, version=made.version, parent="project/12"))

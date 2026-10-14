@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from tests._helpers import decider
 from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
@@ -29,7 +30,7 @@ def test_first_card_n_child_materializes_grouping_folder(tmp_path: Path) -> None
     asyncio.run(router.create(type_="project", id_="136", title="a2kay"))
     decisions = layout.vault_root / "Projects" / "136-a2kay" / "decisions"
     assert not decisions.exists()  # no eager empty folder
-    asyncio.run(router.create(type_="decision", parent="136", title="Foundation"))
+    asyncio.run(router.create(type_="decision", fields=decider(router), parent="136", title="Foundation"))
     assert (decisions / "0001-foundation.md").exists()  # card-n → grouping folder materialized
 
 

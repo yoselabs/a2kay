@@ -17,7 +17,7 @@ import pytest
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.search import fuzzy
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -79,7 +79,15 @@ def test_the_related_tier_searches_inside_the_filters(c: Components, monkeypatch
         body = "Harbor sync options: harbor sync, harbor sync, harbor sync."
         run(c.entity_router.create(type_="capture", id_=str(i + 1), title=f"Harbor sync note {i}", body=body))
     run(c.entity_router.create(type_="project", id_="1", title="Checkout"))
-    run(c.entity_router.create(type_="decision", title="Keep the handset offline", parent="project/1", body="The harbor stays offline."))
+    run(
+        c.entity_router.create(
+            type_="decision",
+            fields=decider(c.entity_router),
+            title="Keep the handset offline",
+            parent="project/1",
+            body="The harbor stays offline.",
+        )
+    )
 
     page = run(c.graph_router.query(text="harbor sync options", type_="decision"))
 

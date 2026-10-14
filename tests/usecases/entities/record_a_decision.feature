@@ -5,6 +5,10 @@ Feature: Record a decision and link it to what it chose
 
   Background:
     Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan
@@ -26,7 +30,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The agent records a decision, then adds evidence to it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["claim/31"]}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["claim/31"], "decided_by": "person/robin"}}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" matches:
@@ -53,7 +57,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A decision's ref is its number, not its padded file name
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" field "ancestors.-1.ref" is "project/7"
@@ -66,11 +70,11 @@ Feature: Record a decision and link it to what it chose
   Scenario: A newer decision supersedes the old one
     Given a decision "Adopt tide gauges" with:
       """
-      {"parent": "project/7", "fields": {"chooses": ["option/9"]}}
+      {"parent": "project/7", "fields": {"chooses": ["option/9"], "decided_by": "person/robin"}}
       """
     And a decision "Adopt buoys" with:
       """
-      {"parent": "project/7"}
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
       """
     When the agent calls "update" with:
       """
@@ -84,7 +88,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: Superseded without the decision that replaced it is refused
     Given a decision "Adopt tide gauges" with:
       """
-      {"parent": "project/7"}
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
       """
     When the agent calls "update" with:
       """
@@ -104,7 +108,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A set sent in fields is refused with the way to change its members
     Given a decision "Adopt tide gauges" with:
       """
-      {"parent": "project/7", "fields": {"evidence": ["claim/31"]}}
+      {"parent": "project/7", "fields": {"evidence": ["claim/31"], "decided_by": "person/robin"}}
       """
     When the agent calls "update" with:
       """
@@ -124,7 +128,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The same link twice in a set is refused on create
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["claim/31", "claim/31"]}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["claim/31", "claim/31"], "decided_by": "person/robin"}}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -141,7 +145,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: Emptying a required title is refused
     Given a decision "Adopt tide gauges" with:
       """
-      {"parent": "project/7"}
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
       """
     When the agent calls "update" with:
       """
@@ -157,7 +161,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A status outside the kind's list is refused with the values it allows
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "approved"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "approved", "decided_by": "person/robin"}}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -169,3 +173,59 @@ Feature: Record a decision and link it to what it chose
       {"details": {"findings": [{"field": "status", "allowed": ["accepted", "superseded", "reversed"]}]}}
       """
     And the refusal field "details.kind.kind" is "decision"
+
+  Scenario: A decision names the person who made it
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"decided_by": {"ref": "person/robin", "title": "Robin Vale"}}}
+      """
+    And the entity "person/robin" matches:
+      """
+      {"links": [{"dir": "in", "ref": "decision/1", "edge": "decided_by"}]}
+      """
+
+  Scenario: A decision that names nobody is refused
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "required_field", "field": "decided_by"}]}}
+      """
+
+  Scenario Outline: The owner or a session is no one to name, on create and on update
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "<name>"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_value", "field": "decided_by"}]}}
+      """
+    And the refusal field "message" contains "file an option"
+    Given a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"decided_by": "<name>"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "file an option"
+    And the entity "decision/1" matches:
+      """
+      {"fields": {"decided_by": {"ref": "person/robin"}}}
+      """
+
+    Examples:
+      | name    |
+      | owner   |
+      | session |

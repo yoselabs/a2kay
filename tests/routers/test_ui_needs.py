@@ -14,7 +14,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ def _tree(c: Components) -> None:
     run(e.create(type_="project", title="Fabrikam Pilot"))
     run(e.create(type_="project", title="Contoso Move"))
     for title in ("Use DuckDB", "Keep one manifest", "Drop the pilot"):
-        run(e.create(type_="decision", title=title, parent="project/acme-rollout"))
+        run(e.create(type_="decision", fields=decider(e), title=title, parent="project/acme-rollout"))
 
 
 def _refs(page: Any) -> list[str]:
@@ -47,7 +47,7 @@ def _refs(page: Any) -> list[str]:
 def test_parent_slash_lists_the_roots(c: Components) -> None:
     _tree(c)
     roots = run(c.graph_router.query(parent="/"))
-    assert set(_refs(roots)) == {"project/acme-rollout", "project/fabrikam-pilot", "project/contoso-move"}
+    assert set(_refs(roots)) == {"project/acme-rollout", "project/fabrikam-pilot", "project/contoso-move", "person/ada-quill"}
     assert _refs(run(c.graph_router.query(parent="/", type_="decision"))) == []
     assert _refs(run(c.graph_router.query(parent="/", type_="project", order="title", limit=1))) == ["project/acme-rollout"]
 

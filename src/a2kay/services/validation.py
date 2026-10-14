@@ -904,7 +904,7 @@ class ValidationService:
         def validator_for(specs: Sequence[FieldSpec]) -> Validator:
             return Draft202012Validator(field_schema(specs), format_checker=format_checker())
 
-        return _check_input(validator_for, schema, fields)
+        return [*_check_input(validator_for, schema, fields), *_check_decider(schema.name, fields)]
 
     def removed_plugin_fields(self, type_: str, fields: Mapping[str, Any]) -> list[Finding]:
         """``plugin_not_installed`` for each prefixed key a write names whose plugin is not installed.
@@ -1036,6 +1036,20 @@ class ValidationService:
 
 
 # --- helpers ------------------------------------------------------------------
+
+
+#: Names an agent used to put in ``decided_by`` before it meant a person. Neither is one, and an unmatched
+#: name would be kept as text and bind to whoever appears under it, so they are refused by name.
+_NOT_A_DECIDER = frozenset({"owner", "session"})
+
+
+def _check_decider(kind: str, fields: Mapping[str, Any]) -> list[Finding]:
+    """``decided_by`` names a person; "owner" and "session" are refused with the way to file the choice instead."""
+    value = fields.get("decided_by") if kind == "decision" else None
+    if not isinstance(value, str) or value.strip("[] ").lower() not in _NOT_A_DECIDER:
+        return []
+    reason = f"decided_by: '{value}' is not a person — link the person who decided, or file an option or a question until someone decides"
+    return [Finding("invalid_value", reason, field="decided_by")]
 
 
 def _with_item_fields(schema: EntityType, parent: Entity | None) -> EntityType:

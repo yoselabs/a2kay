@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
-from tests._helpers import run
+from tests._helpers import decider, run
 
 if TYPE_CHECKING:
     from a2kay.routers.entity import EntityRouter
@@ -113,7 +113,7 @@ def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(vault: Vault) -> No
     for i in range(6):
         run(entity.create(type_="capture", title=f"Capture {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
     project = run(entity.create(type_="project", title="Zephyr rollout")).ref
-    run(entity.create(type_="decision", title="Ship Zephyr in May", parent=project))
+    run(entity.create(type_="decision", fields=decider(entity), title="Ship Zephyr in May", parent=project))
     for kind in ("company", "person", "source", "research"):
         run(entity.create(type_=kind, title=f"One {kind}"))
     l0 = discovery.map_section(v.ontology, v.graph, visibility=FULL)

@@ -17,7 +17,7 @@ from fastmcp import Client
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -51,7 +51,16 @@ class World:
             )
         )
         run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
-        run(self.c.entity_router.create(type_="decision", id_="188", title="Ship the pilot", parent="project/7", body="We ship."))
+        run(
+            self.c.entity_router.create(
+                type_="decision",
+                fields=decider(self.c.entity_router),
+                id_="188",
+                title="Ship the pilot",
+                parent="project/7",
+                body="We ship.",
+            )
+        )
         run(self.c.entity_router.create(type_="capture", id_="1", title="Call Robin about the pilot"))
         self.vault = self.c.layout.vault_root
 

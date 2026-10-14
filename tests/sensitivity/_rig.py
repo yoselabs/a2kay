@@ -20,6 +20,7 @@ from mcp.types import TextContent, TextResourceContents
 
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._helpers import decider
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -114,6 +115,8 @@ def build(tmp_path: Path) -> Rig:
     refs: dict[str, str] = {}
 
     def make(key: str, **kwargs: Any) -> str:
+        if kwargs.get("type_") == "decision":
+            kwargs["fields"] = {**decider(e), **kwargs.get("fields", {})}
         ref = str(_run(e.create(**kwargs)).ref)
         refs[key] = ref
         return ref

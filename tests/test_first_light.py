@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 
 
@@ -27,7 +27,7 @@ def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
     proj = run(entity.create(type_="project", id_="136", title="a2kay"))
     assert proj.emitted == []  # ontology-v2: a project emits no companion
 
-    run(entity.create(type_="decision", id_="0014", parent="project/136", title="Example"))
+    run(entity.create(type_="decision", fields=decider(entity), id_="0014", parent="project/136", title="Example"))
     # The ADR is contained_in the project: a child is counted, not listed (05 §4.2).
     proj_read = run(entity.read(ref="project/136"))
     assert proj_read.link_counts == {"in:decision:contained_in": 1}

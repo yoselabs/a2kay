@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import IdExistsError
-from tests._helpers import latest, run
+from tests._helpers import decider, latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -55,7 +55,7 @@ def test_reparent_publishes_one_updated_event_with_the_same_uri(tmp_path: Path) 
     router, seen = _router(tmp_path)
     run(router.create(type_="project", id_="1", title="P1"))
     run(router.create(type_="project", id_="2", title="P2"))
-    run(router.create(type_="decision", id_="5", parent="project/1", title="D"))
+    run(router.create(type_="decision", fields=decider(router), id_="5", parent="project/1", title="D"))
     seen.clear()
     # Reparenting is id-preserving (ADR 0026/0030) and is an update (mcp-wire-v2): identity
     # is unchanged, so the one event carries the same uri.

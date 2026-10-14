@@ -58,7 +58,12 @@ def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
 
             created = await call("create", {"type": "project", "title": "Acme Rollout", "fields": {"status": "active"}})
             ref = created["ref"]
-            await call("create", {"type": "decision", "title": "Use DuckDB", "parent": ref, "body": "Per [[" + ref + "|Acme]]."})
+            await call("create", {"type": "person", "title": "Ada Quill", "id": "ada-quill"})
+            decider = {"decided_by": "person/ada-quill"}
+            await call(
+                "create",
+                {"type": "decision", "title": "Use DuckDB", "parent": ref, "fields": decider, "body": "Per [[" + ref + "|Acme]]."},
+            )
             out["create"] = created
             read = await call("read", {"ref": ref})
             out["read"] = read
@@ -72,7 +77,7 @@ def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
             out["intro"] = await call("intro", {})
             out["intro_kind"] = await call("intro", {"kind": "project"})
             out["feedback"] = await call("feedback", {"situation": "reading a project", "friction": "none"})
-            scratch = await call("create", {"type": "decision", "title": "Scratch", "parent": ref})
+            scratch = await call("create", {"type": "decision", "title": "Scratch", "parent": ref, "fields": decider})
             out["delete"] = await call("delete", {"ref": scratch["ref"]})
         return out
 

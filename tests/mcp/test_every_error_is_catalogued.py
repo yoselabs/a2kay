@@ -17,7 +17,7 @@ from fastmcp import Client
 
 from a2kay.core.uri import ref as entity_ref
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 from tests.test_error_catalogue import CATALOGUE
 
@@ -35,7 +35,7 @@ def c(tmp_path: Path) -> Components:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
     for i in (1, 2, 3):
         run(c.entity_router.create(type_="project", id_=str(i), title=f"Project {i}"))
-    run(c.entity_router.create(type_="decision", title="Use DuckDB", parent="project/3"))
+    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Use DuckDB", parent="project/3"))
     run(c.entity_router.create(type_="note", id_="broken", title="Broken"))
     broken = c.layout.vault_root / c.entity_store.locate(entity_ref("note", "broken"))
     broken.write_text("---\ntitle: Broken\n<<<<<<< HEAD\nstatus: a\n=======\nstatus: b\n>>>>>>> theirs\n---\n", encoding="utf-8")

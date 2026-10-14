@@ -9,6 +9,9 @@ repo vault in the sense that matters for placement: it holds exactly one project
 which carries the description and the one-off facts, and the kinds that live under a project
 nest under it.
 
+``owner`` names the person who is the vault's owner, ``person/<slug>``: the one ``decided_by: owner``
+meant before a decision named a person (the vault migration reads it).
+
 ``engine_constitution: false`` leaves a2kay's own constitution out of ``intro`` (ADR 0042 item 12).
 """
 
@@ -28,7 +31,10 @@ if TYPE_CHECKING:
 
 #: The kind a root names, and the slug that follows it.
 ROOT_KIND = "project"
-_ROOT = re.compile(rf"^{ROOT_KIND}/[a-z0-9]+(?:-[a-z0-9]+)*$")
+OWNER_KIND = "person"
+_SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+_ROOT = re.compile(rf"^{ROOT_KIND}/{_SLUG}$")
+_OWNER = re.compile(rf"^{OWNER_KIND}/{_SLUG}$")
 
 _yaml = YAML(typ="safe")
 
@@ -39,6 +45,7 @@ class VaultConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     root: str | None = None
+    owner: str | None = None
     engine_constitution: bool = True
 
     @field_validator("root")
@@ -46,6 +53,14 @@ class VaultConfig(BaseModel):
     def _root_names_a_project(cls, value: str | None) -> str | None:
         if value is not None and not _ROOT.match(value):
             msg = f"root must name a project as {ROOT_KIND}/<slug> (lowercase, hyphens), not {value!r}"
+            raise ValueError(msg)
+        return value
+
+    @field_validator("owner")
+    @classmethod
+    def _owner_names_a_person(cls, value: str | None) -> str | None:
+        if value is not None and not _OWNER.match(value):
+            msg = f"owner must name a person as {OWNER_KIND}/<slug> (lowercase, hyphens), not {value!r}"
             raise ValueError(msg)
         return value
 
@@ -83,4 +98,4 @@ def read_vault_config(vault_root: Path) -> VaultConfig:
         raise InvalidArgumentError(msg, details={"argument": path.name}) from exc
 
 
-__all__ = ["ROOT_KIND", "VaultConfig", "config_path", "read_vault_config"]
+__all__ = ["OWNER_KIND", "ROOT_KIND", "VaultConfig", "config_path", "read_vault_config"]

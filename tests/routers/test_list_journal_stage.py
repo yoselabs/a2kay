@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -116,7 +116,7 @@ def test_journal_entry_created_for_a_date(tmp_path: Path) -> None:
 def test_a_decisions_filename_is_padded_and_its_id_is_not(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
     run(entity.create(type_="project", id_="134", title="Contoso presale"))
-    out = run(entity.create(type_="decision", parent="134", title="Scope"))
+    out = run(entity.create(type_="decision", fields=decider(entity), parent="134", title="Scope"))
     # Padding is the file_pattern's ({n:04}), never the id's — see ADR 0032. The
     # file carries the padded filename; the returned ref is canonical.
     assert out.ref == "decision/1"

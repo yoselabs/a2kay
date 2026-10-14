@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -27,7 +27,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
 def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     run(entity.create(type_="project", id_="136", title="a2kay"))
-    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
+    run(entity.create(type_="decision", fields=decider(entity), id_="0001", parent="project/136", title="One"))
     contained = run(graph.backlinks(type_="project", id_="136", origin="contained_in"))
     assert all(e["origin"] == "contained_in" for e in contained)
     assert any("decision" in e["source_uri"] or "timeline" in e["source_uri"] for e in contained)
@@ -59,7 +59,7 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
 def _seed_register_tree(entity: EntityRouter) -> None:
     """project → register → list_item: an item two levels below the project."""
     run(entity.create(type_="project", id_="134", title="Acme presale"))
-    run(entity.create(type_="decision", parent="project/134", title="Scope"))
+    run(entity.create(type_="decision", fields=decider(entity), parent="project/134", title="Scope"))
     run(entity.create(type_="list", parent="project/134", title="Risks"))
     run(entity.create(type_="list_item", parent="list/risks", title="Scope creep"))
 

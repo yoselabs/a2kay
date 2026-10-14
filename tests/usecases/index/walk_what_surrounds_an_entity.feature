@@ -5,6 +5,10 @@ Feature: Walk what surrounds an entity
 
   Background:
     Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan
@@ -16,11 +20,7 @@ Feature: Walk what surrounds an entity
       """
     And a decision "Cache tide tables" with:
       """
-      {
-        "id": "42",
-        "parent": "project/7",
-        "fields": {"evidence": ["claim/1", "claim/2", "claim/3", "claim/4", "claim/5", "claim/6", "claim/7", "claim/8", "claim/9", "claim/10", "claim/11", "claim/12", "claim/13", "claim/14", "claim/15", "claim/16", "claim/17", "claim/18", "claim/19", "claim/20", "claim/21", "claim/22"]}
-      }
+      {"id": "42", "parent": "project/7", "fields": {"evidence": ["claim/1", "claim/2", "claim/3", "claim/4", "claim/5", "claim/6", "claim/7", "claim/8", "claim/9", "claim/10", "claim/11", "claim/12", "claim/13", "claim/14", "claim/15", "claim/16", "claim/17", "claim/18", "claim/19", "claim/20", "claim/21", "claim/22"], "decided_by": "person/robin"}}
       """
 
   Scenario: The agent reads the decision, then lists the evidence the read left out

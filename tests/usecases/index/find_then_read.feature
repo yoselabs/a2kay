@@ -4,6 +4,10 @@ Feature: Find, then read
 
   Background:
     Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan
@@ -37,12 +41,7 @@ Feature: Find, then read
       """
     And a decision "Cache tide tables for a day" with:
       """
-      {
-        "id": "1",
-        "parent": "project/7",
-        "fields": {"evidence": ["claim/5"]},
-        "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"
-      }
+      {"id": "1", "parent": "project/7", "fields": {"evidence": ["claim/5"], "decided_by": "person/robin"}, "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"}
       """
     When the agent calls "find" with:
       """
@@ -61,11 +60,7 @@ Feature: Find, then read
   Scenario: Rows only close in meaning are counted as related, never in the total
     Given a decision "Cache tide tables for a day" with:
       """
-      {
-        "id": "1",
-        "parent": "project/7",
-        "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"
-      }
+      {"id": "1", "parent": "project/7", "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n", "fields": {"decided_by": "person/robin"}}
       """
     When the agent finds "how long do we keep sea level lookups"
     Then the first result is "decision/1"

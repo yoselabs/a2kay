@@ -331,9 +331,16 @@ them). The event's attendees SHALL go into `participants` (`set[string]`, plain 
 
 ### Requirement: A decision says who decided
 
-The kernel `decision` kind SHALL declare `decided_by`, enum `owner | session`: `session` marks a
-choice a session made alone, not yet ratified by the owner. A decision row's summary SHALL show it.
+The kernel `decision` kind SHALL declare `decided_by` as a required `link[person]`, with no default: a choice
+nobody has made yet is an option or a question. The values `owner` and `session` SHALL be refused with a hint to
+link a person or file an option. A decision row's summary SHALL show it. A vault migration (`a2kay init`) links
+`decided_by: owner` to the owner's person (`owner:` in `.a2kay/config.yml`, else the one person titled as the
+profile) and lists the decisions deciding by `session`, or by no one, for review.
 
-#### Scenario: Unratified decisions are one query
-- **WHEN** `find(type="decision", where={"decided_by": "session"})` is called
-- **THEN** only the decisions a session made are returned
+#### Scenario: A decision names a person
+- **WHEN** a decision is created with `decided_by: person/robin`
+- **THEN** a read shows the person, and the person's read lists the decision as an incoming `decided_by` link
+
+#### Scenario: The owner is no one to name
+- **WHEN** a decision is created with `decided_by: owner`
+- **THEN** it is refused with `invalid_value`, naming the way to file the choice as an option

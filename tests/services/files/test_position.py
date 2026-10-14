@@ -11,7 +11,7 @@ from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.core.uri import parse_anchor
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ def _path(entity: EntityRouter, ref: str) -> str:
 
 
 def _create(entity: EntityRouter, parent: str, title: str, fields: dict[str, Any] | None = None) -> str:
-    return run(entity.create(type_="decision", parent=f"project/{parent}", title=title, fields=fields)).ref
+    return run(entity.create(type_="decision", parent=f"project/{parent}", title=title, fields={**decider(entity), **(fields or {})})).ref
 
 
 def _decide(entity: EntityRouter, parent: str, title: str, fields: dict[str, Any] | None = None) -> str:

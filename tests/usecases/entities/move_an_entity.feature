@@ -5,6 +5,10 @@ Feature: Move an entity to another project
 
   Background:
     Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan
@@ -21,7 +25,7 @@ Feature: Move an entity to another project
       """
     And a decision "Adopt tide gauges" with:
       """
-      {"parent": "project/7", "fields": {"chooses": ["option/9"]}}
+      {"parent": "project/7", "fields": {"chooses": ["option/9"], "decided_by": "person/robin"}}
       """
 
   Scenario: A moved option keeps its ref and the decision that chose it

@@ -36,11 +36,10 @@ def test_a_claim_says_how_sure_we_are(c: Components) -> None:
 
 def test_a_decision_says_who_decided(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P"))
-    ref = run(
-        c.entity_router.create(type_="decision", title="Use SQLite", parent="project/1", fields={"decided_by": "session"}, body="x")
-    ).ref
-    assert run(c.entity_router.read(ref=ref)).fields["decided_by"] == "session"
-    found = run(c.graph_router.query(type_="decision", where={"decided_by": "session"}))
+    ada = run(c.entity_router.create(type_="person", title="Ada Quill")).ref
+    ref = run(c.entity_router.create(type_="decision", title="Use SQLite", parent="project/1", fields={"decided_by": ada}, body="x")).ref
+    assert run(c.entity_router.read(ref=ref)).fields["decided_by"]["ref"] == ada
+    found = run(c.graph_router.query(type_="decision", backlinks_of=ada, edge="decided_by"))
     assert [r.ref for r in found.items] == [ref]
 
 

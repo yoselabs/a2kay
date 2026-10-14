@@ -23,11 +23,11 @@ fields:
   - name: date
     type: datetime
     required: false
-  # Who made the choice: the owner, or a session acting alone (not yet ratified by the owner).
+  # Who made the choice: a person. A choice nobody has made yet is an option or a question, so
+  # there is no default and no stand-in value for "the owner" or "a session".
   - name: decided_by
-    type: string
-    required: false
-    enum: [owner, session]
+    type: link[person]
+    required: true
   - name: evidence
     type: set[link[claim]]
     required: false

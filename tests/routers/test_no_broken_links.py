@@ -15,7 +15,7 @@ from fastmcp import Client
 from a2kay.core.typed_errors import ReferencedRequiredError, ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.wire.models import BodyEdit
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
@@ -99,7 +99,7 @@ def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> No
 
 def test_a_name_several_entities_answer_to_is_refused(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
-    run(entity.create(type_="decision", title="Alpha", parent="project/1"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Alpha", parent="project/1"))
 
     with pytest.raises(ValidationFailedError) as caught:
         run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))

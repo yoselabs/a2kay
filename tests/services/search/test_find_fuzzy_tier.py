@@ -19,7 +19,7 @@ import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from a2kay.services.search import embed, rerank
-from tests._helpers import run, walk_pages
+from tests._helpers import decider, run, walk_pages
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -75,8 +75,8 @@ def test_the_graph_answers_a_question_about_what_a_named_person_owns(c: Componen
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     run(c.entity_router.create(type_="project", id_="1", title="Harbor offline sync", body="Owned by [[person/1|Robin Vale]]."))
     run(c.entity_router.create(type_="project", id_="2", title="Pricing tiers", body="No owner yet."))
-    run(c.entity_router.create(type_="decision", title="SQLite on the handset", parent="project/1"))
-    run(c.entity_router.create(type_="decision", title="Three plans", parent="project/2"))
+    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="SQLite on the handset", parent="project/1"))
+    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Three plans", parent="project/2"))
     refs = [r for r, _ in _rows(run(c.graph_router.query(text="decisions in projects Robin owns")))]
     decisions = [r for r in refs if r.startswith("decision/")]
     assert decisions
@@ -98,7 +98,9 @@ def test_the_reranker_orders_the_related_tier(c: Components, monkeypatch: pytest
 def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entities(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="Checkout"))
     body = "Intro.\n\n## Pool sizing\n\nThe connection pool holds twenty.\n"
-    created = run(c.entity_router.create(type_="decision", title="Twenty connections", parent="project/1", body=body))
+    created = run(
+        c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Twenty connections", parent="project/1", body=body)
+    )
     row = run(c.graph_router.query(text="connection pool")).items[0]
     assert row.ref == created.ref
     assert row.passages
@@ -115,7 +117,15 @@ def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entitie
 
 def test_a_neighbour_says_which_way_its_edge_points(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="Checkout pool", body="The connection pool project."))
-    run(c.entity_router.create(type_="decision", title="Twenty connections", parent="project/1", body="The connection pool holds twenty."))
+    run(
+        c.entity_router.create(
+            type_="decision",
+            fields=decider(c.entity_router),
+            title="Twenty connections",
+            parent="project/1",
+            body="The connection pool holds twenty.",
+        )
+    )
     rows = {row.ref: row for row in run(c.graph_router.query(text="connection pool")).items}
     project = rows["project/1"]
     assert project.related

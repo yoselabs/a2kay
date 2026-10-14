@@ -5,6 +5,10 @@ Feature: Keep a repo vault to one root project
 
   Background:
     Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
     And the owner puts the file ".a2kay/config.yml" in the vault containing:
       """
       root: project/harbor-migration
@@ -17,7 +21,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "fields": {"status": "accepted", "date": "2026-10-13"}}
+      {"type": "decision", "title": "Adopt tide gauges", "fields": {"status": "accepted", "date": "2026-10-13", "decided_by": "person/robin"}}
       """
     Then the entity "decision/1" field "ancestors.-1.ref" is "project/harbor-migration"
 

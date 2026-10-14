@@ -23,7 +23,7 @@ from a2kay.core.typed_errors import (
 )
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import entity as entity_module
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -276,7 +276,7 @@ def test_a_linked_result_is_a_related_neighbour_before_a_child(c: Components) ->
     """project/1's related were its own children; the project it is confused with was not shown."""
     run(c.entity_router.create(type_="project", id_="1", title="Quillback factory"))
     for k in range(3):
-        run(c.entity_router.create(type_="decision", parent="project/1", title=f"Quillback step {k}"))
+        run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), parent="project/1", title=f"Quillback step {k}"))
     run(c.entity_router.create(type_="project", id_="79", title="Quillback pilot", body="Not [[project/1]]."))
     row = next(r for r in run(c.graph_router.query(text="Quillback")).items if r.ref == "project/1")
     assert row.related is not None

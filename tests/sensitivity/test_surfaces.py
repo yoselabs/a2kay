@@ -14,6 +14,7 @@ import pytest
 
 from a2kay.core.call_context import Call, entered
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE
+from tests._helpers import decider
 from tests.sensitivity._rig import build
 
 if TYPE_CHECKING:
@@ -115,10 +116,16 @@ def test_sensitive_chunks_do_not_crowd_out_normal_hits(tmp_path: Path) -> None:
     e = rig.c.entity_router
     for n in range(40):
         asyncio.run(
-            e.create(type_="decision", title=f"Zephyr row {n}", parent=rig.refs["restricted"], body="zephyr zephyr zephyr zephyr\n")
+            e.create(
+                type_="decision",
+                fields=decider(e),
+                title=f"Zephyr row {n}",
+                parent=rig.refs["restricted"],
+                body="zephyr zephyr zephyr zephyr\n",
+            )
         )
     for n in range(3):
-        asyncio.run(e.create(type_="decision", title=f"Plain {n}", parent=rig.refs["normal"], body="one zephyr here\n"))
+        asyncio.run(e.create(type_="decision", fields=decider(e), title=f"Plain {n}", parent=rig.refs["normal"], body="one zephyr here\n"))
     reply = rig.call("find", {"text": "zephyr", "limit": 5})
     titles = {r.get("title") for r in reply.data["items"]}
     assert titles == {"Plain 0", "Plain 1", "Plain 2"}

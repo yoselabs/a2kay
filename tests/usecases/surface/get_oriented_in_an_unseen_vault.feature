@@ -5,6 +5,10 @@ Feature: Get oriented in a vault I have never seen
 
   Background:
     Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan
@@ -12,15 +16,15 @@ Feature: Get oriented in a vault I have never seen
       """
     And a decision "Keep the old cranes" with:
       """
-      {"id": "1", "parent": "project/7", "fields": {"status": "reversed", "date": "2026-06-02"}}
+      {"id": "1", "parent": "project/7", "fields": {"status": "reversed", "date": "2026-06-02", "decided_by": "person/robin"}}
       """
     And a decision "Cache tide tables" with:
       """
-      {"id": "2", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-07-14"}}
+      {"id": "2", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-07-14", "decided_by": "person/robin"}}
       """
     And a decision "Dredge the east berth" with:
       """
-      {"id": "3", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-08-03"}}
+      {"id": "3", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-08-03", "decided_by": "person/robin"}}
       """
 
   Scenario: The agent reads the map and runs the route for its question

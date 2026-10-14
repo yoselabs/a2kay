@@ -9,6 +9,7 @@ import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE, Visibility, rank
+from tests._helpers import decider
 from tests.sensitivity._rig import build
 
 if TYPE_CHECKING:
@@ -39,7 +40,11 @@ def test_chunks_carry_the_effective_level_and_follow_a_re_mark(tmp_path: Path) -
 def test_a_new_child_of_a_restricted_container_is_written_restricted(tmp_path: Path) -> None:
     rig = build(tmp_path)
     rig.c.search.build(rig.c.layout.vault_root, rig.c.ontology.schemas)
-    made = asyncio.run(rig.c.entity_router.create(type_="decision", title="Later", parent=rig.refs["restricted"], body="text\n"))
+    made = asyncio.run(
+        rig.c.entity_router.create(
+            type_="decision", fields=decider(rig.c.entity_router), title="Later", parent=rig.refs["restricted"], body="text\n"
+        )
+    )
     assert _chunk_levels(rig, made.ref) == {2}
 
 

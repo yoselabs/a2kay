@@ -45,7 +45,9 @@ def test_a_retitle_does_not_rename(tmp_path: Path) -> None:
 def test_a_position_kind_is_named_by_its_title(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"})
-    decision = store.create("decision", parent=entity_ref("project", "7"), fields={"title": "Use DuckDB"}).entity
+    decision = store.create(
+        "decision", parent=entity_ref("project", "7"), fields={"title": "Use DuckDB", "decided_by": "person/ada-quill"}
+    ).entity
     assert store.locate(decision.ref) == "Projects/007-acme/decisions/0001-use-duckdb.md"
 
 

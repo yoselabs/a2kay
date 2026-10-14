@@ -37,6 +37,8 @@ class _Kb:
         self.project = self.store.create("project", id_="7", fields={"title": "Acme"}).entity
 
     def make(self, type_: str, parent: Entity | None = None, **fields: Any) -> Entity:
+        if type_ == "decision" and "decided_by" not in fields:
+            fields["decided_by"] = _link(self.store.create("person", fields={"title": "Ada Quill"}).entity)
         return self.store.create(type_, parent=parent.ref if parent else None, fields=fields).entity
 
     def refused(self, type_: str, parent: Entity | None = None, **fields: Any) -> str:
@@ -111,7 +113,7 @@ def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> 
     ("kind", "in_project", "fields", "code"),
     [
         ("option", True, {"title": "Build X", "status": "refused"}, "revisit_trigger"),
-        ("decision", True, {"title": "Use DuckDB", "status": "proposed"}, "invalid_status"),
+        ("decision", True, {"title": "Use DuckDB", "status": "proposed", "decided_by": "person/ada-quill"}, "invalid_status"),
         ("question", False, {"title": "Q", "kind": "blocking", "status": "answered"}, "answered_by"),
         ("signal", True, {"title": "Seen"}, "required_field"),
     ],

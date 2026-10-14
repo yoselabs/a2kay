@@ -85,6 +85,16 @@ def latest(router: EntityRouter, type_or_ref: str, id_: str | None = None) -> st
     return run(router.read(ref=ref)).meta.version
 
 
+def decider(router: EntityRouter) -> dict[str, str]:
+    """The ``decided_by`` a decision needs: a person who exists, made on first use.
+
+    Returned as a one-key ``fields`` dict: a call with no other fields passes it whole, and one
+    with some spreads it (``fields={**decider(entity), "status": "accepted"}``). Asking again
+    answers with the same person: an identical create returns the first entity.
+    """
+    return {"decided_by": run(router.create(type_="person", title="Ada Quill")).ref}
+
+
 class FakeCtxBase:
     """The whole `JobCtx` surface, every method refusing. Override what your job uses.
 

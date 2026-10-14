@@ -14,7 +14,7 @@ import pytest
 from a2kay.core.call_context import Call, entered
 from a2kay.core.uri import parse as parse_uri
 from a2kay.wire.models import Sensitive
-from tests._helpers import run, walk_pages
+from tests._helpers import decider, run, walk_pages
 from tests._vault import init_and_build
 from tests.sensitivity._rig import build as build_rig
 
@@ -45,7 +45,7 @@ def test_read_counts_the_children_find_lists(tmp_path: Path, level: str) -> None
     rig = build_rig(tmp_path)
     e, g = rig.c.entity_router, rig.c.graph_router
     normal = rig.refs["normal"]
-    run(e.create(type_="decision", title="Hidden call", parent=normal, fields={"sensitivity": level}, body="x\n"))
+    run(e.create(type_="decision", title="Hidden call", parent=normal, fields={**decider(e), "sensitivity": level}, body="x\n"))
     with entered(MCP):
         read = run(e.read(ref=normal))
         listed = run(g.query(parent=normal, transitive=False))
@@ -57,7 +57,7 @@ def test_the_cli_counts_every_child(tmp_path: Path) -> None:
     rig = build_rig(tmp_path)
     e, g = rig.c.entity_router, rig.c.graph_router
     normal = rig.refs["normal"]
-    run(e.create(type_="decision", title="Hidden call", parent=normal, fields={"sensitivity": "restricted"}, body="x\n"))
+    run(e.create(type_="decision", title="Hidden call", parent=normal, fields={**decider(e), "sensitivity": "restricted"}, body="x\n"))
     read = run(e.read(ref=normal))
     listed = run(g.query(parent=normal, transitive=False))
     assert _children_counted(read.link_counts) == listed.total == 3
@@ -123,8 +123,18 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
                 type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty.", fields={"subtype": f"st{i:02d}"}
             )
         )
+    run(e.create(type_="person", id_="1", title="Zephyrine Zz"))
     for i in range(6, 9):
-        run(e.create(type_="decision", id_=str(i), title=f"Pool limit {i}", parent="project/1", body="Raise the connection pool limit."))
+        run(
+            e.create(
+                type_="decision",
+                fields={"decided_by": "person/1"},
+                id_=str(i),
+                title=f"Pool limit {i}",
+                parent="project/1",
+                body="Raise the connection pool limit.",
+            )
+        )
     for i in range(9, 12):
         run(
             e.create(
@@ -133,7 +143,6 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
         )
     for i in range(12, 35):
         run(e.create(type_="capture", id_=str(i), title=f"Zephyrine a{i:02d}", fields={"subtype": f"st{i:02d}"}))
-    run(e.create(type_="person", id_="1", title="Zephyrine Zz"))
     run(
         e.create(type_="capture", id_="40", title="Private pool", body="The connection pool is private.", fields={"sensitivity": "private"})
     )

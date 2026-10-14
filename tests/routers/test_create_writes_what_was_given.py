@@ -15,6 +15,7 @@ import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.typed_errors import ValidationFailedError
+from tests._helpers import decider
 from tests._vault import add_timeline_companion
 
 if TYPE_CHECKING:
@@ -70,7 +71,7 @@ def test_a_starting_value_is_the_fields_default(vault: Vault) -> None:
     """The file holds no `status`; the graph answers the kind's default."""
     router, v = vault.entity_router(), vault
     _project(router)
-    created = asyncio.run(router.create(type_="decision", parent="project/137", title="Use DuckDB"))
+    created = asyncio.run(router.create(type_="decision", fields=decider(router), parent="project/137", title="Use DuckDB"))
     doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "decisions" / "0001-use-duckdb.md")
     assert "status" not in doc.frontmatter
     assert v.graph.props_for(f"kay://entity/{created.ref}")["status"] == ["accepted"]

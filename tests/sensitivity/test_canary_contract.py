@@ -51,7 +51,7 @@ def _calls(rig: Rig) -> dict[str, list[dict[str, Any]]]:
             {"ref": "Lab panels"},
         ],
         "attachment": [{"ref": r["restricted"]}, {"ref": r["source"], "format": "link"}],
-        "create": [{"type": "decision", "title": "Follow-up", "parent": r["restricted"]}],
+        "create": [{"type": "decision", "title": "Follow-up", "parent": r["restricted"], "fields": {"decided_by": r["person"]}}],
         "update": [
             {"ref": r["restricted_child"], "version": "stale", "body": "edit"},
             {"ref": r["private"], "version": "stale", "fields": {"tags": ["x"]}},

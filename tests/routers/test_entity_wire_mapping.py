@@ -20,7 +20,7 @@ from a2kay.core.typed_errors import VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import Attach, ProjectionInfo
-from tests._helpers import run
+from tests._helpers import decider, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ def test_create_takes_no_storage_arguments(tmp_path: Path, argument: str) -> Non
     router, _ = _router(tmp_path)
     extra: dict[str, Any] = {argument: "x"}
     with pytest.raises(TypeError):
-        run(router.create(type_="decision", parent="project/7", title="X", **extra))
+        run(router.create(type_="decision", fields=decider(router), parent="project/7", title="X", **extra))
 
 
 # --- out ----------------------------------------------------------------------------
