@@ -10,7 +10,7 @@ parameter goes through :meth:`GraphStore._exec`, which formats a ``datetime``; e
 read goes through ``from_text`` — the node's domain time and a time sort's value. Nothing
 else in the store sees the text form (sqlite-graph-and-logs D3).
 
-Schema v1 (see openspec/.../graph-index/spec.md):
+Schema v1:
 
 - ``node(uri TEXT PRIMARY KEY, type TEXT, id TEXT, title TEXT, path TEXT)``
 - ``node_key(node_uri TEXT, key TEXT)`` — generic resolution-key index (each

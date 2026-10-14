@@ -37,12 +37,11 @@ hierarchy is real rather than implied by the title.
 Run `bd show <id>`. The user will normally pass the id directly; `bd ready` lists what is
 unblocked and available if they don't.
 
-## Relationship to `openspec/`
+## Specs live in beads
 
-Beads tracks *work*; `openspec/` holds the *specs and change proposals* that work implements.
-They are not alternatives. A skill that produces a spec writes it through the OpenSpec flow
-(`openspec/changes/<name>/`); a skill that produces implementation tickets writes them as beads.
-When both exist, reference the change name in the bead's description so the two stay joined.
+The flow is `grill-with-docs` → `to-spec` → `to-tickets` (ADR 0048). A skill that produces a spec
+writes it into the epic bead's description and labels the epic `ready-for-agent`; a skill that
+produces implementation tickets writes them as child beads (`--parent=<epic>`). One ticket per commit.
 
 ## Wayfinding operations
 

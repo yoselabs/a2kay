@@ -1,7 +1,6 @@
 """extract-shared-sources — promotes multiply-cited bibliography entries to `source`.
 
-The bibliography migration, sized by measurement rather than ambition. The survey in
-`openspec/changes/migrate-researches-projects/design.md` found ~1070 hand-written
+The bibliography migration, sized by measurement rather than ambition. A survey found ~1070 hand-written
 citations across 61 bibliography files, of which **651 of 687 URL-carrying ones are
 cited exactly once**. Extracting all of them would create ~687 top-level entities to
 de-duplicate 36, which is exactly what the kernel constitution's `strength` scope tells

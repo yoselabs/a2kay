@@ -22,12 +22,10 @@ findings + source links preserved in `docs/research/0035-config-autostart.md`) i
    the macOS track alone argued "keep `~/.config`, a2kay is a CLI tool." It's a visible
    behavior change (migration shim + `config path` mitigate). If the owner prefers
    `~/.config` everywhere, flip it before building.
-2. **Sequencing.** Ships as a series, not one change. `typed-config-layer` (openspec,
-   0/15 tasks) is the foundation and lands first — it immediately lets the macOS plist stop
+2. **Sequencing.** Ships as a series, not one change. `typed-config-layer` (0/15 tasks) is the foundation and lands first — it immediately lets the macOS plist stop
    hardcoding knobs. Per-OS installers follow as separate changes (ADR 0035 "Sequencing").
 
-**On sign-off:** build `openspec/changes/typed-config-layer` first (tests-first; proposal
-+ design + tasks + `config-resolution` spec already written and validated).
+**On sign-off:** build `typed-config-layer` first (tests-first; its spec and tasks were written under the former change flow and live in git history; restate them as an epic bead).
 
 ## Open changes
 

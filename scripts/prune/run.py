@@ -345,7 +345,7 @@ def generate(cfg: dict, domain: str, covered: dict[str, list[int]], workers: int
 source_paths = ["src"]
 only_mutate = {toml_list(module_globs(cfg, domain))}
 mutate_only_covered_lines = true
-also_copy = ["README.md", "docs/", "AGENTS.md", "CLAUDE.md", "openspec/", "policies/"]
+also_copy = ["README.md", "docs/", "AGENTS.md", "CLAUDE.md", "policies/"]
 """
     (TREE / "pyproject.toml").write_text(base)
     (DOM / "a" / "covered.json").write_text(json.dumps(covered))

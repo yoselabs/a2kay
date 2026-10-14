@@ -255,7 +255,7 @@ guard:
 # purpose) is `[tool.codespell]`.
 [group('gate')]
 spell:
-    uv run codespell src tests docs openspec README.md AGENTS.md CLAUDE.md CONTEXT.md justfile
+    uv run codespell src tests docs README.md AGENTS.md CLAUDE.md CONTEXT.md justfile
 
 # Dependency hygiene. First, uv.lock must match pyproject.toml: `uv run` and `uv sync --frozen`
 # never notice a stale lock. Then deptry: declared-but-unused, used-but-undeclared, and used-via-transitive. The shelf runs it

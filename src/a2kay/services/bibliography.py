@@ -12,7 +12,7 @@ The K vault accreted 61 bibliography files (`sources.md`, `source-map.md`,
     - **Published:** 2025-09
     - **Relevance:** Tool naming, description, parameter design.
 
-The migration survey (`openspec/changes/migrate-researches-projects/design.md`)
+The migration survey
 measured what extracting these is actually worth: **651 of 687 URL-carrying citations
 are cited exactly once**. So this module deliberately does *not* offer "extract every
 citation" — that would create ~687 entities to de-duplicate 36, which is precisely the

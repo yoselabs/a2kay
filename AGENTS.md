@@ -1,6 +1,6 @@
 # AGENTS.md — a2kay working agreement
 
-The one instructions file: CLAUDE.md is a symlink to it. Design docs live under `docs/`; every change goes through `openspec/` (§2).
+The one instructions file: CLAUDE.md is a symlink to it. Design docs live under `docs/`; every change goes through the grill, spec, ticket flow (§2).
 
 ## §1. Definition of Done
 
@@ -82,9 +82,11 @@ deferral.
   that broke.
 - a2kay verbs are `async def`; the suite drives them with `asyncio.run` (no
   pytest-asyncio).
-- Changes go through OpenSpec (`openspec/changes/<name>/`): proposal → design +
-  specs → tasks → apply → archive. `openspec validate <name> --strict` is part of
-  a change's Done.
+- Changes go through Matt Pocock's flow (ADR 0048): `grill-with-docs` (sharpen the idea
+  against `CONTEXT.md` and the ADRs, updating them) → `to-spec` (the spec goes into the epic
+  bead's description, label `ready-for-agent`) → `to-tickets` (child beads under the epic) →
+  implement tests-first, one ticket per commit. Behaviour truth is the `.feature` files and
+  the unit tests; there are no separate spec documents.
 - The real vault (`~/Documents/Knowledge`) is **read-only** in any check; tests
   use throwaway vaults under `tmp_path`.
 - **No real data in the repo — ever.** Fixtures, examples, specs, and docs use
@@ -331,7 +333,7 @@ Beads (`bd`) — the repo's own tracker. GitHub Issues are not used for task tra
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` carries the vocabulary, `docs/adr/` the decisions, `openspec/specs/` the behavior specs. See `docs/agents/domain.md`.
+Single-context: `CONTEXT.md` carries the vocabulary, `docs/adr/` the decisions, the use-case features and unit tests the behavior. See `docs/agents/domain.md`.
 
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)

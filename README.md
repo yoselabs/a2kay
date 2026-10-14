@@ -7,7 +7,7 @@ Built on [a2kit](../a2kit). One `.md` file = one entity. Folders are convention;
 
 ## Status
 
-v0.1 foundation in flight. See `openspec/changes/a2kay-foundation/` for the active change.
+v0.1 foundation in flight. Open work is tracked in beads (`bd ready`).
 
 ## Quickstart
 
@@ -38,7 +38,7 @@ same verbs over the internal spoke as `<router>_<verb>`.
   `owner_conflict`; CLI read verbs (`a2kay graph doctor`, `a2kay admin locate`) run beside it,
   CLI writes do not. Many agent sessions share the one server over HTTP or `a2kay bridge`.
 - **The port opens after the boot index pass** (seconds on a few thousand entities, longer on a
-  cold rebuild). Binding first is tracked in `openspec/changes/unblock-the-loop/`.
+  cold rebuild). Binding first is a known follow-up.
 
 ## Layout
 

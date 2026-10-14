@@ -14,7 +14,7 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
 ## Conventions
 
 - Refs are `type/id` (`project/7`). Names, titles and content are fictional: `Harbor migration`,
-  `Acme`, `the ops team`. Never copy an example entity out of `openspec/specs`.
+  `Acme`, `the ops team`. Never copy an example entity out of the old specs.
 - **Actors.** `the agent` is a client over MCP. `someone else` is a second MCP session on the
   same server. `the owner` is a person at the CLI, the menubar or the daemon. `another machine`
   is a second clone of the vault that commits and pushes to the shared remote. `the scheduler`
