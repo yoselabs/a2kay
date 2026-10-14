@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from sqlite_sidecar import is_corruption, prepare
 
 from a2kay.bootstrap.install import DEFAULT_PLUGIN, install_bootstrap
-from a2kay.bootstrap.migrate import migrate_vault
+from a2kay.bootstrap.migrate import migrate_vault, plan_migration
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
@@ -124,6 +124,7 @@ def init_vault(
     plugin: str | Sequence[str] | None = None,
     jobs: Collection[str] | None = None,
     report: Callable[[str], None] | None = None,
+    dry_run: bool = False,
 ) -> VaultLayout:
     """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
@@ -136,8 +137,16 @@ def init_vault(
     only what is missing and a refreshed managed region; its plugin is never re-selected. Runs
     no git command (init-only-vaults D3, D7). An existing vault's own files are migrated to the ontology this
     version ships (:mod:`a2kay.bootstrap.migrate`); ``report`` hears a sentence for each migration that changed something.
+    ``dry_run`` writes nothing: ``report`` hears what the migration would change, run on a copy.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
+    if dry_run:
+        say = report or (lambda _sentence: None)
+        if layout.is_vault():
+            plan_migration(layout, say)
+        else:
+            say("dry run: this folder is not a vault yet; init would create one")
+        return layout
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()

@@ -240,6 +240,7 @@ def _run_init(argv: list[str]) -> None:
     parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
+    parser.add_argument("--dry-run", action="store_true", help="print what migrating an existing vault would change; write nothing")
     args = parser.parse_args(_own_args(argv, "init"))
     existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
     layout = init_vault(
@@ -248,7 +249,10 @@ def _run_init(argv: list[str]) -> None:
         config_root=args.config,
         plugin=args.plugin,
         report=lambda sentence: print(f"a2kay: {sentence}"),
+        dry_run=args.dry_run,
     )
+    if args.dry_run:
+        return
     print(f"a2kay: {'updated' if existed else 'created'} the knowledge base at {layout.vault_root}")
     if not git.is_repo(layout.vault_root):
         print("a2kay: not a git repository yet — history needs one: run `git init` there")

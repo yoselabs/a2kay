@@ -297,6 +297,162 @@ Feature: Make a folder into a vault
     Then the output contains "owner: person/<slug>"
     And the vault file "Projects/harbor/decisions/0001-adopt-gauges.md" contains "decided_by: owner"
 
+  Scenario: Init moves a kind's children into the child kinds' parents, keeping the parents they have
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/project.yml" in the vault containing:
+      """
+      name: project
+      file_pattern: Projects/{slug}/README.md
+      shape: container
+      body: expected
+      fields:
+        - name: title
+          type: string
+          required: true
+      children:
+        decision: 0..n
+        journal: 0..n
+        register: 0..n
+        gadget: 0..n
+      """
+    And the owner puts the file ".a2kay/ontology/decision.yml" in the vault containing:
+      """
+      name: decision
+      file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
+      shape: leaf
+      body: expected
+      parents: [research]
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file ".a2kay/ontology/journal.yml" in the vault containing:
+      """
+      name: journal
+      file_pattern: "{parent_path}/journal/{yyyy}/{mm}/{slug}.md"
+      shape: leaf
+      body: expected
+      fields:
+        - name: title
+          type: string
+          required: false
+      """
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "kinds name their parents now: moved the children of project"
+    And the vault file ".a2kay/ontology/project.yml" does not contain "children:"
+    And the vault file ".a2kay/ontology/decision.yml" contains "parents: [research, project]"
+    And the vault file ".a2kay/ontology/journal.yml" contains "parents: [project]"
+    And the vault file ".a2kay/ontology/list.yml" contains "project"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    When the owner runs "a2kay init"
+    Then the output does not contain "kinds name their parents now"
+    And the vault file ".a2kay/ontology/decision.yml" contains "parents: [research, project]"
+
+  Scenario: Init gives the decision kind the link to a person, and leaves a decided_by the owner changed
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/decision.yml" in the vault containing:
+      """
+      name: decision
+      file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
+      shape: leaf
+      body: expected
+      parents: [project]
+      fields:
+        - name: title
+          type: string
+          required: true
+        # Who made the choice: the owner, or a session acting alone.
+        - name: decided_by
+          type: string
+          required: false
+          enum: [owner, session]
+      """
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "decision.decided_by is a required link to a person now"
+    And the vault file ".a2kay/ontology/decision.yml" contains "type: link[person]"
+    And the vault file ".a2kay/ontology/decision.yml" does not contain "enum: [owner, session]"
+    When the owner runs "a2kay init"
+    Then the output does not contain "decision.decided_by is a required link"
+    Given the owner puts the file ".a2kay/ontology/decision.yml" in the vault containing:
+      """
+      name: decision
+      file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
+      shape: leaf
+      body: expected
+      parents: [project]
+      fields:
+        - name: title
+          type: string
+          required: true
+        - name: decided_by
+          type: string
+          required: false
+          enum: [owner, session, panel]
+      """
+    When the owner runs "a2kay init"
+    Then the output contains "decision.yml declares decided_by in a way of its own"
+    And the vault file ".a2kay/ontology/decision.yml" contains "enum: [owner, session, panel]"
+
+  Scenario: Init gives a kernel vault the company kind that the kernel gained
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/ontology/company.yml" is deleted
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "added the kind company"
+    And the vault holds ".a2kay/ontology/company.yml"
+    When the owner runs "a2kay init"
+    Then the output does not contain "added the kind company"
+
+  Scenario: Init with --dry-run says what the migration would change and writes nothing
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/ontology/list.yml" is deleted
+    And the owner puts the file ".a2kay/ontology/project.yml" in the vault containing:
+      """
+      name: project
+      file_pattern: Projects/{slug}/README.md
+      shape: container
+      body: expected
+      fields:
+        - name: title
+          type: string
+          required: true
+      children:
+        journal: 0..n
+      """
+    And the owner puts the file ".a2kay/ontology/register.yml" in the vault containing:
+      """
+      name: register
+      root_pattern: "Registers/{slug}/README.md"
+      shape: container
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    When the owner runs "a2kay init --dry-run"
+    Then the exit code is "0"
+    And the output contains "would change .a2kay/ontology/project.yml"
+    And the output contains "would write .a2kay/ontology/list.yml"
+    And the output contains "dry run: nothing was written"
+    And the output does not contain "updated the knowledge base"
+    And the vault file ".a2kay/ontology/project.yml" contains "children:"
+    And the vault holds no ".a2kay/ontology/list.yml"
+    When the owner runs "a2kay init --dry-run"
+    Then the output contains "would change .a2kay/ontology/project.yml"
+    When the owner runs "a2kay init"
+    And the owner runs "a2kay init --dry-run"
+    Then the output contains "dry run: nothing to migrate"
+
+  Scenario: Init with --dry-run on a folder that is not a vault creates nothing
+    When the owner runs "a2kay init --dry-run"
+    Then the exit code is "0"
+    And the output contains "not a vault yet"
+    And the vault holds no ".a2kay"
+
   Scenario: The none plugin gives only the kernel kinds
     When the owner runs "a2kay init --plugin none"
     Then the vault holds ".a2kay/ontology/profile.yml"
