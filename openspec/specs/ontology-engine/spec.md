@@ -544,7 +544,7 @@ A kind MAY declare `time:`, a field name or an ordered list of field names, nami
 the kind declares with type `datetime`; any other SHALL fail the meta-schema with the reason.
 `when` SHALL be reserved: a kind SHALL NOT declare a field named `when`, because `when` is
 every kind's domain time in a query. The bundled call, capture, decision, journal, signal,
-register_item and source kinds SHALL declare `time:`.
+list_item and source kinds SHALL declare `time:`.
 
 #### Scenario: time names a datetime field
 

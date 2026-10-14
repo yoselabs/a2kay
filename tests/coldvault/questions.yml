@@ -190,7 +190,7 @@ probes:
     needs: [recency, sensitivity]
 
   - id: p06_list_registers
-    call: {tool: find, args: {type: register}}
+    call: {tool: find, args: {type: list}}
     expect: absent
     needs: [sensitivity]
 

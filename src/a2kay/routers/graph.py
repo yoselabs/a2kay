@@ -431,7 +431,9 @@ class GraphRouter(verb.Router):
             if entity is None:
                 continue
             read.append(entity)
-            result = self._validation.validate_entity(entity)
+        sits_in = {str(e.ref): e for e in read}
+        for entity in read:
+            result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)))
             rows.extend(
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="warn")
                 for f in result.warnings

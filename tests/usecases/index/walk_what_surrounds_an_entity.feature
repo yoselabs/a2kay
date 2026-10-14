@@ -59,26 +59,26 @@ Feature: Walk what surrounds an entity
     Then the result field "total" is "23"
 
   Scenario: Everything under a project, or only what sits directly under it
-    Given a register "Harbor risks" with:
+    Given a list "Harbor risks" with:
       """
       {"id": "2", "parent": "project/7"}
       """
-    And a register_item "Crane may fail" with:
+    And a list_item "Crane may fail" with:
       """
-      {"id": "5", "parent": "register/2"}
+      {"id": "5", "parent": "list/2"}
       """
     When the agent calls "find" with:
       """
-      {"parent": "Harbor migration", "type": ["register", "register_item"]}
+      {"parent": "Harbor migration", "type": ["list", "list_item"]}
       """
-    Then the results are "register/2, register_item/5"
+    Then the results are "list/2, list_item/5"
     When the agent calls "find" with:
       """
-      {"parent": "Harbor migration", "type": ["register", "register_item"], "transitive": false}
+      {"parent": "Harbor migration", "type": ["list", "list_item"], "transitive": false}
       """
-    Then the results are "register/2"
-    When the agent reads "register_item/5"
-    Then the result field "ancestors.*.ref" is "project/7, register/2"
+    Then the results are "list/2"
+    When the agent reads "list_item/5"
+    Then the result field "ancestors.*.ref" is "project/7, list/2"
 
   @bug:a2kay-wj2
   Scenario: A padded id walks the same links as the plain one

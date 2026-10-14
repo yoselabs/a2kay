@@ -36,7 +36,7 @@ fields:
   - name: stages
     type: list[string]
     required: false
-  - name: origin
+  - name: origin_party
     type: link[company|person]
     required: false
   - name: client

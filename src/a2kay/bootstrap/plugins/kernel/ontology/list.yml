@@ -1,0 +1,38 @@
+name: list
+root_pattern: "Lists/{slug}/README.md"
+file_pattern: "{parent_path}/lists/{slug}/README.md"
+when_to_use: "A list of items with their own status: tasks, purchases, risks, leads, groceries, bicycles."
+shape: container
+body: expected
+parents: [project, research]
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: item_kind
+    type: string
+    required: false
+  - name: status_vocab
+    type: list[string]
+    required: false
+  - name: stage
+    type: string
+    required: false
+  # The fields each item may carry, beyond title, status and date. A name is a field name, so it
+  # has the one type it has everywhere in the vault; an item is checked against these.
+  - name: item_fields
+    type: list[object]
+    required: false
+    fields:
+      - name: name
+        type: string
+        required: true
+      - name: type
+        type: string
+        required: false
+      - name: required
+        type: bool
+        required: false
+      - name: enum
+        type: list[string]
+        required: false

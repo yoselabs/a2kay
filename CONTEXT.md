@@ -486,7 +486,7 @@ documents   source (theirs) · call (a recording) · artifact (ours)
 happened    signal          — dated, attributed; can go stale, cannot be wrong about having happened
 believed    claim           — could be wrong
 acted       option (could do) · decision (chose) · question (unknown) · probe (test)
-lists       register → register_item
+lists       list → list_item (declares its item fields)
 capture     capture (must be triaged) · journal (one day)
 containers  project · research · person · company
 ```

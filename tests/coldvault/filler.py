@@ -140,13 +140,13 @@ class Filler:
         items = iter(range(1, 51))
         for n in range(1, 9):  # 8 registers + 2 sensitive = 10; 50 items + 30 = 80
             rid = f"reg-{self._slug()}-{n}"
-            reg_dir = f"{self.rng.choice(self.project_dirs)}/registers/{rid}"
-            fields = stamped("register", self.title(), id=rid, item_kind="task")
-            self.m.add(Entity("register", rid, f"{reg_dir}/README.md", fields, f"# Register\n\n{self.sentence()}\n"))
+            reg_dir = f"{self.rng.choice(self.project_dirs)}/lists/{rid}"
+            fields = stamped("list", self.title(), id=rid, item_kind="task")
+            self.m.add(Entity("list", rid, f"{reg_dir}/README.md", fields, f"# Register\n\n{self.sentence()}\n"))
             for _ in range(7 if n <= 2 else 6):
                 i = next(items)
-                fields = stamped("register_item", self.title(), id=str(i), status="open")
-                self.m.add(Entity("register_item", str(i), f"{reg_dir}/{i:04d}-item-{i}.md", fields, f"{self.sentence()}\n"))
+                fields = stamped("list_item", self.title(), id=str(i), status="open")
+                self.m.add(Entity("list_item", str(i), f"{reg_dir}/{i:04d}-item-{i}.md", fields, f"{self.sentence()}\n"))
 
     def _outside_july(self) -> date:
         while True:

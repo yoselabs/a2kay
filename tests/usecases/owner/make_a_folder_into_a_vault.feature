@@ -58,6 +58,115 @@ Feature: Make a folder into a vault
     And the vault holds ".a2kay/plugin.yml"
     And the vault holds no ".a2kay/pack.yml"
 
+  Scenario: Init moves a vault's registers to lists
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/ontology/list.yml" is deleted
+    And the vault file ".a2kay/ontology/list_item.yml" is deleted
+    And the owner puts the file ".a2kay/ontology/register.yml" in the vault containing:
+      """
+      name: register
+      root_pattern: "Registers/{slug}/README.md"
+      file_pattern: "{parent_path}/registers/{slug}/README.md"
+      shape: container
+      body: expected
+      parents: [project, research]
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file ".a2kay/ontology/register_item.yml" in the vault containing:
+      """
+      name: register_item
+      file_pattern: "{parent_path}/{n:04}-{slug}.md"
+      shape: leaf
+      body: expected
+      parents: [register]
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      id: harbor
+      ---
+      Risks are in [[register/risks]].
+      """
+    And the owner puts the file "Projects/harbor/registers/risks/README.md" in the vault containing:
+      """
+      ---
+      title: Risks
+      type: register
+      id: risks
+      ---
+      What may go wrong.
+      """
+    And the owner puts the file "Projects/harbor/registers/risks/0001-crane-may-fail.md" in the vault containing:
+      """
+      ---
+      title: Crane may fail
+      type: register_item
+      id: "1"
+      ---
+      Rust on the boom.
+      """
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "registers became lists"
+    And the vault holds ".a2kay/ontology/list.yml"
+    And the vault holds ".a2kay/ontology/list_item.yml"
+    And the vault holds no ".a2kay/ontology/register*.yml"
+    And the vault file ".a2kay/ontology/list_item.yml" contains "parents: [list]"
+    And the vault file ".a2kay/ontology/list.yml" contains "item_fields"
+    And the vault holds "Projects/harbor/lists/risks/README.md"
+    And the vault holds "Projects/harbor/lists/risks/0001-crane-may-fail.md"
+    And the vault holds no "Projects/harbor/registers"
+    And the vault file "Projects/harbor/lists/risks/README.md" contains "type: list"
+    And the vault file "Projects/harbor/lists/risks/0001-crane-may-fail.md" contains "type: list_item"
+    And the vault file "Projects/harbor/README.md" contains "[[list/risks]]"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    When the owner runs "a2kay init"
+    Then the output does not contain "registers became lists"
+
+  Scenario: Init renames the company's relationship so no field name has two types
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/company.yml" in the vault containing:
+      """
+      name: company
+      file_pattern: Companies/{slug}/README.md
+      shape: container
+      fields:
+        - name: title
+          type: string
+          required: true
+        - name: relationship
+          type: string
+          required: false
+          enum: [client, partner, vendor, prospect]
+      """
+    And the owner puts the file "Companies/acme/README.md" in the vault containing:
+      """
+      ---
+      title: Acme
+      type: company
+      id: acme
+      relationship: client
+      ---
+      Cranes.
+      """
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "renamed the field relationship to relationship_type"
+    And the vault file ".a2kay/ontology/company.yml" contains "name: relationship_type"
+    And the vault file "Companies/acme/README.md" contains "relationship_type: client"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+
   Scenario: The none plugin gives only the kernel kinds
     When the owner runs "a2kay init --plugin none"
     Then the vault holds ".a2kay/ontology/profile.yml"

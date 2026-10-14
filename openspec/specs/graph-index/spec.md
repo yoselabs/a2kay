@@ -438,10 +438,10 @@ The two ratios are reported separately and SHALL NOT be combined into a single s
 
 #### Scenario: A one-to-one relation written in prose is surfaced
 
-- **GIVEN** 10 `register_item` entities exist and 6 of them each mention exactly one `person` in their body
-- **AND** no `register_item` declares a relation to a `person`
+- **GIVEN** 10 `list_item` entities exist and 6 of them each mention exactly one `person` in their body
+- **AND** no `list_item` declares a relation to a `person`
 - **WHEN** `graph.mention_clusters(min_sources=5)` is called
-- **THEN** a row exists with `source_type=register_item`, `target_type=person`, `sources=6`, `of_type=10`, `coverage=0.6`, `per_source=1.0`
+- **THEN** a row exists with `source_type=list_item`, `target_type=person`, `sources=6`, `of_type=10`, `coverage=0.6`, `per_source=1.0`
 
 #### Scenario: An already-modelled pair is not reported
 

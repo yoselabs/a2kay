@@ -75,6 +75,29 @@ def _list_of(item: str, *, is_set: bool) -> FieldType | None:
     return None
 
 
+def type_family(token: str) -> str:
+    """What a field's value is, for the rule that a field name has one type across the vault.
+
+    The shape and the kind of value, not the details of it: links to different kinds are one
+    type (``link``), and an enum is the string it constrains. ``set[link[a]]`` and ``set[link[b]]``
+    agree; ``string`` and ``set[link[person]]`` do not. A token outside the grammar is its own family.
+    """
+    parsed = parse(token)
+    if parsed is None:
+        return token
+    if parsed.enum_order is not None:
+        base = "string"
+    elif parsed.link_target is not None:
+        base = "link"
+    elif parsed.node_kind is not None:
+        base = "inline"
+    else:
+        base = parsed.scalar or token
+    if not parsed.is_list:
+        return base
+    return f"{'set' if parsed.is_set else 'list'}[{base}]"
+
+
 def type_token_error(token: str) -> str | None:
     """Why ``token`` is not a field type, or ``None`` when it is one."""
     if parse(token) is not None:
@@ -85,4 +108,4 @@ def type_token_error(token: str) -> str | None:
     )
 
 
-__all__ = ["SCALAR_TOKENS", "FieldType", "parse", "type_token_error"]
+__all__ = ["SCALAR_TOKENS", "FieldType", "parse", "type_family", "type_token_error"]

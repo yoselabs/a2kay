@@ -1,10 +1,10 @@
-name: register_item
+name: list_item
 file_pattern: "{parent_path}/{n:04}-{slug}.md"
-when_to_use: "One item in a register, with its own status."
+when_to_use: "One item in a list, with its own status."
 shape: leaf
 time: date
 body: expected
-parents: [register]
+parents: [list]
 fields:
   - name: title
     type: string

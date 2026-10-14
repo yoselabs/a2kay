@@ -125,23 +125,23 @@ def test_a_null_removes_a_field_and_add_on_a_plain_field_is_refused(c: Component
 
 def _people_and_projects(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="12", title="Robin Vale"))
-    run(c.entity_router.create(type_="project", id_="1", title="Acme", fields={"origin": "person/12", "status": "active"}))
-    run(c.entity_router.create(type_="project", id_="2", title="Fabrikam", fields={"origin": "person/12", "status": "active"}))
+    run(c.entity_router.create(type_="project", id_="1", title="Acme", fields={"origin_party": "person/12", "status": "active"}))
+    run(c.entity_router.create(type_="project", id_="2", title="Fabrikam", fields={"origin_party": "person/12", "status": "active"}))
     run(c.entity_router.create(type_="project", id_="3", title="Contoso", body="With [[person/12]].", fields={"status": "paused"}))
 
 
 def test_edge_narrows_a_link_walk(c: Components) -> None:
     _people_and_projects(c)
-    page = run(c.graph_router.query(backlinks_of="person/12", edge="origin"))
+    page = run(c.graph_router.query(backlinks_of="person/12", edge="origin_party"))
     assert set(_refs(page)) == {"project/1", "project/2"}
     assert page.total == 2
     with pytest.raises(InvalidFilterError) as caught:
         run(c.graph_router.query(backlinks_of="person/12", edge="sponsor"))
     (finding,) = caught.value.details["findings"]
     assert finding["check"] == "undeclared_edge"
-    assert {"origin", "mention"} <= set(finding["allowed"])
+    assert {"origin_party", "mention"} <= set(finding["allowed"])
     with pytest.raises(InvalidArgumentError) as no_walk:
-        run(c.graph_router.query(type_="project", edge="origin"))
+        run(c.graph_router.query(type_="project", edge="origin_party"))
     assert no_walk.value.details["argument"] == "edge"
 
 
@@ -162,7 +162,7 @@ def test_facet_counts_the_whole_match_set(c: Components) -> None:
 
 def test_a_link_facet_counts_by_ref(c: Components) -> None:
     _people_and_projects(c)
-    page = run(c.graph_router.query(type_="project", counts=["origin"]))
+    page = run(c.graph_router.query(type_="project", counts=["origin_party"]))
     assert page.counts is not None
     assert ("person/12", 2) in [(v.value, v.count) for v in page.counts[0].values]
 
@@ -252,7 +252,7 @@ def test_an_id_collision_does_not_carry_the_kind(c: Components) -> None:
 
 def test_a_link_facet_value_carries_its_title(c: Components) -> None:
     _people_and_projects(c)
-    page = run(c.graph_router.query(type_="project", counts=["origin"]))
+    page = run(c.graph_router.query(type_="project", counts=["origin_party"]))
     assert page.counts is not None
     robin = next(v for v in page.counts[0].values if v.value == "person/12")
     assert robin.title == "Robin Vale"

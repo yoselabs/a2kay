@@ -351,3 +351,42 @@ def test_a_bare_name_two_plugins_share_is_refused_with_both(tmp_path: Path) -> N
     with pytest.raises(UnknownTypeError) as exc:
         store.get("contact")
     assert exc.value.details["candidates"] == ["crm.contact", "mail.contact"]
+
+
+def _kind_with(name: str, field: str, type_: str) -> EntityType:
+    return EntityType(name=name, file_pattern=f"{name}s/{{slug}}.md", shape="leaf", fields=(FieldSpec(name=field, type=type_),))
+
+
+def test_one_field_name_has_one_type_across_the_loaded_ontology(tmp_path: Path) -> None:
+    """A field name is one thing everywhere: `decided_by` cannot be a string on a decision and a
+    set of links on a requirement. The load refuses, and the message names both kinds."""
+    OntologyStore(dir_=tmp_path).upsert(_kind_with("decision", "decided_by", "string"))
+    (tmp_path / "requirement.yml").write_text(
+        "name: requirement\nfile_pattern: requirements/{slug}.md\nshape: leaf\n"
+        "fields:\n  - name: decided_by\n    type: set[link[person]]\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(OntologyInvalidError, match=r"decided_by.*(decision.*requirement|requirement.*decision)"):
+        OntologyStore(dir_=tmp_path).load()
+
+
+def test_a_field_may_be_a_link_to_different_kinds_or_a_string_with_a_different_enum(tmp_path: Path) -> None:
+    """The type is the shape of the value: links to different kinds, and enums of different values, are one type."""
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_kind_with("a", "ref", "link[person]"))
+    store.upsert(_kind_with("b", "ref", "link[company]"))
+    store.upsert(_kind_with("c", "state", "string"))
+    store.upsert(_kind_with("d", "state", "enum[open < done]"))
+
+    OntologyStore(dir_=tmp_path).load()
+
+
+def test_registering_a_kind_whose_field_clashes_is_refused_and_writes_nothing(tmp_path: Path) -> None:
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_kind_with("decision", "decided_by", "link[person]"))
+
+    with pytest.raises(OntologyInvalidError, match=r"decided_by"):
+        store.upsert(_kind_with("requirement", "decided_by", "string"))
+
+    assert not (tmp_path / "requirement.yml").exists()

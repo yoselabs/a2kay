@@ -121,7 +121,7 @@ _EXPECTED_SHAPES = {
     "profile": "leaf",
     "project": "container",
     "research": "container",
-    "register": "container",
+    "list": "container",
     "company": "container",
     "source": "leaf",
 }

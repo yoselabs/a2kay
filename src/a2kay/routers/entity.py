@@ -39,6 +39,7 @@ from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
+from a2kay.core.lists import ITEM_KIND
 from a2kay.core.sensitivity import parse_level, rank, require_visible
 from a2kay.core.typed_errors import (
     IdExistsError,
@@ -240,7 +241,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
             own = own_keys(type_, args.supplied_id, sent)
             mentions = self._links.mention_findings(body or "", held="", own=own, visibility=visibility)
-            resolution = self._admit(type_, sent, visibility=visibility, mentions=mentions)
+            resolution = self._admit(type_, sent, visibility=visibility, mentions=mentions, under=self._list_above(type_, parent_ref))
             attach_sha = [hashlib.sha256(staged[0]).hexdigest()] if staged is not None else []
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolution.fields, body, attach_sha)
             first = self._first_create(type_, fingerprint, args.supplied_id)
@@ -364,8 +365,9 @@ class EntityRouter(EntityHelpers, verb.Router):
             plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, plan.sent, new_parent)
-            resolution = self._admit(address.type, plan.sent, visibility=visibility, held=current.fields, checked=plan.changed)
-            added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields)
+            above = self._list_above(address.type, new_parent or current.parent)
+            resolution = self._admit(address.type, plan.sent, visibility=visibility, held=current.fields, checked=plan.changed, under=above)
+            added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields, under=above)
             if change.edits is not None:
                 body = apply_edits(current.body, change.edits)
             if body is not None:
@@ -616,6 +618,12 @@ class EntityRouter(EntityHelpers, verb.Router):
             return None
         return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent", visibility=visibility)
 
+    def _list_above(self, kind: str, parent: EntityURI | None) -> Entity | None:
+        """The list a ``list_item`` sits in: its item fields are fields of the item."""
+        if kind != ITEM_KIND or parent is None or not self._store.exists(parent):
+            return None
+        return self._store.get(parent)
+
     def _refuse_lowering(self, current: Entity, sent: Mapping[str, Any], new_parent: EntityURI | None) -> None:
         """Refuse an agent's write that would lower ``current``'s sensitivity (design D11).
 
@@ -648,6 +656,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         held: Mapping[str, Any] | None = None,
         checked: Mapping[str, Any] | None = None,
         mentions: Sequence[Finding] = (),
+        under: Entity | None = None,
     ) -> Resolution:
         """``sent`` with its link values resolved, refused when the values it sends do not fit
         their fields, with every finding at once: a wrong type, and a link naming nothing that
@@ -659,7 +668,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         resolution = self._links.resolve_input(kind, sent, visibility=visibility, held=held)
         findings = [
             *self._validation.removed_plugin_fields(kind, sent),
-            *self._validation.validate_input(kind, sent if checked is None else checked),
+            *self._validation.validate_input(kind, sent if checked is None else checked, parent=under),
             *resolution.findings,
             *mentions,
         ]

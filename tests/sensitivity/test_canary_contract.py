@@ -66,7 +66,7 @@ _RESOURCES: list[Callable[[Rig], str]] = [
     lambda _r: "kay://intro",
     lambda _r: "kay://entity/project",
     lambda _r: "kay://entity/decision",
-    lambda _r: "kay://entity/register",
+    lambda _r: "kay://entity/list",
     lambda _r: "kay://entity/source",
     lambda r: f"kay://entity/{r.refs['restricted']}",
     lambda r: f"kay://entity/{r.refs['person']}",

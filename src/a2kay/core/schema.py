@@ -21,12 +21,14 @@ AGENTS.md §2: a model is a codec.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from a2kay.core.field_types import parse as parse_field_type
+from a2kay.core.field_types import type_family
 from a2kay.core.sensitivity import Level
 from a2kay.core.vault_placement import Shape, VaultPlacement
 
@@ -89,6 +91,8 @@ CheckName = Literal[
     "duplicate_entity",
     "known_key_in_extra",
     "plugin_not_installed",
+    # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
+    "field_type_clash",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -475,3 +479,41 @@ def children_of(parent: str, schemas: Iterable[EntityType]) -> list[str]:
     referential validation and ``intro``.
     """
     return sorted(s.name for s in schemas if parent in s.parents)
+
+
+@dataclass(frozen=True)
+class FieldClash:
+    """A field name two kinds declare as different types: the first kind that did, and the one that disagrees."""
+
+    field: str
+    kind: str
+    type: str
+    other_kind: str
+    other_type: str
+
+    def describe(self) -> str:
+        """The refusal's sentence: both kinds, both types, and the way out."""
+        return (
+            f"field_type_clash: '{self.field}' is {self.type} in {self.kind} but {self.other_type} in {self.other_kind}; "
+            "a field name has one type across the vault, so rename one of them"
+        )
+
+
+def field_type_clashes(schemas: Iterable[EntityType]) -> list[FieldClash]:
+    """Every field name declared with different types by different kinds (ADR 0042 item 14).
+
+    A type is the shape of the value (:func:`~a2kay.core.field_types.type_family`): links to
+    different kinds agree, and an enum is the string it constrains. Fields a kind inherits
+    from the core ``base`` are the same everywhere and are not compared. One clash per
+    disagreeing kind, each against the first kind that declared the name.
+    """
+    first: dict[str, tuple[str, str]] = {}
+    clashes: list[FieldClash] = []
+    for schema in sorted(schemas, key=lambda s: s.name):
+        for spec in schema.fields:
+            if spec.inherited:
+                continue
+            seen = first.setdefault(spec.name, (schema.name, spec.type))
+            if seen[0] != schema.name and type_family(seen[1]) != type_family(spec.type):
+                clashes.append(FieldClash(spec.name, seen[0], seen[1], schema.name, spec.type))
+    return clashes

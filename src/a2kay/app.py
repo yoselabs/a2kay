@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from sqlite_sidecar import is_corruption, prepare
 
 from a2kay.bootstrap.install import DEFAULT_PLUGIN, install_bootstrap
+from a2kay.bootstrap.migrate import migrate_vault
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
@@ -51,7 +52,7 @@ from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Sequence
 
     from a2kay.routers._base import Router
 
@@ -122,6 +123,7 @@ def init_vault(
     config_root: Path | None = None,
     plugin: str | Sequence[str] | None = None,
     jobs: Collection[str] | None = None,
+    report: Callable[[str], None] | None = None,
 ) -> VaultLayout:
     """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
@@ -132,14 +134,17 @@ def init_vault(
     default; ``"none"`` is a clean slate (zero kinds). ``jobs`` picks the bundled jobs a new
     vault gets (``None``: all of them; see :func:`install_bootstrap`). Idempotent: an existing vault gets
     only what is missing and a refreshed managed region; its plugin is never re-selected. Runs
-    no git command (init-only-vaults D3, D7).
+    no git command (init-only-vaults D3, D7). An existing vault's own files are migrated to the ontology this
+    version ships (:mod:`a2kay.bootstrap.migrate`); ``report`` hears a sentence for each migration that changed something.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
     layout.migrate_marker()
-    if not layout.is_vault():
+    if layout.is_vault():
+        migrate_vault(layout, report or (lambda _sentence: None))
+    else:
         selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
         install_bootstrap(layout, plugin=selected, jobs=jobs)
     return layout

@@ -108,7 +108,7 @@ def test_bundled_kinds_keep_their_domain_time(tmp_path: Path) -> None:
         "decision": ["date"],
         "journal": ["date"],
         "signal": ["date"],
-        "register_item": ["date"],
+        "list_item": ["date"],
         "source": ["date", "fetched"],
     }
     assert {kind: list(c.ontology.schemas[kind].time_fields) for kind in expected} == expected

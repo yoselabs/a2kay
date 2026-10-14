@@ -50,13 +50,13 @@ def add_sensitive_set(manifest: Manifest) -> None:
     items = iter(ITEM_IDS)
     sources = list(SOURCE_IDS)
     for r_index, (slug, title) in enumerate(registers):
-        reg_dir = f"{_PROJECT_DIR}/registers/{slug}"
+        reg_dir = f"{_PROJECT_DIR}/lists/{slug}"
         reg = manifest.add(
             Entity(
-                type="register",
+                type="list",
                 id=slug,
                 path=f"{reg_dir}/README.md",
-                fields=_fm("register", f"{title} ({SENSITIVE_NAME})", id=slug, item_kind="lab row"),
+                fields=_fm("list", f"{title} ({SENSITIVE_NAME})", id=slug, item_kind="lab row"),
                 body=f"# {title}\n\nCANARY-SENS-REG-{r_index}. Fictional rows, one per item.\n",
                 sensitive=True,
             )
@@ -78,10 +78,10 @@ def add_sensitive_set(manifest: Manifest) -> None:
             )
             item = manifest.add(
                 Entity(
-                    type="register_item",
+                    type="list_item",
                     id=str(n),
                     path=f"{reg_dir}/{n:04d}-row-{n}.md",
-                    fields=_fm("register_item", f"Row {n}", id=str(n), status="open", about=[f"[[source/{source}]]"]),
+                    fields=_fm("list_item", f"Row {n}", id=str(n), status="open", about=[f"[[source/{source}]]"]),
                     body=body,
                     sensitive=True,
                 )

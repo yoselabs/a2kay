@@ -96,7 +96,7 @@ The CLI SHALL see everything.
 #### Scenario: Listing registers leaves the restricted ones out
 
 - **GIVEN** a restricted project holding two registers, and normal registers elsewhere
-- **WHEN** an agent calls `find(type="register")`
+- **WHEN** an agent calls `find(type="list")`
 - **THEN** only the normal registers come back and the response carries no `withheld`
 
 #### Scenario: A private match is counted, not shown

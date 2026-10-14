@@ -285,17 +285,17 @@ def test_a_row_inserted_before_the_cursor_does_not_shift_the_next_page() -> None
 
 
 def _seed_transitive_containment_fixture(store: GraphStore) -> tuple[str, str, str, str, str]:
-    """project → stage → register → register_item, plus a decision directly under
+    """project → stage → register → list_item, plus a decision directly under
     the stage — the shape the graph-index MODIFIED requirement (D-D) targets."""
     project = "kay://entity/project/134"
     stage = "kay://entity/stage/02-poc-pitch"
-    register = "kay://entity/register/risks"
-    item = "kay://entity/register_item/1"
+    register = "kay://entity/list/risks"
+    item = "kay://entity/list_item/1"
     decision = "kay://entity/decision/1"
     store.upsert_node(Node(uri=project, type="project", id="134", title="Demo presale"))
     store.upsert_node(Node(uri=stage, type="stage", id="02-poc-pitch", title="PoC pitch"))
-    store.upsert_node(Node(uri=register, type="register", id="risks", title="Risks"))
-    store.upsert_node(Node(uri=item, type="register_item", id="1", title="Scope creep"))
+    store.upsert_node(Node(uri=register, type="list", id="risks", title="Risks"))
+    store.upsert_node(Node(uri=item, type="list_item", id="1", title="Scope creep"))
     store.upsert_node(Node(uri=decision, type="decision", id="1", title="Scope"))
     store.upsert_edge(
         Edge(source_uri=stage, edge_type="contained_in", key=project, text=project, origin="contained_in", target_uri=project)
@@ -308,13 +308,13 @@ def _seed_transitive_containment_fixture(store: GraphStore) -> tuple[str, str, s
     return project, stage, register, item, decision
 
 
-_LEVELS = ("project", "stage", "register", "item", "decision")
+_LEVELS = ("project", "stage", "list", "item", "decision")
 
 
 @pytest.mark.parametrize(
     ("kwargs", "expected"),
     [
-        pytest.param({}, {"stage", "decision", "register", "item"}, id="transitive-by-default-rolls-up-through-a-stage"),
+        pytest.param({}, {"stage", "decision", "list", "item"}, id="transitive-by-default-rolls-up-through-a-stage"),
         pytest.param({"transitive": False}, {"stage"}, id="one-level-mode-returns-only-direct-children"),
     ],
 )
@@ -328,9 +328,9 @@ def test_contains_transitive_by_default_rolls_up_through_a_stage(kwargs: dict[st
 @pytest.mark.parametrize(
     ("kwargs", "expected"),
     [
-        pytest.param({}, {"stage", "register", "item", "decision"}, id="transitive-by-default-matches-contains"),
+        pytest.param({}, {"stage", "list", "item", "decision"}, id="transitive-by-default-matches-contains"),
         pytest.param({"transitive": False}, {"stage"}, id="one-level-opt-out"),
-        pytest.param({"type_": "register_item"}, {"item"}, id="transitive-combines-with-type-filter"),
+        pytest.param({"type_": "list_item"}, {"item"}, id="transitive-combines-with-type-filter"),
     ],
 )
 def test_query_nodes_parent_transitive_by_default_matches_contains(kwargs: dict[str, Any], expected: set[str]) -> None:

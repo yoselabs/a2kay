@@ -51,14 +51,14 @@ def test_reparenting_a_container_reindexes_its_descendants(tmp_path: Path) -> No
     entity, graph, _root = _setup(tmp_path)
     run(entity.create(type_="project", id_="alpha", title="Alpha"))
     run(entity.create(type_="project", id_="beta", title="Beta"))
-    run(entity.create(type_="register", id_="risks", title="Risks", parent="project/alpha"))
-    run(entity.create(type_="register_item", id_="1", title="Pick", parent="register/risks"))
+    run(entity.create(type_="list", id_="risks", title="Risks", parent="project/alpha"))
+    run(entity.create(type_="list_item", id_="1", title="Pick", parent="list/risks"))
 
-    version = run(entity.read(ref="register/risks")).meta.version
-    run(entity.update(ref="register/risks", version=version, parent="project/beta"))
+    version = run(entity.read(ref="list/risks")).meta.version
+    run(entity.update(ref="list/risks", version=version, parent="project/beta"))
 
-    stale = [n.path for n in graph.all_nodes(visibility=FULL) if n.path and n.path.startswith("Projects/alpha/registers/")]
+    stale = [n.path for n in graph.all_nodes(visibility=FULL) if n.path and n.path.startswith("Projects/alpha/lists/")]
     assert stale == [], f"nodes still indexed at paths that no longer exist: {stale}"
-    item = graph.get_node("kay://entity/register_item/1")
+    item = graph.get_node("kay://entity/list_item/1")
     assert item is not None
-    assert item.path == "Projects/beta/registers/risks/0001-pick.md", item.path
+    assert item.path == "Projects/beta/lists/risks/0001-pick.md", item.path

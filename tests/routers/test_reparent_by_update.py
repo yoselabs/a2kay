@@ -11,7 +11,7 @@ once decided container-ness by comparing filenames, and since reparenting keeps 
 basename, every ``{parent_path}``-rooted LEAF looked folder-rooted: the directory holding
 it — with every sibling in it — was moved instead of the file. The kernel plugin declares
 both shapes under ``{parent_path}``: ``artifact`` is ``{parent_path}/artifacts/{slug}.md``
-(leaf) and ``register`` is ``{parent_path}/registers/{slug}/README.md`` (container).
+(leaf) and ``register`` is ``{parent_path}/lists/{slug}/README.md`` (container).
 """
 
 from __future__ import annotations
@@ -58,12 +58,12 @@ def test_reparenting_a_leaf_into_an_occupied_directory_works(tmp_path: Path) -> 
 
 def test_reparenting_a_container_carries_its_nested_children(tmp_path: Path) -> None:
     entity, root = _setup(tmp_path)
-    run(entity.create(type_="register", id_="risks", title="Risks", parent="project/alpha"))
-    nested = root / "Projects/alpha/registers/risks/notes.md"
+    run(entity.create(type_="list", id_="risks", title="Risks", parent="project/alpha"))
+    nested = root / "Projects/alpha/lists/risks/notes.md"
     nested.write_text("nested\n")
 
-    _reparent(entity, "register/risks", "project/beta")
+    _reparent(entity, "list/risks", "project/beta")
 
-    assert (root / "Projects/beta/registers/risks/README.md").exists()
-    assert (root / "Projects/beta/registers/risks/notes.md").read_text() == "nested\n"
-    assert not (root / "Projects/alpha/registers/risks").exists()
+    assert (root / "Projects/beta/lists/risks/README.md").exists()
+    assert (root / "Projects/beta/lists/risks/notes.md").read_text() == "nested\n"
+    assert not (root / "Projects/alpha/lists/risks").exists()

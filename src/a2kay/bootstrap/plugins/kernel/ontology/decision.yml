@@ -44,7 +44,7 @@ fields:
     type: string
     required: false
   - name: executed_by
-    type: set[link[register_item]]
+    type: set[link[list_item]]
     required: false
   - name: superseded_by
     type: link[decision]

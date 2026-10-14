@@ -134,7 +134,7 @@ def statements_field() -> FieldSpec:
     store = OntologyStore(dir_=Path(__file__).parent / "fixture_kinds")
     store.load()
     statement = store.inline_kinds["statement"]
-    return FieldSpec(name="statements", type="list[statement]", fields=statement.fields, item_key=statement.key)
+    return FieldSpec(name="statements", type="set[statement]", fields=statement.fields, item_key=statement.key)
 
 
 def claim_uri(owner_uri: str, content: str) -> str:

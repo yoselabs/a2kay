@@ -201,8 +201,8 @@ def test_a_kernel_person_may_say_where_they_are(tmp_path: Path) -> None:
 
 
 def test_a_company_relationship_is_one_of_four(kb: _Kb) -> None:
-    kb.make("company", title="Fabrikam", relationship="client")
-    assert "invalid_value" in kb.refused("company", title="Contoso", relationship="friend")
+    kb.make("company", title="Fabrikam", relationship_type="client")
+    assert "invalid_value" in kb.refused("company", title="Contoso", relationship_type="friend")
     assert "undeclared_field" in kb.refused("company", title="Zephyr", tags=["client"])
 
 

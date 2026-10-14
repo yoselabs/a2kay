@@ -20,6 +20,7 @@ from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
 from a2kay.core.link import render_link_fields
+from a2kay.core.lists import ITEM_KIND
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import (
@@ -203,7 +204,7 @@ class VaultEntityStore:
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
         render_aspects(doc.frontmatter, schema=schema, installed=self._ontology.installed_plugins())
         render_stamps(doc.frontmatter, created=now, updated=now)
-        self._validate_or_raise(type_, doc)
+        self._validate_or_raise(type_, doc, parent=parent)
         duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
         frontmatter_io.write(path, doc)
         emitted = self._emit_companions(schema, parent_dir=path.parent, now=now)
@@ -281,6 +282,7 @@ class VaultEntityStore:
         # write would report that it changed nothing. A stale `parent:` key is not a
         # change by itself; it leaves on the next real write.
         current = frontmatter_io.read(path)
+        sits_under = self._entity(ref, path, current).parent
         before = version.compute_version(current)
         if version.compute_version(patched(current)) == before:
             return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=False)
@@ -289,7 +291,7 @@ class VaultEntityStore:
             out = patched(doc, changing=True)
             # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
-            self._validate_or_raise(ref.type, out)
+            self._validate_or_raise(ref.type, out, parent=sits_under)
             duplicate_value(self._schema(ref.type), out.frontmatter, self._holders(ref.type), ref)
             return out
 
@@ -487,8 +489,13 @@ class VaultEntityStore:
 
         return held
 
-    def _validate_or_raise(self, type_: str, doc: Document) -> None:
-        refuse_blocked(self._validation.validate_entity(unwritten(type_, doc, self._ontology.schemas)))
+    def _validate_or_raise(self, type_: str, doc: Document, *, parent: EntityURI | None = None) -> None:
+        """Refuse a document its kind blocks; a list item is also held to the item fields of the list it sits in."""
+        above = self._entity_above(parent) if type_ == ITEM_KIND else None
+        refuse_blocked(self._validation.validate_entity(unwritten(type_, doc, self._ontology.schemas), parent=above))
+
+    def _entity_above(self, parent: EntityURI | None) -> Entity | None:
+        return self.get(parent) if parent is not None and self.exists(parent) else None
 
     def _entity_at(self, rel: str) -> Entity | None:
         return parse(self._vault, rel, frontmatter_io.read(self._vault / rel), self._ontology.schemas)

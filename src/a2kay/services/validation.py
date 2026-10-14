@@ -32,7 +32,9 @@ from a2kay.core.entity import Entity
 from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.field_schema import CONTENT_KEYWORDS, TIME_FORMS, field_schema, format_checker
 from a2kay.core.field_types import parse as parse_field_type
+from a2kay.core.field_types import type_family, type_token_error
 from a2kay.core.link import Link, iter_links, parse_link_fields
+from a2kay.core.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
 from a2kay.core.schema import children_of
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
@@ -130,6 +132,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A write names a field of a plugin the vault no longer has (ADR 0042 item 11): its fields are
     # kept, and nothing validates new data for them. Block.
     "plugin_not_installed": "block",
+    # A list names an item field the vault already types another way: one name, one type. Block.
+    "field_type_clash": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -758,7 +762,7 @@ class ValidationService:
     def _field_validator(self, schema: EntityType) -> Validator:
         """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
         cached = self._validator_cache.get(schema.name)
-        if cached is not None and cached[0] is schema:
+        if cached is not None and (cached[0] is schema or cached[0].fields == schema.fields):
             return cached[1]
         validator = Draft202012Validator(field_schema(schema.fields), format_checker=format_checker())
         self._validator_cache[schema.name] = (schema, validator)
@@ -885,7 +889,7 @@ class ValidationService:
 
     # --- validate_input ----------------------------------------------------
 
-    def validate_input(self, type_: str, fields: Mapping[str, Any]) -> list[Finding]:
+    def validate_input(self, type_: str, fields: Mapping[str, Any], *, parent: Entity | None = None) -> list[Finding]:
         """``wrong_type`` findings for the values a verb write sends (write-values-fit-their-field).
 
         Over ``fields`` only — the keys the write names — never the file they land in, so a
@@ -895,6 +899,7 @@ class ValidationService:
         schema = self._schemas.get(type_)
         if schema is None:
             return []
+        schema = _with_item_fields(schema, parent)
 
         def validator_for(specs: Sequence[FieldSpec]) -> Validator:
             return Draft202012Validator(field_schema(specs), format_checker=format_checker())
@@ -920,9 +925,16 @@ class ValidationService:
 
     # --- validate_entity ---------------------------------------------------
 
-    def validate_entity(self, entity: Entity) -> ValidationResult:
+    def validate_entity(self, entity: Entity, *, parent: Entity | None = None) -> ValidationResult:
+        """The findings for ``entity`` against its kind; a list item is also held to its list's ``item_fields``.
+
+        ``parent`` is the entity it sits under, which only a ``list_item`` reads: the fields
+        its list declares are fields of the item.
+        """
         type_, body = entity.type, entity.body
         schema = self._schemas.get(type_)
+        if schema is not None:
+            schema = _with_item_fields(schema, parent)
         # A caller may hand an entity it built itself; reading its link fields here makes
         # validation take `Link` whichever way the entity arrived. Idempotent on links.
         frontmatter = parse_link_fields(schema.fields, entity.fields, self._schemas.keys()) if schema is not None else entity.fields
@@ -949,6 +961,7 @@ class ValidationService:
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
             *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins()),
             *_check_conditions(schema, frontmatter, body),
+            *(_check_item_fields(self._schemas.values(), frontmatter) if type_ == LIST_KIND else ()),
         ]
         for finding in findings:
             (errors if _severity_for(finding.check, schema) == "block" else warnings).append(finding)
@@ -1000,8 +1013,10 @@ class ValidationService:
         report a broken link against.
         """
         report = VaultReport()
+        entities = list(entities)
+        sits_in = {str(e.ref): e for e in entities if e.id}
         for entity in entities:
-            result = self.validate_entity(entity)
+            result = self.validate_entity(entity, parent=sits_in.get(str(entity.parent)))
             uri_key = str(entity.ref) if entity.id else f"kay://entity/{entity.type}/?"
             if result.warnings or result.errors:
                 report.by_entity[uri_key] = list(result.warnings) + [Finding(check=e.check, reason=e.reason) for e in result.errors]
@@ -1021,6 +1036,40 @@ class ValidationService:
 
 
 # --- helpers ------------------------------------------------------------------
+
+
+def _with_item_fields(schema: EntityType, parent: Entity | None) -> EntityType:
+    """``schema`` with the item fields of the list it sits in, when it is a ``list_item`` and ``parent`` is that list."""
+    if schema.name != ITEM_KIND or parent is None or parent.type != LIST_KIND:
+        return schema
+    return schema.model_copy(update={"fields": (*schema.fields, *item_field_specs(parent.fields))})
+
+
+def _check_item_fields(schemas: Iterable[EntityType], frontmatter: Mapping[str, Any]) -> list[Finding]:
+    """A list's ``item_fields`` that the vault could not hold: a type outside the grammar, or a name typed otherwise.
+
+    A field name has one type across the vault (ADR 0042 item 14), so an item field is held to
+    the type any kind gives that name. A name no kind declares is free.
+    """
+    typed: dict[str, tuple[str, str]] = {}
+    for schema in sorted(schemas, key=lambda s: s.name):
+        for spec in schema.fields:
+            typed.setdefault(spec.name, (schema.name, spec.type))
+    out: list[Finding] = []
+    for declared in item_field_declarations(frontmatter):
+        name, type_ = declared["name"], declared["type"]
+        problem = type_token_error(type_)
+        if problem is not None:
+            out.append(Finding("invalid_value", f"item_fields: {name}: {problem}", field="item_fields"))
+            continue
+        held = typed.get(name)
+        if held is not None and type_family(held[1]) != type_family(type_):
+            reason = (
+                f"item_fields: {name} is {type_} here but {held[1]} in {held[0]}; "
+                "a field name has one type across the vault, so name it differently"
+            )
+            out.append(Finding("field_type_clash", reason, field="item_fields", facts={"name": name, "kind": held[0], "type": held[1]}))
+    return out
 
 
 def _check_body_policy(schema: EntityType, body: str) -> Iterable[Finding]:

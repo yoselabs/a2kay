@@ -222,10 +222,10 @@ def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:
 def test_the_rendering_shows_a_link_by_ref_and_title_and_no_storage_key(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
     asyncio.run(c.entity_router.create(type_="person", id_="12", title="Robin Vale"))
-    asyncio.run(c.entity_router.create(type_="project", id_="85", title="Acme Rollout", fields={"origin": "person/12"}, body="Plan."))
+    asyncio.run(c.entity_router.create(type_="project", id_="85", title="Acme Rollout", fields={"origin_party": "person/12"}, body="Plan."))
     out = _read(mcp, "kay://entity/project/85")
     assert out.startswith("# Acme Rollout\n")
-    assert '- origin: person/12 "Robin Vale"' in out
+    assert '- origin_party: person/12 "Robin Vale"' in out
     for storage in ("created:", "updated:", "version", "attachments:", "projection_status"):
         assert storage not in out
     assert out.rstrip().endswith("Plan.")

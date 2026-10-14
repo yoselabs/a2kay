@@ -16,8 +16,8 @@ kinds:
   - decision
   - question
   - probe
-  - register
-  - register_item
+  - list
+  - list_item
   - company
   - capture
   - journal

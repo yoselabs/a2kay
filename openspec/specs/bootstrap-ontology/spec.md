@@ -198,7 +198,7 @@ inline kind (`key: company`) with `id`, `company` (`link[company]`, required), `
 
 ### Requirement: The kernel ships the v2 kind set
 
-The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `option`, `decision`, `question`, `probe`, `register`, `register_item`, `capture`, `journal`, `project`, `research`, `person` and `company`, each with a `when_to_use` rule that names the neighbour it must not be confused with. It SHALL NOT ship `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list` or `dropped_file`.
+The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `option`, `decision`, `question`, `probe`, `list`, `list_item`, `capture`, `journal`, `project`, `research`, `person` and `company`, each with a `when_to_use` rule that names the neighbour it must not be confused with. It SHALL NOT ship `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list` or `dropped_file`.
 
 #### Scenario: Removed kinds are absent
 - **GIVEN** a vault installed with the kernel pack
@@ -227,7 +227,7 @@ The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `opt
 
 ### Requirement: A decision exists only when made
 
-`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `evidence` (`set[link[claim]]`: the claims it rests on), `chooses` and `refuses` (`set[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`set[link[register_item]]`) and `superseded_by` (`link[decision]`). It SHALL NOT declare `based_on`. A superseded decision SHALL carry `superseded_by`.
+`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `evidence` (`set[link[claim]]`: the claims it rests on), `chooses` and `refuses` (`set[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`set[link[list_item]]`) and `superseded_by` (`link[decision]`). It SHALL NOT declare `based_on`. A superseded decision SHALL carry `superseded_by`.
 
 #### Scenario: Proposed is not a decision status
 - **WHEN** a decision is created with `status: proposed`
@@ -260,7 +260,7 @@ transcript carries, never a link.
 ### Requirement: The bundled kinds keep their domain time
 
 The bundled `call` (`recorded_at`), `capture` (`arrived_at`), `decision`, `journal`, `signal`
-and `register_item` (`date`) and `source` (`date`, `fetched`) kinds SHALL declare `time:`.
+and `list_item` (`date`) and `source` (`date`, `fetched`) kinds SHALL declare `time:`.
 
 #### Scenario: Each bundled time key is present
 

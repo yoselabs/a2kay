@@ -71,7 +71,7 @@ def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
 
 
 def test_listing_registers_leaves_the_restricted_ones_out(rig: Rig) -> None:
-    reply = rig.call("find", {"type": "register"})
+    reply = rig.call("find", {"type": "list"})
     assert not reply.error, reply.raw
     assert _refs(reply.data["items"]) == {rig.refs["normal_register"]}
     assert "withheld" not in reply.data  # restricted is never counted

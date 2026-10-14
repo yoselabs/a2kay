@@ -36,11 +36,11 @@ def test_a_presale_brought_by_a_company_for_a_client(tmp_path: Path) -> None:
         c.entity_router.create(
             type_="project",
             title="Fabrikam rollout",
-            fields={"origin": "[[company/1|Acme]]", "client": "[[company/2|Fabrikam]]"},
+            fields={"origin_party": "[[company/1|Acme]]", "client": "[[company/2|Fabrikam]]"},
         )
     )
 
-    assert _targets(c, _uri(created.ref), "origin") == ["kay://entity/company/1"]
+    assert _targets(c, _uri(created.ref), "origin_party") == ["kay://entity/company/1"]
     assert _targets(c, _uri(created.ref), "client") == ["kay://entity/company/2"]
 
 

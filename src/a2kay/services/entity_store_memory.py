@@ -372,7 +372,8 @@ class MemoryEntityStore:
         def holders(name: str, value: str) -> list[str]:
             return [uri for uri, other in self._held.items() if other.type == held.type and str(other.fields.get(name)) == value]
 
-        refuse_blocked(self._validation.validate_entity(held.entity()))
+        above = self._held.get(str(held.parent)) if held.parent is not None else None
+        refuse_blocked(self._validation.validate_entity(held.entity(), parent=above.entity() if above is not None else None))
         duplicate_value(self._schema(held.type), held.fields, holders, entity_ref(held.type, held.id))
 
 

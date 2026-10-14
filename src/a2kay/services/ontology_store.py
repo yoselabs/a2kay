@@ -31,11 +31,13 @@ from yaml_merge import merge_into
 from a2kay.core.aspects import parse_aspect, with_aspects
 from a2kay.core.coerce import str_seq
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import Aspect, EntityType, FieldSpec, InlineKind, expand_inline_fields, inherit_fields
+from a2kay.core.schema import Aspect, EntityType, FieldSpec, InlineKind, expand_inline_fields, field_type_clashes, inherit_fields
 from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from a2kay.core.layout import VaultLayout
 
 # Written like frontmatter: comments kept, the same indent, a double-spaced string quoted.
@@ -66,6 +68,21 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
             details={"type": type_, "registered": sorted(schemas)},
         )
     return schema
+
+
+def _refuse_field_clashes(schemas: Iterable[EntityType]) -> None:
+    """Refuse an ontology in which one field name has two types, naming both kinds (ADR 0042 item 14)."""
+    clashes = field_type_clashes(schemas)
+    if clashes:
+        first = clashes[0]
+        msg = first.describe() + ("" if len(clashes) == 1 else f" (and {len(clashes) - 1} more)")
+        raise OntologyInvalidError(
+            msg,
+            details={
+                "check": "field_type_clash",
+                "violations": [{"field": c.field, "kinds": [c.kind, c.other_kind], "types": [c.type, c.other_type]} for c in clashes],
+            },
+        )
 
 
 #: Kinds the engine itself names (ADR 0037). Packaged with a2kay, registered on every
@@ -222,6 +239,7 @@ class OntologyStore:
             for target in a.aspect_of
             if not any(n == target or n.endswith(f".{target}") for n in schemas)
         )
+        _refuse_field_clashes(schemas.values())
         self._schemas, self._inline, self._aspects, self._load_findings = schemas, inline, aspects, findings
         self._installed = frozenset({*self._marker_plugins(), *(a.plugin for a in aspects.values())})
 
@@ -310,6 +328,7 @@ class OntologyStore:
             raise OntologyInvalidError(msg, details={"type": schema.name, "check": "unknown_inline_kind"})
         schema = with_aspects(inherit_fields(schema, base_fields()), self._aspects.values())
         self._check_file_pattern_unique(schema)
+        _refuse_field_clashes([schema, *(s for n, s in self._schemas.items() if n != schema.name)])
         self._schemas[schema.name] = schema
         self._persist(schema)
 

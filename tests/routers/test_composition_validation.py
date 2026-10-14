@@ -61,9 +61,9 @@ def test_child_pattern_without_grouping_folder_flagged() -> None:
 
 def test_the_sole_child_of_a_dedicated_container_may_sit_flat() -> None:
     # A container whose ONLY child kind is one kind is itself the grouping folder
-    # (register → register_item): the child may sit flat, no `items/` needed.
-    parent = EntityType(name="register", file_pattern="{parent_path}/registers/{slug}/README.md", shape="container")
-    child = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf", parents=("register",))
+    # (register → list_item): the child may sit flat, no `items/` needed.
+    parent = EntityType(name="list", file_pattern="{parent_path}/lists/{slug}/README.md", shape="container")
+    child = EntityType(name="list_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf", parents=("list",))
     assert check_pattern_shape(child, [parent, child]) == []
 
 

@@ -126,7 +126,7 @@ def test_company_accepts_website_country_and_minimal(vault: Vault) -> None:
     assert fields["website"] == "https://www.contoso.example"
     assert fields["country"] == "Freedonia"
     # A minimal company (id/title/relationship only) also validates clean — no create error.
-    run(router.create(type_="company", id_="85", title="Fabrikam", fields={"relationship": "client"}))
+    run(router.create(type_="company", id_="85", title="Fabrikam", fields={"relationship_type": "client"}))
 
 
 def test_delete_blocked_by_required_relation(vault: Vault) -> None:

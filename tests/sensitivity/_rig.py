@@ -126,7 +126,7 @@ def build(tmp_path: Path) -> Rig:
         body="# Wellness\n\nCANARY-R-BODY lab panel notes.\n",
     )
     make("restricted_child", type_="decision", title="Dose CANARY-RC-TITLE", parent=restricted, body="CANARY-RC-BODY decided.\n")
-    make("restricted_register", type_="register", title="Lab panels", parent=restricted, body="Rows.\n")
+    make("restricted_register", type_="list", title="Lab panels", parent=restricted, body="Rows.\n")
     private = make(
         "private",
         type_="project",
@@ -138,7 +138,7 @@ def build(tmp_path: Path) -> Rig:
     source = make("source", type_="source", title="Lab report", fields={"sensitivity": "restricted"}, body="CANARY-SRC-BODY panel.\n")
     person = make("person", type_="person", title="Robin Vale", fields={"relationship": {"status": "CANARY-FIELD"}}, body="Colleague.\n")
     normal = make("normal", type_="project", title="Acme Rollout", body="# Acme\n\nThe rollout plan.\n")
-    make("normal_register", type_="register", title="Acme risks", parent=normal, body="Risks.\n")
+    make("normal_register", type_="list", title="Acme risks", parent=normal, body="Risks.\n")
     make(
         "note",
         type_="note",

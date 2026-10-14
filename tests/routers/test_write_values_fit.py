@@ -45,7 +45,7 @@ class World:
                     FieldSpec(name="active", type="bool"),
                     FieldSpec(name="label"),
                     FieldSpec(name="born", type="datetime"),
-                    FieldSpec(name="tags", type="list[string]"),
+                    FieldSpec(name="labels", type="list[string]"),
                     FieldSpec(name="owner", type="link[person]"),
                 ),
             )
@@ -160,8 +160,8 @@ def test_partial_dates_are_accepted(w: World, when: str) -> None:
         ("active", "yes", "true or false"),
         ("label", 7, "text"),
         ("born", "next tuesday", _TIME_FORMS),
-        ("tags", "solo", "a list of text"),
-        ("tags", ["ok", 3], "text"),
+        ("labels", "solo", "a list of text"),
+        ("labels", ["ok", 3], "text"),
     ],
 )
 def test_a_value_is_held_to_its_declared_type(w: World, field: str, value: object, expected: str) -> None:
@@ -174,7 +174,7 @@ def test_a_value_is_held_to_its_declared_type(w: World, field: str, value: objec
 
 
 def test_well_typed_values_are_written(w: World) -> None:
-    made = w.gadget(count=3, active=False, label="blue", born="2026-07", tags=["a", "b"])
+    made = w.gadget(count=3, active=False, label="blue", born="2026-07", labels=["a", "b"])
     assert made.changed
 
 

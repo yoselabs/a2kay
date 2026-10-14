@@ -127,14 +127,14 @@ def test_a_container_move_carries_its_children_in_one_commit(tmp_path: Path) -> 
     run(c.entity_router.create(type_="project", id_="fabrikam", title="Fabrikam"))
     brief = tmp_path / "brief.txt"
     brief.write_text("Fabrikam brief\n", encoding="utf-8")
-    register = run(c.entity_router.create(type_="register", parent="project/acme", title="Discovery", attach=Attach(local_file=str(brief))))
+    register = run(c.entity_router.create(type_="list", parent="project/acme", title="Discovery", attach=Attach(local_file=str(brief))))
     before = _head(c)
 
     run(c.entity_router.update(ref=register.ref, version=register.version, parent="project/fabrikam"))
 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert _clean(c)
-    staged = [f for f in _git(c.layout.vault_root, "ls-files").split() if "/registers/" in f]
+    staged = [f for f in _git(c.layout.vault_root, "ls-files").split() if "/lists/" in f]
     assert staged and all("fabrikam" in f for f in staged)
     assert any(f.endswith("brief.txt") for f in staged)
 

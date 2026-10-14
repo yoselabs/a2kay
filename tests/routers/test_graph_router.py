@@ -57,11 +57,11 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
 
 
 def _seed_register_tree(entity: EntityRouter) -> None:
-    """project → register → register_item: an item two levels below the project."""
+    """project → register → list_item: an item two levels below the project."""
     run(entity.create(type_="project", id_="134", title="Acme presale"))
     run(entity.create(type_="decision", parent="project/134", title="Scope"))
-    run(entity.create(type_="register", parent="project/134", title="Risks"))
-    run(entity.create(type_="register_item", parent="register/risks", title="Scope creep"))
+    run(entity.create(type_="list", parent="project/134", title="Risks"))
+    run(entity.create(type_="list_item", parent="list/risks", title="Scope creep"))
 
 
 # --- a fact past its expiry date (ontology-v2: a claim's `expires`) -----------

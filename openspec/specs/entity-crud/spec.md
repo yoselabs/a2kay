@@ -971,9 +971,9 @@ entity fails `not_found`; an entity whose stored document does not parse fails
 
 #### Scenario: A nested entity carries its breadcrumb
 
-- **GIVEN** register item `7` inside register `2`, which is inside project `85` titled "Acme"
-- **WHEN** `read(ref="register_item/7")` is called
-- **THEN** `ancestors` is `[{ref: "project/85", title: "Acme"}, {ref: "register/2", title: …}]`
+- **GIVEN** list item `7` inside list `2`, which is inside project `85` titled "Acme"
+- **WHEN** `read(ref="list_item/7")` is called
+- **THEN** `ancestors` is `[{ref: "project/85", title: "Acme"}, {ref: "list/2", title: …}]`
 - **AND** the result has no `parent` key
 
 #### Scenario: A neighbour joined by two edges is listed once

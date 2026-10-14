@@ -38,7 +38,7 @@ def test_health_reports_state(tmp_path: Path) -> None:
     admin, _, _ = _setup(tmp_path)
     health = run(admin.health())
     assert health.dot_a2kay_present is True
-    # k plugin = kernel's 14 kinds (10 original + register/register_item/journal/stage)
+    # k plugin = kernel's 14 kinds (10 original + list/list_item/journal/stage)
     # + k's 3 additions (scoping_doc, profile, company) = 17.
     assert health.types_registered == 20
 

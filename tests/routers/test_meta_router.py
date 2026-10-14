@@ -89,7 +89,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     meta, _e, _l, ontology, _g = _setup(tmp_path)
     out = run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
-    # k plugin = kernel's 15 kinds (10 original + register/register_item/journal/stage
+    # k plugin = kernel's 15 kinds (10 original + list/list_item/journal/stage
     # + dropped_file) + k's 3 additions (scoping_doc, profile, company) = 18.
     assert len(out.ontology) == 20
     for kind in out.ontology:
@@ -191,7 +191,7 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     # Ceiling already sat at 4517 on main before signal/purchase_list (pre-existing
     # ontology growth from decision/source), which added ~78 chars — bumped past that
     # combined size, not blown open by this change alone. register-journal-stage-kinds
-    # adds 4 more first-class kernel kinds (register, register_item, journal, stage) to
+    # adds 4 more first-class kernel kinds (register, list_item, journal, stage) to
     # the always-on ontology menu, growing L0 to ~6.3K chars — bumped again accordingly.
     # Revisit if it keeps climbing (a lean-ontology L0/L1 split is the eventual fix).
     # attachment-ingestion adds a 15th kernel kind (`dropped_file`) to the always-on menu

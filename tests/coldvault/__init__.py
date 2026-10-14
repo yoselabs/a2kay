@@ -84,7 +84,7 @@ def _add_anchor(manifest: Manifest, spec: dict[str, Any], rng: random.Random) ->
 
 
 #: Kinds whose path carries no `{id}`: the router writes `id:` into their frontmatter.
-_SLUG_ID_KINDS = {"call", "journal", "register", "artifact", "decision", "signal"}
+_SLUG_ID_KINDS = {"call", "journal", "list", "artifact", "decision", "signal"}
 
 
 #: Where each anchor kind lives (the k plugin's patterns, ids zero-padded as on disk).
