@@ -108,14 +108,6 @@ class ChildTypeNotPermittedError(A2KayError):
     code = "child_type_not_permitted"
 
 
-class CardinalityError(A2KayError):
-    """A per-instance or per-parent limit is reached. ``details``: ``type``, ``scope``
-    (``per_instance``/``per_parent``), ``limit``, ``parent_type`` (per parent)."""
-
-    kind: ClassVar[ErrorKind] = "policy"
-    code = "cardinality_exceeded"
-
-
 class ReferencedRequiredError(A2KayError):
     """A delete of an entity that still contains children. ``details``: ``ref``,
     ``referrers``."""

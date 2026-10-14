@@ -143,6 +143,26 @@ Feature: Add a plugin's fields to a person
       """
     Then the results are "person/kai"
 
+  Scenario: A find can show a plugin's field as a column
+    Given a person "Kai Moreno" with:
+      """
+      {"id": "kai", "fields": {"crm.stage": "cold"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "person", "aspect": "crm.contact", "fields": ["crm.stage"]}
+      """
+    Then the result matches:
+      """
+      {"items": [{"ref": "person/kai", "fields": {"crm.stage": "cold"}}]}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "person", "fields": ["crm.stge"]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal suggests "crm.stage"
+
   Scenario: Finding by an aspect no plugin declares is refused with the aspects there are
     When the agent calls "find" with:
       """

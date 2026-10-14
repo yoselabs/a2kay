@@ -69,17 +69,6 @@ The description SHALL additionally include a `constitution` field carrying the i
 - **THEN** the `constitution` field is null or empty
 - **AND** no error is raised
 
-### Requirement: Cardinality enforced for singleton types
-
-The system SHALL enforce `cardinality_per_instance` at entity creation time. If a type declares `cardinality_per_instance=1`, attempting to create a second instance MUST fail with `ValidationError` reason `cardinality_exceeded`.
-
-#### Scenario: Profile singleton rejects second instance
-
-- **GIVEN** the `profile` type is registered with `cardinality_per_instance=1`
-- **AND** one profile entity already exists for the instance
-- **WHEN** `entity.create(type="profile", id="another-me")` is called
-- **THEN** the call fails with `cardinality_exceeded`
-
 ### Requirement: File pattern is hard-enforced
 
 The system SHALL refuse to register a type whose `file_pattern` collides with another registered type's pattern in a way that produces ambiguous resolution. Files outside any registered pattern are NOT entities — they are surfaced by `admin.reconcile` as orphans.

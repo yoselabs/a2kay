@@ -51,7 +51,7 @@ any error: an agent or job branches on `code` alone.
 
 The consumer catalogue (codes an agent can receive from an entity verb) is: `not_found`,
 `unknown_type`, `ambiguous_ref`, `link_target_kind`, `version_conflict`, `id_exists`,
-`child_type_not_permitted`, `cardinality_exceeded`, `referenced_required`,
+`child_type_not_permitted`, `referenced_required`,
 `validation_failed`, `entity_unreadable`, `double_escaped_body`, `id_required`,
 `server_owned_key`, `attachment_too_large`, `attachment_name_collision`,
 `attachment_binary_as_text`, `lfs_missing`, `no_attachment`,

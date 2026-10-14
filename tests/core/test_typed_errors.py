@@ -17,7 +17,6 @@ def test_root_class_present() -> None:
     [
         te.NotFoundError,
         te.ValidationFailedError,
-        te.CardinalityError,
         te.OntologyInvalidError,
         te.NoAttachmentError,
         te.ConversionFailedError,

@@ -136,19 +136,13 @@ The system SHALL, via `validate_vault`, verify that every child type named in a 
 
 ### Requirement: Child creation is permitted by parent composition
 
-The system SHALL, when creating a child entity under a parent, verify that the parent's composition permits the child: the child type MUST appear in the parent's composition, and for a card-1 child the parent MUST NOT already contain one. A child type not present in the parent's composition MUST be rejected with code `child_type_not_permitted`, `details` naming the `parent_type`, the `child_type` and the `permitted` child types; a second card-1 child MUST be rejected with code `cardinality_exceeded`, `details.scope == "per_parent"` and `details.parent_type`. Severity follows the existing per-type override model.
+The system SHALL, when creating a child entity under a parent, verify that the parent's composition permits the child: the child type MUST appear in the parent's composition. A child type not present in the parent's composition MUST be rejected with code `child_type_not_permitted`, `details` naming the `parent_type`, the `child_type` and the `permitted` child types. Severity follows the existing per-type override model.
 
 #### Scenario: Child type not in parent composition rejected
 
 - **GIVEN** `project` composition permits `adr`, `timeline`, `artifact`, `scoping_doc`
 - **WHEN** `entity.create` attempts to create a child type not in that set under a project
 - **THEN** the call fails with code `child_type_not_permitted` and `details.permitted` listing the four types
-
-#### Scenario: Second card-1 child rejected
-
-- **GIVEN** a project that already contains its required card-1 `timeline`
-- **WHEN** a second `timeline` is created under the same project
-- **THEN** the call fails with code `cardinality_exceeded` and `details.scope == "per_parent"`
 
 ### Requirement: file_pattern and cardinality consistency is validated
 

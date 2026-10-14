@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.cli import verb_table, verbs
-from a2kay.core.typed_errors import CardinalityError, NotFoundError, ValidationFailedError, VersionConflictError
+from a2kay.core.typed_errors import NotFoundError, ValidationFailedError, VersionConflictError
 from a2kay.verb_derivation import VerbDescriptor, derive_descriptors
 from tests._vault import init_and_build
 
@@ -117,7 +117,6 @@ def test_typed_errors_carry_a2effect_kind() -> None:
     # Exit-code mapping (ADR 0004) keys off the a2effect `kind` class attr.
     assert NotFoundError.kind == "input"
     assert ValidationFailedError.kind == "input"
-    assert CardinalityError.kind == "policy"
     assert VersionConflictError.kind == "policy"
 
 

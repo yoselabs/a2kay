@@ -87,7 +87,6 @@ _FROZEN_ERROR_TABLE = {
     "AttachmentNameCollisionError": ("attachment_name_collision", "input"),
     "AttachmentTooLargeError": ("attachment_too_large", "policy"),
     "BadOrderError": ("bad_order", "input"),
-    "CardinalityError": ("cardinality_exceeded", "policy"),
     "ChildTypeNotPermittedError": ("child_type_not_permitted", "policy"),
     "ConversionFailedError": ("conversion_failed", "infra"),
     "CursorMismatchError": ("cursor_mismatch", "input"),
