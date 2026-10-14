@@ -362,9 +362,18 @@ runtime-evaluated-decorators = [
     "a2kay.services.audit_middleware.audited",
 ]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# A test that starts a child with a bare Popen leaves it running when the runner dies
+# (a2kay-71ou: an orphaned `a2kay serve` lived four days). tests/_children.py::spawn puts
+# the child in its own process group and kills the group when the test process is gone.
+"subprocess.Popen".msg = "use tests._children.spawn (a2kay-71ou)"
+
 [tool.ruff.lint.per-file-ignores]
 # S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists to
 # exercise: all of them are what a test is for.
+"tests/_children.py" = ["TID251"]
+"tests/test_children.py" = ["TID251"]  # the regression test builds a bare runner on purpose
+"src/**" = ["TID251"]  # the ban is for tests; production code spawns its own children
 "tests/**" = [
     "ANN", "ARG", "PLR2004", "PLR0915",
     # S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists

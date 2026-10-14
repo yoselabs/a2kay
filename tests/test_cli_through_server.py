@@ -26,6 +26,7 @@ from a2kay.core.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
+from tests._children import kill_group, spawn
 from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -55,7 +56,7 @@ def served(tmp_path: Path) -> Iterator[list[str]]:
     for args in (["init", "-q", "-b", "main"], ["add", "-A"], commit):
         subprocess.run(["git", "-C", str(vault), *args], check=True, capture_output=True)
     env = {**os.environ, "A2KAY_CONFIG_HOME": str(config), "A2KAY_HISTORY_REMOTE": "off"}
-    server = subprocess.Popen(
+    server = spawn(
         [sys.executable, "-m", "a2kay", "serve"],
         cwd=vault,
         env=env,
@@ -74,7 +75,10 @@ def served(tmp_path: Path) -> Iterator[list[str]]:
     finally:
         assert server.stdin is not None
         server.stdin.close()
-        server.wait(timeout=30)
+        try:
+            server.wait(timeout=30)
+        finally:
+            kill_group(server)
     assert not url.exists(), "a stopped server leaves no cli.url"
 
 

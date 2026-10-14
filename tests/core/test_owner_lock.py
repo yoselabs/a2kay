@@ -17,6 +17,7 @@ import pytest
 
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
+from tests._children import Child, kill_group, spawn
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -34,9 +35,9 @@ _HOLDER = textwrap.dedent(
 )
 
 
-def _hold(lock_path: Path, vault: Path) -> subprocess.Popen[str]:
+def _hold(lock_path: Path, vault: Path) -> Child:
     """A second process that holds the lock until its stdin closes."""
-    holder = subprocess.Popen(
+    holder = spawn(
         [sys.executable, "-c", _HOLDER, str(lock_path), str(vault)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -47,16 +48,17 @@ def _hold(lock_path: Path, vault: Path) -> subprocess.Popen[str]:
     return holder
 
 
-def _release(holder: subprocess.Popen[str]) -> None:
+def _release(holder: Child) -> None:
     if holder.poll() is None:
         assert holder.stdin is not None
         holder.stdin.write("\n")
         holder.stdin.flush()
         holder.wait(timeout=10)
+    kill_group(holder)
 
 
 @pytest.fixture
-def held(tmp_path: Path) -> Iterator[subprocess.Popen[str]]:
+def held(tmp_path: Path) -> Iterator[Child]:
     holder = _hold(tmp_path / "owner.lock", tmp_path / "vault")
     try:
         yield holder
@@ -64,7 +66,7 @@ def held(tmp_path: Path) -> Iterator[subprocess.Popen[str]]:
         _release(holder)
 
 
-def test_a_second_process_refuses_with_owner_conflict(tmp_path: Path, held: subprocess.Popen[str]) -> None:
+def test_a_second_process_refuses_with_owner_conflict(tmp_path: Path, held: Child) -> None:
     """serve-single-owner "A second server refuses"."""
     with pytest.raises(OwnerConflictError) as caught:
         OwnerLock.acquire(tmp_path / "owner.lock", vault=tmp_path / "vault")

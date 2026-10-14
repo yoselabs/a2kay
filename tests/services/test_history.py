@@ -20,6 +20,7 @@ from git_porcelain.testing import git as _git
 from a2kay.core.write_scope import Change
 from a2kay.services import git_write_lock
 from a2kay.services.history import GitHistory, NullHistory, refused
+from tests._children import kill_group, spawn
 from tests._history import RecordingHistory
 
 if TYPE_CHECKING:
@@ -521,7 +522,7 @@ def test_a_commit_waits_for_another_process_holding_the_write_lock(tmp_path: Pat
     vault = _vault(tmp_path)
     lock_file = git_write_lock.lock_path(vault)
     assert lock_file is not None
-    holder = subprocess.Popen(
+    holder = spawn(
         [
             sys.executable,
             "-c",
@@ -551,6 +552,7 @@ def test_a_commit_waits_for_another_process_holding_the_write_lock(tmp_path: Pat
     thread.join(2)
     holder.stdin.close()
     holder.wait(5)
+    kill_group(holder)
     thread.join()
 
     assert shas[0] is not None

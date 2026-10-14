@@ -18,6 +18,7 @@ from pytest_bdd import given, parsers, when
 from a2kay.core.layout import VaultLayout
 from a2kay.owner.bridge import answers
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
+from tests._children import kill_group, spawn
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
@@ -46,7 +47,7 @@ def _served_over_http(agent: Agent) -> None:
     # `a2kay serve` as the owner starts it: its own process, owning the vault.
     assert agent.components is None, "this process already owns the vault"
     log = (agent.root / "serve.log").open("w")
-    child = subprocess.Popen(
+    child = spawn(
         [sys.executable, "-m", "a2kay", "serve", "--transport", "http", "--port", str(agent.port)],
         cwd=agent.vault,
         env=dict(os.environ),
@@ -56,11 +57,7 @@ def _served_over_http(agent: Agent) -> None:
     )
 
     def stop() -> None:
-        child.terminate()
-        try:
-            child.wait(10)
-        except subprocess.TimeoutExpired:
-            child.kill()
+        kill_group(child)
         log.close()
 
     agent.cleanups.append(stop)
