@@ -1,4 +1,4 @@
-"""The ontology-v2 kinds, one scenario per rule their specs state (openspec/changes/ontology-v2).
+"""The ontology-v2 kinds, one scenario per rule ADR 0043 states.
 
 Each kind has one job and names its neighbour; these pin what the kinds refuse, where they
 live and what links them, against the shipped plugins.

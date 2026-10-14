@@ -744,10 +744,9 @@ forbidden_modules = ["a2kay.menubar"]
 
 [tool.codespell]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
-# `openspec/changes/archive` is a record of what WAS decided; correcting a typo in an
-# archived change would edit history to make a linter happy. The stopword list is data:
+# The stopword list is data:
 # `cant`, `thats` are the tokens a query drops, apostrophes already stripped.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,.prune,.lineage,openspec/changes/archive/*,src/a2kay/services/search/stopwords_en.txt"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,.prune,.lineage,src/a2kay/services/search/stopwords_en.txt"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
 # codespell prefers `unparsable`.

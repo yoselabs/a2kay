@@ -247,8 +247,7 @@ names one validation rule inside `details.findings`.
 ### error catalogue
 The one list of error codes: per code, when it fires, the fields of its `details`, whether it is
 retryable, and its [effect category](#effect-category). The consumer subset is what an agent can
-receive from an entity verb; operator codes come from CLI, ontology and job verbs. Written in
-`openspec/changes/error-catalogue/design.md` D4 (archived with the change) and held by
+receive from an entity verb; operator codes come from CLI, ontology and job verbs. Held by
 `tests/test_error_catalogue.py`, which fails on a code not in it.
 
 ### effect category

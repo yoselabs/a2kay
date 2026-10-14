@@ -30,6 +30,10 @@ the file holds the reasons, the rejected options and the history.
 - [0038](0038-links-are-declared-in-the-ontology.md) **Links are declared in the ontology; the engine names no claim feature**: The ontology declares links, inline item kinds and field defaults; the engine names no claim feature; links are written [[target]]; edges are named after their field; basis is the reader's.
 - [0043](0043-ontology-v2-one-job-per-kind.md) **Ontology v2 — one job per kind**: Ontology v2: every kind has one job, in four layers (documents, signal, claim, option/decision/question/probe) plus lists, capture and containers; enforcement is generic kind conditions.
 
+## process
+
+- [0048](0048-pocock-flow-replaces-openspec.md) **Matt Pocock's flow replaces OpenSpec; beads stays the tracker**: Grill against CONTEXT.md and the ADRs, spec in the epic bead, tickets as child beads, tests-first one ticket per commit; behaviour truth is the tests, with no separate spec documents.
+
 ## server
 
 - [0044](0044-restarts-are-rare-clients-reconnect.md) **Restarts are rare, and clients reconnect**: A server restart ends every MCP session and clients reconnect; keep restarts rare (upgrades only) and under 15 s, and give Claude Code the token as a fixed header over direct HTTP.

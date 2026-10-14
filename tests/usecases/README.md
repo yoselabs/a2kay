@@ -14,7 +14,7 @@ as "an enum value outside the list is refused", is a unit test and does not belo
 2. **The folder is the domain of the goal's first `@spec` tag**, from the table below. The
    next writer can work out where a behaviour lives from the spec it belongs to, without
    reading the suite.
-3. **Every feature carries `@spec:<openspec capability>` tags.** The first tag decides the
+3. **Every feature carries `@spec:<capability>` tags.** The first tag decides the
    folder; the rest record the other capabilities it crosses. A bug fix's scenario also
    carries `@bug:<bead id>`.
 4. **Actor tags**: `@agent` (MCP), `@owner` (CLI/menubar/daemon), `@scheduler` (jobs).
@@ -24,7 +24,7 @@ as "an enum value outside the list is refused", is a unit test and does not belo
 5. **Write from `STEPS.md` verbatim.** A step that is missing is proposed there, not coined
    inline.
 6. **Names are fictional** (`Harbor migration`, `Acme`, `the ops team`). Never copy an
-   example out of `openspec/specs`, beads or fixtures.
+   example out of beads or fixtures.
 
 ## Domains
 
@@ -42,7 +42,8 @@ application code (ADR 0045). A feature file's own name says what the actor does
 | `owner/` | the vault on disk and the server process: init, daemon, login item, bridge | vault-layout, owner-daemon-supervisor, owner-login-item, client-bridge, serve-single-owner, offline-deployment |
 | `surface/` | how a client meets a2kay: the MCP tools, resources, intro, errors, feedback | discovery-handshake, mcp-surface, mcp-resources, read-only-verbs, self-correcting-errors, feedback-loop, fastmcp-native-composition |
 
-`layer-contract`, `primitive-shelf` and `vault-remediation-process` are process specs and own
+A `@spec:` tag is a capability label (ADR 0048): a name from the table above, not a document.
+`layer-contract`, `primitive-shelf` and `vault-remediation-process` are process capabilities and own
 no use case. Scenario names must be unique within a domain folder: pytest-bdd names a test after
 its scenario, and a duplicate name in one file silently drops the earlier scenario.
 
