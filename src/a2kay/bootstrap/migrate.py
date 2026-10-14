@@ -21,6 +21,9 @@ Steps:
 - ``decision.decided_by`` is a required link to a person (ADR 0042 item 13). The vault's copy is
   replaced when it is still the old enum, and only reported when the owner has edited it.
 - ``company`` joined the kernel plugin: a vault made from the kernel before that gets the kind file.
+- A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
+  only under ``refresh_jobs`` (``a2kay init --refresh-jobs``): a vault may edit its jobs, and a stale copy
+  cannot be told from an edited one. Either way the output says job trust must be granted again.
 
 ``a2kay init --dry-run`` runs every step on a copy and says what would change (:func:`plan_migration`).
 """
@@ -40,6 +43,7 @@ from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 from ruamel.yaml.comments import CommentedSeq
 
+from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES
 from a2kay.core.vault_config import read_vault_config
 
 if TYPE_CHECKING:
@@ -83,8 +87,11 @@ class _Tally:
     decided_by_refreshed: bool = False
 
 
-def migrate_vault(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Run every step on the vault at ``layout``, calling ``say`` with a sentence for each that changed something."""
+def migrate_vault(layout: VaultLayout, say: Callable[[str], None], *, refresh_jobs: bool = False) -> None:
+    """Run every step on the vault at ``layout``, calling ``say`` with a sentence for each that changed something.
+
+    ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; without it they are only reported.
+    """
     tally = _Tally()
     _migrate_ontology(layout, tally)
     renamed = _active_field_renames(layout)
@@ -106,23 +113,30 @@ def migrate_vault(layout: VaultLayout, say: Callable[[str], None]) -> None:
         say("decision.decided_by is a required link to a person now (the kind file is updated)")
     for note in tally.notes:
         say(note)
+    _stale_jobs(layout, say, refresh=refresh_jobs)
 
 
-def plan_migration(layout: VaultLayout, say: Callable[[str], None]) -> None:
+def plan_migration(layout: VaultLayout, say: Callable[[str], None], *, refresh_jobs: bool = False) -> None:
     """Run every step on a copy of the vault's notes and kind files, say what each would change and which files, and touch nothing."""
+    said: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / "vault"
         shutil.copytree(layout.vault_root, copy, ignore=_not_a_note_or_kind_file)
         trial = type(layout).resolve(layout.instance, copy, layout.config_root)
         trial.migrate_marker()
-        migrate_vault(trial, say)
+
+        def hear(sentence: str) -> None:
+            said.append(sentence)
+            say(sentence)
+
+        migrate_vault(trial, hear, refresh_jobs=refresh_jobs)
         before, after = _snapshot(layout.vault_root), _snapshot(copy)
     moves = [(rel, f"would remove {rel}") for rel in before.keys() - after.keys()]
     moves += [(rel, f"would write {rel}") for rel in after.keys() - before.keys()]
     moves += [(rel, f"would change {rel}") for rel in before.keys() & after.keys() if before[rel] != after[rel]]
     for _rel, sentence in sorted(moves):
         say(sentence)
-    say("dry run: nothing was written" if moves else "dry run: nothing to migrate")
+    say("dry run: nothing was written" if moves or said else "dry run: nothing to migrate")
 
 
 def _not_a_note_or_kind_file(folder: str, names: list[str]) -> set[str]:
@@ -137,6 +151,37 @@ def _snapshot(vault_root: Path) -> dict[str, bytes]:
         if path.is_file() and ".git" not in parts and (path.suffix == ".md" or ".a2kay" in parts):
             found["/".join(parts)] = path.read_bytes()
     return found
+
+
+# --- the job copies ----------------------------------------------------------------------
+
+
+def _stale_jobs(layout: VaultLayout, say: Callable[[str], None], *, refresh: bool) -> None:
+    """Report (or, under ``refresh``, replace) each bundled job's copy in the vault that differs from the shipped job.
+
+    Only the jobs a2kay ships are compared, and only those the vault holds: the owner's own jobs, and a bundled
+    job the vault chose not to install, are not this step's business.
+    """
+    shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
+    stale = [
+        name
+        for name in BOOTSTRAP_JOB_NAMES
+        if (copy := layout.jobs_dir / f"{name}.py").is_file() and copy.read_bytes() != (shipped / f"{name}.py").read_bytes()
+    ]
+    if not stale:
+        return
+    listed = ", ".join(stale)
+    regrant = "a changed job invalidates job trust, so grant it again: `a2kay admin trust_vault`"
+    if not refresh:
+        say(
+            f"{len(stale)} job(s) in .a2kay/jobs differ from the ones this a2kay ships: {listed}. "
+            "They may be out of date for this version, or edited by you, so they were left as they are: "
+            f"run `a2kay init --refresh-jobs` to replace them with the shipped ones (an edit of yours is lost; git keeps it). {regrant}"
+        )
+        return
+    for name in stale:
+        shutil.copyfile(shipped / f"{name}.py", layout.jobs_dir / f"{name}.py")
+    say(f"refreshed {len(stale)} job(s) in .a2kay/jobs from the ones this a2kay ships: {listed}. {regrant}")
 
 
 # --- the ontology files ----------------------------------------------------------------

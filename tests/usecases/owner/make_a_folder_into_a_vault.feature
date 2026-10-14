@@ -407,6 +407,41 @@ Feature: Make a folder into a vault
     When the owner runs "a2kay init"
     Then the output does not contain "added the kind company"
 
+  @bug:a2kay-fk9u
+  Scenario: Init reports a job copy that differs from the shipped one, and refreshes it on request
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/jobs/adopt_inbox.py" in the vault containing:
+      """
+      # an old copy, written for an older job context
+      """
+    And the owner puts the file ".a2kay/jobs/my_own_job.py" in the vault containing:
+      """
+      # the owner's own job
+      """
+    When the owner runs "a2kay init --dry-run"
+    Then the output contains "adopt_inbox"
+    And the output contains "a2kay admin trust_vault"
+    And the output does not contain "nothing to migrate"
+    And the output does not contain "my_own_job"
+    When the owner runs "a2kay init"
+    Then the exit code is "0"
+    And the output contains "adopt_inbox"
+    And the output contains "--refresh-jobs"
+    And the output contains "a2kay admin trust_vault"
+    And the vault file ".a2kay/jobs/adopt_inbox.py" contains "an old copy"
+    When the owner runs "a2kay init --refresh-jobs --dry-run"
+    Then the output contains "would change .a2kay/jobs/adopt_inbox.py"
+    And the vault file ".a2kay/jobs/adopt_inbox.py" contains "an old copy"
+    When the owner runs "a2kay init --refresh-jobs"
+    Then the output contains "refreshed 1 job"
+    And the output contains "a2kay admin trust_vault"
+    And the vault file ".a2kay/jobs/adopt_inbox.py" does not contain "an old copy"
+    And the vault file ".a2kay/jobs/my_own_job.py" contains "the owner's own job"
+    When the owner runs "a2kay init"
+    Then the output does not contain "adopt_inbox"
+    When the owner runs "a2kay init --dry-run"
+    Then the output contains "dry run: nothing to migrate"
+
   Scenario: Init with --dry-run says what the migration would change and writes nothing
     Given the owner runs "a2kay init"
     And the vault file ".a2kay/ontology/list.yml" is deleted
