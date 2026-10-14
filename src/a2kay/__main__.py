@@ -241,6 +241,11 @@ def _run_init(argv: list[str]) -> None:
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     parser.add_argument("--dry-run", action="store_true", help="print what migrating an existing vault would change; write nothing")
+    parser.add_argument(
+        "--refresh-jobs",
+        action="store_true",
+        help="replace the vault's bundled job copies that differ from the shipped ones (default: report them)",
+    )
     args = parser.parse_args(_own_args(argv, "init"))
     existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
     layout = init_vault(
@@ -250,6 +255,7 @@ def _run_init(argv: list[str]) -> None:
         plugin=args.plugin,
         report=lambda sentence: print(f"a2kay: {sentence}"),
         dry_run=args.dry_run,
+        refresh_jobs=args.refresh_jobs,
     )
     if args.dry_run:
         return

@@ -46,6 +46,7 @@ from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search_warm import make_search_warm_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
+from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.server_token import ServerTokenMiddleware, resolve_cli_token, resolve_server_token
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 
@@ -71,7 +72,7 @@ def resolve_instructions(c: Components) -> str:
 
 
 class _SseWriterNoiseFilter(logging.Filter):
-    """Drop mcp streamable-HTTP's benign "standalone SSE writer" close-race traceback.
+    """Drop mcp streamable-HTTP's benign close-race tracebacks.
 
     Every time a client's SSE stream closes cleanly, mcp's transport logs a full
     ERROR traceback (``anyio.ClosedResourceError``): the writer task races a reader
@@ -82,11 +83,13 @@ class _SseWriterNoiseFilter(logging.Filter):
     error from the same logger passes through untouched.
     """
 
-    _MESSAGE = "Error in standalone SSE writer"
+    #: The standalone SSE writer losing a close race, and a POST whose session ended after
+    #: its 202 went out (``transport.response_once``): both end in ``ClosedResourceError``.
+    _MESSAGES = frozenset({"Error in standalone SSE writer", "Error handling POST request"})
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.getMessage() != self._MESSAGE:
+        if record.getMessage() not in self._MESSAGES:
             return True
         exc = record.exc_info[1] if record.exc_info else None
         return type(exc).__name__ != "ClosedResourceError"
@@ -282,7 +285,7 @@ def build_agent_http_app(server: FastMCP, token: str) -> Any:
     server's own ``http_app`` carries the serve lifespan (spoke + services + Invariant-D
     teardown); ``host_origin_protection`` is left on (its default) for the agent surface.
     """
-    return ServerTokenMiddleware(server.http_app(path=MCP_PATH), token)
+    return ServerTokenMiddleware(ResponseOnceMiddleware(server.http_app(path=MCP_PATH)), token)
 
 
 def serve(

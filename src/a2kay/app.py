@@ -125,6 +125,7 @@ def init_vault(
     jobs: Collection[str] | None = None,
     report: Callable[[str], None] | None = None,
     dry_run: bool = False,
+    refresh_jobs: bool = False,
 ) -> VaultLayout:
     """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
@@ -138,12 +139,13 @@ def init_vault(
     no git command (init-only-vaults D3, D7). An existing vault's own files are migrated to the ontology this
     version ships (:mod:`a2kay.bootstrap.migrate`); ``report`` hears a sentence for each migration that changed something.
     ``dry_run`` writes nothing: ``report`` hears what the migration would change, run on a copy.
+    ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; otherwise they are only reported.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     if dry_run:
         say = report or (lambda _sentence: None)
         if layout.is_vault():
-            plan_migration(layout, say)
+            plan_migration(layout, say, refresh_jobs=refresh_jobs)
         else:
             say("dry run: this folder is not a vault yet; init would create one")
         return layout
@@ -152,7 +154,7 @@ def init_vault(
     layout.ensure_derived()
     layout.migrate_marker()
     if layout.is_vault():
-        migrate_vault(layout, report or (lambda _sentence: None))
+        migrate_vault(layout, report or (lambda _sentence: None), refresh_jobs=refresh_jobs)
     else:
         selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
         install_bootstrap(layout, plugin=selected, jobs=jobs)
