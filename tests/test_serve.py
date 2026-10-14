@@ -19,17 +19,22 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from anyio import ClosedResourceError
-from fastmcp import Client
+from fastmcp import Client, FastMCP
 
 from a2kay.core.sensitivity import FULL
 from a2kay.serve import (
     _install_sse_writer_noise_filter,
     _SseWriterNoiseFilter,
+    build_agent_http_app,
     build_serve_server,
     resolve_instructions,
 )
 from a2kay.services.discovery import connect_pitch
+from a2kay.transport.endpoint import serve_mcp
+from a2kay.transport.response_once import ResponseOnceMiddleware
+from a2kay.transport.server_token import SERVER_TOKEN_HEADER
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -157,3 +162,82 @@ def test_install_attaches_the_filter_once_to_the_mcp_logger() -> None:
         assert sum(isinstance(fl, _SseWriterNoiseFilter) for fl in logger.filters) == 1
     finally:
         logger.filters = saved  # restore global logging state for other tests
+
+
+_JSON_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "probe", "version": "1"}},
+}
+
+
+@pytest.mark.net
+@pytest.mark.parametrize("close_how", ["stream-closed-mid-request", "session-terminated"])
+def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, caplog: pytest.LogCaptureFixture) -> None:
+    """a2kay-cy4v: the owner daemon's probe opens a session, sends ``initialized`` and closes it
+    at once; the SDK answers the notification 202, then fails to hand it to the closed session
+    and sends a 500 on top, so every poll logged an ASGI "response already completed" traceback.
+    Asserted for both ways a session can be gone: a clean answer and an empty error log."""
+    import httpx  # noqa: PLC0415 — test-only transport
+
+    token = "tkn"
+    app = build_agent_http_app(FastMCP("probe"), token)
+    headers = {**_JSON_HEADERS, SERVER_TOKEN_HEADER: token}
+    initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    logger = logging.getLogger("mcp.server.streamable_http")
+    saved = list(logger.filters)
+
+    async def scenario() -> tuple[int, int]:
+        async with serve_mcp(app) as url, httpx.AsyncClient() as http:
+            opened = await http.post(url, headers=headers, json=_INITIALIZE)
+            session = {"mcp-session-id": opened.headers["mcp-session-id"], "mcp-protocol-version": "2025-06-18"}
+            manager = app._app._app.routes[0].app.session_manager
+            transport = manager._server_instances[session["mcp-session-id"]]
+            if close_how == "stream-closed-mid-request":
+                await transport._read_stream_writer.aclose()
+            else:
+                await transport.terminate()  # the SDK's own 404: "Session has been terminated"
+            late = await http.post(url, headers={**headers, **session}, json=initialized)
+            again = await http.post(url, headers={**headers, **session}, json={**initialized, "id": 2, "method": "tools/list"})
+            return late.status_code, again.status_code
+
+    try:
+        logger.filters = []
+        _install_sse_writer_noise_filter()
+        with caplog.at_level(logging.ERROR):
+            late, again = asyncio.run(scenario())
+    finally:
+        logger.filters = saved
+
+    assert late in {202, 404}
+    assert again in {202, 404}
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+def test_response_once_drops_a_second_response_and_the_closed_stream_error_after_it() -> None:
+    sent: list[str] = []
+
+    async def late_failure(scope: Any, receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 202, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+        await send({"type": "http.response.start", "status": 500, "headers": []})
+        await send({"type": "http.response.body", "body": b"boom"})
+        raise ClosedResourceError
+
+    async def record(message: Any) -> None:
+        sent.append(f"{message['type']}:{message.get('status', message.get('body'))}")
+
+    async def never() -> Any:
+        raise AssertionError
+
+    asyncio.run(ResponseOnceMiddleware(late_failure)({"type": "http"}, never, record))
+    assert sent == ["http.response.start:202", "http.response.body:b''"]
+
+    async def early_failure(scope: Any, receive: Any, send: Any) -> None:
+        raise ClosedResourceError
+
+    # no response went out yet: the error is the caller's to see
+    with pytest.raises(ClosedResourceError):
+        asyncio.run(ResponseOnceMiddleware(early_failure)({"type": "http"}, never, record))
