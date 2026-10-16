@@ -52,7 +52,9 @@ that a2kay ships) up to date. Files are compared as parsed YAML, so formatting d
 the vault has not edited, which `.a2kay/shipped-kinds.yml` (the **shipped-kind ledger**: the digest of the
 shipped file each copy last equalled) tells, is refreshed; an edited copy, or one older than the ledger, is
 reported with where it differs and kept, unless `--refresh-ontology [kind ...]` names it. A kind only the vault
-has is never touched. `init --dry-run` reports each refresh.
+has is never touched. `init --dry-run` reports each refresh. The seeds `.a2kay/constitution.md` and `.a2kay/prompt.md`
+follow the same ledger, but are the owner's once edited: an edited one is left, and reported only when it still teaches a
+removed concept (naming it); `--refresh-ontology constitution` / `prompt` replaces it, a bare `--refresh-ontology` never does.
 
 A vault's own settings live in `.a2kay/config.yml`. `root: project/<slug>` names the vault's **root
 project**: a repo vault holds exactly that one project (it carries the description and the one-off

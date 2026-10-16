@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.app import init_vault
-from a2kay.bootstrap.install import kind_digest, read_ledger
+from a2kay.bootstrap.install import kind_digest, read_ledger, seed_digest
 from a2kay.bootstrap.migrate import _differences
 
 if TYPE_CHECKING:
@@ -66,3 +68,65 @@ def test_differences_name_the_dotted_path_and_what_happened() -> None:
     vault = {"name": "x", "fields": {"a": {"type": "string"}, "b": 1}, "extra": 1}
     shipped = {"name": "x", "fields": {"a": {"type": "int"}, "c": 1}}
     assert _differences(vault, shipped) == ["extra not shipped", "fields.a.type changed", "fields.b not shipped", "fields.c missing"]
+
+
+_OLD_CONSTITUTION = "## global\n\nmy rule\n\n## statements\n\n- A claim's basis is `corroborated` at best.\n"
+
+
+def test_an_unedited_seed_the_ledger_knows_is_refreshed_without_being_asked(tmp_path: Path) -> None:
+    layout, _ = _init(tmp_path)
+    shipped = layout.constitution_path.read_text(encoding="utf-8")
+    # An older seed, as an init of that version recorded it.
+    layout.constitution_path.write_text(_OLD_CONSTITUTION, encoding="utf-8")
+    layout.shipped_ledger.write_text(f"constitution.md: {seed_digest(_OLD_CONSTITUTION)}\n", encoding="utf-8")
+
+    _, said = _init(tmp_path, dry_run=True)
+    assert any("refreshed constitution.md" in s for s in said)
+    assert layout.constitution_path.read_text(encoding="utf-8") == _OLD_CONSTITUTION
+
+    _init(tmp_path)
+    assert layout.constitution_path.read_text(encoding="utf-8") == shipped
+    assert read_ledger(layout)["constitution.md"] == seed_digest(shipped)
+    _, said = _init(tmp_path)
+    assert not [s for s in said if "constitution.md" in s]
+
+
+@pytest.mark.parametrize("name", ["constitution.md", "prompt.md"])
+def test_an_edited_seed_that_teaches_a_removed_concept_is_named_and_kept(tmp_path: Path, name: str) -> None:
+    layout, _ = _init(tmp_path)
+    seed = layout.dot_a2kay / name
+    seed.write_text("# mine\n\nA statement is a claim with a register of packs.\n", encoding="utf-8")
+    for dry_run in (True, False):
+        _, said = _init(tmp_path, dry_run=dry_run)
+        kept = [s for s in said if f"kept {name}" in s]
+        assert kept
+        assert "statement" in kept[0]
+        assert "pack" in kept[0]
+        assert f"--refresh-ontology {name.removesuffix('.md')}" in kept[0]
+    assert "register of packs" in seed.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["constitution.md", "prompt.md"])
+def test_an_edited_seed_with_nothing_stale_is_left_and_not_mentioned(tmp_path: Path, name: str) -> None:
+    layout, _ = _init(tmp_path)
+    seed = layout.dot_a2kay / name
+    seed.write_text("# mine\n\nA house rule about groceries.\n", encoding="utf-8")
+    _, said = _init(tmp_path)
+    assert not [s for s in said if name in s]
+    assert "groceries" in seed.read_text(encoding="utf-8")
+
+
+def test_naming_a_seed_replaces_an_edited_one(tmp_path: Path) -> None:
+    layout, _ = _init(tmp_path)
+    shipped = layout.constitution_path.read_text(encoding="utf-8")
+    layout.constitution_path.write_text(_OLD_CONSTITUTION, encoding="utf-8")
+    _, said = _init(tmp_path, refresh=["constitution"])
+    assert not [s for s in said if "does not ship" in s]
+    assert layout.constitution_path.read_text(encoding="utf-8") == shipped
+
+
+def test_a_deleted_seed_is_not_brought_back(tmp_path: Path) -> None:
+    layout, _ = _init(tmp_path)
+    layout.constitution_path.unlink()
+    _init(tmp_path)
+    assert not layout.constitution_path.exists()

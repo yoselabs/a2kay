@@ -265,7 +265,8 @@ def _run_init(argv: list[str]) -> None:
         metavar="KIND",
         help=(
             "replace the vault's copies of shipped kinds with the shipped ones, even where you edited them (no KIND: every one that "
-            "differs). Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
+            "differs). `constitution` or `prompt` names those seed files, which a bare use never replaces. "
+            "Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
         ),
     )
     args = parser.parse_args(_own_args(argv, "init"))
