@@ -126,6 +126,7 @@ def init_vault(
     report: Callable[[str], None] | None = None,
     dry_run: bool = False,
     refresh_jobs: bool = False,
+    refresh_ontology: Collection[str] | None = None,
 ) -> VaultLayout:
     """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
@@ -140,12 +141,14 @@ def init_vault(
     version ships (:mod:`a2kay.bootstrap.migrate`); ``report`` hears a sentence for each migration that changed something.
     ``dry_run`` writes nothing: ``report`` hears what the migration would change, run on a copy.
     ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; otherwise they are only reported.
+    A shipped kind file in an existing vault is refreshed when the vault has not edited it; an edited one is reported and kept,
+    unless ``refresh_ontology`` names its kind (empty: every one; ``None``: none). A kind the vault added itself is never touched.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     if dry_run:
         say = report or (lambda _sentence: None)
         if layout.is_vault():
-            plan_migration(layout, say, refresh_jobs=refresh_jobs)
+            plan_migration(layout, say, refresh_jobs=refresh_jobs, refresh_ontology=refresh_ontology)
         else:
             say("dry run: this folder is not a vault yet; init would create one")
         return layout
@@ -154,7 +157,7 @@ def init_vault(
     layout.ensure_derived()
     layout.migrate_marker()
     if layout.is_vault():
-        migrate_vault(layout, report or (lambda _sentence: None), refresh_jobs=refresh_jobs)
+        migrate_vault(layout, report or (lambda _sentence: None), refresh_jobs=refresh_jobs, refresh_ontology=refresh_ontology)
     else:
         selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
         install_bootstrap(layout, plugin=selected, jobs=jobs)

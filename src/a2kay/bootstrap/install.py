@@ -23,11 +23,13 @@ to refresh the plugin.
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import shutil
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from ruamel.yaml import YAML
 
@@ -244,7 +246,56 @@ def install_bootstrap(
             copied.append(rel)
 
     _write_marker(layout, chain)
+    record_shipped(layout, shipped_ontology(chain))
     return {"copied": copied, "skipped": skipped}
+
+
+# --- the shipped-kind ledger ---------------------------------------------------------------
+#
+# ``init`` refreshes a vault's copy of a shipped kind file only when the vault has not edited it.
+# The ledger is how that is told: it holds, per kind file, the digest of the shipped file the vault's
+# copy last equalled. A copy whose digest is still the ledger's is a stale shipped file; any other
+# differing copy is the owner's edit (or predates the ledger) and is left unless asked for.
+
+
+def shipped_ontology(chain: Sequence[str]) -> dict[str, Path]:
+    """The kind files a plugin chain ships (core first, later plugins override), by file name."""
+    shipped: dict[str, Path] = {}
+    for plugin_dir in (_bootstrap_root() / "core", *(_plugin_dir(name) for name in chain)):
+        shipped.update({yml.name: yml for yml in sorted((plugin_dir / "ontology").glob("*.yml"))})
+    return shipped
+
+
+def kind_digest(path: Path) -> str | None:
+    """A digest of a kind file's parsed YAML (comments, key order and flow style do not count); ``None`` if unreadable."""
+    try:
+        doc = _yaml.load(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 — a file that does not parse is an edit, not a crash
+        return None
+    return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def read_ledger(layout: VaultLayout) -> dict[str, str]:
+    """The ledger: kind file name to the digest of the shipped file the vault's copy last equalled."""
+    try:
+        raw = _yaml.load(layout.shipped_ledger.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in cast("dict[Any, Any]", raw).items()} if isinstance(raw, dict) else {}
+
+
+def record_shipped(layout: VaultLayout, shipped: dict[str, Path]) -> None:
+    """Note every vault kind file that equals its shipped file, so a later shipped change can tell it from an edit."""
+    ledger = read_ledger(layout)
+    updated = {
+        name: digest
+        for name, src in shipped.items()
+        if (dst := layout.ontology_dir / name).is_file() and (digest := kind_digest(src)) == kind_digest(dst)
+    }
+    if ledger | updated != ledger:
+        buf = io.StringIO()
+        _yaml.dump(dict(sorted((ledger | updated).items())), buf)
+        layout.shipped_ledger.write_text(buf.getvalue(), encoding="utf-8")
 
 
 __all__ = [
@@ -253,7 +304,11 @@ __all__ = [
     "NONE_PLUGIN",
     "install_aspects",
     "install_bootstrap",
+    "kind_digest",
     "plugin_kinds",
+    "read_ledger",
+    "record_shipped",
     "resolve_plugin_chain",
     "resolve_plugins",
+    "shipped_ontology",
 ]

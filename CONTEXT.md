@@ -47,6 +47,13 @@ A folder is a vault when it holds `.a2kay/plugin.yml`; only `a2kay init` writes 
 command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vault`, `init_vault`,
 `validate_vault`, `trust_vault`.
 
+A re-run of `a2kay init` on a vault brings its copies of **shipped kind files** (`.a2kay/ontology/<kind>.yml`
+that a2kay ships) up to date. Files are compared as parsed YAML, so formatting differences are not stale. A copy
+the vault has not edited, which `.a2kay/shipped-kinds.yml` (the **shipped-kind ledger**: the digest of the
+shipped file each copy last equalled) tells, is refreshed; an edited copy, or one older than the ledger, is
+reported with where it differs and kept, unless `--refresh-ontology [kind ...]` names it. A kind only the vault
+has is never touched. `init --dry-run` reports each refresh.
+
 A vault's own settings live in `.a2kay/config.yml`. `root: project/<slug>` names the vault's **root
 project**: a repo vault holds exactly that one project (it carries the description and the one-off
 facts), and a kind that lives under a project, created without a parent, goes under it.

@@ -226,7 +226,9 @@ def _run_init(argv: list[str]) -> None:
 
     Writes ``.a2kay/`` and the selected plugin, the ``.gitignore`` managed region and
     ``.gitattributes``; safe to run again. Runs no git command. Usage:
-    ``a2kay init [--plugin kernel|k|none] [--vault PATH]``.
+    ``a2kay init [--plugin kernel|k|none] [--vault PATH] [--dry-run] [--refresh-jobs] [--refresh-ontology [KIND ...]]``.
+    On an existing vault a shipped kind file the vault did not edit is refreshed; an edited one is reported and kept
+    unless ``--refresh-ontology`` names it (see :mod:`a2kay.bootstrap.migrate`).
     """
     from pathlib import Path  # noqa: PLC0415
 
@@ -246,6 +248,16 @@ def _run_init(argv: list[str]) -> None:
         action="store_true",
         help="replace the vault's bundled job copies that differ from the shipped ones (default: report them)",
     )
+    parser.add_argument(
+        "--refresh-ontology",
+        nargs="*",
+        default=None,
+        metavar="KIND",
+        help=(
+            "replace the vault's copies of shipped kinds with the shipped ones, even where you edited them (no KIND: every one that "
+            "differs). Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
+        ),
+    )
     args = parser.parse_args(_own_args(argv, "init"))
     existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
     layout = init_vault(
@@ -256,6 +268,7 @@ def _run_init(argv: list[str]) -> None:
         report=lambda sentence: print(f"a2kay: {sentence}"),
         dry_run=args.dry_run,
         refresh_jobs=args.refresh_jobs,
+        refresh_ontology=args.refresh_ontology,
     )
     if args.dry_run:
         return

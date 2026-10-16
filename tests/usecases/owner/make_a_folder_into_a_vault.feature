@@ -442,6 +442,67 @@ Feature: Make a folder into a vault
     When the owner runs "a2kay init --dry-run"
     Then the output contains "dry run: nothing to migrate"
 
+  @bug:a2kay-6g7p.1
+  Scenario: Init keeps a shipped kind file the vault edited, says where it differs, and replaces it only when asked
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/person.yml" in the vault containing:
+      """
+      name: person
+      file_pattern: People/{slug}/README.md
+      shape: container
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file ".a2kay/ontology/widget.yml" in the vault containing:
+      """
+      name: widget
+      file_pattern: Widgets/{slug}.md
+      shape: leaf
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    When the owner runs "a2kay init --dry-run"
+    Then the output contains "kept ontology/person.yml"
+    And the output contains "fields.tags missing"
+    And the output does not contain "widget"
+    When the owner runs "a2kay init"
+    Then the output contains "kept ontology/person.yml"
+    And the output contains "--refresh-ontology person"
+    And the vault file ".a2kay/ontology/person.yml" does not contain "tags"
+    When the owner runs "a2kay init --refresh-ontology company --dry-run"
+    Then the output contains "kept ontology/person.yml"
+    When the owner runs "a2kay init --refresh-ontology person"
+    Then the output contains "refreshed ontology/person.yml"
+    And the vault file ".a2kay/ontology/person.yml" contains "tags"
+    And the vault file ".a2kay/ontology/widget.yml" contains "Widgets/{slug}.md"
+    When the owner runs "a2kay init"
+    Then the output does not contain "ontology/person.yml"
+    And the output does not contain "widget"
+
+  @bug:a2kay-6g7p.1
+  Scenario: A formatting-only difference in a shipped kind file is not stale
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/company.yml" in the vault containing:
+      """
+      # the same kind, written by hand
+      shape: container
+      name: company
+      file_pattern: Companies/{slug}/README.md
+      when_to_use: An organization you work with (client, vendor, partner).
+      guidance: Notes about the company go in the body. Supporting files (contacts, contracts) go in this company's folder and move with it.
+      fields:
+        - {name: title, type: string, required: true}
+        - {name: website, type: string, required: false}
+        - {name: country, type: string, required: false}
+        - {name: relationship_type, type: string, required: false, enum: [client, partner, vendor, prospect]}
+      """
+    When the owner runs "a2kay init --dry-run"
+    Then the output contains "dry run: nothing to migrate"
+
   Scenario: Init with --dry-run says what the migration would change and writes nothing
     Given the owner runs "a2kay init"
     And the vault file ".a2kay/ontology/list.yml" is deleted
@@ -480,7 +541,9 @@ Feature: Make a folder into a vault
     Then the output contains "would change .a2kay/ontology/project.yml"
     When the owner runs "a2kay init"
     And the owner runs "a2kay init --dry-run"
-    Then the output contains "dry run: nothing to migrate"
+    Then the output does not contain "would "
+    And the output contains "kept ontology/project.yml"
+    And the output contains "dry run: nothing was written"
 
   Scenario: Init with --dry-run on a folder that is not a vault creates nothing
     When the owner runs "a2kay init --dry-run"

@@ -24,6 +24,11 @@ Steps:
 - A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
   only under ``refresh_jobs`` (``a2kay init --refresh-jobs``): a vault may edit its jobs, and a stale copy
   cannot be told from an edited one. Either way the output says job trust must be granted again.
+- A shipped kind file's copy in ``.a2kay/ontology/`` that differs (as parsed YAML: comments, key order and flow style do
+  not count) from the shipped file is refreshed when the vault has not edited it, which the ledger
+  ``.a2kay/shipped-kinds.yml`` tells (the digest of the shipped file the copy last equalled). An edited copy, or one that
+  predates the ledger, is reported with where it differs and left, unless ``a2kay init --refresh-ontology [kind ...]``
+  names it (no kind: every differing one). A kind the vault has and a2kay does not ship is never touched.
 
 ``a2kay init --dry-run`` runs every step on a copy and says what would change (:func:`plan_migration`).
 """
@@ -41,17 +46,19 @@ from typing import TYPE_CHECKING, Any, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
+from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedSeq
 
-from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES
+from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, kind_digest, read_ledger, record_shipped, shipped_ontology
 from a2kay.core.vault_config import read_vault_config
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
 
     from a2kay.core.layout import VaultLayout
 
 _YAML = round_trip_yaml()
+_YAML_SAFE = YAML(typ="safe")
 
 #: The kinds that were renamed, and what they are now called.
 KIND_RENAMES: dict[str, str] = {"register": "list", "register_item": "list_item"}
@@ -87,13 +94,21 @@ class _Tally:
     decided_by_refreshed: bool = False
 
 
-def migrate_vault(layout: VaultLayout, say: Callable[[str], None], *, refresh_jobs: bool = False) -> None:
+def migrate_vault(
+    layout: VaultLayout,
+    say: Callable[[str], None],
+    *,
+    refresh_jobs: bool = False,
+    refresh_ontology: Collection[str] | None = None,
+) -> None:
     """Run every step on the vault at ``layout``, calling ``say`` with a sentence for each that changed something.
 
     ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; without it they are only reported.
+    ``refresh_ontology`` names the shipped kinds whose edited copies are replaced too (empty: every one); ``None`` replaces none.
     """
     tally = _Tally()
     _migrate_ontology(layout, tally)
+    _refresh_shipped_kinds(layout, tally, refresh_ontology)
     renamed = _active_field_renames(layout)
     for path in _entity_files(layout.vault_root):
         _migrate_entity_file(path, renamed, tally)
@@ -116,7 +131,13 @@ def migrate_vault(layout: VaultLayout, say: Callable[[str], None], *, refresh_jo
     _stale_jobs(layout, say, refresh=refresh_jobs)
 
 
-def plan_migration(layout: VaultLayout, say: Callable[[str], None], *, refresh_jobs: bool = False) -> None:
+def plan_migration(
+    layout: VaultLayout,
+    say: Callable[[str], None],
+    *,
+    refresh_jobs: bool = False,
+    refresh_ontology: Collection[str] | None = None,
+) -> None:
     """Run every step on a copy of the vault's notes and kind files, say what each would change and which files, and touch nothing."""
     said: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:
@@ -129,7 +150,7 @@ def plan_migration(layout: VaultLayout, say: Callable[[str], None], *, refresh_j
             said.append(sentence)
             say(sentence)
 
-        migrate_vault(trial, hear, refresh_jobs=refresh_jobs)
+        migrate_vault(trial, hear, refresh_jobs=refresh_jobs, refresh_ontology=refresh_ontology)
         before, after = _snapshot(layout.vault_root), _snapshot(copy)
     moves = [(rel, f"would remove {rel}") for rel in before.keys() - after.keys()]
     moves += [(rel, f"would write {rel}") for rel in after.keys() - before.keys()]
@@ -182,6 +203,72 @@ def _stale_jobs(layout: VaultLayout, say: Callable[[str], None], *, refresh: boo
     for name in stale:
         shutil.copyfile(shipped / f"{name}.py", layout.jobs_dir / f"{name}.py")
     say(f"refreshed {len(stale)} job(s) in .a2kay/jobs from the ones this a2kay ships: {listed}. {regrant}")
+
+
+# --- the shipped kind files ---------------------------------------------------------------
+
+
+def _differences(vault: Any, shipped: Any, path: str = "") -> list[str]:
+    """Where two parsed kind files differ, as dotted paths: ``fields.employer missing``, ``body changed``."""
+    if isinstance(vault, dict) and isinstance(shipped, dict):
+        mine, theirs = cast("dict[str, Any]", vault), cast("dict[str, Any]", shipped)
+        out: list[str] = []
+        for key in sorted(mine.keys() | theirs.keys(), key=str):
+            here = f"{path}.{key}" if path else key
+            if key not in mine:
+                out.append(f"{here} missing")
+            elif key not in theirs:
+                out.append(f"{here} not shipped")
+            else:
+                out += _differences(mine[key], theirs[key], here)
+        return out
+    return [] if vault == shipped else [f"{path or 'the file'} changed"]
+
+
+def _fields_by_name(doc: Any) -> Any:
+    """A kind's ``fields`` list keyed by field name, so a difference reads ``fields.employer missing``, not ``fields changed``."""
+    fields = cast("dict[str, Any]", doc).get("fields") if isinstance(doc, dict) else None
+    if isinstance(fields, list) and all(isinstance(f, dict) and "name" in f for f in fields):
+        return {**doc, "fields": {str(f["name"]): f for f in cast("list[dict[str, Any]]", fields)}}
+    return doc
+
+
+def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None) -> None:
+    """Bring each shipped kind file the vault holds up to the shipped one; report the ones it leaves.
+
+    Equal as parsed YAML: nothing to do. Different and unedited (the copy's digest is the ledger's): replaced.
+    Different and edited or unknown: replaced only when ``refresh`` names its kind (or is empty), else reported and kept.
+    """
+    shipped = shipped_ontology(_installed_plugins(layout))
+    ledger = read_ledger(layout)
+    asked = set(refresh) if refresh is not None else None
+    for kind in sorted(asked or ()):
+        if f"{kind}.yml" not in shipped:
+            tally.notes.append(f"--refresh-ontology {kind}: a2kay does not ship a kind of that name")
+    for name, src in sorted(shipped.items()):
+        copy = layout.ontology_dir / name
+        if not copy.is_file() or (digest := kind_digest(copy)) == kind_digest(src):
+            continue
+        stale = digest is not None and ledger.get(name) == digest
+        named = asked is not None and (not asked or name.removesuffix(".yml") in asked)
+        found = _differences(_fields_by_name(_load_plain(copy)), _fields_by_name(_load_plain(src))) or ["the file changed"]
+        detail = "; ".join(found[:6]) + ("; ..." if len(found) > 6 else "")
+        if stale or named:
+            atomic_write_text(copy, src.read_text(encoding="utf-8"))
+            tally.notes.append(f"refreshed ontology/{name} from the one this a2kay ships ({detail})")
+        else:
+            tally.notes.append(
+                f"kept ontology/{name} (differs from shipped: {detail}). It may be out of date or edited by you, so it was left as it is: "
+                f"run `a2kay init --refresh-ontology {name.removesuffix('.yml')}` to replace it (an edit of yours is lost; git keeps it)"
+            )
+    record_shipped(layout, shipped)
+
+
+def _load_plain(path: Path) -> object:
+    try:
+        return _YAML_SAFE.load(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 — an unreadable copy differs from the shipped file as a whole
+        return None
 
 
 # --- the ontology files ----------------------------------------------------------------

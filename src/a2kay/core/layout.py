@@ -149,6 +149,11 @@ class VaultLayout:
         return self.dot_a2kay / "jobs"
 
     @property
+    def shipped_ledger(self) -> Path:
+        """``.a2kay/shipped-kinds.yml``: the digest of each shipped kind file the vault's copy last equalled (``init`` refreshes by it)."""
+        return self.dot_a2kay / "shipped-kinds.yml"
+
+    @property
     def plugin_marker(self) -> Path:
         """Descriptive record of the installed ontology plugin(s) (ADR 0014 companion), and the
         mark that this folder is a vault (init-only-vaults D1)."""
