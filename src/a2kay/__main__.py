@@ -236,7 +236,7 @@ def _run_init(argv: list[str]) -> None:
 
     Writes ``.a2kay/`` and the selected plugin, the ``.gitignore`` managed region and
     ``.gitattributes``; safe to run again. Runs no git command. Usage:
-    ``a2kay init [--plugin kernel|k|none] [--vault PATH] [--dry-run] [--refresh-jobs] [--refresh-ontology [KIND ...]]``.
+    ``a2kay init [--plugin kernel|none] [--vault PATH] [--dry-run] [--refresh-jobs] [--refresh-ontology [KIND ...]]``.
     On an existing vault a shipped kind file the vault did not edit is refreshed; an edited one is reported and kept
     unless ``--refresh-ontology`` names it (see :mod:`a2kay.bootstrap.migrate`).
     """
@@ -248,7 +248,7 @@ def _run_init(argv: list[str]) -> None:
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay init", description=OWN_COMMANDS["init"])
-    parser.add_argument("--plugin", action="append", default=None, help="plugin for a new vault: kernel (default), k, none; repeatable")
+    parser.add_argument("--plugin", action="append", default=None, help="plugin for a new vault: kernel (default) or none; repeatable")
     parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
@@ -265,7 +265,8 @@ def _run_init(argv: list[str]) -> None:
         metavar="KIND",
         help=(
             "replace the vault's copies of shipped kinds with the shipped ones, even where you edited them (no KIND: every one that "
-            "differs). Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
+            "differs). `constitution` or `prompt` names those seed files, which a bare use never replaces. "
+            "Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
         ),
     )
     args = parser.parse_args(_own_args(argv, "init"))

@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_indexer import index_vault
@@ -26,6 +25,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import one_row
+from tests._vault import install_plugin
 
 VAULT = Path(os.environ.get("KAY_VAULT", "")).expanduser() if os.environ.get("KAY_VAULT") else None
 SKIP_REASON = "KAY_VAULT env var not set — opt-in real-vault check"
@@ -35,7 +35,7 @@ def _bootstrap_store(tmp_path: Path) -> OntologyStore:
     """Install the bootstrap into a throwaway layout and return its loaded store."""
     layout = VaultLayout.resolve("kay-demo", tmp_path / "scratch-vault", tmp_path / "config")
     layout.scaffold_config()
-    install_bootstrap(layout, plugin="k")
+    install_plugin(layout, plugin="numbered")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     return store

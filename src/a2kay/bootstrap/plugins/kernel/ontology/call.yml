@@ -1,6 +1,6 @@
 name: call
 file_pattern: "Calls/{yyyy}/{mm}/{slug}.md"
-when_to_use: "One recorded conversation (transcript), keyed by its start time. What was said becomes signals."
+when_to_use: "One recorded conversation (transcript), keyed by its start time. What was said becomes a signal only when something links to it."
 shape: leaf
 time: recorded_at
 summary: [recorded_at, duration_sec]

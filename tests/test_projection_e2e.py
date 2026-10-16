@@ -55,7 +55,7 @@ _HTML = b"<html><body><h1>Deck</h1><p>hello projection world</p></body></html>"
 def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path) -> None:
     # Only the job under test ships: the scheduler would start every trusted job it finds.
     components = init_and_build(
-        "projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k", jobs=("project_attachment",)
+        "projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered", jobs=("project_attachment",)
     )
     layout = components.layout
 

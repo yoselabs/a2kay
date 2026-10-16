@@ -86,7 +86,7 @@ def _gitattributes_region() -> str:
 _GITATTRIBUTES_REGION = _gitattributes_region()
 
 
-_PROMPT_STUB = """\
+PROMPT_STUB = """\
 # a2kay copilot conventions
 
 <!-- This feeds the `copilot` section of the `intro` discovery handshake
@@ -306,7 +306,7 @@ class VaultLayout:
                 created.append(f".a2kay/{sub}/")
         if not self.prompt_path.exists():
             self.prompt_path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_text(self.prompt_path, _PROMPT_STUB)
+            atomic_write_text(self.prompt_path, PROMPT_STUB)
             created.append(".a2kay/prompt.md")
         return created
 

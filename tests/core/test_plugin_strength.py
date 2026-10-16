@@ -24,7 +24,7 @@ def test_an_artifact_is_documented_unless_it_says_otherwise() -> None:
 
 def test_a_source_ranks_one_tier_below_an_artifact() -> None:
     """source-and-decision-kinds: a citation ranks one tier below a possessed artifact."""
-    for plugin in ("kernel", "k"):
+    for plugin in ("kernel",):
         field = _strength(plugin, "source")
         assert field["type"] == _LADDER
         assert field["default"] == "reported"

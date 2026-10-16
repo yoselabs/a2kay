@@ -130,9 +130,10 @@ def test_projection_bad_source_role_rejected() -> None:
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted([*_PLUGINS.glob("*/ontology/*.yml"), *(_PLUGINS.parent / "core").glob("ontology/*.yml")])
-    # kernel (17) + k (6 overrides) + the core `ask` and `profile` (ADR 0037) = 25
-    # shipped kind definitions.
-    assert len(yml_files) == 25, f"expected 25 shipped kind files, found {len(yml_files)}"
+    # kernel (17) + the core `ask` and `profile` (ADR 0037) = 19 shipped kind definitions;
+    # the numbered test plugin's kinds are held to the same schema.
+    yml_files += sorted((Path(__file__).resolve().parents[1] / "fixture_plugins" / "numbered" / "ontology").glob("*.yml"))
+    assert len(yml_files) == 19 + 6, f"expected 19 shipped and 6 numbered kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"
@@ -193,7 +194,7 @@ def test_every_bundled_time_key_names_a_datetime_field() -> None:
         assert [r for r in validate_type_definition(raw) if r.startswith("time")] == [], path
         if "time" in raw:
             timed.append(f"{path.parent.parent.name}/{raw['name']}")
-    assert {"kernel/call", "kernel/capture", "kernel/decision", "kernel/journal", "kernel/source", "k/source"} <= set(timed)
+    assert {"kernel/call", "kernel/capture", "kernel/decision", "kernel/journal", "kernel/source"} <= set(timed)
 
 
 # --- summary (ontology-engine: a kind may declare the fields that summarize it) ---------

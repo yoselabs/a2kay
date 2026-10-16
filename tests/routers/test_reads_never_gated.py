@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core import frontmatter_io
 from a2kay.core.document import Document
 from a2kay.core.layout import VaultLayout
@@ -18,7 +17,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
-from tests._vault import install_fixture_kinds
+from tests._vault import install_fixture_kinds, install_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +28,7 @@ def _entity(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
     layout = VaultLayout.resolve("kay-test", vault, tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout, plugin="k")
+    install_plugin(layout, plugin="numbered")
     install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()

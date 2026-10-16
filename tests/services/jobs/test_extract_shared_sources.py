@@ -2,7 +2,7 @@
 
 Driven against a **real** `JobContext` over a real `EntityRouter`, like the adopt
 sweep: the job's whole value is that it produces genuine `source` entities at the
-`Sources/{id}-{slug}.md` path the k plugin declares, so a fake `create` would prove
+`Sources/{id}-{slug}.md` path the numbered test plugin declares, so a fake `create` would prove
 nothing.
 
 The two behaviours worth guarding are the ones a migration gets wrong expensively:
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.bootstrap.jobs import extract_shared_sources
 from a2kay.core.layout import VaultLayout
 from a2kay.jobsdk.ctx import JobContext
@@ -27,6 +26,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._vault import install_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,7 +53,7 @@ def _world(tmp_path: Path, monkeypatch: Any) -> _World:
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout, plugin="k")  # k declares Sources/{id}-{slug}.md
+    install_plugin(layout, plugin="numbered")  # numbered declares Sources/{id}-{slug}.md
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.services import discovery
 from a2kay.services.ontology_store import OntologyStore
+from tests._vault import install_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 def _ontology(tmp_path: Path) -> OntologyStore:
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
-    install_bootstrap(layout, plugin="k")
+    install_plugin(layout, plugin="numbered")
     store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     store.load()
     return store

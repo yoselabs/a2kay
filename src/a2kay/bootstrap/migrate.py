@@ -29,6 +29,10 @@ Steps:
   ``.a2kay/shipped-kinds.yml`` tells (the digest of the shipped file the copy last equalled). An edited copy, or one that
   predates the ledger, is reported with where it differs and left, unless ``a2kay init --refresh-ontology [kind ...]``
   names it (no kind: every differing one). A kind the vault has and a2kay does not ship is never touched.
+- ``constitution.md`` and ``prompt.md`` are owner-authored after they are seeded, and follow the same ledger: a copy that
+  still equals the seed it last equalled is refreshed; an edited one is left, and reported only when it still teaches a
+  concept the design removed (naming which). ``--refresh-ontology constitution`` / ``prompt`` replaces an edited one;
+  a bare ``--refresh-ontology`` never touches them. A seed the owner deleted is not brought back.
 
 ``a2kay init --dry-run`` runs every step on a copy and says what would change (:func:`plan_migration`).
 """
@@ -49,7 +53,18 @@ from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedSeq
 
-from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, kind_digest, read_ledger, record_shipped, shipped_ontology
+from a2kay.bootstrap.install import (
+    BOOTSTRAP_JOB_NAMES,
+    kind_digest,
+    read_ledger,
+    record_shipped,
+    record_shipped_seeds,
+    removed_concepts,
+    seed_digest,
+    seed_path,
+    shipped_ontology,
+    shipped_seeds,
+)
 from a2kay.core.vault_config import read_vault_config
 
 if TYPE_CHECKING:
@@ -109,6 +124,7 @@ def migrate_vault(
     tally = _Tally()
     _migrate_ontology(layout, tally)
     _refresh_shipped_kinds(layout, tally, refresh_ontology)
+    _refresh_seed_files(layout, tally, refresh_ontology)
     renamed = _active_field_renames(layout)
     for path in _entity_files(layout.vault_root):
         _migrate_entity_file(path, renamed, tally)
@@ -243,7 +259,7 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
     ledger = read_ledger(layout)
     asked = set(refresh) if refresh is not None else None
     for kind in sorted(asked or ()):
-        if f"{kind}.yml" not in shipped:
+        if f"{kind}.yml" not in shipped and kind not in {"constitution", "prompt"}:
             tally.notes.append(f"--refresh-ontology {kind}: a2kay does not ship a kind of that name")
     for name, src in sorted(shipped.items()):
         copy = layout.ontology_dir / name
@@ -262,6 +278,32 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
                 f"run `a2kay init --refresh-ontology {name.removesuffix('.yml')}` to replace it (an edit of yours is lost; git keeps it)"
             )
     record_shipped(layout, shipped)
+
+
+def _refresh_seed_files(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None) -> None:
+    """Bring the vault's ``constitution.md`` and ``prompt.md`` up to the shipped seeds when the vault has not edited them.
+
+    Same ledger as the kind files. An edited seed is the owner's: it is replaced only when ``refresh`` names it
+    (``constitution``, ``prompt``; a bare ``--refresh-ontology`` does not), and otherwise reported only if it still
+    teaches a concept the design removed.
+    """
+    seeds = shipped_seeds(_installed_plugins(layout))
+    ledger = read_ledger(layout)
+    asked = set(refresh or ())
+    for name, text in sorted(seeds.items()):
+        copy = seed_path(layout, name)
+        if not copy.is_file() or (digest := seed_digest(current := copy.read_text(encoding="utf-8"))) == seed_digest(text):
+            continue
+        if ledger.get(name) == digest or name.removesuffix(".md") in asked:
+            atomic_write_text(copy, text)
+            tally.notes.append(f"refreshed {name} from the one this a2kay ships")
+        elif stale := removed_concepts(current):
+            tally.notes.append(
+                f"kept {name}: it still teaches {'; '.join(stale)}. It is yours, so it was left as it is: "
+                f"run `a2kay init --refresh-ontology {name.removesuffix('.md')}` to replace it with the shipped one "
+                "(an edit of yours is lost; history keeps it)"
+            )
+    record_shipped_seeds(layout, seeds)
 
 
 def _load_plain(path: Path) -> object:

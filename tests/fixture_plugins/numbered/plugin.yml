@@ -1,0 +1,12 @@
+# A test-only plugin layered over the kernel: kinds filed under zero-padded numeric ids (Projects/007-harbor/README.md,
+# Sources/12-tide-tables.md), a person who lists employments inline, and a project that names its client. The product
+# bundles no such plugin; tests install it where they need numeric patterns, `unique`, links to ids or an inline kind.
+name: numbered
+description: Numbered folders over the kernel's kinds.
+extends: kernel
+kinds:
+  - research
+  - project
+  - person
+  - company
+  - source

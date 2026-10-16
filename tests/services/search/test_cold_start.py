@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 
-from a2kay.app import build_components, init_vault
+from a2kay.app import build_components
 from a2kay.core.sensitivity import FULL
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
@@ -23,7 +23,7 @@ from a2kay.services.search import embed, rerank
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search_warm import make_search_warm_service
 from tests._helpers import run
-from tests._vault import init_and_build, install_fixture_kinds
+from tests._vault import init_and_build, init_plugin_vault, install_fixture_kinds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -60,7 +60,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _components(tmp_path: Path) -> Components:
     vault, config = tmp_path / "vault", tmp_path / "cfg"
-    layout = init_vault("kay-test", vault_root=vault, config_root=config, plugin="k")
+    layout = init_plugin_vault("kay-test", vault_root=vault, config_root=config, plugin="numbered")
     install_fixture_kinds(layout.ontology_dir)
     notes = layout.vault_root / "Notes"
     notes.mkdir(parents=True, exist_ok=True)

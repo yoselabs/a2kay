@@ -417,7 +417,7 @@ def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: boo
     """:func:`ontology_section` with each row's entity count, inline items under their owner.
 
     One enumeration for the menu and the counts (06-orientation §4.3), so a kind cannot
-    have a row and no count, or a count and no row: an inline kind (``employment``) is
+    have a row and no count, or a count and no row: an inline kind is
     counted under the field that holds it, never as a row. Every registered kind keeps
     its row — a fresh vault routes by them — and the ones with no entity are also named
     in ``empty``.

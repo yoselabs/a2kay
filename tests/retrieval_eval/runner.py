@@ -31,8 +31,9 @@ from typing import TYPE_CHECKING, Any
 
 from ruamel.yaml import YAML
 
-from a2kay.app import build_components, init_vault
+from a2kay.app import build_components
 from a2kay.services.search import embed, fuzzy
+from tests._vault import init_plugin_vault
 from tests.retrieval_eval import Corpus, build_eval_vault
 
 if TYPE_CHECKING:
@@ -147,7 +148,7 @@ class EvalVault:
 
 def open_eval_vault(base: Path, *, warm: bool) -> EvalVault:
     vault, config = base / "vault", base / "config"
-    init_vault(_INSTANCE, vault_root=vault, config_root=config, plugin="k")
+    init_plugin_vault(_INSTANCE, vault_root=vault, config_root=config, plugin="numbered")
     corpus = build_eval_vault(vault)
     components = build_components(_INSTANCE, vault_root=vault, config_root=config)
     stats = components.search.build(vault, components.ontology.schemas)

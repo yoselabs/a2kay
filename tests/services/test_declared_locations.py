@@ -1,6 +1,6 @@
 """No code spells where an entity lives — it asks the ontology (a2kay-641.4).
 
-`bootstrap/plugins/k/ontology/profile.yml` has declared `file_pattern: Profile/me.md` all
+`bootstrap/core/ontology/profile.yml` has declared `file_pattern: Profile/me.md` all
 along. Seven code sites carried their own copy of that string anyway, which meant the
 declaration was decoration: editing it moved nothing.
 """

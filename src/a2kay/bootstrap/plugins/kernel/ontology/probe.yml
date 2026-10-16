@@ -3,8 +3,9 @@ file_pattern: "{parent_path}/probes/{id}-{slug}.md"
 when_to_use: "A test of claims with outcomes written before it runs (spike, experiment)."
 guidance: >-
   Body sections: What we test, Outcomes (each possible result and what it would
-  mean, written before running), Method, Result, Trail. Link what it found as
-  signals in `result`.
+  mean, written before running), Method, Result, Trail. Record what it measured
+  or observed as signals in `result`; what that means for a claim is the claim's `evidence`
+  or `counter_evidence`.
 shape: leaf
 body: expected
 parents: [project, research]

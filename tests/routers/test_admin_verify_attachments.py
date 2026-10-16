@@ -25,7 +25,7 @@ ATT = "Projects/007-acme-rollout/attachments"
 
 
 def _vault(tmp_path: Path) -> Components:
-    c = init_and_build("verify", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    c = init_and_build("verify", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
     run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
     src = tmp_path / "_in"
     src.mkdir()

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 TRANSCRIPT = "[00:00] me: morning\n\n[00:04] others: morning\n"
 
 
-def _setup(tmp_path: Path, *, plugin: str = "k") -> tuple[EntityRouter, ValidationService, Vault]:
+def _setup(tmp_path: Path, *, plugin: str = "numbered") -> tuple[EntityRouter, ValidationService, Vault]:
     v = build_vault(tmp_path, plugin=plugin)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = v.entity_router()
@@ -102,7 +102,7 @@ def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
 # --- the plugin ------------------------------------------------------------------
 
 
-def test_the_k_plugin_inherits_call_from_the_kernel(tmp_path: Path) -> None:
+def test_a_layered_plugin_inherits_call_from_the_kernel(tmp_path: Path) -> None:
     _, _, v = _setup(tmp_path)
     assert "call" in v.ontology.schemas
 

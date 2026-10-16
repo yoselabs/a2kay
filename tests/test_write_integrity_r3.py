@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
-    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
 def _version(c: Components, ref: str) -> str:
