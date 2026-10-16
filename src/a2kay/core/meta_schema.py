@@ -154,7 +154,6 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_position_reasons(raw))
     reasons.extend(_field_reasons(raw.get("fields"), "fields"))
     reasons.extend(_key_reasons(raw))
-    reasons.extend(_replaced_key_reasons(raw))
     reasons.extend(_condition_reasons(raw))
     reasons.extend(_unique_reasons(raw))
     reasons.extend(_time_reasons(raw))
@@ -230,21 +229,6 @@ def _condition_reasons(raw: dict[str, Any]) -> list[str]:
                 named.extend(str(n) for n in rule[key])
         reasons.extend(f"conditions.{i}:{name!r} is not a field of this kind" for name in dict.fromkeys(named) if name not in names)
     return reasons
-
-
-#: Keys a type definition used to carry, and what replaced each (ADR 0038).
-REPLACED_KEYS: dict[str, str] = {
-    "supports_statements": "declare a field `statements` of type `list[statement]`",
-    "default_strength": "declare a `strength` field with a `default`",
-    "required_relations": "name the parent on the child kind (`parents: [project]`); declare any other target as a link field",
-    "allowed_relations": "name the parent on the child kind (`parents: [project]`); declare any other target as a link field",
-    "children": "name the parent on the child kind (`parents: [<this kind>]`); say what it expects inside in `guidance`",
-    "template": "a kind has no template: put writing advice in `guidance` and a starting value in the field's `default`",
-}
-
-
-def _replaced_key_reasons(raw: dict[str, Any]) -> list[str]:
-    return [f"{key}:replaced — {instead}" for key, instead in REPLACED_KEYS.items() if key in raw]
 
 
 def _field_reasons(fields: object, path: str) -> list[str]:

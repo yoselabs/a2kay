@@ -320,7 +320,7 @@ class AttachmentStore:
 
         Read from the ``attachments`` list's ``size`` so the wire-ceiling check
         does not depend on a ``stat()`` for the common (recorded) case; falls back
-        to ``None`` (→ the choke point stats the file) for legacy/unrecorded refs."""
+        to ``None`` (→ the choke point stats the file) for a ref with no recorded size."""
         entries: Sequence[Any] = doc.frontmatter.get("attachments") or []
         for entry in entries:
             if str(entry.get("name") or "") == name:

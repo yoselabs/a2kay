@@ -296,10 +296,10 @@ def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(vault: Vault) -> Non
 
 def test_extra_is_left_out_of_a_plain_read_and_named(vault: Vault) -> None:
     router = vault.entity_router()
-    made = run(router.create(type_="project", id_="1", title="Project 1", fields={"extra": {"k_source": "Projects/001-x"}}))
+    made = run(router.create(type_="project", id_="1", title="Project 1", fields={"extra": {"clipped_from": "Projects/001-x"}}))
     plain = run(router.read(ref=made.ref))
     assert "extra" not in plain.fields
     assert plain.omitted_fields == ["extra"]
     whole = run(router.read(ref=made.ref, section="*"))
-    assert whole.fields["extra"] == {"k_source": "Projects/001-x"}
+    assert whole.fields["extra"] == {"clipped_from": "Projects/001-x"}
     assert whole.omitted_fields is None

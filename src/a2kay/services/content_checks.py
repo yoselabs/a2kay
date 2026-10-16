@@ -159,26 +159,20 @@ def _comparable(value: object) -> Any:
 
 
 def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, str, str]]:
-    """``(where, key, "empty" | "different")`` for each key in ``extra`` (or its
-    ``k_frontmatter``) that is a declared field of the kind holding something else."""
+    """``(where, key, "empty" | "different")`` for each key in ``extra`` that is a declared field of the kind holding something else."""
     declared = {f.name for f in schema.fields} - {"extra"}
     extra = entity.fields.get("extra")
     if not isinstance(extra, dict):
         return
     mapping = cast("dict[str, Any]", extra)
-    places: list[tuple[str, Mapping[str, Any]]] = [("extra", mapping)]
-    nested = mapping.get("k_frontmatter")
-    if isinstance(nested, dict):
-        places.append(("extra.k_frontmatter", cast("dict[str, Any]", nested)))
-    for where, values in places:
-        for key, value in values.items():
-            if key not in declared or is_empty(value):
-                continue
-            current = entity.fields.get(key)
-            if is_empty(current):
-                yield where, key, "empty"
-            elif _comparable(current) != _comparable(value):
-                yield where, key, "different"
+    for key, value in mapping.items():
+        if key not in declared or is_empty(value):
+            continue
+        current = entity.fields.get(key)
+        if is_empty(current):
+            yield "extra", key, "empty"
+        elif _comparable(current) != _comparable(value):
+            yield "extra", key, "different"
 
 
 def _mislabelled(target: Entity | None, label: str, owner: Mapping[str, set[str]]) -> bool:

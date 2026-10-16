@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import OntologyInvalidError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
@@ -231,11 +230,3 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
     )
     assert out.severity == "warn"
     assert any(w.check == "type_coerce" for w in out.warnings)
-
-
-def test_a_template_key_is_reported_and_ignored() -> None:
-    from a2kay.core.meta_schema import validate_type_definition  # noqa: PLC0415
-
-    raw = {"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "A note.", "template": "note.md"}
-    assert any(r.startswith("template:replaced") for r in validate_type_definition(raw))
-    assert "template" not in EntityType.model_validate(raw).model_dump()

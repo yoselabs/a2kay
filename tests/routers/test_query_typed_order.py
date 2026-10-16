@@ -240,7 +240,7 @@ def test_a_value_outside_the_enum_is_refused_with_the_enum(tmp_path: Path) -> No
     [
         pytest.param({"title>": "M"}, "bad_operator", id="a_range_on_a_text_field"),
         pytest.param({"arrived_at": "last week"}, "type_coerce", id="a_time_value_that_is_no_time"),
-        pytest.param({"extra.k_frontmatter.date": "2026-07-01"}, "not_filterable", id="extra_is_not_filterable"),
+        pytest.param({"extra.date": "2026-07-01"}, "not_filterable", id="extra_is_not_filterable"),
     ],
 )
 def test_a_filter_the_index_cannot_answer_is_refused(tmp_path: Path, where: dict[str, str], check: str) -> None:

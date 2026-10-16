@@ -13,7 +13,7 @@ graph for the edge.
 **Stored forms** (D2): a link with a ``ref`` is ``[[type/id|text]]`` (``[[type/id]]`` with no
 text); one without is ``[[text]]``. **Read forms** (D8): every spelling a vault holds —
 ``[[type/id|Title]]``, ``[[type/id]]`` padded or not, ``[[name]]``, ``[[name|display]]``, a bare
-``name`` or ``type/id`` from older files, a ``kay://entity/…`` uri, an unquoted YAML ``[[name]]``
+``name`` or ``type/id``, a ``kay://entity/…`` uri, an unquoted YAML ``[[name]]``
 (a list holding one string), and the ``{ref, title}`` mapping a read returns. A bare value
 keeps ``bare`` set so it is written back as it was and indexed as a ``frontmatter_ref``.
 

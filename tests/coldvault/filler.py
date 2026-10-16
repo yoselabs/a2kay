@@ -51,9 +51,9 @@ class Filler:
         return _START + timedelta(days=self.rng.randrange(_SPAN_DAYS), seconds=self.rng.randrange(36_000))
 
     def residue(self, fields: dict[str, Any], code: str) -> dict[str, Any]:
-        """Leave migration residue (`extra.k_frontmatter`) on about 40% of nodes (Q3)."""
+        """Leave unmodelled leftovers (`extra`) on about 40% of nodes (Q3)."""
         if self.rng.random() < 0.4:
-            fields["extra"] = {"k_frontmatter": {"id": code, "date": self.when().date().isoformat()}}
+            fields["extra"] = {"id": code, "date": self.when().date().isoformat()}
         return fields
 
     # --- kinds -----------------------------------------------------------------
@@ -187,7 +187,7 @@ class Filler:
     def add_captures(self) -> None:
         """60 captures: 41 with `status` omitted (default `new`, W3), 8 `parked`.
 
-        Arrival time is `arrived_at` on 40 and only `extra.k_frontmatter.date` on 20
+        Arrival time is `arrived_at` on 40 and only `extra.date` on 20
         (C4). The oldest five untriaged are computed into role `oldest_untriaged`.
         """
         statuses = [None] * 41 + ["parked"] * 8 + ["new"] * 5 + ["triaged"] * 3 + ["dropped"] * 3
@@ -199,7 +199,7 @@ class Filler:
             arrived = (_START + timedelta(days=offset)).date()
             more: dict[str, Any] = {} if status is None else {"status": status}
             if n in arrival_in_extra:
-                more["extra"] = {"k_frontmatter": {"date": arrived.isoformat()}}
+                more["extra"] = {"date": arrived.isoformat()}
             else:
                 more["arrived_at"] = f"{arrived.isoformat()}T09:00:00Z"
             title = self.title()

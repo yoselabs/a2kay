@@ -115,16 +115,11 @@ def test_stubs_with_an_empty_or_heading_only_body_are_not_duplicates(tmp_path: P
 
 
 def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
-    research = (
-        "---\ntype: research\ntitle: Harness survey\nextra:\n  k_source: Researches/042-harness\n"
-        "  k_frontmatter:\n    horizon: ongoing\n    name: Harness survey\n---\nBody.\n"
-    )
+    research = "---\ntype: research\ntitle: Harness survey\nextra:\n  horizon: ongoing\n  name: Harness survey\n---\nBody.\n"
     report = _doctor(tmp_path, {"Researches/042-harness/readme.md": research})
 
     findings = _of(report, "known_key_in_extra")
-    assert [f.reason for f in findings] == [
-        "research/42: extra.k_frontmatter.horizon holds a value for the declared field horizon, which is empty"
-    ]
+    assert [f.reason for f in findings] == ["research/42: extra.horizon holds a value for the declared field horizon, which is empty"]
 
 
 @pytest.mark.parametrize(
@@ -141,7 +136,7 @@ def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
         pytest.param(
             {
                 "Researches/042-harness/readme.md": (
-                    "---\ntype: research\ntitle: Harness survey\nextra:\n  k_frontmatter:\n    title: Harness survey\n---\nBody.\n"
+                    "---\ntype: research\ntitle: Harness survey\nextra:\n  title: Harness survey\n---\nBody.\n"
                 )
             },
             "known_key_in_extra",

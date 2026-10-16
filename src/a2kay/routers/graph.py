@@ -142,7 +142,7 @@ class GraphRouter(verb.Router):
         """Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
 
         A top container reaches grandchildren through nested containers (a ``stage``,
-        or a ``register`` under a stage). Pass ``transitive=False`` for direct
+        or a ``list`` under a stage). Pass ``transitive=False`` for direct
         children only.
         """
         uri = str(kay_uri.ref(type_, id_))

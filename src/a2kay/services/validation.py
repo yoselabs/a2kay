@@ -1040,8 +1040,8 @@ class ValidationService:
 # --- helpers ------------------------------------------------------------------
 
 
-#: Names an agent used to put in ``decided_by`` before it meant a person. Neither is one, and an unmatched
-#: name would be kept as text and bind to whoever appears under it, so they are refused by name.
+#: Roles an agent may put in ``decided_by`` that name no person. An unmatched name would be kept as text and
+#: bind to whoever appears under it, so they are refused by name.
 _NOT_A_DECIDER = frozenset({"owner", "session"})
 
 
