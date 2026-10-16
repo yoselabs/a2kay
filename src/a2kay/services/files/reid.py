@@ -397,8 +397,28 @@ def _relabel(rest: str, type_: str, old_id: str, new_id: str) -> str:
     elif label == old_id or canonical_id(label) == canonical_id(old_id):
         replacement = new_id
     else:
-        return rest
+        replacement = _retoken(match["label"], type_, old_id, new_id)
+        if replacement == match["label"]:
+            return rest
+        return f"{match['head']}{match['pipe']}{replacement}"
     return f"{match['head']}{match['pipe']}{replacement}"
+
+
+def _retoken(label: str, type_: str, old_id: str, new_id: str) -> str:
+    """``label`` with the old id swapped for the new one wherever it stands as a whole token.
+
+    ``type/old`` always counts. A bare ``old`` counts only when the id is not all digits: a
+    number in prose ("step 3") is far likelier a number than a reference to ``project/3``.
+    """
+    bare_ok = not old_id.isdigit()
+    token = re.compile(rf"(?<![\w./-])(?:(?P<type>{re.escape(type_)})/)?(?P<id>[A-Za-z0-9_](?:[\w.-]*[A-Za-z0-9_])?)(?![\w-])")
+
+    def swap(m: re.Match[str]) -> str:
+        if canonical_id(m["id"]) != canonical_id(old_id) or (m["type"] is None and not bare_ok):
+            return m[0]
+        return f"{type_}/{new_id}" if m["type"] else new_id
+
+    return token.sub(swap, label)
 
 
 def _rewrite_config(vault: Path, plan: ReidPlan, rewriter: _Rewriter, problems: list[str]) -> None:
