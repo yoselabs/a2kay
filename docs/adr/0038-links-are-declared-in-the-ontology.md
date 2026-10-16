@@ -22,7 +22,7 @@ updated: 2026-10-02
 4. **A link is written `[[target]]`.** A write whose link field holds a bare value is refused (`link_format`, block). A link that resolves to an entity of a kind the field does not accept is refused (`link_target`, block). A missing target is still allowed: forward references are how notes get written. The indexer reads a bare value it finds in an old file, so no file drops out of the graph.
 5. **Edges are named after their field.** `has_statement` → `statements`, `about` → `link`, `supported_by` → `evidence`, `attributed_to` unchanged.
 6. **`basis` is the reader's.** Neither stored nor computed by the engine. The kernel constitution states the rule: the strongest `strength` among a claim's evidence, `asserted` when none.
-7. **The old keys are gone.** `supports_statements` and `default_strength` are meta-schema findings that name their replacement.
+7. **The old keys are gone.** `supports_statements` and `default_strength` are not part of a kind.
 
 ## Context
 
@@ -52,3 +52,4 @@ updated: 2026-10-02
 - 2026-09-27: decided (Alex, architecture grilling session, candidate 5 detour). Supersedes [[0037-core-kinds]] §2's "`statement` stays built in as a derived node".
 - 2026-10-01 (a2kay-dhl.4): the stopgap is closed. Evidence matching is the kernel-pack job `match-evidence`, its proposals are [asks](../../CONTEXT.md#ask), and `statement` is a kernel-pack inline kind. Original Decision 3: "`statement` is a core kind ([[0037-core-kinds]] §1), `storage: inline`, `key: content`, with fields `id`, `content`, `link`, `evidence`, `attributed_to`. A kind that wants claims declares `- name: statements, type: list[statement]`." Original Consequence: "Evidence verification decides 'open' from edges: a claim with no bound `evidence` edge to an entity whose `strength` is above `asserted`. It keeps naming `statement`, `evidence` and `strength` until it moves to a pack job (a job cannot reach search or a proposals table today)." The original Y-statement accepted that the evidence-matching feature still named `statement`, `evidence` and `strength` until it moved to a job.
 - 2026-10-02: [[0043-ontology-v2-one-job-per-kind]] removed the `statement` kind; the declare-links mechanism here is unchanged.
+- 2026-10-16 ([[0049-core-is-greenfield-migrations-are-isolated]]): the meta-schema no longer reports the retired keys by name. Original Decision 7: "`supports_statements` and `default_strength` are meta-schema findings that name their replacement."
