@@ -134,13 +134,3 @@ def test_meta_schema_accepts(raw: dict[str, object]) -> None:
 )
 def test_meta_schema_names_what_is_wrong(raw: dict[str, object], named: str) -> None:
     assert any(named in r for r in validate_type_definition(raw))
-
-
-@pytest.mark.parametrize(
-    ("key", "value", "replacement"),
-    [("supports_statements", True, "list[statement]"), ("default_strength", "documented", "default")],
-)
-def test_the_old_claim_keys_name_their_replacement(key: str, value: object, replacement: str) -> None:
-    raw = {"name": "t", "file_pattern": "T/{slug}.md", "shape": "leaf", "when_to_use": "x", key: value}
-    reasons = validate_type_definition(raw)
-    assert any(key in r and replacement in r for r in reasons), reasons

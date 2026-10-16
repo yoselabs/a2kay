@@ -18,7 +18,7 @@ Feature: Rename entity ids
       """
     And the owner puts the file ".a2kay/config.yml" in the vault containing:
       """
-      owner: person/3
+      root: project/7
       """
 
   Scenario: A dry run prints the plan and changes nothing
@@ -37,7 +37,6 @@ Feature: Rename entity ids
     And the vault holds no "People/3/README.md"
     And the vault file "Projects/7/notes.md" contains "[[person/robin-vale]] or [[person/robin-vale|Robin]] or [[person/robin-vale#Bio|person/robin-vale]]"
     And the vault file "Projects/7/notes.md" contains "owner: [[person/robin-vale|robin-vale]]"
-    And the vault file ".a2kay/config.yml" contains "owner: person/robin-vale"
     And the vault file ".a2kay/retired-ids.json" contains "3"
     And the vault file "People/robin-vale/README.md" contains "- '3'"
     When the owner runs "a2kay admin reindex"
@@ -54,6 +53,7 @@ Feature: Rename entity ids
     When the owner runs "a2kay admin reid --map map.json"
     Then the exit code is "0"
     And the vault holds "Projects/harbor-migration/notes.md"
+    And the vault file ".a2kay/config.yml" contains "root: project/harbor-migration"
     When the owner runs "a2kay admin reid --map map.json"
     Then the exit code is "0"
     And the output contains "2 already done"

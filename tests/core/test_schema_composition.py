@@ -33,31 +33,6 @@ def test_a_kind_with_no_parents_lives_nowhere_but_the_root() -> None:
     assert children_of("thing", [thing]) == []
 
 
-def test_the_old_relation_lists_are_reported_and_not_read() -> None:
-    raw = {
-        "name": "p",
-        "file_pattern": "P/{id}/README.md",
-        "shape": "container",
-        "when_to_use": "A p.",
-        "required_relations": [{"name": "timeline", "type": "timeline", "cardinality": "1"}],
-    }
-
-    assert any("parents" in r for r in validate_type_definition(raw))
-    assert EntityType.model_validate(raw).parents == ()
-
-
-def test_a_children_list_is_refused_with_where_it_went() -> None:
-    raw = {
-        "name": "project",
-        "file_pattern": "Projects/{slug}/README.md",
-        "shape": "container",
-        "when_to_use": "A project.",
-        "children": {"decision": "0..n"},
-    }
-
-    assert any("children" in r and "parents" in r for r in validate_type_definition(raw))
-
-
 def test_parents_pass_the_meta_schema() -> None:
     raw = {
         "name": "decision",

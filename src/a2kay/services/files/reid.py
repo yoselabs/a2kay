@@ -20,8 +20,8 @@ What a rename touches, per pair ``type/old -> type/new``:
 - every ``[[type/old]]``, ``[[type/old|label]]``, ``[[type/old#section]]`` in any note (a padded
   ``036`` and an unpadded ``36`` are one id), whether in the body, a frontmatter link field or
   a string inside ``extra``; a label that spelled the old id spells the new one; a frontmatter
-  value that is exactly ``type/old``; a ``kay://entity/type/old`` address; the ``owner`` and
-  ``root`` settings of ``.a2kay/config.yml``;
+  value that is exactly ``type/old``; a ``kay://entity/type/old`` address; the ``root``
+  setting of ``.a2kay/config.yml``;
 - ``.a2kay/retired-ids.json`` (the same rule as a delete), so the old id is never given out again;
 - the entity's aliases gain the old id only when some note links it bare (``[[old]]``).
 
@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
 
 #: The settings of ``.a2kay/config.yml`` that hold an entity reference.
-_REF_SETTINGS = ("owner", "root")
+_REF_SETTINGS = ("root",)
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 #: Any wikilink: its target (up to a pipe or a section), then the rest (``|label``, ``\|label``, ``#section|label``).

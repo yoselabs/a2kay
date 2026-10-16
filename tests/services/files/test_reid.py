@@ -54,7 +54,7 @@ def vault(tmp_path: Path) -> Path:
     note = f"---\ntitle: Plan\n{related}---\nSee [[3]] and [[project/36\\|36]].\n"
     _put(tmp_path, "Notes/plan.md", note)
     _put(tmp_path, "Notes/plan.attachments/a.txt", "x")
-    _put(tmp_path, ".a2kay/config.yml", "owner: person/robin\n")
+    _put(tmp_path, ".a2kay/config.yml", "root: project/36\n")
     return tmp_path
 
 
@@ -73,7 +73,7 @@ def test_a_container_carries_its_children_and_every_link_form_follows(vault: Pat
     assert "'[[person/robin-vale|Robin]]'" in note
     assert "mentor: person/robin-vale" in note
     assert "[[project/37\\|37]]" in note
-    assert "owner: person/robin-vale" in _read(vault, ".a2kay/config.yml")
+    assert "root: project/37" in _read(vault, ".a2kay/config.yml")
 
 
 def test_a_leaf_carries_its_attachments_folder_and_the_id_is_written_where_the_path_cannot_say_it(vault: Path) -> None:
@@ -178,7 +178,7 @@ def test_a_new_id_that_is_live_or_retired_or_taken_twice_is_refused(vault: Path)
 
 def test_a_config_value_the_new_id_would_make_invalid_is_refused(vault: Path) -> None:
     with pytest.raises(InvalidArgumentError, match="settings invalid"):
-        plan_reid(vault, _SCHEMAS, {"person/robin": "person/Robin_Vale"})
+        plan_reid(vault, _SCHEMAS, {"project/36": "project/Harbor_Two"})
 
 
 def test_the_plan_names_moves_and_counts_without_writing(vault: Path) -> None:

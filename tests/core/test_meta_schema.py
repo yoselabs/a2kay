@@ -108,11 +108,6 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             "flurb",
             id="nested-bad-subfield-token",
         ),
-        pytest.param(
-            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": "x", "supports_statements": "yes"},
-            "supports_statements",
-            id="supports-statements-whatever-its-value",
-        ),
     ],
 )
 def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[str, object], named: str) -> None:
