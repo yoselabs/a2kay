@@ -6,14 +6,12 @@ A plugin is a self-contained bundle under ``bootstrap/plugins/<name>/`` with a
 ``plugin.yml`` manifest (``name``, ``description``, optional ``extends``, ``requires``, ``kinds``,
 ``aspects``), an ``ontology/`` dir of one ``*.yml`` per kind and an ``aspects/`` dir of one ``*.yml`` per
 aspect (fields it adds to other kinds, ADR 0042 item 11). Plugins
-layer: ``k`` ``extends: kernel`` so a same-named kind in ``k`` overrides the
-kernel's and new kinds are added.
+layer: a plugin that ``extends: kernel`` overrides the kernel's same-named kind and adds its own.
 
 Plugin selection:
 - ``kernel`` (default) — the neutral, universal starter ontology.
-- ``k`` — Robin's flavor, layered over the kernel.
 - ``none`` — clean-slate: install zero kinds; the user builds ontology via
-  ``ontology.register``.
+  ``ontology`` verbs.
 
 The installer is idempotent: files that existed **before** this install run are
 NOT overwritten by default (a synced ``.a2kay/`` is authoritative). Within a
@@ -26,12 +24,15 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import shutil
 from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from ruamel.yaml import YAML
+
+from a2kay.core.layout import PROMPT_STUB
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -247,6 +248,7 @@ def install_bootstrap(
 
     _write_marker(layout, chain)
     record_shipped(layout, shipped_ontology(chain))
+    record_shipped_seeds(layout, shipped_seeds(chain))
     return {"copied": copied, "skipped": skipped}
 
 
@@ -275,6 +277,47 @@ def kind_digest(path: Path) -> str | None:
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 
 
+#: Concepts the design removed, each as ``(pattern, what it was)``. A file a2kay ships must not teach one
+#: (a test holds it to that), and ``init`` names the ones an owner-edited seed still carries.
+REMOVED_CONCEPTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?<!Y-)\bstatements?\b", re.IGNORECASE), "the removed `statement` concept (a fact is a signal, a judgement a claim)"),
+    (re.compile(r"\bcorroborated\b"), "the old strength `corroborated` (the ladder is felt < asserted < reported < documented < measured)"),
+    (re.compile(r"\bdropped_file\b|\bstatus: unlinked\b"), "the removed `dropped_file` kind (a file from the drop folder is a `capture`)"),
+    (re.compile(r"\bregister(?:_item|s)?\b|\bontology\.register\b"), "`register` (renamed `list`)"),
+    (re.compile(r"\bpacks?\b", re.IGNORECASE), "`pack` (renamed `plugin`)"),
+    (re.compile(r"^\s*children:", re.MULTILINE), "`children:` (a kind names its `parents:`)"),
+    (re.compile(r"decided_by:\s*(?:owner|session)\b"), "`decided_by: owner|session` (`decided_by` links a person)"),
+)
+
+
+def removed_concepts(text: str) -> list[str]:
+    """What in ``text`` still teaches a concept the design removed, one line each."""
+    return [what for pattern, what in REMOVED_CONCEPTS if pattern.search(text)]
+
+
+def shipped_seeds(chain: Sequence[str]) -> dict[str, str]:
+    """The owner-authored seed files a plugin chain ships, by file name under ``.a2kay/``: the text a fresh vault gets.
+
+    ``constitution.md`` comes from the last plugin in the chain that has one (none: not shipped); ``prompt.md`` is every vault's stub.
+    """
+    seeds = {"prompt.md": PROMPT_STUB}
+    for name in chain:
+        seed = _plugin_dir(name) / "constitution.md"
+        if seed.exists():
+            seeds["constitution.md"] = seed.read_text(encoding="utf-8")
+    return seeds
+
+
+def seed_path(layout: VaultLayout, name: str) -> Path:
+    """Where the vault keeps the seed file ``name``."""
+    return layout.dot_a2kay / name
+
+
+def seed_digest(text: str) -> str:
+    """A digest of a seed's text, trailing whitespace and line endings ignored."""
+    return hashlib.sha256("\n".join(line.rstrip() for line in text.splitlines()).strip().encode()).hexdigest()
+
+
 def read_ledger(layout: VaultLayout) -> dict[str, str]:
     """The ledger: kind file name to the digest of the shipped file the vault's copy last equalled."""
     try:
@@ -286,12 +329,30 @@ def read_ledger(layout: VaultLayout) -> dict[str, str]:
 
 def record_shipped(layout: VaultLayout, shipped: dict[str, Path]) -> None:
     """Note every vault kind file that equals its shipped file, so a later shipped change can tell it from an edit."""
+    _extend_ledger(
+        layout,
+        {
+            name: digest
+            for name, src in shipped.items()
+            if (dst := layout.ontology_dir / name).is_file() and (digest := kind_digest(src)) is not None and digest == kind_digest(dst)
+        },
+    )
+
+
+def record_shipped_seeds(layout: VaultLayout, seeds: dict[str, str]) -> None:
+    """Note every seed file (``constitution.md``, ``prompt.md``) that still equals the shipped text, in the same ledger."""
+    _extend_ledger(
+        layout,
+        {
+            name: digest
+            for name, text in seeds.items()
+            if (dst := seed_path(layout, name)).is_file() and (digest := seed_digest(text)) == seed_digest(dst.read_text(encoding="utf-8"))
+        },
+    )
+
+
+def _extend_ledger(layout: VaultLayout, updated: dict[str, str]) -> None:
     ledger = read_ledger(layout)
-    updated = {
-        name: digest
-        for name, src in shipped.items()
-        if (dst := layout.ontology_dir / name).is_file() and (digest := kind_digest(src)) == kind_digest(dst)
-    }
     if ledger | updated != ledger:
         buf = io.StringIO()
         _yaml.dump(dict(sorted((ledger | updated).items())), buf)
@@ -302,13 +363,19 @@ __all__ = [
     "BOOTSTRAP_JOB_NAMES",
     "DEFAULT_PLUGIN",
     "NONE_PLUGIN",
+    "REMOVED_CONCEPTS",
     "install_aspects",
     "install_bootstrap",
     "kind_digest",
     "plugin_kinds",
     "read_ledger",
     "record_shipped",
+    "record_shipped_seeds",
+    "removed_concepts",
     "resolve_plugin_chain",
     "resolve_plugins",
+    "seed_digest",
+    "seed_path",
     "shipped_ontology",
+    "shipped_seeds",
 ]

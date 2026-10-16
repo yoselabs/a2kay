@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from importlib.resources import files
+from pathlib import Path
 
 import pytest
 from ruamel.yaml import YAML
@@ -10,15 +11,13 @@ from ruamel.yaml import YAML
 from a2kay.bootstrap.install import (
     install_bootstrap,
     plugin_kinds,
+    removed_concepts,
     resolve_plugin_chain,
 )
 from a2kay.core.field_types import type_family
-from a2kay.core.layout import VaultLayout
+from a2kay.core.layout import PROMPT_STUB, VaultLayout
 from a2kay.core.schema import field_type_clashes
 from a2kay.services.ontology_store import OntologyStore
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _KERNEL_KINDS = {
     "person",
@@ -228,3 +227,36 @@ def test_two_plugins_with_one_name_are_refused(tmp_path: Path, monkeypatch: pyte
     _fake_plugins(tmp_path / "tree", monkeypatch, {"crm": "name: crm\n", "crm2": "name: crm\n"})
     with pytest.raises(ValueError, match="duplicate plugin name 'crm'"):
         install_bootstrap(_layout(tmp_path), plugin="crm")
+
+
+def test_nothing_init_ships_teaches_a_removed_concept() -> None:
+    """Every kind, aspect, seed, job and stub `init` can write states today's design (CONTEXT.md, ADR 0042 and 0043)."""
+    shipped = Path(str(files("a2kay.bootstrap")))
+    texts = {
+        str(p.relative_to(shipped)): p.read_text(encoding="utf-8")
+        for folder in ("core", "plugins", "jobs")
+        for p in (shipped / folder).rglob("*")
+        if p.suffix in {".yml", ".md", ".py"}
+    }
+    assert texts, "found no shipped files"
+    texts["prompt.md (stub)"] = PROMPT_STUB
+    stale = {name: found for name, text in texts.items() if (found := removed_concepts(text))}
+    assert stale == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "removed"),
+    [
+        ("## statements\n", 1),
+        ("a decision's Y-statement", 0),
+        ("`corroborated` beats", 1),
+        ("lands as `dropped_file` with `status: unlinked`", 1),
+        ("a register_item", 1),
+        ("a pack ships", 1),
+        ("children:\n  decision: 0..n", 1),
+        ("decided_by: owner", 1),
+        ("a plugin, a signal, a claim, a list", 0),
+    ],
+)
+def test_removed_concepts_names_each_stale_term(text: str, removed: int) -> None:
+    assert len(removed_concepts(text)) == removed

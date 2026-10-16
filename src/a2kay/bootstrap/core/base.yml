@@ -21,7 +21,7 @@ fields:
     required: false
   # Who must ask before an agent sees this entity and everything inside it
   # (entity-sensitivity): `private` (an agent opts in, with a reason) or `restricted` (the
-  # owner approves each call). Left out, the entity is normal. Inherited by children.
+  # owner approves each call). Left out, the entity is normal. Inherited by everything filed under it.
   - name: sensitivity
     type: string
     required: false

@@ -154,16 +154,15 @@ def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
 
 
 def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:
-    """The kernel ships a constitution seed with the pilot's statement rules."""
+    """The kernel ships a constitution seed: the vault's own rules, scoped by the fields they govern."""
     layout = _layout(tmp_path)
     result = install_bootstrap(layout, plugin="k")
     assert "constitution.md" in result["copied"]
     assert layout.constitution_path.exists()
     parsed = constitution.read(layout.constitution_path)
-    assert "statements" in parsed.sections
-    stmt = parsed.sections["statements"]
-    assert "basis" in stmt.lower()  # confidence-never-becomes-basis rule
-    assert "content" in stmt.lower()  # temporal-folds-into-content rule
+    assert set(parsed.sections) == {"strength", "evidence"}
+    assert "felt < asserted < reported < documented < measured" in parsed.sections["strength"]
+    assert "evidence" in parsed.sections["evidence"].lower()  # a claim's strength is read off its evidence
     # A `global` heading is present (may be a placeholder comment).
     assert (tmp_path / "vault" / ".a2kay" / "constitution.md").read_text(encoding="utf-8").count("## global") == 1
 
