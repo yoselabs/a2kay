@@ -9,6 +9,8 @@ from typing import cast
 
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 
+ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
+
 #: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
 #: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
 OWN_COMMANDS: dict[str, str] = {
@@ -21,9 +23,8 @@ OWN_COMMANDS: dict[str, str] = {
     "owner-login-item": "Install, remove or report the macOS login item that keeps the server running.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
+    "admin reid": ADMIN_REID_HELP,
 }
-
-ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
 
 # The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
 _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})

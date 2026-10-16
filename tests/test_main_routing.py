@@ -42,6 +42,7 @@ def test_non_native_commands_fall_through() -> None:
 _GLOBAL_OPTIONS = ("--vault", "--config", "--instance", "--json")
 _OWN_COMMANDS = ("init", "serve", "token", "bridge", "snippet", "status", "owner-login-item")
 _SHORTCUTS = ("sync", "doctor")
+_OWN_SUBCOMMANDS = ("admin reid",)  # run before the verb parser, under a router name
 _VERBS = [(router.slug, leaf) for router in ROUTER_TYPES for leaf, _ in derive_cli_verbs(router)]
 
 
@@ -71,7 +72,7 @@ def _bare_arguments(text: str) -> list[str]:
 def test_top_level_help_names_every_command_and_global_option() -> None:
     run = run_cli("--help")
     assert run.returncode == 0
-    for command in (*_OWN_COMMANDS, *_SHORTCUTS, *(router.slug for router in ROUTER_TYPES)):
+    for command in (*_OWN_COMMANDS, *_SHORTCUTS, *_OWN_SUBCOMMANDS, *(router.slug for router in ROUTER_TYPES)):
         assert re.search(rf"^ +{re.escape(command)} ", run.stdout, re.MULTILINE), command
     for option in _GLOBAL_OPTIONS:
         assert option in run.stdout
