@@ -22,7 +22,6 @@ from a2kay.core.field_patch import apply_patch
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
 from a2kay.core.secret_names import refuse_secret_name
-from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import (
     EntityUnreadableError,
     IdExistsError,
@@ -178,7 +177,7 @@ class VaultEntityStore:
             if schema.placement.mints_numeric_id:
                 resolved_id = self._placement.mint_id(type_)
             elif title_text is not None and title_text.strip():  # a blank title names nothing
-                resolved_id = self._placement.free_slug(type_, slugify(title_text))
+                resolved_id = self._placement.mint_slug(type_, title_text, parent)
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
                 raise IdRequiredError(msg, details={"type": type_})

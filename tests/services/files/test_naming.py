@@ -81,3 +81,35 @@ def test_a_nested_only_kind_still_needs_a_parent(tmp_path: Path) -> None:
     with pytest.raises(A2KayError) as exc:
         store.create("decision", fields={"title": "Use DuckDB"})
     assert exc.value.code == "invalid_argument"
+
+
+# --- a slug id is cut at a word, and a live collision names its parent (a2kay-6g7p.2) ---------
+
+_LONG = "The only published quality metric attached to a contract test is the pass rate"
+
+
+def test_a_long_title_gives_an_id_that_ends_at_a_whole_word(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create("project", id_="7", fields={"title": "Acme"})
+    made = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
+    assert made.id == "the-only-published-quality-metric-attached-to-a"
+    assert len(made.id) <= 48
+
+
+def test_a_live_collision_under_a_parent_tries_the_parent_before_a_number(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create("project", id_="7", fields={"title": "Acme"})
+    store.create("project", id_="8", fields={"title": "Zephyr"})
+    first = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": "Risks"}).entity
+    second = store.create("artifact", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
+    third = store.create("artifact", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
+    assert (first.id, second.id, third.id) == ("risks", "8-risks", "risks-2")
+
+
+def test_the_parent_prefixed_id_respects_the_length_limit(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create("project", id_="7", fields={"title": "Acme"})
+    store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG})
+    again = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
+    assert again.id == "7-the-only-published-quality-metric-attached-to"
+    assert len(again.id) <= 48

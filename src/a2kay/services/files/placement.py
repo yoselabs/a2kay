@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core.file_pattern import PatternError
-from a2kay.core.slug import slugify
+from a2kay.core.slug import DEFAULT_MAX_LENGTH, word_slugify
 from a2kay.core.typed_errors import InternalError, InvalidArgumentError, NotFoundError
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
@@ -119,7 +119,7 @@ class EntityPlacement:
         needed = set(schema.placement.for_parent(has_parent=parent is not None).placeholders)
         args: dict[str, Any] = {"id": id_}
         if {"id", "n"} & needed:
-            args["slug"] = slugify(title) if title else id_
+            args["slug"] = word_slugify(title) if title else id_
         else:
             args["slug"] = id_
         if PARENT_PATH in needed:
@@ -211,6 +211,28 @@ class EntityPlacement:
         while self.retired(type_, out):
             n += 1
             out = f"{slug}-{n}"
+        return out
+
+    def mint_slug(self, type_: str, title: str, parent: EntityURI | None) -> str:
+        """The id a slug-named ``type_`` takes from ``title``: its slug (cut at a word boundary), made unique.
+
+        A slug a deleted entity held goes to ``slug-2``, ``slug-3``… (:meth:`free_slug`). One a live entity of the
+        type holds tries ``<parent>-<slug>`` first, when the entity is created under a parent: ``tenex-payments-risks``
+        says what ``risks-2`` does not. Then ``slug-2``, ``slug-3``… past every taken one.
+        """
+        slug = word_slugify(title)
+
+        def taken(candidate: str) -> bool:
+            return self.retired(type_, candidate) or self._graph.get_node(str(EntityURI(type=type_, id=candidate))) is not None
+
+        out = self.free_slug(type_, slug)
+        if not taken(out):
+            return out
+        if parent is not None and not taken(prefixed := word_slugify(f"{parent.id}-{slug}", max_length=DEFAULT_MAX_LENGTH)):
+            return prefixed
+        n = 2
+        while taken(out := f"{slug}-{n}"):
+            n += 1
         return out
 
     def retire(self, type_: str, id_: str, *, numeric: bool) -> str | None:
