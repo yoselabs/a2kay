@@ -23,12 +23,19 @@ Those are the ones where a shared `source` entity earns its keep, because the se
 citer is what makes it a thing worth finding again rather than a line in one
 bibliography.
 
-Pure and read-only — parsing and grouping, no writes and no entity creation. The job
-that consumes this owns the writing, and defaults to a dry run.
+The parsing and grouping are pure and read-only. :func:`extract_shared_sources` is the
+migration step that consumes them (``a2kay migrate --extract-sources``): it reports what it
+would create and writes nothing until ``apply`` is set.
+
+It is a conversion of old content, so it lives here and not in core (constitution article 11):
+a fresh vault has no hand-written bibliographies to convert. It never edits a bibliography
+(the prose stays as authored; entities are only added beside it) and never deletes or merges
+a ``source`` (an id collision means the citation was already promoted).
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 from dataclasses import dataclass
@@ -38,11 +45,15 @@ from urllib.parse import urlsplit, urlunsplit
 from lean_wire import prune_dict
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
+from a2kay.core.call_context import as_job
 from a2kay.core.slug import slugify
 from a2kay.services.files.walk import read_document
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from a2kay.core.layout import VaultLayout
 
 # The filenames that hold bibliographies. Matched case-insensitively on the whole
 # name: a `sources/` *directory* or a `data-sources.md` note is not a bibliography.
@@ -294,12 +305,49 @@ def to_fields(shared: SharedCitation) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
+_JOB_NAME = "migrate"
+
+
+def extract_shared_sources(layout: VaultLayout, say: Callable[[str], None], *, apply: bool = False, min_owners: int = 2) -> int:
+    """Report (or, under ``apply``, create) a ``source`` entity for each citation ``min_owners`` or more owners cite.
+
+    Returns how many entities it created (0 on a dry run, and for a citation already promoted:
+    the create dedupe answers a rerun with the entity that exists). One bad citation is said and
+    skipped, not fatal.
+    """
+    shared = shared_citations(collect_citations(layout.vault_root), min_owners=min_owners)
+    if not shared:
+        return 0
+    if not apply:
+        for entry in shared:
+            say(f"would create source {entry.id} ({entry.title}), cited by {', '.join(entry.owners)}")
+        say(f"{len(shared)} shared citation(s) found; run `a2kay migrate --extract-sources --apply` to create them")
+        return 0
+    from a2kay.app import build_components  # noqa: PLC0415 — lazy: only this step opens the stores
+
+    router = build_components(layout.instance, layout.vault_root, layout.config_root).entity_router
+    created = 0
+    with as_job(_JOB_NAME):
+        for entry in shared:
+            try:
+                fields = to_fields(entry)
+                title = str(fields.pop("title", "") or entry.id)
+                made = asyncio.run(router.create(type_="source", id_=entry.id, title=title, fields=fields))
+            except Exception as exc:  # noqa: BLE001 — one bad citation must not abort the run
+                say(f"could not create source {entry.id}: {exc}")
+            else:
+                created += int(made.changed)
+    say(f"created {created} source(s) from {len(shared)} shared citation(s)")
+    return created
+
+
 __all__ = [
     "BIBLIOGRAPHY_NAMES",
     "Citation",
     "SharedCitation",
     "SourceFields",
     "collect_citations",
+    "extract_shared_sources",
     "is_usable_url",
     "iter_bibliographies",
     "normalize_url",

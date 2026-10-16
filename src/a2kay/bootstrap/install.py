@@ -52,7 +52,6 @@ BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (
     "profile_regen",
     "project_attachment",
     "adopt_inbox",
-    "extract_shared_sources",
     "match_evidence",
 )
 

@@ -36,7 +36,7 @@ modules = [
     "routers/entity.py", "routers/_entity_helpers.py", "routers/ontology.py",
     "services/entity_store.py", "services/entity_store_memory.py", "services/validation.py",
     "services/ontology_store.py", "services/asks.py", "services/consent.py",
-    "services/content_checks.py", "services/schema_suggestions.py", "services/bibliography.py",
+    "services/content_checks.py", "services/schema_suggestions.py",
     "services/files/store.py", "services/files/placement.py", "services/files/render.py",
     "services/files/parse.py", "services/files/identity.py", "services/files/walk.py",
 ]
@@ -66,7 +66,6 @@ modules = [
     "core/events.py", "core/leases.py",
     "services/jobs/*", "jobsdk/*", "services/llm/*", "services/suggest.py",
     "bootstrap/jobs/profile_regen.py", "bootstrap/jobs/match_evidence.py",
-    "bootstrap/jobs/extract_shared_sources.py",
     "transport/spoke_auth.py",
 ]
 

@@ -25,6 +25,9 @@ Steps:
 - A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
   only under ``refresh_jobs`` (``a2kay migrate --refresh-jobs``): a vault may edit its jobs, and a stale copy
   cannot be told from an edited one. Either way the output says job trust must be granted again.
+- A job a2kay used to bundle and no longer does (``RETIRED_JOBS``) is deleted from ``.a2kay/jobs/`` when the vault holds a copy:
+  the copy imports code that is gone. The output names it and says job trust must be granted again.
+  ``extract_shared_sources`` was one: its work is the opt-in ``a2kay migrate --extract-sources`` now (``bibliography.py``).
 - A shipped kind file's copy in ``.a2kay/ontology/`` that differs (as parsed YAML: comments, key order and flow style do
   not count) from the shipped file is refreshed when the vault has not edited it, which the ledger
   ``.a2kay/shipped-kinds.yml`` tells (the digest of the shipped file the copy last equalled). An edited copy, or one that
@@ -78,6 +81,9 @@ _YAML_SAFE = YAML(typ="safe")
 
 #: The kinds that were renamed, and what they are now called.
 KIND_RENAMES: dict[str, str] = {"register": "list", "register_item": "list_item"}
+
+#: Bundled jobs a2kay no longer ships; a vault's copy of one is removed by ``_retired_jobs``.
+RETIRED_JOBS: tuple[str, ...] = ("extract_shared_sources",)
 
 #: Fields renamed so that one name has one type: (kind, old name, new name, the old type's prefix).
 FIELD_RENAMES: tuple[tuple[str, str, str, str], ...] = (
@@ -177,6 +183,7 @@ def migrate_vault(
         say("decision.decided_by is a required link to a person now (the kind file is updated)")
     for note in tally.notes:
         say(note)
+    _retired_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
 
 
@@ -224,6 +231,18 @@ def _snapshot(vault_root: Path) -> dict[str, bytes]:
 
 
 # --- the job copies ----------------------------------------------------------------------
+
+
+def _retired_jobs(layout: VaultLayout, say: Callable[[str], None]) -> None:
+    """Delete the vault's copy of each job a2kay no longer bundles; its imports are gone, so it could only fail."""
+    gone = [name for name in RETIRED_JOBS if (layout.jobs_dir / f"{name}.py").is_file()]
+    for name in gone:
+        (layout.jobs_dir / f"{name}.py").unlink()
+    if gone:
+        say(
+            f"removed {len(gone)} retired job(s) from .a2kay/jobs: {', '.join(gone)} (a2kay no longer ships them; git keeps your copy). "
+            "A changed job set invalidates job trust, so grant it again: `a2kay admin trust_vault`"
+        )
 
 
 def _stale_jobs(layout: VaultLayout, say: Callable[[str], None], *, refresh: bool) -> None:

@@ -4,7 +4,7 @@ A slug names a file; it is never the identity. Every caller here pairs it with
 something that *is* — a timestamp, a content hash, a source path's digest — so a
 collision costs nothing and only readability is at stake.
 
-This existed four times before it existed once (`services/bibliography.py`,
+This existed four times before it existed once (`a2kay_migrations/bibliography.py`,
 `services/feedback_store.py`, `bootstrap/jobs/adopt_inbox.py`,
 `services/migration/manifest.py`). All four shared a regex and differed only in
 the two things that are parameters: how long the slug may be, and what to call a

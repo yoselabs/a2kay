@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from a2kay.core.layout import VaultLayout
+from a2kay_migrations.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import legacy_marker, migrate_vault, plan_migration, rename_legacy_marker
 
 DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (idempotent)."
@@ -34,12 +35,25 @@ def run(argv: list[str]) -> None:
             "Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
         ),
     )
+    parser.add_argument(
+        "--extract-sources",
+        action="store_true",
+        help=(
+            "also promote the citations of hand-written bibliographies (sources.md, references.md) that two or more folders cite "
+            "to `source` entities; only reports them unless --apply"
+        ),
+    )
+    parser.add_argument("--apply", action="store_true", help="with --extract-sources: create the entities (default: report only)")
     args = parser.parse_args(argv)
+    if args.apply and not args.extract_sources:
+        parser.error("--apply goes with --extract-sources")
     layout = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config)
     say = _say
     if args.dry_run:
         if layout.is_vault() or legacy_marker(layout).is_file():
             plan_migration(layout, say, refresh_jobs=args.refresh_jobs, refresh_ontology=args.refresh_ontology)
+            if args.extract_sources:
+                extract_shared_sources(layout, say)
         else:
             say("dry run: this folder is not a vault; nothing to migrate")
         return
@@ -48,6 +62,8 @@ def run(argv: list[str]) -> None:
         msg = f"a2kay: {layout.vault_root} is not an a2kay vault (run `a2kay init`)"
         raise SystemExit(msg)
     migrate_vault(layout, say, refresh_jobs=args.refresh_jobs, refresh_ontology=args.refresh_ontology)
+    if args.extract_sources:
+        extract_shared_sources(layout, say, apply=args.apply)
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
 
 
