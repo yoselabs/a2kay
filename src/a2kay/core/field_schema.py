@@ -9,6 +9,7 @@ Type-token mapping (fixed table, D-2):
 
     string      -> {"type": "string"}
     int         -> {"type": "integer"}
+    float       -> {"type": "number"}
     bool        -> {"type": "boolean"}
     datetime    -> {"type": "string", "format": "kay-time"}
     list[string]-> {"type": "array", "items": {"type": "string"}}
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
 _TYPE_MAP: dict[str, dict[str, Any]] = {
     "string": {"type": "string"},
     "int": {"type": "integer"},
+    "float": {"type": "number"},
     "bool": {"type": "boolean"},
     "datetime": {"type": "string", "format": "kay-time"},
     "list[string]": {"type": "array", "items": {"type": "string"}},

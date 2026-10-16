@@ -90,6 +90,36 @@ def test_a_child_and_its_container_renamed_together_land_in_the_new_folder(vault
     assert not (vault / "Projects/037-harbor/tasks/5-dredge.md").exists()
 
 
+def test_a_link_whose_label_wraps_a_line_follows(vault: Path) -> None:
+    _put(vault, "Notes/wrapped.md", "See [[project/36|the harbor\nproject]] and [[project/36#Scope|project/36\nplan]].\n")
+    _reid(vault, {"project/36": "project/37"})
+    assert "[[project/37|the harbor\nproject]]" in _read(vault, "Notes/wrapped.md")
+    assert "[[project/37#Scope|project/37\nplan]]" in _read(vault, "Notes/wrapped.md")
+
+
+def test_a_label_naming_the_old_id_inside_more_text_follows_on_whole_tokens_only(vault: Path) -> None:
+    _put(vault, "People/sam/README.md", "---\ntitle: Sam\n---\nx\n")
+    _put(
+        vault,
+        "Notes/labels.md",
+        "[[person/sam|see sam notes]] [[person/sam|person/sam, again]] [[person/sam|samurai sam-2 xsam]]\n[[project/36|step 36 of 3]]\n",
+    )
+    _reid(vault, {"person/sam": "person/sam-doe", "project/36": "project/37"})
+    assert _read(vault, "Notes/labels.md") == (
+        "[[person/sam-doe|see sam-doe notes]] [[person/sam-doe|person/sam-doe, again]] [[person/sam-doe|samurai sam-2 xsam]]\n"
+        "[[project/37|step 36 of 3]]\n"
+    )
+
+
+def test_a_link_or_address_written_as_a_code_example_is_left_alone(vault: Path) -> None:
+    body = "Real [[project/36]] and kay://entity/project/36.\n\n`[[project/36]] kay://entity/project/36`\n\n```\n[[project/36|x]]\nkay://entity/project/36\n```\n"
+    _put(vault, "Notes/docs.md", body)
+    _reid(vault, {"project/36": "project/37"})
+    out = _read(vault, "Notes/docs.md")
+    assert out.startswith("Real [[project/37]] and kay://entity/project/37.")
+    assert out.endswith(body.split("\n\n", 1)[1])
+
+
 def test_the_old_id_is_retired_the_way_a_delete_retires_it(vault: Path) -> None:
     _put(vault, ".a2kay/retired-ids.json", json.dumps({"person": ["sam"], "project": 20}))
     _reid(vault, {"project/36": "project/37", "person/robin": "person/robin-vale"})

@@ -21,6 +21,7 @@ def test_type_tokens_map_to_json_schema() -> None:
     fields = (
         FieldSpec(name="s", type="string"),
         FieldSpec(name="i", type="int"),
+        FieldSpec(name="f", type="float"),
         FieldSpec(name="b", type="bool"),
         FieldSpec(name="d", type="datetime"),
         FieldSpec(name="t", type="list[string]"),
@@ -30,6 +31,7 @@ def test_type_tokens_map_to_json_schema() -> None:
     assert schema["type"] == "object"
     assert props["s"] == {"type": "string"}
     assert props["i"] == {"type": "integer"}
+    assert props["f"] == {"type": "number"}
     assert props["b"] == {"type": "boolean"}
     assert props["d"] == {"type": "string", "format": "kay-time"}
     assert props["t"] == {"type": "array", "items": {"type": "string"}}
@@ -51,6 +53,7 @@ def test_allowed_type_tokens_are_the_supported_set() -> None:
     assert set(ALLOWED_TYPE_TOKENS) == {
         "string",
         "int",
+        "float",
         "bool",
         "datetime",
         "list[string]",

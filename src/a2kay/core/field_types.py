@@ -1,6 +1,6 @@
 """The field type grammar, parsed in one place (ADR 0038).
 
-    string | int | bool | datetime | object          a scalar or an open object
+    string | int | float | bool | datetime | object   a scalar or an open object
     list[string] | list[object]                      a list of those
     link[<kind>] | link[a|b] | link[any]             a link to one entity, of those kinds
     list[link[<kind>]] | list[link[any]]             links to several (a union works here too)
@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-SCALAR_TOKENS: frozenset[str] = frozenset({"string", "int", "bool", "datetime", "object"})
+SCALAR_TOKENS: frozenset[str] = frozenset({"string", "int", "float", "bool", "datetime", "object"})
 _LIST_OF_SCALAR: frozenset[str] = frozenset({"string", "object"})
 
 _NAME = r"[A-Za-z_][A-Za-z0-9_]*"
@@ -103,7 +103,7 @@ def type_token_error(token: str) -> str | None:
     if parse(token) is not None:
         return None
     return (
-        f"'{token}' is not a field type — expected string, int, bool, datetime, object, list[…], "
+        f"'{token}' is not a field type — expected string, int, float, bool, datetime, object, list[…], "
         "set[string|link[…]|<inline kind>], link[<kind>|<kind>…] or link[any], list[<inline kind>] or enum[a < b]"
     )
 

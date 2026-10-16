@@ -475,6 +475,7 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
 _TYPE_WORDS: dict[str, str] = {
     "string": "text",
     "integer": "an integer",
+    "number": "a number",
     "boolean": "true or false",
     "array": "a list",
     "object": "a mapping",
@@ -482,6 +483,7 @@ _TYPE_WORDS: dict[str, str] = {
 _SCALAR_WORDS: dict[str, str] = {
     "string": "text",
     "int": "an integer",
+    "float": "a number",
     "bool": "true or false",
     "datetime": f"a time: {TIME_FORMS}",
     "object": "a mapping",

@@ -42,6 +42,7 @@ class World:
                 fields=(
                     FieldSpec(name="title", required=True),
                     FieldSpec(name="count", type="int"),
+                    FieldSpec(name="price", type="float"),
                     FieldSpec(name="active", type="bool"),
                     FieldSpec(name="label"),
                     FieldSpec(name="born", type="datetime"),
@@ -166,6 +167,8 @@ def test_partial_dates_are_accepted(w: World, when: str) -> None:
     [
         ("count", "5", "an integer"),
         ("count", True, "an integer"),
+        ("price", "2.5", "a number"),
+        ("price", True, "a number"),
         ("active", "yes", "true or false"),
         ("label", 7, "text"),
         ("born", "next tuesday", _TIME_FORMS),
@@ -183,7 +186,7 @@ def test_a_value_is_held_to_its_declared_type(w: World, field: str, value: objec
 
 
 def test_well_typed_values_are_written(w: World) -> None:
-    made = w.gadget(count=3, active=False, label="blue", born="2026-07", labels=["a", "b"])
+    made = w.gadget(count=3, price=2.5, active=False, label="blue", born="2026-07", labels=["a", "b"])
     assert made.changed
 
 

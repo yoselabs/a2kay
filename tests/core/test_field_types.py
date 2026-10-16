@@ -68,6 +68,7 @@ def test_an_enum_constrains_and_may_order(field: FieldSpec, order: tuple[str, ..
     [
         "string",
         "int",
+        "float",
         "bool",
         "datetime",
         "object",

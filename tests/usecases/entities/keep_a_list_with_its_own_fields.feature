@@ -92,3 +92,35 @@ Feature: Keep a list whose items carry their own fields
       """
       {"details": {"findings": [{"check": "field_type_clash", "field": "item_fields"}]}}
       """
+
+  Scenario: An item field typed float takes a number and keeps one type per field name
+    Given a list "Deli" with:
+      """
+      {"id": "deli", "fields": {"item_fields": [{"name": "price", "type": "float"}]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "list_item", "title": "Cheese", "parent": "list/deli", "fields": {"price": 2.5}}
+      """
+    Then the entity "list_item/1" matches:
+      """
+      {"fields": {"price": 2.5}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "list_item", "title": "Ham", "parent": "list/deli", "fields": {"price": "cheap"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "wrong_type", "field": "price", "expected": "a number"}]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "list", "title": "Bakery", "fields": {"item_fields": [{"name": "status", "type": "float"}]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "field_type_clash", "field": "item_fields"}]}}
+      """

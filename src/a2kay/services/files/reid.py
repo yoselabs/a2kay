@@ -38,6 +38,7 @@ from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from any_markdown import Markdown, WikiLink
 from pydantic import ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
@@ -61,15 +62,15 @@ _REF_SETTINGS = ("owner", "root")
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 #: Any wikilink: its target (up to a pipe or a section), then the rest (``|label``, ``\|label``, ``#section|label``).
-_LINK = re.compile(r"\[\[(?P<target>[^\[\]|#\n\\]*?)(?P<rest>(?:\\?\||#)[^\[\]\n]*)?\]\]")
-_LABEL = re.compile(r"^(?P<head>[^|]*?)(?P<pipe>\\?\|)(?P<label>.*)$")
+_LINK = re.compile(r"\[\[(?P<target>[^\[\]|#\n\\]*?)(?P<rest>(?:\\?\||#)[^\[\]]*)?\]\]")
+_LABEL = re.compile(r"^(?P<head>[^|]*?)(?P<pipe>\\?\|)(?P<label>.*)$", re.DOTALL)
 #: A frontmatter or config value that is exactly one ``type/id`` (quoted or not).
 _BARE_VALUE = re.compile(
     r"^(?P<pre>[ \t]*(?:-[ \t]+|[\w.-]+:[ \t]+))(?P<q>['\"]?)(?P<type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)(?P=q)"
     r"(?P<post>[ \t]*(?:#.*)?)$",
     re.MULTILINE,
 )
-_URI = re.compile(r"kay://entity/(?P<type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)")
+_URI = re.compile(r"kay://entity/(?P<type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?)")
 
 _SAFE = YAML(typ="safe")
 
@@ -321,13 +322,24 @@ class _Rewriter:
     def text(self, text: str) -> tuple[str, int]:
         """``text`` with every reference rewritten, and how many that was."""
         self.count = 0
-        out = _LINK.sub(self._link, text) if "[[" in text else text
-        head = _FRONT.match(out)
-        if head is not None:
-            out = self.values(out[: head.end()]) + out[head.end() :]
-        if "kay://entity/" in out:
-            out = _URI.sub(self._uri, out)
-        return out, self.count
+        head = _FRONT.match(text)
+        cut = 0 if head is None else head.end()
+        front = _LINK.sub(self._link, text[:cut]) if "[[" in text[:cut] else text[:cut]
+        front = _URI.sub(self._uri, self.values(front)) if front else front
+        return front + self._body(text[cut:]), self.count
+
+    def _body(self, body: str) -> str:
+        """``body`` with its real links and addresses rewritten; a code span or fence documents the syntax, so it stays."""
+        if "kay://entity/" in body:
+            doc = Markdown(body)
+            body = _URI.sub(lambda m: m[0] if doc.is_code(m.start()) else self._uri(m), body)
+        if "[[" not in body:
+            return body
+        return Markdown(body).replace_wikilinks(self._wikilink).text
+
+    def _wikilink(self, link: WikiLink) -> str:
+        match = _LINK.fullmatch(link.text)
+        return link.text if match is None else self._link(match)
 
     def values(self, text: str) -> str:
         """``text`` with each line whose whole value is a renamed ``type/id`` rewritten."""
@@ -385,8 +397,28 @@ def _relabel(rest: str, type_: str, old_id: str, new_id: str) -> str:
     elif label == old_id or canonical_id(label) == canonical_id(old_id):
         replacement = new_id
     else:
-        return rest
+        replacement = _retoken(match["label"], type_, old_id, new_id)
+        if replacement == match["label"]:
+            return rest
+        return f"{match['head']}{match['pipe']}{replacement}"
     return f"{match['head']}{match['pipe']}{replacement}"
+
+
+def _retoken(label: str, type_: str, old_id: str, new_id: str) -> str:
+    """``label`` with the old id swapped for the new one wherever it stands as a whole token.
+
+    ``type/old`` always counts. A bare ``old`` counts only when the id is not all digits: a
+    number in prose ("step 3") is far likelier a number than a reference to ``project/3``.
+    """
+    bare_ok = not old_id.isdigit()
+    token = re.compile(rf"(?<![\w./-])(?:(?P<type>{re.escape(type_)})/)?(?P<id>[A-Za-z0-9_](?:[\w.-]*[A-Za-z0-9_])?)(?![\w-])")
+
+    def swap(m: re.Match[str]) -> str:
+        if canonical_id(m["id"]) != canonical_id(old_id) or (m["type"] is None and not bare_ok):
+            return m[0]
+        return f"{type_}/{new_id}" if m["type"] else new_id
+
+    return token.sub(swap, label)
 
 
 def _rewrite_config(vault: Path, plan: ReidPlan, rewriter: _Rewriter, problems: list[str]) -> None:
