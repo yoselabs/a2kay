@@ -18,6 +18,9 @@ where the two differ, this file wins for this repo and says why.
 | 8 | **Suppress nothing silently.** A suppression is one scoped line in the config with a reason; never inline `# noqa`, `#pragma`, `@ts-ignore` without it. | Inline suppressions hide where the rule is weakened |
 | 9 | **Decide only what is yours; ask the owner the rest.** | See below |
 | 10 | **Decisions are written down** as ADRs ([domain.md](domain.md)); chat is not a record. | The next session has no memory of this one |
+| 11 | **Core is greenfield: no backward compatibility.** No shim, fallback, lenient reader for a retired shape, alias for an old name, or error aimed at old vaults in `src/a2kay`. A design change is made everywhere at once. Converting an old vault is a migration in an isolated package that core never imports (an import-linter contract); it may ship in the same binary. | The `k` plugin, a compatibility layer for one K-era vault, shipped in the product and kept the owner's vault non-native (2026-10) |
+| 12 | **The owner's vault is a native a2kay vault.** It follows a2kay's own rules exactly, as if made from scratch today: same ids, layout, kinds and conventions any user gets. Never a vault-only convention: where the vault and a rule disagree, fix the vault, or, if the rule is wrong, change a2kay. | A cleanup set every link label to the full title, a rule made up for one vault rather than the one a2kay enforces (2026-10) |
+| 13 | **What a2kay enforces or ships agrees with the design, in writing.** A rule the code enforces is stated where agents read it (the engine constitution, `CONTEXT.md`); what `init` writes (kinds, seeds, jobs) matches today's ADRs. | Doctor's content rules lived only in code and the vault held 1,310 warnings; the seed constitution still taught the removed `statement` (2026-10) |
 
 ## What is the owner's
 
