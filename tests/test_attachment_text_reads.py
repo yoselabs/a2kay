@@ -29,7 +29,7 @@ _ROWS = 40_000
 def c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Components:
     (tmp_path / "drop").mkdir()
     monkeypatch.setenv("A2KAY_ATTACH_DIRS", str(tmp_path / "drop"))
-    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
 def _attached(c: Components, tmp_path: Path, name: str, data: bytes) -> str:

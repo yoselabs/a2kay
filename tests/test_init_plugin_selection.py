@@ -44,8 +44,8 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
     assert "company" in kinds
 
 
-def test_plugin_k_installs_layered_set(tmp_path: Path) -> None:
-    c = init_and_build("k-k", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="k")
+def test_a_numbered_plugin_installs_layered_over_the_kernel(tmp_path: Path) -> None:
+    c = init_and_build("numbered", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="numbered")
     kinds = _kinds(c)
     assert {"profile", "company"} <= kinds
 
@@ -58,7 +58,7 @@ def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
 
 
 def test_env_var_selects_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("A2KAY_PLUGIN", "k")
+    monkeypatch.setenv("A2KAY_PLUGIN", "kernel")
     c = init_and_build("k-env", vault_root=tmp_path / "v", config_root=tmp_path / "c")
     assert "company" in _kinds(c)
 
@@ -66,7 +66,7 @@ def test_env_var_selects_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def test_marker_wins_over_reselection(tmp_path: Path) -> None:
     """Once provisioned, a later build with a different plugin does not re-select."""
     v, cfg = tmp_path / "v", tmp_path / "c"
-    init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="k")
+    init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="numbered")
     c2 = init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="none")
-    # k kinds persist — the marker'd vault is authoritative, no wipe to clean-slate.
+    # the first plugin's kinds persist — the marker'd vault is authoritative, no wipe to clean-slate.
     assert "profile" in _kinds(c2)

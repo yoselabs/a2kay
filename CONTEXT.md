@@ -467,7 +467,7 @@ notes get written, so a waiting link is never refused. Its read is `{ref: null, 
 their own (ADR 0038): `storage: inline`, plus a `key` field that titles each item and, when
 the item has no `id`, gives it its identity. A field of another kind holds them as
 `list[<inline kind>]`; each item is indexed as a node owned by that entity. Code:
-`InlineKind`, `OntologyStore.inline_kinds`. Today: `employment`. `statement` was one until ontology-v2: a fact about a holder is a [signal](#signal) about it, a judgement a [claim](#claim).
+`InlineKind`, `OntologyStore.inline_kinds`. No shipped plugin declares one; a vault or a plugin may (the tests use a fixture).
 
 ### capture
 **Anything that arrived unclassified and waits to be triaged** — a file from the drop folder, a

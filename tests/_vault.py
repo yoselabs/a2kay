@@ -9,16 +9,16 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.app import Components, build_components, init_vault
-from a2kay.bootstrap.install import install_aspects
+from a2kay.bootstrap.install import install_aspects, install_bootstrap
+from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import EntityType
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Sequence
 
-    from a2kay.core.layout import VaultLayout
     from a2kay.services.ontology_store import OntologyStore
 
 #: Kinds only tests install (see `fixture_kinds/note.yml`).
@@ -27,6 +27,37 @@ FIXTURE_KINDS = Path(__file__).parent / "fixture_kinds"
 
 #: Plugins only tests install (see `fixture_plugins/crm`): a folder each, like a bundled plugin.
 FIXTURE_PLUGINS = Path(__file__).parent / "fixture_plugins"
+
+
+#: The test-only plugin that files its kinds under numeric ids (`fixture_plugins/numbered`), layered over the kernel.
+NUMBERED = "numbered"
+
+
+def install_numbered_kinds(ontology_dir: Path, only: Collection[str] | None = None) -> None:
+    """Copy the numbered plugin's kinds over a kernel vault's, as that plugin extending the kernel would.
+
+    ``only`` limits it to those file names and the ones the vault lacks: an install leaves a file the vault already had alone.
+    """
+    for src in (FIXTURE_PLUGINS / NUMBERED / "ontology").glob("*.yml"):
+        if only is None or src.name in only or not (ontology_dir / src.name).exists():
+            shutil.copyfile(src, ontology_dir / src.name)
+
+
+def install_plugin(layout: VaultLayout, *, plugin: str | Sequence[str], **kwargs: Any) -> dict[str, list[str]]:
+    """`install_bootstrap`, which also knows the test-only ``numbered`` plugin (installed as the kernel plus its kinds)."""
+    installed = install_bootstrap(layout, plugin="kernel" if plugin == NUMBERED else plugin, **kwargs)
+    if plugin == NUMBERED:
+        install_numbered_kinds(layout.ontology_dir, {rel.removeprefix("ontology/") for rel in installed["copied"]})
+    return installed
+
+
+def init_plugin_vault(instance: str = "default", *, plugin: str | None = None, **kwargs: Any) -> VaultLayout:
+    """`init_vault`, which also knows the test-only ``numbered`` plugin."""
+    existed = VaultLayout.resolve(instance, kwargs.get("vault_root") or Path.cwd(), kwargs.get("config_root")).is_vault()
+    layout = init_vault(instance, plugin="kernel" if plugin == NUMBERED else plugin, **kwargs)
+    if plugin == NUMBERED and not existed:
+        install_numbered_kinds(layout.ontology_dir)
+    return layout
 
 
 def install_fixture_plugin(layout: VaultLayout, name: str) -> list[str]:
@@ -73,7 +104,7 @@ def init_and_build(
     """A vault made as `a2kay init` makes it, plus the test kinds, opened. ``jobs`` picks the
     bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own).
     ``fixture_plugins`` names the test-only plugins installed before it opens."""
-    layout = init_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin, jobs=jobs)
+    layout = init_plugin_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin, jobs=jobs)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     for name in fixture_plugins:

@@ -29,7 +29,7 @@ MCP = Call(principal="mcp:test")
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
-    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
 def _children_counted(link_counts: dict[str, int] | None) -> int:
@@ -113,7 +113,7 @@ def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
 def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
     """One vault for the read-only matrix: every tier, a container, sensitive matches, a wide facet."""
     root = tmp_path_factory.mktemp("invariants")
-    c = init_and_build("kay-demo", vault_root=root / "vault", config_root=root / "config", plugin="k")
+    c = init_and_build("kay-demo", vault_root=root / "vault", config_root=root / "config", plugin="numbered")
     e = c.entity_router
     run(e.create(type_="project", id_="1", title="Checkout", body="The checkout service."))
     run(e.create(type_="capture", id_="100", title="connection pool", body="Named exactly."))

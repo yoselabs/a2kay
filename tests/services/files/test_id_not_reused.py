@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
-    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
 def _capture(c: Components, title: str) -> str:
@@ -43,7 +43,7 @@ def test_a_deleted_number_is_not_minted_again(c: Components) -> None:
 def test_the_retired_number_survives_a_restart(c: Components, tmp_path: Path) -> None:
     newest = _capture(c, "One")
     run(c.entity_router.delete(ref=newest))
-    reopened = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    reopened = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
     assert _capture(reopened, "Two") != newest
 
 

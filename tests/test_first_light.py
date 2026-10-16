@@ -15,7 +15,7 @@ from tests._vault import init_and_build
 
 def _routers(tmp_path: Path) -> tuple[dict, Path]:
     vault = tmp_path / "vault"
-    c = init_and_build("kay-test", vault_root=vault, config_root=tmp_path / "config", plugin="k")
+    c = init_and_build("kay-test", vault_root=vault, config_root=tmp_path / "config", plugin="numbered")
     routers = {router.slug: router for router in c.routers}
     return routers, vault
 

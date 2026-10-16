@@ -24,7 +24,6 @@ from git_porcelain import Identity
 from git_porcelain.testing import apply_hermetic_env
 from launchd_agent.testing import refusing_launchctl_bin
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_store import AuditStore
@@ -33,7 +32,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
-from tests._vault import init_and_build, install_fixture_kinds
+from tests._vault import NUMBERED, init_and_build, install_fixture_kinds, install_plugin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -47,7 +46,7 @@ if TYPE_CHECKING:
 DEFAULT_INSTANCE = "kay-test"
 
 #: The plugin 61 of 75 `install_bootstrap` calls already used.
-DEFAULT_PLUGIN = "k"
+DEFAULT_PLUGIN = NUMBERED
 
 
 @dataclass
@@ -139,7 +138,7 @@ def build_vault(
     layout.ensure_derived()
     if git_files:
         layout.ensure_git_files()
-    install_bootstrap(layout, plugin=plugin)
+    install_plugin(layout, plugin=plugin)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
@@ -164,7 +163,7 @@ def _params(request: pytest.FixtureRequest) -> dict[str, Any]:
 
 @pytest.fixture
 def vault(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Vault]:
-    """A scaffolded `k`-plugin vault at `kay-test`, with ontology and graph open.
+    """A scaffolded numbered-plugin vault at `kay-test`, with ontology and graph open.
 
     Function-scoped, and it has to be: `config_root` derives from `tmp_path`, the
     DuckDB sidecars hold a process-exclusive lock, and most consumers write to the

@@ -44,7 +44,7 @@ def test_git_vault_is_committable(git_vault: Vault) -> None:
 
 @pytest.mark.parametrize("vault", [{"plugin": "kernel"}], indirect=True)
 def test_vault_takes_an_indirect_plugin(vault: Vault) -> None:
-    """`company` is a kernel kind; the `k` plugin only overrides it."""
+    """`company` is a kernel kind; the numbered test plugin only overrides it."""
     assert "company" in vault.ontology.schemas
     assert "person" in vault.ontology.schemas
 

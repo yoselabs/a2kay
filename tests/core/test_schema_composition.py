@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, children_of
 from a2kay.services.ontology_store import OntologyStore
+from tests._vault import install_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -71,12 +72,11 @@ def test_parents_pass_the_meta_schema() -> None:
 
 
 def test_the_shipped_plugins_place_their_kinds_by_parents(tmp_path: Path) -> None:
-    from a2kay.bootstrap.install import install_bootstrap  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve("t", tmp_path / "vault", tmp_path / "cfg")
     layout.scaffold_config()
-    install_bootstrap(layout, plugin="k")
+    install_plugin(layout, plugin="numbered")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
 

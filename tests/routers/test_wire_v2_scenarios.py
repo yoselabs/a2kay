@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
-    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="k")
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
 def _refs(page: Any) -> list[str]:
@@ -189,7 +189,7 @@ def test_summaries_need_no_file_read(c: Components, monkeypatch: pytest.MonkeyPa
 
 def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
     capture = c.ontology.get("capture") if "capture" in c.ontology.schemas else None
-    if capture is None:  # the k plugin: install the kernel's capture shape for this test
+    if capture is None:  # a vault without it: install the kernel's capture shape for this test
         c.ontology.upsert(
             EntityType(
                 name="capture",

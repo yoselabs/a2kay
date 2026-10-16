@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import EntityType
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from tests._vault import install_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,13 +61,13 @@ def test_rewriting_the_gitignore_region_is_idempotent(tmp_path: Path) -> None:
 def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
     """A synced `.a2kay/ontology/` is authoritative — no overwrite, no re-bootstrap."""
     layout = _layout(tmp_path)
-    install_bootstrap(layout, plugin="k")
+    install_plugin(layout, plugin="numbered")
     # Simulate a synced user edit.
     proj = layout.ontology_dir / "project.yml"
     proj.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n", encoding="utf-8")
 
     # Re-init against the clone (non-force install).
-    install_bootstrap(layout, plugin="k")
+    install_plugin(layout, plugin="numbered")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     assert store.get("project").file_pattern == "Initiatives/{id}-{slug}/README.md"

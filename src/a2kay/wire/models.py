@@ -955,7 +955,7 @@ class TypeLine(_Lean):
     # Entities of this kind in the vault (06-orientation §4.3): the menu and the
     # counts are one enumeration, so they cannot disagree.
     count: int = 0
-    # The inline items this kind's entities carry (``employment`` on a person): never a
+    # The inline items this kind's entities carry (a person's rows of an inline kind): never a
     # row of their own. Left out when there are none.
     items: list[InlineCount] | None = None
 
@@ -969,7 +969,7 @@ class StatsSection(BaseModel):
     """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
 
     nodes_total: int = 0
-    #: Items inside an entity (a person's employment rows) that ``find`` lists as rows of their
+    #: Items inside an entity (for example a person's employment rows) that ``find`` lists as rows of their
     #: own kind; not in ``nodes_total``, so the two totals reconcile (mcp-feedback r3 §3).
     inline_items: int | None = None
     broken_refs: int = 0

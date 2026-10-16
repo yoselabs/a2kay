@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import init_vault
 from a2kay.core.typed_errors import TrustRequiredError
 from a2kay.services.jobs import run_job
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.trust import TrustStore
 from tests._helpers import write_job
+from tests._vault import init_plugin_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 def _layout(tmp_path: Path, plugin: str | None = None) -> VaultLayout:
-    return init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin=plugin)
+    return init_plugin_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin=plugin)
 
 
 def _trust(layout: VaultLayout) -> None:
@@ -42,7 +42,7 @@ def test_untrusted_vault_is_refused_without_exec(tmp_path: Path) -> None:
 
 
 def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
-    layout = _layout(tmp_path, plugin="k")  # id-based project path → K plugin
+    layout = _layout(tmp_path, plugin="numbered")  # id-based project path → numbered plugin
     write_job(
         layout,
         "mkproj",

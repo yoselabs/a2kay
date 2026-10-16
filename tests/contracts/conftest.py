@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import Components, build_components, init_vault
+from a2kay.app import Components, build_components
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._vault import init_plugin_vault
 from tests.coldvault import Manifest, build_cold_vault
 from tests.conftest import DEFAULT_INSTANCE
 from tests.contracts._ask import Answer, Call, ask
@@ -55,7 +56,7 @@ class ColdServer:
 def cold(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ColdServer]:
     base = tmp_path_factory.mktemp("coldvault")
     vault, config = base / "vault", base / "config"
-    init_vault(DEFAULT_INSTANCE, vault_root=vault, config_root=config, plugin="k")
+    init_plugin_vault(DEFAULT_INSTANCE, vault_root=vault, config_root=config, plugin="numbered")
     manifest = build_cold_vault(vault)
     components = build_components(DEFAULT_INSTANCE, vault_root=vault, config_root=config)
     try:

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize("plugin", ["none", "kernel", "k"])
+@pytest.mark.parametrize("plugin", ["none", "kernel", "numbered"])
 def test_every_vault_has_a_profile_kind_whatever_its_plugin(tmp_path: Path, plugin: str) -> None:
     v = build_vault(tmp_path, plugin=plugin)
     assert "profile" in CORE_KINDS

@@ -72,7 +72,8 @@ def _plugin_dir(plugin: str) -> Path:
 def _load_manifest(plugin: str) -> dict[str, Any]:
     manifest_path = _plugin_dir(plugin) / "plugin.yml"
     if not manifest_path.exists():
-        msg = f"unknown ontology plugin: {plugin!r} (no {manifest_path})"
+        bundled = sorted(m.parent.name for m in (_bootstrap_root() / "plugins").glob("*/plugin.yml"))
+        msg = f"unknown ontology plugin {plugin!r}: a2kay bundles {', '.join(bundled)}; {NONE_PLUGIN!r} installs no plugin"
         raise ValueError(msg)
     return _yaml.load(manifest_path.read_text(encoding="utf-8")) or {}
 
