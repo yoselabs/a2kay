@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from typing import cast
 
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 
@@ -21,6 +22,8 @@ OWN_COMMANDS: dict[str, str] = {
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
 }
+
+ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
 
 # The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
 _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
@@ -42,6 +45,12 @@ def _subcommand(argv: list[str]) -> str | None:
         elif not tok.startswith("-"):
             return tok
     return None
+
+
+def _verb_after(argv: list[str], word: str) -> str | None:
+    """The first token after ``word`` that is not a flag (``admin`` -> its verb)."""
+    rest: list[str] = argv[argv.index(word) + 1 :] if word in argv else []
+    return next((tok for tok in rest if not tok.startswith("-")), None)
 
 
 def _own_args(argv: list[str], verb: str) -> list[str]:
@@ -264,6 +273,66 @@ def _run_init(argv: list[str]) -> None:
         print("a2kay: not a git repository yet — history needs one: run `git init` there")
 
 
+def _run_admin_reid(argv: list[str]) -> None:
+    """Rename entity ids in the vault and rewrite every reference to them (offline owner tool).
+
+    ``a2kay admin reid OLD NEW`` or ``a2kay admin reid --map FILE`` (a JSON object of
+    ``{"type/old": "type/new"}``). Stop the server first: this edits files directly, runs no
+    version-control command, and takes the vault's owner lock. ``--dry-run`` prints the plan
+    and writes nothing.
+    """
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.owner_lock import OwnerLock  # noqa: PLC0415
+    from a2kay.core.typed_errors import InvalidArgumentError  # noqa: PLC0415
+    from a2kay.services.files.reid import apply_reid, plan_reid  # noqa: PLC0415
+    from a2kay.services.ontology_store import OntologyStore  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay admin reid", description=ADMIN_REID_HELP)
+    parser.add_argument("pair", nargs="*", help="OLD NEW: one rename, as type/id type/id")
+    parser.add_argument("--map", type=Path, default=None, help='a JSON file of {"type/old": "type/new"} pairs, applied in one pass')
+    parser.add_argument("--dry-run", action="store_true", help="print the plan (moves, rewrite counts per file); change nothing")
+    parser.add_argument("--vault", type=Path, default=None, help="the vault (default: the current folder)")
+    parser.add_argument("--instance", default="default", help="the instance whose lock to take")
+    parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
+    args = parser.parse_args(_own_args(_own_args(argv, "admin"), "reid"))
+    if len(args.pair) not in {0, 2} or (args.map is None) == (len(args.pair) == 0):
+        parser.error("give one pair (OLD NEW) or --map FILE")
+    pairs: dict[str, str] = {args.pair[0]: args.pair[1]} if args.pair else {}
+    try:
+        if args.map is not None:
+            loaded: object = json.loads(Path(args.map).read_text(encoding="utf-8"))
+            if not isinstance(loaded, dict) or not all(isinstance(v, str) for v in cast("dict[object, object]", loaded).values()):
+                parser.error('--map must hold a JSON object of {"type/old": "type/new"}')
+            pairs = {str(k): str(v) for k, v in cast("dict[object, object]", loaded).items()}
+        layout = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config)
+        if not layout.is_vault():
+            msg = f"{layout.vault_root} is not an a2kay vault (run `a2kay init`)"
+            raise NotAVaultError(msg)  # noqa: TRY301
+        ontology = OntologyStore.for_layout(layout)
+        ontology.load()
+        lock = None if args.dry_run else OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
+        try:
+            plan = plan_reid(layout.vault_root, ontology.schemas, pairs)
+            for line in plan.report():
+                print(f"a2kay: {line}")
+            if args.dry_run:
+                print("a2kay: dry run: nothing was written")
+            elif plan.changes_anything:
+                apply_reid(layout.vault_root, plan, ontology.schemas)
+                print("a2kay: done; run `a2kay admin reindex` before the server starts again")
+            else:
+                print("a2kay: nothing to rename")
+        finally:
+            if lock is not None:
+                lock.release()
+    except (InvalidArgumentError, NotAVaultError, OwnerConflictError, OSError, ValueError) as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
 def _run_owner_login_item(argv: list[str]) -> None:
     """Install/remove/report the macOS LaunchAgent that keeps the owner app always-on.
 
@@ -323,6 +392,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if subcommand == "init":
         _run_init(argv)
+        return
+    if subcommand == "admin" and _verb_after(argv, "admin") == "reid":
+        _run_admin_reid(argv)
         return
     native = {
         "token": _run_token,

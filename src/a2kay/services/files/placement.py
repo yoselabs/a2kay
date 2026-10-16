@@ -117,13 +117,29 @@ class EntityPlacement:
         IS the name.
         """
         needed = set(schema.placement.for_parent(has_parent=parent is not None).placeholders)
+        parent_path = self.parent_path_of(parent) if PARENT_PATH in needed else None
+        args = self.fill_args(schema, id_=id_, title=title, parent_path=parent_path)
+        if "n" in needed:
+            args["n"] = self.next_position(schema, args)
+        return args
+
+    @staticmethod
+    def fill_args(
+        schema: EntityType, *, id_: str, title: str | None, parent_path: str | None, n: int | str | None = None
+    ) -> dict[str, Any]:
+        """:meth:`build_args` without the vault: the same placeholders from facts already in hand.
+
+        ``parent_path`` is the folder the parent is placed in (``None``: no parent); ``n`` is
+        a position to keep, as a rename does. A create leaves ``n`` out and mints it.
+        """
+        needed = set(schema.placement.for_parent(has_parent=parent_path is not None).placeholders)
         args: dict[str, Any] = {"id": id_}
         if {"id", "n"} & needed:
             args["slug"] = slugify(title) if title else id_
         else:
             args["slug"] = id_
-        if PARENT_PATH in needed:
-            args["parent_path"] = self.parent_path_of(parent)
+        if parent_path is not None:
+            args[PARENT_PATH] = parent_path
         # Date-derived placeholders (journal-kind D-B): {yyyy}/{mm} thread from a
         # YYYY-MM-DD id — no core file_pattern change, just args the pattern needs.
         if {"yyyy", "mm"} & needed:
@@ -131,8 +147,8 @@ class EntityPlacement:
             if match:
                 args.setdefault("yyyy", match.group(1))
                 args.setdefault("mm", match.group(2))
-        if "n" in needed:
-            args["n"] = self.next_position(schema, args)
+        if "n" in needed and n is not None:
+            args["n"] = n
         return args
 
     def id_on_disk(self, schema: EntityType, args: dict[str, Any]) -> bool:
@@ -220,27 +236,13 @@ class EntityPlacement:
         Returns the file it wrote (vault-relative), ``None`` when nothing changed.
         """
         retired = self._retired()
-        held = retired.get(type_)
-        if numeric:
-            if not id_.isdigit() or (isinstance(held, int) and int(id_) <= held):
-                return None
-            retired[type_] = int(id_)
-        else:
-            slugs = held if isinstance(held, list) else []
-            if id_ in slugs:
-                return None
-            retired[type_] = sorted([*slugs, id_])
-        path = self._vault / RETIRED_IDS
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(dict(sorted(retired.items())), indent=2) + "\n", encoding="utf-8")
+        if not retire_id(retired, type_, id_, numeric=numeric):
+            return None
+        write_retired(self._vault, retired)
         return RETIRED_IDS
 
     def _retired(self) -> dict[str, int | list[str]]:
-        try:
-            raw: dict[str, int | list[str]] = json.loads((self._vault / RETIRED_IDS).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return {}
-        return raw
+        return read_retired(self._vault)
 
     # --- relocation -------------------------------------------------------
 
@@ -271,6 +273,43 @@ class EntityPlacement:
             else:
                 shutil.copy2(src, dst)
                 src.unlink()
+
+
+# --- the retired-ids ledger, as plain data ---------------------------------
+
+
+def read_retired(vault: Path) -> dict[str, int | list[str]]:
+    """The vault's retired ids: per type the highest number or the list of slugs; empty when none."""
+    try:
+        raw: dict[str, int | list[str]] = json.loads((vault / RETIRED_IDS).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    return raw
+
+
+def retire_id(retired: dict[str, int | list[str]], type_: str, id_: str, *, numeric: bool) -> bool:
+    """Record ``id_`` in ``retired`` (edited in place); ``True`` when that changed anything.
+
+    The one rule for both shapes, so a delete and a rename retire an id the same way.
+    """
+    held = retired.get(type_)
+    if numeric:
+        if not id_.isdigit() or (isinstance(held, int) and int(id_) <= held):
+            return False
+        retired[type_] = int(id_)
+        return True
+    slugs = held if isinstance(held, list) else []
+    if id_ in slugs:
+        return False
+    retired[type_] = sorted([*slugs, id_])
+    return True
+
+
+def write_retired(vault: Path, retired: dict[str, int | list[str]]) -> None:
+    """Write the ledger back, types in order."""
+    path = vault / RETIRED_IDS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(sorted(retired.items())), indent=2) + "\n", encoding="utf-8")
 
 
 # --- where a declared entity lives, when the index cannot be asked ---------
@@ -362,5 +401,8 @@ __all__ = [
     "declared_path",
     "profile_kernel_path",
     "read_entity_markdown",
+    "read_retired",
     "resolve_entity_path",
+    "retire_id",
+    "write_retired",
 ]
