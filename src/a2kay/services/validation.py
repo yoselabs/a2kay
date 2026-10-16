@@ -86,11 +86,10 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "broken_ref": "warn",
     "schema_drift": "warn",
     "frontmatter_parse": "block",  # always block, per spec
-    "id_written_twice": "warn",  # a frontmatter id beside a name that carries one (ADR 0036); ratchet posture
+    "id_written_twice": "warn",  # a frontmatter id beside the file name that holds it (ADR 0036, 0050); ratchet posture
     "unplaced_file": "warn",  # a file declaring a kind whose name fits none of its patterns (ADR 0036)
     "relation_as_field": "block",  # a child written as a field: a second way to store it
     "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename)
-    "duplicate_position": "warn",  # two files share a {n} in one folder (ADR 0036): a naming problem, never a block
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
     # A link field is the ontology saying "this is an edge" (ADR 0038). A value that
     # cannot be read as a link is no edge at all; a link to a kind the field does not
@@ -128,6 +127,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "path_link": "warn",
     "link_label_mismatch": "warn",
     "duplicate_entity": "warn",
+    "duplicate_alias": "warn",  # two entities in one scope answer to one alias (ADR 0050): a link by it is ambiguous
+    "shadowed_name": "warn",  # a name inside a scope hides one outside it (ADR 0050)
     "known_key_in_extra": "warn",
     # A write names a field of a plugin the vault no longer has (ADR 0042 item 11): its fields are
     # kept, and nothing validates new data for them. Block.
@@ -259,7 +260,7 @@ class RefResolver(Protocol):
     """
 
     def resolve(
-        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
+        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None, scope: str | None = None
     ) -> tuple[str | None, list[tuple[str, float]]]: ...
 
 
@@ -675,7 +676,7 @@ def _check_links(schema: EntityType, fields: Mapping[str, Any], resolver: RefRes
         target = value.ref if value.ref is not None else _only_match_outside(value.text, kinds, schema.name, resolver)
         if target is not None and target.type not in kinds:
             takes = " or ".join(sorted(kinds))
-            facts = {"ref": f"{target.type}/{target.id}", "actual_kind": target.type, "accepted_kinds": sorted(kinds)}
+            facts = {"ref": target.anchor, "actual_kind": target.type, "accepted_kinds": sorted(kinds)}
             out.append(Finding("link_target", f"{where}:takes a {takes}, got a {target.type} ({value.anchor})", field=where, facts=facts))
     return out
 

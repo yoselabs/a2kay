@@ -16,12 +16,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services.validation import Entity, ValidationService
 
 
 def _type(name: str = "note", **kw: object) -> EntityType:
-    return EntityType(name=name, file_pattern="Notes/{slug}.md", shape="leaf", **kw)  # type: ignore[arg-type]
+    return EntityType(id=IdSpec(type="slug"), name=name, file_pattern="Notes/{slug}.md", shape="leaf", **kw)  # type: ignore[arg-type]
 
 
 # --- the unit ----------------------------------------------------------------
@@ -76,8 +76,10 @@ def test_entity_ref_is_gone() -> None:
 
 
 class _NoResolver:
-    def resolve(self, link_text: str, source_type: str, *, kinds: object = None) -> tuple[None, list[tuple[str, float]]]:
-        del link_text, source_type, kinds
+    def resolve(
+        self, link_text: str, source_type: str, *, kinds: object = None, scope: str | None = None
+    ) -> tuple[None, list[tuple[str, float]]]:
+        del link_text, source_type, kinds, scope
         return None, []
 
     def list_pending_for(self, target_name_text: str) -> list[str]:

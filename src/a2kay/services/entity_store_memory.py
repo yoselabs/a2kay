@@ -35,6 +35,7 @@ from a2kay.core.aspects import attached
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
 from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, moved_stamp, server_owned_frontmatter
 from a2kay.core.field_patch import apply_patch
+from a2kay.core.ids import dated_id
 from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
@@ -154,12 +155,12 @@ class MemoryEntityStore:
         title = held.fields.get("title")
         args: dict[str, Any] = {
             "id": held.id,
-            "slug": slugify(str(title)) if title and {"id", "n"} & set(schema.placement.placeholders) else held.id,
+            "slug": slugify(str(title)) if title and "id" in schema.placement.placeholders else held.id,
         }
         if held.parent is not None:
             args["parent_path"] = f"{held.parent.type}/{held.parent.id}"
         try:
-            return schema.placement.path_for({"n": 1, **args})
+            return schema.placement.path_for(args)
         except (KeyError, ValueError):
             return f"{schema.name}/{held.id}.md"
 
@@ -179,11 +180,13 @@ class MemoryEntityStore:
         title = fields.get("title")
         resolved_id = id_
         if resolved_id is None:
-            if schema.placement.mints_numeric_id:
+            if schema.id.type == "number":
                 self._minted[type_] = self._minted.get(type_, 0) + 1
                 resolved_id = str(self._minted[type_])
-            elif title is not None and str(title).strip():  # a blank title names nothing
+            elif schema.id.type == "slug" and title is not None and str(title).strip():  # a blank title names nothing
                 resolved_id = slugify(str(title))
+            elif schema.id.type in {"date", "instant"} and (derived := dated_id(schema, fields)) is not None:
+                resolved_id = derived
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
                 raise IdRequiredError(msg, details={"type": type_})
@@ -196,6 +199,9 @@ class MemoryEntityStore:
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
         now = datetime.now(UTC)
         held_fields = self._links(type_, fields)
+        if schema.handle is not None and parent is not None:
+            siblings = (int(h.fields.get("handle") or 0) for h in self._held.values() if h.parent == parent)
+            held_fields = {**held_fields, "handle": 1 + max(siblings, default=0)}
         held = _Held(
             type=type_,
             id=resolved_id,

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import resolution_key
 from a2kay.core.write_plan import create_fields, members, own_keys, plan_update, without_nulls
@@ -19,6 +19,7 @@ from a2kay.core.write_plan import create_fields, members, own_keys, plan_update,
 _NOW = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
 _NOTE = EntityType(
+    id=IdSpec(type="slug"),
     name="note",
     file_pattern="Notes/{slug}.md",
     shape="leaf",
@@ -31,7 +32,11 @@ _NOTE = EntityType(
     ),
 )
 _CAPTURE = EntityType(
-    name="capture", file_pattern="Inbox/{slug}.md", shape="leaf", fields=(FieldSpec(name="title"), FieldSpec(name="arrived_at"))
+    id=IdSpec(type="slug"),
+    name="capture",
+    file_pattern="Inbox/{slug}.md",
+    shape="leaf",
+    fields=(FieldSpec(name="title"), FieldSpec(name="arrived_at")),
 )
 _KINDS = ("note", "capture")
 

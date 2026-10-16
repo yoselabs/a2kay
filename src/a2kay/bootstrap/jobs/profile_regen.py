@@ -1,4 +1,4 @@
-"""profile-regen — the first real triggered job (ADR 0016 layer 2, ADR 0024).
+"""profile-regen — the first real triggered job (ADR 0037 layer 2, ADR 0024).
 
 Regenerates the emergent identity overlay ``Profile/me.distilled.md`` from the
 hand-written kernel ``Profile/me.md`` plus the entities that link to it (which

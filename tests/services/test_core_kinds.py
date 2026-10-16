@@ -46,7 +46,7 @@ def test_a_core_kind_cannot_be_deleted(tmp_path: Path) -> None:
 def test_a_vault_override_of_a_core_kind_wins(tmp_path: Path) -> None:
     v = build_vault(tmp_path, plugin="none")
     (v.layout.ontology_dir / "profile.yml").write_text(
-        "name: profile\nfile_pattern: Identity/me.md\nwhen_to_use: Who I am.\nshape: leaf\n",
+        "name: profile\nid: {type: given}\nfile_pattern: Identity/me.md\nwhen_to_use: Who I am.\nshape: leaf\n",
         encoding="utf-8",
     )
     v.ontology.load()

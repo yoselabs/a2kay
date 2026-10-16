@@ -99,13 +99,27 @@ def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> No
 
 def test_a_name_several_entities_answer_to_is_refused(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
-    run(entity.create(type_="decision", fields=decider(entity), title="Alpha", parent="project/1"))
+    run(entity.create(type_="project", id_="3", title="Gamma"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1"))
 
     with pytest.raises(ValidationFailedError) as caught:
-        run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+        run(entity.create(type_="project", id_="2", title="Beta", body="See [[Zeta]].\n"))
 
     (finding,) = _findings(caught)
     assert len(finding["candidates"]) == 2
+
+
+def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="project", id_="3", title="Gamma"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3"))
+    mine = run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1"))
+
+    run(entity.create(type_="signal", title="Gauge reading", parent="project/1", fields={"date": "2026-10-01"}, body="Backs [[Zeta]].\n"))
+
+    (signal,) = [r for r in run(entity.read(ref=mine.ref)).links if r.dir == "in"]
+    assert signal.edge == "mention"
 
 
 def test_a_near_name_the_caller_may_not_see_is_not_offered(tmp_path: Path) -> None:

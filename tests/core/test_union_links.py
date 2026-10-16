@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.field_types import parse, type_token_error
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import LinkTargetKindError
 from a2kay.services.graph_indexer import link_scopes
 from tests._helpers import run
@@ -28,6 +28,7 @@ def test_the_grammar_reads_a_union() -> None:
 
 def test_resolution_is_narrowed_to_the_named_kinds() -> None:
     project = EntityType(
+        id=IdSpec(type="slug"),
         name="project",
         file_pattern="Projects/{slug}/README.md",
         shape="container",

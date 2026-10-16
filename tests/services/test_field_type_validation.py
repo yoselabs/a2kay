@@ -7,13 +7,14 @@ import datetime as dt
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import statements_field
 
 
 def _svc() -> ValidationService:
     schema = EntityType(
+        id=IdSpec(type="number"),
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",
@@ -77,6 +78,7 @@ def test_missing_required_field_still_warns_required_field_only() -> None:
 
 def _svc_statements() -> ValidationService:
     schema = EntityType(
+        id=IdSpec(type="number"),
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
         shape="container",
@@ -111,6 +113,7 @@ def test_nested_wellformed_value_is_clean() -> None:
 def _svc_nested_date() -> ValidationService:
     """A ``datetime`` sub-field inside an ``object`` — where the normalizer stopped."""
     schema = EntityType(
+        id=IdSpec(type="number"),
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
         shape="container",
@@ -184,7 +187,13 @@ def test_a_date_two_levels_down_is_normalized() -> None:
 
 
 def _svc_supports_statements() -> ValidationService:
-    schema = EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", shape="container", fields=(statements_field(),))
+    schema = EntityType(
+        id=IdSpec(type="number"),
+        name="company",
+        file_pattern="Companies/{id}-{slug}/README.md",
+        shape="container",
+        fields=(statements_field(),),
+    )
     return ValidationService(schemas={"company": schema})
 
 

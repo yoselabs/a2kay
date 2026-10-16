@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.vault_placement import VaultPlacement, infer_shape
 
 _CONTAINER = VaultPlacement(pattern="Projects/{id}-{slug}/README.md", shape="container")
@@ -40,13 +40,6 @@ def test_needs_parent_is_the_parent_path_placeholder() -> None:
     assert _NESTED.needs_parent
     assert not _CONTAINER.needs_parent
     assert not _SINGLETON.needs_parent
-
-
-def test_mints_numeric_id_needs_a_slot_to_put_a_number_in() -> None:
-    assert _CONTAINER.mints_numeric_id  # {id}
-    assert _NESTED.mints_numeric_id  # {n:04}
-    assert not _LEAF.mints_numeric_id, "a slug-only type has nowhere to write a minted number"
-    assert not _SINGLETON.mints_numeric_id
 
 
 def test_is_container_reads_the_resolved_shape() -> None:
@@ -87,13 +80,19 @@ def test_infer_shape_asks_whether_the_type_owns_a_folder(pattern: str, expected:
 
 def test_a_types_placement_comes_from_its_authored_keys() -> None:
     """No ontology format change: ``placement`` is derived, not a second declaration."""
-    schema = EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container", when_to_use="x")
+    schema = EntityType(
+        id=IdSpec(type="number"),
+        name="project",
+        file_pattern="Projects/{id}-{slug}/README.md",
+        shape="container",
+        when_to_use="x",
+    )
     assert schema.placement.pattern == schema.file_pattern
     assert schema.placement.shape == "container"
 
 
 def test_a_declared_shape_wins_over_the_inferred_one() -> None:
-    schema = EntityType(name="odd", file_pattern="Odd/{slug}.md", shape="container", when_to_use="x")
+    schema = EntityType(id=IdSpec(type="slug"), name="odd", file_pattern="Odd/{slug}.md", shape="container", when_to_use="x")
     assert infer_shape(schema.file_pattern) == "leaf"
     assert schema.placement.is_container, "the declared shape is what placement reports"
 
@@ -136,4 +135,10 @@ def test_either_place_matches() -> None:
 
 def test_a_root_pattern_must_not_name_a_parent() -> None:
     with pytest.raises(ValueError, match="root_pattern"):
-        EntityType(name="j", file_pattern="{parent_path}/j/{slug}.md", shape="leaf", root_pattern="{parent_path}/{slug}.md")
+        EntityType(
+            id=IdSpec(type="slug"),
+            name="j",
+            file_pattern="{parent_path}/j/{slug}.md",
+            shape="leaf",
+            root_pattern="{parent_path}/{slug}.md",
+        )

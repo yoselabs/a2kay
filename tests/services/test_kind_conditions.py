@@ -10,10 +10,11 @@ import pytest
 
 from a2kay.core.entity import Entity
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import Condition, EntityType, FieldSpec
+from a2kay.core.schema import Condition, EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import ValidationService
 
 _CLAIM = EntityType(
+    id=IdSpec(type="slug"),
     name="claim",
     file_pattern="Claims/{slug}.md",
     shape="leaf",
@@ -83,6 +84,7 @@ def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:
     raw = {
         "name": "claim",
         "file_pattern": "Claims/{slug}.md",
+        "id": {"type": "slug"},
         "shape": "leaf",
         "when_to_use": "x",
         "fields": [{"name": "status", "type": "string"}],

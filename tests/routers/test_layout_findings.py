@@ -67,7 +67,7 @@ def test_an_id_written_only_in_frontmatter_is_not_reported(tmp_path: Path) -> No
         tmp_path,
         {
             "Projects/136-a2kay/README.md": "---\ntype: project\ntitle: a2kay\n---\n",
-            "Projects/136-a2kay/decisions/0001-go.md": "---\ntype: decision\nid: '0151'\ntitle: Go\n---\n",
+            "Projects/136-a2kay/artifacts/go.md": "---\ntype: artifact\nid: go\ntitle: Go\n---\n",
         },
     )
 

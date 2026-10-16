@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 
@@ -26,9 +26,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _SCHEMAS: dict[str, EntityType] = {
-    "project": EntityType(name="project", file_pattern="Projects/{slug}/README.md", shape="container"),
-    "timeline": EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf"),
-    "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{slug}.md", shape="leaf"),
+    "project": EntityType(id=IdSpec(type="slug"), name="project", file_pattern="Projects/{slug}/README.md", shape="container"),
+    "timeline": EntityType(id=IdSpec(type="given"), name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf"),
+    "decision": EntityType(id=IdSpec(type="slug"), name="decision", file_pattern="{parent_path}/decisions/{slug}.md", shape="leaf"),
 }
 _CHILD = "kay://entity/decision/pick"
 _PARENT = "kay://entity/project/alpha"

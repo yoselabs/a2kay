@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import identify
@@ -16,9 +16,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _SCHEMAS = {
-    "project": EntityType(name="project", file_pattern="Projects/{id:03}-{slug}/README.md", shape="container"),
-    "note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
-    "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md", shape="leaf"),
+    "project": EntityType(id=IdSpec(type="number"), name="project", file_pattern="Projects/{id:03}-{slug}/README.md", shape="container"),
+    "note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
+    "decision": EntityType(
+        id=IdSpec(type="number"), name="decision", file_pattern="{parent_path}/decisions/{id:04}-{slug}.md", shape="leaf"
+    ),
 }
 
 
@@ -44,17 +46,13 @@ def test_a_slug_named_kind_takes_its_id_from_frontmatter_then_the_slug() -> None
     assert fresh.id == "price-ideas"
 
 
-def test_a_position_is_never_the_id() -> None:
-    got = identify("Projects/085-acme/decisions/0003-use-duckdb.md", {"id": 42}, _SCHEMAS)
-    assert got is not None
-    assert (got.type, got.id) == ("decision", "42")
-    assert got.captures["n"] == "0003"
-
-
 @pytest.mark.parametrize("registration", [("loose", "tight"), ("tight", "loose")])
 def test_the_most_specific_pattern_wins_whatever_the_registration_order(registration: tuple[str, str]) -> None:
     patterns = {"loose": "Items/{slug}.md", "tight": "Items/{id}-{slug}.md"}
-    schemas = {name: EntityType(name=name, file_pattern=patterns[name], shape=infer_shape(patterns[name])) for name in registration}
+    schemas = {
+        name: EntityType(id=IdSpec(type="given"), name=name, file_pattern=patterns[name], shape=infer_shape(patterns[name]))
+        for name in registration
+    }
     got = identify("Items/7-thing.md", {}, schemas)
     assert got is not None
     assert (got.type, got.captures) == ("tight", {"id": "7", "slug": "thing"})
@@ -62,8 +60,8 @@ def test_the_most_specific_pattern_wins_whatever_the_registration_order(registra
 
 def test_a_declared_type_decides_when_its_own_pattern_matches() -> None:
     schemas = {
-        "loose": EntityType(name="loose", file_pattern="Items/{slug}.md", shape="leaf"),
-        "tight": EntityType(name="tight", file_pattern="Items/{id}-{slug}.md", shape="leaf"),
+        "loose": EntityType(id=IdSpec(type="slug"), name="loose", file_pattern="Items/{slug}.md", shape="leaf"),
+        "tight": EntityType(id=IdSpec(type="number"), name="tight", file_pattern="Items/{id}-{slug}.md", shape="leaf"),
     }
     declared = identify("Items/7-thing.md", {"type": "loose"}, schemas)
     path_only = identify("Items/7-thing.md", {}, schemas)

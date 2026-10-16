@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.link import parse_link_fields
+from a2kay.core.schema import IdSpec
 from a2kay.services.graph_indexer import _index_edges_for
 from a2kay.services.graph_inline_index import inline_items
 from tests._helpers import statements_field
@@ -83,11 +84,12 @@ _BODY = "Body names [[robin]] and [[a-ghost]].\n"
 
 
 def test_extraction_emits_without_reading_the_graph() -> None:
-    from a2kay.core.schema import EntityType, FieldSpec  # noqa: PLC0415
+    from a2kay.core.schema import EntityType, FieldSpec  # noqa: PLC0415, IdSpec
 
     store = _WriteOnlyStore()
     uri = "kay://entity/company/acme"
     schema = EntityType(
+        id=IdSpec(type="slug"),
         name="company",
         file_pattern="Companies/{slug}/README.md",
         shape="container",

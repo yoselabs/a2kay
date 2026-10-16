@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from a2kay.core.schema import CheckName, EntityType, FieldSpec, Severity
+from a2kay.core.schema import CheckName, EntityType, FieldSpec, IdSpec, Severity
 from a2kay.services.validation import (
     BrokenRef,
     Entity,
@@ -14,6 +14,7 @@ from a2kay.services.validation import (
 
 def _project_schema(**overrides: Severity) -> EntityType:
     return EntityType(
+        id=IdSpec(type="number"),
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",
@@ -23,7 +24,9 @@ def _project_schema(**overrides: Severity) -> EntityType:
 
 
 # A kind placed inside its parent's folder, so `project → timeline` is a child relation.
-_TIMELINE = EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf", parents=("project",))
+_TIMELINE = EntityType(
+    id=IdSpec(type="given"), name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf", parents=("project",)
+)
 
 
 def test_validate_entity_ok_when_all_required_present() -> None:
@@ -72,8 +75,10 @@ class _StubResolver:
         self.known = known
         self.candidates = candidates or {}
 
-    def resolve(self, link_text: str, source_type: str, *, kinds: object = None) -> tuple[str | None, list[tuple[str, float]]]:
-        del source_type, kinds
+    def resolve(
+        self, link_text: str, source_type: str, *, kinds: object = None, scope: str | None = None
+    ) -> tuple[str | None, list[tuple[str, float]]]:
+        del source_type, kinds, scope
         if link_text in self.known:
             return self.known[link_text], []
         return None, self.candidates.get(link_text, [])

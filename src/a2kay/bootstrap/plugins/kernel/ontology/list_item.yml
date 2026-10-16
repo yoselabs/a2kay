@@ -1,5 +1,7 @@
 name: list_item
-file_pattern: "{parent_path}/{n:04}-{slug}.md"
+id: {type: number}
+handle: {format: "{n}", scope: parent}
+file_pattern: "{parent_path}/{id:04}-{slug}.md"
 when_to_use: "One item in a list, with its own status."
 shape: leaf
 time: date

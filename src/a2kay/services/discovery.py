@@ -102,7 +102,7 @@ def _body(vault: Path, rel: str) -> str | None:
 def _is_stub(vault: Path, rel: str) -> bool:
     """A `*.distilled.md` is a stub if absent or carries no substantive body.
 
-    Distilled overlays are regen targets (ADR 0016); until regen runs they are
+    Distilled overlays are regen targets (ADR 0037); until regen runs they are
     placeholders. We treat HTML-comment-only / near-empty bodies as stubs so the
     `user`/`memory` sections fall back to the hand-authored kernel.
     """
@@ -282,6 +282,7 @@ def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
     return KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,
+        handle=schema.handle.format if schema.handle is not None else None,
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
         fields=[field_definition(f) for f in schema.fields if not f.aspects],
@@ -503,7 +504,7 @@ def profile_suggestion(
     max_recent: int = 5,
     visibility: Visibility,
 ) -> ProfileSuggestResult:
-    """Assemble the non-mutating profile-kernel-edit proposal packet (ADR 0016).
+    """Assemble the non-mutating profile-kernel-edit proposal packet (ADR 0037).
 
     Deterministic (no LLM): the current full kernel body plus identity signals —
     backlinks projecting identity, recently-touched entities, per-type counts, and

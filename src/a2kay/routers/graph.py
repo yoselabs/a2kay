@@ -29,7 +29,6 @@ from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import content_findings
-from a2kay.services.files.identity import position_clashes
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
@@ -350,19 +349,6 @@ class GraphRouter(verb.Router):
                     check="type_mismatch",
                     reason=f"{node.uri}: frontmatter_type={fm_type} path_type={path_type} (path wins)",
                     severity=self._validation.severity_for("type_mismatch", node.type),
-                ),
-            )
-        # Two files sharing a `{n}` in one folder (ADR 0036). a2kay mints the highest
-        # position plus one, so only a hand rename produces this; both entities stay
-        # addressable by id, which is why it is reported and never blocks.
-        located = [(n.type, n.path) for n in self._graph.all_nodes(visibility=FULL) if n.path]
-        for type_, position, paths in position_clashes(located, self._validation.schemas()):
-            finding_rows.append(
-                SchemaFindingRow(
-                    type=type_,
-                    check="duplicate_position",
-                    reason=f"{', '.join(paths)}: share position {position} in one folder",
-                    severity=self._validation.severity_for("duplicate_position", type_),
                 ),
             )
         # A fact past its `expires` date (ontology-v2 D4): reported, never rewritten —

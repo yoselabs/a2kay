@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
@@ -38,8 +38,9 @@ if TYPE_CHECKING:
 
 def _schemas() -> dict[str, EntityType]:
     return {
-        "person": EntityType(name="person", file_pattern="People/{slug}/README.md", shape="container"),
+        "person": EntityType(id=IdSpec(type="slug"), name="person", file_pattern="People/{slug}/README.md", shape="container"),
         "company": EntityType(
+            id=IdSpec(type="slug"),
             name="company",
             file_pattern="Companies/{slug}/README.md",
             shape="container",
@@ -49,8 +50,8 @@ def _schemas() -> dict[str, EntityType]:
                 statements_field(),
             ),
         ),
-        "note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
-        "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{slug}.md", shape="leaf"),
+        "note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
+        "decision": EntityType(id=IdSpec(type="slug"), name="decision", file_pattern="{parent_path}/decisions/{slug}.md", shape="leaf"),
     }
 
 

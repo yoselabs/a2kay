@@ -93,10 +93,12 @@ def test_profile_is_a_singleton(tmp_path: Path) -> None:
     assert store.get("profile").cardinality_per_instance == 1
 
 
-def test_decision_uses_padded_n_pattern(tmp_path: Path) -> None:
-    """Decision file_pattern MUST use 4-digit n padding. decision is a kernel kind."""
-    store = _store(_install(tmp_path))
-    assert "{n:04}" in store.get("decision").file_pattern
+def test_decision_is_numbered_per_project_and_padded_in_its_name(tmp_path: Path) -> None:
+    """A decision's id is a global number written padded in its file name; its handle is numbered per project (ADR 0050)."""
+    decision = _store(_install(tmp_path)).get("decision")
+    assert "{id:04}" in decision.file_pattern
+    assert decision.id.type == "number"
+    assert decision.handle is not None and decision.handle.format == "ADR {n:04}"
 
 
 def test_a_plugin_layered_over_the_kernel_overrides_its_kinds_file_pattern(tmp_path: Path) -> None:
@@ -186,12 +188,17 @@ def test_existing_constitution_preserved_without_force(tmp_path: Path) -> None:
     [
         # A user-edited type YAML must survive a non-force install.
         pytest.param(
-            "name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n",
+            "name: project\nid: {type: number}\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n",
             False,
             "Initiatives",
             id="user_override_persists_across_reinstall",
         ),
-        pytest.param("name: project\nfile_pattern: BAD\nshape: leaf\n", True, "Projects/{slug}/README.md", id="force_install_overwrites"),
+        pytest.param(
+            "name: project\nid: {type: slug}\nfile_pattern: BAD\nshape: leaf\n",
+            True,
+            "Projects/{slug}/README.md",
+            id="force_install_overwrites",
+        ),
     ],
 )
 def test_a_reinstall_over_an_edited_type_yaml(tmp_path: Path, edit: str, force: bool, expected: str) -> None:

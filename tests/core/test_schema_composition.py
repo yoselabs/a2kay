@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, children_of
+from a2kay.core.schema import EntityType, IdSpec, children_of
 from a2kay.services.ontology_store import OntologyStore
 from tests._vault import install_plugin
 
@@ -14,11 +14,17 @@ if TYPE_CHECKING:
 
 
 def _kind(name: str, *parents: str) -> EntityType:
-    return EntityType(name=name, file_pattern=f"{{parent_path}}/{name}s/{{slug}}.md", shape="leaf", parents=parents)
+    return EntityType(
+        id=IdSpec(type="given"),
+        name=name,
+        file_pattern=f"{{parent_path}}/{name}s/{{slug}}.md",
+        shape="leaf",
+        parents=parents,
+    )
 
 
 def test_children_of_reads_the_children_s_own_parents() -> None:
-    project = EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container")
+    project = EntityType(id=IdSpec(type="number"), name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container")
     schemas = [project, _kind("decision", "project", "research"), _kind("note", "project"), _kind("photo", "album")]
 
     assert children_of("project", schemas) == ["decision", "note"]
@@ -27,7 +33,7 @@ def test_children_of_reads_the_children_s_own_parents() -> None:
 
 
 def test_a_kind_with_no_parents_lives_nowhere_but_the_root() -> None:
-    thing = EntityType(name="thing", file_pattern="Things/{slug}.md", shape="leaf")
+    thing = EntityType(id=IdSpec(type="slug"), name="thing", file_pattern="Things/{slug}.md", shape="leaf")
 
     assert thing.parents == ()
     assert children_of("thing", [thing]) == []
@@ -37,6 +43,7 @@ def test_parents_pass_the_meta_schema() -> None:
     raw = {
         "name": "decision",
         "file_pattern": "{parent_path}/decisions/{slug}.md",
+        "id": {"type": "slug"},
         "shape": "leaf",
         "when_to_use": "A decision.",
         "parents": ["project"],

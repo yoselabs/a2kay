@@ -82,7 +82,7 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
-#: The identity kernel: the one `profile` entity (ADR 0016, ADR 0037).
+#: The identity kernel: the one `profile` entity (ADR 0037).
 _KERNEL = entity_ref("profile", "me")
 
 # Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
@@ -307,8 +307,8 @@ class AdminRouter(verb.Router):
         return self._reconcile(paths)
 
     def _reconcile(self, paths: Sequence[str] | None) -> ReconcileResult:
-        def emit(type_: str, id_: str, _uri: str, op: ChangeOp) -> None:
-            publish_change(self._events, entity_ref(type_, id_), op, instance=self._layout.instance)
+        def emit(_type: str, _id: str, uri: str, op: ChangeOp) -> None:
+            publish_change(self._events, parse_uri(uri), op, instance=self._layout.instance)
 
         report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, self._indexes, on_change=emit, paths=paths)
         return ReconcileResult(
@@ -555,7 +555,7 @@ class AdminRouter(verb.Router):
         file = self._store.locate(address)
         entity = self._store.get(address)
         folder = attachments_dir(Path(file)).as_posix() if entity.meta is not None and entity.meta.attachments else None
-        return LocateResult(ref=f"{address.type}/{address.id}", file=file, attachments=folder, node=str(address))
+        return LocateResult(ref=address.anchor, file=file, attachments=folder, node=str(address))
 
     tools = (
         health,

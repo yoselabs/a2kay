@@ -101,7 +101,8 @@ def test_the_doctor_reports_a_file_on_disk(tmp_path: Path) -> None:
 
 def test_a_kind_may_override_an_inherited_field(tmp_path: Path) -> None:
     (tmp_path / "note.yml").write_text(
-        "name: note\nfile_pattern: Notes/{slug}.md\nshape: leaf\nwhen_to_use: A note.\nfields:\n  - name: extra\n    type: string\n",
+        "name: note\nid: {type: slug}\nfile_pattern: Notes/{slug}.md\nshape: leaf\nwhen_to_use: A note.\n"
+        "fields:\n  - name: extra\n    type: string\n",
         encoding="utf-8",
     )
     store = OntologyStore(dir_=tmp_path)

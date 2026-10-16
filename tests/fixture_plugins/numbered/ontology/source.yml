@@ -1,4 +1,5 @@
 name: source
+id: {type: number}
 file_pattern: Sources/{id}-{slug}.md
 when_to_use: "A document someone else wrote that we read; one per URL. Ours is an artifact."
 guidance: >-

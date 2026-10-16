@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services.graph_indexer import _PROP_SKIP_FIELDS, index_vault
 from a2kay.services.graph_store import _QUERY_WHERE_FIELDS, GraphStore
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
@@ -52,7 +52,9 @@ def test_every_declared_column_is_a_real_node_column() -> None:
 def test_the_keys_reaching_node_prop_are_exactly_these(tmp_path: Path) -> None:
     """The wire contract. `created`/`updated` in particular must keep arriving, or
     `graph.query(where={"created": ...})` stops matching with no error anywhere."""
-    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(statements_field(),))}
+    schemas = {
+        "note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(statements_field(),))
+    }
     note = tmp_path / "Notes" / "n1.md"
     note.parent.mkdir(parents=True)
     note.write_text(

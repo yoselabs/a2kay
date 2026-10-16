@@ -1,4 +1,5 @@
 name: person
+id: {type: slug}
 file_pattern: People/{slug}/README.md
 when_to_use: A person you collaborate with.
 guidance: >-

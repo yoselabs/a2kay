@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from pathlib import PurePath, PurePosixPath
 
-#: The suffix a2kay appends when it writes a derived sibling of an entity (ADR 0016).
+#: The suffix a2kay appends when it writes a derived sibling of an entity (ADR 0037).
 DERIVED_SUFFIX = ".distilled.md"
 
 #: The top-level directory that is retained in the vault but never indexed (vault-layout D7).

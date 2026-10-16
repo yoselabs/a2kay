@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, Self, cast
 
 from sqlite_sidecar import connect, from_text, to_text, transaction
 
+from a2kay.core import scope as lexical
 from a2kay.core.sensitivity import FULL, Level, level_of
 from a2kay.core.uri import node_keys, resolution_key
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
@@ -163,6 +164,24 @@ class Node:
     def sensitivity(self) -> Level | None:
         """The effective level as the wire spells it; ``None`` for normal."""
         return level_of(self.sensitivity_eff)
+
+    @property
+    def anchor(self) -> str:
+        """The ref the wire names this node by: ``type/id``."""
+        return anchor_of(self.uri)
+
+
+def anchor_of(uri: str) -> str:
+    """A node uri as the ``type/id`` ref the wire names it by."""
+    return uri.removeprefix(_URI_PREFIX)
+
+
+def uri_of(anchor: str) -> str:
+    """A ``type/id`` ref as the node uri it addresses."""
+    return f"{_URI_PREFIX}{anchor}"
+
+
+_URI_PREFIX = "kay://entity/"
 
 
 #: The ``node`` table's columns, in table order, named exactly as :class:`Node`'s fields.
@@ -858,6 +877,21 @@ class GraphStore:
         )
         return int(row[0]) if row and row[0] is not None else 0
 
+    def max_handle(self, parent_uri: str) -> int:
+        """The largest ``handle`` among the entities directly under ``parent_uri``, or ``0``.
+
+        What handle-minting asks (ADR 0050): a handle counts siblings under one parent, so
+        decisions number from 1 in every project.
+        """
+        row = self._one(
+            """
+            SELECT MAX(p.num) FROM node_prop p JOIN edge e ON e.source_uri = p.node_uri
+            WHERE p.key = 'handle' AND e.edge_type = 'contained_in' AND e.target_uri = ?
+            """,
+            [parent_uri],
+        )
+        return int(row[0]) if row and row[0] is not None else 0
+
     def pending(self) -> list[str]:
         """The uris of every entity currently ``projection_status = 'pending'``.
 
@@ -1325,34 +1359,89 @@ class GraphStore:
         source_type: str,
         *,
         kinds: Collection[str] | None = None,
+        scope: str | None = None,
     ) -> tuple[str | None, list[tuple[str, float]]]:
         """Resolve ``link_text`` to a node URI.
 
         The text is normalized by :func:`~a2kay.core.uri.resolution_key` and matched
         against ``node_key``, which holds every key a node answers to, normalized by the
-        same function (``type/id``, id, title, aliases, legal name — ADR 0030). A
-        ``type/id`` anchor is therefore unambiguous across types, and ``[[085]]`` binds
+        same function (``type/id``, id, title, aliases, legal name, handle — ADR 0030, 0050).
+        A ``type/id`` anchor is exact and unambiguous across types, and ``[[085]]`` binds
         id 85. ``kinds`` narrows the candidates to those types (a ``link[company]``
-        field looks only among companies). Resolves only when exactly one node matches;
-        more than one is ambiguous and stays waiting (ADR 0006). Derived nodes answer to
-        no key, so an inline item is never a match.
+        field looks only among companies).
+
+        Any other text is a *name*, read lexically (:mod:`a2kay.core.scope`): ``scope`` is
+        the ref of the entity writing (what sits under it is the first level) or of the
+        parent a new entity will sit under, and the first level outward with exactly one
+        match binds; a level with several is ambiguous and stays waiting (ADR 0006).
+        ``None``: nobody is writing, so the vault root first, then a unique match anywhere.
+        Derived nodes answer to no key, so an inline item is never a match.
 
         Returns ``(uri, candidates)``; ``candidates`` is non-empty only on ambiguity.
         """
         del source_type  # the scope arrives as `kinds`; kept for the RefResolver protocol
-        return self._resolve_key(resolution_key(link_text), kinds)
+        key = resolution_key(link_text)
+        return self._choose(key, self._candidates(key, kinds), scope, {})
 
-    def _resolve_key(self, key: str, kinds: Collection[str] | None) -> tuple[str | None, list[tuple[str, float]]]:
+    def _candidates(self, key: str, kinds: Collection[str] | None) -> list[str]:
         sql = "SELECT DISTINCT k.node_uri FROM node_key k"
         params: list[str] = []
         if kinds:
             sql += f" JOIN node n ON n.uri = k.node_uri AND n.type IN ({', '.join('?' for _ in kinds)})"
             params.extend(kinds)
         sql += " WHERE k.key = ? ORDER BY k.node_uri"
-        uris = [r[0] for r in self._all(sql, [*params, key])]
-        if len(uris) == 1:
+        return [r[0] for r in self._all(sql, [*params, key])]
+
+    def _choose(
+        self, key: str, uris: Sequence[str], scope: str | None, parents: dict[str, str]
+    ) -> tuple[str | None, list[tuple[str, float]]]:
+        """The match among ``uris`` for ``key``: an exact ``type/id`` binds, a name is read from ``scope`` outward.
+
+        ``parents`` caches each ref's parent ref across one binding pass.
+        """
+        exact = [u for u in uris if anchor_of(u) == key]
+        if exact:
+            return exact[0], []
+        if len(uris) == 1 and scope is None:
             return uris[0], []
-        return None, [(u, 1.0) for u in uris]
+        refs = [anchor_of(u) for u in uris]
+        self._learn_parents(refs, parents)
+        bound, several = lexical.choose(
+            {ref: parents.get(ref, "") for ref in refs}, levels=None if scope is None else self._levels(scope, parents)
+        )
+        return (uri_of(bound) if bound is not None else None), [(uri_of(r), 1.0) for r in several]
+
+    def pick(self, uris: Sequence[str], scope: str | None) -> tuple[str | None, list[str]]:
+        """The one of ``uris`` a name means from ``scope`` (see :meth:`resolve`), else the ambiguous ones."""
+        refs = [anchor_of(u) for u in uris]
+        parents: dict[str, str] = {}
+        self._learn_parents(refs, parents)
+        bound, several = lexical.choose(
+            {ref: parents.get(ref, "") for ref in refs}, levels=None if scope is None else self._levels(scope, parents)
+        )
+        return (uri_of(bound) if bound is not None else None), [uri_of(r) for r in several]
+
+    def _learn_parents(self, refs: Sequence[str], parents: dict[str, str]) -> None:
+        """Fill ``parents`` (ref → the ref of what contains it, ``""`` for none) for ``refs``."""
+        unknown = [r for r in refs if r not in parents]
+        if not unknown:
+            return
+        rows = self._all(
+            f"SELECT source_uri, target_uri FROM edge WHERE edge_type = 'contained_in' AND source_uri IN {_JSON_LIST}",  # noqa: S608 — constants only
+            [_json(uri_of(r) for r in unknown)],
+        )
+        parents.update(dict.fromkeys(unknown, ""))
+        parents.update({anchor_of(s): anchor_of(t) for s, t in rows if t is not None})
+
+    def _levels(self, scope: str, parents: dict[str, str]) -> list[str]:
+        """``scope`` and every scope around it, innermost first, ending with the vault root."""
+        levels: list[str] = []
+        ref = scope
+        while ref and ref not in levels:
+            levels.append(ref)
+            self._learn_parents([ref], parents)
+            ref = parents.get(ref, "")
+        return [*levels, ""]
 
     def _container_at_path(self, rel_path_prefix: str, container_types: Collection[str]) -> str | None:
         """The container entity that OWNS the directory ``rel_path_prefix``, if indexed.
@@ -1400,24 +1489,28 @@ class GraphStore:
         ``scopes`` maps ``(source kind, edge_type)`` to the kinds that field accepts —
         built from the ontology by the indexer, so the store imports none. A pair with no
         scope (a body mention, an undeclared field, ``link[any]``) looks in every kind.
-        Resolution runs once per distinct ``(source kind, edge_type, key)``: a name
-        written in forty places resolves once.
+        A name is read from where it is written (:meth:`resolve`), so a waiting reference is
+        resolved per source entity; the entities that answer to a key are looked up once.
         """
         self._unbind(targets=sorted(self._changed_nodes), keys=sorted(self._changed_keys))
         self._changed_nodes.clear()
         self._changed_keys.clear()
         groups = self._all(
             f"""
-            SELECT DISTINCT n.type, e.edge_type, e.key
+            SELECT DISTINCT e.source_uri, n.type, e.edge_type, e.key
             FROM edge e JOIN node n ON n.uri = e.source_uri
             WHERE e.target_uri IS NULL AND e.origin IN {_AUTHORED_SQL}
             """,  # noqa: S608 — a constant predicate only
         )
         bindings: list[tuple[str, str, str, str]] = []
-        for source_type, edge_type, key in groups:
-            uri, _candidates = self._resolve_key(key, (scopes or {}).get((source_type, edge_type)))
+        found: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+        parents: dict[str, str] = {}
+        for source_uri, source_type, edge_type, key in groups:
+            accepted = (scopes or {}).get((source_type, edge_type))
+            candidates = found.setdefault((key, tuple(sorted(accepted or ()))), self._candidates(key, accepted))
+            uri, _several = self._choose(key, candidates, anchor_of(source_uri), parents)
             if uri:
-                bindings.append((source_type, edge_type, key, uri))
+                bindings.append((source_uri, edge_type, key, uri))
         return self._bind(bindings)
 
     def nodes_missing_containment(self, nestable_types: Collection[str]) -> list[tuple[str, str, str]]:
@@ -1480,7 +1573,7 @@ class GraphStore:
         return bound
 
     def _bind(self, bindings: Sequence[tuple[str, str, str, str]]) -> int:
-        """Set the target of every waiting ``(source kind, edge_type, key)`` row — one
+        """Set the target of every waiting ``(source, edge_type, key)`` row — one
         statement. Only ``target_uri`` changes; how the reference was written stays."""
         if not bindings:
             return 0
@@ -1488,11 +1581,11 @@ class GraphStore:
             f"""
             UPDATE edge SET target_uri = v.uri
             FROM (
-                SELECT value ->> 0 AS source_type, value ->> 1 AS edge_type, value ->> 2 AS key, value ->> 3 AS uri
+                SELECT value ->> 0 AS source_uri, value ->> 1 AS edge_type, value ->> 2 AS key, value ->> 3 AS uri
                 FROM json_each(?)
-            ) AS v, node n
+            ) AS v
             WHERE edge.target_uri IS NULL AND edge.origin IN {_AUTHORED_SQL}
-              AND n.uri = edge.source_uri AND n.type = v.source_type
+              AND edge.source_uri = v.source_uri
               AND edge.edge_type = v.edge_type AND edge.key = v.key
             """,  # noqa: S608 — constants only; the bindings bind as one JSON array
             [json.dumps([list(b) for b in bindings])],
@@ -1627,11 +1720,13 @@ class GraphReads(Protocol):
     def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]: ...
     def waiting_refs(self) -> list[Edge]: ...
     def resolve(
-        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
+        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None, scope: str | None = None
     ) -> tuple[str | None, list[tuple[str, float]]]: ...
     def props_for(self, uri: str) -> dict[str, list[str]]: ...
     def edge_count(self) -> int: ...
     def max_numeric_id(self, type_: str) -> int: ...
+    def max_handle(self, parent_uri: str) -> int: ...
+    def pick(self, uris: Sequence[str], scope: str | None) -> tuple[str | None, list[str]]: ...
 
 
 class GraphWrites(Protocol):

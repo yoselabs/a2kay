@@ -33,6 +33,8 @@ from a2kay.wire.models import (
     CheckEntry,
     ConstitutionSetResult,
     DeletedType,
+    HandleView,
+    IdView,
     TypeDescription,
     TypeSummary,
     TypeValidation,
@@ -54,6 +56,8 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
     """
     return TypeDescription(
         name=schema.name,
+        id=IdView(type=schema.id.type),
+        handle=HandleView(format=schema.handle.format, scope=schema.handle.scope) if schema.handle is not None else None,
         file_pattern=schema.file_pattern,
         root_pattern=schema.root_pattern,
         shape=schema.shape,

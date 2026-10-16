@@ -78,6 +78,15 @@ def refuse_server_owned(keys: Iterable[str]) -> None:
         raise ServerOwnedKeyError(msg, details={"keys": owned})
 
 
+def refuse_handle(schema: EntityType, keys: Iterable[str]) -> None:
+    """Refuse a field write naming ``handle`` on a kind that keeps one: the server numbers it (ADR 0050)."""
+    if schema.handle is not None and "handle" in set(keys):
+        msg = f"server_owned_key: ['handle'] is minted per parent by the server, never written as a field of a {schema.name}"
+        raise ServerOwnedKeyError(
+            msg, hint="leave handle out; it is minted under the parent and re-minted on a move", details={"keys": ["handle"]}
+        )
+
+
 def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callable[[str, str], Iterable[str]], ref: EntityURI) -> None:
     """Refuse a value another entity of the kind already holds in a ``unique`` field.
 

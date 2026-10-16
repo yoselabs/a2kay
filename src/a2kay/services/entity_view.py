@@ -90,7 +90,7 @@ def entity_view(
     """
     uri = str(entity.ref)
     level = entity_level(entity, schema, graph)
-    require_visible(level, f"{entity.type}/{entity.id}", visibility)
+    require_visible(level, entity.ref.anchor, visibility)
     if section is not None and section.strip() and section != sections.ALL:
         return _section_view(entity, graph, section, level, visibility)
     effective, defaulted = effective_fields(entity.fields, schema)
@@ -102,7 +102,7 @@ def entity_view(
     effective = {k: v for k, v in effective.items() if k not in hidden}
     defaulted = [d for d in defaulted if d not in hidden]
     shown = read_view(graph, uri, schema, effective, visibility=visibility)
-    fields = {k: v for k, v in shown.items() if k != "title"}
+    fields = {k: v for k, v in shown.items() if k not in {"title", "handle"}}
     if aspect is not None:
         return _aspect_view(entity, aspect, level, hidden, {k: v for k, v in fields.items() if k in aspect_fields(schema, aspect)})
     kept = removed_keys(fields, installed) if installed is not None else []
@@ -117,9 +117,10 @@ def entity_view(
     if defaulted:
         meta = meta.model_copy(update={"defaulted": defaulted})
     envelope = EntityRead(
-        ref=f"{entity.type}/{entity.id}",
+        ref=entity.ref.anchor,
         type=entity.type,
         id=entity.id,
+        handle=schema.handle_label(entity.fields.get("handle")) if schema is not None else None,
         title=entity.title,
         sensitivity=level_of(level),
         withheld_fields=hidden or None,
@@ -150,7 +151,7 @@ def _aspect_view(entity: Entity, aspect: str, level: int, hidden: list[str], fie
     Like one section it shows part of the entity, so its version cannot carry a body write.
     """
     return EntityRead(
-        ref=f"{entity.type}/{entity.id}",
+        ref=entity.ref.anchor,
         type=entity.type,
         id=entity.id,
         title=entity.title,
@@ -167,7 +168,7 @@ def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, v
     (ref, title, version, the section id). The caller has the fields and links from the plain
     read it took the id from, so they are not sent again (read-fits-a-client D5)."""
     header = EntityRead(
-        ref=f"{entity.type}/{entity.id}",
+        ref=entity.ref.anchor,
         type=entity.type,
         id=entity.id,
         title=entity.title,
@@ -315,7 +316,7 @@ def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *
     caller may not see is its ref, level and version only: a write is not a read."""
     level = entity_level(entity, schema, graph)
     if not visibility.admits(level):
-        return {"ref": f"{entity.type}/{entity.id}", "sensitivity": level_of(level), "meta": {"version": meta_of(entity).version}}
+        return {"ref": entity.ref.anchor, "sensitivity": level_of(level), "meta": {"version": meta_of(entity).version}}
     dumped: dict[str, Any] = entity_view(entity, schema, graph, section=sections.ALL, visibility=visibility).model_dump(mode="json")
     return dumped
 

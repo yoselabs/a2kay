@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
 from tests._helpers import decider, run
@@ -35,6 +35,7 @@ class World:
         self.c: Components = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
         self.c.ontology.upsert(
             EntityType(
+                id=IdSpec(type="slug"),
                 name="gadget",
                 file_pattern="Gadgets/{slug}.md",
                 shape="leaf",

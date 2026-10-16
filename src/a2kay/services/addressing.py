@@ -8,8 +8,9 @@ binding already uses (``node_key``). One rule, here, so the verbs cannot disagre
 - a ``type/id`` of a registered kind is that address, and is never retried as a name;
   whether it exists is the caller's question (a read asks the store, which also knows
   an unparseable file; a filter asks the graph);
-- otherwise the name: exactly one entity → it; several → ``ambiguous_ref`` with up to ten
-  candidates; none → ``not_found``, pointing at ``find``.
+- otherwise the name, read lexically from the writer's ``scope`` outward (ADR 0050; from the
+  vault root when nobody is writing): the first level with exactly one entity binds; several →
+  ``ambiguous_ref`` with up to ten candidates; none → ``not_found``, pointing at ``find``.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, ambiguous_ref
-from a2kay.core.uri import EntityURI, parse_anchor
+from a2kay.core.uri import EntityURI, parse, parse_anchor
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -31,7 +32,9 @@ CANDIDATES_SHOWN = 10
 NOT_FOUND_HINT = "nothing answers to that name; old codes are kept as aliases — search with `find(text=…)`"
 
 
-def resolve(graph: GraphReads, text: str, *, kinds: Collection[str], argument: str, visibility: Visibility) -> EntityURI:
+def resolve(
+    graph: GraphReads, text: str, *, kinds: Collection[str], argument: str, visibility: Visibility, scope: str | None = None
+) -> EntityURI:
     """The entity ``text`` addresses (see the module docstring).
 
     A name is matched only among the entities ``visibility`` admits: a withheld entity
@@ -46,18 +49,22 @@ def resolve(graph: GraphReads, text: str, *, kinds: Collection[str], argument: s
     if anchor is not None:
         return anchor
     named = [n for n in graph.nodes_named(stripped, visibility=visibility) if n.derived_from is None]
-    if len(named) == 1:
-        return EntityURI(type=named[0].type, id=named[0].id)
-    if named:
-        candidates = [{"ref": f"{n.type}/{n.id}", "title": n.title} for n in named[:CANDIDATES_SHOWN]]
+    bound, several = graph.pick([n.uri for n in named], scope)
+    if bound is not None:
+        return parse(bound)
+    if several:
+        by_uri = {n.uri: n for n in named}
+        candidates = [{"ref": by_uri[u].anchor, "title": by_uri[u].title} for u in several[:CANDIDATES_SHOWN]]
         raise ambiguous_ref(stripped, candidates, argument=argument)
     msg = f"not_found: no entity answers to {stripped!r}"
     raise NotFoundError(msg, hint=NOT_FOUND_HINT, details={"ref": stripped})
 
 
-def resolve_existing(graph: GraphReads, text: str, *, kinds: Collection[str], argument: str, visibility: Visibility) -> EntityURI:
+def resolve_existing(
+    graph: GraphReads, text: str, *, kinds: Collection[str], argument: str, visibility: Visibility, scope: str | None = None
+) -> EntityURI:
     """:func:`resolve`, and a ``type/id`` that names no entity in the graph is ``not_found``."""
-    found = resolve(graph, text, kinds=kinds, argument=argument, visibility=visibility)
+    found = resolve(graph, text, kinds=kinds, argument=argument, visibility=visibility, scope=scope)
     if graph.get_node(str(found)) is None:
         msg = f"not_found: {found.type}/{found.id}"
         raise NotFoundError(msg, hint=NOT_FOUND_HINT, details={"ref": f"{found.type}/{found.id}"})

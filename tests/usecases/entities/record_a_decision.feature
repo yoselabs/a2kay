@@ -229,3 +229,101 @@ Feature: Record a decision and link it to what it chose
       | name    |
       | owner   |
       | session |
+
+  Scenario: A decision carries the number people use for it under its project
+    Given a project "Dock rebuild" with id "14" and body:
+      """
+      ## Plan
+      Build the dock.
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Pour the pier" with:
+      """
+      {"parent": "project/14", "fields": {"decided_by": "person/robin"}}
+      """
+    Then the entity "decision/2" field "handle" is "ADR 0002"
+    And the entity "decision/3" field "handle" is "ADR 0001"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "parent": "project/14"}
+      """
+    Then the results are "decision/3"
+
+  Scenario: A handle written inside a project means that project's decision, and is stored as type/id
+    Given a project "Dock rebuild" with id "14" and body:
+      """
+      ## Plan
+      Build the dock.
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Pour the pier" with:
+      """
+      {"parent": "project/14", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Pour the deck" with:
+      """
+      {"parent": "project/14", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/2", "fields": {"status": "superseded", "superseded_by": "ADR 0002"}}
+      """
+    Then the entity "decision/2" matches:
+      """
+      {"fields": {"superseded_by": {"ref": "decision/3", "title": "Pour the deck"}}}
+      """
+
+  Scenario: A handle written outside any project is ambiguous and the refusal lists type/id candidates
+    Given a project "Dock rebuild" with id "14" and body:
+      """
+      ## Plan
+      Build the dock.
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Pour the pier" with:
+      """
+      {"parent": "project/14", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "capture", "title": "Gauge idea", "fields": {"absorbed_into": "ADR 0001"}}
+      """
+    Then the call is refused with "ambiguous_ref"
+    And the refusal matches:
+      """
+      {"details": {"candidates": [{"ref": "decision/1"}, {"ref": "decision/2"}]}}
+      """
+
+  Scenario: Moving a decision to another project keeps its id and gives it a new handle
+    Given a project "Dock rebuild" with id "14" and body:
+      """
+      ## Plan
+      Build the dock.
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Pour the pier" with:
+      """
+      {"parent": "project/14", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "parent": "project/14"}
+      """
+    Then the entity "decision/1" field "handle" is "ADR 0002"
+    And the entity "decision/1" field "ancestors.-1.ref" is "project/14"

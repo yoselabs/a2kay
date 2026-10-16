@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
+    return {"note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
 
 @dataclass
@@ -97,6 +97,7 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
     has to call ``delete_derived_from``. Regression for the delete-orphan bug.
     """
     company = EntityType(
+        id=IdSpec(type="slug"),
         name="company",
         file_pattern="Companies/{slug}/README.md",
         shape="container",

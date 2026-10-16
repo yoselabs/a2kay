@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.entity import Entity
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
@@ -57,8 +57,15 @@ def test_the_doctor_reports_one_on_disk_and_the_index_ignores_it(tmp_path: Path)
 
 
 def _schemas() -> dict[str, EntityType]:
-    company = EntityType(name="company", file_pattern="Companies/{slug}.md", shape="leaf", fields=(FieldSpec(name="title", type="string"),))
+    company = EntityType(
+        id=IdSpec(type="slug"),
+        name="company",
+        file_pattern="Companies/{slug}.md",
+        shape="leaf",
+        fields=(FieldSpec(name="title", type="string"),),
+    )
     person = EntityType(
+        id=IdSpec(type="slug"),
         name="person",
         file_pattern="People/{slug}.md",
         shape="leaf",

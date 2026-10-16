@@ -1,4 +1,5 @@
 name: company
+id: {type: slug}
 file_pattern: Companies/{slug}/README.md
 when_to_use: An organization you work with (client, vendor, partner).
 guidance: >-

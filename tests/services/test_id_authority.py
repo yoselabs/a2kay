@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_indexer import ids_written_twice, index_vault
 from a2kay.services.graph_store import GraphStore
@@ -16,12 +16,13 @@ if TYPE_CHECKING:
 def _schemas() -> dict[str, EntityType]:
     return {
         "project": EntityType(
+            id=IdSpec(type="number"),
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
             shape="container",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
         ),
-        "note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
+        "note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
     }
 
 

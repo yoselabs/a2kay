@@ -45,7 +45,7 @@ DEFAULT_PLUGIN = "kernel"
 # Marker schema version (bump if the marker layout changes).
 _MARKER_VERSION = 1
 
-# Jobs shipped into a fresh vault's jobs dir (ADR 0016 / ADR 0024). Present on
+# Jobs shipped into a fresh vault's jobs dir (ADR 0037 / ADR 0024). Present on
 # install (any non-``none`` plugin), but inert until the vault is trusted for jobs
 # (the trust gate). Shared across plugins — not plugin-specific.
 BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (

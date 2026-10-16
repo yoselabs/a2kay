@@ -13,8 +13,7 @@ arguments into a location:
 - **relocation** — what actually moves when an entity moves, which is decided by the
   type's declared shape and never by comparing the two paths.
 
-Minting lives here too, because "the next id" is a question about what the pattern's
-numeric slot already holds.
+Minting lives here too, because "the next id" is a question about what the kind already holds.
 
 The pattern arithmetic itself is not here: a type's
 :class:`~a2kay.core.vault_placement.VaultPlacement` answers what the pattern demands and
@@ -29,9 +28,8 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core import file_pattern as fp
 from a2kay.core.file_pattern import PatternError
-from a2kay.core.slug import DEFAULT_MAX_LENGTH, word_slugify
+from a2kay.core.slug import word_slugify
 from a2kay.core.typed_errors import InternalError, InvalidArgumentError, NotFoundError
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
@@ -112,29 +110,22 @@ class EntityPlacement:
         """The placeholders an entity's file name needs (entity-is-fields-and-meta D7).
 
         ``{slug}`` renders from the entity, never from a caller's argument: for a kind
-        whose name also has an ``{id}`` or ``{n}`` slot it is the slug of the title (the
-        id when there is none); for a slug-named kind it is the id, since there the id
-        IS the name.
+        whose name also has an ``{id}`` slot it is the slug of the title (the id when there
+        is none); for a slug-named kind it is the id, since there the id IS the name.
         """
         needed = set(schema.placement.for_parent(has_parent=parent is not None).placeholders)
         parent_path = self.parent_path_of(parent) if PARENT_PATH in needed else None
-        args = self.fill_args(schema, id_=id_, title=title, parent_path=parent_path)
-        if "n" in needed:
-            args["n"] = self.next_position(schema, args)
-        return args
+        return self.fill_args(schema, id_=id_, title=title, parent_path=parent_path)
 
     @staticmethod
-    def fill_args(
-        schema: EntityType, *, id_: str, title: str | None, parent_path: str | None, n: int | str | None = None
-    ) -> dict[str, Any]:
+    def fill_args(schema: EntityType, *, id_: str, title: str | None, parent_path: str | None) -> dict[str, Any]:
         """:meth:`build_args` without the vault: the same placeholders from facts already in hand.
 
-        ``parent_path`` is the folder the parent is placed in (``None``: no parent); ``n`` is
-        a position to keep, as a rename does. A create leaves ``n`` out and mints it.
+        ``parent_path`` is the folder the parent is placed in (``None``: no parent).
         """
         needed = set(schema.placement.for_parent(has_parent=parent_path is not None).placeholders)
         args: dict[str, Any] = {"id": id_}
-        if {"id", "n"} & needed:
+        if "id" in needed:
             args["slug"] = word_slugify(title) if title else id_
         else:
             args["slug"] = id_
@@ -147,8 +138,6 @@ class EntityPlacement:
             if match:
                 args.setdefault("yyyy", match.group(1))
                 args.setdefault("mm", match.group(2))
-        if "n" in needed and n is not None:
-            args["n"] = n
         return args
 
     def id_on_disk(self, schema: EntityType, args: dict[str, Any]) -> bool:
@@ -157,7 +146,7 @@ class EntityPlacement:
         The name renders from the title (D7), so an unindexed file with the same id and
         a different title is at a different path; a path check alone would let a create
         write a second file for one id. Only a pattern whose name carries ``{id}`` can be
-        asked; an ``{n}`` or slug-named kind is covered by the path and the graph.
+        asked; a slug-named kind is covered by the path and the graph.
         """
         placement = schema.placement.for_parent(has_parent=PARENT_PATH in args)
         if "id" not in placement.placeholders or "slug" not in placement.placeholders:
@@ -168,30 +157,6 @@ class EntityPlacement:
             return False
         return any(self._vault.glob(rel.replace("__ANY__", "*")))
 
-    # --- positions (ADR 0036) --------------------------------------------
-
-    def next_position(self, schema: EntityType, args: dict[str, Any]) -> int:
-        """The ``{n}`` a new file takes in its folder: the highest already there, plus one.
-
-        A position counts siblings in ONE folder, so decisions number from 1 in every
-        project; it is never the entity's id, which is minted vault-wide. The highest
-        rather than the count, so a deleted number is never reused and a link written
-        as "decision 3 of this project" never silently changes what it names.
-
-        ``args`` must already hold the placeholders ahead of ``{n}`` (``parent_path``):
-        they name the folder. A folder that does not exist yet has no siblings.
-        """
-        segments = schema.placement.for_parent(has_parent=PARENT_PATH in args).pattern.split("/")
-        at = next(i for i, segment in enumerate(segments) if "n" in fp.placeholders(segment))
-        folder = self._vault / fp.resolve("/".join(segments[:at]), args) if at else self._vault
-        highest = 0
-        if folder.is_dir():
-            for entry in folder.iterdir():
-                captured = (fp.reverse_match(segments[at], entry.name) or {}).get("n")
-                if captured is not None:
-                    highest = max(highest, int(captured))
-        return highest + 1
-
     # --- minting ----------------------------------------------------------
 
     def mint_id(self, type_: str) -> str:
@@ -201,8 +166,8 @@ class EntityPlacement:
         — ADR 0032. The zero-padding a ``{n:04}`` pattern wants is applied by
         :func:`a2kay.core.file_pattern.resolve`, which formats the placeholder to its
         declared width, so minting a padded value here only ever produced an id that
-        disagreed with the one the indexer derived. Ids are vault-global, never
-        per-parent (§7 item 8).
+        disagreed with the one the indexer derived. Ids are unique per kind in the vault (ADR 0050); the number people use under a
+        parent is a handle, minted by :meth:`mint_handle`.
 
         Asks the GRAPH, which already holds every indexed entity's id, rather than
         re-walking every ``.md`` in the vault per create. The trade is real and bounded:
@@ -213,6 +178,15 @@ class EntityPlacement:
         """
         top = self._retired().get(type_, 0)
         return str(max(self._graph.max_numeric_id(type_), top if isinstance(top, int) else 0) + 1)
+
+    def mint_handle(self, parent: EntityURI) -> int:
+        """The next handle under ``parent``: the highest one of its children plus one (ADR 0050).
+
+        A handle counts siblings under one parent, so decisions number from 1 in every project.
+        It is a name, never an identity, so deleting the newest frees its number; the id
+        keeps the never-reused guarantee.
+        """
+        return self._graph.max_handle(str(parent)) + 1
 
     def retired(self, type_: str, id_: str) -> bool:
         """Whether ``id_`` is a slug a deleted entity of ``type_`` held. A number is only kept
@@ -229,12 +203,11 @@ class EntityPlacement:
             out = f"{slug}-{n}"
         return out
 
-    def mint_slug(self, type_: str, title: str, parent: EntityURI | None) -> str:
+    def mint_slug(self, type_: str, title: str) -> str:
         """The id a slug-named ``type_`` takes from ``title``: its slug (cut at a word boundary), made unique.
 
-        A slug a deleted entity held goes to ``slug-2``, ``slug-3``… (:meth:`free_slug`). One a live entity of the
-        type holds tries ``<parent>-<slug>`` first, when the entity is created under a parent: ``tenex-payments-risks``
-        says what ``risks-2`` does not. Then ``slug-2``, ``slug-3``… past every taken one.
+        A slug a deleted entity held, or a live entity of the type holds, goes to ``slug-2``,
+        ``slug-3``… past every taken one.
         """
         slug = word_slugify(title)
 
@@ -244,8 +217,6 @@ class EntityPlacement:
         out = self.free_slug(type_, slug)
         if not taken(out):
             return out
-        if parent is not None and not taken(prefixed := word_slugify(f"{parent.id}-{slug}", max_length=DEFAULT_MAX_LENGTH)):
-            return prefixed
         n = 2
         while taken(out := f"{slug}-{n}"):
             n += 1
@@ -341,15 +312,14 @@ def declared_path(schemas: dict[str, EntityType], type_: str, *, id_: str) -> st
     """The vault-relative path an entity of ``type_`` with ``id_`` would occupy.
 
     ``None`` when the type is not registered, or when its path cannot be derived from an
-    id alone (a ``{n}`` position, or an id the pattern cannot take).
+    id alone (an id the pattern cannot take).
 
     Asking the ontology is the whole point. The type's ``file_pattern`` is the single
     declaration of where its entities live, and code that spells the path instead is a
     second declaration that cannot be edited by the person who owns the first.
     """
     schema = schemas.get(type_)
-    if schema is None or "n" in schema.placement.placeholders:
-        # A `{n}` is a position among siblings (ADR 0036): it cannot be derived from an id.
+    if schema is None:
         return None
     try:
         return schema.placement.path_for({"id": id_, "slug": id_})
@@ -402,11 +372,9 @@ def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: Grap
 def _guessed_path(vault: Path, schema: EntityType, id_: str) -> Path | None:
     """Where an unindexed entity would be if its pattern needs nothing but the id.
 
-    ``None`` when it cannot be guessed: a ``{n}`` is a position, not an id (ADR 0036),
-    and an id the pattern cannot take (a word under ``{id:03}``) names no file.
+    ``None`` when it cannot be guessed: an id the pattern cannot take (a word under
+    ``{id:03}``) names no file.
     """
-    if "n" in schema.placement.placeholders:
-        return None
     try:
         return vault / schema.placement.path_for({"id": id_, "slug": id_})
     except PatternError:

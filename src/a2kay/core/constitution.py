@@ -53,8 +53,8 @@ And it needs one reason: another kind links to it as itself; the engine enforces
 ## Writing entities
 
 - Title: plain text, no link markup.
-- Link as `[[type/id|label]]`, never a file path.
-- A label names its target; for a short handle ("ADR 8"), add it to the target's `aliases`.
+- Links store `[[type/id|label]]`, not paths; write `type/id`, a name or handle (`[[ADR 0007]]`).
+- A label names its target; short names go in `aliases`.
 - A declared field's value goes in that field, not `extra`.
 - `find` before creating.
 """

@@ -21,6 +21,7 @@ AGENTS.md §2: a model is a codec.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -70,7 +71,6 @@ CheckName = Literal[
     "relation_as_field",
     "type_mismatch",
     "schema_shape_mismatch",
-    "duplicate_position",
     "link_format",
     "link_target",
     "not_an_option",
@@ -89,6 +89,8 @@ CheckName = Literal[
     "path_link",
     "link_label_mismatch",
     "duplicate_entity",
+    "duplicate_alias",
+    "shadowed_name",
     "known_key_in_extra",
     "plugin_not_installed",
     # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
@@ -202,6 +204,54 @@ class FieldSpec(_Spec):
         return kept
 
 
+#: How an id looks and is minted (ADR 0050): ``number`` is the highest of the kind plus one,
+#: ``slug`` the title's words made unique, ``date`` a ``YYYY-MM-DD`` and ``instant`` a
+#: ``YYYY-MM-DD_HH-MM-SSZ`` (the caller's, or taken from the kind's ``time`` field), ``given``
+#: whatever the caller names (``profile/me``).
+IdType = Literal["number", "slug", "date", "instant", "given"]
+
+_HANDLE_SLOT = re.compile(r"\{n(?::(\d+))?\}")
+
+
+class IdSpec(_Spec):
+    """What a kind's id is (ADR 0050). Authored on every kind, never defaulted.
+
+    An id is unique per kind in the vault, and it is the identity: a ref is ``type/id``.
+    """
+
+    type: IdType
+
+
+class HandleSpec(_Spec):
+    """How people number a kind's entities inside their parent (ADR 0050): ``ADR 0007``.
+
+    The number is minted per parent (the highest under that parent plus one), stored as the
+    entity's ``handle`` field and shown through ``format``, which holds ``{n}`` or ``{n:04}``.
+    It is a name, never an identity: a link stores ``type/id``, and a move to another parent
+    mints the entity a new handle.
+    """
+
+    format: str
+    scope: Literal["parent"]
+
+    @property
+    def slot(self) -> re.Match[str] | None:
+        return _HANDLE_SLOT.search(self.format)
+
+    def render(self, n: int) -> str:
+        """``format`` with ``n`` in its slot, zero-padded to the slot's width."""
+        match = self.slot
+        if match is None:
+            return self.format
+        width = int(match[1] or 0)
+        return self.format[: match.start()] + str(n).zfill(width) + self.format[match.end() :]
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = handler(self)
+        return written
+
+
 class ProjectionSpec(_Spec):
     """A type's declared projection (attachment-projection D-1).
 
@@ -268,6 +318,10 @@ class EntityType(_Spec):
     """
 
     name: str
+    #: What an id of this kind is (ADR 0050). Every kind says it.
+    id: IdSpec
+    #: How people number this kind inside its parent (ADR 0050); ``None``: they do not.
+    handle: HandleSpec | None = None
     #: Where an entity is stored when it may also sit at the root (ontology-v2 D9): a
     #: create with no parent uses it, one with a parent uses ``file_pattern``.
     root_pattern: str | None = None
@@ -365,6 +419,12 @@ class EntityType(_Spec):
             return ()
         return (self.time,) if isinstance(self.time, str) else self.time
 
+    def handle_label(self, number: object) -> str | None:
+        """The handle ``number`` makes as people write it (``ADR 0007``), else ``None`` for a kind with no handle or no number."""
+        if self.handle is None or not isinstance(number, int) or isinstance(number, bool):
+            return None
+        return self.handle.render(number)
+
     @property
     def placement(self) -> VaultPlacement:
         """Where this type's entities live — see :class:`VaultPlacement`.
@@ -448,9 +508,11 @@ def expand_inline_fields(schema: EntityType, inline_kinds: Mapping[str, InlineKi
 
 
 def inherit_fields(schema: EntityType, base: Iterable[FieldSpec]) -> EntityType:
-    """``schema`` with every ``base`` field it does not declare itself, marked inherited."""
+    """``schema`` with every ``base`` field it does not declare itself, marked inherited, and the ``handle`` a handled kind keeps."""
     own = {f.name for f in schema.fields}
     inherited = tuple(f.model_copy(update={"inherited": True}) for f in base if f.name not in own)
+    if schema.handle is not None and "handle" not in own:
+        inherited = (*inherited, FieldSpec(name="handle", type="int", inherited=True))
     return schema.model_copy(update={"fields": (*schema.fields, *inherited)}) if inherited else schema
 
 

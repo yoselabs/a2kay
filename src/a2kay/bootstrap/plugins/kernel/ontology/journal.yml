@@ -1,6 +1,7 @@
 name: journal
-root_pattern: "Journals/{yyyy}/{mm}/{slug}.md"
-file_pattern: "{parent_path}/journal/{yyyy}/{mm}/{slug}.md"
+id: {type: date}
+root_pattern: "Journals/{yyyy}/{mm}/{id}.md"
+file_pattern: "{parent_path}/journal/{yyyy}/{mm}/{id}.md"
 when_to_use: "One day's narrative: plans, what happened, notes. Root, or under a project."
 guidance: >-
   The id is the date, YYYY-MM-DD. Body sections: Plan, Done, Notes, Links.

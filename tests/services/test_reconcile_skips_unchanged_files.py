@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services import reconciler
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
+    return {"note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
 
 @dataclass

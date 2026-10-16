@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.services.ontology_store import OntologyStore
 
@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 def _project() -> EntityType:
     return EntityType(
+        id=IdSpec(type="number"),
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",
@@ -22,7 +23,13 @@ def _project() -> EntityType:
 
 
 def _timeline() -> EntityType:
-    return EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf", parents=("project",))
+    return EntityType(
+        id=IdSpec(type="given"),
+        name="timeline",
+        file_pattern="{parent_path}/timeline.md",
+        shape="leaf",
+        parents=("project",),
+    )
 
 
 def test_upsert_persists_yaml(tmp_path: Path) -> None:
@@ -69,7 +76,7 @@ def test_load_restores_schemas(tmp_path: Path) -> None:
 def test_file_pattern_collision_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_project())
-    clone = EntityType(name="initiative", file_pattern="Projects/{id}-{slug}/README.md", shape="container")
+    clone = EntityType(id=IdSpec(type="number"), name="initiative", file_pattern="Projects/{id}-{slug}/README.md", shape="container")
     with pytest.raises(OntologyInvalidError, match="collision"):
         store.upsert(clone)
 
@@ -113,6 +120,7 @@ def test_load_empty_dir_is_noop(tmp_path: Path) -> None:
 def test_when_to_use_round_trips(tmp_path: Path) -> None:
     """lean-ontology D-4: a type's ``when_to_use`` trigger survives dump→load."""
     schema = EntityType(
+        id=IdSpec(type="number"),
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",
@@ -133,6 +141,7 @@ def test_projection_round_trips(tmp_path: Path) -> None:
     from a2kay.core.schema import ProjectionSpec  # noqa: PLC0415
 
     schema = EntityType(
+        id=IdSpec(type="slug"),
         name="artifact",
         file_pattern="Artifacts/{slug}.md",
         shape="leaf",
@@ -162,6 +171,7 @@ def test_no_projection_loads_as_non_projecting(tmp_path: Path) -> None:
 def test_field_serializes_leanly(tmp_path: Path) -> None:
     """A plain field serializes without the removed form-metadata keys (S4)."""
     schema = EntityType(
+        id=IdSpec(type="slug"),
         name="note",
         file_pattern="Notes/{slug}.md",
         shape="leaf",
@@ -182,7 +192,7 @@ def test_field_serializes_leanly(tmp_path: Path) -> None:
 
 
 def test_declared_shape_round_trips(tmp_path: Path) -> None:
-    schema = EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
+    schema = EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
     store = OntologyStore(dir_=tmp_path)
     store.upsert(schema)
     assert "shape: container" in (tmp_path / "area.yml").read_text(encoding="utf-8")
@@ -195,6 +205,7 @@ def test_declared_shape_round_trips(tmp_path: Path) -> None:
 def test_nested_fields_round_trip(tmp_path: Path) -> None:
     """nested-field-validation: object/list[object] sub-fields survive load/dump."""
     schema = EntityType(
+        id=IdSpec(type="number"),
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
         shape="container",
@@ -225,7 +236,15 @@ def test_nested_fields_round_trip(tmp_path: Path) -> None:
 
 def test_flat_field_has_no_nested_fields(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
-    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(FieldSpec(name="title"),)))
+    store.upsert(
+        EntityType(
+            id=IdSpec(type="slug"),
+            name="note",
+            file_pattern="Notes/{slug}.md",
+            shape="leaf",
+            fields=(FieldSpec(name="title"),),
+        )
+    )
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
     assert fresh.get("note").fields[0].fields is None
@@ -240,6 +259,7 @@ def test_flat_field_has_no_nested_fields(tmp_path: Path) -> None:
 _COMMENTED = """\
 # Notes are where anything unfiled lands.
 name: note
+id: {type: slug}
 file_pattern: Notes/{slug}.md   # flat — the slug is the basename
 shape: leaf
 
@@ -294,7 +314,7 @@ def test_an_unparsable_file_is_replaced_rather_than_blocking_the_write(tmp_path:
     they may not have written."""
     store = _with_document(tmp_path, text="name: note\n  bad: [indent\n")
 
-    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", when_to_use="x"))
+    store.upsert(EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf", when_to_use="x"))
 
     assert "file_pattern: Notes/{slug}.md" in (tmp_path / "note.yml").read_text(encoding="utf-8")
 
@@ -334,7 +354,7 @@ def test_a_file_edited_between_loads_is_read_again(tmp_path: Path) -> None:
 
 
 def _plugin_kind(name: str) -> EntityType:
-    return EntityType(name=name, file_pattern=f"{name}/{{id}}.md", shape="leaf")
+    return EntityType(id=IdSpec(type="given"), name=name, file_pattern=f"{name}/{{id}}.md", shape="leaf")
 
 
 def test_a_bare_name_finds_the_one_plugin_kind_that_has_it(tmp_path: Path) -> None:
@@ -354,7 +374,13 @@ def test_a_bare_name_two_plugins_share_is_refused_with_both(tmp_path: Path) -> N
 
 
 def _kind_with(name: str, field: str, type_: str) -> EntityType:
-    return EntityType(name=name, file_pattern=f"{name}s/{{slug}}.md", shape="leaf", fields=(FieldSpec(name=field, type=type_),))
+    return EntityType(
+        id=IdSpec(type="given"),
+        name=name,
+        file_pattern=f"{name}s/{{slug}}.md",
+        shape="leaf",
+        fields=(FieldSpec(name=field, type=type_),),
+    )
 
 
 def test_one_field_name_has_one_type_across_the_loaded_ontology(tmp_path: Path) -> None:
@@ -362,7 +388,7 @@ def test_one_field_name_has_one_type_across_the_loaded_ontology(tmp_path: Path) 
     set of links on a requirement. The load refuses, and the message names both kinds."""
     OntologyStore(dir_=tmp_path).upsert(_kind_with("decision", "decided_by", "string"))
     (tmp_path / "requirement.yml").write_text(
-        "name: requirement\nfile_pattern: requirements/{slug}.md\nshape: leaf\n"
+        "name: requirement\nid: {type: slug}\nfile_pattern: requirements/{slug}.md\nshape: leaf\n"
         "fields:\n  - name: decided_by\n    type: set[link[person]]\n",
         encoding="utf-8",
     )

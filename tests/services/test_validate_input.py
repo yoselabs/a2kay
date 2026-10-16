@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from a2kay.core.field_schema import TIME_FORMS
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import ValidationService
 
 _ITEM = FieldSpec(
@@ -25,6 +25,7 @@ _ITEM = FieldSpec(
 )
 
 _GADGET = EntityType(
+    id=IdSpec(type="slug"),
     name="gadget",
     file_pattern="Gadgets/{slug}.md",
     shape="leaf",

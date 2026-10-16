@@ -443,7 +443,9 @@ def ambiguous_ref(
     """The one ``ambiguous_ref`` refusal: link fields name ``field``, addressing
     parameters name ``argument``; ``candidates`` are ``{ref, title}``."""
     where = field if field is not None else argument
-    msg = f"ambiguous_ref: {where} {text!r} names {len(candidates)} entities — write the one you mean as type/id"
+    msg = (
+        f"ambiguous_ref: {where} {text!r} names {len(candidates)} entities — write the one you mean as its type/id, as listed in candidates"
+    )
     details: dict[str, Any] = {"field": field} if field is not None else {"argument": argument}
     return AmbiguousRefError(msg, details={**details, "text": text, "candidates": candidates})
 

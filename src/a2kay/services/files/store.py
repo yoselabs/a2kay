@@ -19,6 +19,7 @@ from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
+from a2kay.core.ids import dated_id
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
 from a2kay.core.secret_names import refuse_secret_name
@@ -41,6 +42,7 @@ from a2kay.services.entity_store import (
     SaveOutcome,
     duplicate_value,
     refuse_blocked,
+    refuse_handle,
     refuse_server_owned,
 )
 from a2kay.services.files import attachments as rules
@@ -167,20 +169,10 @@ class VaultEntityStore:
     ) -> CreateOutcome:
         refuse_server_owned(fields)
         schema = self._schema(type_)
+        refuse_handle(schema, fields)
         title = fields.get("title")
         title_text = str(title) if title not in (None, "") else None
-        # Auto-mint (lean-mcp-surface D-2) when no id is supplied and the pattern has an
-        # {id}/{n} slot; a slug-named kind takes its id from the title. Inside the write
-        # scope, so no reservation is needed.
-        resolved_id = id_
-        if resolved_id is None:
-            if schema.placement.mints_numeric_id:
-                resolved_id = self._placement.mint_id(type_)
-            elif title_text is not None and title_text.strip():  # a blank title names nothing
-                resolved_id = self._placement.mint_slug(type_, title_text, parent)
-            else:
-                msg = f"id_required: a {type_} is named by its id; pass an id or a title"
-                raise IdRequiredError(msg, details={"type": type_})
+        resolved_id = id_ if id_ is not None else self._minted_id(schema, title_text, fields)
         if id_ is not None and self._placement.retired(type_, resolved_id):
             msg = f"id_exists: {type_}/{resolved_id} belonged to a deleted entity, and an id is never given out twice; pick another id"
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
@@ -200,6 +192,8 @@ class VaultEntityStore:
         # What the caller wrote, then what the server writes — nothing else
         # (kinds-without-templates).
         doc = Document(frontmatter=render_link_fields(dict(fields)), body=body or "")
+        if schema.handle is not None and parent is not None:
+            doc.frontmatter["handle"] = self._placement.mint_handle(parent)
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
         render_aspects(doc.frontmatter, schema=schema, installed=self._ontology.installed_plugins())
         render_stamps(doc.frontmatter, created=now, updated=now)
@@ -230,6 +224,7 @@ class VaultEntityStore:
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
         schema = self._schema(ref.type)
+        refuse_handle(schema, [*fields, *add, *remove])
         specs = schema.fields
         kinds = self._ontology.schemas.keys()
 
@@ -332,12 +327,12 @@ class VaultEntityStore:
         old_rel = self._placement.rel(old_path)
         old_captures = schema.placement.match(old_rel) or {}
         new_args: dict[str, Any] = {**old_captures, "id": ref.id}  # id preserved; only the location may change
+        new_handle: int | None = None
         if parent is not None:
             new_args["parent_path"] = self._placement.parent_path_of(parent)
-            # A position counts the files in ONE folder (ADR 0036): carried into a new
-            # folder it would collide with the sibling already holding that number.
-            if new_args["parent_path"] != old_captures.get("parent_path") and "n" in schema.placement.placeholders:
-                new_args["n"] = self._placement.next_position(schema, new_args)
+            # Another parent is another place to be numbered in: the id stays, the handle is minted anew.
+            if schema.handle is not None and new_args["parent_path"] != old_captures.get("parent_path"):
+                new_handle = self._placement.mint_handle(parent)
         new_path = self._placement.path_for(schema, new_args)
 
         is_container = schema.placement.is_container
@@ -353,6 +348,8 @@ class VaultEntityStore:
             # one from before the move is refused instead of passing its check (mcp-feedback r3 W4).
             moved_doc = frontmatter_io.read(new_path)
             stamped = dict(moved_doc.frontmatter)
+            if new_handle is not None:
+                stamped["handle"] = new_handle
             render_stamps(stamped, created=None, updated=moved_stamp(parse_timestamp(stamped.get("updated"))))
             frontmatter_io.write(new_path, moved_doc.with_frontmatter(stamped))
         new_rel = self._placement.rel(new_path)
@@ -401,7 +398,7 @@ class VaultEntityStore:
         with contextlib.suppress(OSError):  # a container's folder, now empty; git keeps no folders
             path.parent.rmdir()
         WriteScope.touched(rel, entity=str(ref))
-        if retired := self._placement.retire(ref.type, ref.id, numeric=self._schema(ref.type).placement.mints_numeric_id):
+        if retired := self._placement.retire(ref.type, ref.id, numeric=self._schema(ref.type).id.type == "number"):
             WriteScope.touched(retired, entity=str(ref))
         self._indexes.apply(removed=[rel])
 
@@ -479,6 +476,26 @@ class VaultEntityStore:
         return AttachmentBytes(name=chosen, media_type=media_type, uri=uri, filename=bin_path.name, data=payload, size=len(payload))
 
     # --- internals --------------------------------------------------------
+
+    def _minted_id(self, schema: EntityType, title: str | None, fields: Mapping[str, Any]) -> str:
+        """The id a create with none supplied takes, by what the kind's ``id.type`` says an id is.
+
+        ``number``: the next one of the kind. ``slug``: the title's words, unique among the
+        kind. ``date`` and ``instant``: the day (or moment) the kind's ``time`` field holds, as
+        the name spells it. ``given``: the caller's, so none is an error. Inside the write
+        scope, so no reservation is needed.
+        """
+        type_ = schema.name
+        match schema.id.type:
+            case "number":
+                return self._placement.mint_id(type_)
+            case "slug" if title is not None and title.strip():  # a blank title names nothing
+                return self._placement.mint_slug(type_, title)
+            case "date" | "instant":
+                if (stamped := dated_id(schema, fields)) is not None:
+                    return stamped
+        msg = f"id_required: a {type_} is named by its id; pass an id" + (" or a title" if schema.id.type == "slug" else "")
+        raise IdRequiredError(msg, details={"type": type_})
 
     def _holders(self, type_: str) -> Callable[[str, str], list[str]]:
         """Who of ``type_`` holds a value in a field, by the graph's property index."""

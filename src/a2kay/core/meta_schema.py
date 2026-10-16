@@ -14,6 +14,7 @@ The 10 bootstrap types are the conformance fixture: they MUST all pass.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 from jsonschema import Draft202012Validator
@@ -64,11 +65,26 @@ META_SCHEMA: dict[str, Any] = {
     # names the field that titles its items instead (ADR 0038).
     "if": {"properties": {"storage": {"const": "inline"}}, "required": ["storage"]},
     "then": {"required": ["key"]},
-    "else": {"required": ["file_pattern", "shape"]},
+    "else": {"required": ["file_pattern", "shape", "id"]},
     "$defs": {"field": _field_item},
     "properties": {
         "name": {"type": "string"},
         "file_pattern": {"type": "string"},
+        # What an id of the kind is (ADR 0050): authored on every file kind, never defaulted. The
+        # interlocks with the file pattern are `_id_reasons`.
+        "id": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": False,
+            "properties": {"type": {"enum": ["number", "slug", "date", "instant", "given"]}},
+        },
+        # How people number the kind inside its parent (ADR 0050); `_handle_reasons` holds the rest.
+        "handle": {
+            "type": "object",
+            "required": ["format", "scope"],
+            "additionalProperties": False,
+            "properties": {"format": {"type": "string", "minLength": 1}, "scope": {"enum": ["parent"]}},
+        },
         # Where an entity created with no parent goes, for a kind that may also nest
         # (ontology-v2 D9).
         "root_pattern": {"type": "string", "minLength": 1},
@@ -151,7 +167,8 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
         loc = ".".join(_error_path(err)) or "<root>"
         reasons.append(f"{loc}:{err.message}")
     reasons.extend(_reserved_field_reasons(raw))
-    reasons.extend(_position_reasons(raw))
+    reasons.extend(_id_reasons(raw))
+    reasons.extend(_handle_reasons(raw))
     reasons.extend(_field_reasons(raw.get("fields"), "fields"))
     reasons.extend(_key_reasons(raw))
     reasons.extend(_condition_reasons(raw))
@@ -288,22 +305,48 @@ def _key_reasons(raw: dict[str, Any]) -> list[str]:
     return [f"key:{key!r} is not a field of {raw.get('name')!r} — the key titles each item, so it must be one"]
 
 
-def _position_reasons(raw: dict[str, Any]) -> list[str]:
-    """A ``{n}`` needs a ``{parent_path}`` (ADR 0036).
+def _id_reasons(raw: dict[str, Any]) -> list[str]:
+    """The interlocks between a kind's ``id`` and its file pattern (ADR 0050).
 
-    ``{n}`` is a file's position among its siblings in one parent's folder. With no
-    parent there is no folder to count within, and the number would quietly become a
-    vault-wide counter — the id under another name.
+    ``{n}`` is no placeholder (a number under a parent is a ``handle``, and a file's id is
+    ``{id}``). A ``number``, ``date`` or ``instant`` id is written in the name through
+    ``{id}``; a ``slug`` through ``{slug}`` or ``{id}``.
     """
     pattern = raw.get("file_pattern")
     if not isinstance(pattern, str):
         return []
+    patterns = [pattern, *([raw["root_pattern"]] if isinstance(raw.get("root_pattern"), str) else [])]
+    reasons: list[str] = [
+        f"file_pattern:ordinal_placeholder — {{n}} is gone; {text!r} names the id with {{id}}, and a number under a parent is a `handle`"
+        for text in patterns
+        if "n" in fp.placeholders(text)
+    ]
+    spec = raw.get("id")
+    if not isinstance(spec, dict):
+        return reasons
+    kind = cast("dict[str, Any]", spec).get("type")
     names = set(fp.placeholders(pattern))
-    if "n" in names and "parent_path" not in names:
-        return [
-            f"file_pattern:ordinal_without_parent — {{n}} is a position inside a parent's folder, and {pattern!r} has no {{parent_path}}"
-        ]
-    return []
+    if kind in {"number", "date", "instant"} and "id" not in names:
+        reasons.append(f"id.type:{kind} is written in the file name, and {pattern!r} has no {{id}}")
+    if kind == "slug" and not {"id", "slug"} & names:
+        reasons.append(f"id.type:slug is written in the file name, and {pattern!r} has neither {{slug}} nor {{id}}")
+    return reasons
+
+
+def _handle_reasons(raw: dict[str, Any]) -> list[str]:
+    """A handle needs a parent to number under and a ``{n}`` slot to show the number in."""
+    handle = raw.get("handle")
+    if not isinstance(handle, dict):
+        return []
+    declared = cast("dict[str, Any]", handle)
+    reasons: list[str] = []
+    parents = raw.get("parents")
+    if not isinstance(parents, list) or not parents:
+        reasons.append("handle:numbered per parent, and this kind declares no `parents`")
+    text = declared.get("format")
+    if isinstance(text, str) and not re.search(r"\{n(?::\d+)?\}", text):
+        reasons.append(f"handle.format:{text!r} has no {{n}} or {{n:04}} slot for the number")
+    return reasons
 
 
 #: Frontmatter field names an entity type may not declare. ``body`` is the entity's one

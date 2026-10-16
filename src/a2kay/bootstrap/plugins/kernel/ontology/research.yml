@@ -1,4 +1,5 @@
 name: research
+id: {type: slug}
 file_pattern: Researches/{slug}/README.md
 when_to_use: "An inquiry into a question. An undertaking is a project."
 summary: [status, horizon]

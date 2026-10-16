@@ -2,6 +2,7 @@
 # (ontology-v2 folded it into `artifact`); tests that exercise the engine generically
 # use this so they do not depend on what a real plugin's kinds happen to declare.
 name: note
+id: {type: slug}
 file_pattern: Notes/{slug}.md
 when_to_use: A test page with a title, tags and a body.
 shape: leaf

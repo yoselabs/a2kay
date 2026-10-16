@@ -7,10 +7,11 @@ reader side (what is open, what was refuted) could not trust the field.
 from __future__ import annotations
 
 from a2kay.core.entity import Entity
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import ValidationService
 
 _KIND = EntityType(
+    id=IdSpec(type="slug"),
     name="thing",
     file_pattern="Things/{slug}.md",
     shape="leaf",

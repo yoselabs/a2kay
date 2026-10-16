@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.services.search import embed
 from a2kay.services.search.fuzzy import rrf
@@ -23,7 +23,11 @@ pytestmark = pytest.mark.model
 def _schemas() -> dict[str, EntityType]:
     return {
         "project": EntityType(
-            name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container", fields=(statements_field(),)
+            id=IdSpec(type="number"),
+            name="project",
+            file_pattern="Projects/{id}-{slug}/README.md",
+            shape="container",
+            fields=(statements_field(),),
         )
     }
 

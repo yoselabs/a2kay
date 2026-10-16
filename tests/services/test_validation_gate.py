@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import (
     GateViolation,
     ValidationService,
@@ -28,6 +28,7 @@ def _note_schema() -> EntityType:
     # `title` is required and block-escalated so a missing-title note is a hard
     # block-severity violation the gate must surface.
     return EntityType(
+        id=IdSpec(type="slug"),
         name="note",
         file_pattern="Notes/{slug}.md",
         shape="leaf",
@@ -111,6 +112,7 @@ def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:
     vault = tmp_path / "vault"
     _write_note(vault, "Notes/warn.md", title=None)
     relaxed = EntityType(
+        id=IdSpec(type="slug"),
         name="note",
         file_pattern="Notes/{slug}.md",
         shape="leaf",

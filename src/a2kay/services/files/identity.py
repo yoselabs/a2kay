@@ -14,8 +14,7 @@ registered. Passing no frontmatter gives the path-only answer, which is what a c
 comparing the two needs: it must not let a stale declaration identify onto itself.
 
 **Id** (ADR 0032). The ``{id}`` capture, then frontmatter ``id``, then the ``{slug}``
-capture, then the file stem, canonicalized by :class:`EntityURI`. A ``{n}`` capture is a
-position among siblings and is never read as an id (ADR 0036).
+capture, then the file stem, canonicalized by :class:`EntityURI`.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ from pydantic import BaseModel, ConfigDict
 from a2kay.core.uri import EntityURI
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Mapping
 
     from a2kay.core.schema import EntityType
 
@@ -42,7 +41,7 @@ class FileIdentity(BaseModel):
     type: str
     id: str
     uri: EntityURI
-    #: The placeholders the path filled (``id``, ``slug``, ``n``, ``parent_path``, …).
+    #: The placeholders the path filled (``id``, ``slug``, ``parent_path``, …).
     captures: dict[str, str]
 
 
@@ -90,25 +89,4 @@ def identify(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, Ent
     return FileIdentity(type=type_, id=uri.id, uri=uri, captures=captures)
 
 
-def position_clashes(located: Iterable[tuple[str, str]], schemas: Mapping[str, EntityType]) -> list[tuple[str, int, list[str]]]:
-    """Files that share a ``{n}`` in one folder, as ``(type, position, paths)``.
-
-    ``located`` is ``(type, vault-relative path)`` for every entity. A clash is a naming
-    problem — both entities stay addressable by their ids — so it is reported, never
-    refused (ADR 0036). Only a human renaming by hand can produce one: a2kay mints the
-    highest position plus one.
-    """
-    groups: dict[tuple[str, str, int], list[str]] = {}
-    for type_, rel in located:
-        schema = schemas.get(type_)
-        if schema is None or "n" not in schema.placement.placeholders:
-            continue
-        captured = (schema.placement.match(rel) or {}).get("n")
-        if captured is None:
-            continue
-        folder = str(PurePosixPath(rel).parent)
-        groups.setdefault((type_, folder, int(captured)), []).append(rel)
-    return [(type_, position, sorted(paths)) for (type_, _, position), paths in sorted(groups.items()) if len(paths) > 1]
-
-
-__all__ = ["FileIdentity", "identify", "position_clashes", "type_of"]
+__all__ = ["FileIdentity", "identify", "type_of"]

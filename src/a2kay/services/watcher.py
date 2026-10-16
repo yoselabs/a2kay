@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 from watchfiles import awatch
 
 from a2kay.core import vault_paths
-from a2kay.core.uri import EntityURI
+from a2kay.core.uri import parse as parse_uri
 from a2kay.services.history import EXTERNAL_EDIT, History, commit_external_edits
 from a2kay.services.history_sync import MergeLock
 
@@ -206,7 +206,7 @@ async def stamp_hand_edits(components: _StampComponents, diverged: Sequence[str]
             dirty = {entry.path for entry in components.history.dirty()}
         stamped: list[str] = []
         for node in components.graph.nodes_at_paths([rel for rel in diverged if dirty is None or rel in dirty]):
-            components.entity_store.stamp_external_edit(EntityURI(type=node.type, id=node.id), at)
+            components.entity_store.stamp_external_edit(parse_uri(node.uri), at)
             stamped.append(node.path or "")
         return stamped
 

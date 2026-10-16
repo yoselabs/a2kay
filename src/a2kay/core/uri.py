@@ -49,6 +49,11 @@ class EntityURI:
             raise InvalidArgumentError(msg, details={"argument": "id", "value": self.id})
         object.__setattr__(self, "id", canonical)
 
+    @property
+    def anchor(self) -> str:
+        """The ref the wire names the entity by: ``type/id``."""
+        return f"{self.type}/{self.id}"
+
     def __str__(self) -> str:
         return f"{SCHEME}://entity/{self.type}/{self.id}"
 

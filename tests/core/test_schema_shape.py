@@ -5,17 +5,20 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.vault_placement import infer_shape
 
 
 def test_declared_shape_is_authoritative() -> None:
-    assert EntityType(name="numbered", file_pattern="Projects/{id}-{slug}/README.md", shape="container").shape == "container"
+    assert (
+        EntityType(id=IdSpec(type="number"), name="numbered", file_pattern="Projects/{id}-{slug}/README.md", shape="container").shape
+        == "container"
+    )
 
 
 def test_a_kind_without_shape_is_refused() -> None:
     with pytest.raises(ValidationError):
-        EntityType(name="numbered", file_pattern="Notes/{slug}.md")  # type: ignore[call-arg]
+        EntityType(id=IdSpec(type="slug"), name="numbered", file_pattern="Notes/{slug}.md")  # type: ignore[call-arg]
 
 
 def test_infers_container_when_node_owns_a_folder() -> None:

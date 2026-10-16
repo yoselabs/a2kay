@@ -9,7 +9,7 @@ import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import AttachmentEntry, Projection
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.uri import EntityURI
 from a2kay.services.files.parse import parse
 
@@ -19,10 +19,12 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
 
 _SCHEMAS = {
-    "project": EntityType(name="project", file_pattern="Projects/{id:03}-{slug}/README.md", shape="container"),
-    "stage": EntityType(name="stage", file_pattern="{parent_path}/stages/{slug}/README.md", shape="container"),
-    "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md", shape="leaf"),
-    "artifact": EntityType(name="artifact", file_pattern="{parent_path}/artifacts/{slug}.md", shape="leaf"),
+    "project": EntityType(id=IdSpec(type="number"), name="project", file_pattern="Projects/{id:03}-{slug}/README.md", shape="container"),
+    "stage": EntityType(id=IdSpec(type="slug"), name="stage", file_pattern="{parent_path}/stages/{slug}/README.md", shape="container"),
+    "decision": EntityType(
+        id=IdSpec(type="number"), name="decision", file_pattern="{parent_path}/decisions/{id:04}-{slug}.md", shape="leaf"
+    ),
+    "artifact": EntityType(id=IdSpec(type="slug"), name="artifact", file_pattern="{parent_path}/artifacts/{slug}.md", shape="leaf"),
 }
 
 

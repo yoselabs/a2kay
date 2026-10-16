@@ -147,12 +147,14 @@ def _declared(value: Any) -> str | None:
     return None if is_empty(value) else str(value)
 
 
-def _identity_keys(fm: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
-    """The kernel-identity resolution keys: ``legal_name`` + ``aliases``.
+def _identity_keys(fm: dict[str, Any], schema: EntityType | None) -> tuple[str | None, tuple[str, ...]]:
+    """The kernel-identity resolution keys: ``legal_name`` + ``aliases``, and the entity's handle.
 
-    Read by presence, so they work on any kind that happens to carry them.
+    Read by presence, so they work on any kind that happens to carry them. A handle
+    (``ADR 0007``) is a name the entity answers to under its parent (ADR 0050).
     """
-    return opt_str(fm.get("legal_name")), str_seq(fm.get("aliases"))
+    handle = schema.handle_label(fm.get("handle")) if schema is not None else None
+    return opt_str(fm.get("legal_name")), (*str_seq(fm.get("aliases")), *([handle] if handle else []))
 
 
 def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, EntityType]) -> None:
@@ -228,7 +230,7 @@ def index_vault(
         # The projection status is the queryable queue column (attachment-projection
         # D-2). Absent → NULL (not projecting).
         projection_status = meta.projection.status if meta.projection is not None else None
-        legal_name, aliases = _identity_keys(fields)
+        legal_name, aliases = _identity_keys(fields, schemas.get(type_))
         schema = schemas.get(type_)
         content_hash = meta.version
         # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,

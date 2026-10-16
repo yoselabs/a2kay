@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import A2KayError, ChildTypeNotPermittedError
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
@@ -49,21 +49,33 @@ def test_bootstrap_schemas_have_no_findings_of(tmp_path: Path, check: str) -> No
 def test_child_pattern_without_grouping_folder_flagged() -> None:
     # A parent that holds MULTIPLE kinds needs each grouped into its own
     # folder so the kinds don't collide in the parent's directory.
-    parent = EntityType(name="album", file_pattern="Albums/{id}/README.md", shape="container")
-    clip = EntityType(name="clip", file_pattern="{parent_path}/clips/{slug}.md", shape="leaf", parents=("album",))
+    parent = EntityType(id=IdSpec(type="number"), name="album", file_pattern="Albums/{id}/README.md", shape="container")
+    clip = EntityType(id=IdSpec(type="slug"), name="clip", file_pattern="{parent_path}/clips/{slug}.md", shape="leaf", parents=("album",))
     # a child but a FLAT pattern (no grouping folder under {parent_path}).
-    photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md", shape="leaf", parents=("album",))
+    photo_flat = EntityType(id=IdSpec(type="slug"), name="photo", file_pattern="{parent_path}/{slug}.md", shape="leaf", parents=("album",))
     assert check_pattern_shape(photo_flat, [parent, clip, photo_flat]) == ["pattern_cardinality_mismatch:missing_grouping_folder"]
     # add a grouping folder → clean
-    photo_grouped = EntityType(name="photo", file_pattern="{parent_path}/photos/{slug}.md", shape="leaf", parents=("album",))
+    photo_grouped = EntityType(
+        id=IdSpec(type="slug"),
+        name="photo",
+        file_pattern="{parent_path}/photos/{slug}.md",
+        shape="leaf",
+        parents=("album",),
+    )
     assert check_pattern_shape(photo_grouped, [parent, clip, photo_grouped]) == []
 
 
 def test_the_sole_child_of_a_dedicated_container_may_sit_flat() -> None:
     # A container whose ONLY child kind is one kind is itself the grouping folder
     # (register → list_item): the child may sit flat, no `items/` needed.
-    parent = EntityType(name="list", file_pattern="{parent_path}/lists/{slug}/README.md", shape="container")
-    child = EntityType(name="list_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf", parents=("list",))
+    parent = EntityType(id=IdSpec(type="slug"), name="list", file_pattern="{parent_path}/lists/{slug}/README.md", shape="container")
+    child = EntityType(
+        id=IdSpec(type="number"),
+        name="list_item",
+        file_pattern="{parent_path}/{id:04}-{slug}.md",
+        shape="leaf",
+        parents=("list",),
+    )
     assert check_pattern_shape(child, [parent, child]) == []
 
 
@@ -74,6 +86,7 @@ def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds
             definition={
                 "name": "album",
                 "file_pattern": "Albums/{id}/README.md",
+                "id": {"type": "number"},
                 "shape": "container",
                 "when_to_use": "x",
             }
@@ -85,6 +98,7 @@ def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds
             definition={
                 "name": "photo",
                 "file_pattern": "{parent_path}/photos/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "parents": ["album"],
@@ -96,6 +110,7 @@ def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds
             definition={
                 "name": "clip",
                 "file_pattern": "{parent_path}/clips/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "parents": ["album"],
@@ -118,6 +133,7 @@ def test_register_child_before_parent_is_allowed_and_warns(tmp_path: Path) -> No
             definition={
                 "name": "page",
                 "file_pattern": "{parent_path}/pages/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "parents": ["ghost"],
@@ -133,8 +149,8 @@ def test_register_child_before_parent_is_allowed_and_warns(tmp_path: Path) -> No
 
 
 def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
-    container = EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
-    leaf = EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")
+    container = EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
+    leaf = EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf")
     assert check_shape_mismatch(container) == []
     assert check_shape_mismatch(leaf) == []
 
@@ -142,10 +158,14 @@ def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
 @pytest.mark.parametrize(
     ("schema", "expected"),
     [
-        pytest.param(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"), [], id="absent-shape-never-mismatches"),
+        pytest.param(
+            EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
+            [],
+            id="absent-shape-never-mismatches",
+        ),
         # shape: leaf on a container pattern (…/README.md).
         pytest.param(
-            EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf"),
+            EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf"),
             ["schema_shape_mismatch:declared=leaf inferred=container"],
             id="declared-shape-disagreeing-with-pattern-flagged",
         ),
@@ -156,7 +176,7 @@ def test_shape_mismatch_compares_the_declared_shape_with_the_pattern(schema: Ent
 
 
 def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
-    schemas = {"area": EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")}
+    schemas = {"area": EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")}
     graph = GraphStore.open(tmp_path / "g.sqlite")
     validation = ValidationService(schemas=schemas, ref_resolver=graph)
     graph_router = GraphRouter(graph=graph, validation=validation, vault=tmp_path)
@@ -171,7 +191,13 @@ def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
 def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_path: Path) -> None:
     # Loaded (bootstrapped-style) drift is baselined to a warning, not a block.
     schemas = {
-        "page": EntityType(name="page", file_pattern="{parent_path}/pages/{slug}.md", shape="leaf", parents=("ghost",)),
+        "page": EntityType(
+            id=IdSpec(type="slug"),
+            name="page",
+            file_pattern="{parent_path}/pages/{slug}.md",
+            shape="leaf",
+            parents=("ghost",),
+        ),
     }
     graph = GraphStore.open(tmp_path / "g.sqlite")
     validation = ValidationService(schemas=schemas, ref_resolver=graph)
@@ -183,7 +209,13 @@ def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_p
 
 def test_schema_findings_pure_unknown_type() -> None:
     schemas = {
-        "page": EntityType(name="page", file_pattern="{parent_path}/pages/{slug}.md", shape="leaf", parents=("ghost",)),
+        "page": EntityType(
+            id=IdSpec(type="slug"),
+            name="page",
+            file_pattern="{parent_path}/pages/{slug}.md",
+            shape="leaf",
+            parents=("ghost",),
+        ),
     }
     findings = schema_findings(schemas)
     assert any(f.type_ == "page" and f.check == "composition_unknown_type" for f in findings)
@@ -194,7 +226,13 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     # a container type no `decision` names as a parent
     asyncio.run(
         ontology_router.register(
-            definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
+            definition={
+                "name": "box",
+                "file_pattern": "Boxes/{id}/README.md",
+                "id": {"type": "slug"},
+                "shape": "container",
+                "when_to_use": "x",
+            }
         )
     )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
@@ -212,7 +250,13 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
         ontology_router.register(
-            definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
+            definition={
+                "name": "box",
+                "file_pattern": "Boxes/{id}/README.md",
+                "id": {"type": "slug"},
+                "shape": "container",
+                "when_to_use": "x",
+            }
         )
     )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
@@ -229,12 +273,24 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
         ontology_router.register(
-            definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
+            definition={
+                "name": "box",
+                "file_pattern": "Boxes/{id}/README.md",
+                "id": {"type": "slug"},
+                "shape": "container",
+                "when_to_use": "x",
+            }
         )
     )
     asyncio.run(
         ontology_router.register(
-            definition={"name": "orphan", "file_pattern": "{parent_path}/orphans/{slug}.md", "shape": "leaf", "when_to_use": "x"}
+            definition={
+                "name": "orphan",
+                "file_pattern": "{parent_path}/orphans/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "when_to_use": "x",
+            }
         )
     )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
@@ -252,6 +308,7 @@ def test_a_new_kind_lives_under_a_kernel_kind_without_editing_it(tmp_path: Path)
             definition={
                 "name": "deal",
                 "file_pattern": "{parent_path}/deals/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "parents": ["project"],
@@ -260,4 +317,4 @@ def test_a_new_kind_lives_under_a_kernel_kind_without_editing_it(tmp_path: Path)
     )
     asyncio.run(entity.create(type_="project", id_="136", title="a2kay"))
     out = asyncio.run(entity.create(type_="deal", parent="136", title="Pilot"))
-    assert out.ref.startswith("deal/")
+    assert out.ref == "deal/pilot"

@@ -65,6 +65,7 @@ def test_meta_schema_refuses_a_unique_field_the_kind_lacks() -> None:
     raw = {
         "name": "s",
         "file_pattern": "S/{slug}.md",
+        "id": {"type": "slug"},
         "shape": "leaf",
         "when_to_use": "x",
         "fields": [{"name": "title"}],

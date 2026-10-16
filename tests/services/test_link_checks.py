@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import Entity, ValidationResult, ValidationService
 
 if TYPE_CHECKING:
@@ -19,6 +19,7 @@ _STATEMENT_FIELDS = (
     FieldSpec(name="attributed_to", type="link[person]"),
 )
 _PERSON = EntityType(
+    id=IdSpec(type="slug"),
     name="person",
     file_pattern="People/{slug}/README.md",
     shape="container",
@@ -28,7 +29,10 @@ _PERSON = EntityType(
         FieldSpec(name="statements", type="list[statement]", fields=_STATEMENT_FIELDS, item_key="content"),
     ),
 )
-_KINDS = {name: EntityType(name=name, file_pattern=f"{name}/{{slug}}.md", shape="leaf") for name in ("company", "call", "artifact")}
+_KINDS = {
+    name: EntityType(id=IdSpec(type="given"), name=name, file_pattern=f"{name}/{{slug}}.md", shape="leaf")
+    for name in ("company", "call", "artifact")
+}
 
 # What exists: an Acme company, an intro call, Sam Okoro and person 12.
 _KNOWN = {
@@ -42,9 +46,9 @@ _KNOWN = {
 
 class _Resolver:
     def resolve(
-        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
+        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None, scope: str | None = None
     ) -> tuple[str | None, list[tuple[str, float]]]:
-        del source_type
+        del source_type, scope
         uri = _KNOWN.get(link_text)
         if uri is not None and kinds is not None and uri.split("/")[3] not in kinds:
             uri = None

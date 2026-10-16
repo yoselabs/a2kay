@@ -1,4 +1,5 @@
 name: claim
+id: {type: number}
 root_pattern: "Claims/{id}-{slug}.md"
 file_pattern: "{parent_path}/claims/{id}-{slug}.md"
 when_to_use: "Could be wrong: a hypothesis, finding or need. Not a dated observation (signal) or a plan (option)."

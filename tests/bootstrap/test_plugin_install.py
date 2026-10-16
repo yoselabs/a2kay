@@ -148,7 +148,7 @@ def test_preexisting_user_file_not_clobbered(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     yml = layout.ontology_dir / "project.yml"
-    yml.write_text("name: project\nfile_pattern: Initiatives/{slug}/README.md\nshape: container\n", encoding="utf-8")
+    yml.write_text("name: project\nid: {type: slug}\nfile_pattern: Initiatives/{slug}/README.md\nshape: container\n", encoding="utf-8")
     second = install_bootstrap(layout)
     assert "ontology/project.yml" in second["skipped"]
     assert "Initiatives" in yml.read_text(encoding="utf-8")
@@ -158,7 +158,7 @@ def test_force_refreshes_plugin(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     yml = layout.ontology_dir / "project.yml"
-    yml.write_text("name: project\nfile_pattern: BAD\nshape: leaf\n", encoding="utf-8")
+    yml.write_text("name: project\nid: {type: slug}\nfile_pattern: BAD\nshape: leaf\n", encoding="utf-8")
     install_bootstrap(layout, force=True)
     assert "Projects/{slug}/README.md" in yml.read_text(encoding="utf-8")
 
@@ -195,8 +195,10 @@ def test_a_layered_plugin_installs_its_bases_first_and_overrides_their_kinds(tmp
         ("over", "thing", "Things/{id}-{slug}.md"),
         ("over", "extra", "Extra/{slug}.md"),
     ):
+        id_type = "number" if "{id" in pattern else "slug"
         (tree / "plugins" / folder / "ontology" / f"{kind}.yml").write_text(
-            f"name: {kind}\nfile_pattern: {pattern}\nshape: leaf\nwhen_to_use: A fictional {kind}.\n", encoding="utf-8"
+            f"name: {kind}\nid: {{type: {id_type}}}\nfile_pattern: {pattern}\nshape: leaf\nwhen_to_use: A fictional {kind}.\n",
+            encoding="utf-8",
         )
     assert resolve_plugin_chain("over") == ["base", "over"]
     assert plugin_kinds("over") == ["thing", "extra"]

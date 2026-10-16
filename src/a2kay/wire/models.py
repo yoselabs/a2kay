@@ -58,10 +58,25 @@ class TypeSummary(BaseModel):
     file_pattern: str
 
 
+class IdView(BaseModel):
+    """What a kind's id is (ADR 0050): ``type`` number|slug|date|instant|given."""
+
+    type: str
+
+
+class HandleView(BaseModel):
+    """How a kind is numbered inside its parent (ADR 0050): ``format`` holds ``{n}``; ``scope`` is ``parent``."""
+
+    format: str
+    scope: str
+
+
 class TypeDescription(BaseModel):
     """The EntityType-derived description of a registered type (ontology.describe)."""
 
     name: str
+    id: IdView
+    handle: HandleView | None = None
     file_pattern: str
     # Where an entity created with no parent goes, when the kind may also nest (ontology-v2 D9).
     root_pattern: str | None = None
@@ -201,11 +216,14 @@ class EntityRow(_Lean):
         "related_more",
         "sensitivity",
         "fields",
+        "handle",
     )
 
     ref: str
     type: str
     id: str
+    #: The number people use for it under its parent, formatted (``ADR 0007``), when its kind keeps one.
+    handle: str | None = None
     title: str | None = None
     #: Set when the row is private or restricted — shown only to a call that opted in.
     sensitivity: Sensitivity | None = None
@@ -382,6 +400,7 @@ class EntityRead(_Lean):
 
     _OMIT: ClassVar[tuple[str, ...]] = (
         "title",
+        "handle",
         "section",
         "aspect",
         "outline",
@@ -396,6 +415,8 @@ class EntityRead(_Lean):
     ref: str
     type: str
     id: str
+    #: The number people use for it under its parent, formatted (``ADR 0007``), when its kind keeps one.
+    handle: str | None = None
     title: str | None = None
     #: The section this read returns, when it is one; it then carries no fields, ancestors or links.
     section: str | None = None
@@ -1033,10 +1054,12 @@ class KindStructure(_Lean):
     """One kind's structure: what ``intro(kind=…)`` returns, and what a write refused for
     its fields carries in ``details.kind``. ``aspects`` are the ones that may attach to it."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("time", "summary", "parents", "children", "inline_in", "aspects")
+    _OMIT: ClassVar[tuple[str, ...]] = ("handle", "time", "summary", "parents", "children", "inline_in", "aspects")
 
     kind: str
     when_to_use: str = ""
+    #: How the kind is numbered under its parent (``ADR {n:04}``): write ``[[ADR 0007]]`` inside a project.
+    handle: str | None = None
     time: list[str] | None = None
     summary: list[str] | None = None
     fields: list[KindField] = []
@@ -1086,7 +1109,7 @@ class ConstitutionSection(BaseModel):
 
 
 class ProfileBacklink(BaseModel):
-    """An entity that links to the profile kernel — identity projection (ADR 0016)."""
+    """An entity that links to the profile kernel — identity projection (ADR 0037)."""
 
     type: str
     id: str
@@ -1101,7 +1124,7 @@ class ProfileStaleness(BaseModel):
 
 
 class ProfileSuggestResult(BaseModel):
-    """The non-mutating proposal packet returned by `meta.suggest_profile` (ADR 0016).
+    """The non-mutating proposal packet returned by `meta.suggest_profile` (ADR 0037).
 
     Deterministic assembly: the current kernel body (full, untruncated) plus the
     identity signals an agent needs to draft a kernel edit. The agent drafts the

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services import graph_indexer
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
@@ -30,7 +30,7 @@ class _CrashError(RuntimeError):
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
+    return {"note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
 
 def _write(vault: Path, slug: str, body: str) -> None:

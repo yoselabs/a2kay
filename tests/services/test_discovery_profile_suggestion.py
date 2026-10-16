@@ -1,4 +1,4 @@
-"""discovery.profile_suggestion — the non-mutating kernel-edit proposal packet (ADR 0016).
+"""discovery.profile_suggestion — the non-mutating kernel-edit proposal packet (ADR 0037).
 
 Deterministic assembly: the full kernel body + identity signals (backlinks,
 recency, type counts, staleness) + guidance pointing at update. Reads only;

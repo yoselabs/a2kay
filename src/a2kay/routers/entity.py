@@ -176,15 +176,14 @@ class EntityRouter(EntityHelpers, verb.Router):
     async def read(
         self, *, ref: str, section: str | None = None, aspect: str | None = None, sensitive: Sensitive | None = None
     ) -> EntityRead:
-        """Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults
-        filled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and
-        edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the body is its
-        opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns that part
-        alone, with ref, title and version but no fields or links; "*" returns everything. A read that shows less
-        than the whole body returns a version ending `~part`: good for any update except a whole `body`. An aspect
-        (a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone;
-        "*" has every one. Private and restricted
-        content is withheld; `sensitive` opts in.
+        """Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as {ref,
+        title}, defaults filled in), body, meta (its version is what `update` takes), and up to 20 links in and out
+        with titles and edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the
+        body is its opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns
+        that part alone, with ref, title and version but no fields or links; "*" returns everything. A read that shows
+        less than the whole body returns a version ending `~part`: good for any update except a whole `body`. An
+        aspect (a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone; "*" has
+        every one. Private and restricted content is withheld; `sensitive` opts in.
         """
         visibility = await visibility_for(sensitive)
         address = self._address(ref, visibility)
@@ -226,22 +225,25 @@ class EntityRouter(EntityHelpers, verb.Router):
         body: str | None = None,
         attach: Attach | None = None,
     ) -> CreateResult:
-        """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take
-        `type/id` or a name. Safe to retry after a timeout: an identical create within 15 minutes returns the first
-        entity.
+        """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
+        a name, or a handle ("ADR 0007": the parent's own first); links are stored as `type/id`. Safe to retry after a
+        timeout: an identical create within 15 minutes returns the first entity.
         """
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach)
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
         parent_ref = self._under_root(type_, args.supplied_id, self._parent(parent, visibility))
+        scope = self._writing_scope(parent_ref)
         # Read and checked before anything is written: a refused attach used to leave the
         # entity behind, and every retry another (attach-allowlist r6).
         staged = self._stage(args.attach, type_) if args.attach is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
             own = own_keys(type_, args.supplied_id, sent)
-            mentions = self._links.mention_findings(body or "", held="", own=own, visibility=visibility)
-            resolution = self._admit(type_, sent, visibility=visibility, mentions=mentions, under=self._list_above(type_, parent_ref))
+            mentions = self._links.mention_findings(body or "", held="", own=own, visibility=visibility, scope=scope)
+            resolution = self._admit(
+                type_, sent, visibility=visibility, mentions=mentions, under=self._list_above(type_, parent_ref), scope=scope
+            )
             attach_sha = [hashlib.sha256(staged[0]).hexdigest()] if staged is not None else []
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolution.fields, body, attach_sha)
             first = self._first_create(type_, fingerprint, args.supplied_id)
@@ -251,7 +253,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
-            ref=f"{entity.type}/{entity.id}",
+            ref=entity.ref.anchor,
             version=_version(entity),
             changed=True,
             emitted=emitted,
@@ -277,16 +279,16 @@ class EntityRouter(EntityHelpers, verb.Router):
             # Re-read: the attachment changed the entity, so the version the caller
             # is handed must be the one stored now, not before.
             entity = self._store.get(entity.ref)
-        return entity, [f"{c.type}/{c.id}" for c in outcome.companions]
+        return entity, [c.ref.anchor for c in outcome.companions]
 
     def _same_title(self, entity: Entity, title: str, visibility: Visibility) -> list[str]:
         """A warning naming the other entities of this kind with this title: a second capture
         with the same title was created silently, and the inbox holds such pairs (r3 W7)."""
-        mine = f"{entity.type}/{entity.id}"
+        mine = entity.ref.anchor
         twins = [
-            f"{n.type}/{n.id}"
+            n.anchor
             for n in self._graph.nodes_named(title, visibility=visibility)
-            if n.type == entity.type and f"{n.type}/{n.id}" != mine and (n.title or "").casefold() == title.casefold()
+            if n.type == entity.type and n.anchor != mine and (n.title or "").casefold() == title.casefold()
         ]
         if not twins:
             return []
@@ -308,7 +310,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             ref = onto
         else:
             existing = [a.model_dump() for a in onto.meta.attachments] if onto.meta is not None else []
-            ref = f"{onto.type}/{onto.id}"
+            ref = onto.ref.anchor
         with _attach_arguments():
             data, default = attach_rules.read_local_file(attach.local_file, self._vault)
             name = attach.name or default
@@ -366,8 +368,16 @@ class EntityRouter(EntityHelpers, verb.Router):
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, plan.sent, new_parent)
             above = self._list_above(address.type, new_parent or current.parent)
-            resolution = self._admit(address.type, plan.sent, visibility=visibility, held=current.fields, checked=plan.changed, under=above)
-            added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields, under=above)
+            resolution = self._admit(
+                address.type,
+                plan.sent,
+                visibility=visibility,
+                held=current.fields,
+                checked=plan.changed,
+                under=above,
+                scope=address.anchor,
+            )
+            added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields, under=above, scope=address.anchor)
             if change.edits is not None:
                 body = apply_edits(current.body, change.edits)
             if body is not None:
@@ -387,7 +397,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         if changed:
             publish_change(self._events, address, "updated", instance=self._instance)
         return WriteResult(
-            ref=f"{address.type}/{address.id}",
+            ref=address.anchor,
             # A write after a partial read that did not send a whole body has still not shown it.
             version=partial(_version(entity)) if change.part else _version(entity),
             changed=changed,
@@ -411,7 +421,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         # Links already in the file are anchored when they bind uniquely — on a write
         # that changes something, never as a write of their own (D7a).
         sent = {*save.fields, *save.patch.adding, *save.patch.removing}
-        anchored = self._links.anchor_stored(address.type, current.fields, sent=sent)
+        anchored = self._links.anchor_stored(address.type, current.fields, sent=sent, scope=address.anchor)
         with self._conflict_carries_current():
             outcome = self._store.save(
                 address,
@@ -437,7 +447,7 @@ class EntityRouter(EntityHelpers, verb.Router):
     async def write_distilled(self, *, ref: str, body: str, fields: dict[str, Any] | None = None) -> WriteResult:
         """Write an entity's ``*.distilled.md`` overlay sibling (distilled-overlay).
 
-        The overlay is a regen target (ADR 0016), not an entity: it is anchored on an
+        The overlay is a regen target (ADR 0037), not an entity: it is anchored on an
         existing entity (missing → ``not_found``) and written at the entity file's stem
         plus ``.distilled.md``, so it can only ever append the suffix and never clobber the
         kernel. Overlays are indexer-skipped, so the store refreshes no derived model for
@@ -451,7 +461,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         address = self._address(ref, base_visibility(current_call()))
         async with self._store.write():
             overlay = self._store.write_overlay(address, suffix=vault_paths.DERIVED_SUFFIX, fields=fields or {}, body=body)
-        return WriteResult(ref=f"{address.type}/{address.id}", version=overlay.version, changed=True)
+        return WriteResult(ref=address.anchor, version=overlay.version, changed=True)
 
     @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
@@ -469,11 +479,11 @@ class EntityRouter(EntityHelpers, verb.Router):
             # them at the top level, where nobody looks (mcp-feedback r3 W3).
             children = [addressing.ref_of(n.uri) for n in self._graph.contains(uri, transitive=False) if n.derived_from is None]
             if children:
-                msg = f"has_children: {address.type}/{address.id} holds {len(children)} children; move or delete them first"
+                msg = f"has_children: {address.anchor} holds {len(children)} children; move or delete them first"
                 raise ReferencedRequiredError(
                     msg,
                     hint="move each child with update(parent=…) or delete it, then delete this",
-                    details={"ref": f"{address.type}/{address.id}", "children": children[:50], "reason": "has_children"},
+                    details={"ref": address.anchor, "children": children[:50], "reason": "has_children"},
                 )
             required: list[str] = []
             # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
@@ -487,7 +497,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             if force:
                 self._refuse_emptied_required(by_source)
             if links and not force:
-                msg = f"referenced_required: {address.type}/{address.id}"
+                msg = f"referenced_required: {address.anchor}"
                 raise ReferencedRequiredError(
                     msg,
                     hint=(
@@ -495,7 +505,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                         "update(remove={<name>: [<ref>]}) for a set, update(fields={<name>: null}) otherwise; "
                         "or pass force=true, which does both"
                     ),
-                    details={"ref": f"{address.type}/{address.id}", "links": links},
+                    details={"ref": address.anchor, "links": links},
                 )
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
@@ -505,7 +515,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         publish_change(self._events, address, "deleted", instance=self._instance)
         for source in unlinked:
             publish_change(self._events, parse_uri(source), "updated", instance=self._instance)
-        return DeleteResult(ref=f"{address.type}/{address.id}", dangling_referrers=required)
+        return DeleteResult(ref=address.anchor, dangling_referrers=required)
 
     # --- attachments (entity-attachments) ---------------------------------
 
@@ -533,7 +543,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             raise InvalidArgumentError(msg, details={"argument": "lines", "value": lines})
         visibility = base_visibility(current_call())
         address = self._address(ref, visibility)
-        wire_ref = f"{address.type}/{address.id}"
+        wire_ref = address.anchor
         # An attachment is the entity's content: withheld with it (entity-sensitivity).
         node = self._graph.get_node(str(address))
         require_visible(node.sensitivity_eff if node is not None else 0, wire_ref, visibility)
@@ -618,6 +628,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             return None
         return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent", visibility=visibility)
 
+    def _writing_scope(self, parent: EntityURI | None) -> str | None:
+        """Where the names in a create are read from: under its parent, else from the vault root."""
+        return parent.anchor if parent is not None else None
+
     def _list_above(self, kind: str, parent: EntityURI | None) -> Entity | None:
         """The list a ``list_item`` sits in: its item fields are fields of the item."""
         if kind != ITEM_KIND or parent is None or not self._store.exists(parent):
@@ -631,7 +645,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         that would leave the entity less sensitive than it is, unless its own mark keeps it
         as high. Raising is always allowed: without this, unmarking would be the way out.
         """
-        ref = f"{current.type}/{current.id}"
+        ref = current.ref.anchor
         own = rank(parse_level(current.fields.get("sensitivity")))
         if "sensitivity" in sent:
             new_own = 0 if sent["sensitivity"] is None else rank(parse_level(sent["sensitivity"]) or "restricted")
@@ -657,6 +671,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         checked: Mapping[str, Any] | None = None,
         mentions: Sequence[Finding] = (),
         under: Entity | None = None,
+        scope: str | None = None,
     ) -> Resolution:
         """``sent`` with its link values resolved, refused when the values it sends do not fit
         their fields, with every finding at once: a wrong type, and a link naming nothing that
@@ -665,7 +680,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         ``checked`` is what is checked, ``sent`` by default: an update checks only the values
         it changes. The store still validates the whole entity after merging, at the
         severities a file is held to."""
-        resolution = self._links.resolve_input(kind, sent, visibility=visibility, held=held)
+        resolution = self._links.resolve_input(kind, sent, visibility=visibility, held=held, scope=scope)
         findings = [
             *self._validation.removed_plugin_fields(kind, sent),
             *self._validation.validate_input(kind, sent if checked is None else checked, parent=under),
@@ -704,7 +719,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             current = self._store.get(address)
             schema = self._schema(address.type)
             gone = {name for name, value in _without_links(current.fields, keys).items() if value is None}
-            emptied += [{"ref": f"{address.type}/{address.id}", "field": f.name} for f in schema.fields if f.required and f.name in gone]
+            emptied += [{"ref": address.anchor, "field": f.name} for f in schema.fields if f.required and f.name in gone]
         if emptied:
             msg = f"required_link: deleting it would leave {len(emptied)} required field(s) empty"
             raise ReferencedRequiredError(
@@ -718,7 +733,7 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> None:
         """Refuse an update whose body adds a ``[[…]]`` that binds to nothing (zero broken refs)."""
         own = own_keys(address.type, address.id, {**current.fields, **sent})
-        found = self._links.mention_findings(body, held=current.body, own=own, visibility=visibility)
+        found = self._links.mention_findings(body, held=current.body, own=own, visibility=visibility, scope=address.anchor)
         if found:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(found)))
 
@@ -750,8 +765,8 @@ class EntityRouter(EntityHelpers, verb.Router):
                 return None
             if node.create_fp == fingerprint:
                 return _deduplicated(self._store.get(existing))
-            msg = f"id_exists: {type_}/{supplied_id}"
-            raise IdExistsError(msg, details={"ref": f"{type_}/{supplied_id}"})
+            msg = f"id_exists: {existing.anchor}"
+            raise IdExistsError(msg, details={"ref": existing.anchor})
         since = (datetime.now(UTC) - DEDUPE_WINDOW).replace(tzinfo=None)
         for uri in self._graph.created_with(type_, fingerprint, since=since):
             return _deduplicated(self._store.get(parse_uri(uri)))
@@ -807,7 +822,7 @@ def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> dict[str
 
 
 def _ref_text(address: EntityURI | None) -> str | None:
-    return None if address is None else f"{address.type}/{address.id}"
+    return None if address is None else address.anchor
 
 
 def _require_version(entity: Entity, version: str, *, force: bool) -> None:
@@ -815,7 +830,7 @@ def _require_version(entity: Entity, version: str, *, force: bool) -> None:
     actual = _version(entity)
     if force or actual == version:
         return
-    msg = f"version_conflict: {entity.type}/{entity.id} is at another version"
+    msg = f"version_conflict: {entity.ref.anchor} is at another version"
     err = VersionConflictError(msg, details={"expected": version, "actual": actual})
     err.current = entity
     raise err
@@ -832,7 +847,7 @@ def _version(entity: Entity) -> str:
 
 
 def _deduplicated(entity: Entity) -> CreateResult:
-    ref = f"{entity.type}/{entity.id}"
+    ref = entity.ref.anchor
     return CreateResult(
         ref=ref,
         version=_version(entity),

@@ -59,7 +59,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take\n`type/id` or a name. Safe to retry after a timeout: an identical create within 15 minutes returns the first\nentity.",
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,\na name, or a handle (\"ADR 0007\": the parent's own first); links are stored as `type/id`. Safe to retry after a\ntimeout: an identical create within 15 minutes returns the first entity.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -536,7 +536,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults\nfilled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and\nedge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the body is its\nopening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns that part\nalone, with ref, title and version but no fields or links; \"*\" returns everything. A read that shows less\nthan the whole body returns a version ending `~part`: good for any update except a whole `body`. An aspect\n(a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone;\n\"*\" has every one. Private and restricted\ncontent is withheld; `sensitive` opts in.",
+  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref,\ntitle}, defaults filled in), body, meta (its version is what `update` takes), and up to 20 links in and out\nwith titles and edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the\nbody is its opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns\nthat part alone, with ref, title and version but no fields or links; \"*\" returns everything. A read that shows\nless than the whole body returns a version ending `~part`: good for any update except a whole `body`. An\naspect (a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone; \"*\" has\nevery one. Private and restricted content is withheld; `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

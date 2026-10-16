@@ -152,3 +152,66 @@ def test_a_clean_entity_raises_no_content_finding(tmp_path: Path) -> None:
     report = _doctor(tmp_path, {"Companies/001-acme/README.md": _company("Acme", "Works with [[company/1|Acme]].\n")})
 
     assert report.schema_findings == []
+
+
+def _project(slug: str, title: str, number: int = 1) -> dict[str, str]:
+    return {f"Projects/{number:03}-{slug}/README.md": f"---\ntype: project\ntitle: {title!r}\n---\n"}
+
+
+def test_two_entities_under_one_parent_sharing_an_alias_are_found(tmp_path: Path) -> None:
+    report = _doctor(
+        tmp_path,
+        {
+            **_project("harbor", "Harbor"),
+            "Projects/001-harbor/artifacts/brief.md": "---\ntype: artifact\ntitle: Brief\naliases: [T12]\n---\n",
+            "Projects/001-harbor/artifacts/plan.md": "---\ntype: artifact\ntitle: Plan\naliases: [T12]\n---\n",
+        },
+    )
+
+    (finding,) = _of(report, "duplicate_alias")
+    assert "artifact/brief" in finding.reason
+    assert "artifact/plan" in finding.reason
+
+
+def test_the_same_alias_under_two_parents_is_no_finding(tmp_path: Path) -> None:
+    report = _doctor(
+        tmp_path,
+        {
+            **_project("harbor", "Harbor"),
+            **_project("dock", "Dock", 2),
+            "Projects/001-harbor/artifacts/brief.md": "---\ntype: artifact\ntitle: Brief\naliases: [T12]\n---\n",
+            "Projects/002-dock/artifacts/plan.md": "---\ntype: artifact\ntitle: Plan\naliases: [T12]\n---\n",
+        },
+    )
+
+    assert _of(report, "duplicate_alias") == []
+
+
+def test_a_name_inside_a_project_that_hides_one_outside_is_found(tmp_path: Path) -> None:
+    report = _doctor(
+        tmp_path,
+        {
+            **_project("harbor", "Harbor"),
+            "Companies/001-acme/README.md": _company("Acme"),
+            "Projects/001-harbor/artifacts/acme.md": "---\ntype: artifact\ntitle: Acme\n---\n",
+        },
+    )
+
+    (finding,) = _of(report, "shadowed_name")
+    assert "artifact/acme" in finding.reason
+    assert "company/1" in finding.reason
+    assert finding.severity == "warn"
+
+
+def test_a_label_that_is_the_formatted_handle_names_its_target(tmp_path: Path) -> None:
+    decision = "---\ntype: decision\ntitle: Adopt gauges\nhandle: 7\ndecided_by: '[[person/robin]]'\n---\nSee [[decision/3|ADR 0007]].\n"
+    report = _doctor(
+        tmp_path,
+        {
+            **_project("harbor", "Harbor"),
+            "People/robin/README.md": "---\ntype: person\ntitle: Robin Vale\n---\n",
+            "Projects/001-harbor/decisions/0003-adopt-gauges.md": decision,
+        },
+    )
+
+    assert _of(report, "link_label_mismatch") == []

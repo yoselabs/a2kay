@@ -15,28 +15,58 @@ _YAML = YAML(typ="safe")
 
 def test_unknown_type_token_rejected() -> None:
     reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "type": "flurb"}]},
+        {
+            "name": "bad",
+            "file_pattern": "Bad/{slug}.md",
+            "id": {"type": "slug"},
+            "shape": "leaf",
+            "fields": [{"name": "x", "type": "flurb"}],
+        },
     )
     assert reasons
     assert any("flurb" in r or "type" in r.lower() for r in reasons)
 
 
-_ARTIFACT = {"name": "artifact", "file_pattern": "Artifacts/{slug}.md", "shape": "leaf", "when_to_use": "A produced deliverable."}
+_ARTIFACT = {
+    "name": "artifact",
+    "file_pattern": "Artifacts/{slug}.md",
+    "id": {"type": "slug"},
+    "shape": "leaf",
+    "when_to_use": "A produced deliverable.",
+}
 
 
 @pytest.mark.parametrize(
     "definition",
     [
         pytest.param(
-            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": "active"}]},
+            {
+                "name": "bad",
+                "file_pattern": "Bad/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "fields": [{"name": "x", "enum": "active"}],
+            },
             id="non-array-enum",
         ),
         pytest.param(
-            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": []}]},
+            {
+                "name": "bad",
+                "file_pattern": "Bad/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "fields": [{"name": "x", "enum": []}],
+            },
             id="empty-enum",
         ),
         pytest.param(
-            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "parents": "project"},
+            {
+                "name": "bad",
+                "file_pattern": "Bad/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "parents": "project",
+            },
             id="parents-not-a-list",
         ),
     ],
@@ -56,6 +86,7 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
             {
                 "name": "widget",
                 "file_pattern": "Widgets/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "Reach for a widget when you need a widget.",
                 "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
@@ -66,6 +97,7 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
             {
                 "name": "company",
                 "file_pattern": "Companies/{id}-{slug}/README.md",
+                "id": {"type": "number"},
                 "shape": "container",
                 "when_to_use": "An org you work with.",
                 "fields": [
@@ -91,9 +123,15 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
     ("definition", "named"),
     [
         # lean-ontology D-4: every type MUST declare a non-empty `when_to_use`.
-        pytest.param({"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf"}, "when_to_use", id="missing-when-to-use"),
         pytest.param(
-            {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": ""}, "when_to_use", id="empty-when-to-use"
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "id": {"type": "slug"}, "shape": "leaf"},
+            "when_to_use",
+            id="missing-when-to-use",
+        ),
+        pytest.param(
+            {"name": "bad", "file_pattern": "Bad/{slug}.md", "id": {"type": "slug"}, "shape": "leaf", "when_to_use": ""},
+            "when_to_use",
+            id="empty-when-to-use",
         ),
         # A ``projection`` that is not a well-formed object fails meta-schema validation.
         pytest.param({**_ARTIFACT, "projection": "source"}, "projection", id="malformed-projection"),
@@ -101,6 +139,7 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             {
                 "name": "bad",
                 "file_pattern": "Bad/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "fields": [{"name": "o", "type": "object", "fields": [{"name": "s", "type": "flurb"}]}],
@@ -141,7 +180,7 @@ def test_body_is_a_reserved_field_name() -> None:
     derived), so the body is a declared slot; a same-named frontmatter field leaves
     nothing deciding which one a reader gets.
     """
-    base = {"name": "t", "file_pattern": "T/{id}.md", "shape": "leaf", "when_to_use": "x"}
+    base = {"name": "t", "file_pattern": "T/{id}.md", "id": {"type": "number"}, "shape": "leaf", "when_to_use": "x"}
     reasons = validate_type_definition({**base, "fields": [{"name": "body", "type": "string"}]})
     assert any("reserved name" in r for r in reasons), reasons
     assert validate_type_definition({**base, "fields": [{"name": "title", "type": "string"}]}) == []
@@ -153,6 +192,7 @@ _TIMED_FIELDS = [{"name": "recorded_at", "type": "datetime"}, {"name": "fetched"
 _TIMED = {
     "name": "call",
     "file_pattern": "Calls/{slug}.md",
+    "id": {"type": "slug"},
     "shape": "leaf",
     "when_to_use": "A recorded conversation.",
     "fields": _TIMED_FIELDS,
@@ -206,6 +246,7 @@ _SUMMARIZED_FIELDS = [
 _SUMMARIZED = {
     "name": "project",
     "file_pattern": "Projects/{id}-{slug}/README.md",
+    "id": {"type": "number"},
     "shape": "container",
     "when_to_use": "An undertaking.",
     "fields": _SUMMARIZED_FIELDS,
@@ -259,7 +300,14 @@ _CAPTURE_STATUS = ["new", "parked", "triaged", "absorbed", "dropped"]
 def _with_classes(classes: dict[str, list[str]]) -> list[str]:
     status = {"name": "status", "type": "string", "enum": _CAPTURE_STATUS, "classes": classes}
     return validate_type_definition(
-        {"name": "capture", "file_pattern": "Inbox/{id}-{slug}.md", "shape": "leaf", "when_to_use": "Arrived unsorted.", "fields": [status]}
+        {
+            "name": "capture",
+            "file_pattern": "Inbox/{id}-{slug}.md",
+            "id": {"type": "number"},
+            "shape": "leaf",
+            "when_to_use": "Arrived unsorted.",
+            "fields": [status],
+        }
     )
 
 
@@ -287,3 +335,26 @@ def test_bundled_status_enums_declare_valid_classes() -> None:
         for field in raw.get("fields") or []:
             if field.get("name") == "status" and field.get("enum"):
                 assert field.get("classes"), f"{path}: status enum without classes"
+
+
+_KIND = {"name": "thing", "file_pattern": "Things/{id}-{slug}.md", "shape": "leaf", "when_to_use": "x"}
+
+
+def test_a_kind_without_an_id_is_refused() -> None:
+    assert any("'id' is a required property" in r for r in validate_type_definition(_KIND))
+
+
+@pytest.mark.parametrize(
+    ("id_type", "pattern", "named"),
+    [
+        pytest.param("number", "Things/{slug}.md", "no {id}", id="a-number-is-written-in-the-name"),
+        pytest.param("slug", "Things/fixed.md", "neither {slug} nor {id}", id="a-slug-is-written-in-the-name"),
+    ],
+)
+def test_an_id_type_needs_its_slot_in_the_pattern(id_type: str, pattern: str, named: str) -> None:
+    reasons = validate_type_definition({**_KIND, "id": {"type": id_type}, "file_pattern": pattern})
+    assert any(named in r for r in reasons)
+
+
+def test_an_id_is_not_scoped() -> None:
+    assert validate_type_definition({**_KIND, "id": {"type": "number", "scope": "parent"}})

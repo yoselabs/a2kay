@@ -5,8 +5,9 @@
 kinds its field accepts, in the graph as it is now (the store indexes every write before the
 next verb runs):
 
-- an explicit ``type/id`` that names an entity keeps its anchor and takes the target's title;
-  one that names nothing is a ``link_not_found`` finding, with the closest entities of its kind;
+- an explicit qualified ref that names an entity keeps its anchor and takes the target's title;
+  a shorter chain (``decision/7``) is a name resolved from the writer's scope; one that names
+  nothing is a ``link_not_found`` finding, with the closest entities of its kind;
 - a name with one match binds to it;
 - a name with several refuses the write with ``ambiguous_ref`` and the candidates;
 - a name with none among the accepted kinds and exactly one outside them binds to that one,
@@ -15,6 +16,11 @@ next verb runs):
   ``link_not_found`` finding, with the entity the closest kind's address names;
 - any other name waits, stored as plain text: a waiting ``frontmatter_ref``, never a broken
   ``[[…]]`` (the vault holds zero broken refs), and reported as an ``unbound_link`` warning.
+
+Names and relative refs resolve lexically (ADR 0050, :mod:`a2kay.core.scope`): from the scope
+of the entity writing outward, the first level with exactly one match binds, and a level with
+several is ``ambiguous_ref`` listing the qualified candidates. What is stored is always the
+qualified ref (``[[project/harbor/decision/7|ADR 7]]``).
 
 A value the entity already holds in that field is kept as stored, whatever it is — a read sent
 back, or the attendee names the lift kept as text (write-values-fit-their-field).
@@ -44,7 +50,7 @@ from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import resolution_key
 from a2kay.services.addressing import ref_of
 from a2kay.services.graph_inline_index import inline_items
-from a2kay.services.graph_store import MENTION
+from a2kay.services.graph_store import MENTION, anchor_of
 from a2kay.services.suggest import LIMIT, closest
 from a2kay.services.validation import Finding
 from a2kay.wire.models import LinkRead, UnresolvedMention
@@ -72,7 +78,13 @@ class LinkResolver:
     # --- the caller's input ------------------------------------------------
 
     def resolve_input(
-        self, type_: str, fields: Mapping[str, Any], *, visibility: Visibility, held: Mapping[str, Any] | None = None
+        self,
+        type_: str,
+        fields: Mapping[str, Any],
+        *,
+        visibility: Visibility,
+        held: Mapping[str, Any] | None = None,
+        scope: str | None = None,
     ) -> Resolution:
         """``fields`` with each link field value the caller sent resolved to a ``Link``.
 
@@ -82,22 +94,26 @@ class LinkResolver:
         that can be found is a ``link_not_found`` finding; a plain name with no match is kept
         as text and reported as a wait. ``held`` is the entity's fields as stored: a value it
         already holds in that field is kept as stored, never refused (write-values-fit-their-field).
+        ``scope`` is the qualified ref of the entity writing, or of the parent a new one sits under
+        (``None``: nobody is writing, so names resolve from the vault root).
         """
         schema = self._schemas.get(type_)
         if schema is None:
             return Resolution(fields=dict(fields))
         parsed = parse_link_fields(schema.fields, fields, self._schemas.keys())
-        run = _Run(self._graph, self._schemas.keys(), visibility, _held_links(schema, held or {}, self._schemas.keys()))
-        resolved = map_links(schema.fields, parsed, lambda link, spec, where, _holder: run.one(link, spec, where))
+        run = _Run(self._graph, self._schemas.keys(), visibility, _held_links(schema, held or {}, self._schemas.keys()), scope)
+        resolved = map_links(schema.fields, parsed, lambda link, spec, where, _holder: self._as_written(link, run.one(link, spec, where)))
         return Resolution(fields=resolved, findings=run.findings, waits=run.waits)
 
-    def mention_findings(self, body: str, *, held: str, own: Collection[str], visibility: Visibility) -> list[Finding]:
+    def mention_findings(
+        self, body: str, *, held: str, own: Collection[str], visibility: Visibility, scope: str | None = None
+    ) -> list[Finding]:
         """A ``link_not_found`` finding for each ``[[…]]`` in ``body`` that binds to no entity, or
         to several, and is not in ``held`` (the body as stored): the vault holds zero broken refs,
         so a write may not add one. ``own`` is the keys the entity being written answers to; a
         link to itself binds before it is indexed. The links are read as the indexer reads them."""
         before = {resolution_key(link.anchor) for link in Markdown(held).wikilinks}
-        run = _Run(self._graph, self._schemas.keys(), visibility, {})
+        run = _Run(self._graph, self._schemas.keys(), visibility, {}, scope)
         seen: set[str] = set()
         for link in Markdown(body).wikilinks:
             key = resolution_key(link.anchor)
@@ -107,23 +123,39 @@ class LinkResolver:
             run.mention(link.anchor)
         return run.findings
 
-    def anchor_stored(self, type_: str, fields: Mapping[str, Any], sent: Collection[str]) -> dict[str, Any]:
+    def _as_written(self, written: Link, bound: Link) -> Link:
+        """``bound``, labelled as the writer wrote it when that is the target's handle (``ADR 0007``), else as titled."""
+        if written.ref is not None or bound.ref is None:
+            return bound
+        node = self._graph.get_node(str(bound.ref))
+        schema = self._schemas.get(node.type) if node is not None else None
+        number = self._graph.props_for(str(bound.ref)).get("handle") if node is not None else None
+        if schema is None or schema.handle is None or not number:
+            return bound
+        label = schema.handle_label(int(number[0])) or ""
+        return Link(ref=bound.ref, text=written.text) if resolution_key(label) == resolution_key(written.text) else bound
+
+    def anchor_stored(self, type_: str, fields: Mapping[str, Any], sent: Collection[str], *, scope: str | None = None) -> dict[str, Any]:
         """The link fields of ``fields`` the write did not send, where anchoring changes them.
 
-        Only a name-only link that binds uniquely changes (D7a); the rest stay as written.
+        Only a name-only link, or a relative ref, that binds uniquely changes (D7a, ADR 0050);
+        the rest stay as written.
         """
         schema = self._schemas.get(type_)
         if schema is None:
             return {}
         unsent = tuple(f for f in schema.fields if f.name not in sent)
-        anchored = map_links(unsent, fields, lambda link, spec, _where, _holder: self._anchored(link, spec))
+        anchored = map_links(unsent, fields, lambda link, spec, _where, _holder: self._anchored(link, spec, scope))
         return {f.name: anchored[f.name] for f in unsent if f.name in anchored and anchored[f.name] != fields.get(f.name)}
 
-    def _anchored(self, link: Link, spec: FieldSpec) -> Link:
-        if link.ref is not None:
+    def _anchored(self, link: Link, spec: FieldSpec, scope: str | None) -> Link:
+        if link.ref is not None and self._graph.get_node(str(link.ref)) is not None:
             return link
-        uri, _ = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
-        return _bound(self._graph, uri) or link
+        uri, _ = self._graph.resolve(link.anchor, "unknown", kinds=spec.link_kinds, scope=scope)
+        bound = _bound(self._graph, uri)
+        if bound is None:
+            return link
+        return Link(ref=bound.ref, text=link.text or bound.text) if link.ref is not None else bound
 
 
 def _bound(graph: GraphReads, uri: str | None) -> Link | None:
@@ -156,11 +188,14 @@ _ADDRESS_SHAPED = re.compile(r"^(?P<kind>[a-z][a-z0-9_]*)/(?P<id>[^\s/|\[\]]+)$"
 class _Run:
     """One write's resolution: each sent link value, judged and collected."""
 
-    def __init__(self, graph: GraphReads, kinds: Collection[str], visibility: Visibility, held: Mapping[str, list[Link]]) -> None:
+    def __init__(
+        self, graph: GraphReads, kinds: Collection[str], visibility: Visibility, held: Mapping[str, list[Link]], scope: str | None
+    ) -> None:
         self._graph = graph
         self._kinds = kinds
         self._visibility = visibility
         self._held = held
+        self._scope = scope
         self.findings: list[Finding] = []
         self.waits: list[str] = []
         self._nodes: list[Node] | None = None
@@ -190,12 +225,16 @@ class _Run:
         """
         if link.ref is not None:
             node = self._graph.get_node(str(link.ref))
-            return Link(ref=link.ref, text=node.title or "") if node is not None else None
-        uri, candidates = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
+            if node is not None:
+                return Link(ref=link.ref, text=node.title or "")
+        # A shorter chain than the whole (``decision/7``) is read as a name, from the writer's scope.
+        uri, candidates = self._graph.resolve(link.anchor, "unknown", kinds=spec.link_kinds, scope=self._scope)
         if uri is None and candidates and not held:
-            raise ambiguous_ref(link.text, [target_view(self._graph, c, self._visibility).model_dump() for c, _ in candidates], field=where)
+            raise ambiguous_ref(
+                link.anchor, [target_view(self._graph, c, self._visibility).model_dump() for c, _ in candidates], field=where
+            )
         if uri is None and not candidates and not held and spec.link_kinds is not None:
-            uri, _ = self._graph.resolve(link.text, "unknown")
+            uri, _ = self._graph.resolve(link.anchor, "unknown", scope=self._scope)
         return _bound(self._graph, uri)
 
     # --- what a held value is ------------------------------------------------
@@ -215,7 +254,7 @@ class _Run:
         anchor = link.anchor
         assert link.ref is not None  # noqa: S101 — only an explicit ref reaches here
         nodes = [n for n in self._visible() if n.type == link.ref.type]
-        near = closest(anchor, {n.uri: f"{n.type}/{n.id}" for n in nodes})
+        near = closest(anchor, {n.uri: n.anchor for n in nodes})
         if link.text:
             near += closest(link.text, {n.uri: n.title for n in nodes if n.title})
         candidates = self._views(dict.fromkeys(uri for uri, _ in sorted(near, key=lambda m: -m[1])))
@@ -236,7 +275,7 @@ class _Run:
 
     def mention(self, anchor: str) -> None:
         """A finding for the body link ``anchor`` when it binds to no entity or to several."""
-        uri, several = self._graph.resolve(anchor, "unknown")
+        uri, several = self._graph.resolve(anchor, "unknown", scope=self._scope)
         if uri is not None:
             return
         if several:
@@ -284,9 +323,9 @@ def target_view(graph: GraphReads, uri: str, visibility: Visibility) -> LinkRead
     ref = parse_uri(uri)
     node = graph.get_node(uri)
     if node is None:
-        return LinkRead(ref=f"{ref.type}/{ref.id}", title=None)
+        return LinkRead(ref=ref.anchor, title=None)
     shown = visibility.admits(node.sensitivity_eff)
-    return LinkRead(ref=f"{ref.type}/{ref.id}", title=node.title if shown else None, sensitivity=level_of(node.sensitivity_eff))
+    return LinkRead(ref=ref.anchor, title=node.title if shown else None, sensitivity=level_of(node.sensitivity_eff))
 
 
 # --- the read view ---------------------------------------------------------------
@@ -367,7 +406,7 @@ def unresolved_mentions(graph: GraphReads, uri: str, *, visibility: Visibility) 
     for edge in graph.outgoing(uri):
         if edge.edge_type != MENTION or edge.target_uri is not None or edge.text in out:
             continue
-        _uri, candidates = graph.resolve(edge.text, "unknown")
+        _uri, candidates = graph.resolve(edge.text, "unknown", scope=anchor_of(uri))
         out[edge.text] = UnresolvedMention(text=edge.text, candidates=[target_view(graph, c, visibility) for c, _ in candidates])
     return list(out.values())
 
@@ -394,8 +433,7 @@ def mask_withheld_links(graph: GraphReads, owner_uri: str, text: str, visibility
         uri = withheld.get(resolution_key(match.group(1)))
         if uri is None:
             return match.group(0)
-        ref = parse_uri(uri)
-        return f"[[{ref.type}/{ref.id}]]"
+        return f"[[{parse_uri(uri).anchor}]]"
 
     return _WIKILINK.sub(one, text)
 

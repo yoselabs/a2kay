@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.aspects import attached, parse_aspect, plugin_of, removed_keys, with_aspects
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
@@ -18,7 +18,13 @@ _RAW = {
 
 
 def _person() -> EntityType:
-    return EntityType(name="person", file_pattern="People/{slug}.md", shape="leaf", fields=(FieldSpec(name="title"),))
+    return EntityType(
+        id=IdSpec(type="slug"),
+        name="person",
+        file_pattern="People/{slug}.md",
+        shape="leaf",
+        fields=(FieldSpec(name="title"),),
+    )
 
 
 def test_an_aspects_fields_take_the_plugins_prefix_and_are_optional_without_a_default() -> None:
@@ -82,7 +88,8 @@ def test_the_store_loads_aspects_and_names_the_installed_plugins(tmp_path: Path)
     ontology.mkdir()
     aspects.mkdir()
     (ontology / "person.yml").write_text(
-        "name: person\nfile_pattern: People/{slug}.md\nshape: leaf\nwhen_to_use: A person.\nfields:\n  - name: title\n    type: string\n",
+        "name: person\nid: {type: slug}\nfile_pattern: People/{slug}.md\nshape: leaf\nwhen_to_use: A person.\n"
+        "fields:\n  - name: title\n    type: string\n",
         encoding="utf-8",
     )
     (aspects / "crm.contact.yml").write_text("aspect_of: [person]\nfields:\n  - name: stage\n    type: string\n", encoding="utf-8")

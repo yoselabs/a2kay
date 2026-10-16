@@ -11,7 +11,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.indexes import GraphIndex
@@ -25,6 +25,7 @@ ROBIN = "kay://entity/note/robin"
 def _schemas() -> dict[str, EntityType]:
     return {
         "note": EntityType(
+            id=IdSpec(type="slug"),
             name="note",
             file_pattern="Notes/{slug}.md",
             shape="leaf",
@@ -33,8 +34,8 @@ def _schemas() -> dict[str, EntityType]:
                 FieldSpec(name="manager", type="link[person]"),
             ),
         ),
-        "company": EntityType(name="company", file_pattern="Companies/{slug}.md", shape="leaf"),
-        "person": EntityType(name="person", file_pattern="People/{slug}.md", shape="leaf"),
+        "company": EntityType(id=IdSpec(type="slug"), name="company", file_pattern="Companies/{slug}.md", shape="leaf"),
+        "person": EntityType(id=IdSpec(type="slug"), name="person", file_pattern="People/{slug}.md", shape="leaf"),
     }
 
 

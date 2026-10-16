@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import parse
 from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
@@ -24,24 +24,28 @@ def _keys(store: GraphStore, uri: str) -> list[str]:
 def _schemas() -> dict[str, EntityType]:
     return {
         "project": EntityType(
+            id=IdSpec(type="number"),
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
             shape="container",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
         ),
         "timeline": EntityType(
+            id=IdSpec(type="given"),
             name="timeline",
             file_pattern="{parent_path}/timeline.md",
             shape="leaf",
             parents=("project",),
         ),
         "decision": EntityType(
+            id=IdSpec(type="number"),
             name="decision",
-            file_pattern="{parent_path}/decisions/{n:04}-{slug}.md",
+            file_pattern="{parent_path}/decisions/{id:04}-{slug}.md",
             shape="leaf",
             parents=("project",),
         ),
         "note": EntityType(
+            id=IdSpec(type="slug"),
             name="note",
             file_pattern="Notes/{slug}.md",
             shape="leaf",
@@ -224,7 +228,7 @@ def test_a_file_that_is_no_entity_is_skipped(tmp_path: Path, rel: str, text: str
 
 
 def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
-    # The kernel profile-style note is indexed; its distilled overlay is not (ADR 0016).
+    # The kernel profile-style note is indexed; its distilled overlay is not (ADR 0037).
     _write(
         tmp_path / "Notes" / "me.md",
         "id: me\nkind: note\n",
@@ -247,7 +251,10 @@ def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
 def test_top_level_archive_folder_never_yields_a_graph_node(tmp_path: Path) -> None:
     """Even a well-formed, otherwise-matching entity under `Archive/` yields no node —
     proves the skip happens in the walk, not incidentally via pattern mismatch."""
-    schemas = {**_schemas(), "misc": EntityType(name="misc", file_pattern="Archive/{slug}.md", shape="leaf")}
+    schemas = {
+        **_schemas(),
+        "misc": EntityType(id=IdSpec(type="slug"), name="misc", file_pattern="Archive/{slug}.md", shape="leaf"),
+    }
     _write(tmp_path / "Archive" / "plan.md", "id: plan\nkind: misc\n")
     _write(tmp_path / "Notes" / "me.md", "id: me\nkind: note\n")
     with GraphStore.open(":memory:") as store:
@@ -305,12 +312,13 @@ def _relation_schemas() -> dict[str, EntityType]:
     bare-property / explicit-wikilink edge-rule scenarios."""
     schemas = _schemas()
     schemas["person"] = EntityType(
+        id=IdSpec(type="slug"),
         name="person",
         file_pattern="People/{slug}.md",
         shape="leaf",
         fields=(FieldSpec(name="employer", type="link[company]"),),
     )
-    schemas["company"] = EntityType(name="company", file_pattern="Companies/{slug}.md", shape="leaf")
+    schemas["company"] = EntityType(id=IdSpec(type="slug"), name="company", file_pattern="Companies/{slug}.md", shape="leaf")
     return schemas
 
 
@@ -404,6 +412,7 @@ def test_declared_relation_field_is_still_projected_as_a_property(tmp_path: Path
 def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_path: Path) -> None:
     schemas = _relation_schemas()
     schemas["person"] = EntityType(
+        id=IdSpec(type="slug"),
         name="person",
         file_pattern="People/{slug}.md",
         shape="leaf",
@@ -435,18 +444,21 @@ def _reify_schemas() -> dict[str, EntityType]:
     kind whose strength defaults to ``corroborated`` (source-and-decision-kinds)."""
     schemas = _schemas()
     schemas["company"] = EntityType(
+        id=IdSpec(type="number"),
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
         shape="container",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title"), statements_field()),
     )
     schemas["artifact"] = EntityType(
+        id=IdSpec(type="slug"),
         name="artifact",
         file_pattern="Artifacts/{slug}.md",
         shape="leaf",
         fields=(FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="documented"),),
     )
     schemas["source"] = EntityType(
+        id=IdSpec(type="slug"),
         name="source",
         file_pattern="Sources/{slug}.md",
         shape="leaf",
@@ -584,6 +596,7 @@ def test_the_graph_stores_no_basis(tmp_path: Path) -> None:
 def test_a_declared_link_field_is_an_edge_named_after_the_field(tmp_path: Path) -> None:
     schemas = _reify_schemas()
     schemas["note"] = EntityType(
+        id=IdSpec(type="slug"),
         name="note",
         file_pattern="Notes/{slug}.md",
         shape="leaf",
@@ -737,7 +750,11 @@ def test_booleans_are_stored_lowercase_as_yaml_spells_them(tmp_path: Path) -> No
 def test_a_bool_default_is_recorded_in_the_same_spelling_as_an_authored_bool(tmp_path: Path) -> None:
     schemas = _schemas()
     schemas["note"] = EntityType(
-        name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(FieldSpec(name="pinned", type="bool", default=False),)
+        id=IdSpec(type="slug"),
+        name="note",
+        file_pattern="Notes/{slug}.md",
+        shape="leaf",
+        fields=(FieldSpec(name="pinned", type="bool", default=False),),
     )
     _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\n")
     with GraphStore.open(":memory:") as store:

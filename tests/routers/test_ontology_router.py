@@ -24,6 +24,7 @@ def _project_schema_dict() -> dict:
     return {
         "name": "project",
         "file_pattern": "Projects/{id}-{slug}/README.md",
+        "id": {"type": "number"},
         "shape": "container",
         "when_to_use": "Track a delivery with a lifecycle and decisions.",
         "fields": [{"name": "code", "type": "string", "required": True}],
@@ -44,7 +45,13 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
     ("definition", "attribute", "expected"),
     [
         pytest.param(
-            {"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "Jot a standalone note."},
+            {
+                "name": "note",
+                "file_pattern": "Notes/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "when_to_use": "Jot a standalone note.",
+            },
             "shape",
             "leaf",
             id="declared_shape",
@@ -62,6 +69,7 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
                 "name": "diary",
                 "root_pattern": "Diary/{slug}.md",
                 "file_pattern": "{parent_path}/diary/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "One day's notes.",
             },
@@ -73,6 +81,7 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
             {
                 "name": "claim",
                 "file_pattern": "Claims/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "fields": [{"name": "status", "type": "string"}, {"name": "reason", "type": "string"}],
@@ -117,6 +126,7 @@ def _kind_with_statements_field() -> dict:
     return {
         "name": "company",
         "file_pattern": "Companies/{id}-{slug}/README.md",
+        "id": {"type": "number"},
         "shape": "container",
         "when_to_use": "Track an organization.",
         "fields": [{"name": "code", "type": "string", "required": True}, {"name": "statements", "type": "string"}],
@@ -136,7 +146,17 @@ def test_describe_omits_non_matching_constitution(tmp_path: Path) -> None:
     router, _s, _v = _build_with_vault(tmp_path)
     _write_constitution(tmp_path, "## global\n\nEarn structure.\n\n## statements\n\n- statement rule.\n")
     # `note` declares no `statements` field.
-    asyncio.run(router.register(definition={"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "Jot."}))
+    asyncio.run(
+        router.register(
+            definition={
+                "name": "note",
+                "file_pattern": "Notes/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "when_to_use": "Jot.",
+            }
+        )
+    )
     described = asyncio.run(router.describe(type_="note"))
     assert "Earn structure." in (described.constitution or "")  # global always surfaces
     assert "statement rule." not in (described.constitution or "")
@@ -171,15 +191,22 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
     [
         pytest.param(
             _project_schema_dict(),
-            {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "shape": "container", "when_to_use": "x"},
+            {
+                "name": "initiative",
+                "file_pattern": "Projects/{id}-{slug}/README.md",
+                "id": {"type": "number"},
+                "shape": "container",
+                "when_to_use": "x",
+            },
             id="file_pattern",
         ),
         pytest.param(
-            {"name": "a", "file_pattern": "Diary/{slug}.md", "shape": "leaf", "when_to_use": "x"},
+            {"name": "a", "file_pattern": "Diary/{slug}.md", "id": {"type": "slug"}, "shape": "leaf", "when_to_use": "x"},
             {
                 "name": "b",
                 "root_pattern": "Diary/{slug}.md",
                 "file_pattern": "{parent_path}/b/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "y",
             },
@@ -200,7 +227,7 @@ def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
 
     router, store, _v = _build(tmp_path)
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf"}))
+        asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md", "id": {"type": "slug"}, "shape": "leaf"}))
     assert "when_to_use" in str(exc.value)
     # No config file was written.
     assert "bad" not in store.names()

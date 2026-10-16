@@ -1,4 +1,5 @@
 name: signal
+id: {type: slug}
 file_pattern: "{parent_path}/signals/{slug}.md"
 when_to_use: "Happened, said or measured on a date, with who said it. Cannot be wrong; a claim can."
 guidance: >-

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.reid import apply_reid, plan_reid
@@ -20,9 +20,13 @@ _PATTERNS = {
     "person": "People/{slug}/README.md",
     "note": "Notes/{slug}.md",
     "task": "{parent_path}/tasks/{id}-{slug}.md",
-    "decision": "{parent_path}/decisions/{n:04}-{slug}.md",
+    "decision": "{parent_path}/decisions/{id:04}-{slug}.md",
 }
-_SCHEMAS = {name: EntityType(name=name, file_pattern=p, shape=infer_shape(p)) for name, p in _PATTERNS.items()}
+_ID_TYPES = {"project": "number", "person": "slug", "note": "slug", "task": "slug", "decision": "number"}
+_SCHEMAS = {
+    name: EntityType(id=IdSpec(type=_ID_TYPES[name]), name=name, file_pattern=p, shape=infer_shape(p))  # type: ignore[arg-type]
+    for name, p in _PATTERNS.items()
+}
 
 
 def _put(vault: Path, rel: str, text: str) -> None:
@@ -47,7 +51,7 @@ def _bytes(vault: Path) -> dict[Path, bytes]:
 def vault(tmp_path: Path) -> Path:
     _put(tmp_path, "Projects/036-harbor/README.md", "---\ntitle: Harbor\n---\nLed by [[person/robin]]. See [[note/plan]].\n")
     _put(tmp_path, "Projects/036-harbor/tasks/5-dredge.md", "---\ntitle: Dredge\n---\nPart of [[project/36|Harbor]].\n")
-    _put(tmp_path, "Projects/036-harbor/decisions/0003-use-ferry.md", "---\ntitle: Use ferry\nid: '9'\n---\nFor [[project/036]].\n")
+    _put(tmp_path, "Projects/036-harbor/decisions/0009-use-ferry.md", "---\ntitle: Use ferry\n---\nFor [[project/036]].\n")
     _put(tmp_path, "Projects/036-harbor/attachments/map.txt", "x")
     _put(tmp_path, "People/robin/README.md", "---\ntitle: Robin Vale\n---\nOwns [[project/36#Scope|project/36]].\n")
     related = "related:\n  - '[[person/robin|Robin]]'\n  - '[[project/36|Harbor]]'\nmentor: person/robin\n"
@@ -67,7 +71,7 @@ def test_a_container_carries_its_children_and_every_link_form_follows(vault: Pat
     assert (vault / "People/robin-vale/README.md").is_file()
     assert "Led by [[person/robin-vale]]" in _read(vault, "Projects/037-harbor/README.md")
     assert "[[project/37|Harbor]]" in _read(vault, "Projects/037-harbor/tasks/5-dredge.md")
-    assert "For [[project/37]]" in _read(vault, "Projects/037-harbor/decisions/0003-use-ferry.md")
+    assert "For [[project/37]]" in _read(vault, "Projects/037-harbor/decisions/0009-use-ferry.md")
     assert "[[project/37#Scope|project/37]]" in _read(vault, "People/robin-vale/README.md")
     note = _read(vault, "Notes/plan.md")
     assert "'[[person/robin-vale|Robin]]'" in note
@@ -76,12 +80,13 @@ def test_a_container_carries_its_children_and_every_link_form_follows(vault: Pat
     assert "root: project/37" in _read(vault, ".a2kay/config.yml")
 
 
-def test_a_leaf_carries_its_attachments_folder_and_the_id_is_written_where_the_path_cannot_say_it(vault: Path) -> None:
+def test_a_leaf_carries_its_attachments_folder_and_the_name_holds_the_new_id(vault: Path) -> None:
     _reid(vault, {"note/plan": "note/roadmap", "decision/9": "decision/10"})
     assert (vault / "Notes/roadmap.md").is_file()
     assert (vault / "Notes/roadmap.attachments/a.txt").is_file()
     assert not (vault / "Notes/plan.attachments").exists()
-    assert "id: '10'" in _read(vault, "Projects/036-harbor/decisions/0003-use-ferry.md")
+    assert (vault / "Projects/036-harbor/decisions/0010-use-ferry.md").is_file()
+    assert not (vault / "Projects/036-harbor/decisions/0009-use-ferry.md").exists()
 
 
 def test_a_child_and_its_container_renamed_together_land_in_the_new_folder(vault: Path) -> None:

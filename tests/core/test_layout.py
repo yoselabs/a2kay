@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
@@ -64,7 +64,10 @@ def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
     install_plugin(layout, plugin="numbered")
     # Simulate a synced user edit.
     proj = layout.ontology_dir / "project.yml"
-    proj.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n", encoding="utf-8")
+    proj.write_text(
+        "name: project\nid: {type: number}\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n",
+        encoding="utf-8",
+    )
 
     # Re-init against the clone (non-force install).
     install_plugin(layout, plugin="numbered")
@@ -80,7 +83,7 @@ def test_derived_graph_rebuilds_from_vault(tmp_path: Path) -> None:
     note_dir = layout.vault_root / "Notes"
     note_dir.mkdir(parents=True)
     (note_dir / "hello.md").write_text("---\nid: hello\ntype: note\n---\nbody\n", encoding="utf-8")
-    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
+    schemas = {"note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
     with GraphStore.open(str(layout.graph_db)) as store:
         index_vault(layout.vault_root, schemas, store)

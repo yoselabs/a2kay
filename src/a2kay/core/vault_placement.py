@@ -8,12 +8,12 @@ call sites in eight modules, each pairing the string with the module by hand::
 
     fp.resolve(schema.file_pattern, args)
     fp.reverse_match(schema.file_pattern, rel)
-    {"id", "n"} & set(fp.placeholders(schema.file_pattern))
+    "id" in fp.placeholders(schema.file_pattern)
     "{parent_path}" in schema.file_pattern
 
 Every one of those is a question about placement asked in terms of the pattern's
 spelling. Here they are the questions: :meth:`path_for`, :meth:`match`,
-:attr:`mints_numeric_id`, :attr:`needs_parent`. A caller holding a placement no longer
+:attr:`needs_parent`. A caller holding a placement no longer
 imports the resolver, and ``"{parent_path}" in pattern`` — a substring test standing in
 for "does this type nest under a parent" — stops being written twice.
 
@@ -42,16 +42,12 @@ from a2kay.core import file_pattern as fp
 Shape = Literal["leaf", "container"]
 
 # This node's OWN identity placeholders: ``{id}`` or ``{slug}``. ``{parent_path}``
-# is the *parent's* path (never this node's identity) and ``{n}`` is an ordinal
-# counter, so neither marks a node's own folder.
+# is the *parent's* path, never this node's identity, so it does not mark a node's own folder.
 _OWN_ID_RE = re.compile(r"\{(?:id|slug)(?:[:!][^}]*)?\}")
 
 #: The placeholder naming a parent's path. A pattern carrying it places the entity
 #: UNDER another entity, which is what makes a parent mandatory on create.
 PARENT_PATH = "parent_path"
-
-#: Placeholders that a2kay fills with a minted number when the caller supplies none.
-_MINTED = frozenset({"id", "n"})
 
 
 def infer_shape(file_pattern: str) -> Shape:
@@ -61,7 +57,7 @@ def infer_shape(file_pattern: str) -> Shape:
     identity placeholders (``{id}`` or ``{slug}``) appears in a *directory* segment
     of the pattern (``Projects/{id}-{slug}/README.md``, ``People/{id}-{slug}/README.md``).
     Otherwise it is a ``leaf`` — a flat file, whether its id/slug lives in the
-    basename (``Notes/{slug}.md``, ``…/decisions/{n:04}-{slug}.md``) or it is a
+    basename (``Notes/{slug}.md``, ``…/decisions/{id:04}-{slug}.md``) or it is a
     parent-nested singleton with no own placeholder at all (``{parent_path}/timeline.md``,
     ``Profile/me.md``). ``{parent_path}`` never makes a container: it is the
     parent's path, not this node's identity.
@@ -169,15 +165,6 @@ class VaultPlacement:
     def can_nest(self) -> bool:
         """Whether an entity of this type may sit under a parent (it may also sit at the root)."""
         return PARENT_PATH in self.placeholders
-
-    @property
-    def mints_numeric_id(self) -> bool:
-        """Whether a create with no id gets a minted number.
-
-        True when the pattern has an ``{id}`` or ``{n}`` slot to put one in. A type
-        keyed by slug alone has nowhere to write a number, so nothing is minted.
-        """
-        return bool(_MINTED & set(self.placeholders))
 
     @property
     def is_container(self) -> bool:

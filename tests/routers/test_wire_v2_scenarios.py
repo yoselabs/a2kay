@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import (
     AmbiguousRefError,
     IdExistsError,
@@ -192,6 +192,7 @@ def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
     if capture is None:  # a vault without it: install the kernel's capture shape for this test
         c.ontology.upsert(
             EntityType(
+                id=IdSpec(type="number"),
                 name="capture",
                 file_pattern="Inbox/{id}-{slug}.md",
                 shape="leaf",

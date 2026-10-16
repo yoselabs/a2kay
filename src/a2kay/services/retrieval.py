@@ -318,7 +318,7 @@ class Retrieval:
         found = tiered.tiers(self._search, text, visibility=wide)
         as_ref = resolution_key(text).lower()
         names = [
-            (n, 3.0 if f"{n.type}/{n.id}".lower() == as_ref else 2.0)
+            (n, 3.0 if n.anchor.lower() == as_ref else 2.0)
             for n in self._graph.nodes_named(text, visibility=wide)
             if n.derived_from is None and n.type not in _UNSEARCHED
         ]
@@ -517,7 +517,7 @@ class Retrieval:
             return None
         found = addressing.resolve_existing(self._graph, text, kinds=kinds, argument=argument, visibility=visibility)
         node = self._graph.get_node(str(found))
-        require_visible(node.sensitivity_eff if node is not None else 0, f"{found.type}/{found.id}", visibility)
+        require_visible(node.sensitivity_eff if node is not None else 0, found.anchor, visibility)
         return str(found)
 
     def _rows(
@@ -530,6 +530,7 @@ class Retrieval:
         columns: Columns = (),
     ) -> list[EntityRow]:
         summaries = self._summaries(nodes, schemas, visibility)
+        handles = self._handles(nodes, schemas)
         chosen = self._columns_of(nodes, columns)
         children = self._graph.child_counts([n.uri for n in nodes], visibility=visibility)
         out: list[EntityRow] = []
@@ -540,6 +541,7 @@ class Retrieval:
                     ref=ref_of(node.uri),
                     type=node.type,
                     id=node.id,
+                    handle=handles.get(node.uri),
                     title=node.title,
                     sensitivity=level_of(node.sensitivity_eff),
                     when=format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None,
@@ -556,6 +558,21 @@ class Retrieval:
                     fields=chosen.get(node.uri),
                 )
             )
+        return out
+
+    def _handles(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType]) -> dict[str, str]:
+        """Each handled node's handle as people write it (``ADR 0007``), from the graph's property index."""
+        wanted = [n.uri for n in nodes if n.type in schemas and schemas[n.type].handle is not None]
+        if not wanted:
+            return {}
+        values = self._graph.field_values(wanted, ["handle"], [])
+        by_uri = {n.uri: n for n in nodes}
+        out: dict[str, str] = {}
+        for uri, held in values.items():
+            number = held.get("handle")
+            label = schemas[by_uri[uri].type].handle_label(int(number[0])) if number and number[0].isdigit() else None
+            if label:
+                out[uri] = label
         return out
 
     def _columns_of(self, nodes: Sequence[Node], columns: Columns) -> dict[str, dict[str, str | list[str]]]:

@@ -1,4 +1,5 @@
 name: artifact
+id: {type: slug}
 root_pattern: "Docs/{slug}.md"
 file_pattern: "{parent_path}/artifacts/{slug}.md"
 when_to_use: "A document we wrote, read whole (brief, estimate, deck, lesson, method). Theirs is a source."

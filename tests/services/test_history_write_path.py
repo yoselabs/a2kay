@@ -172,6 +172,7 @@ def test_an_ontology_edit_is_committed(tmp_path: Path) -> None:
                 "name": "vendor",
                 "when_to_use": "A company that sells to Acme.",
                 "file_pattern": "Vendors/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "fields": [{"name": "title", "type": "string"}],
             }

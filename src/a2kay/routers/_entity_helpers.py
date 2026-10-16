@@ -27,7 +27,6 @@ from a2kay.core.entity import server_owned_frontmatter
 from a2kay.core.schema import children_of, effective_fields
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
-from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_view import current_view
 from a2kay.services.link_resolution import read_view
 from a2kay.services.ontology_store import require_type
@@ -94,10 +93,6 @@ class EntityHelpers:
 
     def _schema(self, type_: str) -> EntityType:
         return require_type(self._ontology.schemas, type_)
-
-    def _uri(self, type_: str, id_: str) -> str:
-        """The entity URI for ``(type, id)`` — canonical, always (ADR 0032)."""
-        return str(entity_ref(type_, id_))
 
     def _check_composition_or_raise(self, *, child_type: str, parent_ref: str | None) -> None:
         """Block a child create the child kind's ``parents`` do not permit (ADR 0027 D-6, ADR 0042 item 14).

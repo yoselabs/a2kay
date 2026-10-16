@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE, Visibility, rank
 from tests._helpers import decider
 from tests.sensitivity._rig import build
@@ -69,7 +69,7 @@ def test_an_unknown_level_is_refused(tmp_path: Path) -> None:
 def test_a_field_mark_is_part_of_the_declaration() -> None:
     spec = FieldSpec(name="relationship", type="object", sensitivity="private")
     assert spec.model_dump()["sensitivity"] == "private"
-    kind = EntityType(name="diary", file_pattern="Diary/{slug}.md", shape="leaf", sensitivity="restricted")
+    kind = EntityType(id=IdSpec(type="slug"), name="diary", file_pattern="Diary/{slug}.md", shape="leaf", sensitivity="restricted")
     assert kind.model_dump()["sensitivity"] == "restricted"
 
 

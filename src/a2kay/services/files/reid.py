@@ -471,7 +471,6 @@ def _args_for(entity: _Found, schema: EntityType, new_key: str, folder_moves: li
         id_=new_key.split("/", 1)[1],
         title=entity.title,
         parent_path=None if parent is None else _substitute(folder_moves, parent),
-        n=int(entity.captures["n"]) if "n" in entity.captures else None,
     )
 
 
@@ -566,7 +565,7 @@ def _retire(plan: ReidPlan, schemas: Mapping[str, EntityType], retired: dict[str
     changed = False
     for old in plan.renames:
         type_, _, id_ = old.partition("/")
-        changed |= retire_id(retired, type_, id_, numeric=schemas[type_].placement.mints_numeric_id)
+        changed |= retire_id(retired, type_, id_, numeric=schemas[type_].id.type == "number")
     plan.retired = retired if changed else None
 
 

@@ -17,12 +17,12 @@ from typing import Any
 
 import pytest
 
-from a2kay.core.schema import EntityType, ProjectionSpec
+from a2kay.core.schema import EntityType, IdSpec, ProjectionSpec
 from a2kay.services.validation import Entity, ValidationService
 
 
 def _type(name: str = "t", **kw: object) -> EntityType:
-    return EntityType(name=name, file_pattern=f"{name.title()}s/{{slug}}.md", shape="leaf", **kw)  # type: ignore[arg-type]
+    return EntityType(id=IdSpec(type="given"), name=name, file_pattern=f"{name.title()}s/{{slug}}.md", shape="leaf", **kw)  # type: ignore[arg-type]
 
 
 def _findings(schema: EntityType, body: str) -> list[str]:

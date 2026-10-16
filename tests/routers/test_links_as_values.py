@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import A2KayError, LinkTargetKindError, ValidationFailedError
 from tests._helpers import run, statements_field
 from tests._vault import init_and_build
@@ -30,6 +30,7 @@ class World:
         ontology = self.c.ontology
         ontology.upsert(
             EntityType(
+                id=IdSpec(type="slug"),
                 name="company",
                 file_pattern="Companies/{slug}.md",
                 shape="leaf",

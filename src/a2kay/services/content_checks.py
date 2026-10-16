@@ -22,13 +22,14 @@ from any_markdown import ATX_HEADING_RE, Markdown
 from lean_wire import is_empty
 
 from a2kay.core.link import Link
-from a2kay.core.uri import resolution_key
+from a2kay.core.uri import canonical_id, resolution_key
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import CheckName, EntityType
+    from a2kay.core.uri import EntityURI
 
 #: A body shorter than this is a template or a stub; two of them agreeing says nothing.
 MIN_DUPLICATE_BODY = 200
@@ -92,12 +93,13 @@ def path_links(body: str) -> list[PathLink]:
 
 
 def short_ref(entity: Entity) -> str:
-    """``type/id``, canonical — how a finding and a link anchor name an entity."""
-    return f"{entity.ref.type}/{entity.ref.id}"
+    """The qualified ref, canonical — how a finding and a link anchor name an entity."""
+    return entity.ref.anchor
 
 
 def _words(text: str) -> set[str]:
-    return {w.casefold() for w in _WORD.findall(text)}
+    """The words of ``text``, case-folded; a number is its canonical form, so ``0007`` and ``7`` are one word."""
+    return {canonical_id(word.casefold()) for word in cast("list[str]", _WORD.findall(text))}
 
 
 def _names(entity: Entity) -> list[str]:
@@ -106,8 +108,8 @@ def _names(entity: Entity) -> list[str]:
     return [n for n in (entity.title, *alias_list) if n]
 
 
-def _keys(entity: Entity) -> set[str]:
-    return {resolution_key(n) for n in (*_names(entity), entity.id, short_ref(entity))}
+def _keys(entity: Entity, schema: EntityType | None) -> set[str]:
+    return {resolution_key(n) for n in (*_names(entity), entity.id, short_ref(entity), *filter(None, [handle_label(entity, schema)]))}
 
 
 def _anchored_links(entity: Entity, schema: EntityType | None) -> Iterable[tuple[str, str]]:
@@ -122,7 +124,7 @@ def _anchored_links(entity: Entity, schema: EntityType | None) -> Iterable[tuple
         values = cast("list[object]", raw) if isinstance(raw, list) else [raw]
         for value in values:
             if isinstance(value, Link) and value.ref is not None and value.text:
-                yield f"{value.ref.type}/{value.ref.id}", value.text
+                yield value.ref.anchor, value.text
 
 
 def duplicate_groups(entities: Sequence[Entity]) -> list[tuple[str, list[Entity]]]:
@@ -175,13 +177,88 @@ def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, 
             yield "extra", key, "different"
 
 
-def _mislabelled(target: Entity | None, label: str, owner: Mapping[str, set[str]]) -> bool:
-    """Whether ``label`` shows a link to ``target`` as something it is not."""
-    if target is None or resolution_key(label) in _keys(target):
+def _mislabelled(target: Entity | None, label: str, owner: Mapping[str, set[str]], schema: EntityType | None) -> bool:
+    """Whether ``label`` shows a link to ``target`` as something it is not.
+
+    A label that is the target's formatted handle counts as naming it: ``ADR 0007`` for the
+    seventh decision of its project (ADR 0050), whose title carries no ``0007``.
+    """
+    if target is None or resolution_key(label) in _keys(target, schema):
         return False  # a broken link is another check's; a label that is one of its names is fine
     shares = _words(label) & set().union(*(_words(n) for n in (*_names(target), target.id)))
     elsewhere = owner.get(resolution_key(label), set()) - {short_ref(target)}
     return not shares or bool(elsewhere)
+
+
+def handle_label(entity: Entity, schema: EntityType | None) -> str | None:
+    """The handle an entity is numbered by under its parent as people write it (``ADR 0007``), else ``None``."""
+    return schema.handle_label(entity.fields.get("handle")) if schema is not None else None
+
+
+def _name_keys(entity: Entity, schema: EntityType | None = None) -> dict[str, str]:
+    """``folded key -> the name as written`` for each name (title, alias, handle) the entity answers to."""
+    names = [*_names(entity), *([label] if (label := handle_label(entity, schema)) else [])]
+    return {resolution_key(n).casefold(): n for n in names}
+
+
+def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
+    """The two ways a name stops meaning one thing from where it is written (ADR 0050).
+
+    A name sits in the scope of its entity's parent. ``duplicate_alias``: two entities under one
+    parent answer to the same alias or handle, so a link by that name from inside the scope is
+    ambiguous. ``shadowed_name``: an entity answers to a name that an entity in a scope around it
+    also answers to; from inside the scope the name means the inner one.
+    """
+    scope_of = {short_ref(e): (short_ref_of(e.parent) if e.parent is not None else "") for e in entities}
+
+    def around(scope: str) -> list[str]:
+        out: list[str] = []
+        while scope:
+            scope = scope_of.get(scope, "")
+            out.append(scope)
+        return out or [""]
+
+    answers: dict[tuple[str, str], list[Entity]] = {}
+    for entity in entities:
+        for key in _name_keys(entity, schemas.get(entity.type)):
+            answers.setdefault((scope_of[short_ref(entity)], key), []).append(entity)
+    out: list[ContentFinding] = []
+    for (scope, key), holders in sorted(answers.items()):
+        named = [e for e in holders if key in {resolution_key(str(a)).casefold() for a in _aliases(e)} or key == _handle_key(e, schemas)]
+        if len(holders) > 1 and named:
+            refs = ", ".join(sorted(short_ref(e) for e in holders))
+            name = _name_keys(named[0], schemas.get(named[0].type))[key]
+            where = scope or "the vault root"
+            out.append(
+                ContentFinding(
+                    "duplicate_alias",
+                    named[0].type,
+                    f"{refs}: all answer to {name!r} in {where}; an alias or handle is unique in its scope",
+                )
+            )
+    for entity in entities:
+        outer = around(scope_of[short_ref(entity)])
+        for key, name in _name_keys(entity, schemas.get(entity.type)).items():
+            hidden = sorted({short_ref(e) for o in outer for e in answers.get((o, key), ()) if e is not entity})
+            if hidden:
+                where = scope_of[short_ref(entity)] or "the vault"
+                reason = f"{short_ref(entity)}: {name!r} hides {', '.join(hidden)}; from inside {where} that name means {short_ref(entity)}"
+                out.append(ContentFinding("shadowed_name", entity.type, reason))
+    return out
+
+
+def _handle_key(entity: Entity, schemas: Mapping[str, EntityType]) -> str | None:
+    label = handle_label(entity, schemas.get(entity.type))
+    return resolution_key(label).casefold() if label else None
+
+
+def short_ref_of(ref: EntityURI) -> str:
+    return ref.anchor
+
+
+def _aliases(entity: Entity) -> list[object]:
+    aliases = entity.fields.get("aliases")
+    return list(cast("list[object]", aliases)) if isinstance(aliases, list) else []
 
 
 def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
@@ -190,7 +267,7 @@ def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityTyp
     by_ref = {short_ref(e): e for e in entities}
     owner: dict[str, set[str]] = {}
     for entity in entities:
-        for key in _keys(entity):
+        for key in _keys(entity, schemas.get(entity.type)):
             owner.setdefault(key, set()).add(short_ref(entity))
     for entity in entities:
         ref = short_ref(entity)
@@ -209,12 +286,13 @@ def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityTyp
                 "link_label_mismatch", entity.type, f"{ref}: [[{target_ref}|{label}]] — the label names none of {target_ref}'s names"
             )
             for target_ref, label in _anchored_links(entity, schema)
-            if _mislabelled(by_ref.get(target_ref), label, owner)
+            if _mislabelled(by_ref.get(target_ref), label, owner, schemas.get(by_ref[target_ref].type) if target_ref in by_ref else None)
         )
         if schema is not None:
             for where, key, how in extra_known_keys(entity, schema):
                 reason = f"{ref}: {where}.{key} holds a value for the declared field {key}, which is {how}"
                 out.append(ContentFinding("known_key_in_extra", entity.type, reason))
+    out.extend(name_findings(entities, schemas))
     for how, members in duplicate_groups(entities):
         refs = ", ".join(sorted(short_ref(e) for e in members))
         out.append(ContentFinding("duplicate_entity", members[0].type, f"{refs}: {how}"))
@@ -229,6 +307,7 @@ __all__ = [
     "content_findings",
     "duplicate_groups",
     "extra_known_keys",
+    "name_findings",
     "normalized_title",
     "path_links",
     "short_ref",

@@ -1,4 +1,4 @@
-"""MetaRouter.suggest_profile — the non-mutating kernel-edit proposal verb (ADR 0016).
+"""MetaRouter.suggest_profile — the non-mutating kernel-edit proposal verb (ADR 0037).
 
 Agent-facing read verb: delegates to the deterministic assembler, returns the full
 kernel + identity signals + guidance, mutates nothing, and is on the MCP surface.

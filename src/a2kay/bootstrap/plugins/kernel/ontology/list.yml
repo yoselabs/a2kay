@@ -1,4 +1,5 @@
 name: list
+id: {type: slug}
 root_pattern: "Lists/{slug}/README.md"
 file_pattern: "{parent_path}/lists/{slug}/README.md"
 when_to_use: "A list of items with their own status: tasks, purchases, risks, leads, groceries, bicycles."

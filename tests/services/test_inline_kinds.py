@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
 
 _PERSON = (
-    "name: person\nfile_pattern: People/{slug}/README.md\nshape: container\nwhen_to_use: A person.\n"
+    "name: person\nid: {type: slug}\nfile_pattern: People/{slug}/README.md\nshape: container\nwhen_to_use: A person.\n"
     "fields:\n  - name: statements\n    type: list[statement]\n"
 )
 
@@ -73,7 +73,13 @@ def test_an_unknown_inline_kind_is_a_load_finding(tmp_path: Path) -> None:
 
 def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    kind = EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(FieldSpec(name="claims", type="list[claim]"),))
+    kind = EntityType(
+        id=IdSpec(type="slug"),
+        name="note",
+        file_pattern="Notes/{slug}.md",
+        shape="leaf",
+        fields=(FieldSpec(name="claims", type="list[claim]"),),
+    )
     with pytest.raises(A2KayError) as exc:
         store.upsert(kind)
     assert exc.value.code == "ontology_invalid"
@@ -89,6 +95,7 @@ def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) 
         pytest.param(
             {
                 "name": "person",
+                "id": {"type": "slug"},
                 "file_pattern": "People/{slug}/README.md",
                 "shape": "container",
                 "when_to_use": "x",
@@ -115,7 +122,14 @@ def test_meta_schema_accepts(raw: dict[str, object]) -> None:
             id="requires-the-key-to-be-a-field",
         ),
         pytest.param(
-            {"name": "t", "file_pattern": "T/{slug}.md", "shape": "leaf", "when_to_use": "x", "fields": [{"name": "f", "type": "link[]"}]},
+            {
+                "name": "t",
+                "file_pattern": "T/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "when_to_use": "x",
+                "fields": [{"name": "f", "type": "link[]"}],
+            },
             "link[]",
             id="names-a-malformed-type",
         ),
@@ -123,6 +137,7 @@ def test_meta_schema_accepts(raw: dict[str, object]) -> None:
             {
                 "name": "t",
                 "file_pattern": "T/{slug}.md",
+                "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
                 "fields": [{"name": "s", "type": "enum[a < b]", "default": "c"}],

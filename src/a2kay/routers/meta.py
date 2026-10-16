@@ -125,7 +125,7 @@ class MetaRouter(verb.Router):
         staleness read. Draft prose enriching the kernel from these signals, show
         it to the user, and apply the approved edit with an ``update`` of
         ``profile/me``. This verb never mutates the kernel — the overlay
-        (`me.distilled.md`) is auto-regenerated; the kernel stays human-gated (ADR 0016).
+        (`me.distilled.md`) is auto-regenerated; the kernel stays human-gated (ADR 0037).
         """
         return discovery.profile_suggestion(self._layout, self._graph, self._ontology.schemas, visibility=base_visibility(current_call()))
 

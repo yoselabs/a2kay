@@ -1,4 +1,5 @@
 name: project
+id: {type: number}
 file_pattern: Projects/{id:03}-{slug}/README.md
 when_to_use: "An undertaking: bounded (ends) or ongoing (career, home). An inquiry is a research."
 summary: [status, horizon, part_of]

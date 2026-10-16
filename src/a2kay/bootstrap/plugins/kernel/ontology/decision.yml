@@ -1,5 +1,7 @@
 name: decision
-file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
+id: {type: number}
+handle: {format: "ADR {n:04}", scope: parent}
+file_pattern: "{parent_path}/decisions/{id:04}-{slug}.md"
 when_to_use: "A choice made. A choice not yet made is an option."
 guidance: >-
   Lead with the Y-statement: In the context of …, facing …, we decided … to achieve …,
