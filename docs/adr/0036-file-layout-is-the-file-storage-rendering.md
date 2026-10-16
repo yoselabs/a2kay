@@ -45,3 +45,4 @@ Grilling architecture candidate 1 ("one module turns path/id/uri into each other
 ## History
 
 - 2026-09-26: decided (Alex, in an architecture review grilling session). Revises [[0032-folder-path-id-is-identity-numeric-canonical]]: the frontmatter id is no longer a secondary copy for kinds whose name carries an `{id}` slot.
+- 2026-10-16: the position number (`{n}`, items 4 and the `{n}` half of 5) is superseded by [[0050-identity-is-global-per-kind-handles-are-per-parent]]: a number under a parent is a declared `handle`, and the file name carries the global id.

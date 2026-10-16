@@ -118,7 +118,8 @@ a2effect `kind` on error classes, which is a different vocabulary A2K does not o
 
 ### id
 An entity's **identity value** within its type — the numeric or slug fragment that, with the [path](#entity),
-addresses it (`85`, `P136`). Canonical: **id** in every data context (frontmatter, wire, DB column,
+addresses it (`85`, `P136`). Unique per kind in the vault; every kind declares what its id is
+(`id: {type: number|slug|date|instant|given}`, ADR 0050). Canonical: **id** in every data context (frontmatter, wire, DB column,
 model field); **`id_`** as a Python parameter or local (builtin quirk, per [Contexts](#contexts)).
 Never `entity_id`. A *qualified* id (another node's) keeps its prefix: `parent_id`, `source`/`target`
 URIs. Distinct from [name](#naming-conventions-identity-vs-display-vs-surface) (a type/field's machine
@@ -351,7 +352,7 @@ refuses the name before writing (`secret_file_name`); one placed by hand is left
 name that only mentions a secret (`token-costs.md`) is not one.
 
 ### derived file
-A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0016).
+A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0037).
 Canonical: **derived**. Three properties travel together and all three are load-bearing: it is
 indexer-skipped, **event-free**, and never synced. Event-free is the one that keeps getting lost —
 publish a change for a regenerating job's own output and its trigger fires it again, on itself.
@@ -414,7 +415,7 @@ manifest have their own writes.
 **The store that keeps entities as markdown files**, and the only code that knows how an entity looks
 on disk (ADR 0036). Code: `a2kay.services.files`. It works in two directions:
 
-- **render** — an entity → its folder, file name, zero-padding, [position](#position), and the
+- **render** — an entity → its folder, file name, zero-padding, and the
   frontmatter written for it;
 - **parse** — a file → which entity it is (type, id, uri), by one rule for every reader.
 
@@ -486,12 +487,21 @@ answering is an ordinary update, limited to `options` when there are any. The as
 engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks, and a tool
 result names a new one once, then reminds of the open count at most every 30 minutes.
 
-### position
-**A file's number among its siblings in one folder** — the `{n}` in `decisions/{n:04}-{slug}.md`.
-Minted as the highest `{n}` in the folder plus one; never reused; a moved entity takes the next number
-in its new folder. It is a [file storage](#file-storage) naming detail and **never an identity**: the
-entity's [id](#id) is minted vault-wide and written in frontmatter. `0003` means "the third decision
-in this project"; `decision/3` is unrelated. _Avoid_: ordinal, counter, `n` as a name for the id.
+### handle
+**The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.
+A kind with `parents:` declares `handle: {format: "ADR {n:04}", scope: parent}`; the server mints the number
+per parent (the highest under that parent plus one), stores it as the integer `handle` field and shows it
+formatted on `read` and `find` rows. It is a [name](#resolution), **never an identity**: links store `type/id`,
+and a move to another parent mints a new handle and keeps the id. _Avoid_: position, ordinal, `{n}` as a file
+pattern slot (it is gone).
+
+### resolution
+**How a name becomes an entity.** A `type/id` is exact. Any other text (a title, an alias, a handle) is read
+lexically from the writer's scope outward: the entity writing, then its parent, up to the vault root. The first
+level with exactly one match binds; a level with several is `ambiguous_ref` listing the candidates; a name no
+level holds binds when only one entity in the vault answers to it. Code: `a2kay.core.scope`. Identity is never
+resolved this way. The doctor warns when it is unsafe: `duplicate_alias` (one alias or handle twice under one
+parent), `shadowed_name` (a name inside a scope hides one outside).
 
 ## Kinds (the kernel plugin, ontology-v2)
 
