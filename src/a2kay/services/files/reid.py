@@ -38,6 +38,7 @@ from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from any_markdown import Markdown, WikiLink
 from pydantic import ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
@@ -61,15 +62,15 @@ _REF_SETTINGS = ("owner", "root")
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 #: Any wikilink: its target (up to a pipe or a section), then the rest (``|label``, ``\|label``, ``#section|label``).
-_LINK = re.compile(r"\[\[(?P<target>[^\[\]|#\n\\]*?)(?P<rest>(?:\\?\||#)[^\[\]\n]*)?\]\]")
-_LABEL = re.compile(r"^(?P<head>[^|]*?)(?P<pipe>\\?\|)(?P<label>.*)$")
+_LINK = re.compile(r"\[\[(?P<target>[^\[\]|#\n\\]*?)(?P<rest>(?:\\?\||#)[^\[\]]*)?\]\]")
+_LABEL = re.compile(r"^(?P<head>[^|]*?)(?P<pipe>\\?\|)(?P<label>.*)$", re.DOTALL)
 #: A frontmatter or config value that is exactly one ``type/id`` (quoted or not).
 _BARE_VALUE = re.compile(
     r"^(?P<pre>[ \t]*(?:-[ \t]+|[\w.-]+:[ \t]+))(?P<q>['\"]?)(?P<type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)(?P=q)"
     r"(?P<post>[ \t]*(?:#.*)?)$",
     re.MULTILINE,
 )
-_URI = re.compile(r"kay://entity/(?P<type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)")
+_URI = re.compile(r"kay://entity/(?P<type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?)")
 
 _SAFE = YAML(typ="safe")
 
@@ -321,13 +322,24 @@ class _Rewriter:
     def text(self, text: str) -> tuple[str, int]:
         """``text`` with every reference rewritten, and how many that was."""
         self.count = 0
-        out = _LINK.sub(self._link, text) if "[[" in text else text
-        head = _FRONT.match(out)
-        if head is not None:
-            out = self.values(out[: head.end()]) + out[head.end() :]
-        if "kay://entity/" in out:
-            out = _URI.sub(self._uri, out)
-        return out, self.count
+        head = _FRONT.match(text)
+        cut = 0 if head is None else head.end()
+        front = _LINK.sub(self._link, text[:cut]) if "[[" in text[:cut] else text[:cut]
+        front = _URI.sub(self._uri, self.values(front)) if front else front
+        return front + self._body(text[cut:]), self.count
+
+    def _body(self, body: str) -> str:
+        """``body`` with its real links and addresses rewritten; a code span or fence documents the syntax, so it stays."""
+        if "kay://entity/" in body:
+            doc = Markdown(body)
+            body = _URI.sub(lambda m: m[0] if doc.is_code(m.start()) else self._uri(m), body)
+        if "[[" not in body:
+            return body
+        return Markdown(body).replace_wikilinks(self._wikilink).text
+
+    def _wikilink(self, link: WikiLink) -> str:
+        match = _LINK.fullmatch(link.text)
+        return link.text if match is None else self._link(match)
 
     def values(self, text: str) -> str:
         """``text`` with each line whose whole value is a renamed ``type/id`` rewritten."""
