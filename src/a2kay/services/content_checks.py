@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from any_markdown import Markdown
+from any_markdown import ATX_HEADING_RE, Markdown
 from lean_wire import is_empty
 
 from a2kay.core.link import Link
@@ -64,8 +64,12 @@ def normalized_title(title: str | None) -> str:
 
 
 def body_digest(body: str) -> str | None:
-    """A digest of a non-trivial body, whitespace-insensitive; ``None`` for a short one."""
+    """A digest of a non-trivial body, whitespace-insensitive; ``None`` for a short one, or for
+    one that says nothing beyond its headings (a stub: the title and nothing under it)."""
+    prose = [line for line in body.splitlines() if line.strip() and not ATX_HEADING_RE.match(line)]
     collapsed = " ".join(body.split())
+    if not prose:
+        return None
     if len(collapsed) < MIN_DUPLICATE_BODY:
         return None
     return hashlib.sha256(collapsed.encode()).hexdigest()

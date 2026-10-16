@@ -102,6 +102,18 @@ def test_the_same_long_body_twice_is_found(tmp_path: Path) -> None:
     assert "same body" in finding.reason
 
 
+def test_stubs_with_an_empty_or_heading_only_body_are_not_duplicates(tmp_path: Path) -> None:
+    stub = "# Stub company\n\n" + "## Notes\n\n" * 30
+    files = {
+        "Companies/001-acme/README.md": _company("Acme", stub),
+        "Companies/002-contoso/README.md": _company("Contoso", stub),
+        "Companies/003-zephyr/README.md": _company("Zephyr", "\n" * 300),
+        "Companies/004-initech/README.md": _company("Initech", "\n" * 300),
+    }
+
+    assert _of(_doctor(tmp_path, files), "duplicate_entity") == []
+
+
 def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
     research = (
         "---\ntype: research\ntitle: Harness survey\nextra:\n  k_source: Researches/042-harness\n"
