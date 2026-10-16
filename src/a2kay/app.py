@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING
 from sqlite_sidecar import is_corruption, prepare
 
 from a2kay.bootstrap.install import DEFAULT_PLUGIN, install_bootstrap
-from a2kay.bootstrap.migrate import migrate_vault, plan_migration
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
@@ -52,7 +51,7 @@ from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Collection, Sequence
 
     from a2kay.routers._base import Router
 
@@ -123,12 +122,8 @@ def init_vault(
     config_root: Path | None = None,
     plugin: str | Sequence[str] | None = None,
     jobs: Collection[str] | None = None,
-    report: Callable[[str], None] | None = None,
-    dry_run: bool = False,
-    refresh_jobs: bool = False,
-    refresh_ontology: Collection[str] | None = None,
 ) -> VaultLayout:
-    """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
+    """Make a folder a vault, or re-assert an existing one's config tree and git files (`a2kay init`).
 
     Writes the portable ``.a2kay/`` config tree, the ``.gitignore`` managed region and
     ``.gitattributes``, and installs the selected ontology plugin into
@@ -137,28 +132,14 @@ def init_vault(
     default; ``"none"`` is a clean slate (zero kinds). ``jobs`` picks the bundled jobs a new
     vault gets (``None``: all of them; see :func:`install_bootstrap`). Idempotent: an existing vault gets
     only what is missing and a refreshed managed region; its plugin is never re-selected. Runs
-    no git command (init-only-vaults D3, D7). An existing vault's own files are migrated to the ontology this
-    version ships (:mod:`a2kay.bootstrap.migrate`); ``report`` hears a sentence for each migration that changed something.
-    ``dry_run`` writes nothing: ``report`` hears what the migration would change, run on a copy.
-    ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; otherwise they are only reported.
-    A shipped kind file in an existing vault is refreshed when the vault has not edited it; an edited one is reported and kept,
-    unless ``refresh_ontology`` names its kind (empty: every one; ``None``: none). A kind the vault added itself is never touched.
+    no git command (init-only-vaults D3, D7). Init is greenfield: an older vault is brought up to date by
+    ``a2kay migrate`` (:mod:`a2kay_migrations`), which core never imports.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
-    if dry_run:
-        say = report or (lambda _sentence: None)
-        if layout.is_vault():
-            plan_migration(layout, say, refresh_jobs=refresh_jobs, refresh_ontology=refresh_ontology)
-        else:
-            say("dry run: this folder is not a vault yet; init would create one")
-        return layout
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
-    layout.migrate_marker()
-    if layout.is_vault():
-        migrate_vault(layout, report or (lambda _sentence: None), refresh_jobs=refresh_jobs, refresh_ontology=refresh_ontology)
-    else:
+    if not layout.is_vault():
         selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
         install_bootstrap(layout, plugin=selected, jobs=jobs)
     return layout

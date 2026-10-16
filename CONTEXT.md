@@ -47,12 +47,15 @@ A folder is a vault when it holds `.a2kay/plugin.yml`; only `a2kay init` writes 
 command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vault`, `init_vault`,
 `validate_vault`, `trust_vault`.
 
-A re-run of `a2kay init` on a vault brings its copies of **shipped kind files** (`.a2kay/ontology/<kind>.yml`
+**Migration.** `a2kay init` only makes a vault; core carries no compatibility with retired shapes. An older
+vault is brought up to date by `a2kay migrate [--dry-run]`, which lives in the isolated package `a2kay_migrations`
+(same distribution; core never imports it, an import-linter contract holds that). `migrate` renames the retired
+marker, converts old kinds, fields and fields, and brings the vault's copies of **shipped kind files** (`.a2kay/ontology/<kind>.yml`
 that a2kay ships) up to date. Files are compared as parsed YAML, so formatting differences are not stale. A copy
 the vault has not edited, which `.a2kay/shipped-kinds.yml` (the **shipped-kind ledger**: the digest of the
 shipped file each copy last equalled) tells, is refreshed; an edited copy, or one older than the ledger, is
 reported with where it differs and kept, unless `--refresh-ontology [kind ...]` names it. A kind only the vault
-has is never touched. `init --dry-run` reports each refresh. The seeds `.a2kay/constitution.md` and `.a2kay/prompt.md`
+has is never touched. `migrate --dry-run` reports each refresh. The seeds `.a2kay/constitution.md` and `.a2kay/prompt.md`
 follow the same ledger, but are the owner's once edited: an edited one is left, and reported only when it still teaches a
 removed concept (naming it); `--refresh-ontology constitution` / `prompt` replaces it, a bare `--refresh-ontology` never does.
 

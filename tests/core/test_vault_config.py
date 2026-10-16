@@ -44,17 +44,3 @@ def test_a_root_that_is_not_a_project_slug_is_refused(tmp_path: Path, text: str)
 
     with pytest.raises(InvalidArgumentError):
         read_vault_config(tmp_path)
-
-
-def test_the_owner_is_a_person(tmp_path: Path) -> None:
-    _write(tmp_path, "owner: person/robin-vale\n")
-
-    assert read_vault_config(tmp_path).owner == "person/robin-vale"
-
-
-@pytest.mark.parametrize("text", ["owner: robin\n", "owner: company/acme\n", "owner: person/Robin Vale\n"])
-def test_an_owner_that_is_not_a_person_slug_is_refused(tmp_path: Path, text: str) -> None:
-    _write(tmp_path, text)
-
-    with pytest.raises(InvalidArgumentError):
-        read_vault_config(tmp_path)

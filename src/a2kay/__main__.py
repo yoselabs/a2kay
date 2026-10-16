@@ -14,7 +14,8 @@ ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offlin
 #: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
 #: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
 OWN_COMMANDS: dict[str, str] = {
-    "init": "Make the folder a vault, or bring its a2kay files up to date.",
+    "init": "Make the folder a vault.",
+    "migrate": "Bring an older vault's a2kay files up to date with this version.",
     "serve": "Serve the vault to MCP clients.",
     "token": "Print the agent token a client sends to the shared server.",
     "bridge": "Relay MCP between stdio and the running server, for clients that only start programs.",
@@ -231,14 +232,12 @@ def _run_status(argv: list[str]) -> None:
 
 
 def _run_init(argv: list[str]) -> None:
-    """Make the folder a vault, or bring its a2kay files up to date (the only command that
-    creates a vault; init-only-vaults D1-D3, D7).
+    """Make the folder a vault (the only command that creates one; init-only-vaults D1-D3, D7).
 
     Writes ``.a2kay/`` and the selected plugin, the ``.gitignore`` managed region and
     ``.gitattributes``; safe to run again. Runs no git command. Usage:
-    ``a2kay init [--plugin kernel|none] [--vault PATH] [--dry-run] [--refresh-jobs] [--refresh-ontology [KIND ...]]``.
-    On an existing vault a shipped kind file the vault did not edit is refreshed; an edited one is reported and kept
-    unless ``--refresh-ontology`` names it (see :mod:`a2kay.bootstrap.migrate`).
+    ``a2kay init [--plugin kernel|none] [--vault PATH]``. An older vault is brought up to date by
+    ``a2kay migrate``, not by init.
     """
     from pathlib import Path  # noqa: PLC0415
 
@@ -252,23 +251,6 @@ def _run_init(argv: list[str]) -> None:
     parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
-    parser.add_argument("--dry-run", action="store_true", help="print what migrating an existing vault would change; write nothing")
-    parser.add_argument(
-        "--refresh-jobs",
-        action="store_true",
-        help="replace the vault's bundled job copies that differ from the shipped ones (default: report them)",
-    )
-    parser.add_argument(
-        "--refresh-ontology",
-        nargs="*",
-        default=None,
-        metavar="KIND",
-        help=(
-            "replace the vault's copies of shipped kinds with the shipped ones, even where you edited them (no KIND: every one that "
-            "differs). `constitution` or `prompt` names those seed files, which a bare use never replaces. "
-            "Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
-        ),
-    )
     args = parser.parse_args(_own_args(argv, "init"))
     existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
     layout = init_vault(
@@ -276,13 +258,7 @@ def _run_init(argv: list[str]) -> None:
         vault_root=args.vault,
         config_root=args.config,
         plugin=args.plugin,
-        report=lambda sentence: print(f"a2kay: {sentence}"),
-        dry_run=args.dry_run,
-        refresh_jobs=args.refresh_jobs,
-        refresh_ontology=args.refresh_ontology,
     )
-    if args.dry_run:
-        return
     print(f"a2kay: {'updated' if existed else 'created'} the knowledge base at {layout.vault_root}")
     if not git.is_repo(layout.vault_root):
         print("a2kay: not a git repository yet — history needs one: run `git init` there")
@@ -407,6 +383,12 @@ def main(argv: list[str] | None = None) -> None:
         return
     if subcommand == "init":
         _run_init(argv)
+        return
+    if subcommand == "migrate":
+        # The one door to the migrations package; core imports it nowhere else (import-linter contract).
+        from a2kay_migrations.cli import run as run_migrate  # noqa: PLC0415
+
+        run_migrate(_own_args(argv, "migrate"))
         return
     if subcommand == "admin" and _verb_after(argv, "admin") == "reid":
         _run_admin_reid(argv)

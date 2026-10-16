@@ -1,7 +1,7 @@
 """Vault migrations: bring an older vault's own files up to the ontology this a2kay ships.
 
-``a2kay init`` runs :func:`migrate_vault` on a vault that already exists, the way it renames
-the pre-plugin marker. Each step is idempotent and reports in a sentence what it changed, so a
+``a2kay migrate`` runs :func:`migrate_vault` on a vault that already exists (core's ``a2kay init`` only makes
+new ones). Each step is idempotent and reports in a sentence what it changed, so a
 second run says nothing. A step edits the vault's files in place and runs no git command: the
 owner's history sees an ordinary edit.
 
@@ -11,6 +11,7 @@ a hand-written note moves.
 
 Steps:
 
+- ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
 - ``register`` and ``register_item`` became ``list`` and ``list_item`` (ADR 0042 item 12): the
   kind files, every reference to the kinds, the entities' ``type``, links to them, and the
   ``registers/`` folders.
@@ -22,19 +23,19 @@ Steps:
   replaced when it is still the old enum, and only reported when the owner has edited it.
 - ``company`` joined the kernel plugin: a vault made from the kernel before that gets the kind file.
 - A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
-  only under ``refresh_jobs`` (``a2kay init --refresh-jobs``): a vault may edit its jobs, and a stale copy
+  only under ``refresh_jobs`` (``a2kay migrate --refresh-jobs``): a vault may edit its jobs, and a stale copy
   cannot be told from an edited one. Either way the output says job trust must be granted again.
 - A shipped kind file's copy in ``.a2kay/ontology/`` that differs (as parsed YAML: comments, key order and flow style do
   not count) from the shipped file is refreshed when the vault has not edited it, which the ledger
   ``.a2kay/shipped-kinds.yml`` tells (the digest of the shipped file the copy last equalled). An edited copy, or one that
-  predates the ledger, is reported with where it differs and left, unless ``a2kay init --refresh-ontology [kind ...]``
+  predates the ledger, is reported with where it differs and left, unless ``a2kay migrate --refresh-ontology [kind ...]``
   names it (no kind: every differing one). A kind the vault has and a2kay does not ship is never touched.
 - ``constitution.md`` and ``prompt.md`` are owner-authored after they are seeded, and follow the same ledger: a copy that
   still equals the seed it last equalled is refreshed; an edited one is left, and reported only when it still teaches a
   concept the design removed (naming which). ``--refresh-ontology constitution`` / ``prompt`` replaces an edited one;
   a bare ``--refresh-ontology`` never touches them. A seed the owner deleted is not brought back.
 
-``a2kay init --dry-run`` runs every step on a copy and says what would change (:func:`plan_migration`).
+``a2kay migrate --dry-run`` runs every step on a copy and says what would change (:func:`plan_migration`).
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedSeq
+from ruamel.yaml.error import YAMLError
 
 from a2kay.bootstrap.install import (
     BOOTSTRAP_JOB_NAMES,
@@ -59,13 +61,12 @@ from a2kay.bootstrap.install import (
     read_ledger,
     record_shipped,
     record_shipped_seeds,
-    removed_concepts,
     seed_digest,
     seed_path,
     shipped_ontology,
     shipped_seeds,
 )
-from a2kay.core.vault_config import read_vault_config
+from a2kay.core.vault_config import config_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -90,6 +91,38 @@ _OLD_KIND_WORDS = re.compile(r"\b(register_item|register)\b")
 _OLD_LINK = re.compile(r"\[\[(register_item|register)/")
 _OLD_BARE_REF = re.compile(r"(?<![\w/\[-])(register_item|register)/(?=[\w-])")
 _OLD_FOLDERS = {"registers": "lists", "Registers": "Lists"}
+
+
+#: Concepts the design removed, each as ``(pattern, what it was)``. A file a2kay ships must not teach one
+#: (a test holds it to that), and ``migrate`` names the ones an owner-edited seed still carries.
+REMOVED_CONCEPTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?<!Y-)\bstatements?\b", re.IGNORECASE), "the removed `statement` concept (a fact is a signal, a judgement a claim)"),
+    (re.compile(r"\bcorroborated\b"), "the old strength `corroborated` (the ladder is felt < asserted < reported < documented < measured)"),
+    (re.compile(r"\bdropped_file\b|\bstatus: unlinked\b"), "the removed `dropped_file` kind (a file from the drop folder is a `capture`)"),
+    (re.compile(r"\bregister(?:_item|s)?\b|\bontology\.register\b"), "`register` (renamed `list`)"),
+    (re.compile(r"\bpacks?\b", re.IGNORECASE), "`pack` (renamed `plugin`)"),
+    (re.compile(r"^\s*children:", re.MULTILINE), "`children:` (a kind names its `parents:`)"),
+    (re.compile(r"decided_by:\s*(?:owner|session)\b"), "`decided_by: owner|session` (`decided_by` links a person)"),
+)
+
+
+def removed_concepts(text: str) -> list[str]:
+    """What in ``text`` still teaches a concept the design removed, one line each."""
+    return [what for pattern, what in REMOVED_CONCEPTS if pattern.search(text)]
+
+
+def legacy_marker(layout: VaultLayout) -> Path:
+    """``.a2kay/pack.yml``: the vault marker before the pack -> plugin rename."""
+    return layout.dot_a2kay / "pack.yml"
+
+
+def rename_legacy_marker(layout: VaultLayout) -> bool:
+    """Rename ``.a2kay/pack.yml`` to ``plugin.yml``; True when it renamed one. When both exist the new one wins."""
+    old = legacy_marker(layout)
+    if layout.plugin_marker.exists() or not old.is_file():
+        return False
+    old.rename(layout.plugin_marker)
+    return True
 
 
 @dataclass
@@ -160,7 +193,7 @@ def plan_migration(
         copy = Path(scratch) / "vault"
         shutil.copytree(layout.vault_root, copy, ignore=_not_a_note_or_kind_file)
         trial = type(layout).resolve(layout.instance, copy, layout.config_root)
-        trial.migrate_marker()
+        rename_legacy_marker(trial)
 
         def hear(sentence: str) -> None:
             said.append(sentence)
@@ -213,7 +246,7 @@ def _stale_jobs(layout: VaultLayout, say: Callable[[str], None], *, refresh: boo
         say(
             f"{len(stale)} job(s) in .a2kay/jobs differ from the ones this a2kay ships: {listed}. "
             "They may be out of date for this version, or edited by you, so they were left as they are: "
-            f"run `a2kay init --refresh-jobs` to replace them with the shipped ones (an edit of yours is lost; git keeps it). {regrant}"
+            f"run `a2kay migrate --refresh-jobs` to replace them with the shipped ones (an edit of yours is lost; git keeps it). {regrant}"
         )
         return
     for name in stale:
@@ -275,7 +308,7 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
         else:
             tally.notes.append(
                 f"kept ontology/{name} (differs from shipped: {detail}). It may be out of date or edited by you, so it was left as it is: "
-                f"run `a2kay init --refresh-ontology {name.removesuffix('.yml')}` to replace it (an edit of yours is lost; git keeps it)"
+                f"run `a2kay migrate --refresh-ontology {name.removesuffix('.yml')}` to replace it (an edit of yours is lost; git keeps it)"
             )
     record_shipped(layout, shipped)
 
@@ -300,7 +333,7 @@ def _refresh_seed_files(layout: VaultLayout, tally: _Tally, refresh: Collection[
         elif stale := removed_concepts(current):
             tally.notes.append(
                 f"kept {name}: it still teaches {'; '.join(stale)}. It is yours, so it was left as it is: "
-                f"run `a2kay init --refresh-ontology {name.removesuffix('.md')}` to replace it with the shipped one "
+                f"run `a2kay migrate --refresh-ontology {name.removesuffix('.md')}` to replace it with the shipped one "
                 "(an edit of yours is lost; history keeps it)"
             )
     record_shipped_seeds(layout, seeds)
@@ -624,7 +657,7 @@ def _link_owner_decisions(layout: VaultLayout, tally: _Tally, say: Callable[[str
         if found is None:
             say(
                 f"{len(tally.owner_decisions)} decision(s) say decided_by: owner, and the owner's person is not known: "
-                "set `owner: person/<slug>` in .a2kay/config.yml and run `a2kay init` again"
+                "set `owner: person/<slug>` in .a2kay/config.yml and run `a2kay migrate` again"
             )
         else:
             link, label = found
@@ -641,9 +674,22 @@ def _link_owner_decisions(layout: VaultLayout, tally: _Tally, say: Callable[[str
         )
 
 
+def _configured_owner(layout: VaultLayout) -> str | None:
+    """The ``owner:`` setting of ``.a2kay/config.yml`` (``person/<slug>``), if it holds a usable one."""
+    path = config_path(layout.vault_root)
+    if not path.is_file():
+        return None
+    try:
+        raw: object = _YAML_SAFE.load(path.read_text(encoding="utf-8"))
+    except YAMLError:
+        return None
+    named = cast("dict[str, object]", raw).get("owner") if isinstance(raw, dict) else None
+    return named if isinstance(named, str) and re.fullmatch(r"person/[a-z0-9]+(?:-[a-z0-9]+)*", named) else None
+
+
 def _owner_of(layout: VaultLayout) -> tuple[str, str] | None:
     """The owner's person as a link and as a label for the report, or ``None`` when it cannot be told."""
-    named = read_vault_config(layout.vault_root).owner
+    named = _configured_owner(layout)
     if named is not None:
         return f"[[{named}]]", named
     profile = layout.vault_root / "Profile" / "me.md"

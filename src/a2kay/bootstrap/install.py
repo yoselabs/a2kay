@@ -24,7 +24,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import re
 import shutil
 from importlib.resources import files
 from pathlib import Path
@@ -278,24 +277,6 @@ def kind_digest(path: Path) -> str | None:
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 
 
-#: Concepts the design removed, each as ``(pattern, what it was)``. A file a2kay ships must not teach one
-#: (a test holds it to that), and ``init`` names the ones an owner-edited seed still carries.
-REMOVED_CONCEPTS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?<!Y-)\bstatements?\b", re.IGNORECASE), "the removed `statement` concept (a fact is a signal, a judgement a claim)"),
-    (re.compile(r"\bcorroborated\b"), "the old strength `corroborated` (the ladder is felt < asserted < reported < documented < measured)"),
-    (re.compile(r"\bdropped_file\b|\bstatus: unlinked\b"), "the removed `dropped_file` kind (a file from the drop folder is a `capture`)"),
-    (re.compile(r"\bregister(?:_item|s)?\b|\bontology\.register\b"), "`register` (renamed `list`)"),
-    (re.compile(r"\bpacks?\b", re.IGNORECASE), "`pack` (renamed `plugin`)"),
-    (re.compile(r"^\s*children:", re.MULTILINE), "`children:` (a kind names its `parents:`)"),
-    (re.compile(r"decided_by:\s*(?:owner|session)\b"), "`decided_by: owner|session` (`decided_by` links a person)"),
-)
-
-
-def removed_concepts(text: str) -> list[str]:
-    """What in ``text`` still teaches a concept the design removed, one line each."""
-    return [what for pattern, what in REMOVED_CONCEPTS if pattern.search(text)]
-
-
 def shipped_seeds(chain: Sequence[str]) -> dict[str, str]:
     """The owner-authored seed files a plugin chain ships, by file name under ``.a2kay/``: the text a fresh vault gets.
 
@@ -364,7 +345,6 @@ __all__ = [
     "BOOTSTRAP_JOB_NAMES",
     "DEFAULT_PLUGIN",
     "NONE_PLUGIN",
-    "REMOVED_CONCEPTS",
     "install_aspects",
     "install_bootstrap",
     "kind_digest",
@@ -372,7 +352,6 @@ __all__ = [
     "read_ledger",
     "record_shipped",
     "record_shipped_seeds",
-    "removed_concepts",
     "resolve_plugin_chain",
     "resolve_plugins",
     "seed_digest",

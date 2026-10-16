@@ -1,31 +1,27 @@
-"""The shipped-kind refresh step of ``a2kay init`` (``bootstrap/migrate.py``)."""
+"""The steps of ``a2kay migrate`` (``a2kay_migrations/migrate.py``): shipped-kind and seed refresh, and the removed-concept list."""
 
 from __future__ import annotations
 
+from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import kind_digest, read_ledger, seed_digest
-from a2kay.bootstrap.migrate import _differences
+from a2kay.core.layout import PROMPT_STUB
+from a2kay_migrations.migrate import _differences, migrate_vault, plan_migration, removed_concepts
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from a2kay.core.layout import VaultLayout
 
 
 def _init(tmp_path: Path, *, refresh: list[str] | None = None, dry_run: bool = False) -> tuple[VaultLayout, list[str]]:
+    """Make the vault if it is not one yet, then migrate it (or only plan the migration)."""
     said: list[str] = []
-    layout = init_vault(
-        "kay-test",
-        vault_root=tmp_path / "vault",
-        config_root=tmp_path / "config",
-        report=said.append,
-        refresh_ontology=refresh,
-        dry_run=dry_run,
-    )
+    layout = init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    (plan_migration if dry_run else migrate_vault)(layout, said.append, refresh_ontology=refresh)
     return layout, said
 
 
@@ -130,3 +126,36 @@ def test_a_deleted_seed_is_not_brought_back(tmp_path: Path) -> None:
     layout.constitution_path.unlink()
     _init(tmp_path)
     assert not layout.constitution_path.exists()
+
+
+def test_nothing_init_ships_teaches_a_removed_concept() -> None:
+    """Every kind, aspect, seed, job and stub `init` can write states today's design (CONTEXT.md, ADR 0042 and 0043)."""
+    shipped = Path(str(files("a2kay.bootstrap")))
+    texts = {
+        str(p.relative_to(shipped)): p.read_text(encoding="utf-8")
+        for folder in ("core", "plugins", "jobs")
+        for p in (shipped / folder).rglob("*")
+        if p.suffix in {".yml", ".md", ".py"}
+    }
+    assert texts, "found no shipped files"
+    texts["prompt.md (stub)"] = PROMPT_STUB
+    stale = {name: found for name, text in texts.items() if (found := removed_concepts(text))}
+    assert stale == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "removed"),
+    [
+        ("## statements\n", 1),
+        ("a decision's Y-statement", 0),
+        ("`corroborated` beats", 1),
+        ("lands as `dropped_file` with `status: unlinked`", 1),
+        ("a register_item", 1),
+        ("a pack ships", 1),
+        ("children:\n  decision: 0..n", 1),
+        ("decided_by: owner", 1),
+        ("a plugin, a signal, a claim, a list", 0),
+    ],
+)
+def test_removed_concepts_names_each_stale_term(text: str, removed: int) -> None:
+    assert len(removed_concepts(text)) == removed
