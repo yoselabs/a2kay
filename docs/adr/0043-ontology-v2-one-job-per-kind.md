@@ -14,7 +14,7 @@ updated: 2026-10-02
 
 1. **Kinds and their jobs** — see the glossary's "Kinds" section; each `when_to_use` names the neighbour it must not be confused with.
 2. **A hypothesis is a claim.** An open claim names what would prove it wrong; a finding is a supported claim with `expires`; a need is a claim. Reverses D2, whose own trigger fired: P160 hypotheses carry `supported_by`, `contradicted_by` and `depends_on`, which a `register_item` cannot type.
-3. **`statement` is removed.** A dated, attributed fact about a holder is a `signal` `about` it; an undated judgement is a `claim` about it. The holder keeps identity fields only. The dry runs hesitated on statement vs signal vs claim 8 times in 52 files; a tie-break rule moved the hesitation, it did not remove it.
+3. **`statement` is removed.** _(Amended 2026-10-16, see History: an undated fact becomes a claim only when referenced.)_ A dated, attributed fact about a holder is a `signal` `about` it; an undated judgement is a `claim` about it. The holder keeps identity fields only. The dry runs hesitated on statement vs signal vs claim 8 times in 52 files; a tie-break rule moved the hesitation, it did not remove it.
 4. **Confidence is not a field.** It is read from a claim's status and the strength of its evidence, on one five-step ladder: felt < asserted < reported < documented < measured.
 5. **Every cited document is a `source`**, one per URL (`unique: [url]`). `statement.citations` and the "fold a single citation, promote when reused" rule go: they were two spellings of one thing.
 6. **No `area` kind.** A project has `horizon: bounded | ongoing`; an ongoing project has no done status, and a bounded one names its ongoing parent in `part_of`.
@@ -44,3 +44,4 @@ updated: 2026-10-02
 
 - 2026-10-02: decided (Alex, 2026-10-01/02, after three independent designs, a red team, a prior-art review and two dry runs over 52 and 66 K files; OpenSpec change `ontology-v2`).
 - 2026-10-02: reverses ontology-decisions D2 (hypothesis as `register_item`) and the statement `citations` fold rule (migration-runbook §2); removes `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list` and `dropped_file`. Amends [[0038-links-are-declared-in-the-ontology]] and [[0037-core-kinds]] on `statement` and `dropped_file`.
+- 2026-10-16: item 3 amended (a2kay-6g7p.4). Original clause: "an undated judgement is a `claim` about it." Replaced: an undated fact about a holder becomes a `claim` only when something references it or it has a status of its own (the glossary's "decompose only on reference"); otherwise it stays as body text on the holder. The signal half of item 3 (a dated, attributed fact is a `signal` `about` the holder) is unchanged.

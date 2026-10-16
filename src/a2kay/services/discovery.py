@@ -14,7 +14,7 @@ L0 manifest still tells the agent more exists.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from partial_time import format_interval
 
@@ -351,8 +351,8 @@ def _text(value: object) -> str | None:
 def _employer(value: object, graph: GraphReads, visibility: Visibility) -> str | None:
     """The employer's title: a link's target title, else the text it was written as; nothing
     for a target the caller may not see. A set of employers reads as their titles, joined."""
-    if isinstance(value, list | tuple):
-        titles = [t for item in value if (t := _employer(item, graph, visibility))]
+    if isinstance(value, list):
+        titles = [t for item in cast("list[object]", value) if (t := _employer(item, graph, visibility))]
         return " / ".join(titles) or None
     if isinstance(value, Link):
         if value.ref is not None:
