@@ -350,7 +350,10 @@ def _text(value: object) -> str | None:
 
 def _employer(value: object, graph: GraphReads, visibility: Visibility) -> str | None:
     """The employer's title: a link's target title, else the text it was written as; nothing
-    for a target the caller may not see."""
+    for a target the caller may not see. A set of employers reads as their titles, joined."""
+    if isinstance(value, list | tuple):
+        titles = [t for item in value if (t := _employer(item, graph, visibility))]
+        return " / ".join(titles) or None
     if isinstance(value, Link):
         if value.ref is not None:
             node = graph.get_node(str(value.ref))

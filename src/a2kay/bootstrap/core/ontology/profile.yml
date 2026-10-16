@@ -19,6 +19,6 @@ fields:
     type: string
     required: false
   - name: employer
-    type: link[any]
+    type: set[link[any]]
     required: false
 cardinality_per_instance: 1

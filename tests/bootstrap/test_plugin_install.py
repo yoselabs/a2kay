@@ -12,7 +12,9 @@ from a2kay.bootstrap.install import (
     plugin_kinds,
     resolve_plugin_chain,
 )
+from a2kay.core.field_types import type_family
 from a2kay.core.layout import VaultLayout
+from a2kay.core.schema import field_type_clashes
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
@@ -72,6 +74,18 @@ def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
     assert store.get("project").file_pattern == "Projects/{slug}/README.md"
     assert store.get("research").file_pattern == "Researches/{slug}/README.md"
     assert store.get("company").file_pattern == "Companies/{slug}/README.md"
+
+
+def test_a_person_names_its_employers_and_the_profile_agrees_on_the_type(tmp_path: Path) -> None:
+    """`employer` is one type across kernel kinds (ADR 0042 item 14): the core profile and the kernel person share it."""
+    layout = _layout(tmp_path)
+    install_bootstrap(layout)
+    store = OntologyStore(dir_=layout.ontology_dir)
+    store.load()
+    employer = next(f for f in store.get("person").fields if f.name == "employer")
+    assert (employer.type, employer.required) == ("set[link[company]]", False)
+    assert type_family(employer.type) == type_family(next(f for f in store.get("profile").fields if f.name == "employer").type)
+    assert field_type_clashes(store.schemas.values()) == []
 
 
 def test_k_plugin_layers_over_kernel(tmp_path: Path) -> None:

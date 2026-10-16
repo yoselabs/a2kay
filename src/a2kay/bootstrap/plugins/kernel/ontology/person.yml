@@ -17,6 +17,9 @@ fields:
   - name: location
     type: string
     required: false
+  - name: employer
+    type: set[link[company]]
+    required: false
   - name: relationship
     type: object
     required: false

@@ -31,12 +31,13 @@ def _vault(tmp_path: Path) -> Components:
 
 def _with_kernel(c: Components) -> None:
     asyncio.run(c.entity_router.create(type_="company", title="Acme", id_="7"))
+    asyncio.run(c.entity_router.create(type_="company", title="Fabrikam", id_="8"))
     asyncio.run(
         c.entity_router.create(
             type_="profile",
             id_="me",
             title="Robin Vale",
-            fields={"legal_name": "Robin Q. Vale-Smythe", "role": "Engineer", "employer": "[[company/7]]"},
+            fields={"legal_name": "Robin Q. Vale-Smythe", "role": "Engineer", "employer": ["[[company/7]]", "[[company/8]]"]},
             body="Private notes nobody else reads.",
         )
     )
@@ -50,6 +51,7 @@ def test_the_owner_line_names_the_kernel_title_role_and_employer(tmp_path: Path,
     assert "Robin Vale" in text
     assert "Engineer" in text
     assert "Acme" in text
+    assert "Fabrikam" in text
     assert "Vale-Smythe" not in text, "never the legal name"
     assert "Private notes" not in text, "never the kernel's body"
     assert "`intro`" in text
