@@ -1,0 +1,222 @@
+"""Identity migration: a kind declares its id, and a position under a parent becomes a handle (ADR 0050).
+
+Two steps of ``a2kay migrate``, both idempotent, both reporting in a sentence what they changed:
+
+1. **Kinds declare their id.** A kind file in ``.a2kay/ontology/`` with no ``id:`` gets one, read off its
+   pattern (``{id}`` is a number, a bare ``{slug}`` a slug). A file pattern that still spells ``{n}``, the
+   position among a parent's files that ADR 0036 had, becomes ``{id}``, and a kind with parents gets the
+   ``handle`` that carries the old number (``ADR {n:04}`` for a decision, the bare number otherwise).
+2. **Entities follow.** A decision (or any kind whose pattern had ``{n}``) that has no ``handle`` yet gets its
+   per-folder number as ``handle``, its global ``id`` out of the frontmatter and into its file name, and its file
+   (and attachments folder) renamed. An id that is missing, or that another file of the kind already holds
+   (fourteen projects each numbering their decisions ``0001``), is replaced by the next free one. Links are
+   untouched: they already name ``type/id``.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
+
+from any_frontmatter import round_trip_yaml
+from atomic_io import atomic_write_text
+from path_pattern import placeholders, resolve, reverse_match
+from ruamel.yaml.comments import CommentedMap
+
+from a2kay.core.attachments import attachments_dir
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from a2kay.core.layout import VaultLayout
+
+_YAML = round_trip_yaml()
+
+#: What the kinds that numbered their files with ``{n}`` looked like, for a vault whose copy was already replaced
+#: by the shipped one: ``(file pattern, handle format)``. A custom kind with ``{n}`` is read off its own file.
+SHIPPED_POSITION_KINDS: dict[str, tuple[str, str]] = {
+    "decision": ("{parent_path}/decisions/{n:04}-{slug}.md", "ADR {n:04}"),
+    "list_item": ("{parent_path}/{n:04}-{slug}.md", "{n}"),
+    "register_item": ("{parent_path}/{n:04}-{slug}.md", "{n}"),
+}
+
+_N_SLOT = re.compile(r"\{n(?::(\d+))?\}")
+_ID_TYPE_BY_KIND = {"journal": "date", "call": "instant"}
+
+
+@dataclass(frozen=True)
+class _Position:
+    """A kind that numbered its files by position: how it was placed, and the handle that keeps the number."""
+
+    pattern: str
+    handle_format: str
+
+
+def migrate_kinds(layout: VaultLayout, say: Callable[[str], None]) -> dict[str, _Position]:
+    """Declare ``id`` (and ``handle``) in the vault's kind files; the position kinds, by name, for :func:`migrate_entities`."""
+    positions: dict[str, _Position] = {name: _Position(*known) for name, known in SHIPPED_POSITION_KINDS.items()}
+    declared: list[str] = []
+    ontology = layout.ontology_dir
+    for path in sorted(ontology.glob("*.yml")) if ontology.is_dir() else ():
+        doc = _load(path)
+        if doc is None or "name" not in doc or doc.get("storage") == "inline" or "file_pattern" not in doc:
+            continue
+        name, pattern = str(doc["name"]), str(doc["file_pattern"])
+        changed = False
+        if _N_SLOT.search(pattern):
+            handle = _handle_format(name, pattern)
+            positions[name] = _Position(pattern, handle)
+            pattern = _to_id_slots(pattern)
+            doc["file_pattern"] = pattern
+            if doc.get("parents") and "handle" not in doc:
+                doc["handle"] = _flow({"format": handle, "scope": "parent"})
+            changed = True
+        if "id" not in doc:
+            doc.insert(_after_name(doc), "id", _flow({"type": _id_type(name, pattern)}))
+            changed = True
+        if changed:
+            buf = io.StringIO()
+            _YAML.dump(doc, buf)
+            atomic_write_text(path, buf.getvalue())
+            declared.append(name)
+    if declared:
+        say(f"kinds declare their id now (and a handle where a number was a position under a parent): {', '.join(sorted(declared))}")
+    return positions
+
+
+def migrate_entities(layout: VaultLayout, positions: dict[str, _Position], say: Callable[[str], None]) -> None:
+    """Turn each position-numbered file's folder number into a ``handle`` and its global id into its file name."""
+    root = layout.vault_root
+    found = _unconverted(root, positions)
+    converted = 0
+    for kind, files in found.items():
+        position = positions[kind]
+        new_pattern = _to_id_slots(position.pattern)
+        taken = _held_ids(root, kind, new_pattern)
+        for path, captures, front in files:
+            wanted = str(front.get("id", "")).strip()
+            chosen = wanted if wanted.isdigit() and int(wanted) not in taken else str(max(taken, default=0) + 1)
+            taken.add(int(chosen))
+            _convert(root, path, captures, id_=chosen, new_pattern=new_pattern)
+            converted += 1
+    if converted:
+        say(f"{converted} file(s) numbered by position now carry that number as their handle and their id in the file name")
+
+
+_FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+
+
+def _split(text: str) -> tuple[CommentedMap, str] | None:
+    """A note's frontmatter as a round-trip mapping, and the text after it; ``None`` when it has none."""
+    match = _FRONT.match(text)
+    if match is None:
+        return None
+    try:
+        front = _YAML.load(match["front"])
+    except Exception:  # noqa: BLE001 — a note this cannot read is not one of the entities it migrates
+        return None
+    return (front, text[match.end() :]) if isinstance(front, CommentedMap) else None
+
+
+def _join(front: CommentedMap, rest: str) -> str:
+    buf = io.StringIO()
+    _YAML.dump(front, buf)
+    return f"---\n{buf.getvalue()}---\n{rest}"
+
+
+def _unconverted(root: Path, positions: dict[str, _Position]) -> dict[str, list[tuple[Path, dict[str, str], dict[str, Any]]]]:
+    out: dict[str, list[tuple[Path, dict[str, str], dict[str, Any]]]] = {}
+    for path in sorted(p for p in root.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(root).parts)):
+        split = _read(path)
+        if split is None:
+            continue
+        kind = split[0].get("type")
+        position = positions.get(str(kind)) if kind is not None else None
+        if position is None or "handle" in split[0]:
+            continue
+        captures = reverse_match(position.pattern, path.relative_to(root).as_posix())
+        if captures is not None and "n" in captures:
+            out.setdefault(str(kind), []).append((path, captures, dict(split[0])))
+    return out
+
+
+def _held_ids(root: Path, kind: str, new_pattern: str) -> set[int]:
+    """The numeric ids the kind's already-converted files hold in their names."""
+    held: set[int] = set()
+    for path in root.rglob("*.md"):
+        captures = reverse_match(new_pattern, path.relative_to(root).as_posix())
+        if captures is None or not captures.get("id", "").isdigit():
+            continue
+        split = _read(path)
+        if split is not None and split[0].get("type") == kind and "handle" in split[0]:
+            held.add(int(captures["id"]))
+    return held
+
+
+def _convert(root: Path, path: Path, captures: dict[str, str], *, id_: str, new_pattern: str) -> None:
+    split = _read(path)
+    assert split is not None  # noqa: S101 — it was read as an entity a moment ago
+    front, rest = split
+    front.pop("id", None)
+    front["handle"] = int(captures["n"])
+    args = {k: v for k, v in captures.items() if k != "n"}
+    target = root / resolve(new_pattern, {**args, "id": id_})
+    atomic_write_text(path, _join(front, rest))
+    if target == path:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    old_attachments = attachments_dir(path)
+    path.rename(target)
+    if old_attachments.is_dir():
+        old_attachments.rename(attachments_dir(target))
+
+
+def _read(path: Path) -> tuple[CommentedMap, str] | None:
+    try:
+        return _split(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _to_id_slots(pattern: str) -> str:
+    """``pattern`` with each ``{n}`` slot spelled ``{id}``, its width kept."""
+    return _N_SLOT.sub(lambda m: "{id" + (f":{m[1]}" if m[1] else "") + "}", pattern)
+
+
+def _handle_format(name: str, pattern: str) -> str:
+    """The handle format that shows a position as people wrote it: ``ADR 0007`` for a decision, else the number."""
+    if name in SHIPPED_POSITION_KINDS:
+        return SHIPPED_POSITION_KINDS[name][1]
+    match = _N_SLOT.search(pattern)
+    return "{n:" + match[1] + "}" if match and match[1] else "{n}"
+
+
+def _id_type(name: str, pattern: str) -> str:
+    slots = set(placeholders(pattern))
+    if "id" in slots:
+        return _ID_TYPE_BY_KIND.get(name, "number")
+    return "slug" if "slug" in slots else "given"
+
+
+def _load(path: Path) -> CommentedMap | None:
+    try:
+        raw = _YAML.load(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
+        return None
+    return cast("CommentedMap", raw) if isinstance(raw, CommentedMap) else None
+
+
+def _after_name(doc: CommentedMap) -> int:
+    return list(doc).index("name") + 1 if "name" in doc else 0
+
+
+def _flow(values: dict[str, str]) -> CommentedMap:
+    mapping = CommentedMap(values)
+    mapping.fa.set_flow_style()
+    return mapping
+
+
+__all__ = ["SHIPPED_POSITION_KINDS", "migrate_entities", "migrate_kinds"]

@@ -21,6 +21,9 @@ Steps:
   parent's list is inverted into the child kind files, merged with any ``parents:`` they hold.
 - ``decision.decided_by`` is a required link to a person (ADR 0042 item 13). The vault's copy is
   replaced when it is still the old enum, and only reported when the owner has edited it.
+- A kind declares its ``id`` (a number, slug, date, instant or given id) and a position among a parent's files
+  (``{n}``) became a ``handle`` per parent; the files carry that number as ``handle``, their id in the file name
+  (ADR 0050, ``identity.py``).
 - ``company`` joined the kernel plugin: a vault made from the kernel before that gets the kind file.
 - A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
   only under ``refresh_jobs`` (``a2kay migrate --refresh-jobs``): a vault may edit its jobs, and a stale copy
@@ -70,6 +73,7 @@ from a2kay.bootstrap.install import (
     shipped_seeds,
 )
 from a2kay.core.vault_config import config_path
+from a2kay_migrations.identity import migrate_entities, migrate_kinds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -164,10 +168,12 @@ def migrate_vault(
     _migrate_ontology(layout, tally)
     _refresh_shipped_kinds(layout, tally, refresh_ontology)
     _refresh_seed_files(layout, tally, refresh_ontology)
+    positions = migrate_kinds(layout, say)
     renamed = _active_field_renames(layout)
     for path in _entity_files(layout.vault_root):
         _migrate_entity_file(path, renamed, tally)
     _move_register_folders(layout.vault_root, tally)
+    migrate_entities(layout, positions, say)
     _link_owner_decisions(layout, tally, say)
     if tally.kind_files or tally.retyped or tally.relinked or tally.folders:
         say(

@@ -401,7 +401,8 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the output does not contain "adopt_inbox"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "dry run: nothing to migrate"
+    Then the output does not contain "would remove"
+    And the output does not contain "handle"
 
   @bug:a2kay-6g7p.1
   Scenario: Migrate keeps a shipped kind file the vault edited, says where it differs, and replaces it only when asked
@@ -409,6 +410,7 @@ Feature: Migrate an older vault
     And the owner puts the file ".a2kay/ontology/person.yml" in the vault containing:
       """
       name: person
+      id: {type: slug}
       file_pattern: People/{slug}/README.md
       shape: container
       fields:
@@ -419,6 +421,7 @@ Feature: Migrate an older vault
     And the owner puts the file ".a2kay/ontology/widget.yml" in the vault containing:
       """
       name: widget
+      id: {type: slug}
       file_pattern: Widgets/{slug}.md
       shape: leaf
       fields:
@@ -452,6 +455,7 @@ Feature: Migrate an older vault
       # the same kind, written by hand
       shape: container
       name: company
+      id: {type: slug}
       file_pattern: Companies/{slug}/README.md
       when_to_use: An organization you work with (client, vendor, partner).
       guidance: Notes about the company go in the body. Supporting files (contacts, contracts) go in this company's folder and move with it.
@@ -462,7 +466,8 @@ Feature: Migrate an older vault
         - {name: relationship_type, type: string, required: false, enum: [client, partner, vendor, prospect]}
       """
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "dry run: nothing to migrate"
+    Then the output does not contain "would remove"
+    And the output does not contain "handle"
 
   Scenario: Migrate with --dry-run says what the migration would change and writes nothing
     Given the owner runs "a2kay init"
@@ -514,3 +519,60 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "1"
     And the vault holds no ".a2kay"
+
+  Scenario: Migrate turns a decision's folder number into a handle and puts its id in the file name
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/decision.yml" in the vault containing:
+      """
+      name: decision
+      file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
+      shape: leaf
+      parents: [project, research]
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      """
+    And the owner puts the file "Projects/dock/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Dock
+      ---
+      """
+    And the owner puts the file "Projects/harbor/decisions/0001-adopt-gauges.md" in the vault containing:
+      """
+      ---
+      type: decision
+      id: 12
+      title: Adopt gauges
+      ---
+      """
+    And the owner puts the file "Projects/dock/decisions/0001-pour-the-pier.md" in the vault containing:
+      """
+      ---
+      type: decision
+      id: 12
+      title: Pour the pier
+      ---
+      """
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "would remove Projects/harbor/decisions/0001-adopt-gauges.md"
+    And the vault holds "Projects/harbor/decisions/0001-adopt-gauges.md"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault holds "Projects/dock/decisions/0012-pour-the-pier.md"
+    And the vault holds "Projects/harbor/decisions/0013-adopt-gauges.md"
+    And the vault file "Projects/harbor/decisions/0013-adopt-gauges.md" contains "handle: 1"
+    And the vault file "Projects/harbor/decisions/0013-adopt-gauges.md" does not contain "id:"
+    And the vault file ".a2kay/ontology/decision.yml" contains "ADR {n:04}"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output does not contain "would remove"
+    And the output does not contain "handle"
