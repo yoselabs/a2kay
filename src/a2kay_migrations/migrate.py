@@ -73,7 +73,7 @@ from a2kay.bootstrap.install import (
     shipped_seeds,
 )
 from a2kay.core.vault_config import config_path
-from a2kay_migrations.identity import migrate_entities, migrate_kinds
+from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -174,6 +174,7 @@ def migrate_vault(
         _migrate_entity_file(path, renamed, tally)
     _move_register_folders(layout.vault_root, tally)
     migrate_entities(layout, positions, say)
+    migrate_written_ids(layout, say)
     _link_owner_decisions(layout, tally, say)
     if tally.kind_files or tally.retyped or tally.relinked or tally.folders:
         say(

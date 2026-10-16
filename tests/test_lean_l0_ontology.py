@@ -108,8 +108,10 @@ def test_where_to_look_is_gone_from_every_tier(tmp_path: Path) -> None:
 
 def _loaded_intro(tmp_path: Path):
     meta, entity = _setup(tmp_path)
+    # Short titles: `recent` lists two of the twenty, whichever shares the newest second, so the
+    # manifest's size varies by a few chars between runs and long titles put it on the ceiling.
     for i in range(20):
-        run(entity.create(type_="project", id_=str(i + 1), title=f"Project number {i}"))
+        run(entity.create(type_="project", id_=str(i + 1), title=f"Project {i}"))
     return run(meta.intro())
 
 

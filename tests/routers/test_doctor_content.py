@@ -203,6 +203,18 @@ def test_a_name_inside_a_project_that_hides_one_outside_is_found(tmp_path: Path)
     assert finding.severity == "warn"
 
 
+def test_the_same_name_in_two_kinds_at_one_scope_is_no_shadowing(tmp_path: Path) -> None:
+    report = _doctor(
+        tmp_path,
+        {
+            **_project("acme", "Acme"),
+            "Companies/001-acme/README.md": _company("Acme"),
+        },
+    )
+
+    assert _of(report, "shadowed_name") == []
+
+
 def test_a_label_that_is_the_formatted_handle_names_its_target(tmp_path: Path) -> None:
     decision = "---\ntype: decision\ntitle: Adopt gauges\nhandle: 7\ndecided_by: '[[person/robin]]'\n---\nSee [[decision/3|ADR 0007]].\n"
     report = _doctor(

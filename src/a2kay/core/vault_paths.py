@@ -68,14 +68,24 @@ def is_archived(rel: str | PurePath) -> bool:
     return bool(parts) and parts[0] == ARCHIVE_DIR
 
 
+def is_attachment(rel: str | PurePath) -> bool:
+    """True for a file inside an entity's attachments folder (``{stem}.attachments/`` or ``attachments/``).
+
+    Attachment bytes belong to the entity, whatever their name: a transcript saved there as
+    ``2026-10-13_17-31-22Z.md`` is not a note, and no kind's pattern may claim it.
+    """
+    return any(part == "attachments" or part.endswith(".attachments") for part in _parts(rel)[:-1])
+
+
 def is_indexable(rel: str | PurePath) -> bool:
     """True for a markdown file that belongs in the derived indexes.
 
-    The whole-walk predicate: markdown, not derived, not config, not archived. The graph
-    and the search index build the same set, and this is why they cannot drift apart.
+    The whole-walk predicate: markdown, not derived, not config, not archived, not an
+    attachment. The graph and the search index build the same set, and this is why they
+    cannot drift apart.
     """
     name = _parts(rel)[-1] if _parts(rel) else ""
-    return name.endswith(".md") and not (is_derived(rel) or is_config(rel) or is_archived(rel))
+    return name.endswith(".md") and not (is_derived(rel) or is_config(rel) or is_archived(rel) or is_attachment(rel))
 
 
 def derived_sibling(rel: str | PurePath) -> str:
@@ -93,6 +103,7 @@ __all__ = [
     "DERIVED_SUFFIX",
     "derived_sibling",
     "is_archived",
+    "is_attachment",
     "is_config",
     "is_derived",
     "is_indexable",

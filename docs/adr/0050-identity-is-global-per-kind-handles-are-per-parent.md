@@ -43,12 +43,14 @@ turns a move into a rewrite of every file that links the moved entity.
    writer the root is looked at first. Writing `[[ADR 0007]]` inside a project binds that project's seventh decision and is
    stored `[[decision/256|ADR 0007]]`.
 5. **The doctor checks the names.** `duplicate_alias`: two entities under one parent answer to the same alias or handle.
-   `shadowed_name`: a name inside a scope hides one outside it. Both warn. `link_label_mismatch` accepts the target's
+   `shadowed_name`: a name inside a scope hides one in a scope around it (the same name in two kinds at one scope is not shadowing: a typed ref tells them apart, and a bare name that matches several is the ambiguity rule). Both warn. `link_label_mismatch` accepts the target's
    formatted handle as a label that names it.
 6. **Migration.** `a2kay migrate` declares `id` in a vault's kind files, turns a `{n}` pattern into `{id}` plus a `handle`,
    and for each file numbered by position moves the folder number into `handle`, the global frontmatter id into the file
    name (an id that is missing or taken is replaced by the next free one) and renames the file and its attachments folder.
-   Links are untouched. It is idempotent and `--dry-run` reports.
+   Links are untouched. It also drops a frontmatter `id` a kind's file name already carries and gives a second file of a
+   kind with the same name id (two projects' journals of one day) the suffix `-2`. Files inside an attachments folder are
+   never entities. It is idempotent and `--dry-run` reports.
 
 ## Consequences
 

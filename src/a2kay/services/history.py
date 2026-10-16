@@ -389,7 +389,7 @@ SWEEP_CAP_BYTES = 1024 * 1024
 def edited_by_hand(entry: git.StatusEntry) -> bool:
     """A path an owner edits by hand that a2kay understands: entity markdown or its own
     config tree. What the watcher batch commits (D9)."""
-    return vault_paths.is_indexable(entry.path) or entry.path.startswith(".a2kay/")
+    return vault_paths.is_indexable(entry.path) or vault_paths.is_attachment(entry.path) or entry.path.startswith(".a2kay/")
 
 
 @dataclass(frozen=True)

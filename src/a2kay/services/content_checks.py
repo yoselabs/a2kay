@@ -212,11 +212,12 @@ def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType])
     scope_of = {short_ref(e): (short_ref_of(e.parent) if e.parent is not None else "") for e in entities}
 
     def around(scope: str) -> list[str]:
+        """The scopes outside ``scope``, nearest first, ending at the vault root; none for the root itself."""
         out: list[str] = []
         while scope:
             scope = scope_of.get(scope, "")
             out.append(scope)
-        return out or [""]
+        return out
 
     answers: dict[tuple[str, str], list[Entity]] = {}
     for entity in entities:

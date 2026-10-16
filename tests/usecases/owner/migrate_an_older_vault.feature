@@ -576,3 +576,64 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate --dry-run"
     Then the output does not contain "would remove"
     And the output does not contain "handle"
+
+  Scenario: Migrate writes an id once, keeps two journals of one day apart, and leaves attachments alone
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      """
+    And the owner puts the file "Projects/dock/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Dock
+      ---
+      """
+    And the owner puts the file "Projects/harbor/journal/2026/05/2026-05-07.md" in the vault containing:
+      """
+      ---
+      type: journal
+      id: 2026-05-07
+      title: Gauges
+      ---
+      """
+    And the owner puts the file "Projects/dock/journal/2026/05/2026-05-07.md" in the vault containing:
+      """
+      ---
+      type: journal
+      id: 122-2026-05-07
+      title: Pier
+      ---
+      """
+    And the owner puts the file "Calls/2026/10/2026-10-13_17-31-22Z.md" in the vault containing:
+      """
+      ---
+      type: call
+      id: 2026-10-13_17-31-22Z
+      title: Harbor sync
+      ---
+      """
+    And the owner puts the file "Calls/2026/10/2026-10-13_17-31-22Z.attachments/2026-10-13_17-31-22Z.md" in the vault containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      ---
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault file "Calls/2026/10/2026-10-13_17-31-22Z.md" does not contain "id:"
+    And the vault file "Projects/harbor/journal/2026/05/2026-05-07.md" does not contain "id:"
+    And the vault holds "Projects/dock/journal/2026/05/2026-05-07-2.md"
+    And the vault holds no "Projects/dock/journal/2026/05/2026-05-07.md"
+    And the vault holds "Calls/2026/10/2026-10-13_17-31-22Z.attachments/2026-10-13_17-31-22Z.md"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output does not contain "would"
+    When the owner runs "a2kay doctor"
+    Then the output does not contain "id_written_twice"
+    And the output does not contain "unplaced_file"
+    And the output does not contain "list_item"

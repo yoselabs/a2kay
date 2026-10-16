@@ -11,6 +11,9 @@ Two steps of ``a2kay migrate``, both idempotent, both reporting in a sentence wh
    (and attachments folder) renamed. An id that is missing, or that another file of the kind already holds
    (fourteen projects each numbering their decisions ``0001``), is replaced by the next free one. Links are
    untouched: they already name ``type/id``.
+3. **An id is written once.** A file of a kind whose pattern carries ``{id}`` has it in its name, so a frontmatter ``id``
+   goes (ADR 0036). Where two files of a kind then hold one name id (a journal per project on the same day), the file
+   whose frontmatter agreed keeps it and the others take ``-2``, ``-3``: the ids of one kind are one set.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from path_pattern import placeholders, resolve, reverse_match
 from ruamel.yaml.comments import CommentedMap
 
 from a2kay.core.attachments import attachments_dir
+from a2kay.core.vault_paths import is_attachment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -106,6 +110,90 @@ def migrate_entities(layout: VaultLayout, positions: dict[str, _Position], say: 
         say(f"{converted} file(s) numbered by position now carry that number as their handle and their id in the file name")
 
 
+def migrate_written_ids(layout: VaultLayout, say: Callable[[str], None]) -> None:
+    """Drop the frontmatter ``id`` of every file whose kind names it in the file name; give a repeated name id a suffix."""
+    root = layout.vault_root
+    dropped = renamed = 0
+    for by_id in _by_name_id(root, _id_patterns(layout)).values():
+        taken = set(by_id)
+        for id_, holders in by_id.items():
+            holders.sort(key=lambda h: not h.agreed)  # stable: the file that wrote the same id keeps it
+            for index, held in enumerate(holders):
+                target = held.path
+                if index:
+                    suffix = _next_suffix(id_, taken)
+                    target = root / resolve(held.pattern, {**held.captures, "id": suffix})
+                    renamed += 1
+                dropped += _rewrite(held.path, target)
+    if dropped:
+        say(f"{dropped} file(s) wrote their id in the name and in the frontmatter; the frontmatter copy is gone")
+    if renamed:
+        say(f"{renamed} file(s) shared an id with another file of their kind; each took the next free suffix")
+
+
+@dataclass(frozen=True)
+class _Holder:
+    """A file that holds a name id: where, by which pattern, what the path filled, and whether its frontmatter id agreed."""
+
+    path: Path
+    pattern: str
+    captures: dict[str, str]
+    agreed: bool
+
+
+def _by_name_id(root: Path, patterns: dict[str, list[str]]) -> dict[str, dict[str, list[_Holder]]]:
+    """``kind -> name id -> the files holding it``, over the notes of the kinds that spell ``{id}`` in their names."""
+    seen: dict[str, dict[str, list[_Holder]]] = {}
+    for path in _notes(root):
+        split = _read(path)
+        kind = None if split is None else str(split[0].get("type"))
+        if split is None or kind not in patterns:
+            continue
+        rel = path.relative_to(root).as_posix()
+        for pattern in patterns[kind]:
+            captures = reverse_match(pattern, rel)
+            if captures is not None and "id" in captures:
+                agreed = str(split[0].get("id", "")).strip() == captures["id"]
+                seen.setdefault(kind, {}).setdefault(captures["id"], []).append(_Holder(path, pattern, captures, agreed))
+                break
+    return seen
+
+
+def _next_suffix(id_: str, taken: set[str]) -> str:
+    n = 2
+    while f"{id_}-{n}" in taken:
+        n += 1
+    taken.add(f"{id_}-{n}")
+    return f"{id_}-{n}"
+
+
+def _rewrite(path: Path, target: Path) -> int:
+    """Write ``path`` without its frontmatter ``id`` and move it to ``target``; 1 when an id was dropped, else 0."""
+    split = _read(path)
+    assert split is not None  # noqa: S101 — it was read as an entity a moment ago
+    front, rest = split
+    had_id = front.pop("id", None) is not None
+    if had_id or target != path:
+        atomic_write_text(path, _join(front, rest))
+    if target != path:
+        _move(path, target)
+    return int(had_id)
+
+
+def _id_patterns(layout: VaultLayout) -> dict[str, list[str]]:
+    """Per kind, the file patterns (nested first, then root) of the vault's kind files that spell an ``{id}`` slot."""
+    out: dict[str, list[str]] = {}
+    ontology = layout.ontology_dir
+    for path in sorted(ontology.glob("*.yml")) if ontology.is_dir() else ():
+        doc = _load(path)
+        if doc is None or "name" not in doc or doc.get("storage") == "inline":
+            continue
+        found = [str(doc[k]) for k in ("file_pattern", "root_pattern") if k in doc and "id" in placeholders(str(doc[k]))]
+        if found:
+            out[str(doc["name"])] = found
+    return out
+
+
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 
 
@@ -127,9 +215,15 @@ def _join(front: CommentedMap, rest: str) -> str:
     return f"---\n{buf.getvalue()}---\n{rest}"
 
 
+def _notes(root: Path) -> list[Path]:
+    """The vault's markdown notes: not a dot-folder's, not an attachment's."""
+    rels = {p: p.relative_to(root) for p in root.rglob("*.md")}
+    return sorted(p for p, rel in rels.items() if not any(part.startswith(".") for part in rel.parts) and not is_attachment(rel))
+
+
 def _unconverted(root: Path, positions: dict[str, _Position]) -> dict[str, list[tuple[Path, dict[str, str], dict[str, Any]]]]:
     out: dict[str, list[tuple[Path, dict[str, str], dict[str, Any]]]] = {}
-    for path in sorted(p for p in root.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(root).parts)):
+    for path in _notes(root):
         split = _read(path)
         if split is None:
             continue
@@ -146,7 +240,7 @@ def _unconverted(root: Path, positions: dict[str, _Position]) -> dict[str, list[
 def _held_ids(root: Path, kind: str, new_pattern: str) -> set[int]:
     """The numeric ids the kind's already-converted files hold in their names."""
     held: set[int] = set()
-    for path in root.rglob("*.md"):
+    for path in _notes(root):
         captures = reverse_match(new_pattern, path.relative_to(root).as_posix())
         if captures is None or not captures.get("id", "").isdigit():
             continue
@@ -167,6 +261,11 @@ def _convert(root: Path, path: Path, captures: dict[str, str], *, id_: str, new_
     atomic_write_text(path, _join(front, rest))
     if target == path:
         return
+    _move(path, target)
+
+
+def _move(path: Path, target: Path) -> None:
+    """Rename a note and its attachments folder."""
     target.parent.mkdir(parents=True, exist_ok=True)
     old_attachments = attachments_dir(path)
     path.rename(target)
@@ -219,4 +318,4 @@ def _flow(values: dict[str, str]) -> CommentedMap:
     return mapping
 
 
-__all__ = ["SHIPPED_POSITION_KINDS", "migrate_entities", "migrate_kinds"]
+__all__ = ["SHIPPED_POSITION_KINDS", "migrate_entities", "migrate_kinds", "migrate_written_ids"]
