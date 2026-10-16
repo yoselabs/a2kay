@@ -72,7 +72,7 @@ def _kind_of(spec: FieldSpec) -> _Field | None:
         return None
     if spec.type == "datetime":
         return _Field("time", is_list=spec.is_list)
-    if spec.type == "int":
+    if spec.type in {"int", "float"}:
         return _Field("num", is_list=spec.is_list)
     if spec.enum_order is not None:
         return _Field("num", allowed=spec.enum_order, order=spec.enum_order, classes=spec.classes)

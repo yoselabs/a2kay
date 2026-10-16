@@ -522,7 +522,7 @@ def typed_prop(key: str, value: object, spec: FieldSpec | None) -> Prop | None:
     if key in _STAMPS or (spec is not None and spec.type == "datetime"):
         span = interval(value)
         return Prop(key, text, t_lo=span[0], t_hi=span[1]) if span else Prop(key, text)
-    if spec is not None and spec.type == "int" and not isinstance(value, bool):
+    if spec is not None and spec.type in {"int", "float"} and not isinstance(value, bool):
         try:
             return Prop(key, text, num=float(text))
         except ValueError:
