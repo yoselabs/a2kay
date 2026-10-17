@@ -176,7 +176,7 @@ def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:
     assert "constitution.md" in result["copied"]
     assert layout.constitution_path.exists()
     parsed = constitution.read(layout.constitution_path)
-    assert set(parsed.sections) == {"strength", "evidence"}
+    assert set(parsed.sections) == {"strength", "evidence", "doc_type", "source_type", "absorbed_into", "nature"}
     assert "felt < asserted < reported < documented < measured" in parsed.sections["strength"]
     assert "evidence" in parsed.sections["evidence"].lower()  # an assessment's strength is read off its evidence
     # A `global` heading is present (may be a placeholder comment).

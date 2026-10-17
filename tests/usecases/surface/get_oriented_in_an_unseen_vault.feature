@@ -47,7 +47,7 @@ Feature: Get oriented in a vault I have never seen
     And the agent runs the route "What fields does a decision have?"
     Then the result matches:
       """
-      {"kind": {"kind": "decision", "fields": [{"name": "status", "enum": ["accepted", "superseded", "reversed"]}]}}
+      {"kind": {"kind": "decision", "fields": [{"name": "status", "enum": ["tentative", "accepted", "superseded", "reversed"]}]}}
       """
     And the result field "kind.parents.*.kind" is "project, research"
 
@@ -88,8 +88,24 @@ Feature: Get oriented in a vault I have never seen
       """
     Then the result field "constitution.global_rules" starts with "This is an analyst's notebook: observations are logged"
     And the result field "constitution.global_rules" contains "Documents are ours (`doc`), theirs (`source`)"
+    And the result field "constitution.global_rules" contains "is an observation `attributed_to` them, never an assessment"
     And the result field "constitution.global_rules" does not contain "<!--"
     And the result field "copilot.text" does not contain "<!--"
+
+  Scenario: Before logging an observation, the agent reads the five tests it must pass
+    When the agent calls "intro" with:
+      """
+      {"kind": "observation"}
+      """
+    Then the result field "kind.constitution" contains "An observation passes five tests, in order"
+    And the result field "kind.constitution" contains "sets its `last_seen`"
+    And the result field "kind.constitution" does not contain "**`source` is shared; `doc` is owned.**"
+    When the agent calls "intro" with:
+      """
+      {"kind": "doc"}
+      """
+    Then the result field "kind.constitution" contains "**`source` is shared; `doc` is owned.**"
+    And the result field "kind.constitution" does not contain "five tests"
 
   Scenario: The rules the engine ships come before the vault's own, and a vault may switch them off
     Given the owner puts the file ".a2kay/constitution.md" in the vault containing:

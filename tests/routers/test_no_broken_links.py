@@ -116,9 +116,14 @@ def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: 
     run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3", body="Notes.\n"))
     mine = run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1", body="Notes.\n"))
 
+    log = run(entity.create(type_="source", title="Gauge log", body="Notes.\n")).ref
     run(
         entity.create(
-            type_="observation", title="Gauge reading", parent="project/1", fields={"date": "2026-10-01"}, body="Backs [[Zeta]].\n"
+            type_="observation",
+            title="Gauge reading",
+            parent="project/1",
+            fields={"date": "2026-10-01", "derived_from": [log]},
+            body="Backs [[Zeta]].\n",
         )
     )
 

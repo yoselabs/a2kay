@@ -358,7 +358,9 @@ def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
 
 #: What one kind's contract may cost an agent's context. Measured at ADR 0052: the largest kernel
 #: kind (observation, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
-#: more rule section, and a kind past it says too much for one read.
+#: more rule section, and a kind past it says too much for one read. ADR 0055 spent it: observation
+#: carries its five tests (`## nature`) and its new fields at 5,044 B, after the document and inbox
+#: rules moved off `strength` to the fields only those kinds declare.
 _KIND_BUDGET = 5_120
 
 

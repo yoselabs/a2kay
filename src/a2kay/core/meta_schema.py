@@ -51,6 +51,10 @@ _field_item: dict[str, Any] = {
         "classes": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
         # A field whose value a read withholds below this level (entity-sensitivity).
         "sensitivity": {"enum": list(LEVELS)},
+        # What a refusal of the missing required value tells the writer to do (ADR 0055).
+        "hint": {"type": "string", "minLength": 1},
+        # The value must read on its own: no pronoun or relative date (ADR 0055).
+        "standalone": {"type": "boolean"},
         # Nested sub-fields for object / list[object] types; each item is itself a
         # field definition (recursive).
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
@@ -113,6 +117,13 @@ META_SCHEMA: dict[str, Any] = {
         "time": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
         # The level every entity of the kind has at least (entity-sensitivity).
         "sensitivity": {"enum": list(LEVELS)},
+        # A create returns near matches by this speaker field (ADR 0055).
+        "novelty": {
+            "type": "object",
+            "required": ["speaker"],
+            "additionalProperties": False,
+            "properties": {"speaker": {"type": "string", "minLength": 1}, "seen": {"type": "string", "minLength": 1}},
+        },
         # What is required while a field has a value (ontology-v2 D9).
         "conditions": {
             "type": "array",

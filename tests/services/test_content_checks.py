@@ -1,0 +1,62 @@
+"""Content rules of ADR 0055 (``services/content_checks.py``): a title that leans on its context, and two
+entities of a ``novelty`` kind that say one thing. The write path is the scenarios of
+``tests/usecases/entities/log_an_observation.feature``; these pin the rules' edges."""
+
+from __future__ import annotations
+
+import pytest
+
+from a2kay.core.entity import Entity
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec, NoveltySpec
+from a2kay.services.content_checks import entity_findings, near_duplicates, title_overlap
+
+_KIND = EntityType(
+    id=IdSpec(type="slug"),
+    name="remark",
+    file_pattern="Remarks/{slug}.md",
+    shape="leaf",
+    novelty=NoveltySpec(speaker="said_by", seen="last_seen"),
+    fields=(
+        FieldSpec(name="title", type="string", required=True, standalone=True),
+        FieldSpec(name="said_by", type="set[link[person]]"),
+        FieldSpec(name="restates", type="set[link[remark]]"),
+    ),
+)
+
+
+def _remark(id_: str, title: str, *speakers: str, **more: object) -> Entity:
+    return Entity(type="remark", id=id_, fields={"title": title, "said_by": [f"[[person/{s}]]" for s in speakers], **more})
+
+
+@pytest.mark.parametrize(
+    ("title", "words"),
+    [
+        ("Robin: they moved the dredging", ["they"]),
+        ("The crane arrives tomorrow, not next week", ["next week", "tomorrow"]),
+        ("Robin: the crane arrives on 2026-10-21", []),
+        ("Thereafter the berth opened", []),
+    ],
+)
+def test_a_standalone_title_is_warned_for_each_word_that_leans_on_its_context(title: str, words: list[str]) -> None:
+    found = [f for f in entity_findings(_remark("r", title), _KIND, {"remark": _KIND}, None) if f.check == "unresolved_deictic"]
+    assert [f.facts for f in found] == ([{"words": words}] if words else [])
+
+
+def test_title_overlap_counts_shared_words_case_and_padding_aside() -> None:
+    assert title_overlap("Gauge 3 reads 40 cm high", "gauge 03 reads 40 CM high") == 1.0
+    assert title_overlap("Gauge 3 reads high", "Crane stalled") == 0.0
+    assert title_overlap("", "anything") == 0.0
+
+
+def test_one_speakers_near_identical_titles_are_a_near_duplicate_unless_one_links_the_other() -> None:
+    first = _remark("a", "Robin: gauge 3 reads 40 cm high", "robin")
+    again = _remark("b", "Robin: gauge 3 still reads 40 cm high", "robin")
+    other = _remark("c", "Robin: gauge 3 still reads 40 cm high", "sam")
+    linked = _remark("d", "Robin: gauge 3 reads 40 cm high today", "robin", restates=["[[remark/a]]"])
+
+    found = near_duplicates([first, again, other, linked], {"remark": _KIND})
+
+    reasons = [f.reason for f in found]
+    assert any(r.startswith("remark/b: remark/a has the same said_by") and "set last_seen" in r for r in reasons)
+    assert not any("remark/c" in r for r in reasons)
+    assert not any(r.startswith("remark/d: remark/a") for r in reasons)

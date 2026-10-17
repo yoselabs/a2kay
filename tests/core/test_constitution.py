@@ -69,3 +69,9 @@ def test_a_comment_beside_a_rule_is_not_part_of_it() -> None:
     """An HTML comment is a note to the file's author: a section keeps its rule and drops the note (ADR 0053)."""
     c = parse("## global\n\nName the berth first.\n\n<!-- for the author: keep this short -->\n")
     assert c.global_body == "Name the berth first."
+
+
+def test_a_heading_naming_several_fields_scopes_one_rule_to_each_and_delivers_it_once() -> None:
+    c = parse("## doc_type, source_type\n\nOne rule for two kinds.\n\n## strength\n\nrule B\n")
+    assert c.sections["doc_type"] == c.sections["source_type"] == "One rule for two kinds."
+    assert c.scoped_to({"doc_type", "source_type", "strength"}) == ["One rule for two kinds.", "rule B"]

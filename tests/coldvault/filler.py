@@ -131,7 +131,8 @@ class Filler:
             self._child("assessment", str(n), f"assessments/{n}-{self._slug()}.md", status=self.rng.choice(["open", "supported"]))
         for n in range(1, 38):  # 37 observations + 3 anchors = 40
             sid = f"sig-{self._slug()}-{n}"
-            self._child("observation", sid, f"observations/{sid}.md", date=self.when().date().isoformat(), id=sid)
+            day = self.when().date()
+            self._child("observation", sid, f"observations/{day:%Y}/{day:%m}/{sid}.md", date=day.isoformat(), id=sid)
         for n in range(1, 7):  # 6 docs + 3 anchors = 9
             aid = f"doc-{self._slug()}-{n}"
             self._child("doc", aid, f"docs/{aid}.md", status="working", id=aid)

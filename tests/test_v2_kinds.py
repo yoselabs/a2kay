@@ -39,6 +39,9 @@ class _Kb:
     def make(self, type_: str, parent: Entity | None = None, **fields: Any) -> Entity:
         if type_ == "decision" and "decided_by" not in fields:
             fields["decided_by"] = _link(self.store.create("person", fields={"title": "Ada Quill"}).entity)
+        if type_ == "observation" and "derived_from" not in fields:
+            # An observation names the record it came from (ADR 0055).
+            fields["derived_from"] = [_link(self.store.create("source", fields={"title": f"Log for {fields.get('title')}"}).entity)]
         return self.store.create(type_, parent=parent.ref if parent else None, fields=fields, body="Notes.\n").entity
 
     def refused(self, type_: str, parent: Entity | None = None, **fields: Any) -> str:

@@ -183,7 +183,8 @@ class VaultEntityStore:
         if id_ is not None and self._placement.retired(type_, resolved_id):
             msg = f"id_exists: {type_}/{resolved_id} belonged to a deleted entity, and an id is never given out twice; pick another id"
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
-        args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent)
+        args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent, fields=fields)
+        _refuse_unplaceable_month(schema, args)
         path = self._placement.path_for(schema, args)
         # A note is a file like any other: one named like a secret file would never commit.
         refuse_secret_name(self._placement.rel(path), argument="id")
@@ -607,6 +608,16 @@ class VaultEntityStore:
         if identified is None or doc.frontmatter.get("type") == identified:
             return
         frontmatter_io.write(new_path, doc.with_frontmatter({**doc.frontmatter, "type": identified}))
+
+
+def _refuse_unplaceable_month(schema: EntityType, args: Mapping[str, Any]) -> None:
+    """A kind filed by the month it happened needs that month (ADR 0055): a create without its time field
+    is the field's refusal, never the pattern engine's."""
+    if "yyyy" in args or not schema.time_fields or "yyyy" not in schema.placement.placeholders:
+        return
+    name = schema.time_fields[0]
+    finding = Finding("required_field", f"missing:{name} (a {schema.name} is filed under the month it happened)", field=name)
+    refuse_blocked(ValidationResult(severity="block", errors=(finding,)))
 
 
 __all__ = ["VaultEntityStore"]

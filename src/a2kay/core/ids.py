@@ -31,6 +31,17 @@ def dated_id(schema: EntityType, fields: Mapping[str, Any]) -> str | None:
     return None
 
 
+def dated_folder(schema: EntityType, fields: Mapping[str, Any]) -> tuple[str, str] | None:
+    """``(yyyy, mm)`` of the first non-empty ``time`` field in ``fields``: the calendar month of the
+    value as written, with no timezone shift (``2026-10-31T23:00-05:00`` is October). What places a
+    kind whose id carries no date under the month it happened (ADR 0055); ``None`` when no time field holds one."""
+    for name in schema.time_fields:
+        moment = _moment(fields.get(name))
+        if moment is not None:
+            return f"{moment.year:04d}", f"{moment.month:02d}"
+    return None
+
+
 #: What each id type looks like (ADR 0050). A dated id may carry ``-<n>`` to keep two of one day
 #: (or one second) apart, which is how two projects' journals of one day are named.
 _SHAPES: dict[str, re.Pattern[str]] = {
@@ -90,4 +101,4 @@ def _moment(value: object) -> datetime | None:
     return None
 
 
-__all__ = ["dated_id", "id_problem"]
+__all__ = ["dated_folder", "dated_id", "id_problem"]

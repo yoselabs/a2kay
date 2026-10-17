@@ -10,9 +10,13 @@ Feature: Retire an entity cleanly
       ## Plan
       Move the harbor.
       """
+    And a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
     And an observation "Gauge 3 drifted" with:
       """
-      {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01"}}
+      {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01", "derived_from": ["source/tide-log"]}}
       """
     And an assessment "Tide tables are wrong" with:
       """
@@ -65,7 +69,7 @@ Feature: Retire an entity cleanly
   Scenario: A link in a body alone still holds the delete
     Given an observation "Gauge 4 drifted" with:
       """
-      {"id": "gauge-four", "parent": "project/7", "fields": {"date": "2026-09-02"}}
+      {"id": "gauge-four", "parent": "project/7", "fields": {"date": "2026-09-02", "derived_from": ["source/tide-log"]}}
       """
     And a doc "Gauge log" with:
       """
@@ -118,7 +122,7 @@ Feature: Retire an entity cleanly
   Scenario: A deleted name is never given to a new entity
     Given an observation "Gauge 5 drifted" with:
       """
-      {"parent": "project/7", "fields": {"date": "2026-09-03"}}
+      {"parent": "project/7", "fields": {"date": "2026-09-03", "derived_from": ["source/tide-log"]}}
       """
     When the agent calls "delete" with:
       """
@@ -126,11 +130,11 @@ Feature: Retire an entity cleanly
       """
     And the agent calls "create" with:
       """
-      {"type": "observation", "title": "Gauge 5 drifted", "parent": "project/7", "fields": {"date": "2026-09-04"}, "body": "Notes on Gauge 5 drifted.\n"}
+      {"type": "observation", "title": "Gauge 5 drifted", "parent": "project/7", "fields": {"date": "2026-09-04", "derived_from": ["source/tide-log"]}, "body": "Notes on Gauge 5 drifted.\n"}
       """
     Then the result field "ref" is "observation/gauge-5-drifted-2"
     When the agent calls "create" with:
       """
-      {"type": "observation", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05"}, "body": "Notes on Gauge 5 drifted again.\n"}
+      {"type": "observation", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05", "derived_from": ["source/tide-log"]}, "body": "Notes on Gauge 5 drifted again.\n"}
       """
     Then the call is refused with "id_exists"

@@ -4,7 +4,8 @@ The constitution is cross-cutting ingestion *judgment* rules — the advisory la
 above validation (which is mechanical/blocking) and per-type ``when_to_use`` guidance.
 It is prose with just-enough structure: each top-level ``##`` heading names a **scope**
 — the literal ``global`` (rules that bind every entity) or a field name (e.g.
-``statements``, ``strength``). Heading-matching lets a rule be delivered to exactly the
+``statements``, ``strength``), or several separated by commas (``doc_type, source_type``: one rule for
+two kinds that share no field). Heading-matching lets a rule be delivered to exactly the
 ingest it governs (``ontology.describe`` returns ``global`` + the sections whose heading
 matches a field the type declares), while the file stays plain markdown a human authors
 and git versions.
@@ -94,8 +95,9 @@ class Constitution:
 
     def scoped_to(self, field_names: Collection[str]) -> list[str]:
         """The bodies of the sections whose heading is one of ``field_names``, by heading: the rules a
-        kind declaring those fields is written by (``intro(kind=…)`` and ``ontology.describe``)."""
-        return [self.sections[scope] for scope in sorted(self.sections) if scope in field_names]
+        kind declaring those fields is written by (``intro(kind=…)`` and ``ontology.describe``). A body
+        a heading names under several fields is delivered once."""
+        return list(dict.fromkeys(self.sections[scope] for scope in sorted(self.sections) if scope in field_names))
 
 
 def parse(text: str) -> Constitution:
@@ -104,8 +106,10 @@ def parse(text: str) -> Constitution:
     A repeated heading is one scope, its sections' bodies joined in order."""
     scopes: dict[str, list[str]] = {}
     for s in Markdown(text).sections:
-        if s.level == 2:  # a scope is a ``##`` heading
-            scopes.setdefault(s.heading, []).extend(text[s.start : s.end].splitlines()[1:])
+        if s.level == 2:  # a scope is a ``##`` heading; ``## doc_type, source_type`` names two
+            for scope in (name.strip() for name in s.heading.split(",")):
+                if scope:
+                    scopes.setdefault(scope, []).extend(text[s.start : s.end].splitlines()[1:])
 
     global_body: str | None = None
     sections: dict[str, str] = {}

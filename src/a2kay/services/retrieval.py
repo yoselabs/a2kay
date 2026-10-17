@@ -696,6 +696,11 @@ class Retrieval:
         async with guard:
             await to_thread_joined(self._indexes.ensure)
 
+    def text_ready(self) -> bool:
+        """Whether :meth:`search` can be asked now without building anything: a configured, built index.
+        A write cannot build one (it holds the write scope), so it asks this first (ADR 0055)."""
+        return self._search is not None and self._search.is_built()
+
     def wants_vector(self, text: str) -> bool:
         """Whether a ``find(text=…)`` needs ``text`` embedded (see :func:`search.wants_vector`)."""
         from a2kay.services.search import wants_vector  # noqa: PLC0415 — see `search`

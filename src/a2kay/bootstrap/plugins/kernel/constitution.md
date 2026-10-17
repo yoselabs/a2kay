@@ -3,13 +3,14 @@
 This is an analyst's notebook: observations are logged as they happen, assessments are what we
 judge from them, and options, decisions, questions and experiments are what we do about it.
 Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not yet sorted (`inbox`).
+What a person said is an observation `attributed_to` them, never an assessment.
 
 <!-- This vault's own rules, the ones that bind every entity. a2kay's own rules (the
      admission ladder, how to write entities) are sent before these; do not repeat them.
      Each ingest may teach a rule; add it here (human-gated). Seeded with the kernel's brief;
      a comment like this one is never sent to an agent. -->
 
-## strength
+## doc_type, source_type
 
 - **`source` is shared; `doc` is owned.** The line between the two document kinds is
   *who it belongs to*, not whether you hold a copy. A `source` lives at the vault top level
@@ -22,6 +23,9 @@ Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not ye
   read it with `attachment(ref, name, format="text")`. The body is never the file's text: it
   is what we say about the file (a call's body is our minutes). A reference you can only point
   at (a URL, a book) has no file and is a `source` with its `url` / `origin` / `date`.
+
+## strength
+
 - **Decompose only on reference.** A piece of a document becomes its own `observation`, `assessment`,
   `decision` or `question` only when another entity links to it or it has a status of its
   own. Everything else stays text in the document. Do not make a one-line entity for every
@@ -31,10 +35,23 @@ Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not ye
   `doc` or a `call` to `documented`, an `observation` to `asserted`. Raise one only when it
   really is the primary record. Never raise strength to show that you believe something
   strongly.
-- **An inbox item is not evidence yet.** A file from the drop folder lands as an `inbox` with
-  `status: new`: quarantine, not a citation. Triaging one means creating the real entity
-  (usually a `doc`, since you hold the file), linking it from `absorbed_into` and
-  setting the status to `absorbed`.
+
+## absorbed_into
+
+- **An inbox item is not evidence yet**: it lands with `status: new`. Triage creates the real
+  entity (usually a `doc`), links it from `absorbed_into` and sets `status: absorbed`.
+
+## nature
+
+An observation passes five tests, in order; one failed and it is not one:
+
+1. Act: it reads "on <date>, <who> said, did or measured <p>" and stays true if <p> is false. Asserting <p> ourselves is an assessment.
+2. Task: <p> is about the work, not the conversation. Greetings, agenda, "can you hear me" are nothing; topic and attendees are the call's fields.
+3. One point: one speaker, one occasion, one point, rewritten to stand alone (names for pronouns, absolute dates, units, the denominator). Split only when each half would be cited alone.
+4. New: `find` the title first; `create` returns near matches. Same speaker and point: no new one; a later occasion adds its record to that observation's `derived_from` and sets its `last_seen`. Same point, another speaker: a new one that `restates` it. Taken back: `superseded_by`.
+5. Bears: it is evidence for a live assessment, option, decision or question, or its date or speaker will be cited, or the owner asked. Otherwise it stays in the record's body.
+
+A current fact with no date to cite is the holder's field; two entities with nothing to cite are a link, not an observation. `nature`: said, observed, measured, estimated (a hedge is content), simulated (a model's number is never measured).
 
 ## evidence
 

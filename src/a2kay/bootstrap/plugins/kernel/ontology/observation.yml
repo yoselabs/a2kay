@@ -1,28 +1,43 @@
 name: observation
 id: {type: slug}
-file_pattern: "{parent_path}/observations/{slug}.md"
-when_to_use: "Happened, said or measured on a date, with who said it. Cannot be wrong; an assessment can."
+# Filed under the month it happened, read from `date` when it is created (ADR 0055); a later
+# change of `date` does not move the file.
+file_pattern: "{parent_path}/observations/{yyyy}/{mm}/{slug}.md"
+root_pattern: "Observations/{yyyy}/{mm}/{slug}.md"
+when_to_use: "Dated and attributed: what was said, done or measured, true even if the words were wrong."
 guidance: >-
-  Body sections: Observed (what, in the source's words where possible), Why it
-  matters, Caveats. A fact about an org or person points at it in `about`; the source,
-  call or doc it was said in goes in `derived_from`. A measurement carries `value` and
-  `unit`.
+  Body: Observed (the record's words), Why it matters, Caveats. `attributed_to`: who spoke or
+  measured; `derived_from`: the record it came from; `about`: whom or what it concerns. `nature`
+  is how it was got, not its force. The same speaker again: add the record, set `last_seen`.
 shape: leaf
 time: date
 summary: [date, nature, strength, status]
 body: expected
 parents: [project, research]
+# A create returns the observations it may repeat (ADR 0055): same speaker, `about` or parent.
+novelty: {speaker: attributed_to, seen: last_seen}
 fields:
   - name: title
     type: string
     required: true
+    standalone: true
+  # When it was said, done or measured: the first occasion. It places the file.
   - name: date
     type: datetime
     required: true
+  # When the same speaker said it again, last (a repetition updates this observation).
+  - name: last_seen
+    type: datetime
+    required: false
+  # When what it is about happens, if not on `date` ("on Tuesday Robin said the launch is in March").
+  - name: about_time
+    type: datetime
+    required: false
+  # How it was got, never its force: an ask or an announcement is said; a hedge is content.
   - name: nature
     type: string
     required: false
-    enum: [experience, ask, assertion, announcement, measurement]
+    enum: [said, observed, measured, estimated, simulated]
   - name: value
     type: string
     required: false
@@ -30,7 +45,16 @@ fields:
     type: string
     required: false
   - name: attributed_to
-    type: link[person|org]
+    type: set[link[person|org]]
+    required: false
+  # The record it came from: an observation always names one (ADR 0055).
+  - name: derived_from
+    type: set[link[call|source|doc|inbox|journal|experiment]]
+    required: true
+    hint: "cite the record it came from; for a dictation, file the dictation as an inbox item or doc first and cite it"
+  # The same point said earlier by another speaker; corroboration is how many restate it.
+  - name: restates
+    type: set[link[observation]]
     required: false
   - name: strength
     type: enum[felt < asserted < reported < documented < measured]

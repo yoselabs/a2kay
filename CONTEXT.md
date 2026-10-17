@@ -593,9 +593,26 @@ status. A project takes the same parts; a part lives under whoever made it and t
 it. Not a report (that is a doc).
 
 ### observation
-**Something that happened, was said or was measured on a date**, with who said it (`attributed_to`)
-and where it came from (`derived_from`). A fact about an org is an observation `about` it. It can go stale
-but cannot be wrong about having happened.
+**One dated, attributed act: what someone said, did or measured**, true even if the words were wrong.
+Who said it is `attributed_to`; the record it came from is `derived_from`, which it always names (a call,
+source, doc, inbox item, journal or experiment). It passes five tests (act, task, one point, new, bears: the
+kernel constitution's `## nature`). `nature` is how it was got (said, observed, measured, estimated,
+simulated), never its force. Filed under the month it happened. A fact about an org is an observation
+`about` it. It can go stale but cannot be wrong about having happened (ADR 0055).
+
+### restates
+**An observation's link to the same point said earlier by another speaker.** Corroboration is how many
+restate it, never a stored count. The same speaker saying it again is no new observation: the earlier one
+gains the record in `derived_from` and its `last_seen` moves; `date` stays the first occasion.
+
+### candidate
+**An entity a create may repeat**, returned with the create of a kind that declares `novelty` (ADR 0055):
+it shares the speaker, an `about` target or the parent, ranked by title. Advice only; the server never merges.
+
+### near duplicate
+**A candidate with the same speaker and a near-identical title** (word overlap 0.6 or more) and no link
+between the two: a `near_duplicate` warning at write, listed by the doctor. _Avoid_: duplicate (that is one
+title twice under a parent, which is refused).
 
 ### assessment
 **A proposition that could be wrong.** A hypothesis is an open assessment that names what would prove it
@@ -609,7 +626,8 @@ strength of its evidence, never written as a field. _Avoid_: statement, hypothes
 
 ### decision
 **A choice that was made.** It rests on assessments (`evidence`), chooses or refuses options, and says what
-it accepts (`consequences`). A choice not yet made is an option.
+it accepts (`consequences`). A choice not yet made is an option. A `tentative` decision is made but not yet
+settled; it is live, and a revisit is a task, not a field.
 
 ### question
 **An unknown**: one that blocks work (`blocking`), one we must ask someone (`request`), or two assessments

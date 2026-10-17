@@ -305,6 +305,7 @@ def build_components(
             write_scope=write_scope,
             events=events,
             store=entity_store,
+            retrieval=retrieval,
             # Read-enricher pipeline registered in package code at app build
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
         )

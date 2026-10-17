@@ -29,6 +29,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.file_pattern import PatternError
+from a2kay.core.ids import dated_folder
 from a2kay.core.slug import word_slugify
 from a2kay.core.typed_errors import InternalError, InvalidArgumentError, NotFoundError
 from a2kay.core.uri import EntityURI
@@ -36,6 +37,7 @@ from a2kay.core.vault_placement import PARENT_PATH
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
@@ -106,7 +108,9 @@ class EntityPlacement:
 
     # --- args -------------------------------------------------------------
 
-    def build_args(self, schema: EntityType, *, id_: str, title: str | None, parent: EntityURI | None) -> dict[str, Any]:
+    def build_args(
+        self, schema: EntityType, *, id_: str, title: str | None, parent: EntityURI | None, fields: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
         """The placeholders an entity's file name needs (entity-is-fields-and-meta D7).
 
         ``{slug}`` renders from the entity, never from a caller's argument: for a kind
@@ -115,13 +119,17 @@ class EntityPlacement:
         """
         needed = set(schema.placement.for_parent(has_parent=parent is not None).placeholders)
         parent_path = self.parent_path_of(parent) if PARENT_PATH in needed else None
-        return self.fill_args(schema, id_=id_, title=title, parent_path=parent_path)
+        return self.fill_args(schema, id_=id_, title=title, parent_path=parent_path, fields=fields)
 
     @staticmethod
-    def fill_args(schema: EntityType, *, id_: str, title: str | None, parent_path: str | None) -> dict[str, Any]:
+    def fill_args(
+        schema: EntityType, *, id_: str, title: str | None, parent_path: str | None, fields: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
         """:meth:`build_args` without the vault: the same placeholders from facts already in hand.
 
-        ``parent_path`` is the folder the parent is placed in (``None``: no parent).
+        ``parent_path`` is the folder the parent is placed in (``None``: no parent). ``fields`` are the
+        values being written: a pattern that needs ``{yyyy}/{mm}`` for an id with no date in it takes
+        them from the kind's first ``time`` field (ADR 0055), so the folder is fixed when it is created.
         """
         needed = set(schema.placement.for_parent(has_parent=parent_path is not None).placeholders)
         args: dict[str, Any] = {"id": id_}
@@ -135,9 +143,10 @@ class EntityPlacement:
         # YYYY-MM-DD id — no core file_pattern change, just args the pattern needs.
         if {"yyyy", "mm"} & needed:
             match = _DATE_ID_RE.match(id_)
-            if match:
-                args.setdefault("yyyy", match.group(1))
-                args.setdefault("mm", match.group(2))
+            month = (match.group(1), match.group(2)) if match else dated_folder(schema, fields or {})
+            if month is not None:
+                args.setdefault("yyyy", month[0])
+                args.setdefault("mm", month[1])
         return args
 
     def id_on_disk(self, schema: EntityType, args: dict[str, Any]) -> bool:
@@ -375,8 +384,17 @@ def _guessed_path(vault: Path, schema: EntityType, id_: str) -> Path | None:
     ``None`` when it cannot be guessed: an id the pattern cannot take (a word under
     ``{id:03}``) names no file.
     """
+    args: dict[str, Any] = {"id": id_, "slug": id_}
+    if {"yyyy", "mm"} <= set(schema.placement.placeholders) and not _DATE_ID_RE.match(id_):
+        # Filed by the month it happened (ADR 0055): any month folder may hold it.
+        try:
+            pattern = schema.placement.path_for({**args, "yyyy": "__YYYY__", "mm": "__MM__"})
+        except PatternError:
+            return None
+        found = sorted(vault.glob(pattern.replace("__YYYY__", "[0-9][0-9][0-9][0-9]").replace("__MM__", "[0-9][0-9]")))
+        return found[0] if found else None
     try:
-        return vault / schema.placement.path_for({"id": id_, "slug": id_})
+        return vault / schema.placement.path_for(args)
     except PatternError:
         return None
 

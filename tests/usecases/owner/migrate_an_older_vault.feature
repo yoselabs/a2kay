@@ -162,27 +162,36 @@ Feature: Migrate an older vault
       type: signal
       date: '2026-10-01'
       attributed_to: '[[company/acme|Acme]]'
+      derived_from: ['[[source/tide-log|Tide log]]']
       ---
       The tide gauge read 40 cm high.
+      """
+    And the owner puts the file "Sources/tide-log.md" in the vault containing:
+      """
+      ---
+      title: Tide log
+      type: source
+      ---
+      The harbor master's tide log.
       """
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the output contains "kernel kinds renamed (ADR 0053): signal -> observation, company -> org"
     And the output contains "moved 2 folder(s)"
-    And the output contains "vault format 1 -> 3"
+    And the output contains "vault format 1 -> 4"
     And the vault holds ".a2kay/ontology/observation.yml"
     And the vault holds ".a2kay/ontology/org.yml"
     And the vault holds no ".a2kay/ontology/signal.yml"
     And the vault holds no ".a2kay/ontology/company.yml"
-    And the vault file ".a2kay/ontology/observation.yml" contains "{parent_path}/observations/{slug}.md"
-    And the vault file ".a2kay/ontology/observation.yml" contains "link[person|org]"
+    And the vault file ".a2kay/ontology/observation.yml" contains "{parent_path}/observations/{yyyy}/{mm}/{slug}.md"
+    And the vault file ".a2kay/ontology/observation.yml" contains "set[link[person|org]]"
     And the vault holds "Orgs/acme/README.md"
     And the vault holds no "Companies"
-    And the vault holds "Projects/harbor/observations/gauge-3-drifted.md"
+    And the vault holds "Projects/harbor/observations/2026/10/gauge-3-drifted.md"
     And the vault holds no "Projects/harbor/signals"
     And the vault file "Orgs/acme/README.md" contains "type: org"
-    And the vault file "Projects/harbor/observations/gauge-3-drifted.md" contains "type: observation"
-    And the vault file "Projects/harbor/observations/gauge-3-drifted.md" contains "[[org/acme|Acme]]"
+    And the vault file "Projects/harbor/observations/2026/10/gauge-3-drifted.md" contains "type: observation"
+    And the vault file "Projects/harbor/observations/2026/10/gauge-3-drifted.md" contains "[[org/acme|Acme]]"
     And the vault file "Projects/harbor/README.md" contains "[[observation/gauge-3-drifted|Gauge 3 drifted]]"
     And the vault file ".a2kay/retired-ids.json" contains "gauge-1-drifted"
     And the vault file ".a2kay/retired-ids.json" does not contain "signal"
@@ -191,6 +200,66 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the output does not contain "renamed"
     And the output does not contain "moved"
+
+  Scenario: Migrate files observations by month, by method, and names the ones with no source
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 3
+      """
+    And the owner puts the file "People/robin/README.md" in the vault containing:
+      """
+      ---
+      title: Robin Vale
+      type: person
+      ---
+      Harbor master.
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      ---
+      Move the harbor.
+      """
+    And the owner puts the file "Projects/harbor/observations/cranes-ready-friday.md" in the vault containing:
+      """
+      ---
+      title: Robin says the cranes are ready on Friday
+      type: observation
+      date: '2026-09-30'
+      nature: assertion
+      attributed_to: '[[person/robin|Robin Vale]]'
+      ---
+      ## Observed
+      The cranes are ready on Friday.
+      """
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "1 moved into month folders"
+    And the output contains "no source: Projects/harbor/observations/2026/09/cranes-ready-friday.md"
+    And the output contains "would write Projects/harbor/observations/2026/09/cranes-ready-friday.md"
+    And the vault holds "Projects/harbor/observations/cranes-ready-friday.md"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "1 nature(s) rewritten to the method"
+    And the output contains "1 attributed_to wrapped in a list"
+    And the output contains "1 observation(s) name no source (derived_from)"
+    And the output contains "vault format 3 -> 4"
+    And the vault holds no "Projects/harbor/observations/cranes-ready-friday.md"
+    And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature: said"
+    And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature_was: assertion"
+    And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "- '[[person/robin|Robin Vale]]'"
+    And the vault file "Projects/harbor/README.md" contains "Move the harbor."
+    When the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output field "missing.observation.derived_from" is "1"
+    And the output field "broken_refs" has 0 items
+    When the owner runs "a2kay entity read --ref observation/cranes-ready-friday"
+    Then the output contains "Robin says the cranes are ready on Friday"
+    And the output field "ancestors.0.ref" is "project/harbor"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "dry run: nothing to migrate"
 
   Scenario: Migrate renames the org's relationship so no field name has two types
     Given the owner runs "a2kay init"
@@ -815,7 +884,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "2 transcript(s) moved out of the body"
     And the output contains "1 body region(s) became projection files"
-    And the output contains "vault format 2 -> 3"
+    And the output contains "vault format 2 -> 4"
     And the vault holds "Calls/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md"
     And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md" contains "the cranes are ready"
     And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" contains "The harbor ships on Friday."
@@ -848,12 +917,12 @@ Feature: Migrate an older vault
     Then the exit code is "1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "vault format not recorded -> 3"
+    Then the output contains "vault format not recorded -> 4"
     And the output contains "would write .a2kay/vault-format.yml"
     And the vault holds no ".a2kay/vault-format.yml"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 3"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 4"
     When the owner runs "a2kay migrate"
     Then the output does not contain "vault format"
     When the owner runs "a2kay doctor"
@@ -871,8 +940,8 @@ Feature: Migrate an older vault
     And the output contains "in format 1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate"
-    Then the output contains "vault format 1 -> 3"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 3"
+    Then the output contains "vault format 1 -> 4"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 4"
 
   @spec:vault-format
   Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
@@ -883,7 +952,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 3 - update a2kay and restart"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 4 - update a2kay and restart"
     When the owner runs "a2kay admin health"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
@@ -892,7 +961,7 @@ Feature: Migrate an older vault
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay status"
     Then the exit code is "1"
-    And the output contains "vault format 99, this a2kay reads 3"
+    And the output contains "vault format 99, this a2kay reads 4"
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay migrate"
     Then the exit code is "1"

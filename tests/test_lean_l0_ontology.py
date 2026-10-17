@@ -50,6 +50,10 @@ if TYPE_CHECKING:
 # refuses, with the counter-example a model needs (the one-line "a label names its target" was
 # read as free text by a whole filing job). 5,876 measured on the loaded vault; the menu's share
 # below is untouched, and the next growth must be paid for, not raised for.
+#
+# ADR 0055 paid for its own: the `## global` sentence on what a person said and three rule scopes
+# (`doc_type, source_type`, `absorbed_into`, `nature`) were bought by a shorter observation trigger and
+# one-sentence global rule; 5,978 measured on the loaded vault.
 _CEILING = 6000
 _MENU_SHARE = 0.65
 

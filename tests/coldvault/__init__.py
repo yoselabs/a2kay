@@ -96,7 +96,7 @@ _PLACES = {
     "assessment": "{parent}/assessments/{id}-{slug}.md",
     "decision": "{parent}/decisions/{num:04d}-{slug}.md",
     "question": "{parent}/questions/{id}-{slug}.md",
-    "observation": "{parent}/observations/{id}.md",
+    "observation": "{parent}/observations/{yyyy}/{mm}/{id}.md",
     "doc": "{parent}/docs/{id}.md",
 }
 
@@ -105,7 +105,7 @@ def _place(manifest: Manifest, type_: str, id_: str, slug: object, parent: objec
     if type_ not in _PLACES:
         msg = f"cold vault anchors: no placement for kind {type_!r}"
         raise ValueError(msg)
-    at = str(fields.get("recorded_at", ""))
+    at = str(fields.get("recorded_at") or fields.get("date") or "")
     return _PLACES[type_].format(
         num=int(id_) if id_.isdigit() else 0,
         id=id_,

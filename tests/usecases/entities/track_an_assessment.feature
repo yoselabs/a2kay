@@ -10,13 +10,17 @@ Feature: Track an assessment and its evidence
       ## Plan
       Move the harbor.
       """
+    And a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
     And an observation "Gauge 3 drifted" with:
       """
-      {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01"}}
+      {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01", "derived_from": ["source/tide-log"]}}
       """
     And an observation "Gauge 3 reads true" with:
       """
-      {"id": "gauge-true", "parent": "project/7", "fields": {"date": "2026-09-05"}}
+      {"id": "gauge-true", "parent": "project/7", "fields": {"date": "2026-09-05", "derived_from": ["source/tide-log"]}}
       """
 
   Scenario: The agent states an assessment, then marks it supported by an observation

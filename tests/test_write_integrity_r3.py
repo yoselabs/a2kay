@@ -72,11 +72,12 @@ def test_a_partial_version_still_takes_edits_and_fields(c: Components) -> None:
 # W1 — a link left by a forced delete re-bound to a new entity of the same name.
 def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
-    first = {"date": "2026-10-01"}
+    blog = run(c.entity_router.create(type_="source", title="Vendor blog", body="x")).ref
+    first = {"date": "2026-10-01", "derived_from": [blog]}
     sig = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
     assessment = run(c.entity_router.create(type_="assessment", title="C", parent="project/1", fields={"evidence": [sig]}, body="x")).ref
     run(c.entity_router.delete(ref=sig, force=True))
-    later = {"date": "2026-10-02"}
+    later = {"date": "2026-10-02", "derived_from": [blog]}
     namesake = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=later, body="x")).ref
     assert namesake != sig  # a deleted slug is not given out again (a2kay-p0h0.86)
     assert run(c.graph_router.query(backlinks_of=namesake)).items == []
@@ -86,7 +87,8 @@ def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Component
 # r9 — a refused delete says where each link sits, and how to remove it.
 def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
-    first = {"date": "2026-10-01"}
+    blog = run(c.entity_router.create(type_="source", title="Vendor blog", body="x")).ref
+    first = {"date": "2026-10-01", "derived_from": [blog]}
     sig = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
     run(c.entity_router.create(type_="assessment", title="C", parent="project/1", fields={"evidence": [sig]}, body=f"Cites [[{sig}]]."))
     with pytest.raises(AppError) as err:

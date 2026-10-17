@@ -503,12 +503,33 @@ class WriteResult(_Lean):
     members: dict[str, list[str]] = {}
 
 
+class Candidate(_Lean):
+    """An entity a create of a ``novelty`` kind may repeat (ADR 0055): its ref and title, when it
+    happened and who said it, how well its title matches, by which tier, and what the two share
+    (the speaker field, ``about``, ``parent``). Advice for the agent; the server never merges."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "date")
+
+    ref: str
+    title: str | None = None
+    date: str | None = None
+    attributed_to: list[str] = []
+    score: float
+    match: SearchMatch
+    shares: list[str] = []
+
+
 class CreateResult(WriteResult):
     """What ``create`` returns: the new entity's ref (its id minted when none was given),
     its version, and the companions created beside it as refs. A retried create returns
-    the first entity with ``changed`` false and a ``deduplicated:`` warning."""
+    the first entity with ``changed`` false and a ``deduplicated:`` warning. ``candidates``:
+    for a kind that declares ``novelty``, at most five entities it may repeat, best first;
+    absent when there are none."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("candidates",)
 
     emitted: list[str] = []
+    candidates: list[Candidate] | None = None
 
 
 class FeedbackResult(BaseModel):
@@ -658,6 +679,9 @@ class ValidateVaultReport(BaseModel):
     broken_refs: list[BrokenRefRow] = []
     schema_findings: list[SchemaFindingRow] = []
     summary: dict[str, int] = {}
+    #: The doctor's count of entities lacking each required field, by kind then field (``{observation: {derived_from: 9}}``):
+    #: data that arrived before the field was required, which the next write to each one asks for.
+    missing: dict[str, dict[str, int]] = {}
 
 
 # --- admin ------------------------------------------------------------------
@@ -1251,6 +1275,7 @@ __all__ = [
     "BaselineResult",
     "BodyEdit",
     "BrokenRefRow",
+    "Candidate",
     "CheckEntry",
     "ConstitutionSection",
     "ConstitutionSetResult",

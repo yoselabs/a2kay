@@ -138,6 +138,10 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "plugin_not_installed": "block",
     # A list names an item field the vault already types another way: one name, one type. Block.
     "field_type_clash": "block",
+    # A `standalone` value holding a pronoun or a relative date (ADR 0055): the write lands and is told.
+    "unresolved_deictic": "warn",
+    # Same speaker, near-identical title, nothing linking the two (ADR 0055): advice; the server never merges.
+    "near_duplicate": "warn",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -454,7 +458,11 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
             out.append(Finding(check, f"{field_name}:{err.instance!r} is not one of {allowed}", field=about, facts=facts))
             continue
         out.append(Finding("type_coerce", f"{field_name}:{err.message}", field=about))
-    found = [Finding("required_field", f"missing:{name}", field=name) for name in dict.fromkeys(missing)]
+    hints = {f.name: f.hint for f in schema.fields if f.hint}
+    found = [
+        Finding("required_field", f"missing:{name} — {hints[name]}" if name in hints else f"missing:{name}", field=name)
+        for name in dict.fromkeys(missing)
+    ]
     return [*found, *out]
 
 

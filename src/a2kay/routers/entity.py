@@ -73,6 +73,7 @@ from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
+from a2kay.services.novelty import candidates as near_matches
 from a2kay.services.validation import Finding, ValidationResult, ValidationService
 from a2kay.wire.models import (
     Attach,
@@ -97,6 +98,7 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.services.retrieval import Retrieval
 
 
 # CLI + internal-spoke surface: off the agent MCP surface, but on the HTTP ``api``
@@ -127,6 +129,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         write_scope: WriteScope | None = None,
         events: ChangeEventBus | None = None,
         store: EntityStore | None = None,
+        retrieval: Retrieval | None = None,
     ) -> None:
         super().__init__()
         # The one validation every router wires (ADR 0006/0008); a test or a standalone
@@ -155,6 +158,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         self._links = LinkResolver(graph, ontology)
         # What a write sends is checked against its fields before the store sees it.
         self._validation = validation
+        # The near matches a create of a `novelty` kind returns (ADR 0055); without one, the
+        # name tier alone, from the graph.
+        self._retrieval = retrieval
 
     # --- reads ------------------------------------------------------------
 
@@ -241,14 +247,17 @@ class EntityRouter(EntityHelpers, verb.Router):
             self._refuse_name_clashes(type_, None, title=title, fields=resolution.fields, parent=parent_ref, visibility=visibility)
             entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
+            # After the write, never instead of it: the server does not merge (ADR 0055).
+            found, noted = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             ref=entity.ref.anchor,
             version=_version(entity),
             changed=True,
             emitted=emitted,
-            warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility)],
+            warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility), *noted],
             unresolved_mentions=mentions_left,
+            candidates=found or None,
         )
 
     def _apply_create(

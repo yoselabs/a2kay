@@ -466,12 +466,17 @@ def _place(seen: _Vault, plan: ReidPlan, problems: list[str]) -> None:
 def _args_for(entity: _Found, schema: EntityType, new_key: str, folder_moves: list[tuple[str, str]]) -> dict[str, Any]:
     """The placeholders the renamed entity's file name is built from (as a create would build them)."""
     parent = entity.captures.get("parent_path")
-    return EntityPlacement.fill_args(
+    args = EntityPlacement.fill_args(
         schema,
         id_=new_key.split("/", 1)[1],
         title=entity.title,
         parent_path=None if parent is None else _substitute(folder_moves, parent),
     )
+    # A month folder fixed at create (ADR 0055) stays the one the file is in; a dated id names its own.
+    for key in ("yyyy", "mm"):
+        if key in entity.captures:
+            args.setdefault(key, entity.captures[key])
+    return args
 
 
 def _record_moves(

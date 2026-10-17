@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from a2kay.core.entity import Entity
-    from a2kay.core.schema import CheckName, EntityType
+    from a2kay.core.schema import CheckName, EntityType, NoveltySpec
 
 #: A body shorter than this is a template or a stub; two of them agreeing says nothing.
 MIN_DUPLICATE_BODY = 200
@@ -51,6 +51,10 @@ _MARKUP = ("[[", "](", "|")
 _MD_LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\s]+)\)")
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _WORD = re.compile(r"\w+")
+#: What makes a statement lean on where it was said (ADR 0055): a pronoun or a date relative to the occasion.
+_DEICTIC = re.compile(r"\b(?:this|that|they|here|there|next week|tomorrow|yesterday)\b", re.IGNORECASE)
+#: Two titles whose word sets overlap this much (Jaccard) say one thing (ADR 0055).
+NEAR_DUPLICATE = 0.6
 
 
 @dataclass(frozen=True)
@@ -210,6 +214,25 @@ def entity_findings(
             if target is not None and not (entity.id and target_ref == short_ref(entity)):
                 out.extend(_label_finding(target, label, where, names, schemas.get(target.type)))
     out.extend(_extra_findings(entity, schema))
+    out.extend(_standalone_findings(entity, schema))
+    return out
+
+
+def _standalone_findings(entity: Entity, schema: EntityType) -> list[Finding]:
+    """``unresolved_deictic``: a ``standalone`` field's text holds a pronoun or a relative date, so it reads
+    right only beside the record it came from. Advice: the write lands and is told what to name."""
+    out: list[Finding] = []
+    for spec in schema.fields:
+        value = entity.fields.get(spec.name)
+        if not spec.standalone or not isinstance(value, str):
+            continue
+        words = sorted({m.group(0).lower() for m in _DEICTIC.finditer(value)})
+        if words:
+            reason = (
+                f"{spec.name}: {value!r} leans on where it was said ({', '.join(words)}); "
+                "name who and what, and give the date, so it reads alone"
+            )
+            out.append(Finding("unresolved_deictic", reason, field=spec.name, facts={"words": words}))
     return out
 
 
@@ -413,6 +436,68 @@ def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType])
     return out
 
 
+def title_overlap(first: str | None, second: str | None) -> float:
+    """How much two titles say the same words: the Jaccard overlap of their word sets, 0 to 1."""
+    a, b = _words(first or ""), _words(second or "")
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+_ANCHOR = re.compile(r"\[\[([^|\]]+)")
+
+
+def link_anchors(raw: object) -> set[str]:
+    """The ``type/id`` (or text, while it waits) each link of a field's value names, read or still stored."""
+    values = cast("list[object]", raw) if isinstance(raw, list) else [raw]
+    out: set[str] = set()
+    for value in values:
+        if isinstance(value, Link):
+            out.add(value.anchor)
+        elif isinstance(value, str) and value.strip():
+            found = _ANCHOR.match(value.strip())
+            out.add(found[1].strip() if found else value.strip())
+    return out
+
+
+def near_duplicate_reason(other: str, novelty: NoveltySpec) -> str:
+    """What a ``near_duplicate`` says to do, at write and in the doctor: one speaker's one point is one entity."""
+    seen = f" and set {novelty.seen}" if novelty.seen else ""
+    return (
+        f"{other} has the same {novelty.speaker} and nearly this title; if it is the same point, update that one "
+        f"instead (add this record to its derived_from{seen}) and retire this one"
+    )
+
+
+def near_duplicates(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
+    """``near_duplicate`` pairs of each kind that declares ``novelty`` (ADR 0055): one speaker, titles that
+    overlap at least :data:`NEAR_DUPLICATE`, and no link from either to the other (a ``restates`` or a
+    ``superseded_by`` says the two are known to be two). The list a later take-up job reads."""
+    out: list[ContentFinding] = []
+    by_speaker: dict[tuple[str, str], list[Entity]] = {}
+    for entity in entities:
+        schema = schemas.get(entity.type)
+        if schema is None or schema.novelty is None:
+            continue
+        for anchor in link_anchors(entity.fields.get(schema.novelty.speaker)):
+            by_speaker.setdefault((entity.type, anchor), []).append(entity)
+    seen: set[tuple[str, str]] = set()
+    for (kind, _speaker), group in sorted(by_speaker.items()):
+        novelty = cast("NoveltySpec", schemas[kind].novelty)
+        for i, first in enumerate(group):
+            for second in group[i + 1 :]:
+                pair = tuple(sorted((short_ref(first), short_ref(second))))
+                if pair in seen or title_overlap(first.title, second.title) < NEAR_DUPLICATE or _linked(first, second):
+                    continue
+                seen.add((pair[0], pair[1]))
+                out.append(ContentFinding("near_duplicate", kind, f"{pair[1]}: {near_duplicate_reason(pair[0], novelty)}"))
+    return out
+
+
+def _linked(first: Entity, second: Entity) -> bool:
+    """Whether either entity's fields link the other."""
+    a, b = short_ref(first), short_ref(second)
+    return any(b in link_anchors(v) for v in first.fields.values()) or any(a in link_anchors(v) for v in second.fields.values())
+
+
 def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
     """The doctor's cross-entity findings over ``entities``, in a stable order. The one-entity rules
     are :func:`entity_findings`, which the doctor runs through ``validate_entity``."""
@@ -421,11 +506,13 @@ def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityTyp
         refs = ", ".join(sorted(short_ref(e) for e in members))
         check: CheckName = "duplicate_entity" if how == "same title" else "duplicate_body"
         out.append(ContentFinding(check, members[0].type, f"{refs}: {how}"))
+    out.extend(near_duplicates(entities, schemas))
     return out
 
 
 __all__ = [
     "MIN_DUPLICATE_BODY",
+    "NEAR_DUPLICATE",
     "ContentFinding",
     "EntityNames",
     "NameIndex",
@@ -437,11 +524,15 @@ __all__ = [
     "entity_findings",
     "extra_known_keys",
     "handle_label",
+    "link_anchors",
     "name_findings",
     "name_keys",
     "names_of",
+    "near_duplicate_reason",
+    "near_duplicates",
     "normalized_title",
     "path_links",
     "short_ref",
+    "title_overlap",
     "twin_findings",
 ]

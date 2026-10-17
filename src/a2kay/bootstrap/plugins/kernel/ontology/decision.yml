@@ -19,8 +19,9 @@ fields:
   - name: status
     type: string
     required: false
-    enum: [accepted, superseded, reversed]
-    classes: {live: [accepted], done: [superseded, reversed]}
+    # tentative: made, not yet settled; a revisit is a task, not a field.
+    enum: [tentative, accepted, superseded, reversed]
+    classes: {live: [tentative, accepted], done: [superseded, reversed]}
     default: accepted
   - name: date
     type: datetime

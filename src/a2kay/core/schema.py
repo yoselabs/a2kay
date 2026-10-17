@@ -96,6 +96,10 @@ CheckName = Literal[
     "plugin_not_installed",
     # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
     "field_type_clash",
+    # A `standalone` field leans on its context: a pronoun or a relative date (ADR 0055). Advice.
+    "unresolved_deictic",
+    # Two entities of a kind that declares `novelty` say one thing: same speaker, near-identical title (ADR 0055).
+    "near_duplicate",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -138,6 +142,12 @@ class FieldSpec(_Spec):
     # ``list[<inline kind>]`` filled in memory from the inline kind when the ontology
     # loads, and never written back. ``None`` for every flat type.
     fields: tuple[FieldSpec, ...] | None = None
+    # What a refusal of a missing required value tells the writer to do (ADR 0055): the teaching half
+    # of ``required_field``, written by the kind's author. Never shown in a kind's contract.
+    hint: str | None = None
+    # The value must read on its own, away from where it was written (ADR 0055): a pronoun or a
+    # relative date in it (``they``, ``next week``) earns an ``unresolved_deictic`` warning.
+    standalone: bool | None = None
     # The inline kind's ``key`` (ADR 0038): the item field that titles each item and,
     # without an ``id``, gives it its identity. In memory only, set with ``fields``.
     item_key: str | None = Field(default=None, exclude=True)
@@ -220,6 +230,20 @@ class IdSpec(_Spec):
     """
 
     type: IdType
+
+
+class NoveltySpec(_Spec):
+    """How a create of this kind looks for what the vault already holds (ADR 0055).
+
+    ``speaker`` names the link field saying who said or measured it. A create returns the entities of
+    the kind that share a speaker, an ``about`` target or the parent, ranked by title (``candidates``),
+    and a ``near_duplicate`` warning for one with the same speaker and a near-identical title. The write
+    always lands: the server never merges and never refuses on similarity. ``seen`` names the datetime
+    field a repetition by the same speaker moves (the agent updates the earlier entity instead).
+    """
+
+    speaker: str
+    seen: str | None = None
 
 
 class HandleSpec(_Spec):
@@ -352,6 +376,8 @@ class EntityType(_Spec):
     summary: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
+    #: Whether a create looks for near matches, and by which speaker field (ADR 0055); ``None``: it does not.
+    novelty: NoveltySpec | None = None
     # One-line trigger describing when an agent should reach for this type
     # (lean-ontology D-4). The meta-schema requires it non-empty on every type;
     # its sole consumer is the discovery ``intro`` verb (type menu). Defaults to

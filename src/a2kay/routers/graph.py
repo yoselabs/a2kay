@@ -419,8 +419,12 @@ class GraphRouter(verb.Router):
             read.append(entity)
         sits_in = {str(e.ref): e for e in read}
         names = EntityNames(read, schemas)  # the label rule reads the files walked, as a write reads the store
+        missing: dict[str, dict[str, int]] = {}
         for entity in read:
             result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)), names=names)
+            for lacking in {f.field for f in result.errors if f.check == "required_field" and f.field}:
+                held = missing.setdefault(entity.type, {})
+                held[lacking] = held.get(lacking, 0) + 1
             rows.extend(
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="warn")
                 for f in result.warnings
@@ -438,7 +442,12 @@ class GraphRouter(verb.Router):
         summary = {"broken_ref": len(report.broken_refs)}
         for row in rows:
             summary[row.check] = summary.get(row.check, 0) + 1
-        return ValidateVaultReport(broken_refs=report.broken_refs, schema_findings=rows, summary=summary)
+        return ValidateVaultReport(
+            broken_refs=report.broken_refs,
+            schema_findings=rows,
+            summary=summary,
+            missing={k: dict(sorted(v.items())) for k, v in sorted(missing.items())},
+        )
 
     def _removed_plugin_notes(self, entities: Sequence[Entity]) -> list[SchemaFindingRow]:
         """One note per plugin that is gone but whose prefixed fields entities still hold (ADR 0042 item 11).

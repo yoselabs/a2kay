@@ -4,11 +4,11 @@ Both evidence kinds are easy to confuse at authoring time, and the cost of getti
 it wrong is asymmetric: mis-filing a citation as a `doc` over-claims
 `documented` strength on something nobody holds.
 
-The rule is seeded in the kernel constitution under the `strength` scope — not
+The rule is seeded in the kernel constitution under the `doc_type, source_type` scope — not
 `global` — because constitution sections are delivered by heading-matches-a-field
-(`ontology.describe`). `strength` is exactly the field `source` and `doc`
-declare and other kinds do not, so the rule lands on those two write paths and
-stays off everyone else's.
+(`ontology.describe`). `doc_type` and `source_type` are the fields only `doc` and `source`
+declare (ADR 0055 moved it off `strength`, which observations and calls share too), so the
+rule lands on those two write paths and stays off everyone else's.
 
 What this pins is *delivery*, not prose: that the rule parses, that it reaches
 both kinds, and that it does not leak to a kind with no `strength` field.
@@ -30,7 +30,7 @@ from tests._vault import install_plugin
 if TYPE_CHECKING:
     from pathlib import Path
 
-_SCOPE = "strength"
+_SCOPE = "doc_type"
 
 
 def _vault(tmp_path: Path) -> tuple[OntologyRouter, VaultLayout]:
@@ -64,10 +64,11 @@ def test_the_rule_reaches_both_evidence_kinds(tmp_path: Path) -> None:
 
 
 def test_the_rule_stays_off_kinds_that_are_not_evidence(tmp_path: Path) -> None:
-    """Delivery is heading-matches-a-field; `person` declares no `strength`."""
+    """Delivery is heading-matches-a-field; `person` and `observation` declare neither field."""
     router, _layout = _vault(tmp_path)
-    described = asyncio.run(router.describe(type_="person"))
-    assert "`source` is shared" not in (described.constitution or "")
+    for kind in ("person", "observation", "call"):
+        described = asyncio.run(router.describe(type_=kind))
+        assert "`source` is shared" not in (described.constitution or ""), kind
 
 
 def test_the_rule_does_not_settle_captured_versus_produced(tmp_path: Path) -> None:

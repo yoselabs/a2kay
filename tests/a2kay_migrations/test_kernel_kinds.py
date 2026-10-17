@@ -117,13 +117,14 @@ def test_the_validation_baseline_follows_the_moved_folders(tmp_path: Path) -> No
 def test_an_edited_kind_file_is_renamed_and_retargeted_and_the_shipped_step_reports_it(tmp_path: Path) -> None:
     layout = _vault(tmp_path)
     signal = layout.ontology_dir / "signal.yml"
-    signal.write_text(signal.read_text(encoding="utf-8").replace("Cannot be wrong", "Never wrong"), encoding="utf-8")
+    signal.write_text(signal.read_text(encoding="utf-8").replace("true even if the words were wrong", "Never wrong"), encoding="utf-8")
     said: list[str] = []
     migrate_vault(layout, said.append)
     text = (layout.ontology_dir / "observation.yml").read_text(encoding="utf-8")
     assert "Never wrong" in text
-    assert "{parent_path}/observations/{slug}.md" in text
-    assert "link[person|org]" in text
+    # The observations step (ADR 0055) retargets the edited copy after the rename.
+    assert "{parent_path}/observations/{yyyy}/{mm}/{slug}.md" in text
+    assert "set[link[person|org]]" in text
     assert any("kept ontology/observation.yml" in s and "when_to_use changed" in s for s in said)
 
 

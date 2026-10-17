@@ -18,6 +18,9 @@ Steps:
   projection files, every convertible attachment waits for its projection, a call's inline transcript becomes its
   ``{id}.transcript.md`` attachment and ``audio``/``transcriber`` its ``records``. After the identity steps, so it
   reads the files where they now are.
+- Observations by month, by method, naming their source (ADR 0055, ``observations.py``): each observation moves
+  into ``observations/{yyyy}/{mm}/``, its ``nature`` becomes the method (the old word in ``extra.nature_was``), a single
+  ``attributed_to`` a list, and an edited kind file is retargeted; one without ``derived_from`` is named, not refused.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -87,6 +90,7 @@ from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
+from a2kay_migrations.observations import migrate_observations
 from a2kay_migrations.records import migrate_records
 
 if TYPE_CHECKING:
@@ -213,6 +217,7 @@ def migrate_vault(
     for note in tally.notes:
         say(note)
     migrate_records(layout, say)
+    migrate_observations(layout, say)
     _retired_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
     _record_format(layout, say)

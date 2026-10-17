@@ -101,13 +101,13 @@
    fields: {title: Drop the nested layout pilot, status: accepted, date: "2026-06-16"},
    body: "# Decision\n\nThe nested pilot ends; its two skills move to the flat layout.\n"}
 - {type: observation, id: sig-install-timing-run, parent: research/126, roles: [r126_children],
-   fields: {title: Install timing run, date: "2026-05-20", nature: measurement},
+   fields: {title: Install timing run, date: "2026-05-20", nature: measured},
    body: "Median install 0.8 seconds flat against 2.9 seconds nested.\n"}
 - {type: observation, id: sig-reviewer-feedback, parent: research/126, roles: [r126_children],
-   fields: {title: Reviewer feedback round, date: "2026-05-27", nature: experience},
+   fields: {title: Reviewer feedback round, date: "2026-05-27", nature: observed},
    body: "Three reviewers preferred the single manifest.\n"}
 - {type: observation, id: sig-client-scan-depth, parent: research/126, roles: [r126_children],
-   fields: {title: Client scan depth check, date: "2026-06-01", nature: measurement},
+   fields: {title: Client scan depth check, date: "2026-06-01", nature: measured},
    body: "Two of five clients scan one folder level only.\n"}
 - {type: question, id: 401, slug: versioned-skill-folders, parent: research/126, roles: [r126_children],
    fields: {title: Should skill folders carry a version suffix, kind: tension},

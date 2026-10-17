@@ -51,10 +51,11 @@ def test_the_retired_number_survives_a_restart(c: Components, tmp_path: Path) ->
 
 
 def _observation(c: Components, title: str, **kw: Any) -> str:
-    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n")) if not kw.pop("no_project", False) else None
-    ref: str = run(
-        c.entity_router.create(type_="observation", title=title, parent="project/1", fields={"date": "2026-10-01"}, body="x", **kw)
-    ).ref
+    if not kw.pop("no_project", False):
+        run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
+        run(c.entity_router.create(type_="source", title="Vendor log", body="x"))
+    fields = {"date": "2026-10-01", "derived_from": ["Vendor log"]}
+    ref: str = run(c.entity_router.create(type_="observation", title=title, parent="project/1", fields=fields, body="x", **kw)).ref
     return ref
 
 

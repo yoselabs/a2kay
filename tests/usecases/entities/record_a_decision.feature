@@ -170,9 +170,32 @@ Feature: Record a decision and link it to what it chose
       """
     And the refusal matches:
       """
-      {"details": {"findings": [{"field": "status", "allowed": ["accepted", "superseded", "reversed"]}]}}
+      {"details": {"findings": [{"field": "status", "allowed": ["tentative", "accepted", "superseded", "reversed"]}]}}
       """
     And the refusal field "details.kind" is "decision"
+
+  Scenario: A tentative decision is live until the owner accepts it
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "tentative", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"status": "tentative"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"status": "@live"}}
+      """
+    Then the results are "decision/1"
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"status": "accepted"}}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"status": "accepted"}}
+      """
 
   Scenario: A decision names the person who made it
     When the agent calls "create" with:
