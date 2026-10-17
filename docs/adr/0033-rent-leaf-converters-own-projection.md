@@ -1,20 +1,20 @@
 ---
 id: 0033
 title: Rent leaf converters; A2K owns projection orchestration
-statement: Attachments are never converted in-process; a kind may declare a projection job that A2K schedules into the sandboxed job runtime, renting leaf converters (docling, pandoc, whisper and others).
+statement: Attachments are never converted in-process; A2K schedules projection into the sandboxed job runtime (per attachment since ADR 0054), renting leaf converters (docling, pandoc, whisper and others).
 concerns: [attachments]
 status: accepted
 decided_by: owner
-updated: 2026-07-15
+updated: 2026-10-17
 ---
 
 # 0033 — Rent leaf converters; A2K owns projection orchestration
 
 ## Decision
 
-In the context of turning a raw attachment (a PDF deck, a call recording) into an entity's markdown body, facing the choice between the shipped v0.1 model (an `upload` verb that converts one file in-process, synchronously, universally) versus a projection model, we decided **an attachment is never converted in-process on the write path; instead a kind may declare an optional projection job that A2K schedules into the existing sandboxed job runtime to fill the body from the raw attachment**, with A2K **owning** the orchestration (which converter runs for which kind, when it runs, the pending→done queue, the status surface) and **renting** every leaf converter (docling, pandoc, markitdown, trafilatura, faster-whisper, RapidOCR — all offline-bakeable, permissive-licensed), accepting that projection is asynchronous and eventually-consistent rather than immediate, because parsing untrusted binary in the request path is an RCE surface, universal conversion is the minority case (most attachments are raw sidecars kept raw), a 155 MB call recording cannot be converted synchronously in a verb, and the converter ecosystem moves faster than A2K should — the durable asset is the *policy* (per-kind selection + queue + status), not the parsers.
+In the context of turning a raw attachment (a PDF deck, a call recording) into an entity's markdown body, facing the choice between the shipped v0.1 model (an `upload` verb that converts one file in-process, synchronously, universally) versus a projection model, we decided **an attachment is never converted in-process on the write path; instead A2K schedules a projection job into the existing sandboxed job runtime that writes each convertible attachment's Markdown projection beside it** (per attachment and blind to the kind, ADR 0054), with A2K **owning** the orchestration (which converter runs for which format, when it runs, the pending→done queue, the status surface) and **renting** every leaf converter (docling, pandoc, markitdown, trafilatura, faster-whisper, RapidOCR — all offline-bakeable, permissive-licensed), accepting that projection is asynchronous and eventually-consistent rather than immediate, because parsing untrusted binary in the request path is an RCE surface, universal conversion is the minority case (most attachments are raw sidecars kept raw), a 155 MB call recording cannot be converted synchronously in a verb, and the converter ecosystem moves faster than A2K should — the durable asset is the *policy* (per-kind selection + queue + status), not the parsers.
 
-**A2K owns (build):** the per-kind `projection` declaration; scheduling a projection into the Change-A sandbox (subprocess + trust + timeout + rlimits + STDIN args); the queue (the graph index used as the durable queue — `pending` = a query, running is in-memory, only `pending→done` persists); the projection-status read enricher (the second registration on the surface-hardening D seam); the machine-exclusive managed body region a projection fills idempotently.
+**A2K owns (build):** the choice of what projects (by format); scheduling a projection into the Change-A sandbox (subprocess + trust + timeout + rlimits + STDIN args); the queue (the graph index used as the durable queue — `pending` = a query, running is in-memory, only `pending→done` persists); the projection status on each attachment's manifest entry; the projection file it writes beside the attachment.
 
 **A2K rents (buy), all offline-baked, permissive:** the refreshed R142 converter matrix —
 
@@ -48,3 +48,5 @@ Governing principle (Robin): **ship flexible, observe, adjust** — because proj
 
 - 2026-07-06: decided (owner). Rent leaf converters, own projection orchestration; replaces the v0.1 in-process `upload`/`convert` strategy.
 - 2026-07-15: amends 0033 from [[0034-attachment-ingestion-mode-matched-widget-first]] (proposed): the inline-bytes public `create(file=)` argument is removed (base64 through the model's context); the projection orchestration here is unchanged, only the byte-ingress surface changes.
+- 2026-10-17: amended by [[0054-projection-per-attachment-call-body-is-the-minutes]]: projection is per attachment and blind
+  to the kind (no `projection` declaration, no managed body region); the projection is a file beside its attachment.

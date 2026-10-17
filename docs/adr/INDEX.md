@@ -6,8 +6,9 @@ the file holds the reasons, the rejected options and the history.
 
 ## attachments
 
-- [0033](0033-rent-leaf-converters-own-projection.md) **Rent leaf converters; A2K owns projection orchestration**: Attachments are never converted in-process; a kind may declare a projection job that A2K schedules into the sandboxed job runtime, renting leaf converters (docling, pandoc, whisper and others).
+- [0033](0033-rent-leaf-converters-own-projection.md) **Rent leaf converters; A2K owns projection orchestration**: Attachments are never converted in-process; A2K schedules projection into the sandboxed job runtime (per attachment since ADR 0054), renting leaf converters (docling, pandoc, whisper and others).
 - [0041](0041-attachments-in-git-through-lfs.md) **Attachments are committed; binaries through git LFS**: Every attachment is committed with its entity: text-named files as git content, all others through git LFS by static path patterns; a binary write is refused without LFS; names are NFC.
+- [0054](0054-projection-per-attachment-call-body-is-the-minutes.md) **Every convertible attachment gets its own Markdown projection; a call's body is its minutes**: Each convertible attachment, on any kind, gets a committed, indexed {name}.md projection beside it; a body is never a projection; a call's body is our minutes, its transcript an attachment.
 
 ## history
 
