@@ -106,9 +106,13 @@ def test_a_create_with_an_attachment_is_one_commit(tmp_path: Path) -> None:
 
 def test_a_move_records_both_paths_and_the_relocation(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-move")
-    run(c.entity_router.create(type_="project", id_="11", title="Acme"))
-    run(c.entity_router.create(type_="project", id_="12", title="Fabrikam"))
-    made = run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), parent="project/11", title="Pick a vendor"))
+    run(c.entity_router.create(type_="project", id_="11", title="Acme", body="Notes.\n"))
+    run(c.entity_router.create(type_="project", id_="12", title="Fabrikam", body="Notes.\n"))
+    made = run(
+        c.entity_router.create(
+            type_="decision", fields=decider(c.entity_router), parent="project/11", title="Pick a vendor", body="Notes.\n"
+        )
+    )
     old_path = c.entity_store.locate(parse_anchor(made.ref))
 
     run(c.entity_router.update(ref=made.ref, version=made.version, parent="project/12"))
@@ -123,11 +127,15 @@ def test_a_move_records_both_paths_and_the_relocation(tmp_path: Path) -> None:
 def test_a_container_move_carries_its_children_in_one_commit(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-move-container")
     # A slug-named kind under the kernel plugin: its id is its name.
-    run(c.entity_router.create(type_="project", id_="acme", title="Acme"))
-    run(c.entity_router.create(type_="project", id_="fabrikam", title="Fabrikam"))
+    run(c.entity_router.create(type_="project", id_="acme", title="Acme", body="Notes.\n"))
+    run(c.entity_router.create(type_="project", id_="fabrikam", title="Fabrikam", body="Notes.\n"))
     brief = tmp_path / "brief.txt"
     brief.write_text("Fabrikam brief\n", encoding="utf-8")
-    register = run(c.entity_router.create(type_="list", parent="project/acme", title="Discovery", attach=Attach(local_file=str(brief))))
+    register = run(
+        c.entity_router.create(
+            type_="list", parent="project/acme", title="Discovery", attach=Attach(local_file=str(brief)), body="Notes.\n"
+        )
+    )
     before = _head(c)
 
     run(c.entity_router.update(ref=register.ref, version=register.version, parent="project/fabrikam"))

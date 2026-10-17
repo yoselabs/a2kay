@@ -50,7 +50,7 @@ def served(tmp_path: Path) -> Iterator[list[str]]:
     yields the CLI's global flags."""
     vault, config = tmp_path / "vault", tmp_path / "config"
     c = init_and_build("default", vault_root=vault, config_root=config)
-    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
     c.close()
     commit = ["-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap"]
     for args in (["init", "-q", "-b", "main"], ["add", "-A"], commit):
@@ -84,7 +84,7 @@ def served(tmp_path: Path) -> Iterator[list[str]]:
 
 def test_a_cli_write_goes_through_the_server(served: list[str], tmp_path: Path) -> None:
     """serve-single-owner "A CLI write goes through the server"."""
-    assert verbs.main([*served, "entity", "create", "--type", "project", "--id", "8", "--title", "Zephyr Pilot"]) == 0
+    assert verbs.main([*served, "entity", "create", "--type", "project", "--id", "8", "--title", "Zephyr Pilot", "--body", "Notes."]) == 0
     assert any("Zephyr Pilot" in f.read_text(encoding="utf-8") for f in (tmp_path / "vault").rglob("*.md"))
     log = subprocess.run(["git", "log", "--format=%B"], cwd=tmp_path / "vault", capture_output=True, text=True, check=True).stdout
     assert "A2kay-Entity: kay://entity/project/8" in log
@@ -147,7 +147,7 @@ def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
         async with serve_mcp(build_agent_http_app(server, token)) as url:
             transport = StreamableHttpTransport(url, headers={SERVER_TOKEN_HEADER: token})
             async with Client(transport, client_info=Implementation(name="a2kay-cli", version="1")) as client:
-                made = await client.call_tool("create", {"type": "project", "id": "9", "title": "Orion"})
+                made = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "9", "title": "Orion"})
                 assert not made.is_error
 
     asyncio.run(scenario())
@@ -203,7 +203,7 @@ def test_a_newer_cli_refuses_on_the_fast_path_too(served: list[str], monkeypatch
 def test_a_cli_url_left_by_a_stopped_server_runs_the_verb_here(tmp_path: Path) -> None:
     """serve-single-owner "A stale endpoint file is passed over"."""
     c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
     layout = c.layout
     c.close()
     layout.cli_url_path.write_text("http://127.0.0.1:9/mcp/", encoding="utf-8")

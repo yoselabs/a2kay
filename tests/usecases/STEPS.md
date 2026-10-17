@@ -152,7 +152,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a local file "{name}" containing:` + docstring | implemented | a file on the agent's desk (same host) |
 | `the agent has read "{ref}"` | implemented | the agent remembers that version of `ref` |
 | `someone else retitles "{ref}" to "{title}"` | implemented | a concurrent write from another session |
-| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed |
+| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed. With no `body` and no `attach`, a kind whose `intro(kind=…)` says `body.policy: expected` gets the body `Notes on <title>.` |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
 | `a fresh vault served over MCP with the test plugin "{plugin}"` | implemented | the fresh vault with a test-only plugin (`tests/fixture_plugins/<plugin>`) installed before the server opens: `crm` adds `crm.stage` and `crm.last_contact` to a person as the aspect `crm.contact` |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |

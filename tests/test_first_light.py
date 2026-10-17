@@ -24,10 +24,10 @@ def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
     routers, _ = _routers(tmp_path)
     entity, admin = routers["entity"], routers["admin"]
 
-    proj = run(entity.create(type_="project", id_="136", title="a2kay"))
+    proj = run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     assert proj.emitted == []  # ontology-v2: a project emits no companion
 
-    run(entity.create(type_="decision", fields=decider(entity), id_="0014", parent="project/136", title="Example"))
+    run(entity.create(type_="decision", fields=decider(entity), id_="0014", parent="project/136", title="Example", body="Notes.\n"))
     # The ADR is contained_in the project: a child is counted, not listed (05 §4.2).
     proj_read = run(entity.read(ref="project/136"))
     assert proj_read.link_counts == {"in:decision:contained_in": 1}

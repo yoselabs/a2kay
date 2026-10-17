@@ -76,7 +76,7 @@ Feature: Attach a file
   Scenario: The agent attaches a file in the same call that creates the entity
     When the agent calls "create" with:
       """
-      {"type": "project", "title": "Pier extension", "id": "12", "attach": {"local_file": "minutes.txt"}}
+      {"type": "project", "title": "Pier extension", "id": "12", "attach": {"local_file": "minutes.txt"}, "body": "Notes on Pier extension.\n"}
       """
     Then "project/12" has attachment "minutes.txt" of type "text/plain"
     And "project/12" has 1 attachment
@@ -118,7 +118,7 @@ Feature: Attach a file
       """
     When the agent calls "create" with:
       """
-      {"type": "project", "title": "Pier extension", "id": "12", "attach": {"local_file": "id_rsa"}}
+      {"type": "project", "title": "Pier extension", "id": "12", "attach": {"local_file": "id_rsa"}, "body": "Notes on Pier extension.\n"}
       """
     Then the call is refused with "secret_file_name"
     And the refusal field "details.pattern" is "id_rsa"

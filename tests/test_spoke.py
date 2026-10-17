@@ -37,7 +37,7 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
         async with serve_spoke(c) as url, connect(url, headers={SPOKE_TOKEN_HEADER: token}) as client:
             wrote = await client.call_tool(
                 "entity_create",
-                {"type": "project", "id": "200", "title": "Spoke"},
+                {"type": "project", "body": "Notes.\n", "id": "200", "title": "Spoke"},
             )
             assert not wrote.is_error, wrote.content
             # A read over the spoke reflects the write — one shared store handle.

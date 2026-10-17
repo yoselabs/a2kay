@@ -29,7 +29,7 @@ _EXTRA = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}}
 def _entity(tmp_path: Path) -> EntityRouter:
     v = build_vault(tmp_path)
     entity = v.entity_router()
-    run(entity.create(type_="project", id_="1", title="Acme", fields={"status": "open", "extra": _EXTRA}))
+    run(entity.create(type_="project", id_="1", title="Acme", fields={"status": "open", "extra": _EXTRA}, body="Notes.\n"))
     return entity
 
 
@@ -84,7 +84,9 @@ def test_a_null_in_extra_survives_the_mcp_wire(tmp_path: Path) -> None:
 
     async def _go() -> Any:
         async with Client(server) as client:
-            await client.call_tool("create", {"type": "project", "id": "1", "title": "Acme", "fields": {"extra": _EXTRA}})
+            await client.call_tool(
+                "create", {"type": "project", "body": "Notes.\n", "id": "1", "title": "Acme", "fields": {"extra": _EXTRA}}
+            )
             read: Any = (await client.call_tool("read", {"ref": "project/1"})).structured_content
             version = read["meta"]["version"]
             await client.call_tool("update", {"ref": "project/1", "version": version, "fields": {"extra": {"source": None}}})

@@ -37,7 +37,7 @@ def _annotate(path: Path) -> None:
 
 def test_update_preserves_the_authors_comments(vault: Vault) -> None:
     entity, root = vault.entity_router(), vault.root
-    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     path = root / "Projects" / "136-a2kay" / "README.md"
     _annotate(path)
 

@@ -147,6 +147,17 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             "flurb",
             id="nested-bad-subfield-token",
         ),
+        pytest.param({**_ARTIFACT, "body": "sometimes"}, "body", id="an-unknown-body-policy"),
+        pytest.param(
+            {**_ARTIFACT, "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "optional"}]},
+            "body: optional relaxes",
+            id="body-optional-on-a-kind-that-expects-none",
+        ),
+        pytest.param(
+            {**_ARTIFACT, "body": "expected", "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "empty"}]},
+            "conditions.0.body",
+            id="a-condition-body-other-than-optional",
+        ),
     ],
 )
 def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[str, object], named: str) -> None:

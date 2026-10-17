@@ -28,8 +28,8 @@ def c(tmp_path: Path) -> Components:
         )
     )
     run(comp.entity_router.create(type_="project", id_="2", title="Garden", body="Tomatoes."))
-    run(comp.entity_router.create(type_="claim", title="Reconciliation takes two days", parent="project/1"))
-    run(comp.entity_router.create(type_="claim", title="Tomatoes need shade", parent="project/2"))
+    run(comp.entity_router.create(type_="claim", title="Reconciliation takes two days", parent="project/1", body="Notes.\n"))
+    run(comp.entity_router.create(type_="claim", title="Tomatoes need shade", parent="project/2", body="Notes.\n"))
     return comp
 
 

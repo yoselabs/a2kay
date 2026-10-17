@@ -39,9 +39,9 @@ def _calls_with_robin(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     run(c.entity_router.create(type_="person", id_="2", title="Sam Okafor"))
     fields = {"recorded_at": "2026-05-14T10:00:00Z", "people": ["[[person/1|Robin Vale]]"]}
-    run(c.entity_router.create(type_="call", id_="2026-05-14_10-00-00Z", title="Harbor sync", fields=fields))
+    run(c.entity_router.create(type_="call", id_="2026-05-14_10-00-00Z", title="Harbor sync", fields=fields, body="Notes.\n"))
     fields = {"recorded_at": "2026-05-15T10:00:00Z", "people": ["[[person/2|Sam Okafor]]"]}
-    run(c.entity_router.create(type_="call", id_="2026-05-15_10-00-00Z", title="Pricing", fields=fields))
+    run(c.entity_router.create(type_="call", id_="2026-05-15_10-00-00Z", title="Pricing", fields=fields, body="Notes.\n"))
 
 
 def test_a_link_field_matches_the_entity_by_ref_or_by_name(c: Components) -> None:
@@ -78,7 +78,7 @@ def test_the_related_tier_searches_inside_the_filters(c: Components, monkeypatch
     for i in range(3):
         body = "Harbor sync options: harbor sync, harbor sync, harbor sync."
         run(c.entity_router.create(type_="capture", id_=str(i + 1), title=f"Harbor sync note {i}", body=body))
-    run(c.entity_router.create(type_="project", id_="1", title="Checkout"))
+    run(c.entity_router.create(type_="project", id_="1", title="Checkout", body="Notes.\n"))
     run(
         c.entity_router.create(
             type_="decision",

@@ -26,7 +26,7 @@ ATT = "Projects/007-acme-rollout/attachments"
 
 def _vault(tmp_path: Path) -> Components:
     c = init_and_build("verify", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
-    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
     src = tmp_path / "_in"
     src.mkdir()
     for name, data in (("deck.pdf", PDF), ("notes.csv", b"a,b\n"), ("gone.pdf", PDF), ("scan.pdf", PDF)):

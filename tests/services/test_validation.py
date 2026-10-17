@@ -14,7 +14,7 @@ from a2kay.services.validation import (
 
 def _project_schema(**overrides: Severity) -> EntityType:
     return EntityType(
-        id=IdSpec(type="number"),
+        id=IdSpec(type="given"),
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         shape="container",

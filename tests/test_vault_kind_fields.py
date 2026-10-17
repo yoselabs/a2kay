@@ -37,6 +37,7 @@ def test_a_presale_brought_by_a_company_for_a_client(tmp_path: Path) -> None:
             type_="project",
             title="Fabrikam rollout",
             fields={"origin_party": "[[company/1|Acme]]", "client": "[[company/2|Fabrikam]]"},
+            body="Notes.\n",
         )
     )
 
@@ -46,13 +47,14 @@ def test_a_presale_brought_by_a_company_for_a_client(tmp_path: Path) -> None:
 
 def test_research_used_in_a_project_is_a_backlink_on_the_research(tmp_path: Path) -> None:
     c = _k(tmp_path)
-    research = run(c.entity_router.create(type_="research", title="Agent harnesses"))
+    research = run(c.entity_router.create(type_="research", title="Agent harnesses", body="Notes.\n"))
 
     project = run(
         c.entity_router.create(
             type_="project",
             title="Kay",
             fields={"research": [f"[[{research.ref}|Agent harnesses]]"]},
+            body="Notes.\n",
         )
     )
 

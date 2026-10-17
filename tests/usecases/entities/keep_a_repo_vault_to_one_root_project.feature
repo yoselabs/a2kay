@@ -21,7 +21,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "fields": {"status": "accepted", "date": "2026-10-13", "decided_by": "person/robin"}}
+      {"type": "decision", "title": "Adopt tide gauges", "fields": {"status": "accepted", "date": "2026-10-13", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the entity "decision/1" field "ancestors.-1.ref" is "project/harbor-migration"
 
@@ -32,7 +32,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "claim", "title": "Gauges drift in winter", "id": "31"}
+      {"type": "claim", "title": "Gauges drift in winter", "id": "31", "body": "Notes on Gauges drift in winter.\n"}
       """
     Then the entity "claim/31" field "ancestors" has 0 items
 
@@ -43,7 +43,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "project", "title": "Dock rebuild", "id": "dock-rebuild"}
+      {"type": "project", "title": "Dock rebuild", "id": "dock-rebuild", "body": "Notes on Dock rebuild.\n"}
       """
     Then the call is refused with "invalid_argument"
     And the refusal field "details.root" is "project/harbor-migration"
@@ -52,7 +52,7 @@ Feature: Keep a repo vault to one root project
   Scenario: Before the root exists, the refusal says how to create it
     When the agent calls "create" with:
       """
-      {"type": "project", "title": "Dock rebuild", "id": "dock-rebuild"}
+      {"type": "project", "title": "Dock rebuild", "id": "dock-rebuild", "body": "Notes on Dock rebuild.\n"}
       """
     Then the call is refused with "invalid_argument"
     And the refusal field "hint" contains "harbor-migration"
@@ -64,7 +64,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "project", "title": "Harbor migration", "id": "harbor-migration"}
+      {"type": "project", "title": "Harbor migration", "id": "harbor-migration", "body": "Notes on Harbor migration.\n"}
       """
     Then the call is refused with "invalid_argument"
     And the refusal field "message" contains "root must name a project"

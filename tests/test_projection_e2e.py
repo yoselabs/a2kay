@@ -67,7 +67,7 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
 
     async def scenario() -> None:
         # A parent project exists (artifact is a child of project via composition).
-        await components.entity_router.create(type_="project", id_="136", title="a2kay")
+        await components.entity_router.create(type_="project", id_="136", title="a2kay", body="Notes.\n")
 
         async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)

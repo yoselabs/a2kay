@@ -72,5 +72,5 @@ def test_a_create_with_a_blank_title_is_refused(tmp_path: Path) -> None:
         instance="t",
     )
     with pytest.raises(ValidationFailedError, match="required_field"):
-        run(router.create(type_="project", id_="7", title="  "))
+        run(router.create(type_="project", id_="7", title="  ", body="Notes.\n"))
     assert not (v.layout.vault_root / "Projects").exists() or not any((v.layout.vault_root / "Projects").iterdir())

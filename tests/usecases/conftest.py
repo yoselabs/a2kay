@@ -265,6 +265,13 @@ class Agent:
         out.pop("notices")
         return out
 
+    def expects_body(self, kind: str) -> bool:
+        """Whether a `kind` entity is refused with no body, read by the observer from `intro(kind=…)`."""
+        out, error = self.mcp.ask("intro", {"kind": kind}, actor="observer")
+        assert error is None and out is not None, f"intro(kind={kind!r}) was refused: {error}"
+        policy: object = out["kind"].get("body", {}).get("policy")
+        return policy == "expected"
+
     def entity(self, ref: str) -> dict[str, Any]:
         out = self.peek(ref)
         assert "error" not in out, f"{ref} could not be read: {out['error']}"

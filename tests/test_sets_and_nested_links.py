@@ -34,10 +34,10 @@ def _version(c: Components, ref: str) -> str:
 
 
 def test_a_create_with_one_link_twice_is_refused(c: Components) -> None:
-    run(c.entity_router.create(type_="claim", title="Small teams ship faster"))
+    run(c.entity_router.create(type_="claim", title="Small teams ship faster", body="Notes.\n"))
 
     with pytest.raises(ValidationFailedError) as err:
-        run(c.entity_router.create(type_="claim", title="Lint helps", fields={"depends_on": ["claim/1", "[[claim/1]]"]}))
+        run(c.entity_router.create(type_="claim", title="Lint helps", fields={"depends_on": ["claim/1", "[[claim/1]]"]}, body="Notes.\n"))
 
     assert ("duplicate_member", "depends_on") in _checks(err)
     assert "claim/1" in str(err.value.details["findings"])
@@ -87,7 +87,7 @@ def test_a_link_to_nothing_inside_an_object_is_refused(c: Components, tmp_path: 
 
 
 def test_a_link_to_the_wrong_kind_inside_an_object_is_refused(c: Components) -> None:
-    run(c.entity_router.create(type_="claim", title="Small teams ship faster"))
+    run(c.entity_router.create(type_="claim", title="Small teams ship faster", body="Notes.\n"))
 
     with pytest.raises(LinkTargetKindError, match=r"relationship\.influences"):
         run(c.entity_router.create(type_="person", title="Ana Lima", fields={"relationship": {"influences": ["[[claim/1]]"]}}))

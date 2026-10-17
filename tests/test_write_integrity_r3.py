@@ -29,7 +29,7 @@ def _version(c: Components, ref: str) -> str:
 
 # W3 — a forced delete of a parent left its children at the top level.
 def test_force_does_not_delete_a_parent_with_children(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     child = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
     with pytest.raises(AppError) as err:
         run(c.entity_router.delete(ref="project/1", force=True))
@@ -39,8 +39,8 @@ def test_force_does_not_delete_a_parent_with_children(c: Components) -> None:
 
 # W4 — a move kept the version, so a writer holding the old one passed its check.
 def test_a_move_changes_the_version(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="P"))
-    run(c.entity_router.create(type_="project", id_="2", title="Q"))
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
+    run(c.entity_router.create(type_="project", id_="2", title="Q", body="Notes.\n"))
     ref = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
     before = _version(c, ref)
     run(c.entity_router.update(ref=ref, version=before, parent="project/2"))
@@ -71,7 +71,7 @@ def test_a_partial_version_still_takes_edits_and_fields(c: Components) -> None:
 
 # W1 — a link left by a forced delete re-bound to a new entity of the same name.
 def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     first = {"date": "2026-10-01"}
     sig = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
     claim = run(c.entity_router.create(type_="claim", title="C", parent="project/1", fields={"evidence": [sig]}, body="x")).ref
@@ -85,7 +85,7 @@ def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Component
 
 # r9 — a refused delete says where each link sits, and how to remove it.
 def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     first = {"date": "2026-10-01"}
     sig = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
     run(c.entity_router.create(type_="claim", title="C", parent="project/1", fields={"evidence": [sig]}, body=f"Cites [[{sig}]]."))

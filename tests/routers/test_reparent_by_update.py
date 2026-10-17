@@ -30,8 +30,8 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, Path]:
     v = build_vault(tmp_path, plugin="kernel")
     entity = v.entity_router()
-    run(entity.create(type_="project", id_="alpha", title="Alpha"))
-    run(entity.create(type_="project", id_="beta", title="Beta"))
+    run(entity.create(type_="project", id_="alpha", title="Alpha", body="Notes.\n"))
+    run(entity.create(type_="project", id_="beta", title="Beta", body="Notes.\n"))
     return entity, v.layout.vault_root
 
 
@@ -58,7 +58,7 @@ def test_reparenting_a_leaf_into_an_occupied_directory_works(tmp_path: Path) -> 
 
 def test_reparenting_a_container_carries_its_nested_children(tmp_path: Path) -> None:
     entity, root = _setup(tmp_path)
-    run(entity.create(type_="list", id_="risks", title="Risks", parent="project/alpha"))
+    run(entity.create(type_="list", id_="risks", title="Risks", parent="project/alpha", body="Notes.\n"))
     nested = root / "Projects/alpha/lists/risks/notes.md"
     nested.write_text("nested\n")
 

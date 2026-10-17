@@ -54,7 +54,7 @@ def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:
 
     async def _drive() -> tuple[set[str], set[str], str]:
         async with Client(server) as client:
-            await client.call_tool("create", {"type": "project", "id": "p1", "title": "First"})
+            await client.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "p1", "title": "First"})
             tools = {t.name for t in await client.list_tools()}
             resources = {str(r.uri) for r in await client.list_resources()}
             index = await client.read_resource("kay://entity")

@@ -55,7 +55,13 @@ Feature: File meeting notes under a project
         "type": "call",
         "title": "Harbor weekly",
         "id": "2026-10-06_10-00-00Z",
-        "fields": {"recorded_at": "2026-10-06T10:00:00Z", "projects": ["Harbor migration"]}
+        "fields": {
+          "recorded_at": "2026-10-06T10:00:00Z",
+          "projects": [
+            "Harbor migration"
+          ]
+        },
+        "body": "Notes on Harbor weekly.\n"
       }
       """
     Then the entity "call/2026-10-06_10-00-00Z" matches:
@@ -70,7 +76,13 @@ Feature: File meeting notes under a project
         "type": "call",
         "title": "Harbor weekly",
         "id": "2026-10-06_10-00-00Z",
-        "fields": {"recorded_at": "2026-10-06T10:00:00Z", "projects": ["Harbor rollout"]}
+        "fields": {
+          "recorded_at": "2026-10-06T10:00:00Z",
+          "projects": [
+            "Harbor rollout"
+          ]
+        },
+        "body": "Notes on Harbor weekly.\n"
       }
       """
     Then the result field "ref" is "call/2026-10-06_10-00-00Z"
@@ -84,8 +96,13 @@ Feature: File meeting notes under a project
         "type": "call",
         "title": "Harbor weekly",
         "id": "2026-10-06_10-00-00Z",
-        "fields": {"recorded_at": "2026-10-06T10:00:00Z"},
-        "attach": {"local_file": "transcript.jsonl"}
+        "fields": {
+          "recorded_at": "2026-10-06T10:00:00Z"
+        },
+        "attach": {
+          "local_file": "transcript.jsonl"
+        },
+        "body": "Notes on Harbor weekly.\n"
       }
       """
     Then "call/2026-10-06_10-00-00Z" has attachment "transcript.jsonl" of type "application/x-ndjson"
@@ -104,7 +121,10 @@ Feature: File meeting notes under a project
         "title": "Harbor weekly",
         "id": "2026-10-06_10-00-00Z",
         "parent": "project/7",
-        "fields": {"recorded_at": "2026-10-06T10:00:00Z"}
+        "fields": {
+          "recorded_at": "2026-10-06T10:00:00Z"
+        },
+        "body": "Notes on Harbor weekly.\n"
       }
       """
     Then the call is refused with "child_type_not_permitted"
@@ -129,8 +149,13 @@ Feature: File meeting notes under a project
         "type": "call",
         "title": "Harbor weekly",
         "id": "2026-10-06_10-00-00Z",
-        "fields": {"recorded_at": "2026-10-06T10:00:00Z"},
-        "attach": {"local_file": "secret.txt"}
+        "fields": {
+          "recorded_at": "2026-10-06T10:00:00Z"
+        },
+        "attach": {
+          "local_file": "secret.txt"
+        },
+        "body": "Notes on Harbor weekly.\n"
       }
       """
     Then the call is refused with "invalid_argument"
@@ -143,3 +168,34 @@ Feature: File meeting notes under a project
       {"type": "call"}
       """
     Then nothing is found
+
+  @bug:a2kay-6x01.10
+  Scenario: A call named by anything but its start instant is refused; without an id it is named by recorded_at
+    When the agent calls "create" with:
+      """
+      {"type": "call", "title": "Harbor weekly", "id": "2026-09-30_15-30-00Z.gmeet", "fields": {"recorded_at": "2026-09-30T15:30:00Z", "transcriber": "Meet notes"}, "body": "## Notes\nWe ship on Friday.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_id", "field": "id"}]}}
+      """
+    And the refusal field "message" contains "YYYY-MM-DD_HH-MM-SSZ"
+    And the refusal field "message" contains "minted from recorded_at"
+    When the agent calls "create" with:
+      """
+      {"type": "call", "title": "Harbor weekly", "fields": {"recorded_at": "2026-09-30T15:30:00Z", "transcriber": "Meet notes"}, "body": "## Notes\nWe ship on Friday.\n"}
+      """
+    Then the result field "ref" is "call/2026-09-30_15-30-00Z"
+
+  Scenario: Notes that link a file path instead of an entity are refused with the link to write
+    When the agent calls "create" with:
+      """
+      {"type": "call", "title": "Harbor weekly", "fields": {"recorded_at": "2026-10-06T10:00:00Z"}, "body": "See [the plan](../Projects/7/README.md).\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "path_link", "field": "body"}]}}
+      """
+    And the refusal field "message" contains "[[type/id|label]]"

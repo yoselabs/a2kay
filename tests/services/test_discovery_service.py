@@ -35,8 +35,23 @@ def test_copilot_truncates_at_l0(vault: Vault) -> None:
     layout.prompt_path.write_text("# prompt\n\n" + ("word " * 400), encoding="utf-8")
     l0 = discovery.copilot_section(layout, detail=False).text or ""
     l1 = discovery.copilot_section(layout, detail=True).text or ""
-    assert "truncated" in l0
+    assert "call with detail=True" in l0
     assert len(l1) > len(l0)
+
+
+def test_l0_drops_whole_rules_and_never_cuts_one_mid_sentence(vault: Vault) -> None:
+    """a2kay-6x01.4: the vault's second rule reached agents as "resolves only while glo…"."""
+    rules = [f"- Rule {n}: " + "a link label names its target and never its kind or status, " * 3 + "ever." for n in range(1, 6)]
+    vault.layout.constitution_path.write_text("## global\n\n" + "\n".join(rules) + "\n", encoding="utf-8")
+
+    section, whole = discovery.constitution_section(vault.layout), discovery.constitution_section(vault.layout, detail=True)
+    assert section is not None and whole is not None
+    l0 = section.global_rules or ""
+    shown = [line for line in l0.splitlines() if line.startswith("- ")]
+    assert shown, "at least one whole rule fits"
+    assert all(line in rules for line in shown), "every rule shown is whole"
+    assert f"{5 - len(shown)} more paragraph(s) or rule(s) — call with detail=True" in l0
+    assert (whole.global_rules or "").count("- Rule") == 5
 
 
 # --- user -------------------------------------------------------------------
@@ -131,7 +146,7 @@ def test_ontology_lists_each_type_once(vault: Vault) -> None:
 
 def test_stats_carry_node_total_broken_refs_and_no_per_kind_list(vault: Vault) -> None:
     layout, _o, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    run(entity.create(type_="project", id_="1", title="P"))
+    run(entity.create(type_="project", id_="1", title="P", body="Notes.\n"))
     section = discovery.stats_section(layout, graph, visibility=FULL)
     assert section.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
     assert section.broken_refs == len(graph.broken_refs_seen(visibility=FULL))
@@ -148,7 +163,7 @@ def test_stats_empty_vault_reports_zero(vault: Vault) -> None:
 def test_unindexed_files_count_markdown_that_is_no_entity(vault: Vault) -> None:
     """discovery-handshake: two entities and three markdown files that match no kind -> 3."""
     layout, _o, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    run(entity.create(type_="project", id_="1", title="Fabrikam move"))
+    run(entity.create(type_="project", id_="1", title="Fabrikam move", body="Notes.\n"))
     run(entity.create(type_="company", id_="2", title="Fabrikam"))
     loose = layout.vault_root / "Loose"
     loose.mkdir()

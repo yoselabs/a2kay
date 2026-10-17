@@ -14,7 +14,6 @@ the methods above — never instantiate validators directly.
 
 from __future__ import annotations
 
-import dataclasses
 import datetime as dt
 import io
 import re
@@ -33,16 +32,19 @@ from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.field_schema import CONTENT_KEYWORDS, TIME_FORMS, field_schema, format_checker
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_family, type_token_error
+from a2kay.core.ids import id_problem
 from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
 from a2kay.core.schema import children_of
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
+from a2kay.services.content_checks import NameIndex, entity_findings
 from a2kay.services.files import documents
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import unwritten
 from a2kay.services.files.walk import iter_indexable
+from a2kay.services.findings import Finding
 from a2kay.services.ontology_store import base_fields
 
 if TYPE_CHECKING:
@@ -66,22 +68,19 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A kind declares a field required; writing an entity without it is the
     # ontology being wrong about its own data. Block.
     "required_field": "block",
-    # Deliberately NOT blocking, each for its own reason:
-    #   body_policy   — a body that contradicts its type says the author and the
-    #                   schema disagree about what the type is FOR, which is a
-    #                   conversation, not a refusal. Blocking an empty `expected`
-    #                   body would also refuse the first save of a document someone
-    #                   is about to write. A type that means it can escalate.
-    #   type_coerce   — coercion already succeeded; the value is usable.
-    #   broken_ref    — a [[wikilink]] to an entity that does not exist yet is a
-    #                   supported authoring flow; the indexer binds the pending
-    #                   edge when the target appears. Blocking forbids forward
-    #                   references, which is how notes actually get written.
-    #   schema_drift  — this fires when a kind changed under existing entities,
-    #                   i.e. exactly the migration case, and also on unknown
-    #                   types during bootstrap. Blocking would make a vault
-    #                   unwritable after any kind edit, until a migrator exists.
-    "body_policy": "warn",
+    # A body that contradicts its kind (`expected` and empty, `none` and written) is the author and
+    # the kind disagreeing about what the kind is FOR. Block, and say what the body is for; a kind
+    # that lets a body stay empty in some state says so with a condition's `body: optional` (a
+    # refused option). The first save of a document about to be written is one create with a body.
+    "body_policy": "block",
+    # The rest stay warn, each for its own reason; a write never reports them (ADR 0051):
+    #   type_coerce   — a value a write SENDS that does not fit is `wrong_type`, refused; this one
+    #                   is a value a file already holds, which the doctor reports.
+    #   broken_ref    — a [[wikilink]] or a name in a link field that names nothing yet is a
+    #                   supported authoring flow; the indexer binds the pending edge when the target
+    #                   appears. A write returns it as a warning (`unbound_link`).
+    #   schema_drift  — an unknown kind is refused before validation; this is a kind edited under
+    #                   existing entities, the migration case, which the doctor reports.
     "type_coerce": "warn",
     "broken_ref": "warn",
     "schema_drift": "warn",
@@ -120,16 +119,20 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # over a whole file, so a file written before the rule still reads, indexes and gates.
     "wrong_type": "block",
     "link_not_found": "block",
-    # Content the write rules let through, found by the doctor (content-homes D3). Each
-    # is a migration-gate count, never a refusal: the entity is readable, just poorer.
-    "title_missing": "warn",
-    "title_markup": "warn",
-    "path_link": "warn",
-    "link_label_mismatch": "warn",
-    "duplicate_entity": "warn",
-    "duplicate_alias": "warn",  # two entities in one scope answer to one alias (ADR 0050): a link by it is ambiguous
-    "shadowed_name": "warn",  # a name inside a scope hides one outside it (ADR 0050)
-    "known_key_in_extra": "warn",
+    # Content rules (content-homes D3, ADR 0051): each is checked before a write lands and refused
+    # with its fix; the doctor runs the same rule over files that arrived without a write.
+    "title_markup": "block",
+    "path_link": "block",
+    "link_label_mismatch": "block",
+    "known_key_in_extra": "block",
+    # One kind, one parent, one title: a second is the first written twice (`find` before creating).
+    "duplicate_entity": "block",
+    # The same long body under two entities of a kind: a template body is no crime. Advice only.
+    "duplicate_body": "warn",
+    "duplicate_alias": "block",  # an alias or handle a second entity in the scope already answers to (ADR 0050)
+    "shadowed_name": "warn",  # an alias or handle inside a scope hides one outside it: doctor-only advice (ADR 0050)
+    # A supplied id that is not what the kind's `id.type` says an id is (ADR 0050).
+    "invalid_id": "block",
     # A write names a field of a plugin the vault no longer has (ADR 0042 item 11): its fields are
     # kept, and nothing validates new data for them. Block.
     "plugin_not_installed": "block",
@@ -205,23 +208,6 @@ def write_baseline(path: Path, mapping: dict[str, list[str]]) -> None:
     buf = io.StringIO()
     _YAML.dump(ordered, buf)
     atomic_write_text(path, buf.getvalue())
-
-
-@dataclass(frozen=True)
-class Finding:
-    """A single validation finding (``check`` + ``reason``). Severity is not carried
-    here — it is the bucket a finding lands in on a :class:`ValidationResult`
-    (``warnings`` vs ``errors``) that grades it (glossary: Finding).
-
-    ``field`` names the top-level field the finding is about, when it is about one;
-    ``facts`` carries what a refusal puts in its ``details`` beyond that (a
-    ``link_target`` finding's ``ref``, ``actual_kind`` and ``accepted_kinds``). Neither
-    takes part in equality: two findings are the same finding by check and reason."""
-
-    check: CheckName
-    reason: str
-    field: str | None = dataclasses.field(default=None, compare=False)
-    facts: Mapping[str, Any] | None = dataclasses.field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -928,11 +914,17 @@ class ValidationService:
 
     # --- validate_entity ---------------------------------------------------
 
-    def validate_entity(self, entity: Entity, *, parent: Entity | None = None) -> ValidationResult:
-        """The findings for ``entity`` against its kind; a list item is also held to its list's ``item_fields``.
+    def validate_entity(
+        self, entity: Entity, *, parent: Entity | None = None, names: NameIndex | None = None, held: Entity | None = None
+    ) -> ValidationResult:
+        """The findings for ``entity`` against its kind and the content rules; a list item is also held to its
+        list's ``item_fields``.
 
         ``parent`` is the entity it sits under, which only a ``list_item`` reads: the fields
-        its list declares are fields of the item.
+        its list declares are fields of the item. ``names`` is where the label rule reads the
+        names of the entities a link points at — the store's index at write, the walked files in
+        the doctor; without it that one rule is skipped. ``held`` is the entity as stored before an
+        update: a label it already held is not judged again.
         """
         type_, body = entity.type, entity.body
         schema = self._schemas.get(type_)
@@ -959,12 +951,14 @@ class ValidationService:
             *_check_relation_as_field(schema, frontmatter, child_kinds),
             *_check_fields(self._field_validator(schema), schema, frontmatter),
             *_check_links(schema, frontmatter, self._ref_resolver),
-            *_check_body_policy(schema, body),
+            *_check_body_policy(schema, frontmatter, body),
             *_check_one_of(schema, frontmatter),
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
             *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins()),
             *_check_conditions(schema, frontmatter, body),
             *(_check_item_fields(self._schemas.values(), frontmatter) if type_ == LIST_KIND else ()),
+            *_check_id(schema, entity.id),
+            *entity_findings(entity.model_copy(update={"fields": frontmatter}), schema, self._schemas, names, held),
         ]
         for finding in findings:
             (errors if _severity_for(finding.check, schema) == "block" else warnings).append(finding)
@@ -1055,6 +1049,12 @@ def _check_decider(kind: str, fields: Mapping[str, Any]) -> list[Finding]:
     return [Finding("invalid_value", reason, field="decided_by")]
 
 
+def _check_id(schema: EntityType, id_: str) -> list[Finding]:
+    """``invalid_id`` for an id that is not what the kind's ``id.type`` says an id is (ADR 0050)."""
+    problem = id_problem(schema, id_) if id_ else None
+    return [Finding("invalid_id", problem, field="id", facts={"id_type": schema.id.type})] if problem else []
+
+
 def _with_item_fields(schema: EntityType, parent: Entity | None) -> EntityType:
     """``schema`` with the item fields of the list it sits in, when it is a ``list_item`` and ``parent`` is that list."""
     if schema.name != ITEM_KIND or parent is None or parent.type != LIST_KIND:
@@ -1089,19 +1089,37 @@ def _check_item_fields(schemas: Iterable[EntityType], frontmatter: Mapping[str, 
     return out
 
 
-def _check_body_policy(schema: EntityType, body: str) -> Iterable[Finding]:
-    """Whether the body agrees with what the type says its body is for.
+def _check_body_policy(schema: EntityType, frontmatter: Mapping[str, Any], body: str) -> Iterable[Finding]:
+    """Whether the body agrees with what the kind says its body is for.
 
     Only the two policies that assert something are checked. ``optional`` asserts
     nothing by definition, and ``derived`` asserts nothing because the projection
-    converter writes that body — its content is not the author's to answer for.
+    converter writes that body — its content is not the author's to answer for. An
+    ``expected`` body may stay empty while a condition declaring ``body: optional`` holds.
     """
     policy = schema.body_policy
     written = bool(body.strip())
     if policy == "none" and written:
-        yield Finding("body_policy", "body:none — this type is described by its frontmatter, but a body was written")
-    elif policy == "expected" and not written:
-        yield Finding("body_policy", "body:expected — this type's content belongs in its body, which is empty")
+        yield Finding("body_policy", f"body: {schema.name} is described by its fields (body: none); leave the body out", field="body")
+    elif policy == "expected" and not written and not schema.body_may_be_empty(frontmatter):
+        yield Finding("body_policy", body_expected(schema), field="body")
+
+
+def body_expected(schema: EntityType) -> str:
+    """The refusal of an empty body: what the body is for, and the states in which it may stay empty."""
+    sections = body_sections(schema.guidance)
+    shown = f" ({sections})" if sections else ""
+    reason = f"body: {schema.name} content belongs in the body{shown}, which is empty (body: expected); write one"
+    exceptions = [rule.state() for rule in schema.conditions if rule.body == "optional"]
+    if exceptions:
+        reason += " — or set " + "; or ".join(exceptions) + ", and the body may stay empty"
+    return reason
+
+
+def body_sections(guidance: str) -> str | None:
+    """The sections a kind's guidance names for its body (``Body sections: A, B, C.``), else ``None``."""
+    match = re.search(r"Body sections:\s*(.+?)\.(?:\s|$)", " ".join(guidance.split()))
+    return match.group(1).strip() if match else None
 
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
@@ -1124,6 +1142,8 @@ __all__ = [
     "ValidationResult",
     "ValidationService",
     "VaultReport",
+    "body_expected",
+    "body_sections",
     "check_composition_targets",
     "check_pattern_shape",
     "check_shape_mismatch",

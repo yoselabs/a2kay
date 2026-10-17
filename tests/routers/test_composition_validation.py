@@ -175,6 +175,16 @@ def test_shape_mismatch_compares_the_declared_shape_with_the_pattern(schema: Ent
     assert check_shape_mismatch(schema) == expected
 
 
+def test_registering_a_kind_whose_shape_its_pattern_contradicts_is_refused(tmp_path: Path) -> None:
+    """ADR 0051: a kind-authoring error is refused where the kind is written, not reported later."""
+    _, ontology_router, _, _ = _setup(tmp_path)
+    definition = {"name": "area", "file_pattern": "Areas/{id}/README.md", "id": {"type": "number"}, "shape": "leaf", "when_to_use": "x"}
+    with pytest.raises(A2KayError) as exc:
+        asyncio.run(ontology_router.register(definition=definition))
+    assert exc.value.code == "ontology_invalid"
+    assert "schema_shape_mismatch" in str(exc.value)
+
+
 def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
     schemas = {"area": EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")}
     graph = GraphStore.open(tmp_path / "g.sqlite")
@@ -237,7 +247,7 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(entity.create(type_="decision", parent="b1", title="X"))
+        asyncio.run(entity.create(type_="decision", parent="b1", title="X", body="Notes.\n"))
     assert exc.value.code == "child_type_not_permitted"
 
 
@@ -261,7 +271,7 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(entity.create(type_="decision", parent="b1", title="X"))
+        asyncio.run(entity.create(type_="decision", parent="b1", title="X", body="Notes.\n"))
     assert exc.value.code == "child_type_not_permitted"
     assert exc.value.details == {"parent_type": "box", "child_type": "decision", "permitted": []}
     assert exc.value.hint == "a decision goes under: project, research"
@@ -315,6 +325,6 @@ def test_a_new_kind_lives_under_a_kernel_kind_without_editing_it(tmp_path: Path)
             }
         )
     )
-    asyncio.run(entity.create(type_="project", id_="136", title="a2kay"))
+    asyncio.run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     out = asyncio.run(entity.create(type_="deal", parent="136", title="Pilot"))
     assert out.ref == "deal/pilot"

@@ -102,6 +102,13 @@ def _acme(w: World) -> None:
     w.create("company", "acme", title="Acme")
 
 
+def _second_acme(w: World) -> None:
+    """A second company titled Acme, written by hand: a write refuses a twin (duplicate_entity), a file need not obey."""
+    path = w.vault / "Companies" / "acme-2.md"
+    path.write_text("---\ntype: company\ntitle: Acme\n---\nA second Acme.\n", encoding="utf-8")
+    run(w.c.admin_router.reconcile())
+
+
 # --- id-links: a link field value resolves when it is written -------------------------
 
 
@@ -114,7 +121,7 @@ def test_a_unique_name_binds_and_is_stored_anchored(w: World) -> None:
 
 def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> None:
     _acme(w)
-    w.create("company", "acme-2", title="Acme")
+    _second_acme(w)
     w.create("person", "robin-vale", title="Robin Vale")
     before = w.text(w.person_file("robin-vale"))
 
@@ -183,8 +190,9 @@ def test_a_name_matching_only_another_kind_is_refused(w: World) -> None:
         w.create("person", "robin-vale", title="Robin Vale", employers=["intro-call"])
     assert caught.value.code == "link_target_kind"
     details = dict(caught.value.details)
-    # The refusal carries the kind's structure so the caller corrects it in one call.
-    assert details.pop("kind")["kind"] == "person"
+    # The refusal names the kind, the call that returns its whole contract, and the field's own spec.
+    assert (details.pop("kind"), details.pop("contract")) == ("person", 'intro(kind="person")')
+    assert details.pop("spec")["targets"] == ["company"]
     assert details == {"field": "employers", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["company"]}
 
 
@@ -196,12 +204,21 @@ def test_an_anchor_at_the_wrong_kind_is_refused(w: World) -> None:
     assert caught.value.details["actual_kind"] == "person"
 
 
-def test_a_name_naming_nothing_is_allowed_and_a_ref_naming_nothing_is_refused(w: World) -> None:
-    w.create("person", "robin-vale", title="Robin Vale", employers=["Fabrikam"])
+def test_a_name_or_a_ref_naming_nothing_yet_waits_and_binds_when_it_appears(w: World) -> None:
+    """a2kay-6x01.11: a forward link in a link field is kept and binds when its target is created."""
+    named = w.create("person", "robin-vale", title="Robin Vale", employers=["Fabrikam"])
     assert "- Fabrikam\n" in w.text(w.person_file("robin-vale"))
+    assert any(x.startswith("unbound_link: employers") for x in named.warnings)
 
+    anchored = w.create("person", "sam-okoro", title="Sam Okoro", employers=["company/zephyr"])
+    assert any("'company/zephyr', which is not created yet" in x for x in anchored.warnings)
+    w.create("company", "zephyr", title="Zephyr")
+    assert w.read("person", "sam-okoro").fields["employers"] == [{"ref": "company/zephyr", "title": "Zephyr"}]
+
+
+def test_a_ref_that_can_never_name_an_entity_is_refused(w: World) -> None:
     with pytest.raises(A2KayError, match="link_not_found"):
-        w.create("person", "sam-okoro", title="Sam Okoro", employers=["company/zephyr"])
+        w.create("person", "sam-okoro", title="Sam Okoro", employers=["company/Zephyr"])
     assert not w.person_file("sam-okoro").exists()
 
 
@@ -240,7 +257,7 @@ def test_a_hand_edit_is_not_rewritten(w: World) -> None:
 
 def test_a_stored_ambiguous_name_does_not_block_an_unrelated_update(w: World) -> None:
     _acme(w)
-    w.create("company", "acme-2", title="Acme")
+    _second_acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Fabrikam"])
     w.hand_edit(w.person_file("robin-vale"), "- Fabrikam", "- '[[Acme]]'")
 
@@ -255,7 +272,7 @@ def test_an_anchored_link_survives_a_rename_and_a_namesake(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
     w.update("company", "acme", title="Acme Holdings")
-    w.create("company", "acme-2", title="Acme")
+    _second_acme(w)
 
     assert w.edges("kay://entity/person/robin-vale", "employers") == [("company/acme", "wikilink", "kay://entity/company/acme")]
 
@@ -327,7 +344,7 @@ def test_a_mention_of_nothing_is_refused(w: World) -> None:
 
 def test_an_ambiguous_mention_is_refused_with_its_candidates(w: World) -> None:
     _acme(w)
-    w.create("company", "acme-2", title="Acme")
+    _second_acme(w)
     w.note("call")
     with pytest.raises(ValidationFailedError) as caught:
         w.update("note", "call", body="Call with [[Acme]]")

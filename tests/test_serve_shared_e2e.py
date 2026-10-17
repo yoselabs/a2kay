@@ -37,7 +37,7 @@ pytestmark = pytest.mark.net
 async def _create(client: Any, id_: str, title: str) -> Any:
     return await client.call_tool(
         "create",
-        {"type": "project", "id": id_, "title": title},
+        {"type": "project", "body": "Notes.\n", "id": id_, "title": title},
     )
 
 

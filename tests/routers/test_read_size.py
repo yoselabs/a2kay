@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from tests.conftest import Vault
 
 
-def _project(router: EntityRouter, n: int, body: str | None = None) -> str:
+def _project(router: EntityRouter, n: int, body: str = "Notes.\n") -> str:
     return run(router.create(type_="project", id_=str(n), title=f"Project {n}", body=body)).ref
 
 
@@ -113,7 +113,7 @@ def test_a_left_out_default_is_shown_and_marked(vault: Vault) -> None:
 
 def test_an_authored_value_is_not_marked(vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="1", title="P", fields={"status": "active", "horizon": "ongoing"}))
+    run(router.create(type_="project", id_="1", title="P", fields={"status": "active", "horizon": "ongoing"}, body="Notes.\n"))
     out = run(router.read(ref="project/1"))
     assert out.fields["status"] == "active"
     assert out.meta.defaulted is None
@@ -273,8 +273,8 @@ def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None
     """A→Z by edge let `about` fill all twenty rows and hid every `depends_on` link."""
     router = vault.entity_router()
     projects = [_project(router, n) for n in range(1, 23)]
-    claims = [run(router.create(type_="claim", title=f"Premise {n}")).ref for n in range(22)]
-    made = run(router.create(type_="claim", title="The case", fields={"about": projects, "depends_on": claims}))
+    claims = [run(router.create(type_="claim", title=f"Premise {n}", body="Notes.\n")).ref for n in range(22)]
+    made = run(router.create(type_="claim", title="The case", fields={"about": projects, "depends_on": claims}, body="Notes.\n"))
     out = run(router.read(ref=made.ref))
     edges = [r.edge for r in out.links]
     assert len(out.links) == 20
@@ -296,7 +296,9 @@ def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(vault: Vault) -> Non
 
 def test_extra_is_left_out_of_a_plain_read_and_named(vault: Vault) -> None:
     router = vault.entity_router()
-    made = run(router.create(type_="project", id_="1", title="Project 1", fields={"extra": {"clipped_from": "Projects/001-x"}}))
+    made = run(
+        router.create(type_="project", id_="1", title="Project 1", fields={"extra": {"clipped_from": "Projects/001-x"}}, body="Notes.\n")
+    )
     plain = run(router.read(ref=made.ref))
     assert "extra" not in plain.fields
     assert plain.omitted_fields == ["extra"]

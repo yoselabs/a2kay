@@ -6,13 +6,15 @@ MetaRouter orchestrates which sections to build and applies the token tier; the
 assemblers own the source-mapping and graceful degradation.
 
 Token tiers (progressive disclosure): prose sections honour ``prose_chars`` —
-L0 head-truncates to ``_L0_PROSE_CHARS``, L1 passes the full body. List
+L0 keeps the whole paragraphs and rules that fit ``_L0_PROSE_CHARS``, never half of one, and
+says how many it left out; L1 passes the full body. List
 sections honour ``max_entities`` and report ``shown``/``total`` so a truncated
 L0 manifest still tells the agent more exists.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -40,6 +42,7 @@ from a2kay.wire.models import (
     CopilotSection,
     InlineCount,
     KindAspect,
+    KindBody,
     KindField,
     KindLink,
     KindStructure,
@@ -65,6 +68,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    from a2kay.core.constitution import Constitution
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
@@ -75,12 +79,34 @@ if TYPE_CHECKING:
 _L0_PROSE_CHARS = 600
 
 
+#: Where a block of prose starts: a blank line, or a list item at the margin.
+_BLOCK = re.compile(r"\n\s*\n|\n(?=(?:[-*+]|\d+[.)])\s)")
+_SENTENCE_END = re.compile(r"[.!?](?=\s)")
+
+
 def _truncate(text: str, *, detail: bool) -> str:
-    """Head-truncate prose to the L0 budget; full body at L1 (``detail``)."""
+    """Prose within the L0 budget, cut only between whole paragraphs or list items; the full body at L1.
+
+    A rule cut mid-sentence reads as a different rule (the vault's second bullet ended at "resolves
+    only while glo…", a2kay-6x01.4), so a cut drops whole blocks and says how many are left and how
+    to read them. A first block longer than the budget alone is cut at its last whole sentence.
+    """
     text = text.strip()
     if detail or len(text) <= _L0_PROSE_CHARS:
         return text
-    return text[:_L0_PROSE_CHARS].rstrip() + "\n\n[… truncated — call with detail=True]"
+    blocks = [b.strip() for b in _BLOCK.split(text) if b.strip()]
+    kept: list[str] = []
+    for block in blocks:
+        if len("\n\n".join([*kept, block])) > _L0_PROSE_CHARS:
+            break
+        kept.append(block)
+    if not kept:
+        head = blocks[0][:_L0_PROSE_CHARS]
+        ends = list(_SENTENCE_END.finditer(head + " "))
+        kept = [head[: ends[-1].end()] if ends else head.rsplit(" ", 1)[0]]
+    left = len(blocks) - len(kept)
+    more = f"{left} more paragraph(s) or rule(s)" if left else "the rest of this paragraph"
+    return "\n".join(kept) + f"\n\n[… {more} — call with detail=True]"
 
 
 def _path_mtime(vault_root: Path, rel_path: str | None) -> float:
@@ -267,8 +293,15 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
     return out
 
 
-def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
-    """One kind's structure — what ``intro(kind=…)`` returns and a field refusal carries."""
+def kind_structure(ontology: OntologyStore, kind: str, *, constitution: Constitution | None = None) -> KindStructure:
+    """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0051).
+
+    Every rule a write of the kind applies is here, read off the kind itself: its fields with
+    the conditions that require them, its body policy and when an expected body may stay empty,
+    the other conditions, what an id is and how one is minted, its handle, where its file goes,
+    how a file is attached, its unique fields, and the vault's ``constitution`` sections scoped to
+    its fields. ``ontology.describe`` reads the same kind through the same helpers.
+    """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
     if kind not in schemas and kind in inline:
@@ -279,13 +312,21 @@ def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
     schema = require_type(schemas, kind)
     parents = [KindLink(kind=p, when_to_use=schemas[p].when_to_use if p in schemas else "") for p in sorted(schema.parents)]
     children = [KindLink(kind=child, when_to_use=schemas[child].when_to_use) for child in children_of(kind, schemas.values())]
+    scoped: list[str] = constitution.scoped_to({f.name for f in schema.fields}) if constitution is not None else []
     return KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,
+        guidance=" ".join(schema.guidance.split()) or None,
+        id=id_rule(schema),
         handle=schema.handle.format if schema.handle is not None else None,
+        placement=placement_rule(schema),
+        body=body_rule(schema),
+        rules=condition_rules(schema) or None,
+        unique=list(schema.unique) or None,
+        attach=attach_rule(schema),
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
-        fields=[field_definition(f) for f in schema.fields if not f.aspects],
+        fields=[field_definition(f, required_when=required_when(schema, f.name)) for f in schema.fields if not f.aspects],
         parents=parents or None,
         children=children or None,
         aspects=[
@@ -293,17 +334,76 @@ def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
             for a in ontology.aspects_for(kind)
         ]
         or None,
+        constitution="\n\n".join(scoped) or None,
     )
 
 
-def field_definition(spec: FieldSpec) -> KindField:
+#: What each id type is, and how a create that names none mints one (ADR 0050).
+_ID_RULES: dict[str, str] = {
+    "number": "number: minted (the highest of the kind plus one) when a create names none",
+    "slug": "slug (lowercase words and hyphens): minted from the title when a create names none",
+    "date": "date YYYY-MM-DD: minted from {time} when a create names none",
+    "instant": "instant YYYY-MM-DD_HH-MM-SSZ (UTC): minted from {time} when a create names none; nothing else goes in it",
+    "given": "given: a create names it",
+}
+
+
+def id_rule(schema: EntityType) -> str:
+    """What an id of ``schema`` is and how it is minted, as ``intro(kind=…)`` says it."""
+    return _ID_RULES[schema.id.type].format(time=" or ".join(schema.time_fields) or "the date")
+
+
+def placement_rule(schema: EntityType) -> str:
+    """Where an entity's file goes: its pattern, the root one, and whether a create needs a parent."""
+    rule = schema.file_pattern
+    if schema.root_pattern is not None:
+        rule += f"; with no parent: {schema.root_pattern}"
+    elif "{parent_path}" in schema.file_pattern:
+        rule += f"; a create names a parent ({' or '.join(schema.parents)})"
+    return rule
+
+
+def body_rule(schema: EntityType) -> KindBody:
+    """The body policy, and the states in which an expected body may stay empty."""
+    empty = [rule.state() for rule in schema.conditions if rule.body == "optional"]
+    return KindBody(policy=schema.body_policy, empty_when=empty or None)
+
+
+def required_when(schema: EntityType, field: str) -> list[str] | None:
+    """The states in which ``field`` is required though the kind does not require it always."""
+    return [rule.describe() for rule in schema.conditions if field in rule.require] or None
+
+
+def condition_rules(schema: EntityType) -> list[str]:
+    """What the conditions ask beyond a required field: one of several fields, a body section, a value refused."""
+    out: list[str] = []
+    for rule in schema.conditions:
+        when = rule.describe()
+        if rule.require_one_of:
+            out.append(f"when {when}: one of {', '.join(rule.require_one_of)} is required")
+        if rule.require_section:
+            out.append(f"when {when}: the body needs a `## {rule.require_section}` section")
+        out.extend(f"when {when}: {name} may not be {', '.join(banned)}" for name, banned in rule.disallow.items())
+    return out
+
+
+def attach_rule(schema: EntityType) -> str:
+    """How a file is attached to an entity of ``schema``; a projecting kind's body is the file's text."""
+    rule = "create or update with attach={local_file: <path on this host>, name?, media_type?, role?}"
+    if schema.projection is not None:
+        rule += f"; the file with role {schema.projection.source_role} becomes the body"
+    return rule
+
+
+def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None) -> KindField:
     """One field with every part of its declaration (discovery-handshake, ontology-engine):
-    what ``intro(kind=…)``, a field refusal's ``details.kind`` and ``ontology describe`` show."""
+    what ``intro(kind=…)``, a field refusal and ``ontology describe`` show."""
     targets = sorted(spec.link_kinds) if spec.link_kinds is not None else (["any"] if spec.link_target == "any" else None)
     return KindField(
         name=spec.name,
         type=spec.type,
         required=spec.required,
+        required_when=required_when,
         list=True if spec.is_list else None,
         default=spec.default,
         enum=list(spec.allowed_values) if spec.allowed_values else None,

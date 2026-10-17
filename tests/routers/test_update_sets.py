@@ -36,10 +36,10 @@ def _statements(entity: EntityRouter) -> list[dict[str, Any]]:
 def _claims(tmp_path: Path) -> tuple[EntityRouter, str]:
     """Three claims, the third depending on the first two."""
     entity = build_vault(tmp_path).entity_router()
-    one = run(entity.create(type_="claim", title="Small teams ship faster")).ref
-    two = run(entity.create(type_="claim", title="Agents need lint")).ref
-    run(entity.create(type_="claim", title="Harnesses matter"))
-    made = run(entity.create(type_="claim", title="Lint makes small teams faster", fields={"depends_on": [one, two]}))
+    one = run(entity.create(type_="claim", title="Small teams ship faster", body="Notes.\n")).ref
+    two = run(entity.create(type_="claim", title="Agents need lint", body="Notes.\n")).ref
+    run(entity.create(type_="claim", title="Harnesses matter", body="Notes.\n"))
+    made = run(entity.create(type_="claim", title="Lint makes small teams faster", fields={"depends_on": [one, two]}, body="Notes.\n"))
     return entity, made.ref
 
 

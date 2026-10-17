@@ -52,7 +52,7 @@ class World:
                 ),
             )
         )
-        run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+        run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
         run(
             self.c.entity_router.create(
                 type_="decision",
@@ -129,7 +129,9 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     finding = _only(error["details"]["findings"], "wrong_type")
     assert finding["field"] == "arrived_at"
     assert _TIME_FORMS in finding["expected"]
-    assert error["details"]["kind"]["kind"] == "capture"
+    # Lean (a2kay-6x01.6): the one field's spec rides on the finding; the kind is named, never echoed whole.
+    assert finding["spec"] == {"name": "arrived_at", "type": "datetime", "required": False}
+    assert (error["details"]["kind"], error["details"]["contract"]) == ("capture", 'intro(kind="capture")')
     assert w.capture_text() == before
 
 
@@ -207,14 +209,17 @@ def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
 # --- id-links: a link field value resolves when it is written ------------------------
 
 
-def test_an_explicit_ref_to_a_missing_entity_is_refused_with_candidates(w: World) -> None:
-    finding = _only(w.refused("capture/1", absorbed_into="decision/1888"), "link_not_found")
-    assert finding["field"] == "absorbed_into"
-    assert "decision/188" in [c["ref"] for c in finding["candidates"]]
+def test_an_explicit_ref_to_an_entity_not_created_yet_waits_and_names_the_nearest(w: World) -> None:
+    """a2kay-6x01.11: a forward link is the documented flow; the warning carries what it may have meant."""
+    written = w.update("capture/1", absorbed_into="decision/1888")
+    (warning,) = [x for x in written.warnings if x.startswith("unbound_link: absorbed_into")]
+    assert "not created yet" in warning
+    assert "decision/188" in warning
 
 
-def test_a_bracketed_ref_to_a_missing_entity_is_refused(w: World) -> None:
-    _only(w.refused("capture/1", via="add", about=["[[project/99|Ghost]]"]), "link_not_found")
+def test_a_ref_whose_id_no_entity_of_its_kind_can_have_is_refused(w: World) -> None:
+    finding = _only(w.refused("capture/1", via="add", about=["[[project/Ghost|Ghost]]"]), "link_not_found")
+    assert "can never name an entity" in finding["reason"]
 
 
 def test_a_name_matching_nothing_is_stored_as_plain_text_and_reported(w: World) -> None:

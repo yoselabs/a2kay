@@ -311,9 +311,10 @@ _JOB_NAME = "migrate"
 def extract_shared_sources(layout: VaultLayout, say: Callable[[str], None], *, apply: bool = False, min_owners: int = 2) -> int:
     """Report (or, under ``apply``, create) a ``source`` entity for each citation ``min_owners`` or more owners cite.
 
-    Returns how many entities it created (0 on a dry run, and for a citation already promoted:
-    the create dedupe answers a rerun with the entity that exists). One bad citation is said and
-    skipped, not fatal.
+    Returns how many entities it created (0 on a dry run, and for a citation already promoted: a
+    source that holds its url is said and left alone). The id is the kind's to mint — a source is
+    named by what its ``id.type`` says, never by the citation's digest (a2kay-6x01.10). One bad
+    citation is said and skipped, not fatal.
     """
     shared = shared_citations(collect_citations(layout.vault_root), min_owners=min_owners)
     if not shared:
@@ -325,14 +326,19 @@ def extract_shared_sources(layout: VaultLayout, say: Callable[[str], None], *, a
         return 0
     from a2kay.app import build_components  # noqa: PLC0415 — lazy: only this step opens the stores
 
-    router = build_components(layout.instance, layout.vault_root, layout.config_root).entity_router
+    components = build_components(layout.instance, layout.vault_root, layout.config_root)
+    router = components.entity_router
     created = 0
     with as_job(_JOB_NAME):
         for entry in shared:
+            held = components.graph.query_nodes(type_="source", where={"url": entry.url}, limit=1)
+            if held:
+                say(f"already a source: {held[0].anchor} holds {entry.url}")
+                continue
             try:
                 fields = to_fields(entry)
                 title = str(fields.pop("title", "") or entry.id)
-                made = asyncio.run(router.create(type_="source", id_=entry.id, title=title, fields=fields))
+                made = asyncio.run(router.create(type_="source", title=title, fields=fields))
             except Exception as exc:  # noqa: BLE001 — one bad citation must not abort the run
                 say(f"could not create source {entry.id}: {exc}")
             else:

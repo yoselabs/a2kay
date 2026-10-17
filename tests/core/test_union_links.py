@@ -45,9 +45,9 @@ def test_a_union_link_accepts_each_named_kind_and_no_other(tmp_path: Path) -> No
     entity = v.entity_router()
     run(entity.create(type_="note", title="Intro"))
     run(entity.create(type_="person", title="Robin Vale"))
-    run(entity.create(type_="project", title="Other"))
+    run(entity.create(type_="project", title="Other", body="Notes.\n"))
 
-    run(entity.create(type_="project", title="A", fields={"origin_party": "[[note/intro]]"}))
-    run(entity.create(type_="project", title="B", fields={"origin_party": "[[person/robin-vale]]"}))
+    run(entity.create(type_="project", title="A", fields={"origin_party": "[[note/intro]]"}, body="Notes.\n"))
+    run(entity.create(type_="project", title="B", fields={"origin_party": "[[person/robin-vale]]"}, body="Notes.\n"))
     with pytest.raises(LinkTargetKindError, match="link_target"):
-        run(entity.create(type_="project", title="C", fields={"origin_party": "[[project/other]]"}))
+        run(entity.create(type_="project", title="C", fields={"origin_party": "[[project/other]]"}, body="Notes.\n"))

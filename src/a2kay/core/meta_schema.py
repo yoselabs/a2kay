@@ -98,6 +98,9 @@ META_SCHEMA: dict[str, Any] = {
         "shape": {"enum": ["leaf", "container"]},
         "storage": {"enum": ["inline"]},
         "key": {"type": "string", "minLength": 1},
+        # What the body is for: `expected` (refused empty, unless a condition says `body: optional`),
+        # `none` (refused written), `optional`. `derived` is read off `projection`, never declared.
+        "body": {"enum": ["expected", "none", "optional"]},
         # Optional projection declaration (attachment-projection D-1). When present
         # it MUST be a well-formed object; the only recognized property is the
         # optional string ``source_role`` (the attachment role that feeds the body).
@@ -138,6 +141,8 @@ META_SCHEMA: dict[str, Any] = {
                     "require_one_of": {"type": "array", "items": {"type": "string"}, "minItems": 2},
                     "require_section": {"type": "string", "minLength": 1},
                     "disallow": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+                    # While the rule holds, an `expected` body may stay empty (`_condition_reasons`).
+                    "body": {"enum": ["optional"]},
                 },
             },
         },
@@ -245,6 +250,8 @@ def _condition_reasons(raw: dict[str, Any]) -> list[str]:
             if isinstance(rule.get(key), list):
                 named.extend(str(n) for n in rule[key])
         reasons.extend(f"conditions.{i}:{name!r} is not a field of this kind" for name in dict.fromkeys(named) if name not in names)
+        if rule.get("body") is not None and raw.get("body") != "expected":
+            reasons.append(f"conditions.{i}:body: optional relaxes `body: expected`, which this kind does not declare")
     return reasons
 
 

@@ -39,7 +39,7 @@ _TRIGGERED_JOB = (
     '__a2kay_job__ = {"name": "on-note", "triggers": ["note.created"], "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(type_="project", id_="779", title="From Trigger")\n'
+    '    ctx.create(type_="project", id_="779", title="From Trigger", body="Made by the job.")\n'
     '    return {"id": "779"}\n'
 )
 

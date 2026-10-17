@@ -44,7 +44,7 @@ def _capture(entity: EntityRouter, n: int, **fields: Any) -> None:
 def _call(entity: EntityRouter, slug: str, recorded_at: str, **fields: Any) -> None:
     # A call is named by its start time; the id only has to be unique here.
     id_ = f"2026-07-01_10-00-{ord(slug[0]) % 60:02d}Z"
-    run(entity.create(type_="call", id_=id_, title=f"Call {slug}", fields={"recorded_at": recorded_at, **fields}))
+    run(entity.create(type_="call", id_=id_, title=f"Call {slug}", fields={"recorded_at": recorded_at, **fields}, body="Notes.\n"))
 
 
 def _ids(page: FindPage) -> list[str]:

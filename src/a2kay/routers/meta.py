@@ -15,6 +15,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import a2kay
+from a2kay.core import constitution
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
@@ -77,11 +78,12 @@ class MetaRouter(verb.Router):
         detail: bool = False,
     ) -> IntroResult:
         """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for
-        common questions (map.routes). `intro(kind=…)` returns one kind's fields and where it fits. `sections` picks
-        parts; `detail` says more.
+        common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a
+        kind's first create. `sections` picks parts; `detail` says more.
         """
         if kind is not None and kind.strip():
-            return IntroResult(kind=discovery.kind_structure(self._ontology, kind.strip()))
+            rules = constitution.read(self._layout.constitution_path)
+            return IntroResult(kind=discovery.kind_structure(self._ontology, kind.strip(), constitution=rules))
         unknown = sorted(set(sections or ()) - set(SECTIONS))
         if unknown:
             msg = f"invalid_argument: no intro section {unknown[0]!r}"

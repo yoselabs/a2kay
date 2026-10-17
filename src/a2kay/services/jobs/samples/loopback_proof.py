@@ -25,7 +25,7 @@ def run(ctx: JobCtx) -> dict[str, Any]:
 
     # Write: create an entity. In loopback mode this round-trips over the spoke
     # and lands through the core while serve still owns the stores.
-    created = ctx.create(type_=type_, id_=id_, title="Loopback Proof")
+    created = ctx.create(type_=type_, id_=id_, title="Loopback Proof", body="Written over the spoke.\n")
 
     # Read: fetch it back; fields stay a dict (re-hydrated to the same model).
     fetched = ctx.read(ref=created.ref)

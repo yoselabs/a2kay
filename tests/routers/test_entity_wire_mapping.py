@@ -35,7 +35,7 @@ def _router(tmp_path: Path) -> tuple[EntityRouter, Path]:
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     router = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="t")
-    run(router.create(type_="project", id_="7", title="Acme"))
+    run(router.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
     return router, v.layout.vault_root
 
 
@@ -93,7 +93,7 @@ def test_an_unreadable_timestamp_is_absent(tmp_path: Path) -> None:
 
 def test_a_numbered_kinds_name_comes_from_the_title(tmp_path: Path) -> None:
     router, vault = _router(tmp_path)
-    created = run(router.create(type_="project", id_="9", title="Contoso"))
+    created = run(router.create(type_="project", id_="9", title="Contoso", body="Notes.\n"))
     assert created.ref == "project/9"
     assert (vault / "Projects" / "009-contoso" / "README.md").is_file()
 

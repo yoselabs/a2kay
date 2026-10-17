@@ -37,7 +37,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore, Path]:
 
 def test_create_indexes_the_companions_it_emitted(tmp_path: Path) -> None:
     entity, graph, root = _setup(tmp_path)
-    out = run(entity.create(type_="project", id_="alpha", title="Alpha"))
+    out = run(entity.create(type_="project", id_="alpha", title="Alpha", body="Notes.\n"))
 
     assert out.emitted, "precondition: this type auto-emits a companion"
     for ref in out.emitted:
@@ -49,10 +49,10 @@ def test_create_indexes_the_companions_it_emitted(tmp_path: Path) -> None:
 
 def test_reparenting_a_container_reindexes_its_descendants(tmp_path: Path) -> None:
     entity, graph, _root = _setup(tmp_path)
-    run(entity.create(type_="project", id_="alpha", title="Alpha"))
-    run(entity.create(type_="project", id_="beta", title="Beta"))
-    run(entity.create(type_="list", id_="risks", title="Risks", parent="project/alpha"))
-    run(entity.create(type_="list_item", id_="1", title="Pick", parent="list/risks"))
+    run(entity.create(type_="project", id_="alpha", title="Alpha", body="Notes.\n"))
+    run(entity.create(type_="project", id_="beta", title="Beta", body="Notes.\n"))
+    run(entity.create(type_="list", id_="risks", title="Risks", parent="project/alpha", body="Notes.\n"))
+    run(entity.create(type_="list_item", id_="1", title="Pick", parent="list/risks", body="Notes.\n"))
 
     version = run(entity.read(ref="list/risks")).meta.version
     run(entity.update(ref="list/risks", version=version, parent="project/beta"))

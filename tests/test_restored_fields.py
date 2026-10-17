@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import AppError
+from a2kay.core.typed_errors import AppError, ValidationFailedError
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -35,7 +35,7 @@ def test_a_claim_says_how_sure_we_are(c: Components) -> None:
 
 
 def test_a_decision_says_who_decided(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     ada = run(c.entity_router.create(type_="person", title="Ada Quill")).ref
     ref = run(c.entity_router.create(type_="decision", title="Use SQLite", parent="project/1", fields={"decided_by": ada}, body="x")).ref
     assert run(c.entity_router.read(ref=ref)).fields["decided_by"]["ref"] == ada
@@ -44,7 +44,7 @@ def test_a_decision_says_who_decided(c: Components) -> None:
 
 
 def test_a_probe_settles_several_questions(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     claim = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
     q1 = run(c.entity_router.create(type_="question", title="Q one", parent="project/1", fields={"kind": "blocking"}, body="x")).ref
     q2 = run(c.entity_router.create(type_="question", title="Q two", parent="project/1", fields={"kind": "tension"}, body="x")).ref
@@ -67,7 +67,9 @@ def test_validate_vault_reports_a_waiting_link_field(c: Components) -> None:
 # --- create defects from mcp-feedback r3 (W7, W8, W9) -----------------------------------------
 
 
-def test_a_second_entity_with_the_same_title_warns(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", title="Same", body="one"))
-    second = run(c.entity_router.create(type_="capture", title="Same", body="two"))
-    assert any(w.startswith("same_title:") for w in second.warnings)
+def test_a_second_entity_with_the_same_title_is_refused_naming_the_first(c: Components) -> None:
+    first = run(c.entity_router.create(type_="capture", title="Same", body="one"))
+    with pytest.raises(ValidationFailedError) as caught:
+        run(c.entity_router.create(type_="capture", title="Same", body="two"))
+    (finding,) = caught.value.details["findings"]
+    assert (finding["check"], finding["existing"]) == ("duplicate_entity", [first.ref])

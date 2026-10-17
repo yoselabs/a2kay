@@ -99,7 +99,7 @@ def test_the_bibliographies_are_never_edited(tmp_path: Path) -> None:
 
 
 def test_rerunning_does_not_duplicate_and_does_not_abort(tmp_path: Path) -> None:
-    """A rerun re-sends the same create under the same explicit id: the create dedupe answers with the entity already promoted."""
+    """A rerun finds the source that already holds the url and leaves it alone."""
     w = _world(tmp_path)
     _shared(w)
     w.run(apply=True)

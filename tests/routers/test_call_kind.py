@@ -84,7 +84,7 @@ def test_nothing_is_a_child_of_a_call(tmp_path: Path) -> None:
 
 def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
     entity, _, v = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     run(
         entity.create(
             type_="call",
@@ -114,15 +114,16 @@ def test_a_date_only_id_still_threads_into_its_month(tmp_path: Path) -> None:
     # `journal` is identified by the date alone and must resolve exactly as before
     # the rule widened from a whole-id match to a prefix.
     entity, _, v = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="a2kay"))
-    run(entity.create(type_="journal", parent="136", id_="2026-08-20", title="2026-08-20"))
+    run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
+    run(entity.create(type_="journal", parent="136", id_="2026-08-20", title="2026-08-20", body="Notes.\n"))
     assert (v.layout.vault_root / "Projects" / "136-a2kay" / "journal" / "2026" / "08" / "2026-08-20.md").exists()
 
 
 def test_a_date_with_a_stray_digit_derives_nothing(tmp_path: Path) -> None:
     # `2026-08-201` is not a date, and must not read as one with a digit left over.
     entity, _, _v = _setup(tmp_path)
-    # A value the pattern cannot take is the caller's input error, named (ADR 0036).
-    with pytest.raises(A2KayError, match="yyyy") as exc:
+    # An id that is no instant is refused before it is placed, with what a call id is (a2kay-6x01.10).
+    with pytest.raises(A2KayError, match="invalid_id") as exc:
         run(entity.create(type_="call", id_="2026-08-201", title="Not a date", body=TRANSCRIPT))
-    assert exc.value.code == "invalid_argument"
+    assert exc.value.code == "validation_failed"
+    assert "YYYY-MM-DD_HH-MM-SSZ" in str(exc.value)

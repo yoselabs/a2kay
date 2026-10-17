@@ -112,10 +112,10 @@ def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(vault: Vault) -> No
     v, entity = vault, vault.entity_router()
     for i in range(6):
         run(entity.create(type_="capture", title=f"Capture {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
-    project = run(entity.create(type_="project", title="Zephyr rollout")).ref
-    run(entity.create(type_="decision", fields=decider(entity), title="Ship Zephyr in May", parent=project))
+    project = run(entity.create(type_="project", title="Zephyr rollout", body="Notes.\n")).ref
+    run(entity.create(type_="decision", fields=decider(entity), title="Ship Zephyr in May", parent=project, body="Notes.\n"))
     for kind in ("company", "person", "source", "research"):
-        run(entity.create(type_=kind, title=f"One {kind}"))
+        run(entity.create(type_=kind, title=f"One {kind}", body="Notes.\n"))
     l0 = discovery.map_section(v.ontology, v.graph, visibility=FULL)
     l1 = discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL)
     assert len(l0.kinds) == discovery.MAP_KINDS_L0
@@ -133,7 +133,7 @@ def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(vault: Vault) -> No
 
 def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(vault: Vault) -> None:
     v, entity = vault, vault.entity_router()
-    run(entity.create(type_="project", id_="1", title="P"))
+    run(entity.create(type_="project", id_="1", title="P", body="Notes.\n"))
     _robin_at_acme(entity)
     menu = discovery.catalogue_section(v.ontology, v.graph, visibility=FULL)
     rows = {line.name: line for line in menu.ontology}

@@ -9,7 +9,9 @@ of ``list_tools()`` with unset members left out:
 - baseline bc1e6b4: 12 tools, 23,411 B, of which output schemas 13,387 B (9,832 B without);
 - impl/mcp-wire-v2: 8 tools, no output schemas, 7,935 B; the budget is 12,288 B;
 - entity-sensitivity: the ``sensitive`` opt-in on ``find`` and ``read`` and a clause in each
-  description, 9,166 B (``SNAPSHOT``).
+  description, 9,166 B;
+- every rule a write rule (ADR 0051): create and update say the body and label rules, a link not
+  created yet waits; find and intro said with fewer words to pay for it, 12,260 B (``SNAPSHOT``).
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.

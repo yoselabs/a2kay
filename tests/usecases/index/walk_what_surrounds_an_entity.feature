@@ -16,7 +16,7 @@ Feature: Walk what surrounds an entity
       """
     And the agent creates 22 claim entities with:
       """
-      {"id": "{i}", "parent": "project/7", "title": "Claim {i}"}
+      {"id": "{i}", "parent": "project/7", "title": "Claim {i}", "body": "Notes.\n"}
       """
     And a decision "Cache tide tables" with:
       """

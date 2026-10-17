@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 def _project(router: EntityRouter, id_: str = "137") -> None:
-    asyncio.run(router.create(type_="project", id_=id_, title="Ex"))
+    asyncio.run(router.create(type_="project", id_=id_, title="Ex", body="Notes.\n"))
 
 
 def test_a_create_holds_only_what_was_written(vault: Vault) -> None:
@@ -32,19 +32,19 @@ def test_a_create_holds_only_what_was_written(vault: Vault) -> None:
     _project(router)
     doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "README.md")
     assert set(doc.frontmatter) == {"title", "type", "created", "updated"}
-    assert doc.body == ""
+    assert doc.body == "Notes.\n"
 
 
 def test_an_omitted_title_is_refused(vault: Vault) -> None:
     router, _v = vault.entity_router(), vault
     with pytest.raises(TypeError, match="title"):
-        asyncio.run(router.create(type_="project", id_="201"))  # type: ignore[call-arg]
+        asyncio.run(router.create(type_="project", id_="201", body="Notes.\n"))  # type: ignore[call-arg]
 
 
 def test_a_blank_title_is_refused(vault: Vault) -> None:
     router, v = vault.entity_router(), vault
     with pytest.raises(ValidationFailedError, match="required_field"):
-        asyncio.run(router.create(type_="project", id_="201", title=""))
+        asyncio.run(router.create(type_="project", id_="201", title="", body="Notes.\n"))
     assert not list((v.layout.vault_root / "Projects").glob("201-*"))
 
 
@@ -71,7 +71,9 @@ def test_a_starting_value_is_the_fields_default(vault: Vault) -> None:
     """The file holds no `status`; the graph answers the kind's default."""
     router, v = vault.entity_router(), vault
     _project(router)
-    created = asyncio.run(router.create(type_="decision", fields=decider(router), parent="project/137", title="Use DuckDB"))
+    created = asyncio.run(
+        router.create(type_="decision", fields=decider(router), parent="project/137", title="Use DuckDB", body="Notes.\n")
+    )
     doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "decisions" / "0001-use-duckdb.md")
     assert "status" not in doc.frontmatter
     assert v.graph.props_for(f"kay://entity/{created.ref}")["status"] == ["accepted"]

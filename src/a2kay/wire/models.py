@@ -99,6 +99,8 @@ class TypeDescription(BaseModel):
     when_to_use: str = ""
     # How an entity of this kind is usually written (kinds-without-templates).
     guidance: str = ""
+    # What the body is for, as authored (expected|none|optional); when it may stay empty is a condition's `body: optional`.
+    body: str | None = None
     # The ingestion-constitution slice relevant to this type: the `global` rules plus
     # any scoped section whose heading matches a field this type declares. Read-only
     # prose sourced from `.a2kay/constitution.md`; null when absent (ingestion-constitution).
@@ -1013,11 +1015,24 @@ class KindField(_Lean):
     ``fields`` are the inline kind's own.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("list", "default", "enum", "classes", "targets", "one_of", "inherited_from", "fields")
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "required_when",
+        "list",
+        "default",
+        "enum",
+        "classes",
+        "targets",
+        "one_of",
+        "inherited_from",
+        "fields",
+    )
 
     name: str
     type: str
     required: bool = False
+    #: When the field is required though ``required`` is false: the kind's conditions that name it
+    #: (``status is refused``).
+    required_when: builtins.list[str] | None = None
     # True for a list field; left out otherwise. Named as the wire names it, so the members
     # below spell the builtin `builtins.list`.
     list: bool | None = None
@@ -1052,16 +1067,56 @@ class KindAspect(_Lean):
     guidance: str | None = None
 
 
-class KindStructure(_Lean):
-    """One kind's structure: what ``intro(kind=…)`` returns, and what a write refused for
-    its fields carries in ``details.kind``. ``aspects`` are the ones that may attach to it."""
+class KindBody(_Lean):
+    """What a kind's body is for (ADR 0051): ``policy`` expected|none|optional|derived, and the
+    states in which an ``expected`` body may stay empty (``status: refused with refused_because``)."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("handle", "time", "summary", "parents", "children", "inline_in", "aspects")
+    _OMIT: ClassVar[tuple[str, ...]] = ("empty_when",)
+
+    policy: str
+    empty_when: builtins.list[str] | None = None
+
+
+class KindStructure(_Lean):
+    """One kind's whole contract: what ``intro(kind=…)`` returns, every rule a write of it applies
+    (ADR 0051). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
+    sections whose heading is a field of the kind."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "guidance",
+        "id",
+        "handle",
+        "placement",
+        "body",
+        "rules",
+        "unique",
+        "attach",
+        "time",
+        "summary",
+        "parents",
+        "children",
+        "inline_in",
+        "aspects",
+        "constitution",
+    )
 
     kind: str
     when_to_use: str = ""
+    #: How an entity of the kind is usually written: its body sections, what to link.
+    guidance: str | None = None
+    #: What an id is and how one is minted when a create names none (``instant: …``).
+    id: str | None = None
     #: How the kind is numbered under its parent (``ADR {n:04}``): write ``[[ADR 0007]]`` inside a project.
     handle: str | None = None
+    #: Where its file goes; ``{parent_path}`` means a create needs a ``parent``.
+    placement: str | None = None
+    body: KindBody | None = None
+    #: What holds while a field has a value, beyond a required field (a body section, a value refused).
+    rules: list[str] | None = None
+    #: Fields no two entities of the kind may share a value of.
+    unique: list[str] | None = None
+    #: How a file is attached on create or update.
+    attach: str | None = None
     time: list[str] | None = None
     summary: list[str] | None = None
     fields: list[KindField] = []
@@ -1069,6 +1124,7 @@ class KindStructure(_Lean):
     children: list[KindLink] | None = None
     inline_in: list[str] | None = None
     aspects: list[KindAspect] | None = None
+    constitution: str | None = None
 
 
 class AskLine(BaseModel):

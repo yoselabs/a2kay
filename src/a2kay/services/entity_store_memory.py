@@ -41,6 +41,7 @@ from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
+from a2kay.services.content_checks import EntityNames
 from a2kay.services.entity_store import (
     AttachmentBytes,
     AttachmentRef,
@@ -212,9 +213,9 @@ class MemoryEntityStore:
             updated=now,
             aspects=attached(held_fields, schema),
         )
-        self._validate_or_raise(held)
+        warnings = self._validate_or_raise(held)
         self._held[str(ref)] = held
-        return CreateOutcome(entity=held.entity())
+        return CreateOutcome(entity=held.entity(), warnings=warnings)
 
     def save(
         self,
@@ -292,9 +293,9 @@ class MemoryEntityStore:
         if also:
             candidate.fields = {**candidate.fields, **also}  # anchoring rides on a real change only
         candidate.updated = datetime.now(UTC)
-        self._validate_or_raise(candidate)
+        warnings = self._validate_or_raise(candidate, before=current)
         self._held[str(ref)] = candidate
-        return SaveOutcome(entity=candidate.entity(), changed=True)
+        return SaveOutcome(entity=candidate.entity(), changed=True, warnings=warnings)
 
     def _check_version(self, ref: EntityURI, if_version: str | None, *, force: bool) -> None:
         current = self.get(ref)
@@ -374,13 +375,17 @@ class MemoryEntityStore:
         chosen = rules.choose(list(held.blobs), name, type_=ref.type, id_=ref.id)
         return chosen, held.blobs[chosen]
 
-    def _validate_or_raise(self, held: _Held) -> None:
+    def _validate_or_raise(self, held: _Held, *, before: Entity | None = None) -> list[str]:
         def holders(name: str, value: str) -> list[str]:
             return [uri for uri, other in self._held.items() if other.type == held.type and str(other.fields.get(name)) == value]
 
         above = self._held.get(str(held.parent)) if held.parent is not None else None
-        refuse_blocked(self._validation.validate_entity(held.entity(), parent=above.entity() if above is not None else None))
+        names = EntityNames([other.entity() for other in self._held.values()], self._ontology.schemas)
+        warnings = refuse_blocked(
+            self._validation.validate_entity(held.entity(), parent=above.entity() if above is not None else None, names=names, held=before)
+        )
         duplicate_value(self._schema(held.type), held.fields, holders, entity_ref(held.type, held.id))
+        return warnings
 
 
 __all__ = ["MemoryEntityStore"]
