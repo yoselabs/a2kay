@@ -142,19 +142,19 @@ def test_projection_round_trips(tmp_path: Path) -> None:
 
     schema = EntityType(
         id=IdSpec(type="slug"),
-        name="artifact",
-        file_pattern="Artifacts/{slug}.md",
+        name="doc",
+        file_pattern="Docs/{slug}.md",
         shape="leaf",
         when_to_use="A produced deliverable projected from a raw source.",
         projection=ProjectionSpec(source_role="source"),
     )
     store = OntologyStore(dir_=tmp_path)
     store.upsert(schema)
-    assert "projection" in (tmp_path / "artifact.yml").read_text(encoding="utf-8")
+    assert "projection" in (tmp_path / "doc.yml").read_text(encoding="utf-8")
 
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
-    loaded = fresh.get("artifact")
+    loaded = fresh.get("doc")
     assert loaded.projection is not None
     assert loaded.projection.source_role == "source"
 
@@ -206,8 +206,8 @@ def test_nested_fields_round_trip(tmp_path: Path) -> None:
     """nested-field-validation: object/list[object] sub-fields survive load/dump."""
     schema = EntityType(
         id=IdSpec(type="number"),
-        name="company",
-        file_pattern="Companies/{id}-{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{id}-{slug}/README.md",
         shape="container",
         fields=(
             FieldSpec(
@@ -226,7 +226,7 @@ def test_nested_fields_round_trip(tmp_path: Path) -> None:
 
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
-    stmt = next(f for f in fresh.get("company").fields if f.name == "statements")
+    stmt = next(f for f in fresh.get("org").fields if f.name == "statements")
     assert stmt.type == "list[object]"
     assert stmt.fields is not None
     sub = {f.name: f for f in stmt.fields}
@@ -401,7 +401,7 @@ def test_a_field_may_be_a_link_to_different_kinds_or_a_string_with_a_different_e
     """The type is the shape of the value: links to different kinds, and enums of different values, are one type."""
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_kind_with("a", "ref", "link[person]"))
-    store.upsert(_kind_with("b", "ref", "link[company]"))
+    store.upsert(_kind_with("b", "ref", "link[org]"))
     store.upsert(_kind_with("c", "state", "string"))
     store.upsert(_kind_with("d", "state", "enum[open < done]"))
 

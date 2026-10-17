@@ -30,7 +30,7 @@ def _version(c: Components, ref: str) -> str:
 # W3 — a forced delete of a parent left its children at the top level.
 def test_force_does_not_delete_a_parent_with_children(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
-    child = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
+    child = run(c.entity_router.create(type_="assessment", title="C", parent="project/1", body="x")).ref
     with pytest.raises(AppError) as err:
         run(c.entity_router.delete(ref="project/1", force=True))
     assert "children" in str(err.value)
@@ -41,7 +41,7 @@ def test_force_does_not_delete_a_parent_with_children(c: Components) -> None:
 def test_a_move_changes_the_version(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     run(c.entity_router.create(type_="project", id_="2", title="Q", body="Notes.\n"))
-    ref = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
+    ref = run(c.entity_router.create(type_="assessment", title="C", parent="project/1", body="x")).ref
     before = _version(c, ref)
     run(c.entity_router.update(ref=ref, version=before, parent="project/2"))
     assert _version(c, ref) != before
@@ -54,7 +54,7 @@ _LONG = "".join(f"## Part {i}\n\n" + "words " * 400 + "\n\n" for i in range(12))
 
 
 def test_a_partial_version_without_its_suffix_cannot_replace_the_body(c: Components) -> None:
-    ref = run(c.entity_router.create(type_="capture", title="Long", body=_LONG)).ref
+    ref = run(c.entity_router.create(type_="inbox", title="Long", body=_LONG)).ref
     cut = run(c.entity_router.read(ref=ref)).meta.version
     assert cut.endswith("~part")
     with pytest.raises(AppError):
@@ -63,7 +63,7 @@ def test_a_partial_version_without_its_suffix_cannot_replace_the_body(c: Compone
 
 
 def test_a_partial_version_still_takes_edits_and_fields(c: Components) -> None:
-    ref = run(c.entity_router.create(type_="capture", title="Long", body=_LONG)).ref
+    ref = run(c.entity_router.create(type_="inbox", title="Long", body=_LONG)).ref
     cut = run(c.entity_router.read(ref=ref)).meta.version
     run(c.entity_router.update(ref=ref, version=cut, fields={"title": "Longer"}))
     assert run(c.entity_router.read(ref=ref)).title == "Longer"
@@ -73,22 +73,22 @@ def test_a_partial_version_still_takes_edits_and_fields(c: Components) -> None:
 def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     first = {"date": "2026-10-01"}
-    sig = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
-    claim = run(c.entity_router.create(type_="claim", title="C", parent="project/1", fields={"evidence": [sig]}, body="x")).ref
+    sig = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
+    assessment = run(c.entity_router.create(type_="assessment", title="C", parent="project/1", fields={"evidence": [sig]}, body="x")).ref
     run(c.entity_router.delete(ref=sig, force=True))
     later = {"date": "2026-10-02"}
-    namesake = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=later, body="x")).ref
+    namesake = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=later, body="x")).ref
     assert namesake != sig  # a deleted slug is not given out again (a2kay-p0h0.86)
     assert run(c.graph_router.query(backlinks_of=namesake)).items == []
-    assert "evidence" not in run(c.entity_router.read(ref=claim)).fields
+    assert "evidence" not in run(c.entity_router.read(ref=assessment)).fields
 
 
 # r9 — a refused delete says where each link sits, and how to remove it.
 def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     first = {"date": "2026-10-01"}
-    sig = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
-    run(c.entity_router.create(type_="claim", title="C", parent="project/1", fields={"evidence": [sig]}, body=f"Cites [[{sig}]]."))
+    sig = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
+    run(c.entity_router.create(type_="assessment", title="C", parent="project/1", fields={"evidence": [sig]}, body=f"Cites [[{sig}]]."))
     with pytest.raises(AppError) as err:
         run(c.entity_router.delete(ref=sig))
     vias = sorted(link["via"] for link in err.value.details["links"])
@@ -99,7 +99,7 @@ def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Compo
 
 # r9 — a one-line edit quoting two words is ordinary text, not a double-escaped body.
 def test_a_one_line_edit_with_double_quotes_is_accepted(c: Components) -> None:
-    made = run(c.entity_router.create(type_="capture", title="Note", body="A vendor blog is measured.\nSecond line.\n"))
+    made = run(c.entity_router.create(type_="inbox", title="Note", body="A vendor blog is measured.\nSecond line.\n"))
     edit = BodyEdit(old_string="A vendor blog is measured.", new_string='A vendor blog is "asserted", never "measured".')
     run(c.entity_router.update(ref=made.ref, version=made.version, edits=[edit]))
     assert '"asserted"' in run(c.entity_router.read(ref=made.ref)).body

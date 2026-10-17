@@ -57,18 +57,18 @@ def test_the_expansion_is_not_written_back(tmp_path: Path) -> None:
 
 
 def test_a_vault_may_override_the_inline_kind(tmp_path: Path) -> None:
-    claim = (
-        "name: statement\nstorage: inline\nkey: text\nwhen_to_use: A claim.\n"
+    assessment = (
+        "name: statement\nstorage: inline\nkey: text\nwhen_to_use: An assessment.\n"
         "fields:\n  - name: text\n    type: string\n    required: true\n"
     )
-    store = _store(tmp_path, ("statement", claim), ("person", _PERSON))
+    store = _store(tmp_path, ("statement", assessment), ("person", _PERSON))
     field = next(f for f in store.get("person").fields if f.name == "statements")
     assert field.item_key == "text"
 
 
 def test_an_unknown_inline_kind_is_a_load_finding(tmp_path: Path) -> None:
-    store = _store(tmp_path, ("person", _PERSON.replace("list[statement]", "list[claim]")))
-    assert any("claim" in f for f in store.load_findings())
+    store = _store(tmp_path, ("person", _PERSON.replace("list[statement]", "list[assessment]")))
+    assert any("assessment" in f for f in store.load_findings())
 
 
 def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) -> None:
@@ -78,7 +78,7 @@ def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) 
         name="note",
         file_pattern="Notes/{slug}.md",
         shape="leaf",
-        fields=(FieldSpec(name="claims", type="list[claim]"),),
+        fields=(FieldSpec(name="assessments", type="list[assessment]"),),
     )
     with pytest.raises(A2KayError) as exc:
         store.upsert(kind)
@@ -89,7 +89,7 @@ def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) 
     "raw",
     [
         pytest.param(
-            {"name": "claim", "storage": "inline", "key": "text", "when_to_use": "x", "fields": [{"name": "text"}]},
+            {"name": "assessment", "storage": "inline", "key": "text", "when_to_use": "x", "fields": [{"name": "text"}]},
             id="an-inline-kind-without-a-file-pattern",
         ),
         pytest.param(
@@ -100,7 +100,7 @@ def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) 
                 "shape": "container",
                 "when_to_use": "x",
                 "fields": [
-                    {"name": "employer", "type": "list[link[company]]"},
+                    {"name": "employer", "type": "list[link[org]]"},
                     {"name": "statements", "type": "list[statement]"},
                     {"name": "strength", "type": "enum[asserted < documented]", "default": "documented"},
                 ],
@@ -117,7 +117,7 @@ def test_meta_schema_accepts(raw: dict[str, object]) -> None:
     ("raw", "named"),
     [
         pytest.param(
-            {"name": "claim", "storage": "inline", "key": "nope", "when_to_use": "x", "fields": [{"name": "text"}]},
+            {"name": "assessment", "storage": "inline", "key": "nope", "when_to_use": "x", "fields": [{"name": "text"}]},
             "key",
             id="requires-the-key-to-be-a-field",
         ),

@@ -1,7 +1,7 @@
 """What gets embedded, in what order, and what a rebuild reuses (find-fuzzy-tier D9, D10).
 
 Never loads the model: the embedder is a counting fake. The order is entities first, then
-calls, then artifacts, then markdown no kind places — so the fuzzy tier answers about the
+calls, then docs, then markdown no kind places — so the fuzzy tier answers about the
 entities long before a large vault's documents are through. The cache sits beside the
 index in its own file, so a rebuilt index embeds nothing it has embedded before.
 """
@@ -61,7 +61,7 @@ def _components(tmp_path: Path) -> Components:
     install_fixture_kinds(layout.ontology_dir)
     root = layout.vault_root
     # Written in the order the walk would NOT embed them in.
-    _write(root, "Docs/zephyr-brief.md", "---\ntype: artifact\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
+    _write(root, "Docs/zephyr-brief.md", "---\ntype: doc\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
     _write(
         root,
         "Calls/2026/09/zephyr-sync.md",
@@ -82,16 +82,16 @@ def _kinds(store: SearchStore, n: int = 100) -> list[str | None]:
 
 
 def _rank(kind: str | None) -> int:
-    return {"call": 1, "artifact": 2, None: 3}.get(kind, 0)
+    return {"call": 1, "doc": 2, None: 3}.get(kind, 0)
 
 
-def test_entities_embed_first_then_calls_then_artifacts_then_loose_markdown(tmp_path: Path) -> None:
+def test_entities_embed_first_then_calls_then_docs_then_loose_markdown(tmp_path: Path) -> None:
     c = _components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
 
     kinds = _kinds(c.search)
 
-    assert {"note", "call", "artifact", None} <= set(kinds)
+    assert {"note", "call", "doc", None} <= set(kinds)
     assert [_rank(k) for k in kinds] == sorted(_rank(k) for k in kinds)
 
 

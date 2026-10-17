@@ -83,7 +83,7 @@ under, derived from where it is stored. `title` is a property over `fields`, nev
 
 **Writing rules** (each a [write rule](#write-rule); also in the engine constitution): a title is plain
 text, no link markup (`title_markup`); link as `[[type/id|label]]`, never a file path (`path_link`); a
-label is one of the target's names — its title, an alias or its handle — never its kind (`|signal`),
+label is one of the target's names — its title, an alias or its handle — never its kind (`|observation`),
 status (`|refused`) or evidence (`|WBS`), so a short name goes in the target's `aliases`
 (`link_label_mismatch`); a value for a declared field goes in that field, never in `extra`
 (`known_key_in_extra`); a kind that expects a body gets one ([body policy](#body-policy)); an id fits
@@ -479,7 +479,7 @@ read shows it as `{ref, title}`: `ref` is the target the graph binds now (null w
 `title` that target's current title, else the text as written. Code: `core.link.Link`.
 
 ### anchored link
-**A link stored on its target's `type/id`**: `[[company/85|Acme]]` on disk. A rename, a move or
+**A link stored on its target's `type/id`**: `[[org/85|Acme]]` on disk. A rename, a move or
 a namesake cannot change what it points at; the display text is kept current by
 `admin.resync_link_names`. A link the agent names unambiguously is stored anchored; a
 name-only link already in a file is anchored only when a2kay writes that entity. _Avoid_:
@@ -500,7 +500,7 @@ the item has no `id`, gives it its identity. A field of another kind holds them 
 `list[<inline kind>]`; each item is indexed as a node owned by that entity. Code:
 `InlineKind`, `OntologyStore.inline_kinds`. No shipped plugin declares one; a vault or a plugin may (the tests use a fixture).
 
-### capture
+### inbox
 **Anything that arrived unclassified and waits to be triaged** — a file from the drop folder, a
 dictated idea, an inbox note — at `Inbox/{id}-{slug}.md` (ontology-v2; replaced `dropped_file`). It
 must leave: `absorbed` into a real entity (`absorbed_into`), `parked` for later, `triaged`, or
@@ -535,16 +535,16 @@ hides a name outside; the inner one wins, so it is never refused).
 ## Kinds (the kernel plugin, ontology-v2)
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
-capture and containers:
+inbox and containers:
 
 ```
-documents   source (theirs) · call (a recording) · artifact (ours)
-happened    signal          — dated, attributed; can go stale, cannot be wrong about having happened
-believed    claim           — could be wrong
-acted       option (could do) · decision (chose) · question (unknown) · probe (test)
+documents   source (theirs) · call (a recording) · doc (ours)
+happened    observation     — dated, attributed; can go stale, cannot be wrong about having happened
+believed    assessment      — could be wrong
+acted       option (could do) · decision (chose) · question (unknown) · experiment (test)
 lists       list → list_item (declares its item fields)
-capture     capture (must be triaged) · journal (one day)
-containers  project · research · person · company
+inbox       inbox (must be triaged) · journal (one day)
+containers  project · research · person · org
 ```
 
 ### source
@@ -553,56 +553,56 @@ handed over. One per document (`url` is unique); never holds our conclusions.
 
 ### call
 **A recording or transcript of a conversation**, keyed by its start instant. What was said in it
-becomes signals that cite it.
+becomes observations that cite it.
 
-### artifact
+### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
 `doc_type` says which. At the root when it belongs to no project. Absorbed `scoping_doc` and `note`.
 
 ### research
-**A question and the reasoning that answers it.** Its findings are claims, backed by signals and
-sources. The body opens with `## Findings`, a list of what we found, each line linking its claim;
+**A question and the reasoning that answers it.** Its findings are assessments, backed by observations and
+sources. The body opens with `## Findings`, a list of what we found, each line linking its assessment;
 then `## Question`, since the title may name only a topic. A research has a `horizon` like a project
-and no verdict field. One `find(parent=<research>, type="claim")` lists every claim with its
+and no verdict field. One `find(parent=<research>, type="assessment")` lists every assessment with its
 status. A project takes the same parts; a part lives under whoever made it and the other links to
-it. Not a report (that is an artifact).
+it. Not a report (that is a doc).
 
-### signal
+### observation
 **Something that happened, was said or was measured on a date**, with who said it (`attributed_to`)
-and where it came from (`derived_from`). A fact about a company is a signal `about` it. It can go stale
+and where it came from (`derived_from`). A fact about an org is an observation `about` it. It can go stale
 but cannot be wrong about having happened.
 
-### claim
-**A proposition that could be wrong.** A hypothesis is an open claim that names what would prove it
-wrong; a finding is a supported claim, usually with `expires`; a need ("clients lack X") is a claim.
+### assessment
+**A proposition that could be wrong.** A hypothesis is an open assessment that names what would prove it
+wrong; a finding is a supported assessment, usually with `expires`; a need ("clients lack X") is an assessment.
 Backed by `evidence`, weakened by `counter_evidence`; how sure we are is read from its status and the
 strength of its evidence, never written as a field. _Avoid_: statement, hypothesis (as a kind).
 
 ### option
-**Something we could build or do**, resting on claims (`evidence`) or undercut by them
+**Something we could build or do**, resting on assessments (`evidence`) or undercut by them
 (`counter_evidence`). A decision chooses or refuses it. _Avoid_: mechanism, candidate (as a kind).
 
 ### decision
-**A choice that was made.** It rests on claims (`evidence`), chooses or refuses options, and says what
+**A choice that was made.** It rests on assessments (`evidence`), chooses or refuses options, and says what
 it accepts (`consequences`). A choice not yet made is an option.
 
 ### question
-**An unknown**: one that blocks work (`blocking`), one we must ask someone (`request`), or two claims
+**An unknown**: one that blocks work (`blocking`), one we must ask someone (`request`), or two assessments
 that cannot both be true (`tension`). What it holds up is in `blocks`. Answered by a decision, a
-probe or a signal. Not an
+experiment or an observation. Not an
 [ask](#ask), which is the system asking the owner.
 
-### probe
-**A test of claims whose outcomes were written before it ran** — a spike, an experiment, one pass
-of agents sent to check a claim. It cannot run without an `## Outcomes` section.
+### experiment
+**A test of assessments whose outcomes were written before it ran** — a spike, a trial, one pass
+of agents sent to check an assessment. It cannot run without an `## Outcomes` section.
 
 ### horizon
 **Whether a project or a research ends.** `bounded`: a delivery, a trip, a build, a question that
 gets answered. `ongoing`: career, health, home, a topic followed for years — it has no done status. A bounded project inside an ongoing one names it in `part_of`. _Avoid_: area.
 
 ### decompose only on reference
-**The rule for splitting a document into entities**: a piece of a document becomes its own signal,
-claim, decision or question only when another entity links to it or it has a status of its own.
+**The rule for splitting a document into entities**: a piece of a document becomes its own observation,
+assessment, decision or question only when another entity links to it or it has a status of its own.
 Everything else stays text in the document.
 
 ### Ontology

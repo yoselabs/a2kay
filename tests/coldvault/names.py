@@ -1,6 +1,6 @@
 """Fictional name and word pools for the cold vault (AGENTS.md §2: no real data).
 
-Every person here is invented. Company names are the well-known placeholder set
+Every person here is invented. Org names are the well-known placeholder set
 (Acme, Fabrikam, Contoso, ...). The word pool is plain English so codespell stays
 quiet, and it deliberately leaves out every word a question searches for:
 `continuous`, `integration`, `fabrikam`, `agent`, `skills`, `vault`, `results`,
@@ -21,7 +21,7 @@ LAST_NAMES: tuple[str, ...] = (
     "Mossgrove", "Nettlebed", "Oakhurst", "Pebbleton", "Quarrington", "Rushmere",
 )  # fmt: skip
 
-COMPANIES: tuple[str, ...] = (
+ORGS: tuple[str, ...] = (
     "Acme", "Fabrikam", "Contoso", "Zephyr", "Northwind", "Tailspin",
     "Wingtip", "Litware", "Adatum", "Proseware", "Lucerne", "Coho",
 )  # fmt: skip

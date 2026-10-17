@@ -28,7 +28,7 @@ __a2kay_job__ = {
     "schedule": "1d",
     "triggers": ["profile.updated"],
     "needs": ["llm"],
-    "kinds": ["artifact"],
+    "kinds": ["doc"],
     "timeout_seconds": 300,
 }
 
@@ -54,7 +54,7 @@ def run(ctx: JobCtx) -> dict[str, Any]:
     links_summary = "\n".join(f"- {b['source_uri']} ({b['edge_type']})" for b in backlinks) or "(none yet)"
 
     # Recent activity: a light sample of the highest-volume type for freshness.
-    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type_="artifact", limit=10).items) if t]
+    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type_="doc", limit=10).items) if t]
     recent_summary = "\n".join(f"- {t}" for t in recent_titles) or "(none yet)"
 
     prompt = (

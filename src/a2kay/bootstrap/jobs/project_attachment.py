@@ -3,8 +3,8 @@
 The projection job (attachment-projection D4). It runs in the sandboxed job
 runtime — never on the write path — and is wired two ways:
 
-- **reactive:** triggered on a projecting kind's create/update (``artifact.created``
-  / ``artifact.updated``); the change-bus passes the changed ``node_uris`` as args,
+- **reactive:** triggered on a projecting kind's create/update (``doc.created``
+  / ``doc.updated``); the change-bus passes the changed ``node_uris`` as args,
   so the job projects exactly the entity that changed.
 - **backstop:** a ``schedule`` sweep re-projects any entity left ``pending`` (a
   crash between mark-pending and completion), enumerated via ``ctx.graph.pending()``.
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 __a2kay_job__ = {
     "name": "project-attachment",
     "schedule": "1h",
-    "triggers": ["artifact.created", "artifact.updated"],
+    "triggers": ["doc.created", "doc.updated"],
     "timeout_seconds": 300,
 }
 

@@ -10,17 +10,17 @@ Feature: Retire an entity cleanly
       ## Plan
       Move the harbor.
       """
-    And a signal "Gauge 3 drifted" with:
+    And an observation "Gauge 3 drifted" with:
       """
       {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01"}}
       """
-    And a claim "Tide tables are wrong" with:
+    And an assessment "Tide tables are wrong" with:
       """
       {
         "id": "31",
         "parent": "project/7",
-        "fields": {"evidence": ["signal/gauge-drift"]},
-        "body": "See [[signal/gauge-drift]] for the drift.\n"
+        "fields": {"evidence": ["observation/gauge-drift"]},
+        "body": "See [[observation/gauge-drift]] for the drift.\n"
       }
       """
 
@@ -28,57 +28,57 @@ Feature: Retire an entity cleanly
   Scenario: A delete refused for its links names each one, and goes through once they are removed
     When the agent calls "delete" with:
       """
-      {"ref": "signal/gauge-drift"}
+      {"ref": "observation/gauge-drift"}
       """
     Then the call is refused with "referenced_required"
     And the refusal matches:
       """
-      {"details": {"links": [{"ref": "claim/31", "via": "field:evidence"}, {"ref": "claim/31", "via": "body"}]}}
+      {"details": {"links": [{"ref": "assessment/31", "via": "field:evidence"}, {"ref": "assessment/31", "via": "body"}]}}
       """
     When the agent calls "update" with:
       """
       {
-        "ref": "claim/31",
-        "remove": {"evidence": ["signal/gauge-drift"]},
-        "edits": [{"old_string": "[[signal/gauge-drift]]", "new_string": "the gauge log"}]
+        "ref": "assessment/31",
+        "remove": {"evidence": ["observation/gauge-drift"]},
+        "edits": [{"old_string": "[[observation/gauge-drift]]", "new_string": "the gauge log"}]
       }
       """
     And the agent calls "delete" with:
       """
-      {"ref": "signal/gauge-drift"}
+      {"ref": "observation/gauge-drift"}
       """
-    Then "signal/gauge-drift" does not exist
+    Then "observation/gauge-drift" does not exist
 
   Scenario: A forced delete turns a body link into text, removes a field link, and names who it touched
     When the agent calls "delete" with:
       """
-      {"ref": "signal/gauge-drift", "force": true}
+      {"ref": "observation/gauge-drift", "force": true}
       """
-    Then the result field "dangling_referrers" is "claim/31"
-    And "signal/gauge-drift" does not exist
-    And the entity "claim/31" field "fields.evidence" is not set
-    When the agent reads section "*" of "claim/31"
-    Then the section text contains "See signal/gauge-drift for the drift."
+    Then the result field "dangling_referrers" is "assessment/31"
+    And "observation/gauge-drift" does not exist
+    And the entity "assessment/31" field "fields.evidence" is not set
+    When the agent reads section "*" of "assessment/31"
+    Then the section text contains "See observation/gauge-drift for the drift."
     And the section text does not contain "[["
 
   @bug:a2kay-wev7
   Scenario: A link in a body alone still holds the delete
-    Given a signal "Gauge 4 drifted" with:
+    Given an observation "Gauge 4 drifted" with:
       """
       {"id": "gauge-four", "parent": "project/7", "fields": {"date": "2026-09-02"}}
       """
-    And an artifact "Gauge log" with:
+    And a doc "Gauge log" with:
       """
-      {"id": "gauge-log", "parent": "project/7", "body": "Drift seen in [[signal/gauge-four]].\n"}
+      {"id": "gauge-log", "parent": "project/7", "body": "Drift seen in [[observation/gauge-four]].\n"}
       """
     When the agent calls "delete" with:
       """
-      {"ref": "signal/gauge-four"}
+      {"ref": "observation/gauge-four"}
       """
     Then the call is refused with "referenced_required"
     And the refusal matches:
       """
-      {"details": {"links": [{"ref": "artifact/gauge-log", "via": "body"}]}}
+      {"details": {"links": [{"ref": "doc/gauge-log", "via": "body"}]}}
       """
 
   @bug:a2kay-p0h0.82
@@ -90,47 +90,47 @@ Feature: Retire an entity cleanly
     Then the call is refused with "referenced_required"
     And the refusal matches:
       """
-      {"details": {"reason": "has_children", "children": ["claim/31", "signal/gauge-drift"]}}
+      {"details": {"reason": "has_children", "children": ["assessment/31", "observation/gauge-drift"]}}
       """
-    And the entity "claim/31" field "ancestors.-1.ref" is "project/7"
+    And the entity "assessment/31" field "ancestors.-1.ref" is "project/7"
 
   @bug:a2kay-p0h0.75
   Scenario: A deleted number is never minted again
-    Given a capture "Check gauge 1" with:
+    Given an inbox "Check gauge 1" with:
       """
       {"fields": {"subtype": "task"}}
       """
-    And a capture "Check gauge 2" with:
+    And an inbox "Check gauge 2" with:
       """
       {"fields": {"subtype": "task"}}
       """
     When the agent calls "delete" with:
       """
-      {"ref": "capture/2"}
+      {"ref": "inbox/2"}
       """
     And the agent calls "create" with:
       """
-      {"type": "capture", "title": "Check gauge 3"}
+      {"type": "inbox", "title": "Check gauge 3"}
       """
-    Then the result field "ref" is "capture/3"
+    Then the result field "ref" is "inbox/3"
 
   @bug:a2kay-p0h0.86
   Scenario: A deleted name is never given to a new entity
-    Given a signal "Gauge 5 drifted" with:
+    Given an observation "Gauge 5 drifted" with:
       """
       {"parent": "project/7", "fields": {"date": "2026-09-03"}}
       """
     When the agent calls "delete" with:
       """
-      {"ref": "signal/gauge-5-drifted"}
+      {"ref": "observation/gauge-5-drifted"}
       """
     And the agent calls "create" with:
       """
-      {"type": "signal", "title": "Gauge 5 drifted", "parent": "project/7", "fields": {"date": "2026-09-04"}, "body": "Notes on Gauge 5 drifted.\n"}
+      {"type": "observation", "title": "Gauge 5 drifted", "parent": "project/7", "fields": {"date": "2026-09-04"}, "body": "Notes on Gauge 5 drifted.\n"}
       """
-    Then the result field "ref" is "signal/gauge-5-drifted-2"
+    Then the result field "ref" is "observation/gauge-5-drifted-2"
     When the agent calls "create" with:
       """
-      {"type": "signal", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05"}, "body": "Notes on Gauge 5 drifted again.\n"}
+      {"type": "observation", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05"}, "body": "Notes on Gauge 5 drifted again.\n"}
       """
     Then the call is refused with "id_exists"

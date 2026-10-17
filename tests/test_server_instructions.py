@@ -25,19 +25,19 @@ if TYPE_CHECKING:
 
 
 def _vault(tmp_path: Path) -> Components:
-    # The numbered test plugin: it has the `company` kind an employer links to.
+    # The numbered test plugin: it has the `org` kind an employer links to.
     return init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
 def _with_kernel(c: Components) -> None:
-    asyncio.run(c.entity_router.create(type_="company", title="Acme", id_="7"))
-    asyncio.run(c.entity_router.create(type_="company", title="Fabrikam", id_="8"))
+    asyncio.run(c.entity_router.create(type_="org", title="Acme", id_="7"))
+    asyncio.run(c.entity_router.create(type_="org", title="Fabrikam", id_="8"))
     asyncio.run(
         c.entity_router.create(
             type_="profile",
             id_="me",
             title="Robin Vale",
-            fields={"legal_name": "Robin Q. Vale-Smythe", "role": "Engineer", "employer": ["[[company/7]]", "[[company/8]]"]},
+            fields={"legal_name": "Robin Q. Vale-Smythe", "role": "Engineer", "employer": ["[[org/7]]", "[[org/8]]"]},
             body="Private notes nobody else reads.",
         )
     )

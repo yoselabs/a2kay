@@ -34,10 +34,10 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, GraphStore]:
     return entity, GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root), v.graph
 
 
-def _capture(entity: EntityRouter, n: int, **fields: Any) -> None:
-    made = run(entity.create(type_="capture", id_=str(n), title=f"Capture {n}", fields=fields))
+def _inbox(entity: EntityRouter, n: int, **fields: Any) -> None:
+    made = run(entity.create(type_="inbox", id_=str(n), title=f"Inbox {n}", fields=fields))
     if "arrived_at" not in fields:
-        # A create stamps arrived_at now (r3 W9); these tests need a capture without one.
+        # A create stamps arrived_at now (r3 W9); these tests need an inbox item without one.
         run(entity.update(ref=made.ref, version=made.version, fields={"arrived_at": None}))
 
 
@@ -72,9 +72,9 @@ def test_a_declared_field_is_indexed_typed(tmp_path: Path) -> None:
 
 def test_when_is_the_kinds_time_field_else_created(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    _capture(entity, 1, arrived_at="2026-07-02T09:00:00Z")
-    _capture(entity, 2)
-    rows = {it.id: it for it in _query(graph, type_="capture").items}
+    _inbox(entity, 1, arrived_at="2026-07-02T09:00:00Z")
+    _inbox(entity, 2)
+    rows = {it.id: it for it in _query(graph, type_="inbox").items}
     assert rows["1"].when == "2026-07-02T09:00:00Z"
     assert rows["1"].when_source is None  # a real domain time says nothing more
     assert rows["2"].when is not None
@@ -87,9 +87,9 @@ def test_when_is_the_kinds_time_field_else_created(tmp_path: Path) -> None:
 def test_order_by_when_both_ways(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     for n, day in [(1, "2026-07-20"), (2, "2026-06-01"), (3, "2026-07-03")]:
-        _capture(entity, n, arrived_at=f"{day}T09:00:00Z")
-    assert _ids(_query(graph, type_="capture", order="when")) == ["2", "3", "1"]
-    assert _ids(_query(graph, type_="capture", order="-when")) == ["1", "3", "2"]
+        _inbox(entity, n, arrived_at=f"{day}T09:00:00Z")
+    assert _ids(_query(graph, type_="inbox", order="when")) == ["2", "3", "1"]
+    assert _ids(_query(graph, type_="inbox", order="-when")) == ["1", "3", "2"]
 
 
 def test_order_by_an_int_field_is_numeric_not_text(tmp_path: Path) -> None:
@@ -103,11 +103,11 @@ def test_order_by_an_int_field_is_numeric_not_text(tmp_path: Path) -> None:
 def test_keyset_pages_through_equal_sort_values_once_each(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     for n in range(1, 6):
-        _capture(entity, n, arrived_at="2026-07-02T09:00:00Z")
+        _inbox(entity, n, arrived_at="2026-07-02T09:00:00Z")
     seen: list[str] = []
     cursor = None
     for _ in range(10):  # bounded: a cursor that never ends must fail, not hang
-        page = _query(graph, type_="capture", order="-when", limit=2, cursor=cursor)
+        page = _query(graph, type_="inbox", order="-when", limit=2, cursor=cursor)
         seen += _ids(page)
         cursor = page.next_cursor
         if cursor is None:
@@ -117,15 +117,15 @@ def test_keyset_pages_through_equal_sort_values_once_each(tmp_path: Path) -> Non
 
 def test_a_missing_sort_value_sorts_last_and_pages_once(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    _capture(entity, 1, arrived_at="2026-07-03T09:00:00Z")
-    _capture(entity, 2)
-    _capture(entity, 3, arrived_at="2026-07-01T09:00:00Z")
-    _capture(entity, 4)
+    _inbox(entity, 1, arrived_at="2026-07-03T09:00:00Z")
+    _inbox(entity, 2)
+    _inbox(entity, 3, arrived_at="2026-07-01T09:00:00Z")
+    _inbox(entity, 4)
     for order in ("arrived_at", "-arrived_at"):
         seen: list[str] = []
         cursor = None
         for _ in range(10):
-            page = _query(graph, type_="capture", order=order, limit=1, cursor=cursor)
+            page = _query(graph, type_="inbox", order=order, limit=1, cursor=cursor)
             seen += _ids(page)
             cursor = page.next_cursor
             if cursor is None:
@@ -140,28 +140,28 @@ def test_a_missing_sort_value_sorts_last_and_pages_once(tmp_path: Path) -> None:
 def test_a_partial_date_matches_its_whole_span(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     for n, day in [(1, "2026-06-30"), (2, "2026-07-01"), (3, "2026-07-31"), (4, "2026-08-01")]:
-        _capture(entity, n, arrived_at=f"{day}T09:00:00Z")
-    assert sorted(_ids(_query(graph, type_="capture", where={"arrived_at": "2026-07"}))) == ["2", "3"]
-    assert sorted(_ids(_query(graph, type_="capture", where={"arrived_at": "2026"}))) == ["1", "2", "3", "4"]
+        _inbox(entity, n, arrived_at=f"{day}T09:00:00Z")
+    assert sorted(_ids(_query(graph, type_="inbox", where={"arrived_at": "2026-07"}))) == ["2", "3"]
+    assert sorted(_ids(_query(graph, type_="inbox", where={"arrived_at": "2026"}))) == ["1", "2", "3", "4"]
 
 
 def test_range_operators_on_a_time_field(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     for n, day in [(1, "2026-06-30"), (2, "2026-07-01"), (3, "2026-07-31"), (4, "2026-08-01")]:
-        _capture(entity, n, arrived_at=f"{day}T09:00:00Z")
-    july = _query(graph, type_="capture", where={"arrived_at>=": "2026-07-01", "arrived_at<": "2026-08"})
+        _inbox(entity, n, arrived_at=f"{day}T09:00:00Z")
+    july = _query(graph, type_="inbox", where={"arrived_at>=": "2026-07-01", "arrived_at<": "2026-08"})
     assert sorted(_ids(july)) == ["2", "3"]
-    assert sorted(_ids(_query(graph, type_="capture", where={"arrived_at>": "2026-07"}))) == ["4"]
-    assert sorted(_ids(_query(graph, type_="capture", where={"arrived_at<=": "2026-06"}))) == ["1"]
+    assert sorted(_ids(_query(graph, type_="inbox", where={"arrived_at>": "2026-07"}))) == ["4"]
+    assert sorted(_ids(_query(graph, type_="inbox", where={"arrived_at<=": "2026-06"}))) == ["1"]
 
 
 def test_when_crosses_kinds(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    _capture(entity, 1, arrived_at="2026-07-02T09:00:00Z")
-    _capture(entity, 2, arrived_at="2026-05-02T09:00:00Z")
+    _inbox(entity, 1, arrived_at="2026-07-02T09:00:00Z")
+    _inbox(entity, 2, arrived_at="2026-05-02T09:00:00Z")
     _call(entity, "sync", "2026-07-10T10:00:00Z")
     page = _query(graph, where={"when": "2026-07"}, order="when")
-    assert [(it.type, it.title) for it in page.items] == [("capture", "Capture 1"), ("call", "Call sync")]
+    assert [(it.type, it.title) for it in page.items] == [("inbox", "Inbox 1"), ("call", "Call sync")]
 
 
 @pytest.mark.parametrize(
@@ -183,11 +183,11 @@ def test_range_on_a_field(tmp_path: Path, field: str, values: list[Any], where: 
 
 def test_not_equal_includes_the_default(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    _capture(entity, 1, status="parked")
-    _capture(entity, 2)  # status omitted: the kind's default `new`
-    _capture(entity, 3, status="triaged")
-    assert sorted(_ids(_query(graph, type_="capture", where={"status!=": "parked"}))) == ["2", "3"]
-    assert _ids(_query(graph, type_="capture", where={"status": "new"})) == ["2"]
+    _inbox(entity, 1, status="parked")
+    _inbox(entity, 2)  # status omitted: the kind's default `new`
+    _inbox(entity, 3, status="triaged")
+    assert sorted(_ids(_query(graph, type_="inbox", where={"status!=": "parked"}))) == ["2", "3"]
+    assert _ids(_query(graph, type_="inbox", where={"status": "new"})) == ["2"]
 
 
 # --- total ----------------------------------------------------------------------
@@ -199,7 +199,7 @@ def test_not_equal_includes_the_default(tmp_path: Path) -> None:
 def test_an_old_style_cursor_is_refused(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     with pytest.raises(A2KayError) as exc:
-        _query(graph, type_="capture", cursor=cursor_codec.encode("kay://entity/capture/1"))
+        _query(graph, type_="inbox", cursor=cursor_codec.encode("kay://entity/inbox/1"))
     assert exc.value.code == "invalid_argument"
 
 
@@ -217,7 +217,7 @@ def test_an_unknown_type_is_refused_with_the_registered_set(tmp_path: Path) -> N
     _, graph, _ = _setup(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         _query(graph, type_="stage")
-    assert "capture" in exc.value.details["registered"]
+    assert "inbox" in exc.value.details["registered"]
 
 
 def test_without_a_type_a_field_of_any_kind_is_accepted(tmp_path: Path) -> None:
@@ -229,7 +229,7 @@ def test_without_a_type_a_field_of_any_kind_is_accepted(tmp_path: Path) -> None:
 
 def test_a_value_outside_the_enum_is_refused_with_the_enum(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", where={"status": "untriaged"})
+    details = _refusal(graph, type_="inbox", where={"status": "untriaged"})
     (finding,) = details["findings"]
     assert finding["check"] == "invalid_value"
     assert finding["allowed"] == ["new", "parked", "triaged", "absorbed", "dropped"]
@@ -245,5 +245,5 @@ def test_a_value_outside_the_enum_is_refused_with_the_enum(tmp_path: Path) -> No
 )
 def test_a_filter_the_index_cannot_answer_is_refused(tmp_path: Path, where: dict[str, str], check: str) -> None:
     _, graph, _ = _setup(tmp_path)
-    details = _refusal(graph, type_="capture", where=where)
+    details = _refusal(graph, type_="inbox", where=where)
     assert details["findings"][0]["check"] == check

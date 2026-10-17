@@ -1,4 +1,4 @@
-name: capture
+name: inbox
 id: {type: number}
 file_pattern: "Inbox/{id}-{slug}.md"
 when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."

@@ -30,19 +30,19 @@ Feature: Open an entity by an old code or a name
 
   @bug:a2kay-p0h0.94
   Scenario: The exact alias holder ranks first, ahead of the sub-codes under it
-    Given a claim "Crane load is too low" with:
+    Given an assessment "Crane load is too low" with:
       """
       {"id": "11", "parent": "project/3", "fields": {"aliases": ["H-42#C1"]}}
       """
-    And a claim "Berth is too shallow" with:
+    And an assessment "Berth is too shallow" with:
       """
       {"id": "12", "parent": "project/3", "fields": {"aliases": ["H-42#C2"]}}
       """
     When the agent finds "H-42"
     Then the first result is "project/3"
     And the result field "items.0.alias" is "H-42"
-    And "claim/11" is among the results
-    And "claim/12" is among the results
+    And "assessment/11" is among the results
+    And "assessment/12" is among the results
 
   Scenario: The code itself opens the entity that answers to it
     When the agent reads "H-42"

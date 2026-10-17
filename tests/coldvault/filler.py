@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from tests.coldvault.manifest import Bare, Entity, Manifest, stamped
-from tests.coldvault.names import COMPANIES, FIRST_NAMES, LAST_NAMES, WORDS
+from tests.coldvault.names import FIRST_NAMES, LAST_NAMES, ORGS, WORDS
 
 #: Anchor ids each kind must leave free.
 ANCHOR_PEOPLE = {17, 23}
@@ -60,12 +60,12 @@ class Filler:
 
     def run(self) -> None:
         self.add_people()
-        self.add_companies()
+        self.add_orgs()
         self.add_projects()
         self.add_research()
         self.add_children()
         self.add_calls()
-        self.add_captures()
+        self.add_inbox_items()
         self.add_journals()
         self.add_sources()
         self.add_non_entity_files()
@@ -82,12 +82,10 @@ class Filler:
             self.m.add(Entity("person", str(pid), f"People/{pid:03d}-{slug}/README.md", fields, f"# {name}\n\n{self.sentence()}\n"))
             self.people.append(pid)
 
-    def add_companies(self) -> None:
-        for cid, name in enumerate(COMPANIES, start=1):
-            fields = stamped("company", name, website=f"https://{name.lower()}.example")
-            self.m.add(
-                Entity("company", str(cid), f"Companies/{cid:03d}-{name.lower()}/README.md", fields, f"# {name}\n\n{self.sentence()}\n")
-            )
+    def add_orgs(self) -> None:
+        for cid, name in enumerate(ORGS, start=1):
+            fields = stamped("org", name, website=f"https://{name.lower()}.example")
+            self.m.add(Entity("org", str(cid), f"Orgs/{cid:03d}-{name.lower()}/README.md", fields, f"# {name}\n\n{self.sentence()}\n"))
 
     def add_projects(self) -> None:
         """109 filler projects: with the 3 anchors, 92 `active` of 112 (C5)."""
@@ -124,19 +122,19 @@ class Filler:
             self.m.add(Entity("research", str(rid), f"Researches/{rid:03d}-{slug}/readme.md", fields, body))
 
     def add_children(self) -> None:
-        """Decisions, claims, signals, registers, items and artifacts under filler projects."""
+        """Decisions, assessments, observations, registers, items and docs under filler projects."""
         for n in range(1, 28):  # 27 decisions + 3 anchors = 30; 20 unquoted dates
             day = self._outside_july()
             when = Bare(day.isoformat()) if n <= 20 else day.isoformat()
             self._child("decision", str(n), f"decisions/{n:04d}-{self._slug()}.md", status="accepted", date=when, id=str(n))
-        for n in range(1, 45):  # 44 claims + 6 anchors = 50
-            self._child("claim", str(n), f"claims/{n}-{self._slug()}.md", status=self.rng.choice(["open", "supported"]))
-        for n in range(1, 38):  # 37 signals + 3 anchors = 40
+        for n in range(1, 45):  # 44 assessments + 6 anchors = 50
+            self._child("assessment", str(n), f"assessments/{n}-{self._slug()}.md", status=self.rng.choice(["open", "supported"]))
+        for n in range(1, 38):  # 37 observations + 3 anchors = 40
             sid = f"sig-{self._slug()}-{n}"
-            self._child("signal", sid, f"signals/{sid}.md", date=self.when().date().isoformat(), id=sid)
-        for n in range(1, 7):  # 6 artifacts + 3 anchors = 9
+            self._child("observation", sid, f"observations/{sid}.md", date=self.when().date().isoformat(), id=sid)
+        for n in range(1, 7):  # 6 docs + 3 anchors = 9
             aid = f"doc-{self._slug()}-{n}"
-            self._child("artifact", aid, f"artifacts/{aid}.md", status="working", id=aid)
+            self._child("doc", aid, f"docs/{aid}.md", status="working", id=aid)
         items = iter(range(1, 51))
         for n in range(1, 9):  # 8 registers + 2 sensitive = 10; 50 items + 30 = 80
             rid = f"reg-{self._slug()}-{n}"
@@ -184,8 +182,8 @@ class Filler:
             self.m.add(Entity("call", cid, path, self.residue(fields, f"CALL{made}"), f"{self.sentence(16)}\n"))
             made += 1
 
-    def add_captures(self) -> None:
-        """60 captures: 41 with `status` omitted (default `new`, W3), 8 `parked`.
+    def add_inbox_items(self) -> None:
+        """60 inbox items: 41 with `status` omitted (default `new`, W3), 8 `parked`.
 
         Arrival time is `arrived_at` on 40 and only `extra.date` on 20
         (C4). The oldest five untriaged are computed into role `oldest_untriaged`.
@@ -204,7 +202,7 @@ class Filler:
                 more["arrived_at"] = f"{arrived.isoformat()}T09:00:00Z"
             title = self.title()
             entity = self.m.add(
-                Entity("capture", str(n), f"Inbox/{n}-{self._slug()}.md", stamped("capture", title, **more), f"{self.sentence()}\n")
+                Entity("inbox", str(n), f"Inbox/{n}-{self._slug()}.md", stamped("inbox", title, **more), f"{self.sentence()}\n")
             )
             if status in {None, "new"}:
                 untriaged.append((arrived, entity.ref))

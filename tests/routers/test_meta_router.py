@@ -92,7 +92,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     out = run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
     # kernel's 15 kinds (10 original + list/list_item/journal/stage
-    # + dropped_file) + k's 3 additions (scoping_doc, profile, company) = 18.
+    # + dropped_file) + k's 3 additions (scoping_doc, profile, org) = 18.
     assert len(out.ontology) == 20
     for kind in out.ontology:
         assert kind.when_to_use, f"{kind.name} missing when_to_use trigger"
@@ -191,7 +191,7 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
         run(entity.create(type_="project", id_=str(i + 1), title=f"Project number {i}", body="Notes.\n"))
     out = run(meta.intro())
     size = len(out.model_dump_json())
-    # Ceiling already sat at 4517 on main before signal/purchase_list (pre-existing
+    # Ceiling already sat at 4517 on main before observation/purchase_list (pre-existing
     # ontology growth from decision/source), which added ~78 chars — bumped past that
     # combined size, not blown open by this change alone. register-journal-stage-kinds
     # adds 4 more first-class kernel kinds (register, list_item, journal, stage) to
@@ -208,7 +208,7 @@ def test_l0_stays_bounded_with_open_asks(tmp_path: Path) -> None:
     """The `asks` section must fit inside the ceiling: at L0 it is a count."""
     meta, entity, _layout, _ontology, _graph = _setup(tmp_path)
     for i in range(20):
-        run(entity.create(type_="ask", title=f"Does document {i} back the claim?", fields={"asked_by": "test"}))
+        run(entity.create(type_="ask", title=f"Does document {i} back the assessment?", fields={"asked_by": "test"}))
 
     out = run(meta.intro())
     assert out.asks is not None
@@ -242,20 +242,20 @@ def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
 
 
 def test_the_map_counts_and_orders_by_domain_time(tmp_path: Path) -> None:
-    """Three captures created in one go: `recent` follows `arrived_at`, not `created`."""
+    """Three inbox items created in one go: `recent` follows `arrived_at`, not `created`."""
     meta, entity, *_ = _setup(tmp_path)
     refs = {}
     for arrived in ("2026-07-20", "2026-06-01", "2026-07-03"):
-        made = run(entity.create(type_="capture", title=f"Arrived {arrived}", fields={"arrived_at": f"{arrived}T09:00:00Z"}))
+        made = run(entity.create(type_="inbox", title=f"Arrived {arrived}", fields={"arrived_at": f"{arrived}T09:00:00Z"}))
         refs[arrived] = made.ref
     run(entity.create(type_="project", title="Contoso audit", body="Notes.\n"))
     out = run(meta.intro())
     assert out.map is not None
     kinds = [k.kind for k in out.map.kinds]
-    assert kinds.index("capture") < kinds.index("project")
-    [capture] = [k for k in out.map.kinds if k.kind == "capture"]
-    assert capture.count == 3
-    assert [r.ref for r in capture.recent] == [refs["2026-07-20"], refs["2026-07-03"]]
+    assert kinds.index("inbox") < kinds.index("project")
+    [inbox] = [k for k in out.map.kinds if k.kind == "inbox"]
+    assert inbox.count == 3
+    assert [r.ref for r in inbox.recent] == [refs["2026-07-20"], refs["2026-07-03"]]
 
 
 def test_live_counts_the_live_class(tmp_path: Path) -> None:
@@ -278,10 +278,10 @@ def test_live_counts_the_live_class(tmp_path: Path) -> None:
 
 def test_live_is_absent_when_the_kind_declares_no_live_class(tmp_path: Path) -> None:
     meta, entity, *_ = _setup(tmp_path)
-    run(entity.create(type_="company", title="Acme"))
+    run(entity.create(type_="org", title="Acme"))
     out = run(meta.intro(sections=["map"]))
     assert out.map is not None
-    [row] = [k for k in out.map.kinds if k.kind == "company"]
+    [row] = [k for k in out.map.kinds if k.kind == "org"]
     assert row.live is None
     assert "live" not in row.model_dump(mode="json")
 
@@ -289,11 +289,11 @@ def test_live_is_absent_when_the_kind_declares_no_live_class(tmp_path: Path) -> 
 def test_a_route_is_rendered_only_where_it_applies(tmp_path: Path) -> None:
     meta, entity, _l, ontology, _g = _setup(tmp_path)
     ontology.delete("journal")
-    run(entity.create(type_="capture", title="A dictated idea"))
+    run(entity.create(type_="inbox", title="A dictated idea"))
     out = run(meta.intro(sections=["map"]))
     assert out.map is not None
     calls = [r.call for r in out.map.routes]
-    assert any(c.startswith('find(type="capture"') for c in calls), calls
+    assert any(c.startswith('find(type="inbox"') for c in calls), calls
     assert not any("journal" in r.call or "journal" in r.ask for r in out.map.routes)
 
 
@@ -302,10 +302,10 @@ def test_a_route_is_rendered_only_where_it_applies(tmp_path: Path) -> None:
 
 def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    out = run(meta.intro(kind="capture"))
+    out = run(meta.intro(kind="inbox"))
     assert out.kind is not None
     kind = out.kind
-    assert kind.kind == "capture"
+    assert kind.kind == "inbox"
     assert kind.when_to_use
     assert kind.time == ["arrived_at"]
     fields = {f.name: f for f in kind.fields}
@@ -330,7 +330,7 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert inline.inline_in == ["person"]
     assert {"company", "role"} <= {f.name for f in inline.fields}
     [company] = [f for f in inline.fields if f.name == "company"]
-    assert company.targets == ["company"]
+    assert company.targets == ["org"]
 
 
 # --- intro(kind=…) is the kind's whole contract (a2kay-6x01.4, ADR 0052) ------------------
@@ -338,26 +338,26 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
 
 def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    probe = run(meta.intro(kind="probe")).kind
+    experiment = run(meta.intro(kind="experiment")).kind
     call = run(meta.intro(kind="call")).kind
-    signal = run(meta.intro(kind="signal")).kind
-    assert probe is not None and call is not None and signal is not None
+    observation = run(meta.intro(kind="observation")).kind
+    assert experiment is not None and call is not None and observation is not None
 
-    assert probe.guidance is not None and probe.guidance.startswith("Body sections: What we test, Outcomes")
-    assert probe.body is not None and probe.body.policy == "expected"
-    assert probe.rules == ["when status is running or done: the body needs a `## Outcomes` section"]
-    assert [f.required_when for f in probe.fields if f.name == "result"] == [["status is done"]]
-    assert probe.placement == "{parent_path}/probes/{id}-{slug}.md; a create names a parent (project or research)"
-    assert probe.id is not None and probe.id.startswith("number:")
+    assert experiment.guidance is not None and experiment.guidance.startswith("Body sections: What we test, Outcomes")
+    assert experiment.body is not None and experiment.body.policy == "expected"
+    assert experiment.rules == ["when status is running or done: the body needs a `## Outcomes` section"]
+    assert [f.required_when for f in experiment.fields if f.name == "result"] == [["status is done"]]
+    assert experiment.placement == "{parent_path}/experiments/{id}-{slug}.md; a create names a parent (project or research)"
+    assert experiment.id is not None and experiment.id.startswith("number:")
 
     assert call.id is not None and "minted from recorded_at" in call.id and "nothing else goes in it" in call.id
     assert call.attach is not None and "local_file" in call.attach
-    # The vault's rules for the fields the kind declares come with it: a signal has `strength`.
-    assert signal.constitution is not None and "Strength describes the evidence" in signal.constitution
+    # The vault's rules for the fields the kind declares come with it: an observation has `strength`.
+    assert observation.constitution is not None and "Strength describes the evidence" in observation.constitution
 
 
 #: What one kind's contract may cost an agent's context. Measured at ADR 0052: the largest kernel
-#: kind (signal, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
+#: kind (observation, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
 #: more rule section, and a kind past it says too much for one read.
 _KIND_BUDGET = 5_120
 

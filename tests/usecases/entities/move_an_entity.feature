@@ -52,7 +52,7 @@ Feature: Move an entity to another project
 
   @bug:a2kay-6w8
   Scenario: A moved entity's attachments move with it
-    Given an artifact "Harbor brief" with:
+    Given a doc "Harbor brief" with:
       """
       {"id": "brief", "parent": "project/7"}
       """
@@ -60,48 +60,48 @@ Feature: Move an entity to another project
       """
       Gauge 3 sits on the north pier.
       """
-    When the agent attaches "notes.txt" to "artifact/brief"
+    When the agent attaches "notes.txt" to "doc/brief"
     And the agent calls "update" with:
       """
-      {"ref": "artifact/brief", "parent": "project/14"}
+      {"ref": "doc/brief", "parent": "project/14"}
       """
-    And the agent reads attachment "notes.txt" of "artifact/brief" as text
+    And the agent reads attachment "notes.txt" of "doc/brief" as text
     Then the text is:
       """
       Gauge 3 sits on the north pier.
       """
 
   @bug:a2kay-a08
-  Scenario: Moving one artifact leaves its siblings where they were
-    Given an artifact "Harbor brief" with:
+  Scenario: Moving one doc leaves its siblings where they were
+    Given a doc "Harbor brief" with:
       """
       {"id": "brief", "parent": "project/7"}
       """
-    And an artifact "Harbor estimate" with:
+    And a doc "Harbor estimate" with:
       """
       {"id": "estimate", "parent": "project/7"}
       """
     When the agent calls "update" with:
       """
-      {"ref": "artifact/brief", "parent": "project/14"}
+      {"ref": "doc/brief", "parent": "project/14"}
       """
-    Then the entity "artifact/brief" field "ancestors.-1.ref" is "project/14"
-    And the entity "artifact/estimate" field "ancestors.-1.ref" is "project/7"
+    Then the entity "doc/brief" field "ancestors.-1.ref" is "project/14"
+    And the entity "doc/estimate" field "ancestors.-1.ref" is "project/7"
 
-  Scenario: A company, a kernel kind, can hold an artifact in any vault
-    Given a company "Acme" with:
+  Scenario: An org, a kernel kind, can hold a doc in any vault
+    Given an org "Acme" with:
       """
       {"id": "acme"}
       """
-    And an artifact "Harbor brief" with:
+    And a doc "Harbor brief" with:
       """
       {"id": "brief", "parent": "project/7"}
       """
     When the agent calls "update" with:
       """
-      {"ref": "artifact/brief", "parent": "company/acme"}
+      {"ref": "doc/brief", "parent": "org/acme"}
       """
-    Then the entity "artifact/brief" field "ancestors.-1.ref" is "company/acme"
+    Then the entity "doc/brief" field "ancestors.-1.ref" is "org/acme"
 
   Scenario: A parent that cannot hold the kind is refused and nothing moves
     When the agent calls "update" with:

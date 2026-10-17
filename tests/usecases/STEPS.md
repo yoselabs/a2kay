@@ -42,10 +42,10 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
   (`code`, `message`, `hint`, `details`) of the last refused call or failed resource read.
   **The output** is the last command's stdout and stderr; `the output field` reads stdout as
   JSON. `the entity "{ref}"` is a fresh `read` that does not replace the result.
-- **Paths** are dotted: `user.status`, `link_counts.out:claim:evidence`. A number indexes a list
+- **Paths** are dotted: `user.status`, `link_counts.out:assessment:evidence`. A number indexes a list
   (`items.0.ref`; `-1` is the last item). `*` maps over a list (`items.*.ref`).
 - **Comparing.** A string compares as is; any other value by its JSON text (`true`, `22`). A
-  list compares to a comma-separated value (`"claim/31, claim/32"`), in order. `contains` on a
+  list compares to a comma-separated value (`"assessment/31, assessment/32"`), in order. `contains` on a
   list means some item contains the text. `is more than` compares numbers.
 - **`matches:`** is a subset match: every key named must be present with that value; an object
   matches recursively; a list of objects matches when each expected object matches some actual

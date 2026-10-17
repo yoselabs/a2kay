@@ -33,13 +33,13 @@ def _statements(entity: EntityRouter) -> list[dict[str, Any]]:
     return [dict(s) for s in run(entity.read(ref="note/acme")).fields["statements"]]
 
 
-def _claims(tmp_path: Path) -> tuple[EntityRouter, str]:
-    """Three claims, the third depending on the first two."""
+def _assessments(tmp_path: Path) -> tuple[EntityRouter, str]:
+    """Three assessments, the third depending on the first two."""
     entity = build_vault(tmp_path).entity_router()
-    one = run(entity.create(type_="claim", title="Small teams ship faster", body="Notes.\n")).ref
-    two = run(entity.create(type_="claim", title="Agents need lint", body="Notes.\n")).ref
-    run(entity.create(type_="claim", title="Harnesses matter", body="Notes.\n"))
-    made = run(entity.create(type_="claim", title="Lint makes small teams faster", fields={"depends_on": [one, two]}, body="Notes.\n"))
+    one = run(entity.create(type_="assessment", title="Small teams ship faster", body="Notes.\n")).ref
+    two = run(entity.create(type_="assessment", title="Agents need lint", body="Notes.\n")).ref
+    run(entity.create(type_="assessment", title="Harnesses matter", body="Notes.\n"))
+    made = run(entity.create(type_="assessment", title="Lint makes small teams faster", fields={"depends_on": [one, two]}, body="Notes.\n"))
     return entity, made.ref
 
 
@@ -76,37 +76,37 @@ def test_an_item_is_removed_by_key(tmp_path: Path) -> None:
 
 
 def test_adding_one_link_keeps_the_others(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
+    entity, ref = _assessments(tmp_path)
 
-    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"depends_on": ["claim/3"]}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"depends_on": ["assessment/3"]}))
 
-    assert _refs(entity, ref, "depends_on") == ["claim/1", "claim/2", "claim/3"]
+    assert _refs(entity, ref, "depends_on") == ["assessment/1", "assessment/2", "assessment/3"]
     assert out.changed
-    assert out.members == {"depends_on": ["claim/1", "claim/2", "claim/3"]}
+    assert out.members == {"depends_on": ["assessment/1", "assessment/2", "assessment/3"]}
 
 
 def test_adding_a_link_already_there_changes_nothing(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
+    entity, ref = _assessments(tmp_path)
 
-    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"depends_on": ["[[claim/1]]"]}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), add={"depends_on": ["[[assessment/1]]"]}))
 
     assert not out.changed
-    assert _refs(entity, ref, "depends_on") == ["claim/1", "claim/2"]
+    assert _refs(entity, ref, "depends_on") == ["assessment/1", "assessment/2"]
 
 
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        pytest.param({"remove": {"depends_on": ["[[claim/2]]"]}}, ["claim/1"], id="removing_one_link_keeps_the_others"),
+        pytest.param({"remove": {"depends_on": ["[[assessment/2]]"]}}, ["assessment/1"], id="removing_one_link_keeps_the_others"),
         pytest.param(
-            {"remove": {"depends_on": ["claim/1", "claim/2"]}, "add": {"depends_on": ["claim/3"]}},
-            ["claim/3"],
+            {"remove": {"depends_on": ["assessment/1", "assessment/2"]}, "add": {"depends_on": ["assessment/3"]}},
+            ["assessment/3"],
             id="remove_then_add_replaces_a_set_in_one_write",
         ),
     ],
 )
 def test_removing_one_link_keeps_the_others(tmp_path: Path, change: dict[str, Any], expected: list[str]) -> None:
-    entity, ref = _claims(tmp_path)
+    entity, ref = _assessments(tmp_path)
 
     run(entity.update(ref=ref, version=latest(entity, ref), **change))
 
@@ -114,9 +114,9 @@ def test_removing_one_link_keeps_the_others(tmp_path: Path, change: dict[str, An
 
 
 def test_a_remove_that_matches_nothing_is_no_change(tmp_path: Path) -> None:
-    entity, ref = _claims(tmp_path)
+    entity, ref = _assessments(tmp_path)
 
-    out = run(entity.update(ref=ref, version=latest(entity, ref), remove={"depends_on": ["claim/3"]}))
+    out = run(entity.update(ref=ref, version=latest(entity, ref), remove={"depends_on": ["assessment/3"]}))
 
     assert not out.changed
 
@@ -124,12 +124,12 @@ def test_a_remove_that_matches_nothing_is_no_change(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "change",
     [
-        pytest.param({"remove": {"depends_on": ["claim/1", "claim/2"]}}, id="removing_the_last_member"),
+        pytest.param({"remove": {"depends_on": ["assessment/1", "assessment/2"]}}, id="removing_the_last_member"),
         pytest.param({"fields": {"depends_on": None}}, id="a_null_in_fields"),
     ],
 )
 def test_removing_the_last_member_removes_the_field(tmp_path: Path, change: dict[str, Any]) -> None:
-    entity, ref = _claims(tmp_path)
+    entity, ref = _assessments(tmp_path)
 
     run(entity.update(ref=ref, version=latest(entity, ref), **change))
 

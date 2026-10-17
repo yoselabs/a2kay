@@ -54,7 +54,7 @@ def _answer(entity: EntityRouter, ref: str, answer: str) -> None:
 def test_an_answer_is_an_ordinary_update_limited_to_the_options(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    ref = _ask(entity, "Does the offer back the claim?", options=["accept", "reject"])
+    ref = _ask(entity, "Does the offer back the assessment?", options=["accept", "reject"])
 
     _answer(entity, ref, "reject")
 
@@ -88,13 +88,13 @@ def test_asks_are_not_knowledge(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
     _ask(entity, "Is Acme the client of the Zorptastic rollout?")
-    run(entity.create(type_="company", id_="1", title="Zorptastic Acme"))
+    run(entity.create(type_="org", id_="1", title="Zorptastic Acme"))
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v.layout.vault_root, v.ontology.schemas)
 
     types = {store.chunk(cid)["type_"] for cid, _ in store.lex("Zorptastic", 20, visibility=FULL)}  # type: ignore[index]
 
-    assert types == {"company"}
+    assert types == {"org"}
     store.close()
 
 

@@ -21,15 +21,11 @@ if TYPE_CHECKING:
 def c(tmp_path: Path) -> Components:
     comp = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
     run(comp.entity_router.create(type_="person", id_="1", title="Lev Arkhipov"))
-    run(comp.entity_router.create(type_="company", id_="1", title="Contoso"))
-    run(
-        comp.entity_router.create(
-            type_="project", id_="1", title="Ledger", body="Run by [[person/1|Lev Arkhipov]] for [[company/1|Contoso]]."
-        )
-    )
+    run(comp.entity_router.create(type_="org", id_="1", title="Contoso"))
+    run(comp.entity_router.create(type_="project", id_="1", title="Ledger", body="Run by [[person/1|Lev Arkhipov]] for [[org/1|Contoso]]."))
     run(comp.entity_router.create(type_="project", id_="2", title="Garden", body="Tomatoes."))
-    run(comp.entity_router.create(type_="claim", title="Reconciliation takes two days", parent="project/1", body="Notes.\n"))
-    run(comp.entity_router.create(type_="claim", title="Tomatoes need shade", parent="project/2", body="Notes.\n"))
+    run(comp.entity_router.create(type_="assessment", title="Reconciliation takes two days", parent="project/1", body="Notes.\n"))
+    run(comp.entity_router.create(type_="assessment", title="Tomatoes need shade", parent="project/2", body="Notes.\n"))
     return comp
 
 
@@ -42,10 +38,10 @@ def _refs(uris: list[str]) -> list[str]:
 
 
 def test_a_possessive_first_name_seeds_the_walk_and_the_asked_kind_answers(c: Components) -> None:
-    leg = rank(c.graph, "claims in Lev's projects", _kinds(c), visibility=FULL)
+    leg = rank(c.graph, "assessments in Lev's projects", _kinds(c), visibility=FULL)
     answers = _refs(leg.answers)
     assert len(answers) == 1
-    assert answers[0].startswith("claim/")
+    assert answers[0].startswith("assessment/")
     assert run(c.entity_router.read(ref=answers[0])).title == "Reconciliation takes two days"
     assert "project/2" not in _refs(leg.ranked)  # not tied to Lev
 

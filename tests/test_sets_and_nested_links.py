@@ -34,13 +34,17 @@ def _version(c: Components, ref: str) -> str:
 
 
 def test_a_create_with_one_link_twice_is_refused(c: Components) -> None:
-    run(c.entity_router.create(type_="claim", title="Small teams ship faster", body="Notes.\n"))
+    run(c.entity_router.create(type_="assessment", title="Small teams ship faster", body="Notes.\n"))
 
     with pytest.raises(ValidationFailedError) as err:
-        run(c.entity_router.create(type_="claim", title="Lint helps", fields={"depends_on": ["claim/1", "[[claim/1]]"]}, body="Notes.\n"))
+        run(
+            c.entity_router.create(
+                type_="assessment", title="Lint helps", fields={"depends_on": ["assessment/1", "[[assessment/1]]"]}, body="Notes.\n"
+            )
+        )
 
     assert ("duplicate_member", "depends_on") in _checks(err)
-    assert "claim/1" in str(err.value.details["findings"])
+    assert "assessment/1" in str(err.value.details["findings"])
 
 
 def test_a_hand_edited_duplicate_is_reported(c: Components, tmp_path: Path) -> None:
@@ -54,8 +58,8 @@ def test_a_hand_edited_duplicate_is_reported(c: Components, tmp_path: Path) -> N
     assert [(r.check, r.type) for r in report.schema_findings if r.check == "duplicate_member"] == [("duplicate_member", "person")]
 
 
-def test_two_employment_items_for_one_company_are_duplicates(c: Components) -> None:
-    acme = run(c.entity_router.create(type_="company", title="Acme")).ref
+def test_two_employment_items_for_one_org_are_duplicates(c: Components) -> None:
+    acme = run(c.entity_router.create(type_="org", title="Acme")).ref
     twice = [{"company": acme, "role": "cto"}, {"company": f"[[{acme}]]", "role": "ceo"}]
 
     with pytest.raises(ValidationFailedError) as err:
@@ -65,7 +69,7 @@ def test_two_employment_items_for_one_company_are_duplicates(c: Components) -> N
 
 
 def test_two_items_told_apart_by_id_are_not_duplicates(c: Components) -> None:
-    acme = run(c.entity_router.create(type_="company", title="Acme")).ref
+    acme = run(c.entity_router.create(type_="org", title="Acme")).ref
     twice = [{"id": "a", "company": acme, "until": "2020"}, {"id": "b", "company": acme}]
 
     run(c.entity_router.create(type_="person", title="Ana Lima", fields={"employment": twice}))
@@ -87,10 +91,10 @@ def test_a_link_to_nothing_inside_an_object_is_refused(c: Components, tmp_path: 
 
 
 def test_a_link_to_the_wrong_kind_inside_an_object_is_refused(c: Components) -> None:
-    run(c.entity_router.create(type_="claim", title="Small teams ship faster", body="Notes.\n"))
+    run(c.entity_router.create(type_="assessment", title="Small teams ship faster", body="Notes.\n"))
 
     with pytest.raises(LinkTargetKindError, match=r"relationship\.influences"):
-        run(c.entity_router.create(type_="person", title="Ana Lima", fields={"relationship": {"influences": ["[[claim/1]]"]}}))
+        run(c.entity_router.create(type_="person", title="Ana Lima", fields={"relationship": {"influences": ["[[assessment/1]]"]}}))
 
 
 def test_a_name_inside_an_object_binds_and_reads_as_a_link(c: Components, tmp_path: Path) -> None:

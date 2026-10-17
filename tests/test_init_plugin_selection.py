@@ -25,29 +25,29 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "research",
         "source",
         "call",
-        "artifact",
-        "signal",
-        "claim",
+        "doc",
+        "observation",
+        "assessment",
         "option",
         "decision",
         "question",
-        "probe",
+        "experiment",
         "list",
         "list_item",
-        "capture",
+        "inbox",
         "journal",
-        "company",
+        "org",
         "ask",  # core kinds, on every vault (ADR 0037)
         "profile",
         "note",  # test-only, installed by `init_and_build` (tests/fixture_kinds)
     } == kinds
-    assert "company" in kinds
+    assert "org" in kinds
 
 
 def test_a_numbered_plugin_installs_layered_over_the_kernel(tmp_path: Path) -> None:
     c = init_and_build("numbered", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="numbered")
     kinds = _kinds(c)
-    assert {"profile", "company"} <= kinds
+    assert {"profile", "org"} <= kinds
 
 
 def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
@@ -60,7 +60,7 @@ def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
 def test_env_var_selects_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("A2KAY_PLUGIN", "kernel")
     c = init_and_build("k-env", vault_root=tmp_path / "v", config_root=tmp_path / "c")
-    assert "company" in _kinds(c)
+    assert "org" in _kinds(c)
 
 
 def test_marker_wins_over_reselection(tmp_path: Path) -> None:

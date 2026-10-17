@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from tests.conftest import Vault
 
-_GOOD = "---\ntype: company\ntitle: Acme\n---\nA fictional supplier.\n"
+_GOOD = "---\ntype: org\ntitle: Acme\n---\nA fictional supplier.\n"
 
 
 def _vault(tmp_path: Path, files: dict[str, str]) -> tuple[Vault, GraphRouter]:
@@ -68,7 +68,7 @@ def test_an_unparseable_file_is_found(tmp_path: Path) -> None:
 
 
 def test_the_doctor_carries_the_validate_vault_findings(tmp_path: Path) -> None:
-    _, router = _vault(tmp_path, {"Companies/94-vestaboard/README.md": "---\ntype: company\ntitle: Vestaboard\n---\n"})
+    _, router = _vault(tmp_path, {"Orgs/94-vestaboard/README.md": "---\ntype: org\ntitle: Vestaboard\n---\n"})
 
     report = run(router.doctor())
 
@@ -77,7 +77,7 @@ def test_the_doctor_carries_the_validate_vault_findings(tmp_path: Path) -> None:
 
 
 def test_a_clean_vault_has_no_findings(tmp_path: Path) -> None:
-    _, router = _vault(tmp_path, {"Companies/007-acme/README.md": _GOOD})
+    _, router = _vault(tmp_path, {"Orgs/007-acme/README.md": _GOOD})
 
     report = run(router.doctor())
 
@@ -86,13 +86,13 @@ def test_a_clean_vault_has_no_findings(tmp_path: Path) -> None:
 
 
 def test_the_command_exits_one_on_a_finding_and_zero_when_clean(tmp_path: Path) -> None:
-    v, _ = _vault(tmp_path, {"Companies/007-acme/README.md": _GOOD})
+    v, _ = _vault(tmp_path, {"Orgs/007-acme/README.md": _GOOD})
     v.close()
-    readme = v.layout.vault_root / "Companies/007-acme/README.md"
+    readme = v.layout.vault_root / "Orgs/007-acme/README.md"
     args = ["--vault", str(v.layout.vault_root), "--instance", v.instance, "--config", str(tmp_path / "config"), "doctor"]
 
     clean = run_cli(*args)
-    readme.write_text("---\ntype: company\n---\nA fictional supplier.\n", encoding="utf-8")
+    readme.write_text("---\ntype: org\n---\nA fictional supplier.\n", encoding="utf-8")
     broken = run_cli(*args)
 
     assert clean.returncode == 0, clean.stderr

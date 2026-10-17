@@ -35,7 +35,7 @@ def c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Components:
 def _attached(c: Components, tmp_path: Path, name: str, data: bytes) -> str:
     path = tmp_path / "drop" / name
     path.write_bytes(data)
-    ref: str = run(c.entity_router.create(type_="capture", title="Data", body="x", attach=Attach(local_file=str(path)))).ref
+    ref: str = run(c.entity_router.create(type_="inbox", title="Data", body="x", attach=Attach(local_file=str(path)))).ref
     return ref
 
 

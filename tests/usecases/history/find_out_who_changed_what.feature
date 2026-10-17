@@ -38,11 +38,11 @@ Feature: Find out who changed what
 
   @bug:a2kay-oub
   Scenario: A note named for secrets or tokens is still committed
-    Given a capture "Secret handshake" with:
+    Given an inbox "Secret handshake" with:
       """
       {"body": "The ops team greets Acme with a wave.\n"}
       """
-    And a capture "Token budget" with:
+    And an inbox "Token budget" with:
       """
       {"body": "Two tokens per berth.\n"}
       """

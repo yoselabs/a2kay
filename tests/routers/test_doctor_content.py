@@ -32,8 +32,8 @@ def _doctor(tmp_path: Path, files: dict[str, str]) -> Any:
     return run(GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root).doctor())
 
 
-def _company(title: str, body: str = "A fictional supplier.\n", extra: str = "") -> str:
-    return f"---\ntype: company\ntitle: {title!r}\n{extra}---\n{body}"
+def _org(title: str, body: str = "A fictional supplier.\n", extra: str = "") -> str:
+    return f"---\ntype: org\ntitle: {title!r}\n{extra}---\n{body}"
 
 
 def _of(report: Any, check: str) -> list[Any]:
@@ -52,51 +52,51 @@ def test_a_missing_title_is_the_kinds_required_field(tmp_path: Path) -> None:
 def test_link_markup_in_a_title_is_found(tmp_path: Path) -> None:
     report = _doctor(
         tmp_path,
-        {"Companies/001-acme/README.md": _company("[[Acme]]"), "Companies/002-zephyr/README.md": _company("Zephyr")},
+        {"Orgs/001-acme/README.md": _org("[[Acme]]"), "Orgs/002-zephyr/README.md": _org("Zephyr")},
     )
 
     (finding,) = _of(report, "title_markup")
-    assert "company/1" in finding.reason
+    assert "org/1" in finding.reason
 
 
 def test_a_relative_md_link_in_prose_is_found_and_a_code_example_is_not(tmp_path: Path) -> None:
     body = "See [spec](../acme/readme.md) and `[spec](../acme/readme.md)` and [site](https://example.com/a.md).\n"
-    report = _doctor(tmp_path, {"Companies/001-acme/README.md": _company("Acme", body)})
+    report = _doctor(tmp_path, {"Orgs/001-acme/README.md": _org("Acme", body)})
 
     (finding,) = _of(report, "path_link")
-    assert "company/1" in finding.reason
+    assert "org/1" in finding.reason
 
 
 def test_a_label_naming_another_entity_is_found(tmp_path: Path) -> None:
     files = {
-        "Companies/001-acme/README.md": _company("Acme rollout"),
-        "Companies/002-zephyr/README.md": _company("Zephyr pilot"),
-        "Companies/003-fabrikam/README.md": _company("Fabrikam", "Works with [[company/1|Zephyr pilot]] and [[company/1|Acme]].\n"),
+        "Orgs/001-acme/README.md": _org("Acme rollout"),
+        "Orgs/002-zephyr/README.md": _org("Zephyr pilot"),
+        "Orgs/003-fabrikam/README.md": _org("Fabrikam", "Works with [[org/1|Zephyr pilot]] and [[org/1|Acme]].\n"),
     }
     report = _doctor(tmp_path, files)
 
     (finding,) = _of(report, "link_label_mismatch")
-    assert "company/3" in finding.reason
-    assert "company/1" in finding.reason
+    assert "org/3" in finding.reason
+    assert "org/1" in finding.reason
 
 
 def test_two_entities_with_one_title_are_found(tmp_path: Path) -> None:
     files = {
-        "Companies/001-fabrikam/README.md": _company("Fabrikam"),
-        "Companies/002-fabrikam/README.md": _company("fabrikam "),
-        "Companies/003-zephyr/README.md": _company("Zephyr"),
+        "Orgs/001-fabrikam/README.md": _org("Fabrikam"),
+        "Orgs/002-fabrikam/README.md": _org("fabrikam "),
+        "Orgs/003-zephyr/README.md": _org("Zephyr"),
     }
     report = _doctor(tmp_path, files)
 
     (finding,) = _of(report, "duplicate_entity")
-    assert "company/1" in finding.reason
-    assert "company/2" in finding.reason
-    assert "company/3" not in finding.reason
+    assert "org/1" in finding.reason
+    assert "org/2" in finding.reason
+    assert "org/3" not in finding.reason
 
 
 def test_the_same_long_body_twice_is_found(tmp_path: Path) -> None:
     body = "Acme supplies widgets to the fictional town of Zephyr. " * 5 + "\n"
-    files = {"Companies/001-acme/README.md": _company("Acme", body), "Companies/002-contoso/README.md": _company("Contoso", body)}
+    files = {"Orgs/001-acme/README.md": _org("Acme", body), "Orgs/002-contoso/README.md": _org("Contoso", body)}
 
     (finding,) = _of(_doctor(tmp_path, files), "duplicate_body")
     assert "same body" in finding.reason
@@ -104,12 +104,12 @@ def test_the_same_long_body_twice_is_found(tmp_path: Path) -> None:
 
 
 def test_stubs_with_an_empty_or_heading_only_body_are_not_duplicates(tmp_path: Path) -> None:
-    stub = "# Stub company\n\n" + "## Notes\n\n" * 30
+    stub = "# Stub org\n\n" + "## Notes\n\n" * 30
     files = {
-        "Companies/001-acme/README.md": _company("Acme", stub),
-        "Companies/002-contoso/README.md": _company("Contoso", stub),
-        "Companies/003-zephyr/README.md": _company("Zephyr", "\n" * 300),
-        "Companies/004-initech/README.md": _company("Initech", "\n" * 300),
+        "Orgs/001-acme/README.md": _org("Acme", stub),
+        "Orgs/002-contoso/README.md": _org("Contoso", stub),
+        "Orgs/003-zephyr/README.md": _org("Zephyr", "\n" * 300),
+        "Orgs/004-initech/README.md": _org("Initech", "\n" * 300),
     }
 
     assert _of(_doctor(tmp_path, files), "duplicate_entity") == []
@@ -132,8 +132,8 @@ def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
     [
         pytest.param(
             {
-                "Companies/001-acme/README.md": _company("Acme rollout", extra="aliases: [P7]\n"),
-                "Companies/002-fabrikam/README.md": _company("Fabrikam", "Works with [[company/1|P7]].\n"),
+                "Orgs/001-acme/README.md": _org("Acme rollout", extra="aliases: [P7]\n"),
+                "Orgs/002-fabrikam/README.md": _org("Fabrikam", "Works with [[org/1|P7]].\n"),
             },
             "link_label_mismatch",
             id="a-label-that-is-an-alias-of-the-target",
@@ -154,7 +154,7 @@ def test_a_lookalike_that_is_fine_is_not_reported(tmp_path: Path, files: dict[st
 
 
 def test_a_clean_entity_raises_no_content_finding(tmp_path: Path) -> None:
-    report = _doctor(tmp_path, {"Companies/001-acme/README.md": _company("Acme", "Works with [[company/1|Acme]].\n")})
+    report = _doctor(tmp_path, {"Orgs/001-acme/README.md": _org("Acme", "Works with [[org/1|Acme]].\n")})
 
     assert report.schema_findings == []
 
@@ -168,14 +168,14 @@ def test_two_entities_under_one_parent_sharing_an_alias_are_found(tmp_path: Path
         tmp_path,
         {
             **_project("harbor", "Harbor"),
-            "Projects/001-harbor/artifacts/brief.md": "---\ntype: artifact\ntitle: Brief\naliases: [T12]\n---\n",
-            "Projects/001-harbor/artifacts/plan.md": "---\ntype: artifact\ntitle: Plan\naliases: [T12]\n---\n",
+            "Projects/001-harbor/docs/brief.md": "---\ntype: doc\ntitle: Brief\naliases: [T12]\n---\n",
+            "Projects/001-harbor/docs/plan.md": "---\ntype: doc\ntitle: Plan\naliases: [T12]\n---\n",
         },
     )
 
     (finding,) = _of(report, "duplicate_alias")
-    assert "artifact/brief" in finding.reason
-    assert "artifact/plan" in finding.reason
+    assert "doc/brief" in finding.reason
+    assert "doc/plan" in finding.reason
 
 
 def test_the_same_alias_under_two_parents_is_no_finding(tmp_path: Path) -> None:
@@ -184,8 +184,8 @@ def test_the_same_alias_under_two_parents_is_no_finding(tmp_path: Path) -> None:
         {
             **_project("harbor", "Harbor"),
             **_project("dock", "Dock", 2),
-            "Projects/001-harbor/artifacts/brief.md": "---\ntype: artifact\ntitle: Brief\naliases: [T12]\n---\n",
-            "Projects/002-dock/artifacts/plan.md": "---\ntype: artifact\ntitle: Plan\naliases: [T12]\n---\n",
+            "Projects/001-harbor/docs/brief.md": "---\ntype: doc\ntitle: Brief\naliases: [T12]\n---\n",
+            "Projects/002-dock/docs/plan.md": "---\ntype: doc\ntitle: Plan\naliases: [T12]\n---\n",
         },
     )
 
@@ -197,25 +197,25 @@ def test_an_alias_inside_a_project_that_hides_a_name_outside_is_found(tmp_path: 
         tmp_path,
         {
             **_project("harbor", "Harbor"),
-            "Companies/001-acme/README.md": _company("Acme"),
-            "Projects/001-harbor/artifacts/supplier.md": "---\ntype: artifact\ntitle: Supplier brief\naliases: [Acme]\n---\n",
+            "Orgs/001-acme/README.md": _org("Acme"),
+            "Projects/001-harbor/docs/supplier.md": "---\ntype: doc\ntitle: Supplier brief\naliases: [Acme]\n---\n",
         },
     )
 
     (finding,) = _of(report, "shadowed_name")
-    assert "artifact/supplier" in finding.reason
-    assert "company/1" in finding.reason
+    assert "doc/supplier" in finding.reason
+    assert "org/1" in finding.reason
     assert finding.severity == "warn"
 
 
 def test_a_title_inside_a_project_like_one_outside_is_no_shadowing(tmp_path: Path) -> None:
-    """Nobody writes a long title as a link; a template title or an absorbed capture's is not a hazard (ADR 0052)."""
+    """Nobody writes a long title as a link; a template title or an absorbed inbox item's is not a hazard (ADR 0052)."""
     report = _doctor(
         tmp_path,
         {
             **_project("harbor", "Harbor"),
-            "Companies/001-acme/README.md": _company("Acme"),
-            "Projects/001-harbor/artifacts/acme.md": "---\ntype: artifact\ntitle: Acme\n---\n",
+            "Orgs/001-acme/README.md": _org("Acme"),
+            "Projects/001-harbor/docs/acme.md": "---\ntype: doc\ntitle: Acme\n---\n",
         },
     )
 
@@ -227,7 +227,7 @@ def test_the_same_name_in_two_kinds_at_one_scope_is_no_shadowing(tmp_path: Path)
         tmp_path,
         {
             **_project("acme", "Acme"),
-            "Companies/001-acme/README.md": _company("Acme"),
+            "Orgs/001-acme/README.md": _org("Acme"),
         },
     )
 

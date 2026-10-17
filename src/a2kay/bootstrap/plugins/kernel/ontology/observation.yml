@@ -1,11 +1,11 @@
-name: signal
+name: observation
 id: {type: slug}
-file_pattern: "{parent_path}/signals/{slug}.md"
-when_to_use: "Happened, said or measured on a date, with who said it. Cannot be wrong; a claim can."
+file_pattern: "{parent_path}/observations/{slug}.md"
+when_to_use: "Happened, said or measured on a date, with who said it. Cannot be wrong; an assessment can."
 guidance: >-
   Body sections: Observed (what, in the source's words where possible), Why it
-  matters, Caveats. A fact about a company or person points at it in `about`; the source,
-  call or artifact it was said in goes in `derived_from`. A measurement carries `value` and
+  matters, Caveats. A fact about an org or person points at it in `about`; the source,
+  call or doc it was said in goes in `derived_from`. A measurement carries `value` and
   `unit`.
 shape: leaf
 time: date
@@ -30,7 +30,7 @@ fields:
     type: string
     required: false
   - name: attributed_to
-    type: link[person|company]
+    type: link[person|org]
     required: false
   - name: strength
     type: enum[felt < asserted < reported < documented < measured]
@@ -43,7 +43,7 @@ fields:
     classes: {live: [live], done: [superseded, withdrawn]}
     default: live
   - name: superseded_by
-    type: link[signal]
+    type: link[observation]
     required: false
   - name: stage
     type: string

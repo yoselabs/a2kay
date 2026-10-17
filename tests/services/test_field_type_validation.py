@@ -79,8 +79,8 @@ def test_missing_required_field_still_warns_required_field_only() -> None:
 def _svc_statements() -> ValidationService:
     schema = EntityType(
         id=IdSpec(type="number"),
-        name="company",
-        file_pattern="Companies/{id}-{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{id}-{slug}/README.md",
         shape="container",
         fields=(
             FieldSpec(
@@ -94,11 +94,11 @@ def _svc_statements() -> ValidationService:
             ),
         ),
     )
-    return ValidationService(schemas={"company": schema})
+    return ValidationService(schemas={"org": schema})
 
 
 def test_nested_missing_required_subfield_warns_type_coerce() -> None:
-    r = _svc_statements().validate_entity(Entity(type="company", fields={"statements": [{"link": "[[x]]"}]}, body=""))
+    r = _svc_statements().validate_entity(Entity(type="org", fields={"statements": [{"link": "[[x]]"}]}, body=""))
     assert r.severity == "warn"
     assert "type_coerce" in _checks(r)
     assert any("statements" in reason for reason in _reasons(r, "type_coerce"))
@@ -106,7 +106,7 @@ def test_nested_missing_required_subfield_warns_type_coerce() -> None:
 
 def test_nested_wellformed_value_is_clean() -> None:
     fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
-    r = _svc_statements().validate_entity(Entity(type="company", fields=fm, body=""))
+    r = _svc_statements().validate_entity(Entity(type="org", fields=fm, body=""))
     assert r.severity is None
 
 
@@ -114,8 +114,8 @@ def _svc_nested_date() -> ValidationService:
     """A ``datetime`` sub-field inside an ``object`` — where the normalizer stopped."""
     schema = EntityType(
         id=IdSpec(type="number"),
-        name="company",
-        file_pattern="Companies/{id}-{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{id}-{slug}/README.md",
         shape="container",
         fields=(
             FieldSpec(
@@ -130,7 +130,7 @@ def _svc_nested_date() -> ValidationService:
             ),
         ),
     )
-    return ValidationService(schemas={"company": schema})
+    return ValidationService(schemas={"org": schema})
 
 
 @pytest.mark.parametrize(
@@ -147,7 +147,7 @@ def _svc_nested_date() -> ValidationService:
     ],
 )
 def test_a_nested_date_is_normalized_not_flagged(fm: dict[str, object]) -> None:
-    r = _svc_nested_date().validate_entity(Entity(type="company", fields=fm, body=""))
+    r = _svc_nested_date().validate_entity(Entity(type="org", fields=fm, body=""))
     assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
 
 
@@ -170,14 +170,14 @@ def test_every_spelling_ruamel_produces_survives_a_real_round_trip() -> None:
         "---\n"
         "body\n"
     )
-    r = _svc_nested_date().validate_entity(Entity(type="company", fields=doc.frontmatter, body=doc.body))
+    r = _svc_nested_date().validate_entity(Entity(type="org", fields=doc.frontmatter, body=doc.body))
     assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
 
 
 def test_a_date_two_levels_down_is_normalized() -> None:
     """The recursion has to be general, not one extra level of special case."""
     fm = {"rounds": [{"closed": [dt.date(2026, 4, 27)]}]}
-    r = _svc_nested_date().validate_entity(Entity(type="company", fields=fm, body=""))
+    r = _svc_nested_date().validate_entity(Entity(type="org", fields=fm, body=""))
     # `closed` is declared a datetime, not a list, so the LIST is the violation —
     # but never the date inside it.
     assert not any("date(" in reason or "datetime.date" in reason for reason in _reasons(r, "type_coerce"))
@@ -189,16 +189,16 @@ def test_a_date_two_levels_down_is_normalized() -> None:
 def _svc_supports_statements() -> ValidationService:
     schema = EntityType(
         id=IdSpec(type="number"),
-        name="company",
-        file_pattern="Companies/{id}-{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{id}-{slug}/README.md",
         shape="container",
         fields=(statements_field(),),
     )
-    return ValidationService(schemas={"company": schema})
+    return ValidationService(schemas={"org": schema})
 
 
 def test_statements_missing_content_warns() -> None:
-    r = _svc_supports_statements().validate_entity(Entity(type="company", fields={"statements": [{"link": "[[x]]"}]}, body=""))
+    r = _svc_supports_statements().validate_entity(Entity(type="org", fields={"statements": [{"link": "[[x]]"}]}, body=""))
     assert r.severity == "warn"
     assert "type_coerce" in _checks(r)
 
@@ -217,7 +217,7 @@ def test_statements_missing_content_warns() -> None:
                     {
                         "content": "FastMCP 3.x ships typed errors",
                         "attributed_to": "[[person/12|Robin]]",
-                        "evidence": ["[[artifact/7|call-transcript]]"],
+                        "evidence": ["[[doc/7|call-transcript]]"],
                     },
                 ],
             },
@@ -226,4 +226,4 @@ def test_statements_missing_content_warns() -> None:
     ],
 )
 def test_statements_wellformed_is_clean(fm: dict[str, object]) -> None:
-    assert _svc_supports_statements().validate_entity(Entity(type="company", fields=fm, body="")).severity is None
+    assert _svc_supports_statements().validate_entity(Entity(type="org", fields=fm, body="")).severity is None

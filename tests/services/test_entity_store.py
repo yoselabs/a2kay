@@ -323,18 +323,16 @@ def test_fields_hold_the_authors_data_and_meta_the_servers(store: EntityStore) -
 
 
 def test_both_adapters_hold_a_link_field_as_a_link(store: EntityStore) -> None:
-    store.create(
-        "project", id_="136", fields={"title": "First", "client": "[[company/acme|Acme]]", "research": ["Agents"]}, body="Notes.\n"
-    )
+    store.create("project", id_="136", fields={"title": "First", "client": "[[org/acme|Acme]]", "research": ["Agents"]}, body="Notes.\n")
     fields = store.get(entity_ref("project", "136")).fields
-    assert fields["client"] == Link(ref=EntityURI(type="company", id="acme"), text="Acme")
+    assert fields["client"] == Link(ref=EntityURI(type="org", id="acme"), text="Acme")
     assert fields["research"] == [Link(ref=None, text="Agents")]
 
 
 def test_anchoring_rides_on_a_real_change_only(store: EntityStore) -> None:
     store.create("project", id_="136", fields={"title": "First", "status": "open", "client": "[[Acme]]"}, body="Notes.\n")
     ref = entity_ref("project", "136")
-    anchored = {"client": Link(ref=EntityURI(type="company", id="acme"), text="Acme")}
+    anchored = {"client": Link(ref=EntityURI(type="org", id="acme"), text="Acme")}
 
     assert store.save(ref, fields={"status": "open"}, anchored=anchored).changed is False
     assert store.get(ref).fields["client"] == Link(ref=None, text="Acme")

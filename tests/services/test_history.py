@@ -128,20 +128,18 @@ def test_refused_matches_the_basename_case_insensitively(rel: str) -> None:
 @pytest.mark.parametrize(
     "rel",
     [
-        *_rows(
-            "ordinary_files", "Notes/robin.md", "Companies/acme/README.md", "keyboard.md", "monkey.md", ".ssh/id_rsa.pub", "environment.md"
-        ),
+        *_rows("ordinary_files", "Notes/robin.md", "Orgs/acme/README.md", "keyboard.md", "monkey.md", ".ssh/id_rsa.pub", "environment.md"),
         *_rows(
             "a_note_named_for_tokens_or_secrets",
-            "Researches/7-x/artifacts/token-efficient-bibliometrics.md",
-            "Researches/7-x/claims/12-per-token-credit-rates.md",
-            "Researches/8-secret-scanning/artifacts/secret-scanning-comparison.md",
+            "Researches/7-x/docs/token-efficient-bibliometrics.md",
+            "Researches/7-x/assessments/12-per-token-credit-rates.md",
+            "Researches/8-secret-scanning/docs/secret-scanning-comparison.md",
         ),
         # secret-names: one list for every file, and it names secret files, not secret words.
         *_rows(
             "a_name_that_only_mentions_a_secret_note_or_attachment",
             "Notes/credentials.md",
-            "Projects/a/artifacts/x.attachments/token-x.pdf",
+            "Projects/a/docs/x.attachments/token-x.pdf",
             "Docs/x.attachments/token.md",
             "secret.txt",
             "Agents/API_TOKEN.txt",

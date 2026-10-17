@@ -11,13 +11,16 @@ a hand-written note moves.
 
 Steps:
 
+- The kernel kinds renamed (ADR 0053): ``signal``, ``claim``, ``probe``, ``artifact``, ``capture`` and ``company`` became
+  ``observation``, ``assessment``, ``experiment``, ``doc``, ``inbox`` and ``org`` (``kernel_kinds.py``), first, so every
+  step after it reads today's names.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
 - ``register`` and ``register_item`` became ``list`` and ``list_item`` (ADR 0042 item 12): the
   kind files, every reference to the kinds, the entities' ``type``, links to them, and the
   ``registers/`` folders.
-- A field name has one type across the vault (ADR 0042 item 14): the company's ``relationship``
+- A field name has one type across the vault (ADR 0042 item 14): the org's ``relationship``
   (a string) and a project's ``origin`` (a link, where a source's ``origin`` is text) are renamed.
 - A kind no longer lists its ``children:``; each child names its ``parents:`` (ADR 0042 item 14). The
   parent's list is inverted into the child kind files, merged with any ``parents:`` they hold.
@@ -26,7 +29,7 @@ Steps:
 - A kind declares its ``id`` (a number, slug, date, instant or given id) and a position among a parent's files
   (``{n}``) became a ``handle`` per parent; the files carry that number as ``handle``, their id in the file name
   (ADR 0050, ``identity.py``).
-- ``company`` joined the kernel plugin: a vault made from the kernel before that gets the kind file.
+- ``org`` joined the kernel plugin: a vault made from the kernel before that gets the kind file.
 - A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
   only under ``refresh_jobs`` (``a2kay migrate --refresh-jobs``): a vault may edit its jobs, and a stale copy
   cannot be told from an edited one. Either way the output says job trust must be granted again.
@@ -77,6 +80,7 @@ from a2kay.bootstrap.install import (
 from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
+from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -94,7 +98,7 @@ RETIRED_JOBS: tuple[str, ...] = ("extract_shared_sources",)
 
 #: Fields renamed so that one name has one type: (kind, old name, new name, the old type's prefix).
 FIELD_RENAMES: tuple[tuple[str, str, str, str], ...] = (
-    ("company", "relationship", "relationship_type", "string"),
+    ("org", "relationship", "relationship_type", "string"),
     ("project", "origin", "origin_party", "link["),
 )
 
@@ -109,13 +113,20 @@ _OLD_FOLDERS = {"registers": "lists", "Registers": "Lists"}
 #: Concepts the design removed, each as ``(pattern, what it was)``. A file a2kay ships must not teach one
 #: (a test holds it to that), and ``migrate`` names the ones an owner-edited seed still carries.
 REMOVED_CONCEPTS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?<!Y-)\bstatements?\b", re.IGNORECASE), "the removed `statement` concept (a fact is a signal, a judgement a claim)"),
+    (
+        re.compile(r"(?<!Y-)\bstatements?\b", re.IGNORECASE),
+        "the removed `statement` concept (a fact is an observation, a judgement an assessment)",
+    ),
     (re.compile(r"\bcorroborated\b"), "the old strength `corroborated` (the ladder is felt < asserted < reported < documented < measured)"),
-    (re.compile(r"\bdropped_file\b|\bstatus: unlinked\b"), "the removed `dropped_file` kind (a file from the drop folder is a `capture`)"),
+    (
+        re.compile(r"\bdropped_file\b|\bstatus: unlinked\b"),
+        "the removed `dropped_file` kind (a file from the drop folder is an `inbox` item)",
+    ),
     (re.compile(r"\bregister(?:_item|s)?\b|\bontology\.register\b"), "`register` (renamed `list`)"),
     (re.compile(r"\bpacks?\b", re.IGNORECASE), "`pack` (renamed `plugin`)"),
     (re.compile(r"^\s*children:", re.MULTILINE), "`children:` (a kind names its `parents:`)"),
     (re.compile(r"decided_by:\s*(?:owner|session)\b"), "`decided_by: owner|session` (`decided_by` links a person)"),
+    *((re.compile(rf"\b{old}s?\b|\b{old.capitalize()}s?\b"), f"`{old}` (renamed `{new}`)") for old, new in KERNEL_KIND_RENAMES.items()),
 )
 
 
@@ -167,6 +178,7 @@ def migrate_vault(
     ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; without it they are only reported.
     ``refresh_ontology`` names the shipped kinds whose edited copies are replaced too (empty: every one); ``None`` replaces none.
     """
+    rename_kernel_kinds(layout, say)
     tally = _Tally()
     _migrate_ontology(layout, tally)
     _refresh_shipped_kinds(layout, tally, refresh_ontology)
@@ -445,12 +457,12 @@ def _shipped(kind: str) -> Path:
 
 
 def _add_new_kernel_kinds(layout: VaultLayout, tally: _Tally) -> None:
-    """Give a vault made from the kernel before ``company`` joined it the kind file; a vault that has one keeps it."""
-    target = layout.ontology_dir / "company.yml"
+    """Give a vault made from the kernel before ``org`` joined it the kind file; a vault that has one keeps it."""
+    target = layout.ontology_dir / "org.yml"
     if target.exists() or "kernel" not in _installed_plugins(layout):
         return
-    atomic_write_text(target, _shipped("company").read_text(encoding="utf-8"))
-    tally.notes.append("added the kind company, which the kernel plugin now ships")
+    atomic_write_text(target, _shipped("org").read_text(encoding="utf-8"))
+    tally.notes.append("added the kind org, which the kernel plugin now ships")
 
 
 def _installed_plugins(layout: VaultLayout) -> list[str]:

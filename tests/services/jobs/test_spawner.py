@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # A job that records the lease token it was handed, then returns / fails / hangs.
-_CAPTURE_TMPL = (
+_INBOX_TMPL = (
     "import os\n"
     "from pathlib import Path\n"
     "__a2kay_job__ = {{'name': {name!r}, 'timeout_seconds': {timeout}}}\n"
@@ -49,7 +49,7 @@ def _layout(tmp_path: Path) -> VaultLayout:
 
 def _write_job(layout: VaultLayout, name: str, *, tail: str, timeout: int = 60, sentinel: Path) -> None:
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
-    src = _CAPTURE_TMPL.format(name=name, timeout=timeout, sentinel=str(sentinel), tail=tail)
+    src = _INBOX_TMPL.format(name=name, timeout=timeout, sentinel=str(sentinel), tail=tail)
     (layout.jobs_dir / f"{name}.py").write_text(src, encoding="utf-8")
 
 

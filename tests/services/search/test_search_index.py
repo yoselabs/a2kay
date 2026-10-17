@@ -12,7 +12,7 @@ from a2kay.services.search import embed
 from a2kay.services.search.fuzzy import rrf
 from a2kay.services.search.index import SearchStore, integrity_ok
 from a2kay.services.search.query import search
-from tests._helpers import claim_uri, statements_field
+from tests._helpers import assessment_uri, statements_field
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -216,7 +216,7 @@ def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: P
     store.build(v, _schemas())
     lex = store.lex("Robin employer Acme", 10, visibility=FULL)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
-    assert claim_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
+    assert assessment_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
 
 
@@ -263,7 +263,7 @@ def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
     store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
     lex = store.lex("Robin employer Acme", 10, visibility=FULL)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
-    assert claim_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
+    assert assessment_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
 
 

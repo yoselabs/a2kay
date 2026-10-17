@@ -147,7 +147,7 @@ def statements_field() -> FieldSpec:
     return FieldSpec(name="statements", type="set[statement]", fields=statement.fields, item_key=statement.key)
 
 
-def claim_uri(owner_uri: str, content: str) -> str:
+def assessment_uri(owner_uri: str, content: str) -> str:
     """The node uri of a statement with no `id`, on ``owner_uri``."""
     return inline_uri("statement", owner_uri, content)
 

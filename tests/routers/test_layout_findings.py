@@ -67,7 +67,7 @@ def test_an_id_written_only_in_frontmatter_is_not_reported(tmp_path: Path) -> No
         tmp_path,
         {
             "Projects/136-a2kay/README.md": "---\ntype: project\ntitle: a2kay\n---\n",
-            "Projects/136-a2kay/artifacts/go.md": "---\ntype: artifact\nid: go\ntitle: Go\n---\n",
+            "Projects/136-a2kay/docs/go.md": "---\ntype: doc\nid: go\ntitle: Go\n---\n",
         },
     )
 
@@ -78,13 +78,13 @@ def test_an_id_written_only_in_frontmatter_is_not_reported(tmp_path: Path) -> No
 
 
 def test_an_unpadded_folder_is_reported(tmp_path: Path) -> None:
-    v, router = _vault(tmp_path, {"Companies/94-vestaboard/README.md": "---\ntype: company\ntitle: Vestaboard\n---\n"})
+    v, router = _vault(tmp_path, {"Orgs/94-vestaboard/README.md": "---\ntype: org\ntitle: Vestaboard\n---\n"})
 
     (finding,) = _findings(router, "unplaced_file")
 
-    assert "Companies/94-vestaboard/README.md" in finding.reason
-    assert finding.type == "company"
-    assert v.ontology.schemas["company"].file_pattern in finding.reason
+    assert "Orgs/94-vestaboard/README.md" in finding.reason
+    assert finding.type == "org"
+    assert v.ontology.schemas["org"].file_pattern in finding.reason
     assert finding.severity == "warn"
 
 
@@ -100,7 +100,7 @@ def test_a_note_without_a_kind_or_a_placed_entity_is_not_reported(tmp_path: Path
         {
             "backlog.md": "# Backlog\n",
             "ideas.md": "---\ntype: not-a-kind\n---\n",
-            "Companies/094-vestaboard/README.md": "---\ntype: company\ntitle: Vestaboard\n---\n",
+            "Orgs/094-vestaboard/README.md": "---\ntype: org\ntitle: Vestaboard\n---\n",
         },
     )
 

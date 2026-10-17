@@ -14,13 +14,13 @@ Feature: Walk what surrounds an entity
       ## Plan
       Move the harbor.
       """
-    And the agent creates 22 claim entities with:
+    And the agent creates 22 assessment entities with:
       """
-      {"id": "{i}", "parent": "project/7", "title": "Claim {i}", "body": "Notes.\n"}
+      {"id": "{i}", "parent": "project/7", "title": "Assessment {i}", "body": "Notes.\n"}
       """
     And a decision "Cache tide tables" with:
       """
-      {"id": "42", "parent": "project/7", "fields": {"evidence": ["claim/1", "claim/2", "claim/3", "claim/4", "claim/5", "claim/6", "claim/7", "claim/8", "claim/9", "claim/10", "claim/11", "claim/12", "claim/13", "claim/14", "claim/15", "claim/16", "claim/17", "claim/18", "claim/19", "claim/20", "claim/21", "claim/22"], "decided_by": "person/robin"}}
+      {"id": "42", "parent": "project/7", "fields": {"evidence": ["assessment/1", "assessment/2", "assessment/3", "assessment/4", "assessment/5", "assessment/6", "assessment/7", "assessment/8", "assessment/9", "assessment/10", "assessment/11", "assessment/12", "assessment/13", "assessment/14", "assessment/15", "assessment/16", "assessment/17", "assessment/18", "assessment/19", "assessment/20", "assessment/21", "assessment/22"], "decided_by": "person/robin"}}
       """
 
   Scenario: The agent reads the decision, then lists the evidence the read left out
@@ -28,9 +28,9 @@ Feature: Walk what surrounds an entity
     Then the result field "links" has 20 items
     And the result matches:
       """
-      {"links": [{"dir": "out", "ref": "claim/1", "edge": "evidence"}]}
+      {"links": [{"dir": "out", "ref": "assessment/1", "edge": "evidence"}]}
       """
-    And the result field "link_counts.out:claim:evidence" is "22"
+    And the result field "link_counts.out:assessment:evidence" is "22"
     When the agent calls "find" with:
       """
       {"outgoing_of": "decision/42", "edge": "evidence", "limit": 50}
@@ -38,12 +38,12 @@ Feature: Walk what surrounds an entity
     Then the result field "total" is "22"
     When the agent calls "find" with:
       """
-      {"backlinks_of": "claim/1", "edge": "evidence"}
+      {"backlinks_of": "assessment/1", "edge": "evidence"}
       """
     Then the results are "decision/42"
 
-  Scenario: A claim's read shows the decision that rests on it
-    When the agent reads "claim/1"
+  Scenario: An assessment's read shows the decision that rests on it
+    When the agent reads "assessment/1"
     Then the result matches:
       """
       {"links": [{"dir": "in", "ref": "decision/42", "edge": "evidence"}]}
@@ -51,7 +51,7 @@ Feature: Walk what surrounds an entity
 
   Scenario: A parent's read counts its children instead of listing them
     When the agent reads "project/7"
-    Then the result field "link_counts.in:claim:contained_in" is "22"
+    Then the result field "link_counts.in:assessment:contained_in" is "22"
     When the agent calls "find" with:
       """
       {"parent": "project/7", "limit": 0}

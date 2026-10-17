@@ -49,7 +49,7 @@ def _files(c: Components) -> list[str]:
 
 
 def _acme(c: Components) -> str:
-    """Company stand-in: a project ``acme`` with a decision under it, read once; returns the
+    """Org stand-in: a project ``acme`` with a decision under it, read once; returns the
     version the agent holds."""
     run(c.entity_router.create(type_="project", id_="7", title="Acme", fields={"status": "open"}, body="Notes.\n"))
     run(c.entity_router.create(type_="project", id_="8", title="Fabrikam", body="Notes.\n"))

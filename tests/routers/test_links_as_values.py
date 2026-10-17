@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 class World:
-    """A vault with companies, people who work at them, and notes that link anything."""
+    """A vault with orgs, people who work at them, and notes that link anything."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.c: Components = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
@@ -31,10 +31,10 @@ class World:
         ontology.upsert(
             EntityType(
                 id=IdSpec(type="slug"),
-                name="company",
-                file_pattern="Companies/{slug}.md",
+                name="org",
+                file_pattern="Orgs/{slug}.md",
                 shape="leaf",
-                when_to_use="A company.",
+                when_to_use="An org.",
                 fields=(FieldSpec(name="title", required=True),),
             )
         )
@@ -44,7 +44,7 @@ class World:
                 update={
                     "fields": (
                         *person.fields,
-                        FieldSpec(name="employers", type="list[link[company]]"),
+                        FieldSpec(name="employers", type="list[link[org]]"),
                         FieldSpec(name="manager", type="link[person]"),
                         FieldSpec(name="role"),
                         statements_field(),
@@ -99,13 +99,13 @@ def w(tmp_path: Path) -> World:
 
 
 def _acme(w: World) -> None:
-    w.create("company", "acme", title="Acme")
+    w.create("org", "acme", title="Acme")
 
 
 def _second_acme(w: World) -> None:
-    """A second company titled Acme, written by hand: a write refuses a twin (duplicate_entity), a file need not obey."""
-    path = w.vault / "Companies" / "acme-2.md"
-    path.write_text("---\ntype: company\ntitle: Acme\n---\nA second Acme.\n", encoding="utf-8")
+    """A second org titled Acme, written by hand: a write refuses a twin (duplicate_entity), a file need not obey."""
+    path = w.vault / "Orgs" / "acme-2.md"
+    path.write_text("---\ntype: org\ntitle: Acme\n---\nA second Acme.\n", encoding="utf-8")
     run(w.c.admin_router.reconcile())
 
 
@@ -115,8 +115,8 @@ def _second_acme(w: World) -> None:
 def test_a_unique_name_binds_and_is_stored_anchored(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
-    assert "[[company/acme|Acme]]" in w.text(w.person_file("robin-vale"))
-    assert w.edges("kay://entity/person/robin-vale", "employers") == [("company/acme", "wikilink", "kay://entity/company/acme")]
+    assert "[[org/acme|Acme]]" in w.text(w.person_file("robin-vale"))
+    assert w.edges("kay://entity/person/robin-vale", "employers") == [("org/acme", "wikilink", "kay://entity/org/acme")]
 
 
 def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> None:
@@ -132,7 +132,7 @@ def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> N
     assert caught.value.code == "ambiguous_ref"
     assert details["field"] == "employers"
     assert details["text"] == "Acme"
-    assert sorted(c["ref"] for c in details["candidates"]) == ["company/acme", "company/acme-2"]
+    assert sorted(c["ref"] for c in details["candidates"]) == ["org/acme", "org/acme-2"]
     assert all(c["title"] == "Acme" for c in details["candidates"])
     assert w.text(w.person_file("robin-vale")) == before
 
@@ -151,9 +151,9 @@ def test_a_name_matching_nothing_is_stored_waiting(w: World) -> None:
 def test_a_type_id_binds_across_a_namesake_of_another_kind(w: World) -> None:
     _acme(w)
     w.create("person", "acme", title="Acme")
-    w.note("intro", see_also="company/acme")
-    assert "[[company/acme|Acme]]" in w.text(w.vault / "Notes" / "intro.md")
-    assert w.edges("kay://entity/note/intro", "see_also") == [("company/acme", "wikilink", "kay://entity/company/acme")]
+    w.note("intro", see_also="org/acme")
+    assert "[[org/acme|Acme]]" in w.text(w.vault / "Notes" / "intro.md")
+    assert w.edges("kay://entity/note/intro", "see_also") == [("org/acme", "wikilink", "kay://entity/org/acme")]
 
 
 def test_a_slash_in_a_name_is_not_an_address(w: World) -> None:
@@ -164,20 +164,20 @@ def test_a_slash_in_a_name_is_not_an_address(w: World) -> None:
 
 @pytest.mark.parametrize(
     "employers",
-    ["[[Acme]]", {"ref": "company/acme", "title": "Acme"}],
+    ["[[Acme]]", {"ref": "org/acme", "title": "Acme"}],
     ids=["legacy_wikilink_input_is_still_accepted", "read_mapping_input_is_accepted"],
 )
 def test_an_input_spelling_is_accepted(w: World, employers: Any) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=[employers])
-    assert "[[company/acme|Acme]]" in w.text(w.person_file("robin-vale"))
+    assert "[[org/acme|Acme]]" in w.text(w.person_file("robin-vale"))
 
 
 def test_a_read_value_round_trips(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
     employers = w.read("person", "robin-vale").fields["employers"]
-    assert employers == [{"ref": "company/acme", "title": "Acme"}]
+    assert employers == [{"ref": "org/acme", "title": "Acme"}]
     assert w.update("person", "robin-vale", employers=employers).changed is False
 
 
@@ -192,8 +192,8 @@ def test_a_name_matching_only_another_kind_is_refused(w: World) -> None:
     details = dict(caught.value.details)
     # The refusal names the kind, the call that returns its whole contract, and the field's own spec.
     assert (details.pop("kind"), details.pop("contract")) == ("person", 'intro(kind="person")')
-    assert details.pop("spec")["targets"] == ["company"]
-    assert details == {"field": "employers", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["company"]}
+    assert details.pop("spec")["targets"] == ["org"]
+    assert details == {"field": "employers", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["org"]}
 
 
 def test_an_anchor_at_the_wrong_kind_is_refused(w: World) -> None:
@@ -210,15 +210,15 @@ def test_a_name_or_a_ref_naming_nothing_yet_waits_and_binds_when_it_appears(w: W
     assert "- Fabrikam\n" in w.text(w.person_file("robin-vale"))
     assert any(x.startswith("unbound_link: employers") for x in named.warnings)
 
-    anchored = w.create("person", "sam-okoro", title="Sam Okoro", employers=["company/zephyr"])
-    assert any("'company/zephyr', which is not created yet" in x for x in anchored.warnings)
-    w.create("company", "zephyr", title="Zephyr")
-    assert w.read("person", "sam-okoro").fields["employers"] == [{"ref": "company/zephyr", "title": "Zephyr"}]
+    anchored = w.create("person", "sam-okoro", title="Sam Okoro", employers=["org/zephyr"])
+    assert any("'org/zephyr', which is not created yet" in x for x in anchored.warnings)
+    w.create("org", "zephyr", title="Zephyr")
+    assert w.read("person", "sam-okoro").fields["employers"] == [{"ref": "org/zephyr", "title": "Zephyr"}]
 
 
 def test_a_ref_that_can_never_name_an_entity_is_refused(w: World) -> None:
     with pytest.raises(A2KayError, match="link_not_found"):
-        w.create("person", "sam-okoro", title="Sam Okoro", employers=["company/Zephyr"])
+        w.create("person", "sam-okoro", title="Sam Okoro", employers=["org/Zephyr"])
     assert not w.person_file("sam-okoro").exists()
 
 
@@ -228,19 +228,19 @@ def test_a_ref_that_can_never_name_an_entity_is_refused(w: World) -> None:
 def test_an_update_through_a2kay_anchors_a_name_only_link(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
-    w.hand_edit(w.person_file("robin-vale"), "[[company/acme|Acme]]", "[[Acme]]")
+    w.hand_edit(w.person_file("robin-vale"), "[[org/acme|Acme]]", "[[Acme]]")
 
     w.update("person", "robin-vale", role="CTO")
 
     text = w.text(w.person_file("robin-vale"))
-    assert "[[company/acme|Acme]]" in text
+    assert "[[org/acme|Acme]]" in text
     assert "[[Acme]]" not in text
 
 
 def test_a_no_op_update_does_not_anchor(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"], role="CTO")
-    w.hand_edit(w.person_file("robin-vale"), "[[company/acme|Acme]]", "[[Acme]]")
+    w.hand_edit(w.person_file("robin-vale"), "[[org/acme|Acme]]", "[[Acme]]")
 
     assert w.update("person", "robin-vale", role="CTO").changed is False
     assert "[[Acme]]" in w.text(w.person_file("robin-vale"))
@@ -252,7 +252,7 @@ def test_a_hand_edit_is_not_rewritten(w: World) -> None:
     w.hand_edit(w.person_file("robin-vale"), "- Fabrikam", "- '[[Acme]]'")
 
     assert "[[Acme]]" in w.text(w.person_file("robin-vale"))
-    assert w.edges("kay://entity/person/robin-vale", "employers") == [("Acme", "wikilink", "kay://entity/company/acme")]
+    assert w.edges("kay://entity/person/robin-vale", "employers") == [("Acme", "wikilink", "kay://entity/org/acme")]
 
 
 def test_a_stored_ambiguous_name_does_not_block_an_unrelated_update(w: World) -> None:
@@ -271,10 +271,10 @@ def test_a_stored_ambiguous_name_does_not_block_an_unrelated_update(w: World) ->
 def test_an_anchored_link_survives_a_rename_and_a_namesake(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
-    w.update("company", "acme", title="Acme Holdings")
+    w.update("org", "acme", title="Acme Holdings")
     _second_acme(w)
 
-    assert w.edges("kay://entity/person/robin-vale", "employers") == [("company/acme", "wikilink", "kay://entity/company/acme")]
+    assert w.edges("kay://entity/person/robin-vale", "employers") == [("org/acme", "wikilink", "kay://entity/org/acme")]
 
 
 # --- id-links: a link field is read from every spelling a file holds -------------------
@@ -285,8 +285,8 @@ def test_an_old_bare_value_still_reads_as_a_frontmatter_reference(w: World) -> N
     w.create("person", "robin-vale", title="Robin Vale", employers=["Fabrikam"])
     w.hand_edit(w.person_file("robin-vale"), "- Fabrikam", "- Acme")
 
-    assert w.edges("kay://entity/person/robin-vale", "employers") == [("Acme", "frontmatter_ref", "kay://entity/company/acme")]
-    assert w.read("person", "robin-vale").fields["employers"] == [{"ref": "company/acme", "title": "Acme"}]
+    assert w.edges("kay://entity/person/robin-vale", "employers") == [("Acme", "frontmatter_ref", "kay://entity/org/acme")]
+    assert w.read("person", "robin-vale").fields["employers"] == [{"ref": "org/acme", "title": "Acme"}]
 
 
 def test_an_unquoted_wikilink_in_yaml_still_reads(w: World) -> None:
@@ -304,9 +304,9 @@ def test_an_unquoted_wikilink_in_yaml_still_reads(w: World) -> None:
 def test_a_bound_link_reads_with_the_targets_current_title(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
-    w.update("company", "acme", title="Acme Holdings")
+    w.update("org", "acme", title="Acme Holdings")
 
-    assert w.read("person", "robin-vale").fields["employers"] == [{"ref": "company/acme", "title": "Acme Holdings"}]
+    assert w.read("person", "robin-vale").fields["employers"] == [{"ref": "org/acme", "title": "Acme Holdings"}]
 
 
 def test_a_waiting_link_reads_with_a_null_ref(w: World) -> None:
@@ -318,7 +318,7 @@ def test_a_forced_delete_removes_the_link_from_the_field(w: World) -> None:
     """Not left as the name "Acme": a name in a link field binds to the next "Acme" (r3 W1)."""
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
-    w.delete("company", "acme")
+    w.delete("org", "acme")
 
     assert "employers" not in w.read("person", "robin-vale").fields
 
@@ -351,7 +351,7 @@ def test_an_ambiguous_mention_is_refused_with_its_candidates(w: World) -> None:
 
     (finding,) = caught.value.details["findings"]
     assert finding["text"] == "Acme"
-    assert sorted(c["ref"] for c in finding["candidates"]) == ["company/acme", "company/acme-2"]
+    assert sorted(c["ref"] for c in finding["candidates"]) == ["org/acme", "org/acme-2"]
 
 
 def test_a_resolved_mention_is_not_reported(w: World) -> None:
@@ -373,10 +373,10 @@ def _resync(w: World) -> int:
 def test_resync_updates_a_link_field(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme"])
-    w.hand_edit(w.vault / "Companies" / "acme.md", "title: Acme", "title: Acme Holdings")
+    w.hand_edit(w.vault / "Orgs" / "acme.md", "title: Acme", "title: Acme Holdings")
 
     assert _resync(w) == 1
-    assert "[[company/acme|Acme Holdings]]" in w.text(w.person_file("robin-vale"))
+    assert "[[org/acme|Acme Holdings]]" in w.text(w.person_file("robin-vale"))
     assert _resync(w) == 0
 
 
@@ -391,14 +391,14 @@ def test_resync_updates_an_inline_items_link(w: World) -> None:
 
 def test_resync_does_not_anchor_a_name_only_link_beside_a_stale_one(w: World) -> None:
     _acme(w)
-    w.create("company", "zephyr", title="Zephyr")
+    w.create("org", "zephyr", title="Zephyr")
     w.create("person", "robin-vale", title="Robin Vale", employers=["Acme", "Zephyr"])
-    w.hand_edit(w.person_file("robin-vale"), "[[company/zephyr|Zephyr]]", "[[Zephyr]]")
-    w.hand_edit(w.vault / "Companies" / "acme.md", "title: Acme", "title: Acme Holdings")
+    w.hand_edit(w.person_file("robin-vale"), "[[org/zephyr|Zephyr]]", "[[Zephyr]]")
+    w.hand_edit(w.vault / "Orgs" / "acme.md", "title: Acme", "title: Acme Holdings")
 
     assert _resync(w) == 1
     text = w.text(w.person_file("robin-vale"))
-    assert "[[company/acme|Acme Holdings]]" in text
+    assert "[[org/acme|Acme Holdings]]" in text
     assert "[[Zephyr]]" in text
 
 
@@ -417,17 +417,17 @@ def test_an_anchored_field_link_and_its_old_name_only_spelling_are_keyed_apart(w
     w.create("person", "sam-okoro", title="Sam Okoro", employers=["Fabrikam"])
     w.hand_edit(w.person_file("sam-okoro"), "- Fabrikam", "- '[[Acme]]'")
 
-    acme = "kay://entity/company/acme"
-    assert w.edges("kay://entity/person/robin-vale", "employers") == [("company/acme", "wikilink", acme)]
+    acme = "kay://entity/org/acme"
+    assert w.edges("kay://entity/person/robin-vale", "employers") == [("org/acme", "wikilink", acme)]
     assert w.edges("kay://entity/person/sam-okoro", "employers") == [("Acme", "wikilink", acme)]
 
 
 def test_a_missing_evidence_target_binds_later(w: World) -> None:
     w.create("person", "robin-vale", title="Robin Vale", statements=[{"content": "invoiced", "evidence": ["Future invoice"]}])
-    (claim,) = [e.target_uri for e in w.c.graph.outgoing("kay://entity/person/robin-vale") if e.edge_type == "statements"]
-    assert claim is not None
-    assert w.edges(claim, "evidence") == [("Future invoice", "frontmatter_ref", None)]
+    (statement,) = [e.target_uri for e in w.c.graph.outgoing("kay://entity/person/robin-vale") if e.edge_type == "statements"]
+    assert statement is not None
+    assert w.edges(statement, "evidence") == [("Future invoice", "frontmatter_ref", None)]
 
     w.create("source", "future-invoice", title="Future invoice")
 
-    assert w.edges(claim, "evidence") == [("Future invoice", "frontmatter_ref", "kay://entity/source/future-invoice")]
+    assert w.edges(statement, "evidence") == [("Future invoice", "frontmatter_ref", "kay://entity/source/future-invoice")]

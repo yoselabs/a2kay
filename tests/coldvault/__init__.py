@@ -84,7 +84,7 @@ def _add_anchor(manifest: Manifest, spec: dict[str, Any], rng: random.Random) ->
 
 
 #: Kinds whose path carries no `{id}`: the router writes `id:` into their frontmatter.
-_SLUG_ID_KINDS = {"call", "journal", "list", "artifact", "decision", "signal"}
+_SLUG_ID_KINDS = {"call", "journal", "list", "doc", "decision", "observation"}
 
 
 #: Where each anchor kind lives (the numbered test plugin's patterns, ids zero-padded as on disk).
@@ -93,11 +93,11 @@ _PLACES = {
     "project": "Projects/{num:03d}-{slug}/README.md",
     "research": "Researches/{num:03d}-{slug}/readme.md",
     "call": "Calls/{yyyy}/{mm}/{id}.md",
-    "claim": "{parent}/claims/{id}-{slug}.md",
+    "assessment": "{parent}/assessments/{id}-{slug}.md",
     "decision": "{parent}/decisions/{num:04d}-{slug}.md",
     "question": "{parent}/questions/{id}-{slug}.md",
-    "signal": "{parent}/signals/{id}.md",
-    "artifact": "{parent}/artifacts/{id}.md",
+    "observation": "{parent}/observations/{id}.md",
+    "doc": "{parent}/docs/{id}.md",
 }
 
 

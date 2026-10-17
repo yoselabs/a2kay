@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 def _k(tmp_path: Path) -> Components:
     c = init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", plugin="numbered")
     for title in ("Acme", "Fabrikam"):
-        run(c.entity_router.create(type_="company", title=title))
+        run(c.entity_router.create(type_="org", title=title))
     return c
 
 
@@ -29,20 +29,20 @@ def _targets(c: Components, uri: str, edge_type: str) -> list[str | None]:
     return [e.target_uri for e in c.graph.outgoing(uri) if e.edge_type == edge_type]
 
 
-def test_a_presale_brought_by_a_company_for_a_client(tmp_path: Path) -> None:
+def test_a_presale_brought_by_an_org_for_a_client(tmp_path: Path) -> None:
     c = _k(tmp_path)
 
     created = run(
         c.entity_router.create(
             type_="project",
             title="Fabrikam rollout",
-            fields={"origin_party": "[[company/1|Acme]]", "client": "[[company/2|Fabrikam]]"},
+            fields={"origin_party": "[[org/1|Acme]]", "client": "[[org/2|Fabrikam]]"},
             body="Notes.\n",
         )
     )
 
-    assert _targets(c, _uri(created.ref), "origin_party") == ["kay://entity/company/1"]
-    assert _targets(c, _uri(created.ref), "client") == ["kay://entity/company/2"]
+    assert _targets(c, _uri(created.ref), "origin_party") == ["kay://entity/org/1"]
+    assert _targets(c, _uri(created.ref), "client") == ["kay://entity/org/2"]
 
 
 def test_research_used_in_a_project_is_a_backlink_on_the_research(tmp_path: Path) -> None:
@@ -66,14 +66,14 @@ def test_research_used_in_a_project_is_a_backlink_on_the_research(tmp_path: Path
 def test_employment_keeps_its_history(tmp_path: Path) -> None:
     c = _k(tmp_path)
     employment = [
-        {"company": "[[company/2|Fabrikam]]", "role": "Analyst", "until": "2025-11"},
-        {"company": "[[company/1|Acme]]", "role": "Solution Architect", "since": "2025-12"},
+        {"company": "[[org/2|Fabrikam]]", "role": "Analyst", "until": "2025-11"},
+        {"company": "[[org/1|Acme]]", "role": "Solution Architect", "since": "2025-12"},
     ]
 
     person = run(c.entity_router.create(type_="person", title="Robin Vale", fields={"employment": employment}))
 
     items = [inline_uri("employment", _uri(person.ref), e["company"]) for e in employment]
-    assert [_targets(c, uri, "company") for uri in items] == [["kay://entity/company/2"], ["kay://entity/company/1"]]
+    assert [_targets(c, uri, "company") for uri in items] == [["kay://entity/org/2"], ["kay://entity/org/1"]]
     stored = run(c.entity_router.read(ref=person.ref)).fields["employment"]
     assert [e.get("until") for e in stored] == ["2025-11", None], "the item without until is the current one"
 

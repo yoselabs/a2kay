@@ -38,10 +38,10 @@ fields:
     type: list[string]
     required: false
   - name: origin_party
-    type: link[company|person]
+    type: link[org|person]
     required: false
   - name: client
-    type: link[company]
+    type: link[org]
     required: false
   - name: research
     type: set[link[research]]

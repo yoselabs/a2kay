@@ -61,15 +61,15 @@ def test_reparenting_rewrites_type_to_path_inferred(vault: Vault) -> None:
     """A reparent re-derives ``type:`` from the new path; a stale declaration is corrected."""
     router, layout = vault.entity_router(), vault.layout
     run(router.create(type_="project", id_="100", title="Parent", body="Notes.\n"))
-    run(router.create(type_="artifact", title="Movee"))
+    run(router.create(type_="doc", title="Movee"))
 
     # Corrupt the declared type on disk, then reparent: the rewrite must restore the
     # path-inferred type (path wins), independent of the stale declaration.
-    movee_rel = _rel(router, "artifact/movee")
+    movee_rel = _rel(router, "doc/movee")
     doc = frontmatter_io.read(layout.vault_root / movee_rel)
     frontmatter_io.write(layout.vault_root / movee_rel, doc.__class__(frontmatter={**doc.frontmatter, "type": "note"}, body=doc.body))
 
-    run(router.update(ref="artifact/movee", version=latest(router, "artifact/movee"), parent="project/100"))
-    rel = _rel(router, "artifact/movee")
+    run(router.update(ref="doc/movee", version=latest(router, "doc/movee"), parent="project/100"))
+    rel = _rel(router, "doc/movee")
     assert rel.startswith("Projects/100-parent/")
-    assert _fm(layout, rel)["type"] == "artifact"
+    assert _fm(layout, rel)["type"] == "doc"

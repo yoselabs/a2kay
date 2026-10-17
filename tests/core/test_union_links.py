@@ -1,4 +1,4 @@
-"""Union links — a link field may name several kinds: `link[company|person]` (strict-kind-fields)."""
+"""Union links — a link field may name several kinds: `link[org|person]` (strict-kind-fields)."""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ if TYPE_CHECKING:
 
 
 def test_the_grammar_reads_a_union() -> None:
-    assert parse("link[company|person]").link_target == "company|person"  # type: ignore[union-attr]
+    assert parse("link[org|person]").link_target == "org|person"  # type: ignore[union-attr]
     assert parse("list[link[project|stage]]").is_list  # type: ignore[union-attr]
-    assert FieldSpec(name="origin_party", type="link[company|person]").link_kinds == frozenset({"company", "person"})
+    assert FieldSpec(name="origin_party", type="link[org|person]").link_kinds == frozenset({"org", "person"})
     assert FieldSpec(name="about", type="list[link[any]]").link_kinds is None
-    assert type_token_error("link[any|company]") is not None, "any already names every kind"
-    assert type_token_error("link[company|]") is not None
+    assert type_token_error("link[any|org]") is not None, "any already names every kind"
+    assert type_token_error("link[org|]") is not None
 
 
 def test_resolution_is_narrowed_to_the_named_kinds() -> None:
@@ -32,10 +32,10 @@ def test_resolution_is_narrowed_to_the_named_kinds() -> None:
         name="project",
         file_pattern="Projects/{slug}/README.md",
         shape="container",
-        fields=(FieldSpec(name="origin_party", type="link[company|person]"),),
+        fields=(FieldSpec(name="origin_party", type="link[org|person]"),),
     )
 
-    assert link_scopes({"project": project})["project", "origin_party"] == frozenset({"company", "person"})
+    assert link_scopes({"project": project})["project", "origin_party"] == frozenset({"org", "person"})
 
 
 def test_a_union_link_accepts_each_named_kind_and_no_other(tmp_path: Path) -> None:

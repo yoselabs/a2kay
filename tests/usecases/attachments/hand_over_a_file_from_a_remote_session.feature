@@ -6,15 +6,15 @@ Feature: Hand over a file from a remote session
     Given a fresh vault served over MCP, reachable from other machines
 
   @known_bug:a2kay-uoud
-  Scenario: The agent saves the file's content as a capture, since it cannot attach the file
+  Scenario: The agent saves the file's content as an inbox item, since it cannot attach the file
     Then the tool list field "create.attach" is not set
     And the tool list field "update.attach" is not set
     When the agent calls "create" with:
       """
-      {"type": "capture", "title": "Pier survey notes", "id": "pier-survey", "body": "Berth 4 needs new fenders.\n"}
+      {"type": "inbox", "title": "Pier survey notes", "id": "pier-survey", "body": "Berth 4 needs new fenders.\n"}
       """
-    Then "capture/pier-survey" has 0 attachments
-    When the agent reads "capture/pier-survey"
+    Then "inbox/pier-survey" has 0 attachments
+    When the agent reads "inbox/pier-survey"
     Then the section text contains "Berth 4 needs new fenders."
 
   Scenario: An attach the remote server does not offer is refused naming the argument

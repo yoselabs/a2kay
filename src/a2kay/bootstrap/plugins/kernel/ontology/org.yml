@@ -1,9 +1,9 @@
-name: company
+name: org
 id: {type: slug}
-file_pattern: Companies/{slug}/README.md
+file_pattern: Orgs/{slug}/README.md
 when_to_use: An organization you work with (client, vendor, partner).
 guidance: >-
-  Notes about the company go in the body. Supporting files (contacts, contracts) go in this company's folder and move with it.
+  Notes about the org go in the body. Supporting files (contacts, contracts) go in this org's folder and move with it.
 shape: container
 fields:
   - name: title

@@ -79,8 +79,8 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
         ),
         pytest.param(
             {
-                "name": "claim",
-                "file_pattern": "Claims/{slug}.md",
+                "name": "assessment",
+                "file_pattern": "Assessments/{slug}.md",
                 "id": {"type": "slug"},
                 "shape": "leaf",
                 "when_to_use": "x",
@@ -124,8 +124,8 @@ def _write_constitution(tmp_path: Path, text: str) -> None:
 
 def _kind_with_statements_field() -> dict:
     return {
-        "name": "company",
-        "file_pattern": "Companies/{id}-{slug}/README.md",
+        "name": "org",
+        "file_pattern": "Orgs/{id}-{slug}/README.md",
         "id": {"type": "number"},
         "shape": "container",
         "when_to_use": "Track an organization.",
@@ -137,7 +137,7 @@ def test_describe_surfaces_type_scoped_constitution(tmp_path: Path) -> None:
     router, _s, _v = _build_with_vault(tmp_path)
     _write_constitution(tmp_path, "## global\n\nEarn structure.\n\n## statements\n\n- Confidence never becomes basis.\n")
     asyncio.run(router.register(definition=_kind_with_statements_field()))
-    described = asyncio.run(router.describe(type_="company"))
+    described = asyncio.run(router.describe(type_="org"))
     assert "Earn structure." in (described.constitution or "")
     assert "Confidence never becomes basis." in (described.constitution or "")
 
@@ -165,7 +165,7 @@ def test_describe_omits_non_matching_constitution(tmp_path: Path) -> None:
 def test_describe_absent_constitution_is_none(tmp_path: Path) -> None:
     router, _s, _v = _build_with_vault(tmp_path)
     asyncio.run(router.register(definition=_kind_with_statements_field()))
-    described = asyncio.run(router.describe(type_="company"))
+    described = asyncio.run(router.describe(type_="org"))
     assert not described.constitution
 
 

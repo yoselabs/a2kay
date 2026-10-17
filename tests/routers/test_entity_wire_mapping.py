@@ -48,15 +48,15 @@ def _read(router: EntityRouter, ref: str = "project/7") -> EntityRead:
 
 def test_projection_is_set_as_projection_state(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
-    run(router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
+    run(router.create(type_="doc", id_="deck", parent="project/7", title="Deck"))
     run(
         router.update(
-            ref="artifact/deck",
-            version=_read(router, "artifact/deck").meta.version,
+            ref="doc/deck",
+            version=_read(router, "doc/deck").meta.version,
             projection={"status": "done", "engine": "markitdown", "fidelity": "high"},
         )
     )
-    read = _read(router, "artifact/deck")
+    read = _read(router, "doc/deck")
     assert read.meta.projection == ProjectionInfo(status="done", engine="markitdown", fidelity="high")
     assert "projection_status" not in read.fields
     assert "projection" not in read.fields
@@ -75,8 +75,8 @@ def test_create_takes_no_storage_arguments(tmp_path: Path, argument: str) -> Non
 
 def test_fields_carry_no_title_and_no_server_owned_key(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
-    run(router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
-    read = _read(router, "artifact/deck")
+    run(router.create(type_="doc", id_="deck", parent="project/7", title="Deck"))
+    read = _read(router, "doc/deck")
     assert not (set(read.fields) & (SERVER_OWNED | {"title"}))
     assert (read.title, read.id) == ("Deck", "deck")
     assert read.meta.created is not None
@@ -138,11 +138,11 @@ def test_the_envelope_lists_attachments(tmp_path: Path) -> None:
 
 def test_the_envelope_and_the_store_agree(tmp_path: Path) -> None:
     router, vault = _router(tmp_path)
-    run(router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
-    run(router.update(ref="artifact/deck", version=_read(router, "artifact/deck").meta.version, projection={"status": "pending"}))
-    read = _read(router, "artifact/deck")
+    run(router.create(type_="doc", id_="deck", parent="project/7", title="Deck"))
+    run(router.update(ref="doc/deck", version=_read(router, "doc/deck").meta.version, projection={"status": "pending"}))
+    read = _read(router, "doc/deck")
     assert read.meta.projection == ProjectionInfo(status="pending")
-    stored = frontmatter_io.read(vault / "Projects" / "007-acme" / "artifacts" / "deck.md").frontmatter
+    stored = frontmatter_io.read(vault / "Projects" / "007-acme" / "docs" / "deck.md").frontmatter
     assert stored["projection_status"] == "pending"
 
 

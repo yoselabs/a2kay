@@ -34,9 +34,9 @@ def test_max_numeric_id_ignores_ids_that_are_not_numbers() -> None:
 
 def test_a_name_matches_whatever_its_case_beyond_ascii() -> None:
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Ärztekammer Zephyr"))
-        assert [n.uri for n in store.nodes_named("ärztekammer zephyr", visibility=FULL)] == ["kay://entity/company/1"]
-        assert [n.uri for n in store.nodes_prefixed("ÄRZTE", visibility=FULL)] == ["kay://entity/company/1"]
+        store.upsert_node(Node(uri="kay://entity/org/1", type="org", id="1", title="Ärztekammer Zephyr"))
+        assert [n.uri for n in store.nodes_named("ärztekammer zephyr", visibility=FULL)] == ["kay://entity/org/1"]
+        assert [n.uri for n in store.nodes_prefixed("ÄRZTE", visibility=FULL)] == ["kay://entity/org/1"]
 
 
 def test_a_long_within_list_binds_as_one_parameter() -> None:
@@ -94,6 +94,6 @@ def test_binding_counts_the_rows_it_bound() -> None:
         store.upsert_node(Node(uri="kay://entity/note/2", type="note", id="2"))
         for src in ("1", "2"):
             store.upsert_edge(Edge(source_uri=f"kay://entity/note/{src}", edge_type="mention", key="Acme", text="Acme", origin="wikilink"))
-        store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme", title="Acme"))
+        store.upsert_node(Node(uri="kay://entity/org/acme", type="org", id="acme", title="Acme"))
         assert store.bind_all_pending() == 2
         assert store.pending_edges() == []

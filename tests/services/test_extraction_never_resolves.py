@@ -74,7 +74,7 @@ class _WriteOnlyStore:
 
 _FRONTMATTER: dict[str, Any] = {
     "id": "acme",
-    "type": "company",
+    "type": "org",
     "title": "Acme Corp",
     "employer": "robin",  # a bare declared-relation value
     "website": "[[some-source]]",  # an undeclared field authored as a wikilink
@@ -87,16 +87,16 @@ def test_extraction_emits_without_reading_the_graph() -> None:
     from a2kay.core.schema import EntityType, FieldSpec  # noqa: PLC0415, IdSpec
 
     store = _WriteOnlyStore()
-    uri = "kay://entity/company/acme"
+    uri = "kay://entity/org/acme"
     schema = EntityType(
         id=IdSpec(type="slug"),
-        name="company",
-        file_pattern="Companies/{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{slug}/README.md",
         shape="container",
         fields=(statements_field(), FieldSpec(name="employer", type="link[person]")),
     )
     # What the file storage hands the indexer: link fields already read as links.
-    fields = parse_link_fields(schema.fields, _FRONTMATTER, {"company", "person"})
+    fields = parse_link_fields(schema.fields, _FRONTMATTER, {"org", "person"})
     items = inline_items(uri, schema, fields)
     assert items, "precondition: the fixture has a statement to index"
 

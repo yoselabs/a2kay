@@ -10,7 +10,7 @@ The relocation moves what the type's shape says it owns, and nothing more. ``_re
 once decided container-ness by comparing filenames, and since reparenting keeps the
 basename, every ``{parent_path}``-rooted LEAF looked folder-rooted: the directory holding
 it — with every sibling in it — was moved instead of the file. The kernel plugin declares
-both shapes under ``{parent_path}``: ``artifact`` is ``{parent_path}/artifacts/{slug}.md``
+both shapes under ``{parent_path}``: ``doc`` is ``{parent_path}/docs/{slug}.md``
 (leaf) and ``register`` is ``{parent_path}/lists/{slug}/README.md`` (container).
 """
 
@@ -47,13 +47,13 @@ def test_reparenting_a_leaf_into_an_occupied_directory_works(tmp_path: Path) -> 
     """The same bug's second face: with a directory already at the destination the
     directory-level ``replace`` fails mid-verb instead of carrying siblings."""
     entity, root = _setup(tmp_path)
-    run(entity.create(type_="artifact", id_="deck", title="Deck", parent="project/alpha"))
-    run(entity.create(type_="artifact", id_="brief", title="Brief", parent="project/beta"))
+    run(entity.create(type_="doc", id_="deck", title="Deck", parent="project/alpha"))
+    run(entity.create(type_="doc", id_="brief", title="Brief", parent="project/beta"))
 
-    _reparent(entity, "artifact/deck", "project/beta")
+    _reparent(entity, "doc/deck", "project/beta")
 
-    assert (root / "Projects/beta/artifacts/deck.md").exists()
-    assert (root / "Projects/beta/artifacts/brief.md").exists()
+    assert (root / "Projects/beta/docs/deck.md").exists()
+    assert (root / "Projects/beta/docs/brief.md").exists()
 
 
 def test_reparenting_a_container_carries_its_nested_children(tmp_path: Path) -> None:

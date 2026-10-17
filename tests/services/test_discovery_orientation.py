@@ -30,8 +30,8 @@ def _self_person(entity: EntityRouter) -> str:
 
 
 def _robin_at_acme(entity: EntityRouter) -> None:
-    run(entity.create(type_="company", id_="12", title="Acme"))
-    run(entity.create(type_="person", id_="5", title="Robin", fields={"employment": [{"company": "[[company/12]]", "role": "Engineer"}]}))
+    run(entity.create(type_="org", id_="12", title="Acme"))
+    run(entity.create(type_="person", id_="5", title="Robin", fields={"employment": [{"company": "[[org/12]]", "role": "Engineer"}]}))
 
 
 # --- user --------------------------------------------------------------------------
@@ -90,13 +90,13 @@ def test_map_recent_follows_domain_time_not_the_updated_stamp(vault: Vault) -> N
     arrivals = {"a": "2026-03-01T09:00:00Z", "b": "2026-09-01T09:00:00Z", "c": "2026-06-01T09:00:00Z"}
     refs = {}
     for name, arrived in arrivals.items():
-        refs[name] = run(entity.create(type_="capture", title=f"Note {name}", fields={"arrived_at": arrived})).ref
+        refs[name] = run(entity.create(type_="inbox", title=f"Note {name}", fields={"arrived_at": arrived})).ref
     # The server's `updated` stamp says the opposite order; the map must not follow it.
     for name, stamp in {"a": "2026-12-01T00:00:00Z", "b": "2026-01-01T00:00:00Z", "c": "2026-02-01T00:00:00Z"}.items():
         v.graph.set_prop(f"kay://entity/{refs[name]}", "updated", stamp)
     rows = {k.kind: k for k in discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL).kinds}
-    assert [r.ref for r in rows["capture"].recent] == [refs["b"], refs["c"], refs["a"]]
-    assert all(r.when for r in rows["capture"].recent)
+    assert [r.ref for r in rows["inbox"].recent] == [refs["b"], refs["c"], refs["a"]]
+    assert all(r.when for r in rows["inbox"].recent)
 
 
 def test_map_lists_no_inline_kind(vault: Vault) -> None:
@@ -105,22 +105,22 @@ def test_map_lists_no_inline_kind(vault: Vault) -> None:
     _robin_at_acme(entity)
     assert any(n.derived_from is not None for n in v.graph.all_nodes(visibility=FULL)), "the fixture must make an inline item node"
     kinds = {k.kind: k.count for k in discovery.map_section(v.ontology, v.graph, visibility=FULL).kinds}
-    assert kinds == {"company": 1, "person": 1}
+    assert kinds == {"org": 1, "person": 1}
 
 
 def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(vault: Vault) -> None:
     v, entity = vault, vault.entity_router()
     for i in range(6):
-        run(entity.create(type_="capture", title=f"Capture {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
+        run(entity.create(type_="inbox", title=f"Inbox {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
     project = run(entity.create(type_="project", title="Zephyr rollout", body="Notes.\n")).ref
     run(entity.create(type_="decision", fields=decider(entity), title="Ship Zephyr in May", parent=project, body="Notes.\n"))
-    for kind in ("company", "person", "source", "research"):
+    for kind in ("org", "person", "source", "research"):
         run(entity.create(type_=kind, title=f"One {kind}", body="Notes.\n"))
     l0 = discovery.map_section(v.ontology, v.graph, visibility=FULL)
     l1 = discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL)
     assert len(l0.kinds) == discovery.MAP_KINDS_L0
     assert len(l1.kinds) > len(l0.kinds)
-    assert l0.kinds[0].kind == "capture"
+    assert l0.kinds[0].kind == "inbox"
     assert len(l0.kinds[0].recent) == 2
     assert len(l1.kinds[0].recent) == 5
     # most entities first, ties by name

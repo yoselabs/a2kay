@@ -1,7 +1,7 @@
 name: source
 id: {type: slug}
 file_pattern: Sources/{slug}.md
-when_to_use: "A document someone else wrote that we read; one per URL. Ours is an artifact."
+when_to_use: "A document someone else wrote that we read; one per URL. Ours is a doc."
 guidance: >-
   Body sections: What it is, Takeaways (in our words), Quotes. A document without a
   URL names who provided it and carries the file as its attachment.
@@ -25,7 +25,7 @@ fields:
     type: datetime
     required: false
   - name: provided_by
-    type: link[person|company]
+    type: link[person|org]
     required: false
   - name: origin
     type: string

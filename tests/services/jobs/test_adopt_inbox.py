@@ -155,17 +155,17 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
 
     files = w.adopted()
     assert len(files) == 1
-    (capture,) = _captures(w)
-    fields = capture.fields
+    (inbox,) = _inbox_items(w)
+    fields = inbox.fields
     assert (fields["status"], fields["subtype"], fields["source"]) == ("new", "file", "drop"), "an adopted file waits in the inbox"
-    assert capture.title == "KDL-panel.pdf"
+    assert inbox.title == "KDL-panel.pdf"
     assert fields["origin_path"] == str(src)
     assert fields["sha256"] and len(fields["sha256"]) == 64
     assert fields["arrived_at"]
 
     # The bytes rode in as the entity's attachment.
-    assert [a.name for a in capture.meta.attachments] == ["KDL-panel.pdf"]
-    assert w.ctx.attachment(ref=capture.ref, name="KDL-panel.pdf").bytes == b"%PDF-1.4 panel"
+    assert [a.name for a in inbox.meta.attachments] == ["KDL-panel.pdf"]
+    assert w.ctx.attachment(ref=inbox.ref, name="KDL-panel.pdf").bytes == b"%PDF-1.4 panel"
 
     # Nothing else in the vault was created or modified: the inbox file and the ask
     # about it. Auto-linking is the wrong-link hazard the design forbids.
@@ -224,11 +224,11 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
     assert w.sweep()["adopted"] == 1
     w.drop("scan.png", b"SECOND")  # same name, replaced content
     assert w.sweep()["adopted"] == 1
-    assert len(w.adopted()) == 2, "different bytes are different captures"
+    assert len(w.adopted()) == 2, "different bytes are different inbox items"
 
 
-def _captures(w: _World) -> list[EntityRead]:
-    return [w.ctx.read(ref=row.ref) for row in w.ctx.graph.query(type_="capture").items]
+def _inbox_items(w: _World) -> list[EntityRead]:
+    return [w.ctx.read(ref=row.ref) for row in w.ctx.graph.query(type_="inbox").items]
 
 
 # --- the ask -------------------------------------------------------------------
@@ -245,14 +245,14 @@ def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> No
 
     w.sweep()
 
-    (capture,) = _captures(w)
+    (inbox,) = _inbox_items(w)
     ask = _the_ask(w)
     assert ask.title == "What is scan.pdf?"
     assert ask.fields["asked_by"] == "adopt-inbox"
-    assert ask.fields["about"] == [{"ref": capture.ref, "title": "scan.pdf"}]
+    assert ask.fields["about"] == [{"ref": inbox.ref, "title": "scan.pdf"}]
 
 
-def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_answer_with_a_link_absorbs_the_inbox_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     w.router_create_project()
     w.drop("scan.pdf", b"%PDF-1.4 scan")
@@ -262,14 +262,14 @@ def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path:
 
     out = w.sweep()
 
-    (capture,) = _captures(w)
+    (inbox,) = _inbox_items(w)
     assert out["applied"] == 1
-    assert (capture.fields["status"], capture.fields["absorbed_into"]) == ("absorbed", {"ref": "project/7", "title": "Acme"})
+    assert (inbox.fields["status"], inbox.fields["absorbed_into"]) == ("absorbed", {"ref": "project/7", "title": "Acme"})
     assert w.ctx.graph.query(type_="ask").items == []
 
 
 def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: Any) -> None:
-    # write-values-fit-their-field: the capture's update refuses a link to no entity, so the
+    # write-values-fit-their-field: the inbox item's update refuses a link to no entity, so the
     # sweep puts the question back to the owner instead of failing on it every run.
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
@@ -279,15 +279,15 @@ def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: A
 
     out = w.sweep()
 
-    (capture,) = _captures(w)
+    (inbox,) = _inbox_items(w)
     assert out["applied"] == 0
-    assert capture.fields["status"] == "new"
+    assert inbox.fields["status"] == "new"
     asked = _the_ask(w)
     assert asked.ref == ask.ref
     assert "answer" not in asked.fields
 
 
-def test_any_other_answer_leaves_the_capture_new(tmp_path: Path, monkeypatch: Any) -> None:
+def test_any_other_answer_leaves_the_inbox_new(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
     w.sweep()
@@ -296,6 +296,6 @@ def test_any_other_answer_leaves_the_capture_new(tmp_path: Path, monkeypatch: An
 
     w.sweep()
 
-    (capture,) = _captures(w)
-    assert capture.fields["status"] == "new"
+    (inbox,) = _inbox_items(w)
+    assert inbox.fields["status"] == "new"
     assert w.ctx.graph.query(type_="ask").items == []

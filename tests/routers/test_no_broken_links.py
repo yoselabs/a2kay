@@ -116,10 +116,14 @@ def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: 
     run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3", body="Notes.\n"))
     mine = run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1", body="Notes.\n"))
 
-    run(entity.create(type_="signal", title="Gauge reading", parent="project/1", fields={"date": "2026-10-01"}, body="Backs [[Zeta]].\n"))
+    run(
+        entity.create(
+            type_="observation", title="Gauge reading", parent="project/1", fields={"date": "2026-10-01"}, body="Backs [[Zeta]].\n"
+        )
+    )
 
-    (signal,) = [r for r in run(entity.read(ref=mine.ref)).links if r.dir == "in"]
-    assert signal.edge == "mention"
+    (observation,) = [r for r in run(entity.read(ref=mine.ref)).links if r.dir == "in"]
+    assert observation.edge == "mention"
 
 
 def test_a_near_name_the_caller_may_not_see_is_not_offered(tmp_path: Path) -> None:

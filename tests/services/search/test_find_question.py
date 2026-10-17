@@ -52,20 +52,20 @@ _SOUP = "".join(
 
 def test_a_long_note_holding_every_word_does_not_bury_the_answer(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     _counting(monkeypatch, prefer="tokenizer")
-    run(c.entity_router.create(type_="capture", id_="1", title="Register", body=_SOUP))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Register", body=_SOUP))
     body = "TSV beat JSON on tokenizer cost for lists."
-    run(c.entity_router.create(type_="capture", id_="2", title="Serialization benchmark", body=body))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Serialization benchmark", body=body))
     page = run(c.graph_router.query(text="which format costs the model fewest tokens"))
-    assert _rows(page)[:2] == [("capture/2", "related"), ("capture/1", "text")]
+    assert _rows(page)[:2] == [("inbox/2", "related"), ("inbox/1", "text")]
     assert page.total == 1
     assert page.related == 1
 
 
 def test_name_rows_stay_first_in_a_question(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     _counting(monkeypatch, prefer="pool")
-    run(c.entity_router.create(type_="capture", id_="1", title="Connection pool", body="See the sizing notes."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Sizing", body="The connection pool holds twenty."))
-    assert _rows(run(c.graph_router.query(text="connection pool")))[0] == ("capture/1", "name")
+    run(c.entity_router.create(type_="inbox", id_="1", title="Connection pool", body="See the sizing notes."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Sizing", body="The connection pool holds twenty."))
+    assert _rows(run(c.graph_router.query(text="connection pool")))[0] == ("inbox/1", "name")
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3, 10])
@@ -74,30 +74,30 @@ def test_a_question_is_reranked_once_and_walks_the_same_rows_at_any_limit(
 ) -> None:
     calls = _counting(monkeypatch, prefer="Fridays")
     for i in range(1, 4):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
     for i in range(4, 6):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
     rows = walk_pages(lambda cursor: run(c.graph_router.query(text="connection pool", limit=limit, cursor=cursor)), limit=limit)
     assert len(calls) == 1
     refs = [r["ref"] for r in rows]
-    assert sorted(refs) == [f"capture/{i}" for i in range(1, 6)]
-    assert set(refs[:2]) == {"capture/4", "capture/5"}  # the reranker preferred them over the text rows
+    assert sorted(refs) == [f"inbox/{i}" for i in range(1, 6)]
+    assert set(refs[:2]) == {"inbox/4", "inbox/5"}  # the reranker preferred them over the text rows
     assert [r["match"] for r in rows].count("text") == 3
 
 
 def test_a_lookup_keeps_its_tiers_and_never_reranks(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _counting(monkeypatch)
-    run(c.entity_router.create(type_="capture", id_="1", title="Kickoff", body="Fabrikam joined the call. R-204 is open."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Partner call", body="A partner joined the call."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Kickoff", body="Fabrikam joined the call. R-204 is open."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Partner call", body="A partner joined the call."))
     for text in ("Fabrikam", "R-204"):
         page = run(c.graph_router.query(text=text))
-        assert _rows(page) == [("capture/1", "text")]
+        assert _rows(page) == [("inbox/1", "text")]
     assert calls == []
 
 
 def test_find_returns_ten_rows_by_default(c: Components) -> None:
     for i in range(1, 13):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Note {i}", body="Fabrikam."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Note {i}", body="Fabrikam."))
     page = run(c.graph_router.query(text="Fabrikam"))
     assert len(page.items) == 10
     assert page.total == 12

@@ -68,13 +68,13 @@ def test_the_cli_counts_every_child(tmp_path: Path) -> None:
 
 def test_intro_stats_partition_the_entities(c: Components) -> None:
     """What the agent is shown plus what it is told is withheld is what the CLI counts."""
-    run(c.entity_router.create(type_="company", id_="12", title="Acme"))
+    run(c.entity_router.create(type_="org", id_="12", title="Acme"))
     run(
         c.entity_router.create(
             type_="person",
             id_="5",
             title="Robin",
-            fields={"sensitivity": "private", "employment": [{"company": "[[company/12]]", "role": "Engineer"}]},
+            fields={"sensitivity": "private", "employment": [{"company": "[[org/12]]", "role": "Engineer"}]},
         )
     )
     full = run(c.meta_router.intro(sections=["stats"])).stats
@@ -116,11 +116,11 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
     c = init_and_build("kay-demo", vault_root=root / "vault", config_root=root / "config", plugin="numbered")
     e = c.entity_router
     run(e.create(type_="project", id_="1", title="Checkout", body="The checkout service."))
-    run(e.create(type_="capture", id_="100", title="connection pool", body="Named exactly."))
+    run(e.create(type_="inbox", id_="100", title="connection pool", body="Named exactly."))
     for i in range(1, 6):
         run(
             e.create(
-                type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty.", fields={"subtype": f"st{i:02d}"}
+                type_="inbox", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty.", fields={"subtype": f"st{i:02d}"}
             )
         )
     run(e.create(type_="person", id_="1", title="Zephyrine Zz"))
@@ -137,18 +137,14 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
         )
     for i in range(9, 12):
         run(
-            e.create(
-                type_="capture", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays.", fields={"subtype": f"st{i:02d}"}
-            )
+            e.create(type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays.", fields={"subtype": f"st{i:02d}"})
         )
     for i in range(12, 35):
-        run(e.create(type_="capture", id_=str(i), title=f"Zephyrine a{i:02d}", fields={"subtype": f"st{i:02d}"}))
-    run(
-        e.create(type_="capture", id_="40", title="Private pool", body="The connection pool is private.", fields={"sensitivity": "private"})
-    )
+        run(e.create(type_="inbox", id_=str(i), title=f"Zephyrine a{i:02d}", fields={"subtype": f"st{i:02d}"}))
+    run(e.create(type_="inbox", id_="40", title="Private pool", body="The connection pool is private.", fields={"sensitivity": "private"}))
     run(
         e.create(
-            type_="capture", id_="41", title="Restricted pool", body="The connection pool is sealed.", fields={"sensitivity": "restricted"}
+            type_="inbox", id_="41", title="Restricted pool", body="The connection pool is sealed.", fields={"sensitivity": "restricted"}
         )
     )
     return c
@@ -156,7 +152,7 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
 
 #: text variants: name only, text only, related only, mixed (name, text and related).
 TEXTS = {"name": "Zephyrine", "text": "cleans Fridays", "related": "zzqx pool", "mixed": "connection pool"}
-FILTERS: dict[str, dict[str, Any]] = {"none": {}, "type": {"type_": "capture"}, "parent": {"parent": "project/1"}}
+FILTERS: dict[str, dict[str, Any]] = {"none": {}, "type": {"type_": "inbox"}, "parent": {"parent": "project/1"}}
 FACETS = {"none": None, "column": "type", "wide": "subtype", "list": "about"}
 PRINCIPALS = {"cli": None, "mcp": MCP}
 
@@ -254,7 +250,7 @@ def test_withheld_is_what_the_opt_in_adds(shared: Components) -> None:
 
 def test_a_wide_facet_says_it_was_cut(shared: Components) -> None:
     """R3: more than 20 values; the counts cover less than ``total`` and say so."""
-    page = run(shared.graph_router.query(type_="capture", counts=["subtype"], limit=1))
+    page = run(shared.graph_router.query(type_="inbox", counts=["subtype"], limit=1))
     assert page.counts is not None
     assert len(page.counts[0].values) == 20
     assert page.counts[0].truncated is True
@@ -265,7 +261,7 @@ def test_a_wide_facet_says_it_was_cut(shared: Components) -> None:
 
 
 def test_the_name_tier_is_filtered_before_any_cut(shared: Components) -> None:
-    """R10: twenty-odd captures start with the text; the one person still answers."""
+    """R10: twenty-odd inbox items start with the text; the one person still answers."""
     page = run(shared.graph_router.query(text="Zephyr", type_="person"))
     assert [(r.ref, r.match) for r in page.items] == [("person/1", "name")]
     assert page.total == 1
@@ -278,23 +274,23 @@ def test_the_name_tier_is_filtered_before_any_cut(shared: Components) -> None:
 
 def test_a_name_match_written_between_pages_repeats_nothing(c: Components) -> None:
     for i in range(1, 4):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
     first = run(c.graph_router.query(text="connection pool", limit=2))
-    run(c.entity_router.create(type_="capture", id_="9", title="connection pool", body="Named exactly."))
+    run(c.entity_router.create(type_="inbox", id_="9", title="connection pool", body="Named exactly."))
     second = run(c.graph_router.query(text="connection pool", limit=2, cursor=first.next_cursor))
     a, b = [r.ref for r in first.items], [r.ref for r in second.items]
-    # The three captures tie on text; their order among themselves is unspecified, so the
+    # The three inbox items tie on text; their order among themselves is unspecified, so the
     # invariant is the set: nothing repeats, nothing is skipped, the late write stays out.
     assert not set(a) & set(b)
-    assert set(a) | set(b) == {"capture/1", "capture/2", "capture/3"}
+    assert set(a) | set(b) == {"inbox/1", "inbox/2", "inbox/3"}
 
 
 def test_a_text_match_written_between_pages_repeats_nothing(c: Components) -> None:
     for i in range(1, 5):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
     first = run(c.graph_router.query(text="connection pool", limit=2))
     body = "connection pool, connection pool: the connection pool again.\n"
-    run(c.entity_router.create(type_="capture", id_="9", title="Pool notes", body=body))
+    run(c.entity_router.create(type_="inbox", id_="9", title="Pool notes", body=body))
     second = run(c.graph_router.query(text="connection pool", limit=2, cursor=first.next_cursor))
     a, b = [r.ref for r in first.items], [r.ref for r in second.items]
     assert not set(a) & set(b), f"page 2 repeats {set(a) & set(b)}"
@@ -319,7 +315,7 @@ def test_graph_edges_never_pages_an_empty_page_with_a_cursor(tmp_path: Path) -> 
 
 
 def test_search_total_counts_only_the_entities_it_can_return(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", id_="1", title="Quokka", body="The quokka census."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Quokka", body="The quokka census."))
     (c.layout.vault_root / "loose-note.md").write_text("# Loose\n\nAnother quokka census.\n", encoding="utf-8")
     run(c.admin_router.reindex())
     page = run(c.search_router.search(query="quokka census", limit=8))

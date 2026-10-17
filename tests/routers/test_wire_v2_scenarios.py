@@ -47,13 +47,13 @@ def _refs(page: Any) -> list[str]:
 
 def test_a_name_several_entities_answer_to_is_ambiguous(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Northwind"))
-    run(c.entity_router.create(type_="company", id_="2", title="Northwind"))
+    run(c.entity_router.create(type_="org", id_="2", title="Northwind"))
     with pytest.raises(AmbiguousRefError) as caught:
         run(c.graph_router.query(backlinks_of="Northwind"))
     details = caught.value.details
     assert details["argument"] == "backlinks_of"
     assert details["text"] == "Northwind"
-    assert {d["ref"] for d in details["candidates"]} == {"person/1", "company/2"}
+    assert {d["ref"] for d in details["candidates"]} == {"person/1", "org/2"}
 
 
 def test_a_ref_that_names_nothing_is_not_retried_as_a_name(c: Components) -> None:
@@ -65,14 +65,14 @@ def test_a_ref_that_names_nothing_is_not_retried_as_a_name(c: Components) -> Non
 # --- the create dedupe --------------------------------------------------------------------
 
 
-def _capture(c: Components, body: str = "Notes.\n") -> Any:
+def _inbox(c: Components, body: str = "Notes.\n") -> Any:
     return run(c.entity_router.create(type_="project", title="Call Robin about the Fabrikam quote", body=body))
 
 
 def test_a_retry_after_a_timeout_makes_no_twin(c: Components) -> None:
-    first = _capture(c)
+    first = _inbox(c)
     files = sorted(p.name for p in c.layout.vault_root.rglob("*.md"))
-    retry = _capture(c)
+    retry = _inbox(c)
     assert retry.ref == first.ref
     assert retry.changed is False
     assert retry.warnings[0].startswith("deduplicated:")
@@ -83,20 +83,20 @@ def test_a_retry_after_a_timeout_makes_no_twin(c: Components) -> None:
 
 def test_different_content_under_the_same_title_is_refused_as_a_twin(c: Components) -> None:
     """One kind, one parent, one title (ADR 0052): the refusal names the first and says to update it."""
-    first = _capture(c, body="One.")
+    first = _inbox(c, body="One.")
     with pytest.raises(ValidationFailedError) as caught:
-        _capture(c, body="Two.")
+        _inbox(c, body="Two.")
     (finding,) = caught.value.details["findings"]
     assert (finding["check"], finding["existing"]) == ("duplicate_entity", [first.ref])
     assert "update it" in finding["reason"]
 
 
 def test_a_repeat_after_the_window_is_refused_as_a_twin(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
-    _capture(c)
+    _inbox(c)
     # The window closes: a window ending in the future holds no earlier create, so it is no retry.
     monkeypatch.setattr(entity_module, "DEDUPE_WINDOW", timedelta(minutes=-1))
     with pytest.raises(ValidationFailedError, match="duplicate_entity"):
-        _capture(c)
+        _inbox(c)
 
 
 def test_an_explicit_id_retry_is_the_same_no_op_and_other_content_collides(c: Components) -> None:
@@ -204,12 +204,12 @@ def test_summaries_need_no_file_read(c: Components, monkeypatch: pytest.MonkeyPa
 
 
 def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
-    capture = c.ontology.get("capture") if "capture" in c.ontology.schemas else None
-    if capture is None:  # a vault without it: install the kernel's capture shape for this test
+    inbox = c.ontology.get("inbox") if "inbox" in c.ontology.schemas else None
+    if inbox is None:  # a vault without it: install the kernel's inbox shape for this test
         c.ontology.upsert(
             EntityType(
                 id=IdSpec(type="number"),
-                name="capture",
+                name="inbox",
                 file_pattern="Inbox/{id}-{slug}.md",
                 shape="leaf",
                 when_to_use="Arrived unclassified.",
@@ -224,10 +224,10 @@ def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
             )
         )
     for n, status in enumerate(("new", "parked", "triaged"), start=1):
-        run(c.entity_router.create(type_="capture", id_=str(n), title=f"Capture {n}", fields={"status": status}))
-    assert set(_refs(run(c.graph_router.query(type_="capture", where={"status": "@open"})))) == {"capture/1", "capture/2"}
+        run(c.entity_router.create(type_="inbox", id_=str(n), title=f"Inbox {n}", fields={"status": status}))
+    assert set(_refs(run(c.graph_router.query(type_="inbox", where={"status": "@open"})))) == {"inbox/1", "inbox/2"}
     with pytest.raises(InvalidFilterError) as caught:
-        run(c.graph_router.query(type_="capture", where={"status": "@live"}))
+        run(c.graph_router.query(type_="inbox", where={"status": "@live"}))
     assert caught.value.details["findings"][0]["check"] == "invalid_value"
     assert caught.value.details["findings"][0]["allowed"] == ["@open", "@done"]
 

@@ -45,17 +45,15 @@ def test_bare_ambiguous_id_stays_pending() -> None:
 
 def test_legal_name_resolves_to_its_entity() -> None:
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(
-            Node(uri="kay://entity/company/078", type="company", id="078", title="Contoso", legal_name="Contoso Holdings LLP")
-        )
+        store.upsert_node(Node(uri="kay://entity/org/078", type="org", id="078", title="Contoso", legal_name="Contoso Holdings LLP"))
         uri, _ = store.resolve("Contoso Holdings LLP", source_type="unknown")
-        assert uri == "kay://entity/company/078"
+        assert uri == "kay://entity/org/078"
 
 
 def test_ambiguous_alias_stays_pending() -> None:
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="One", aliases=("Acme",)))
-        store.upsert_node(Node(uri="kay://entity/company/2", type="company", id="2", title="Two", aliases=("Acme",)))
+        store.upsert_node(Node(uri="kay://entity/org/1", type="org", id="1", title="One", aliases=("Acme",)))
+        store.upsert_node(Node(uri="kay://entity/org/2", type="org", id="2", title="Two", aliases=("Acme",)))
         uri, candidates = store.resolve("Acme", source_type="unknown")
         assert uri is None
         assert len(candidates) == 2
@@ -64,20 +62,20 @@ def test_ambiguous_alias_stays_pending() -> None:
 def test_node_matched_by_title_and_alias_counts_once() -> None:
     # A node carrying its own title as an alias must not read as ambiguous.
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(Node(uri="kay://entity/company/3", type="company", id="3", title="Acme", aliases=("Acme",)))
+        store.upsert_node(Node(uri="kay://entity/org/3", type="org", id="3", title="Acme", aliases=("Acme",)))
         uri, candidates = store.resolve("Acme", source_type="unknown")
-        assert uri == "kay://entity/company/3"
+        assert uri == "kay://entity/org/3"
         assert candidates == []
 
 
 def test_aliases_replace_on_reupsert() -> None:
     with GraphStore.open(":memory:") as store:
-        uri_ = "kay://entity/company/4"
-        store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("old",)))
-        store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("new",)))
+        uri_ = "kay://entity/org/4"
+        store.upsert_node(Node(uri=uri_, type="org", id="4", title="X", aliases=("old",)))
+        store.upsert_node(Node(uri=uri_, type="org", id="4", title="X", aliases=("new",)))
         assert [
             r[0] for r in store.connection().execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri_]).fetchall()
-        ] == ["4", "X", "company/4", "new"]  # replace-all, no stale rows
+        ] == ["4", "X", "new", "org/4"]  # replace-all, no stale rows
         assert store.resolve("old", source_type="unknown")[0] is None
 
 

@@ -110,7 +110,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # because readers filter on it: an undeclared status makes "what is open" lie.
     "invalid_status": "block",
     "invalid_value": "block",
-    # A kind's condition names a body section the entity must hold (a probe's
+    # A kind's condition names a body section the entity must hold (an experiment's
     # Outcomes before it runs). Block: the condition IS the kind saying so.
     "missing_section": "block",
     # A value a verb write sends that does not fit its field, and a link value naming

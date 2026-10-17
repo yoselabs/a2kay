@@ -59,36 +59,38 @@ def _link(entity: Entity) -> str:
     return f"[[{entity.type}/{entity.id}]]"
 
 
-# --- claim -------------------------------------------------------------------
+# --- assessment -------------------------------------------------------------------
 
 
-def test_a_claim_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
-    root = kb.make("claim", title="LLM agents cannot hold state across sessions")
-    nested = kb.make("claim", kb.project, title="Acme needs SSO")
-    assert kb.store.locate(root.ref).startswith("Claims/")
-    assert kb.store.locate(nested.ref).startswith("Projects/007-acme/claims/")
+def test_an_assessment_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
+    root = kb.make("assessment", title="LLM agents cannot hold state across sessions")
+    nested = kb.make("assessment", kb.project, title="Acme needs SSO")
+    assert kb.store.locate(root.ref).startswith("Assessments/")
+    assert kb.store.locate(nested.ref).startswith("Projects/007-acme/assessments/")
 
 
 # --- option, decision ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("claim_title", "kind", "title", "field"),
+    ("assessment_title", "kind", "title", "field"),
     [
         ("Clients will not pay for X", "option", "Build X", "counter_evidence"),
         ("DuckDB is fast enough", "decision", "Use DuckDB", "evidence"),
     ],
-    ids=["an-option-with-counter-evidence", "a-decision-rests-on-claims-in-evidence"],
+    ids=["an-option-with-counter-evidence", "a-decision-rests-on-assessments-in-evidence"],
 )
-def test_a_claim_cited_by_an_option_or_decision_backlinks_it(kb: _Kb, claim_title: str, kind: str, title: str, field: str) -> None:
-    claim = kb.make("claim", kb.project, title=claim_title)
-    cited_by = kb.make(kind, kb.project, title=title, **{field: [_link(claim)]})
-    assert str(cited_by.ref) in kb.backlinks(claim)
+def test_an_assessment_cited_by_an_option_or_decision_backlinks_it(
+    kb: _Kb, assessment_title: str, kind: str, title: str, field: str
+) -> None:
+    assessment = kb.make("assessment", kb.project, title=assessment_title)
+    cited_by = kb.make(kind, kb.project, title=title, **{field: [_link(assessment)]})
+    assert str(cited_by.ref) in kb.backlinks(assessment)
 
 
-def test_option_evidence_is_only_claims(kb: _Kb) -> None:
-    signal = kb.make("signal", kb.project, title="Seen", date="2026-09-01")
-    assert "link_target" in kb.refused("option", kb.project, title="Build X", evidence=[_link(signal)])
+def test_option_evidence_is_only_assessments(kb: _Kb) -> None:
+    observation = kb.make("observation", kb.project, title="Seen", date="2026-09-01")
+    assert "link_target" in kb.refused("option", kb.project, title="Build X", evidence=[_link(observation)])
 
 
 @pytest.mark.parametrize(
@@ -97,14 +99,14 @@ def test_option_evidence_is_only_claims(kb: _Kb) -> None:
         ("option", "supported_by"),
         ("option", "undermined_by"),
         ("decision", "based_on"),
-        ("claim", "refuted_by"),
-        ("signal", "evidence"),
+        ("assessment", "refuted_by"),
+        ("observation", "evidence"),
     ],
 )
 def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> None:
-    claim = kb.make("claim", kb.project, title="Something holds")
-    fields: dict[str, Any] = {"title": "X", old: [_link(claim)]}
-    if kind == "signal":
+    assessment = kb.make("assessment", kb.project, title="Something holds")
+    fields: dict[str, Any] = {"title": "X", old: [_link(assessment)]}
+    if kind == "observation":
         fields["date"] = "2026-09-01"
     assert "undeclared_field" in kb.refused(kind, kb.project, **fields)
 
@@ -115,31 +117,31 @@ def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> 
         ("option", True, {"title": "Build X", "status": "refused"}, "revisit_trigger"),
         ("decision", True, {"title": "Use DuckDB", "status": "proposed", "decided_by": "person/ada-quill"}, "invalid_status"),
         ("question", False, {"title": "Q", "kind": "blocking", "status": "answered"}, "answered_by"),
-        ("signal", True, {"title": "Seen"}, "required_field"),
+        ("observation", True, {"title": "Seen"}, "required_field"),
     ],
     ids=[
         "a-refused-option-says-when-to-look-again",
         "proposed-is-not-a-decision-status",
         "an-answered-question-names-its-answer",
-        "a-signal-needs-a-date",
+        "a-observation-needs-a-date",
     ],
 )
 def test_a_kind_refuses_a_write_breaking_its_rule(kb: _Kb, kind: str, in_project: bool, fields: dict[str, Any], code: str) -> None:
     assert code in kb.refused(kind, kb.project if in_project else None, **fields)
 
 
-# --- question, probe -------------------------------------------------------------
+# --- question, experiment -------------------------------------------------------------
 
 
 def test_a_request_to_a_client(kb: _Kb) -> None:
-    company = kb.make("company", title="Fabrikam")
-    question = kb.make("question", kb.project, title="What SSO do you run?", kind="request", addressed_to=_link(company))
+    org = kb.make("org", title="Fabrikam")
+    question = kb.make("question", kb.project, title="What SSO do you run?", kind="request", addressed_to=_link(org))
     assert kb.store.locate(question.ref).startswith("Projects/007-acme/questions/")
 
 
-def test_a_tension_names_two_claims(kb: _Kb) -> None:
-    a = kb.make("claim", title="Agents need memory")
-    b = kb.make("claim", title="Agents need no memory")
+def test_a_tension_names_two_assessments(kb: _Kb) -> None:
+    a = kb.make("assessment", title="Agents need memory")
+    b = kb.make("assessment", title="Agents need no memory")
     question = kb.make("question", title="Do agents need memory?", kind="tension", about=[_link(a), _link(b)])
     assert str(question.ref) in kb.backlinks(a)
     assert str(question.ref) in kb.backlinks(b)
@@ -149,19 +151,19 @@ def test_a_question_blocks_an_option(kb: _Kb) -> None:
     option = kb.make("option", kb.project, title="Build X")
     question = kb.make("question", kb.project, title="Can we host it?", kind="blocking", blocks=[_link(option)])
     assert str(question.ref) in kb.backlinks(option)
-    signal = kb.make("signal", kb.project, title="Seen", date="2026-09-01")
-    assert "link_target" in kb.refused("question", title="Q", kind="blocking", blocks=[_link(signal)])
+    observation = kb.make("observation", kb.project, title="Seen", date="2026-09-01")
+    assert "link_target" in kb.refused("question", title="Q", kind="blocking", blocks=[_link(observation)])
 
 
-def test_a_probe_cannot_run_without_written_outcomes(kb: _Kb) -> None:
-    claim = kb.make("claim", kb.project, title="X holds")
-    probe = kb.make("probe", kb.project, title="Benchmark X", tests=[_link(claim)])
+def test_an_experiment_cannot_run_without_written_outcomes(kb: _Kb) -> None:
+    assessment = kb.make("assessment", kb.project, title="X holds")
+    experiment = kb.make("experiment", kb.project, title="Benchmark X", tests=[_link(assessment)])
     with pytest.raises(ValidationFailedError, match="missing_section"):
-        kb.store.save(probe.ref, fields={"status": "running"})
-    kb.store.save(probe.ref, fields={"status": "running"}, body="## Outcomes\n- faster: X holds\n- slower: X fails\n")
+        kb.store.save(experiment.ref, fields={"status": "running"})
+    kb.store.save(experiment.ref, fields={"status": "running"}, body="## Outcomes\n- faster: X holds\n- slower: X fails\n")
 
 
-# --- signal, project, person, removed kinds ---------------------------------------
+# --- observation, project, person, removed kinds ---------------------------------------
 
 
 def test_an_ongoing_project_cannot_be_done(kb: _Kb) -> None:
@@ -202,10 +204,10 @@ def test_a_kernel_person_may_say_where_they_are(tmp_path: Path) -> None:
     assert store.get(person.ref).fields["location"] == "Lisbon"
 
 
-def test_a_company_relationship_is_one_of_four(kb: _Kb) -> None:
-    kb.make("company", title="Fabrikam", relationship_type="client")
-    assert "invalid_value" in kb.refused("company", title="Contoso", relationship_type="friend")
-    assert "undeclared_field" in kb.refused("company", title="Zephyr", tags=["client"])
+def test_an_org_relationship_is_one_of_four(kb: _Kb) -> None:
+    kb.make("org", title="Fabrikam", relationship_type="client")
+    assert "invalid_value" in kb.refused("org", title="Contoso", relationship_type="friend")
+    assert "undeclared_field" in kb.refused("org", title="Zephyr", tags=["client"])
 
 
 # --- base relations ---------------------------------------------------------------
@@ -220,10 +222,10 @@ def test_a_base_link_field_is_an_edge_named_after_it(kb: _Kb, field: str) -> Non
     assert [e.edge_type for e in edges] == [field]
 
 
-def test_a_signal_names_the_source_it_was_said_in(kb: _Kb) -> None:
+def test_an_observation_names_the_source_it_was_said_in(kb: _Kb) -> None:
     source = kb.make("source", title="Acme annual report")
-    signal = kb.make("signal", kb.project, title="Acme ARR grew", date="2026-09-01", derived_from=[_link(source)])
-    assert str(signal.ref) in kb.backlinks(source)
+    observation = kb.make("observation", kb.project, title="Acme ARR grew", date="2026-09-01", derived_from=[_link(source)])
+    assert str(observation.ref) in kb.backlinks(source)
 
 
 def test_the_removed_kinds_are_not_shipped(kb: _Kb) -> None:

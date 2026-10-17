@@ -108,17 +108,17 @@ def test_a_moved_entity_keeps_its_binary_in_lfs(tmp_path: Path) -> None:
     c = _vault(tmp_path)
     vault = c.layout.vault_root
     run(c.entity_router.create(type_="project", id_="8", title="Fabrikam", body="Notes.\n"))
-    run(c.entity_router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
+    run(c.entity_router.create(type_="doc", id_="deck", parent="project/7", title="Deck"))
     run(
         c.entity_router.update(
-            ref="artifact/deck",
-            version=latest(c.entity_router, "artifact/deck"),
+            ref="doc/deck",
+            version=latest(c.entity_router, "doc/deck"),
             attach=Attach(local_file=_drop(tmp_path, "scan.png", PNG)),
         )
     )
     before = set(_git(vault, "ls-files").splitlines())
 
-    run(c.entity_router.update(ref="artifact/deck", version=latest(c.entity_router, "artifact/deck"), parent="project/8"))
+    run(c.entity_router.update(ref="doc/deck", version=latest(c.entity_router, "doc/deck"), parent="project/8"))
 
     moved = [p for p in _git(vault, "ls-files").splitlines() if p.endswith("scan.png")]
     assert len(moved) == 1

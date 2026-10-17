@@ -113,7 +113,7 @@ _REFUSED = Condition(when={"status": "refused"}, require=("refused_because",), b
 
 def _option() -> EntityType:
     fields = (FieldSpec(name="title", required=True), FieldSpec(name="status"), FieldSpec(name="refused_because"))
-    guidance = "Body sections: What it is, How it works. Link claims."
+    guidance = "Body sections: What it is, How it works. Link assessments."
     return _type("option", body="expected", fields=fields, conditions=(_REFUSED,), guidance=guidance)
 
 

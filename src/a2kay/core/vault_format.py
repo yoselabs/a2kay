@@ -13,7 +13,8 @@ there is no compatibility path (constitution article 11). Any other record is re
 recording the new number (it does, for every step). A change that leaves old vaults readable
 needs no bump.
 
-Format 1 is the format of ADR 0050 (ids global per kind, handles per parent).
+Format 1 is the format of ADR 0050 (ids global per kind, handles per parent). Format 2 renamed six kernel kinds
+(ADR 0053).
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
-VAULT_FORMAT: Final = 1
+VAULT_FORMAT: Final = 2
 
 #: Where a vault records its format, under ``.a2kay/``.
 FORMAT_FILE: Final = "vault-format.yml"

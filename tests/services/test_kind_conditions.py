@@ -13,10 +13,10 @@ from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import Condition, EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import ValidationService
 
-_CLAIM = EntityType(
+_ASSESSMENT = EntityType(
     id=IdSpec(type="slug"),
-    name="claim",
-    file_pattern="Claims/{slug}.md",
+    name="assessment",
+    file_pattern="Assessments/{slug}.md",
     shape="leaf",
     fields=(
         FieldSpec(name="title", type="string", required=True),
@@ -36,8 +36,8 @@ _CLAIM = EntityType(
 
 
 def _errors(fields: dict[str, object], body: str = "") -> list[tuple[str, str]]:
-    entity = Entity(type="claim", id="c", fields={"title": "X", **fields}, body=body)
-    result = ValidationService(schemas={"claim": _CLAIM}).validate_entity(entity)
+    entity = Entity(type="assessment", id="c", fields={"title": "X", **fields}, body=body)
+    result = ValidationService(schemas={"assessment": _ASSESSMENT}).validate_entity(entity)
     return [(f.check, f.reason) for f in result.errors]
 
 
@@ -52,7 +52,9 @@ def test_refuted_with_neither_field_is_refused() -> None:
 @pytest.mark.parametrize(
     ("fields", "body"),
     [
-        pytest.param({"status": "refuted", "counter_evidence": ["[[signal/x]]"]}, "## Trail\n- x\n", id="refuted-with-one-of-them-passes"),
+        pytest.param(
+            {"status": "refuted", "counter_evidence": ["[[observation/x]]"]}, "## Trail\n- x\n", id="refuted-with-one-of-them-passes"
+        ),
         pytest.param({"status": "open"}, "", id="no-condition-fires-when-the-field-differs"),
     ],
 )
@@ -82,8 +84,8 @@ def test_a_disallowed_value_is_an_invalid_status() -> None:
 
 def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:
     raw = {
-        "name": "claim",
-        "file_pattern": "Claims/{slug}.md",
+        "name": "assessment",
+        "file_pattern": "Assessments/{slug}.md",
         "id": {"type": "slug"},
         "shape": "leaf",
         "when_to_use": "x",

@@ -111,44 +111,44 @@ Feature: List what is live, new or due
 
   @bug:a2kay-p0h0.97
   Scenario: Ids are listed in number order
-    Given a claim "Tide tables lag a week" with:
+    Given an assessment "Tide tables lag a week" with:
       """
       {"id": "100"}
       """
-    And a claim "Cranes are rated too low" with:
+    And an assessment "Cranes are rated too low" with:
       """
       {"id": "10"}
       """
-    And a claim "The east berth silts up" with:
+    And an assessment "The east berth silts up" with:
       """
       {"id": "2"}
       """
     When the agent calls "find" with:
       """
-      {"type": "claim"}
+      {"type": "assessment"}
       """
-    Then the results are "claim/2, claim/10, claim/100"
+    Then the results are "assessment/2, assessment/10, assessment/100"
 
   @bug:a2kay-p0h0.97
   Scenario: A field left empty is found with null, a filled one with not null
-    Given a claim "Tide tables lag a week" with:
+    Given an assessment "Tide tables lag a week" with:
       """
       {"id": "2"}
       """
-    And a claim "Cranes are rated too low" with:
+    And an assessment "Cranes are rated too low" with:
       """
       {"id": "10", "fields": {"expires": "2027-01-01"}}
       """
     When the agent calls "find" with:
       """
-      {"type": "claim", "where": {"expires": null}}
+      {"type": "assessment", "where": {"expires": null}}
       """
-    Then the results are "claim/2"
+    Then the results are "assessment/2"
     When the agent calls "find" with:
       """
-      {"type": "claim", "where": {"expires!=": null}}
+      {"type": "assessment", "where": {"expires!=": null}}
       """
-    Then the results are "claim/10"
+    Then the results are "assessment/10"
 
   @bug:a2kay-p0h0.97
   Scenario: A negative limit is refused
@@ -199,6 +199,6 @@ Feature: List what is live, new or due
       """
     And the agent calls "find" with:
       """
-      {"type": "claim", "limit": 2, "cursor": "$next_cursor"}
+      {"type": "assessment", "limit": 2, "cursor": "$next_cursor"}
       """
     Then the call is refused with "cursor_mismatch"

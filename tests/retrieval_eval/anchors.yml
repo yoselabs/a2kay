@@ -1,6 +1,6 @@
 # The retrieval eval's hand-written anchors: every entity a query is judged against.
 #
-# Everything here is invented (AGENTS.md §2): people, companies, projects, numbers.
+# Everything here is invented (AGENTS.md §2): people, orgs, projects, numbers.
 # Content is in English, Russian, and a few mixed-language notes, written with
 # paraphrase variety on purpose, so a query and its answer often share no word.
 #
@@ -134,10 +134,10 @@
 
     Program chair of Driftwood Summit. Our contact for the search talk.
 
-# --- companies ---------------------------------------------------------------
+# --- orgs ---------------------------------------------------------------
 
 - key: acme
-  type: company
+  type: org
   id: 1
   slug: acme
   fields: {title: Acme, website: "https://acme.example"}
@@ -147,7 +147,7 @@
     Hardware reseller. We buy test phones from them.
 
 - key: fabrikam
-  type: company
+  type: org
   id: 2
   slug: fabrikam
   fields: {title: Fabrikam, website: "https://fabrikam.example"}
@@ -157,7 +157,7 @@
     Identity-heavy enterprise customer; Oren Sallow is the security contact.
 
 - key: contoso
-  type: company
+  type: org
   id: 3
   slug: contoso
   fields: {title: Contoso, website: "https://contoso.example"}
@@ -167,7 +167,7 @@
     Analytics customer. Wants single sign-on for every employee before renewal.
 
 - key: zephyr
-  type: company
+  type: org
   id: 4
   slug: zephyr
   fields: {title: Zephyr, website: "https://zephyr.example"}
@@ -177,7 +177,7 @@
     Mobile-first customer with field crews; their staff work underground and in basements a lot.
 
 - key: northwind
-  type: company
+  type: org
   id: 5
   slug: northwind
   fields: {title: Northwind, website: "https://northwind.example"}
@@ -187,7 +187,7 @@
     Логистическая компания. Наш крупнейший клиент по выставлению счетов.
 
 - key: coinwell
-  type: company
+  type: org
   id: 6
   slug: coinwell
   fields: {title: Coinwell, website: "https://coinwell.example"}
@@ -197,7 +197,7 @@
     Payment processor. Card acquiring, invoicing API, recurring charges.
 
 - key: litware
-  type: company
+  type: org
   id: 7
   slug: litware
   fields: {title: Litware, website: "https://litware.example"}
@@ -271,8 +271,8 @@
     backoff (1 s base, 5 min cap) so a whole crew reconnecting at a depot does not hammer
     the API at once.
 
-- key: claim-harbor-offline-hours
-  type: claim
+- key: assessment-harbor-offline-hours
+  type: assessment
   id: 1
   parent: proj-harbor
   slug: crews-offline-hours
@@ -280,7 +280,7 @@
   body: |
     # Field crews spend over two hours a day without coverage
 
-    ## Claim
+    ## Assessment
 
     A typical Zephyr technician is out of network reach for more than two hours per shift.
 
@@ -397,8 +397,8 @@
     Отменяет решение о расчёте налога по строкам: {{ivo}} подтвердил, что бухгалтерия
     Northwind сверяет налог по итогу. Расчёт по строкам давал расхождение до 0,05 на счёт.
 
-- key: claim-ledger-reconcile
-  type: claim
+- key: assessment-ledger-reconcile
+  type: assessment
   id: 2
   parent: proj-ledger
   slug: reconcile-one-day
@@ -480,8 +480,8 @@
     Fact tables are split into daily partitions; anything older than 400 days moves to cold
     storage. Hourly partitions produced too many tiny files.
 
-- key: claim-atlas-dashboards
-  type: claim
+- key: assessment-atlas-dashboards
+  type: assessment
   id: 3
   parent: proj-atlas
   slug: dashboards-under-two-seconds
@@ -544,8 +544,8 @@
     We do not add our own one-time codes for federated users: the customer's provider
     already enforces two-step verification, and a second prompt annoys people.
 
-- key: claim-sso-tickets
-  type: claim
+- key: assessment-sso-tickets
+  type: assessment
   id: 4
   parent: proj-sso
   slug: fewer-password-tickets
@@ -618,8 +618,8 @@
     Сезон заканчивается: собрал последние помидоры, зелёные дозревают на подоконнике.
     Капельницы снял и промыл, бочку слил до весны.
 
-- key: capture-office-plants
-  type: capture
+- key: inbox-office-plants
+  type: inbox
   id: 1
   slug: office-plants-watering
   fields: {title: Watering rota for the office plants, status: new, arrived_at: "2026-09-03T09:00:00Z"}
@@ -657,8 +657,8 @@
     The demo site moves hosts the week before the conference; a 60-second time-to-live
     on its DNS records keeps the switch quick.
 
-- key: claim-talk-hybrid
-  type: claim
+- key: assessment-talk-hybrid
+  type: assessment
   id: 5
   parent: proj-talk
   slug: hybrid-beats-either
@@ -669,8 +669,8 @@
     Fusing BM25 and dense similarity should beat either leg on a notes corpus with many
     short entries. Needs a benchmark with graded judgments, not anecdotes.
 
-- key: capture-talk-abstract
-  type: capture
+- key: inbox-talk-abstract
+  type: inbox
   id: 2
   slug: talk-abstract-draft
   fields: {title: Talk abstract draft, status: triaged, arrived_at: "2026-08-12T09:00:00Z"}
@@ -720,8 +720,8 @@
     Starter up to 5 technicians, Team up to 50, Fleet above that. Per-seat price falls as
     the plan grows; Fleet includes priority support.
 
-- key: claim-pricing-conversion
-  type: claim
+- key: assessment-pricing-conversion
+  type: assessment
   id: 6
   parent: proj-pricing
   slug: annual-lifts-prepay
@@ -732,8 +732,8 @@
     Today 12% of new customers pay yearly. The bet is that a concrete "two months free"
     offer moves that to around 25%.
 
-- key: capture-acme-discount
-  type: capture
+- key: inbox-acme-discount
+  type: inbox
   id: 3
   slug: acme-phone-discount
   fields: {title: Acme offers 20% off test phones, status: parked, arrived_at: "2026-08-14T09:00:00Z"}
@@ -792,8 +792,8 @@
     Сняли переоборудованный склад на набережной: один большой зал и две переговорные.
     Гостиница в десяти минутах пешком.
 
-- key: capture-port-wine
-  type: capture
+- key: inbox-port-wine
+  type: inbox
   id: 4
   slug: port-wine-gift
   fields: {title: Port wine as a client gift, status: new, arrived_at: "2026-09-15T09:00:00Z"}
@@ -914,8 +914,8 @@
     Catalogue responses are cached at the edge for five minutes; price endpoints bypass the
     cache entirely. Purge on publish.
 
-- key: claim-cache-hit
-  type: claim
+- key: assessment-cache-hit
+  type: assessment
   id: 7
   parent: res-cache
   slug: hit-ratio-seventy
@@ -952,8 +952,8 @@
     At our scale (under five million chunks) an index inside SQLite answers in under 30 ms.
     A separate server adds a deployment, backups and a network hop for no gain.
 
-- key: claim-vectordb-latency
-  type: claim
+- key: assessment-vectordb-latency
+  type: assessment
   id: 8
   parent: res-vectordb
   slug: brute-force-fast-enough
@@ -978,8 +978,8 @@
     Why do small Zephyr crews cancel after the first quarter? Гипотезы: нет офлайн-режима,
     сложная настройка, цена за место.
 
-- key: claim-churn-offline
-  type: claim
+- key: assessment-churn-offline
+  type: assessment
   id: 9
   parent: res-churn
   slug: offline-gap-drives-cancellations
@@ -995,8 +995,8 @@
 
     В 14 из 22 интервью с ушедшими клиентами это названо первой причиной.
 
-- key: claim-churn-price
-  type: claim
+- key: assessment-churn-price
+  type: assessment
   id: 10
   parent: res-churn
   slug: price-not-main-reason
@@ -1100,8 +1100,8 @@
     Every configuration push now lands on a single region for 30 minutes before the rest.
     The pool-size-zero push would have hit 1/6 of traffic instead of all of it.
 
-- key: claim-outage-validation
-  type: claim
+- key: assessment-outage-validation
+  type: assessment
   id: 11
   parent: res-outage
   slug: schema-check-catches-it
@@ -1130,10 +1130,10 @@
     Scheduled maintenance window for checkout tonight 02:00–02:30: database minor upgrade.
     Announced two days ahead; no customer impact expected.
 
-# --- free-standing notes: claims, captures, journals --------------------------
+# --- free-standing notes: assessments, inbox items, journals --------------------------
 
-- key: claim-root-standups
-  type: claim
+- key: assessment-root-standups
+  type: assessment
   id: 12
   slug: async-standups
   fields: {title: Written standups save the team three hours a week, status: open}
@@ -1143,8 +1143,8 @@
     Replacing the daily video standup with a written thread frees about 25 minutes per
     person per day. Needs a two-week trial.
 
-- key: capture-robin-voice
-  type: capture
+- key: inbox-robin-voice
+  type: inbox
   id: 5
   slug: robin-voice-memo
   fields: {title: Голосовая заметка от Робина Вейла, status: new, arrived_at: "2026-09-25T09:00:00Z"}
@@ -1160,8 +1160,8 @@
     Созвон с Робином Вейлом про демо: показываем два телефона в авиарежиме, потом
     синхронизация. Надо доделать очистку надгробий (tombstones), иначе данные растут.
 
-- key: capture-lev-note
-  type: capture
+- key: inbox-lev-note
+  type: inbox
   id: 6
   slug: lev-archive-note
   fields: {title: Заметка Льва про архив, status: new, arrived_at: "2026-09-05T09:00:00Z"}
@@ -1176,8 +1176,8 @@
     Первая неделя без ежедневного созвона: отчёты пишем в общий тред. Времени на встречи
     ушло вдвое меньше, но двое забывали писать.
 
-- key: capture-reading
-  type: capture
+- key: inbox-reading
+  type: inbox
   id: 7
   slug: reading-list-ranking
   fields: {title: Reading list on ranking, status: parked, arrived_at: "2026-07-01T09:00:00Z"}

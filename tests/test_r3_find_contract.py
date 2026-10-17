@@ -38,8 +38,8 @@ def test_where_takes_an_operator_map(c: Components) -> None:
 
 
 def test_intro_stats_count_inline_items_apart_so_totals_reconcile(c: Components) -> None:
-    run(c.entity_router.create(type_="company", id_="1", title="Acme"))
-    employment = [{"company": "[[company/1|Acme]]", "role": "Analyst"}]
+    run(c.entity_router.create(type_="org", id_="1", title="Acme"))
+    employment = [{"company": "[[org/1|Acme]]", "role": "Analyst"}]
     run(c.entity_router.create(type_="person", title="Robin Vale", fields={"employment": employment}))
     stats = run(c.meta_router.intro(sections=["stats"])).stats
     every = run(c.graph_router.query(limit=0)).total

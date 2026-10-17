@@ -31,7 +31,7 @@ fields:
   - name: about
     type: set[link[any]]
     required: false
-  # See also: a link that claims no direction.
+  # See also: a link with no direction.
   - name: related
     type: set[link[any]]
     required: false

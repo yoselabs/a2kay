@@ -363,8 +363,8 @@ class Sort:
 
     def expression(self) -> tuple[str, list[object]]:
         if self.field == "ref":
-            # The default order: by kind, then a numeric id as a number (claim/2 before
-            # claim/10; as text it came after claim/100), then any other id as text.
+            # The default order: by kind, then a numeric id as a number (assessment/2 before
+            # assessment/10; as text it came after assessment/100), then any other id as text.
             numeric = "n.id <> '' AND n.id NOT GLOB '*[^0-9]*'"
             return f"n.type || '/' || CASE WHEN {numeric} THEN printf('%020d', CAST(n.id AS INTEGER)) ELSE '~' || n.id END", []
         if self.kind == "column":
@@ -1374,8 +1374,8 @@ class GraphStore:
         against ``node_key``, which holds every key a node answers to, normalized by the
         same function (``type/id``, id, title, aliases, legal name, handle — ADR 0030, 0050).
         A ``type/id`` anchor is exact and unambiguous across types, and ``[[085]]`` binds
-        id 85. ``kinds`` narrows the candidates to those types (a ``link[company]``
-        field looks only among companies).
+        id 85. ``kinds`` narrows the candidates to those types (a ``link[org]``
+        field looks only among orgs).
 
         Any other text is a *name*, read lexically (:mod:`a2kay.core.scope`): ``scope`` is
         the ref of the entity writing (what sits under it is the first level) or of the

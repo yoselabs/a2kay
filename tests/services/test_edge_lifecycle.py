@@ -30,11 +30,11 @@ def _schemas() -> dict[str, EntityType]:
             file_pattern="Notes/{slug}.md",
             shape="leaf",
             fields=(
-                FieldSpec(name="employer", type="list[link[company]]"),
+                FieldSpec(name="employer", type="list[link[org]]"),
                 FieldSpec(name="manager", type="link[person]"),
             ),
         ),
-        "company": EntityType(id=IdSpec(type="slug"), name="company", file_pattern="Companies/{slug}.md", shape="leaf"),
+        "org": EntityType(id=IdSpec(type="slug"), name="org", file_pattern="Orgs/{slug}.md", shape="leaf"),
         "person": EntityType(id=IdSpec(type="slug"), name="person", file_pattern="People/{slug}.md", shape="leaf"),
     }
 
@@ -99,11 +99,11 @@ class _Vault:
 def test_deleting_the_target_makes_the_link_wait(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         v.write("Notes/robin.md", "type: note\nemployer: ['[[Acme]]']", "Works at [[Acme]].")
-        assert _targets(store, ROBIN, "employer") == ["kay://entity/company/acme"]
+        assert _targets(store, ROBIN, "employer") == ["kay://entity/org/acme"]
 
-        v.delete("Companies/acme.md")
+        v.delete("Orgs/acme.md")
 
         assert _targets(store, ROBIN, "employer") == [None]
         assert _targets(store, ROBIN, "mention") == [None]
@@ -114,9 +114,9 @@ def test_a_namesake_makes_a_bound_mention_ambiguous(tmp_path: Path) -> None:
     """ADR 0006: two candidates bind neither. The first binding must not survive the second."""
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         v.write("Notes/robin.md", "type: note", "Works at [[Acme]].")
-        assert _targets(store, ROBIN, "mention") == ["kay://entity/company/acme"]
+        assert _targets(store, ROBIN, "mention") == ["kay://entity/org/acme"]
 
         v.write("People/acme.md", "type: person\ntitle: Acme")
 
@@ -127,29 +127,29 @@ def test_a_namesake_makes_a_bound_mention_ambiguous(tmp_path: Path) -> None:
 def test_removing_the_namesake_binds_the_link_again(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         v.write("People/acme.md", "type: person\ntitle: Acme")
         v.write("Notes/robin.md", "type: note", "Works at [[Acme]].")
         assert _targets(store, ROBIN, "mention") == [None]
 
         v.delete("People/acme.md")
 
-        assert _targets(store, ROBIN, "mention") == ["kay://entity/company/acme"]
+        assert _targets(store, ROBIN, "mention") == ["kay://entity/org/acme"]
         v.settled()
 
 
 def test_an_alias_binds_and_unbinds_with_the_target_file(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         v.write("Notes/robin.md", "type: note", "Works at [[Acme Co]].")
         assert _targets(store, ROBIN, "mention") == [None]
 
-        v.write("Companies/acme.md", "type: company\ntitle: Acme\naliases: [Acme Co]")
-        assert _targets(store, ROBIN, "mention") == ["kay://entity/company/acme"]
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme\naliases: [Acme Co]")
+        assert _targets(store, ROBIN, "mention") == ["kay://entity/org/acme"]
         v.settled()
 
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         assert _targets(store, ROBIN, "mention") == [None]
         v.settled()
 
@@ -157,36 +157,36 @@ def test_an_alias_binds_and_unbinds_with_the_target_file(tmp_path: Path) -> None
 def test_two_spellings_of_one_target_are_two_rows_and_one_backlink(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\ntitle: Acme\naliases: [Acme Co]")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme\naliases: [Acme Co]")
         v.write("Notes/robin.md", "type: note", "[[Acme]], also [[Acme Co]], and [[Acme]] again.")
 
         rows = [e for e in store.outgoing(ROBIN) if e.edge_type == "mention"]
         assert sorted(e.text for e in rows) == ["Acme", "Acme Co"]
-        assert {e.target_uri for e in rows} == {"kay://entity/company/acme"}
-        assert [n.uri for n in store.query_nodes(backlinks_of="kay://entity/company/acme", limit=10)] == [ROBIN]
+        assert {e.target_uri for e in rows} == {"kay://entity/org/acme"}
+        assert [n.uri for n in store.query_nodes(backlinks_of="kay://entity/org/acme", limit=10)] == [ROBIN]
         v.settled()
 
 
 def test_the_same_key_spelled_two_ways_is_one_row(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\nid: '85'\ntitle: Acme")
-        v.write("Notes/robin.md", "type: note", "See [[085]] and [[85]] and [[company/085|the firm]].")
+        v.write("Orgs/acme.md", "type: org\nid: '85'\ntitle: Acme")
+        v.write("Notes/robin.md", "type: note", "See [[085]] and [[85]] and [[org/085|the firm]].")
 
         rows = [e for e in store.outgoing(ROBIN) if e.edge_type == "mention"]
-        assert sorted(e.key for e in rows) == ["85", "company/85"]
-        assert {e.target_uri for e in rows} == {"kay://entity/company/85"}
+        assert sorted(e.key for e in rows) == ["85", "org/85"]
+        assert {e.target_uri for e in rows} == {"kay://entity/org/85"}
         v.settled()
 
 
 def test_a_link_field_only_looks_among_the_kinds_it_takes(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         v.write("People/acme.md", "type: person\ntitle: Acme")
         v.write("Notes/robin.md", "type: note\nemployer: ['[[Acme]]']\nmanager: '[[Acme]]'", "About [[Acme]].")
 
-        assert _targets(store, ROBIN, "employer") == ["kay://entity/company/acme"]
+        assert _targets(store, ROBIN, "employer") == ["kay://entity/org/acme"]
         assert _targets(store, ROBIN, "manager") == ["kay://entity/person/acme"]
         assert _targets(store, ROBIN, "mention") == [None]  # prose is not scoped: two candidates
         v.settled()
@@ -197,7 +197,7 @@ def test_binding_never_changes_how_a_link_was_written(tmp_path: Path) -> None:
         v = _Vault(tmp_path, store)
         v.write("Notes/robin.md", "type: note\nemployer: ['[[Acme]]']", "At [[Acme]].")
         before = {(e.edge_type, e.key, e.text, e.origin) for e in store.outgoing(ROBIN)}
-        v.write("Companies/acme.md", "type: company\ntitle: Acme")
+        v.write("Orgs/acme.md", "type: org\ntitle: Acme")
         after = {(e.edge_type, e.key, e.text, e.origin) for e in store.outgoing(ROBIN)}
         assert after == before
         assert {e.origin for e in store.outgoing(ROBIN)} == {"wikilink"}

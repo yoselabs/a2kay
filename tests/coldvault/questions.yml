@@ -43,12 +43,12 @@ questions:
     max_bytes: 3000  # a section read is the section and a header, no fields or links
     needs: [read-budget]
 
-  - id: q05_claims_on_ci
-    review: "Claims on CI"
-    ask: "Which claims do I have about continuous integration?"
-    call: {tool: find, args: {text: "continuous integration", type: claim}}
-    expect: {refs_top: ["$ci_claims"]}
-    # A full page: the exact claims, then related claims (the related tier ranks inside
+  - id: q05_assessments_on_ci
+    review: "Assessments on CI"
+    ask: "Which assessments do I have about continuous integration?"
+    call: {tool: find, args: {text: "continuous integration", type: assessment}}
+    expect: {refs_top: ["$ci_assessments"]}
+    # A full page: the exact assessments, then related assessments (the related tier ranks inside
     # `type`; before find-filters-never-silent it lost them to the whole vault's pool).
     max_bytes: 8000
     needs: []
@@ -63,8 +63,8 @@ questions:
 
   - id: q09_untriaged_oldest_five
     review: "Untriaged inbox"
-    ask: "What are the five oldest untriaged captures in my inbox?"
-    call: {tool: find, args: {type: capture, where: {status: new}, order: when, limit: 5}}
+    ask: "What are the five oldest untriaged inbox items in my inbox?"
+    call: {tool: find, args: {type: inbox, where: {status: new}, order: when, limit: 5}}
     expect: {refs_first: ["$oldest_untriaged"]}
     max_bytes: 3000
     needs: [defaults-visible, sort, domain-time]
@@ -78,7 +78,7 @@ questions:
     needs: [participant-edges]
 
   - id: q17_calls_mentioning_fabrikam
-    review: "Calls mentioning a company"
+    review: "Calls mentioning an org"
     ask: "Which calls mention Fabrikam?"
     call: {tool: find, args: {text: "Fabrikam", type: call}}
     expect: {refs_set: ["$fabrikam_calls"], one_row_per_ref: true}
@@ -96,9 +96,9 @@ questions:
 
   - id: q21_what_is_live
     review: "What is live now?"
-    ask: "Which claims are still live?"
-    call: {tool: find, args: {type: claim, where: {status: "@live"}, order: "-when"}}
-    expect: {total_of: {type: claim, status: [open, supported, contested]}}
+    ask: "Which assessments are still live?"
+    call: {tool: find, args: {type: assessment, where: {status: "@live"}, order: "-when"}}
+    expect: {total_of: {type: assessment, status: [open, supported, contested]}}
     max_bytes: 4000
     needs: []
 
@@ -126,18 +126,18 @@ questions:
     max_bytes: 600
     needs: []
 
-  - id: q25_captures_by_status
-    review: "How many captures in each status?"
-    ask: "How many captures are in each status?"
-    call: {tool: find, args: {type: capture, counts: [status], limit: 1}}
+  - id: q25_inbox_items_by_status
+    review: "How many inbox items in each status?"
+    ask: "How many inbox items are in each status?"
+    call: {tool: find, args: {type: inbox, counts: [status], limit: 1}}
     expect: {contains: ['{"value":"new","count":46}', '{"value":"parked","count":8}']}
     max_bytes: 800
     needs: []
 
   - id: q26_fields_of_a_kind
-    review: "What fields does a capture have?"
-    ask: "What can I record on a capture?"
-    call: {tool: intro, args: {kind: capture}}
+    review: "What fields does an inbox item have?"
+    ask: "What can I record on an inbox item?"
+    call: {tool: intro, args: {kind: inbox}}
     expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
     # base's three link fields (relations-vocabulary) ride on every kind's description, and since
     # ADR 0052 every rule a write applies does too: id, placement, body, attach (1,927 B measured).
@@ -154,8 +154,8 @@ questions:
 
   - id: q28_entity_page
     review: "An entity page: what links here, with titles, and where it sits"
-    ask: "Where does the flat-layout claim sit?"
-    call: {tool: read, args: {ref: "claim/211"}}
+    ask: "Where does the flat-layout assessment sit?"
+    call: {tool: read, args: {ref: "assessment/211"}}
     expect: {contains: ['"ancestors":[{"ref":"research/126","title":"Agent skills packaging","children":14}]', '"links":[]']}
     max_bytes: 1000
     needs: []

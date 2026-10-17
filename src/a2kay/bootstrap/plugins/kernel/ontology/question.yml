@@ -2,10 +2,10 @@ name: question
 id: {type: number}
 root_pattern: "Questions/{id}-{slug}.md"
 file_pattern: "{parent_path}/questions/{id}-{slug}.md"
-when_to_use: "An unknown: blocking work, to ask someone, or a tension between two claims."
+when_to_use: "An unknown: blocking work, to ask someone, or a tension between two assessments."
 guidance: >-
   Body sections: Question, Positions (each defensible answer, linked in
-  `positions` when it is a claim or an option), What would settle it, Trail.
+  `positions` when it is an assessment or an option), What would settle it, Trail.
 shape: leaf
 body: expected
 parents: [project, research]
@@ -24,17 +24,17 @@ fields:
     classes: {live: [open], done: [answered, dissolved]}
     default: open
   - name: positions
-    type: set[link[claim|option]]
+    type: set[link[assessment|option]]
     required: false
   # What cannot move until this is answered.
   - name: blocks
-    type: set[link[option|claim|decision]]
+    type: set[link[option|assessment|decision]]
     required: false
   - name: addressed_to
-    type: link[person|company]
+    type: link[person|org]
     required: false
   - name: answered_by
-    type: link[decision|probe|signal]
+    type: link[decision|experiment|observation]
     required: false
   - name: stage
     type: string

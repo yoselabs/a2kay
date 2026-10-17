@@ -27,18 +27,18 @@ _KERNEL_KINDS = {
     "research",
     "source",
     "call",
-    "artifact",
-    "signal",
-    "claim",
+    "doc",
+    "observation",
+    "assessment",
     "option",
     "decision",
     "question",
-    "probe",
+    "experiment",
     "list",
     "list_item",
-    "capture",
+    "inbox",
     "journal",
-    "company",
+    "org",
 }
 #: Installed on every vault whatever the plugin (ADR 0037).
 _CORE = {"ask", "profile"}
@@ -74,7 +74,7 @@ def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
         assert id_field is None or id_field.required is False, f"{kind} id must be optional in kernel"
     assert store.get("project").file_pattern == "Projects/{slug}/README.md"
     assert store.get("research").file_pattern == "Researches/{slug}/README.md"
-    assert store.get("company").file_pattern == "Companies/{slug}/README.md"
+    assert store.get("org").file_pattern == "Orgs/{slug}/README.md"
 
 
 def test_a_person_names_its_employers_and_the_profile_agrees_on_the_type(tmp_path: Path) -> None:
@@ -84,7 +84,7 @@ def test_a_person_names_its_employers_and_the_profile_agrees_on_the_type(tmp_pat
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     employer = next(f for f in store.get("person").fields if f.name == "employer")
-    assert (employer.type, employer.required) == ("set[link[company]]", False)
+    assert (employer.type, employer.required) == ("set[link[org]]", False)
     assert type_family(employer.type) == type_family(next(f for f in store.get("profile").fields if f.name == "employer").type)
     assert field_type_clashes(store.schemas.values()) == []
 
@@ -99,8 +99,8 @@ def test_a_plugin_over_the_kernel_overrides_its_file_patterns(tmp_path: Path) ->
     # The numbered test plugin overrides research/project with padded numeric ids.
     assert store.get("research").file_pattern == "Researches/{id:03}-{slug}/readme.md"
     assert store.get("project").file_pattern == "Projects/{id:03}-{slug}/README.md"
-    # company is a kernel kind; the plugin's override of it still applies.
-    assert store.get("company").file_pattern == "Companies/{id:03}-{slug}/README.md"
+    # org is a kernel kind; the plugin's override of it still applies.
+    assert store.get("org").file_pattern == "Orgs/{id:03}-{slug}/README.md"
     # The folder holds the id, so the numbered kind declares no frontmatter id field.
     assert not any(f.name == "id" for f in store.get("research").fields)
 
@@ -117,13 +117,13 @@ def test_kernel_kinds_declare_identity_conventions(tmp_path: Path) -> None:
             assert next(f for f in store.get(kind).fields if f.name == fname).required is False
 
 
-def test_company_declares_enrichment_fields(tmp_path: Path) -> None:
+def test_org_declares_enrichment_fields(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
-    company = {f.name for f in store.get("company").fields}
-    assert {"aliases", "legal_name", "website", "country"} <= company
+    org = {f.name for f in store.get("org").fields}
+    assert {"aliases", "legal_name", "website", "country"} <= org
     person = {f.name for f in store.get("person").fields}
     assert {"aliases", "legal_name", "website"} <= person
 
@@ -222,7 +222,7 @@ def test_plugin_kinds_merges_bases() -> None:
 
 
 def test_no_shipped_kind_carries_statements(tmp_path: Path) -> None:
-    """ontology-v2 replaced inline statements with first-class claims."""
+    """ontology-v2 replaced inline statements with first-class assessments."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     store = OntologyStore(dir_=layout.ontology_dir)

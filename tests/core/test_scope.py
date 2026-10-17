@@ -12,7 +12,7 @@ def test_the_writers_own_scope_wins() -> None:
 
 
 def test_the_scope_around_is_tried_when_the_inner_one_has_none() -> None:
-    assert choose({"company/acme": ""}, levels=["decision/2", "project/14", ""]) == ("company/acme", [])
+    assert choose({"org/acme": ""}, levels=["decision/2", "project/14", ""]) == ("org/acme", [])
 
 
 def test_several_in_one_level_are_ambiguous_and_sorted() -> None:
@@ -20,7 +20,7 @@ def test_several_in_one_level_are_ambiguous_and_sorted() -> None:
 
 
 def test_with_no_writer_the_root_comes_first_then_a_single_match_anywhere() -> None:
-    assert choose({"company/acme": "", "decision/1": "project/7"}, levels=None) == ("company/acme", [])
+    assert choose({"org/acme": "", "decision/1": "project/7"}, levels=None) == ("org/acme", [])
     assert choose({"decision/1": "project/7"}, levels=None) == ("decision/1", [])
     assert choose(_TWO_PROJECTS, levels=None) == (None, ["decision/1", "decision/2"])
 

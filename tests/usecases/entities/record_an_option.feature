@@ -1,6 +1,6 @@
 @agent @spec:option-kind @spec:validation-service @spec:discovery-handshake
 Feature: Record an option the team weighed
-  An agent files a path the team could take, with the claims behind it, and keeps the paths
+  An agent files a path the team could take, with the assessments behind it, and keeps the paths
   that were refused with why, so a later reader does not walk them again.
 
   Background:

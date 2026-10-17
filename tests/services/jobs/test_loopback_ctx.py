@@ -100,8 +100,8 @@ def test_create_maps_to_entity_create_and_rehydrates() -> None:
 def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> None:
     """A link field reads as ``{ref, title}`` dicts, and a write's ``unresolved_mentions``
     are models, over the spoke as in-process (links-as-values D4/D7)."""
-    links = [{"ref": "company/85", "title": "Acme"}, {"ref": None, "title": "Fabrikam"}]
-    mention = {"text": "Acme", "candidates": [{"ref": "company/85", "title": "Acme"}, {"ref": "company/91", "title": "Acme"}]}
+    links = [{"ref": "org/85", "title": "Acme"}, {"ref": None, "title": "Fabrikam"}]
+    mention = {"text": "Acme", "candidates": [{"ref": "org/85", "title": "Acme"}, {"ref": "org/91", "title": "Acme"}]}
     read = {"ref": "person/1", "type": "person", "id": "1", "title": "Robin Vale", "fields": {"employer": links}}
     read |= {"body": "", "meta": {"version": "v1"}, "links": []}
     spoke = FakeSpoke(
@@ -117,7 +117,7 @@ def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> 
     for result in (ctx.update(ref="person/1", version="v1", fields={}), ctx.create(type_="note", title="N", fields={})):
         (found,) = result.unresolved_mentions
         assert found.text == "Acme"
-        assert [c.ref for c in found.candidates] == ["company/85", "company/91"]
+        assert [c.ref for c in found.candidates] == ["org/85", "org/91"]
 
 
 @pytest.mark.parametrize(
@@ -217,8 +217,8 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
 # --- both backends return the same models (mcp-wire-v2 task 4.1) -----------------
 
 _READ = EntityRead(
-    ref="claim/c1",
-    type="claim",
+    ref="assessment/c1",
+    type="assessment",
     id="c1",
     title="Acme ships in Q3",
     ancestors=[RefTitle(ref="project/7", title="Zephyr")],
@@ -232,12 +232,12 @@ _READ = EntityRead(
     links=[LinkRow(ref="document/d1", title="Contoso deck", edge="supports", dir="in")],
 )
 _PAGE = FindPage(items=[EntityRow(ref="note/a", type="note", id="a", title="Alpha")], next_cursor="c2", total=3)
-_MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="company/85", title="Acme")])
+_MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="org/85", title="Acme")])
 _CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
 _WRITE = WriteResult(ref="note/n", version="v2", changed=False)
 _DELETE = DeleteResult(ref="note/n", dangling_referrers=["task/t1"])
 # Not valid UTF-8 and not ASCII: the bytes only survive the spoke if they travel as base64.
-_ATTACHMENT = AttachmentResult(ref="claim/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
+_ATTACHMENT = AttachmentResult(ref="assessment/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
 _DISTILLED = WriteResult(ref="profile/me", version="v4")
 _SEARCH = SearchPage(
     items=[SearchHit(ref="note/a", type="note", title="Alpha", snippet="…alpha…", score=0.5, match="text", hits=2)], total=1
@@ -273,13 +273,13 @@ class _FakeRouter:
 
 
 _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
-    ("read", "entity_read", _READ, lambda ctx: ctx.read(ref="claim/c1")),
+    ("read", "entity_read", _READ, lambda ctx: ctx.read(ref="assessment/c1")),
     ("list", "graph_query", _PAGE, lambda ctx: ctx.list(type_="note")),
     ("graph.query", "graph_query", _PAGE, lambda ctx: ctx.graph.query(type_="note", where={"status": "open"})),
     ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),
     ("update", "entity_update", _WRITE, lambda ctx: ctx.update(ref="note/n", version="v1", fields={"x": 1})),
     ("delete", "entity_delete", _DELETE, lambda ctx: ctx.delete(ref="note/n")),
-    ("attachment", "entity_attachment", _ATTACHMENT, lambda ctx: ctx.attachment(ref="claim/c1", name="a.bin")),
+    ("attachment", "entity_attachment", _ATTACHMENT, lambda ctx: ctx.attachment(ref="assessment/c1", name="a.bin")),
     ("write_distilled", "entity_write_distilled", _DISTILLED, lambda ctx: ctx.write_distilled(ref="profile/me", body="d")),
     ("search", "search_search", _SEARCH, lambda ctx: ctx.search("alpha")),
 ]

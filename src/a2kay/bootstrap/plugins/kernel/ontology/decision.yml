@@ -5,7 +5,7 @@ file_pattern: "{parent_path}/decisions/{id:04}-{slug}.md"
 when_to_use: "A choice made. A choice not yet made is an option."
 guidance: >-
   Lead with the Y-statement: In the context of …, facing …, we decided … to achieve …,
-  accepting …. Then three sections: Context, Decision, Consequences. Link the claims it
+  accepting …. Then three sections: Context, Decision, Consequences. Link the assessments it
   rests on in `evidence`.
 shape: leaf
 time: date
@@ -31,7 +31,7 @@ fields:
     type: link[person]
     required: true
   - name: evidence
-    type: set[link[claim]]
+    type: set[link[assessment]]
     required: false
   - name: chooses
     type: set[link[option]]

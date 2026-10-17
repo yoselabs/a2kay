@@ -96,25 +96,25 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
     reindex cannot re-sweep them once the owner's file is gone, so the delete path itself
     has to call ``delete_derived_from``. Regression for the delete-orphan bug.
     """
-    company = EntityType(
+    org = EntityType(
         id=IdSpec(type="slug"),
-        name="company",
-        file_pattern="Companies/{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{slug}/README.md",
         shape="container",
         fields=(statements_field(),),
     )
-    schemas = {"company": company}
-    path = tmp_path / "Companies" / "acme" / "README.md"
+    schemas = {"org": org}
+    path = tmp_path / "Orgs" / "acme" / "README.md"
     path.parent.mkdir(parents=True)
     path.write_text(
-        "---\nid: acme\ntype: company\nstatements:\n  - content: a claim\n---\n",
+        "---\nid: acme\ntype: org\nstatements:\n  - content: a claim\n---\n",
         encoding="utf-8",
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         derived = [n for n in store.all_nodes(visibility=FULL) if n.type == "statement"]
         assert len(derived) == 1
-        owner_uri = "kay://entity/company/acme"
+        owner_uri = "kay://entity/org/acme"
 
         path.unlink()
         reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))

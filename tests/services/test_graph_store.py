@@ -79,9 +79,9 @@ def test_pending_bare_declared_relation_is_not_a_broken_ref() -> None:
 
 def test_resolve_exact_id_returns_uri() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="globex", title="Globex"))
+        store.upsert_node(Node(uri="kay://entity/org/globex", type="org", id="globex", title="Globex"))
         uri, candidates = store.resolve("globex", source_type="note")
-        assert uri == "kay://entity/company/globex"
+        assert uri == "kay://entity/org/globex"
         assert candidates == []
 
 
@@ -91,14 +91,14 @@ def test_promote_pending_updates_row() -> None:
         store.upsert_edge(
             Edge(source_uri="kay://entity/note/n1", edge_type="mention", key="Globex", text="Globex", origin="wikilink"),
         )
-        store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="Globex"))
+        store.upsert_node(Node(uri="kay://entity/org/globex", type="org", id="Globex"))
         store.bind_all_pending()
         # Pending row should be gone; resolved row should exist.
         assert store.broken_refs() == []
         outgoing = store.outgoing("kay://entity/note/n1")
-        assert any(e.target_uri == "kay://entity/company/globex" and e.origin == "wikilink" for e in outgoing)
+        assert any(e.target_uri == "kay://entity/org/globex" and e.origin == "wikilink" for e in outgoing)
         # Binding sets the target and nothing else: how it was written survives.
-        promoted = next(e for e in outgoing if e.target_uri == "kay://entity/company/globex")
+        promoted = next(e for e in outgoing if e.target_uri == "kay://entity/org/globex")
         assert (promoted.key, promoted.text) == ("Globex", "Globex")
 
 
@@ -110,10 +110,10 @@ def test_promote_pending_of_a_bare_ref_lands_origin_frontmatter_ref() -> None:
         store.upsert_edge(
             Edge(source_uri="kay://entity/person/1", edge_type="employer", key="acme", text="acme", origin="frontmatter_ref"),
         )
-        store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme"))
+        store.upsert_node(Node(uri="kay://entity/org/acme", type="org", id="acme"))
         store.bind_all_pending()
         outgoing = store.outgoing("kay://entity/person/1")
-        bound = next(e for e in outgoing if e.target_uri == "kay://entity/company/acme")
+        bound = next(e for e in outgoing if e.target_uri == "kay://entity/org/acme")
         assert bound.origin == "frontmatter_ref"
         assert bound.edge_type == "employer"
 
@@ -209,8 +209,8 @@ def test_query_nodes_filters_the_seeded_graph(kwargs: dict[str, Any], expected: 
 
 def test_query_where_filters_by_generic_property() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Acme", props=(("country", "Kazakhstan"),)))
-        store.upsert_node(Node(uri="kay://entity/company/2", type="company", id="2", title="Zephyr", props=(("country", "Turkey"),)))
+        store.upsert_node(Node(uri="kay://entity/org/1", type="org", id="1", title="Acme", props=(("country", "Kazakhstan"),)))
+        store.upsert_node(Node(uri="kay://entity/org/2", type="org", id="2", title="Zephyr", props=(("country", "Turkey"),)))
         rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50)
         assert {n.id for n in rows} == {"1"}
 
@@ -224,19 +224,19 @@ def test_query_where_generic_property_matches_list_member() -> None:
 
 def test_query_where_combines_structural_and_generic() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="A", props=(("country", "Turkey"),)))
+        store.upsert_node(Node(uri="kay://entity/org/1", type="org", id="1", title="A", props=(("country", "Turkey"),)))
         store.upsert_node(Node(uri="kay://entity/person/2", type="person", id="2", title="B", props=(("country", "Turkey"),)))
-        rows = store.query_nodes(type_="company", where={"country": "Turkey"}, limit=50)
+        rows = store.query_nodes(type_="org", where={"country": "Turkey"}, limit=50)
         assert {n.id for n in rows} == {"1"}
 
 
 def test_props_round_trip_and_replace_all() -> None:
     with _store() as store:
-        uri = "kay://entity/company/1"
-        store.upsert_node(Node(uri=uri, type="company", id="1", title="A", props=(("country", "Turkey"), ("tier", "gold"))))
+        uri = "kay://entity/org/1"
+        store.upsert_node(Node(uri=uri, type="org", id="1", title="A", props=(("country", "Turkey"), ("tier", "gold"))))
         assert store.props_for(uri) == {"country": ["Turkey"], "tier": ["gold"]}
         # Re-upsert with a changed prop set: replace-all, no stale rows.
-        store.upsert_node(Node(uri=uri, type="company", id="1", title="A", props=(("country", "Kazakhstan"),)))
+        store.upsert_node(Node(uri=uri, type="org", id="1", title="A", props=(("country", "Kazakhstan"),)))
         assert store.props_for(uri) == {"country": ["Kazakhstan"]}
 
 
@@ -252,8 +252,8 @@ def test_set_prop_upserts_single_key() -> None:
 
 def test_delete_node_sweeps_props() -> None:
     with _store() as store:
-        uri = "kay://entity/company/1"
-        store.upsert_node(Node(uri=uri, type="company", id="1", title="A", props=(("country", "Turkey"),)))
+        uri = "kay://entity/org/1"
+        store.upsert_node(Node(uri=uri, type="org", id="1", title="A", props=(("country", "Turkey"),)))
         store.delete_node(uri)
         assert store.props_for(uri) == {}
 
@@ -346,33 +346,33 @@ def test_query_nodes_parent_transitive_by_default_matches_contains(kwargs: dict[
 def test_projection_status_indexed_and_queryable() -> None:
     with _store() as store:
         store.upsert_node(
-            Node(uri="kay://entity/artifact/1", type="artifact", id="1", title="Deck", path="Artifacts/1.md", projection_status="pending"),
+            Node(uri="kay://entity/doc/1", type="doc", id="1", title="Deck", path="Docs/1.md", projection_status="pending"),
         )
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", title="N", path="Notes/n1.md"))
         rows = store.query_nodes(where={"projection_status": "pending"}, limit=50)
-        assert {n.uri for n in rows} == {"kay://entity/artifact/1"}
+        assert {n.uri for n in rows} == {"kay://entity/doc/1"}
         assert rows[0].projection_status == "pending"
 
 
 def test_projection_status_query_reflects_completion() -> None:
     with _store() as store:
         store.upsert_node(
-            Node(uri="kay://entity/artifact/1", type="artifact", id="1", path="Artifacts/1.md", projection_status="pending"),
+            Node(uri="kay://entity/doc/1", type="doc", id="1", path="Docs/1.md", projection_status="pending"),
         )
         assert len(store.query_nodes(where={"projection_status": "pending"}, limit=50)) == 1
         # Re-upsert as done → no longer in the pending queue.
         store.upsert_node(
-            Node(uri="kay://entity/artifact/1", type="artifact", id="1", path="Artifacts/1.md", projection_status="done"),
+            Node(uri="kay://entity/doc/1", type="doc", id="1", path="Docs/1.md", projection_status="done"),
         )
         assert store.query_nodes(where={"projection_status": "pending"}, limit=50) == []
 
 
 def test_pending_lists_pending_uris() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/artifact/1", type="artifact", id="1", projection_status="pending"))
-        store.upsert_node(Node(uri="kay://entity/artifact/2", type="artifact", id="2", projection_status="done"))
+        store.upsert_node(Node(uri="kay://entity/doc/1", type="doc", id="1", projection_status="pending"))
+        store.upsert_node(Node(uri="kay://entity/doc/2", type="doc", id="2", projection_status="done"))
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
-        assert store.pending() == ["kay://entity/artifact/1"]
+        assert store.pending() == ["kay://entity/doc/1"]
 
 
 # --- derived nodes (reify-statements) -----------------------------------------
@@ -381,19 +381,19 @@ def test_pending_lists_pending_uris() -> None:
 def test_derived_node_round_trips() -> None:
     with _store() as store:
         store.upsert_node(
-            Node(uri="kay://entity/statement/abc", type="statement", id="abc", title="a claim", derived_from="kay://entity/company/1")
+            Node(uri="kay://entity/statement/abc", type="statement", id="abc", title="a claim", derived_from="kay://entity/org/1")
         )
         node = store.get_node("kay://entity/statement/abc")
         assert node is not None
-        assert node.derived_from == "kay://entity/company/1"
+        assert node.derived_from == "kay://entity/org/1"
         assert node.title == "a claim"
 
 
 def test_delete_derived_from_removes_nodes_and_their_edges() -> None:
     with _store() as store:
-        subj = "kay://entity/company/1"
+        subj = "kay://entity/org/1"
         stmt = "kay://entity/statement/abc"
-        store.upsert_node(Node(uri=subj, type="company", id="1", title="Acme"))
+        store.upsert_node(Node(uri=subj, type="org", id="1", title="Acme"))
         store.upsert_node(Node(uri=stmt, type="statement", id="abc", title="a claim", derived_from=subj))
         store.upsert_edge(Edge(source_uri=subj, edge_type="statements", key=stmt, text=stmt, origin="derived", target_uri=stmt))
         store.upsert_edge(Edge(source_uri=stmt, edge_type="link", key=subj, text=subj, origin="frontmatter_ref", target_uri=subj))
@@ -409,13 +409,13 @@ def test_delete_derived_from_removes_nodes_and_their_edges() -> None:
 
 def test_resolve_skips_derived_nodes() -> None:
     with _store() as store:
-        # A file-backed company and a derived statement whose title collides with it.
-        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Acme"))
+        # A file-backed org and a derived statement whose title collides with it.
+        store.upsert_node(Node(uri="kay://entity/org/1", type="org", id="1", title="Acme"))
         store.upsert_node(
-            Node(uri="kay://entity/statement/abc", type="statement", id="abc", title="Acme", derived_from="kay://entity/company/1")
+            Node(uri="kay://entity/statement/abc", type="statement", id="abc", title="Acme", derived_from="kay://entity/org/1")
         )
         uri, candidates = store.resolve("Acme", source_type="unknown")
-        assert uri == "kay://entity/company/1"
+        assert uri == "kay://entity/org/1"
         assert candidates == []
 
 

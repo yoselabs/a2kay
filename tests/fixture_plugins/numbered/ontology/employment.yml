@@ -2,14 +2,14 @@ name: employment
 storage: inline
 key: company
 when_to_use: >-
-  Where a person works or worked. An item with no `until` is current; one company
+  Where a person works or worked. An item with no `until` is current; one org
   twice (left and came back) is two items, told apart by `id`.
 fields:
   - name: id
     type: string
     required: false
   - name: company
-    type: link[company]
+    type: link[org]
     required: true
   - name: role
     type: string

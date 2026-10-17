@@ -104,13 +104,13 @@ def test_user_stub_distilled_falls_back_to_kernel(vault: Vault) -> None:
 def test_map_recency_ignores_file_mtime(vault: Vault) -> None:
     """A checkout resets every mtime; `recent` reads the graph's domain time (`when`)."""
     layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    run(entity.create(type_="capture", id_="1", title="Older", fields={"arrived_at": "2026-01-01T09:00:00Z"}))
-    run(entity.create(type_="capture", id_="2", title="Newer", fields={"arrived_at": "2026-02-01T09:00:00Z"}))
+    run(entity.create(type_="inbox", id_="1", title="Older", fields={"arrived_at": "2026-01-01T09:00:00Z"}))
+    run(entity.create(type_="inbox", id_="2", title="Newer", fields={"arrived_at": "2026-02-01T09:00:00Z"}))
     older = next(n for n in graph.all_nodes(visibility=FULL) if n.id == "1" and n.path)
     assert older.path is not None
     os.utime(layout.vault_root / older.path, (9_999_999_999, 9_999_999_999))  # newest file on disk
     section = discovery.map_section(ontology, graph, visibility=FULL)
-    assert [r.ref for r in section.kinds[0].recent] == ["capture/2", "capture/1"]
+    assert [r.ref for r in section.kinds[0].recent] == ["inbox/2", "inbox/1"]
 
 
 # --- skills -----------------------------------------------------------------
@@ -164,7 +164,7 @@ def test_unindexed_files_count_markdown_that_is_no_entity(vault: Vault) -> None:
     """discovery-handshake: two entities and three markdown files that match no kind -> 3."""
     layout, _o, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="project", id_="1", title="Fabrikam move", body="Notes.\n"))
-    run(entity.create(type_="company", id_="2", title="Fabrikam"))
+    run(entity.create(type_="org", id_="2", title="Fabrikam"))
     loose = layout.vault_root / "Loose"
     loose.mkdir()
     for name in ("one", "two", "three"):

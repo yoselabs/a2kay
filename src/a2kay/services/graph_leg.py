@@ -10,9 +10,9 @@ those projects. This leg ranks entities by that walk:
 2. **walk** — a two-hop spread from the seeds over every edge, both directions, each hop
    passing on half of what it got, split over the node's edges (personalized PageRank,
    truncated at two steps);
-3. **kind** — when the question names a kind (``decisions``, ``claims``, ``calls``), nodes
-   of the first kind it names are the answer and come first ("claims in Lev's projects"
-   asks for claims); the seeds and the path to them follow.
+3. **kind** — when the question names a kind (``decisions``, ``assessments``, ``calls``), nodes
+   of the first kind it names are the answer and come first ("assessments in Lev's projects"
+   asks for assessments); the seeds and the path to them follow.
 
 No model, no text index: the graph store only.
 """

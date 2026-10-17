@@ -1,5 +1,5 @@
 # A test-only kind: a plain titled page at the vault root. The product ships no `note`
-# (ontology-v2 folded it into `artifact`); tests that exercise the engine generically
+# (ontology-v2 folded it into `doc`); tests that exercise the engine generically
 # use this so they do not depend on what a real plugin's kinds happen to declare.
 name: note
 id: {type: slug}

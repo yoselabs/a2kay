@@ -11,7 +11,8 @@ of ``list_tools()`` with unset members left out:
 - entity-sensitivity: the ``sensitive`` opt-in on ``find`` and ``read`` and a clause in each
   description, 9,166 B;
 - every rule a write rule (ADR 0052): create and update say the body and label rules, a link not
-  created yet waits; find and intro said with fewer words to pay for it, 12,260 B (``SNAPSHOT``).
+  created yet waits; find and intro said with fewer words to pay for it, 12,260 B;
+- kernel kinds renamed (ADR 0053): update's example names an ``observation``, five bytes more (``SNAPSHOT``).
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.

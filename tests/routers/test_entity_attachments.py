@@ -113,13 +113,13 @@ def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: P
     _project(router)
     out = run(
         router.create(
-            type_="artifact",
+            type_="doc",
             title="Deck",
             parent="project/136",
             attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
         ),
     )
-    assert out.ref == "artifact/deck"
+    assert out.ref == "doc/deck"
     assert _projection_status(router, out.ref) == "pending"
     # No conversion ran inline: the body has no converted markdown / managed region.
     body = run(router.read(ref=out.ref)).body
@@ -145,18 +145,18 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path, v
     _project(router)
     run(
         router.create(
-            type_="artifact",
+            type_="doc",
             title="Deck",
             parent="project/136",
             attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
         ),
     )
     # Simulate projection having completed: flip status to done.
-    run(router.update(ref="artifact/deck", version=latest(router, "artifact/deck"), projection={"status": "done"}))
-    assert _projection_status(router, "artifact/deck") == "done"
+    run(router.update(ref="doc/deck", version=latest(router, "doc/deck"), projection={"status": "done"}))
+    assert _projection_status(router, "doc/deck") == "done"
     # A body-only update (no new source attachment) must NOT re-mark pending.
-    run(router.update(ref="artifact/deck", version=latest(router, "artifact/deck"), body="hand-written note\n"))
-    assert _projection_status(router, "artifact/deck") == "done"
+    run(router.update(ref="doc/deck", version=latest(router, "doc/deck"), body="hand-written note\n"))
+    assert _projection_status(router, "doc/deck") == "done"
 
 
 def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path, vault: Vault) -> None:
@@ -164,19 +164,19 @@ def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path, vault
     _project(router)
     run(
         router.create(
-            type_="artifact",
+            type_="doc",
             title="Deck",
             parent="project/136",
             attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
         ),
     )
-    run(router.update(ref="artifact/deck", version=latest(router, "artifact/deck"), projection={"status": "done"}))
+    run(router.update(ref="doc/deck", version=latest(router, "doc/deck"), projection={"status": "done"}))
     # A replacement source attachment re-marks pending (D3 open-question: yes).
     run(
         router.update(
-            ref="artifact/deck",
-            version=latest(router, "artifact/deck"),
+            ref="doc/deck",
+            version=latest(router, "doc/deck"),
             attach=Attach(local_file=_drop(tmp_path, "deck-v2.html", b"<html><body>v2</body></html>"), role="source"),
         ),
     )
-    assert _projection_status(router, "artifact/deck") == "pending"
+    assert _projection_status(router, "doc/deck") == "pending"

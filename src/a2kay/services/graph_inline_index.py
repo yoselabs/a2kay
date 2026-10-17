@@ -5,7 +5,7 @@ well-formed item becomes a node of that kind, owned by the entity (``derived_fro
 an edge named after the field from owner to item. A link field — the entity's own or an
 item's — becomes one edge per value, named after the field.
 
-Nothing here names a kind or a field. What is a claim, what is evidence and how strong it
+Nothing here names a kind or a field. What is an assessment, what is evidence and how strong it
 is are the ontology's words; this module knows only "a list of inline items" and "a link".
 
 Emits, never resolves: every link goes out pending and ``index_vault`` binds them after

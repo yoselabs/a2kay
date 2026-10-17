@@ -19,7 +19,7 @@ search on top of files the repository owns.
   structure for exactly this knowledge base (folder tree, document types, linking rules, verdicts on
   alternatives). v1 invented a parallel structure. **v2 starts from lifesim's own.**
 - v1 marked `evidence → research` as supported by the kernel. The kernel's `decision.evidence` is
-  `set[link[claim]]`; a link to a research is refused.
+  `set[link[assessment]]`; a link to a research is refused.
 - lifesim is a git repo with 3 commits, beads, and `CLAUDE.md` as a symlink to `AGENTS.md`, which
   already holds 3 managed blocks.
 
@@ -30,7 +30,7 @@ search on top of files the repository owns.
 | `design/vision.md` | one page: fantasy, ranked pillars, anti-pillars | pillars are sections, not entities |
 | `design/loops.md` | one diagram of loops + resource flow | |
 | `design/glossary.md` | types only, ~20–40 terms, banned synonyms | |
-| `design/ideas/YYYY-MM-DD-slug.md` | status `raw/candidate/absorbed/rejected/parked`, pillars, systems | cheap capture; agents never implement from here |
+| `design/ideas/YYYY-MM-DD-slug.md` | status `raw/candidate/absorbed/rejected/parked`, pillars, systems | cheap inbox; agents never implement from here |
 | `design/systems/<system>.md` | status, pillars, `depends-on`, `content:`; Intent, Model, **Rules** (`### events.R12 — name`, own status, SHALL sentence, GIVEN/WHEN/THEN scenario), Tuning notes, Open questions, Absorbed ideas | rule ids never reused |
 | `content/<type>/<id>.yaml` + `content/schema/*.schema.json` | catalogue instances; **all numbers live here** | RimWorld Defs pattern |
 | `DECISIONS.md` | kept; adds `Changes:`, `Expires:`, `Superseded by:` | split into files only when parallel agents write decisions |
@@ -65,7 +65,7 @@ The project has already chosen its layout and its reasons; a2kay must read that 
 | idea | new kind, leaf, `design/ideas/{date}-{slug}.md` | ✅ |
 | system | new kind, `design/systems/{slug}.md` | ✅; rules: see §6 (open) |
 | catalogue entry | YAML data under `content/`, validated by its JSON Schema, **indexed** by a2kay, not a markdown entity | ✅ |
-| decision | kernel `decision`? lifesim keeps What/Why/Rules out in one file | untested: the kernel's guidance (Y-statement; Context/Decision/Consequences) and `evidence: claim` do not fit; either a repo-local decision kind or lifesim adopts claims. ADR 0042 forbids a pack retyping a core field |
+| decision | kernel `decision`? lifesim keeps What/Why/Rules out in one file | untested: the kernel's guidance (Y-statement; Context/Decision/Consequences) and `evidence: assessment` do not fit; either a repo-local decision kind or lifesim adopts assessments. ADR 0042 forbids a pack retyping a core field |
 | vision, loops, glossary | single documents | ❌ as kinds; plain files a2kay links to |
 | open question | `Open questions` section on the system + a **bead** when it blocks someone | ✅ one queue (lifesim's `AGENTS.md` already routes blockers to beads). ❌ the kernel `question` kind here: a second queue |
 | research report, raw notes | stay in `reports/`, `research_notes/` as plain files, linkable, full-text indexed | ✅ |
@@ -119,7 +119,7 @@ silently.
    GitHub, one file per system. a2kay's axiom is that all structured data sits in frontmatter. The
    two conflict exactly here: a rule has an id, a status and links, so it is structured, yet lifesim
    wants it in the body.
-2. Decision kind: repo-local kind keeping What/Why/Rules out, or the kernel's decision with claims.
+2. Decision kind: repo-local kind keeping What/Why/Rules out, or the kernel's decision with assessments.
 
 ## 7. Conflicts with existing decisions
 

@@ -9,15 +9,15 @@ kinds:
   - research
   - source
   - call
-  - artifact
-  - signal
-  - claim
+  - doc
+  - observation
+  - assessment
   - option
   - decision
   - question
-  - probe
+  - experiment
   - list
   - list_item
-  - company
-  - capture
+  - org
+  - inbox
   - journal

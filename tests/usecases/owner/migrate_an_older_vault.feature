@@ -94,12 +94,110 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the output does not contain "registers became lists"
 
-  Scenario: Migrate renames the company's relationship so no field name has two types
+  @spec:vault-format
+  Scenario: Migrate renames the kernel kinds, their folders, the notes' types and every link to them
     Given the owner runs "a2kay init"
+    And the vault file ".a2kay/ontology/observation.yml" is deleted
+    And the vault file ".a2kay/ontology/org.yml" is deleted
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 1
+      """
+    And the owner puts the file ".a2kay/ontology/signal.yml" in the vault containing:
+      """
+      name: signal
+      id: {type: slug}
+      file_pattern: "{parent_path}/signals/{slug}.md"
+      when_to_use: Happened, said or measured on a date.
+      shape: leaf
+      parents: [project, research]
+      fields:
+        - name: title
+          type: string
+          required: true
+        - name: date
+          type: datetime
+          required: true
+        - name: attributed_to
+          type: link[person|company]
+          required: false
+      """
     And the owner puts the file ".a2kay/ontology/company.yml" in the vault containing:
       """
       name: company
+      id: {type: slug}
       file_pattern: Companies/{slug}/README.md
+      when_to_use: An organization you work with.
+      shape: container
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file ".a2kay/retired-ids.json" in the vault containing:
+      """
+      {"signal": ["gauge-1-drifted"], "observation": ["gauge-0-drifted"]}
+      """
+    And the owner puts the file "Companies/acme/README.md" in the vault containing:
+      """
+      ---
+      title: Acme
+      type: company
+      ---
+      Runs the harbor cranes.
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      id: harbor
+      ---
+      Acme ([[company/acme|Acme]]) saw [[signal/gauge-3-drifted|Gauge 3 drifted]].
+      """
+    And the owner puts the file "Projects/harbor/signals/gauge-3-drifted.md" in the vault containing:
+      """
+      ---
+      title: Gauge 3 drifted
+      type: signal
+      date: '2026-10-01'
+      attributed_to: '[[company/acme|Acme]]'
+      ---
+      The tide gauge read 40 cm high.
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "kernel kinds renamed (ADR 0053): signal -> observation, company -> org"
+    And the output contains "moved 2 folder(s)"
+    And the output contains "vault format 1 -> 2"
+    And the vault holds ".a2kay/ontology/observation.yml"
+    And the vault holds ".a2kay/ontology/org.yml"
+    And the vault holds no ".a2kay/ontology/signal.yml"
+    And the vault holds no ".a2kay/ontology/company.yml"
+    And the vault file ".a2kay/ontology/observation.yml" contains "{parent_path}/observations/{slug}.md"
+    And the vault file ".a2kay/ontology/observation.yml" contains "link[person|org]"
+    And the vault holds "Orgs/acme/README.md"
+    And the vault holds no "Companies"
+    And the vault holds "Projects/harbor/observations/gauge-3-drifted.md"
+    And the vault holds no "Projects/harbor/signals"
+    And the vault file "Orgs/acme/README.md" contains "type: org"
+    And the vault file "Projects/harbor/observations/gauge-3-drifted.md" contains "type: observation"
+    And the vault file "Projects/harbor/observations/gauge-3-drifted.md" contains "[[org/acme|Acme]]"
+    And the vault file "Projects/harbor/README.md" contains "[[observation/gauge-3-drifted|Gauge 3 drifted]]"
+    And the vault file ".a2kay/retired-ids.json" contains "gauge-1-drifted"
+    And the vault file ".a2kay/retired-ids.json" does not contain "signal"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    When the owner runs "a2kay migrate"
+    Then the output does not contain "renamed"
+    And the output does not contain "moved"
+
+  Scenario: Migrate renames the org's relationship so no field name has two types
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/org.yml" in the vault containing:
+      """
+      name: org
+      file_pattern: Orgs/{slug}/README.md
       shape: container
       fields:
         - name: title
@@ -110,11 +208,11 @@ Feature: Migrate an older vault
           required: false
           enum: [client, partner, vendor, prospect]
       """
-    And the owner puts the file "Companies/acme/README.md" in the vault containing:
+    And the owner puts the file "Orgs/acme/README.md" in the vault containing:
       """
       ---
       title: Acme
-      type: company
+      type: org
       id: acme
       relationship: client
       ---
@@ -123,8 +221,8 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the output contains "renamed the field relationship to relationship_type"
-    And the vault file ".a2kay/ontology/company.yml" contains "name: relationship_type"
-    And the vault file "Companies/acme/README.md" contains "relationship_type: client"
+    And the vault file ".a2kay/ontology/org.yml" contains "name: relationship_type"
+    And the vault file "Orgs/acme/README.md" contains "relationship_type: client"
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
@@ -358,15 +456,15 @@ Feature: Migrate an older vault
     Then the output contains "decision.yml declares decided_by in a way of its own"
     And the vault file ".a2kay/ontology/decision.yml" contains "enum: [owner, session, panel]"
 
-  Scenario: Migrate gives a kernel vault the company kind that the kernel gained
+  Scenario: Migrate gives a kernel vault the org kind that the kernel gained
     Given the owner runs "a2kay init"
-    And the vault file ".a2kay/ontology/company.yml" is deleted
+    And the vault file ".a2kay/ontology/org.yml" is deleted
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "added the kind company"
-    And the vault holds ".a2kay/ontology/company.yml"
+    And the output contains "added the kind org"
+    And the vault holds ".a2kay/ontology/org.yml"
     When the owner runs "a2kay migrate"
-    Then the output does not contain "added the kind company"
+    Then the output does not contain "added the kind org"
 
   @bug:a2kay-fk9u
   Scenario: Migrate reports a job copy that differs from the shipped one, and refreshes it on request
@@ -437,7 +535,7 @@ Feature: Migrate an older vault
     Then the output contains "kept ontology/person.yml"
     And the output contains "--refresh-ontology person"
     And the vault file ".a2kay/ontology/person.yml" does not contain "tags"
-    When the owner runs "a2kay migrate --refresh-ontology company --dry-run"
+    When the owner runs "a2kay migrate --refresh-ontology org --dry-run"
     Then the output contains "kept ontology/person.yml"
     When the owner runs "a2kay migrate --refresh-ontology person"
     Then the output contains "refreshed ontology/person.yml"
@@ -450,15 +548,15 @@ Feature: Migrate an older vault
   @bug:a2kay-6g7p.1
   Scenario: A formatting-only difference in a shipped kind file is not stale
     Given the owner runs "a2kay init"
-    And the owner puts the file ".a2kay/ontology/company.yml" in the vault containing:
+    And the owner puts the file ".a2kay/ontology/org.yml" in the vault containing:
       """
       # the same kind, written by hand
       shape: container
-      name: company
+      name: org
       id: {type: slug}
-      file_pattern: Companies/{slug}/README.md
+      file_pattern: Orgs/{slug}/README.md
       when_to_use: An organization you work with (client, vendor, partner).
-      guidance: Notes about the company go in the body. Supporting files (contacts, contracts) go in this company's folder and move with it.
+      guidance: Notes about the org go in the body. Supporting files (contacts, contracts) go in this org's folder and move with it.
       fields:
         - {name: title, type: string, required: true}
         - {name: website, type: string, required: false}
@@ -646,12 +744,12 @@ Feature: Migrate an older vault
     Then the exit code is "1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "vault format not recorded -> 1"
+    Then the output contains "vault format not recorded -> 2"
     And the output contains "would write .a2kay/vault-format.yml"
     And the vault holds no ".a2kay/vault-format.yml"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 1"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 2"
     When the owner runs "a2kay migrate"
     Then the output does not contain "vault format"
     When the owner runs "a2kay doctor"
@@ -662,15 +760,15 @@ Feature: Migrate an older vault
     Given the owner runs "a2kay init"
     And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
       """
-      format: 0
+      format: 1
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 0"
+    And the output contains "in format 1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate"
-    Then the output contains "vault format 0 -> 1"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 1"
+    Then the output contains "vault format 1 -> 2"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 2"
 
   @spec:vault-format
   Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
@@ -681,7 +779,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 1 - update a2kay and restart"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 2 - update a2kay and restart"
     When the owner runs "a2kay admin health"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
@@ -690,7 +788,7 @@ Feature: Migrate an older vault
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay status"
     Then the exit code is "1"
-    And the output contains "vault format 99, this a2kay reads 1"
+    And the output contains "vault format 99, this a2kay reads 2"
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay migrate"
     Then the exit code is "1"

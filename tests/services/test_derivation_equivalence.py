@@ -39,10 +39,10 @@ if TYPE_CHECKING:
 def _schemas() -> dict[str, EntityType]:
     return {
         "person": EntityType(id=IdSpec(type="slug"), name="person", file_pattern="People/{slug}/README.md", shape="container"),
-        "company": EntityType(
+        "org": EntityType(
             id=IdSpec(type="slug"),
-            name="company",
-            file_pattern="Companies/{slug}/README.md",
+            name="org",
+            file_pattern="Orgs/{slug}/README.md",
             shape="container",
             fields=(
                 FieldSpec(name="employer", type="link[person]"),
@@ -64,11 +64,11 @@ _FILES: tuple[tuple[str, str], ...] = (
         "---\nid: alpha\ntype: note\n---\nMentions [[robin]] and [[Acme Corp]] and a [[ghost]] that never exists.\n",
     ),
     (
-        "Companies/acme/README.md",
+        "Orgs/acme/README.md",
         (
             "---\n"
             "id: acme\n"
-            "type: company\n"
+            "type: org\n"
             "title: Acme Corp\n"
             "employer: robin\n"
             "statements:\n"
@@ -80,7 +80,7 @@ _FILES: tuple[tuple[str, str], ...] = (
     ),
     ("People/robin/README.md", "---\nid: robin\ntype: person\ntitle: Robin\n---\nWorks at [[Acme Corp]].\n"),
     ("Notes/scan.md", "---\nid: scan\ntype: note\ntitle: scan\nstrength: documented\n---\nThe evidence.\n"),
-    ("Companies/acme/decisions/pick-a-vendor.md", "---\nid: pick-a-vendor\ntype: decision\n---\nDecided.\n"),
+    ("Orgs/acme/decisions/pick-a-vendor.md", "---\nid: pick-a-vendor\ntype: decision\n---\nDecided.\n"),
 )
 
 
@@ -137,7 +137,7 @@ def test_the_fixture_actually_derives_something(tmp_path: Path) -> None:
     edge_types = {e[1] for e in snap["edges"]}
     assert {"mention", "employer", "contained_in", "statements", "link", "evidence"} <= edge_types, edge_types
     assert ("kay://entity/note/alpha", "mention", "ghost", "ghost", "wikilink", "None") in snap["edges"], "the unresolvable link"
-    defaulted = [p for p in snap["props"] if p[0] == "kay://entity/company/acme" and p[1] == "strength"]
+    defaulted = [p for p in snap["props"] if p[0] == "kay://entity/org/acme" and p[1] == "strength"]
     assert defaulted and defaulted[0][2] == "documented", defaulted
 
 

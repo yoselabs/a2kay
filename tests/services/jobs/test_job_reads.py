@@ -33,24 +33,22 @@ def _router(tmp_path: Path) -> tuple[GraphRouter, GraphStore]:
     graph = GraphStore.open(tmp_path / "graph.sqlite")
     # The query checks `type` against the ontology (04-loud-closed-world), so the kinds
     # these hand-built nodes claim must be registered.
-    company = EntityType(
+    org = EntityType(
         id=IdSpec(type="number"),
-        name="company",
-        file_pattern="Companies/{n:03}-{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{n:03}-{slug}/README.md",
         shape="container",
         fields=(statements_field(),),
     )
-    return GraphRouter(graph=graph, validation=ValidationService(schemas={"company": company}), vault=tmp_path), graph
+    return GraphRouter(graph=graph, validation=ValidationService(schemas={"org": org}), vault=tmp_path), graph
 
 
 def _statements(graph: GraphStore, n: int, with_evidence: int) -> None:
-    graph.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Acme", path="Companies/001-acme/README.md"))
+    graph.upsert_node(Node(uri="kay://entity/org/1", type="org", id="1", title="Acme", path="Orgs/001-acme/README.md"))
     graph.upsert_node(Node(uri="kay://entity/source/1", type="source", id="1", title="Offer", path="Sources/offer.md"))
     for i in range(n):
-        uri = f"kay://entity/company/1#statement-{i:03}"
-        graph.upsert_node(
-            Node(uri=uri, type="statement", id=f"1#statement-{i:03}", title=f"claim {i}", derived_from="kay://entity/company/1")
-        )
+        uri = f"kay://entity/org/1#statement-{i:03}"
+        graph.upsert_node(Node(uri=uri, type="statement", id=f"1#statement-{i:03}", title=f"claim {i}", derived_from="kay://entity/org/1"))
         if i < with_evidence:
             graph.upsert_edge(
                 Edge(
@@ -64,7 +62,7 @@ def _statements(graph: GraphStore, n: int, with_evidence: int) -> None:
             )
     graph.upsert_edge(
         Edge(
-            source_uri="kay://entity/company/1",
+            source_uri="kay://entity/org/1",
             edge_type="references",
             key="0",
             text="Offer",
@@ -93,13 +91,13 @@ def test_edges_page_and_filter_by_source_kind(tmp_path: Path) -> None:
 
     first = run(router.edges(edge_type="evidence", limit=3))
     rest = run(router.edges(edge_type="evidence", limit=3, cursor=first.next_cursor))
-    from_companies = run(router.edges(edge_type="evidence", source_type="company", limit=10))
+    from_orgs = run(router.edges(edge_type="evidence", source_type="org", limit=10))
 
     assert len(first.items) == 3
     assert first.next_cursor is not None
-    assert [e.source_uri for e in [*first.items, *rest.items]] == [f"kay://entity/company/1#statement-{i:03}" for i in range(5)]
+    assert [e.source_uri for e in [*first.items, *rest.items]] == [f"kay://entity/org/1#statement-{i:03}" for i in range(5)]
     assert rest.next_cursor is None
-    assert from_companies.items == []
+    assert from_orgs.items == []
 
 
 def test_a_summary_names_the_owner_of_an_inline_item(tmp_path: Path) -> None:
@@ -107,10 +105,10 @@ def test_a_summary_names_the_owner_of_an_inline_item(tmp_path: Path) -> None:
     _statements(graph, 1, with_evidence=0)
 
     page = run(router.query(type_="statement"))
-    (company,) = run(router.query(type_="company")).items
+    (org,) = run(router.query(type_="org")).items
 
-    assert page.items[0].derived_from == "company/1"
-    assert company.derived_from is None
+    assert page.items[0].derived_from == "org/1"
+    assert org.derived_from is None
 
 
 class _FakeSpoke:
@@ -125,7 +123,7 @@ class _FakeSpoke:
 
 def test_loopback_ctx_reads_edges_and_searches_over_the_spoke() -> None:
     edge = {
-        "source_uri": "kay://entity/company/1#statement-000",
+        "source_uri": "kay://entity/org/1#statement-000",
         "edge_type": "evidence",
         "target_uri": "kay://entity/source/1",
         "text": "Offer",
@@ -188,10 +186,10 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
 
 
 def test_a_row_carries_no_file_and_drops_its_unset_members() -> None:
-    row = EntityRow(ref="statement/1#statement-000", type="statement", id="1#statement-000", derived_from="company/1")
+    row = EntityRow(ref="statement/1#statement-000", type="statement", id="1#statement-000", derived_from="org/1")
     assert row.model_dump() == {
         "ref": "statement/1#statement-000",
         "type": "statement",
         "id": "1#statement-000",
-        "derived_from": "company/1",
+        "derived_from": "org/1",
     }

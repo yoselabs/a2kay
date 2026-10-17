@@ -2,9 +2,9 @@
 
 The keystone proof of attachment-projection. The parent holds the single-writer
 DuckDB and serves the 0600 UDS spoke, with the folded trigger dispatcher subscribed
-to the change bus. We create an ``artifact`` (a projecting kind) with an inline html
+to the change bus. We create a ``doc`` (a projecting kind) with an inline html
 source attachment through the core: the write marks it ``projection_status: pending``
-and publishes ``artifact.created``, the dispatcher fires the bundled
+and publishes ``doc.created``, the dispatcher fires the bundled
 ``project-attachment`` job off-loop through the loopback spawner (passing the changed
 node uri as args), and the job — reading the source attachment, running the light html
 converter, and writing the managed body region via ``ctx.update`` — lands the projected
@@ -66,7 +66,7 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
-        # A parent project exists (artifact is a child of project via composition).
+        # A parent project exists (doc is a child of project via composition).
         await components.entity_router.create(type_="project", id_="136", title="a2kay", body="Notes.\n")
 
         async with serve_spoke(components) as uds:
@@ -74,10 +74,10 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
             scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             unsubscribe = components.events.subscribe(scheduler.on_change)
             try:
-                # Create the projecting artifact with an inline source attachment:
-                # marks pending + publishes artifact.created → project-attachment fires.
+                # Create the projecting doc with an inline source attachment:
+                # marks pending + publishes doc.created → project-attachment fires.
                 await components.entity_router.create(
-                    type_="artifact",
+                    type_="doc",
                     id_="deck",
                     parent="project/136",
                     title="Deck",
@@ -87,13 +87,13 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
                 for _ in range(50):
                     await asyncio.sleep(0.1)
                     await scheduler.drain()
-                    read = await components.entity_router.read(ref="artifact/deck")
+                    read = await components.entity_router.read(ref="doc/deck")
                     if read.meta.projection is not None and read.meta.projection.status == "done":
                         break
             finally:
                 unsubscribe()
 
-            read = await components.entity_router.read(ref="artifact/deck")
+            read = await components.entity_router.read(ref="doc/deck")
             # The read surfaces projection state in meta, never in fields.
             assert read.meta.projection is not None
             assert read.meta.projection.status == "done"

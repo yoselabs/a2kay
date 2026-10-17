@@ -39,11 +39,11 @@ def _rows(page: Any) -> list[tuple[str, str | None]]:
 
 
 def test_the_related_tier_fills_the_page_after_the_text_rows_and_is_not_counted(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
     page = run(c.graph_router.query(text="connection pool"))
-    assert _rows(page)[0] == ("capture/1", "text")
-    assert ("capture/2", "related") in _rows(page)
+    assert _rows(page)[0] == ("inbox/1", "text")
+    assert ("inbox/2", "related") in _rows(page)
     assert page.total == 1
     assert page.related == sum(1 for _, m in _rows(page) if m == "related") >= 1
 
@@ -55,20 +55,20 @@ def test_an_identifier_never_gets_a_related_tier(c: Components) -> None:
 
 
 def test_other_phrasings_widen_only_the_related_tier(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", id_="1", title="Merge offline edits with CRDTs", body="Each handset keeps a CRDT log."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Cache catalogue for five minutes", body="Gateway TTL of 300 s."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Merge offline edits with CRDTs", body="Each handset keeps a CRDT log."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Cache catalogue for five minutes", body="Gateway TTL of 300 s."))
     alone = run(c.graph_router.query(text="replica divergence"))
-    assert "capture/1" not in [r for r, _ in _rows(alone)]
+    assert "inbox/1" not in [r for r, _ in _rows(alone)]
     both = run(c.graph_router.query(text=["replica divergence", "CRDT"]))
-    assert ("capture/1", "related") in _rows(both)
+    assert ("inbox/1", "related") in _rows(both)
     assert both.total == 0  # the first phrasing alone decides the exact tiers and the count
     assert both.related == len(both.items)
 
 
 def test_a_blank_or_repeated_phrasing_is_dropped(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", id_="1", title="Merge offline edits with CRDTs", body="CRDT log."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Merge offline edits with CRDTs", body="CRDT log."))
     page = run(c.graph_router.query(text=["  CRDT ", "", "CRDT"]))
-    assert _rows(page)[0][0] == "capture/1"
+    assert _rows(page)[0][0] == "inbox/1"
 
 
 def test_the_graph_answers_a_question_about_what_a_named_person_owns(c: Components) -> None:
@@ -92,11 +92,11 @@ def test_the_reranker_orders_the_related_tier(c: Components, monkeypatch: pytest
         return [1.0 if "zebra" in p else 0.1 for p in passages]
 
     monkeypatch.setattr(rerank, "score", prefers_zebra)
-    run(c.entity_router.create(type_="capture", id_="1", title="Stripes", body="Stripes on a shirt, stripes on a flag."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Savanna", body="A zebra has stripes."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Stripes", body="Stripes on a shirt, stripes on a flag."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Savanna", body="A zebra has stripes."))
     page = run(c.graph_router.query(text="animal stripes"))
     related = [r for r, m in _rows(page) if m == "related"]
-    assert related[0] == "capture/2"
+    assert related[0] == "inbox/2"
 
 
 def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entities(c: Components) -> None:
@@ -138,22 +138,22 @@ def test_a_neighbour_says_which_way_its_edge_points(c: Components) -> None:
 
 def test_a_second_passage_only_from_another_section_and_no_passage_runs_long(c: Components) -> None:
     filler = " ".join(["The connection pool holds twenty and the pool grows on demand."] * 30)
-    run(c.entity_router.create(type_="capture", id_="1", title="Pools", body=f"## Sizing\n\n{filler}\n"))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Pools", body=f"## Sizing\n\n{filler}\n"))
     two = f"## Sizing\n\nThe connection pool holds twenty.\n\n## Growth\n\n{filler}\n"
-    run(c.entity_router.create(type_="capture", id_="2", title="Pool growth", body=two))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Pool growth", body=two))
     rows = {row.ref: row for row in run(c.graph_router.query(text="connection pool")).items}
-    one_section = rows["capture/1"].passages or []
+    one_section = rows["inbox/1"].passages or []
     assert [p.section for p in one_section] == ["sizing"]  # several chunks, one section: one passage
-    sections = [p.section for p in rows["capture/2"].passages or []]
+    sections = [p.section for p in rows["inbox/2"].passages or []]
     assert len(sections) == len(set(sections))
     assert all(len(p.text) <= PASSAGE_CHARS for row in rows.values() for p in row.passages or [])
 
 
 def test_a_one_word_lookup_that_matches_is_not_padded(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", id_="1", title="Kickoff", body="Fabrikam joined the call."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Unrelated", body="A call about the garden."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Kickoff", body="Fabrikam joined the call."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Unrelated", body="A call about the garden."))
     page = run(c.graph_router.query(text="Fabrikam"))
-    assert _rows(page) == [("capture/1", "text")]
+    assert _rows(page) == [("inbox/1", "text")]
 
 
 def test_another_verb_completes_while_the_reranker_runs(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,23 +165,23 @@ def test_another_verb_completes_while_the_reranker_runs(c: Components, monkeypat
         return [0.5] * len(passages)
 
     monkeypatch.setattr(rerank, "score", slow)
-    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
 
     async def _both() -> tuple[Any, Any]:
         find = asyncio.create_task(c.graph_router.query(text="connection pool"))
         assert await asyncio.to_thread(started.wait, 30)
-        other = await c.entity_router.read(ref="capture/2")  # the loop is free while the model runs
+        other = await c.entity_router.read(ref="inbox/2")  # the loop is free while the model runs
         release.set()
         return other, await find
 
     other, page = run(_both())
     assert other.title == "Swimming pool rota"
-    assert ("capture/2", "related") in _rows(page)
+    assert ("inbox/2", "related") in _rows(page)
 
 
 def test_a_passage_leaves_out_the_heading_its_section_already_names(c: Components) -> None:
-    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="# Pool sizing\n\nThe connection pool holds twenty."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Pool sizing", body="# Pool sizing\n\nThe connection pool holds twenty."))
     row = run(c.graph_router.query(text="connection pool")).items[0]
     assert row.passages
     assert row.passages[0].text == "The connection pool holds twenty."
@@ -191,8 +191,8 @@ def test_only_the_first_rows_name_their_linked_entities(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     for i in range(1, NEIGHBOUR_ROWS + 3):
         body = "The connection pool, said [[person/1|Robin]]."
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Pool note {i}", body=body))
-    rows = run(c.graph_router.query(text="connection pool", type_="capture", limit=NEIGHBOUR_ROWS + 2)).items
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Pool note {i}", body=body))
+    rows = run(c.graph_router.query(text="connection pool", type_="inbox", limit=NEIGHBOUR_ROWS + 2)).items
     assert len(rows) == NEIGHBOUR_ROWS + 2
     assert all(row.related for row in rows[:NEIGHBOUR_ROWS])
     assert not any(row.related for row in rows[NEIGHBOUR_ROWS:])
@@ -204,11 +204,11 @@ def test_a_find_while_the_reranker_warms_keeps_the_fused_order_rather_than_wait(
         raise AssertionError(msg)
 
     monkeypatch.setattr(rerank, "score", never)
-    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
     rerank.expect()
     page = run(c.graph_router.query(text="connection pool"))
-    assert ("capture/2", "related") in _rows(page)
+    assert ("inbox/2", "related") in _rows(page)
 
 
 def test_once_warmed_the_reranker_orders_the_related_tier_again(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -216,12 +216,12 @@ def test_once_warmed_the_reranker_orders_the_related_tier_again(c: Components, m
         return [1.0 if "zebra" in p else 0.1 for p in passages]
 
     monkeypatch.setattr(rerank, "score", prefers_zebra)
-    run(c.entity_router.create(type_="capture", id_="1", title="Stripes", body="Stripes on a shirt, stripes on a flag."))
-    run(c.entity_router.create(type_="capture", id_="2", title="Savanna", body="A zebra has stripes."))
+    run(c.entity_router.create(type_="inbox", id_="1", title="Stripes", body="Stripes on a shirt, stripes on a flag."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Savanna", body="A zebra has stripes."))
     rerank.expect()
     rerank.warm()
     related = [r for r, m in _rows(run(c.graph_router.query(text="animal stripes"))) if m == "related"]
-    assert related[0] == "capture/2"
+    assert related[0] == "inbox/2"
 
 
 def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -249,15 +249,15 @@ def test_every_page_of_a_related_query_keeps_the_invariants(c: Components, text:
     rows walked are the same, in the same order, whatever ``limit`` (result-aggregation audit
     R1, R2; find-one-ranking: a question's head is carried in the cursor)."""
     for i in range(1, 4):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
     for i in range(4, 6):
-        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
+        run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
 
     def walk(n: int) -> list[dict[str, Any]]:
         return walk_pages(lambda cursor: run(c.graph_router.query(text=text, limit=n, cursor=cursor)), limit=n)
 
     rows = walk(limit)
     exact = sorted(r["ref"] for r in rows if r.get("match") != "related")
-    assert exact == (["capture/1", "capture/2", "capture/3"] if text == "connection pool" else [])
-    assert sorted(r["ref"] for r in rows) == [f"capture/{i}" for i in range(1, 6)]
+    assert exact == (["inbox/1", "inbox/2", "inbox/3"] if text == "connection pool" else [])
+    assert sorted(r["ref"] for r in rows) == [f"inbox/{i}" for i in range(1, 6)]
     assert [r["ref"] for r in rows] == [r["ref"] for r in walk(20)]

@@ -1,4 +1,4 @@
-"""The `capture` kind: the one inbox for anything that arrived unclassified (ontology-v2 D8).
+"""The `inbox` kind: the one inbox for anything that arrived unclassified (ontology-v2 D8).
 
 It replaced `dropped_file`. A dropped file, a dictated idea and a K inbox note are the
 same thing to the owner — something to triage — so they wait in one queue and leave it
@@ -24,6 +24,6 @@ def _store(tmp_path: Path) -> VaultEntityStore:
 
 
 def test_a_dropped_file_is_not_projected(tmp_path: Path) -> None:
-    """Until triage says what it is, a dropped file is not a projecting artifact."""
-    schema = build_vault(tmp_path, plugin="kernel").ontology.schemas["capture"]
+    """Until triage says what it is, a dropped file is not a projecting doc."""
+    schema = build_vault(tmp_path, plugin="kernel").ontology.schemas["inbox"]
     assert schema.projection is None

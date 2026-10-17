@@ -32,9 +32,9 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "claim", "title": "Gauges drift in winter", "id": "31", "body": "Notes on Gauges drift in winter.\n"}
+      {"type": "assessment", "title": "Gauges drift in winter", "id": "31", "body": "Notes on Gauges drift in winter.\n"}
       """
-    Then the entity "claim/31" field "ancestors" has 0 items
+    Then the entity "assessment/31" field "ancestors" has 0 items
 
   Scenario: A second project is refused and the root is named
     Given a project "Harbor migration" with:

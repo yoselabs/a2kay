@@ -13,9 +13,9 @@ from a2kay.core.schema import FieldSpec
 @pytest.mark.parametrize(
     ("type_", "target", "is_list"),
     [
-        ("link[company]", "company", False),
+        ("link[org]", "org", False),
         ("link[any]", "any", False),
-        ("list[link[artifact]]", "artifact", True),
+        ("list[link[doc]]", "doc", True),
         ("list[link[any]]", "any", True),
         ("string", None, False),
         ("list[string]", None, True),
@@ -98,7 +98,7 @@ def _check(fields: tuple[FieldSpec, ...], value: dict[str, object]) -> list[str]
     ("fields", "good", "bad"),
     [
         pytest.param(
-            (FieldSpec(name="employer", type="list[link[company]]"), FieldSpec(name="owner", type="link[any]")),
+            (FieldSpec(name="employer", type="list[link[org]]"), FieldSpec(name="owner", type="link[any]")),
             {"employer": ["[[acme]]"], "owner": "[[robin-vale]]"},
             {"employer": "[[acme]]"},  # a list field needs a list
             id="link-fields-hold-strings",
@@ -146,7 +146,13 @@ def test_default_is_written_but_the_expansion_is_not() -> None:
 
 @pytest.mark.parametrize(
     ("type_", "is_set"),
-    [("set[string]", True), ("set[link[claim]]", True), ("set[employment]", True), ("list[link[claim]]", False), ("string", False)],
+    [
+        ("set[string]", True),
+        ("set[link[assessment]]", True),
+        ("set[employment]", True),
+        ("list[link[assessment]]", False),
+        ("string", False),
+    ],
 )
 def test_a_set_is_a_list_that_says_so(type_: str, is_set: bool) -> None:
     parsed = parse(type_)

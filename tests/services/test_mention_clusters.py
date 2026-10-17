@@ -94,15 +94,15 @@ def test_rows_are_ordered_so_the_missing_field_shape_rises(tmp_path: Path) -> No
     v = build_vault(tmp_path)
     for n in range(8):
         v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
-        v.write(f"Companies/{n:03}-c{n}/README.md", f"---\ntype: company\ntitle: C{n}\n---\n")
-    # every note names exactly one person (a field), and some name many companies (prose)
+        v.write(f"Orgs/{n:03}-c{n}/README.md", f"---\ntype: org\ntitle: C{n}\n---\n")
+    # every note names exactly one person (a field), and some name many orgs (prose)
     for n in range(8):
-        body = f"Owned by [[person/{n}]]. " + (" ".join(f"[[company/{k}]]" for k in range(4)) if n < 5 else "")
+        body = f"Owned by [[person/{n}]]. " + (" ".join(f"[[org/{k}]]" for k in range(4)) if n < 5 else "")
         _note(v, f"n{n}", body)
     v.reindex()
     rows = SchemaSuggestions(v.graph.connection()).mention_clusters(min_sources=5)
     pairs = [(r.source_type, r.target_type) for r in rows]
-    assert pairs.index(("note", "person")) < pairs.index(("note", "company"))
+    assert pairs.index(("note", "person")) < pairs.index(("note", "org"))
 
 
 def test_the_verb_returns_the_same_rows_as_the_store(tmp_path: Path) -> None:

@@ -64,7 +64,7 @@ def _seed_register_tree(entity: EntityRouter) -> None:
     run(entity.create(type_="list_item", parent="list/risks", title="Scope creep", body="Notes.\n"))
 
 
-# --- a fact past its expiry date (ontology-v2: a claim's `expires`) -----------
+# --- a fact past its expiry date (ontology-v2: an assessment's `expires`) -----------
 
 
 def _setup_with_expiring_notes(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:

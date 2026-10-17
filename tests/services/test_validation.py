@@ -85,7 +85,7 @@ class _StubResolver:
 
 
 def test_validate_refs_returns_empty_when_all_resolved() -> None:
-    resolver = _StubResolver(known={"globex": "kay://entity/company/globex"})
+    resolver = _StubResolver(known={"globex": "kay://entity/org/globex"})
     svc = ValidationService(ref_resolver=resolver)
     entity = Entity(id="n1", type="note", body="see [[globex]] today")
     assert svc.validate_refs(entity) == []
@@ -94,7 +94,7 @@ def test_validate_refs_returns_empty_when_all_resolved() -> None:
 def test_validate_refs_flags_unresolved_with_suggestions() -> None:
     resolver = _StubResolver(
         known={},
-        candidates={"Globex": [("kay://entity/company/globex", 0.9)]},
+        candidates={"Globex": [("kay://entity/org/globex", 0.9)]},
     )
     svc = ValidationService(ref_resolver=resolver)
     entity = Entity(id="n1", type="note", body="hi [[Globex]] x")
@@ -102,7 +102,7 @@ def test_validate_refs_flags_unresolved_with_suggestions() -> None:
     assert len(broken) == 1
     assert broken[0].link_text == "Globex"
     assert broken[0].reason == "not_found"
-    assert broken[0].suggested_targets == ("kay://entity/company/globex",)
+    assert broken[0].suggested_targets == ("kay://entity/org/globex",)
 
 
 def test_validate_refs_ambiguous_stays_pending() -> None:
@@ -111,7 +111,7 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
         known={},
         candidates={
             "globex": [
-                ("kay://entity/company/globex", 0.8),
+                ("kay://entity/org/globex", 0.8),
                 ("kay://entity/tool/globex-cli", 0.7),
             ],
         },
@@ -121,7 +121,7 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert set(broken[0].suggested_targets) == {
-        "kay://entity/company/globex",
+        "kay://entity/org/globex",
         "kay://entity/tool/globex-cli",
     }
 

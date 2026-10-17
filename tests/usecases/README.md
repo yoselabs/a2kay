@@ -34,7 +34,7 @@ application code (ADR 0045). A feature file's own name says what the actor does
 
 | folder | what it is about | specs (first tag) |
 |---|---|---|
-| `entities/` | the entity model, its kinds and ontology, writing and validating entities | entity-crud, optimistic-concurrency, entity-sensitivity, read-enrichers, asks, ontology-engine, validation-service, ingestion-constitution, bootstrap-ontology, ontology-packs, capture-kind, claim-kind, journal-kind, option-kind, question-kind, register-kind, signal-kind, source-kind, probe-kind |
+| `entities/` | the entity model, its kinds and ontology, writing and validating entities | entity-crud, optimistic-concurrency, entity-sensitivity, read-enrichers, asks, ontology-engine, validation-service, ingestion-constitution, bootstrap-ontology, ontology-packs, inbox-kind, assessment-kind, journal-kind, option-kind, question-kind, register-kind, observation-kind, source-kind, experiment-kind |
 | `index/` | search, the link graph and the derived stores built from the vault | vault-search, graph-index, id-links, store-lifecycle |
 | `attachments/` | files held by entities: attach, read, inbox, projection | entity-attachments, attachment-inbox, attachment-pipeline, attachment-projection, resource-retrieval, managed-region |
 | `jobs/` | the job runtime, scheduler, spoke, and the jobs a2kay ships | job-runtime, job-scheduler, job-spoke, change-events, vault-trust, profile-regen, profile-suggest, distilled-overlay, evidence-verification, llm-adapter |

@@ -57,10 +57,10 @@ def test_the_doctor_reports_one_on_disk_and_the_index_ignores_it(tmp_path: Path)
 
 
 def _schemas() -> dict[str, EntityType]:
-    company = EntityType(
+    org = EntityType(
         id=IdSpec(type="slug"),
-        name="company",
-        file_pattern="Companies/{slug}.md",
+        name="org",
+        file_pattern="Orgs/{slug}.md",
         shape="leaf",
         fields=(FieldSpec(name="title", type="string"),),
     )
@@ -69,16 +69,16 @@ def _schemas() -> dict[str, EntityType]:
         name="person",
         file_pattern="People/{slug}.md",
         shape="leaf",
-        fields=(FieldSpec(name="title", type="string"), FieldSpec(name="employer", type="link[company]", required=True)),
+        fields=(FieldSpec(name="title", type="string"), FieldSpec(name="employer", type="link[org]", required=True)),
     )
-    return {"company": company, "person": person}
+    return {"org": org, "person": person}
 
 
 def test_a_required_link_is_a_field() -> None:
     svc = ValidationService(schemas=_schemas())
 
     missing = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale"}))
-    present = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", "employer": "[[company/acme]]"}))
+    present = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", "employer": "[[org/acme]]"}))
 
     assert [f.check for f in missing.errors] == ["required_field"]
     assert [f for f in (*present.warnings, *present.errors) if f.check in {"required_field", "relation_as_field"}] == []

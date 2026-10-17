@@ -1,10 +1,10 @@
 name: option
 id: {type: number}
 file_pattern: "{parent_path}/options/{id}-{slug}.md"
-when_to_use: "Something we could build or do, backed or undermined by claims."
+when_to_use: "Something we could build or do, backed or undermined by assessments."
 guidance: >-
   Body sections: What it is, How it works, Status today, Alternatives rejected,
-  Trail. Link the claims it rests on in `evidence` and the ones against it in
+  Trail. Link the assessments it rests on in `evidence` and the ones against it in
   `counter_evidence`.
 shape: leaf
 body: expected
@@ -20,10 +20,10 @@ fields:
     classes: {live: [proposed, designed, partial], open: [parked], done: [built, refused]}
     default: proposed
   - name: evidence
-    type: set[link[claim]]
+    type: set[link[assessment]]
     required: false
   - name: counter_evidence
-    type: set[link[claim]]
+    type: set[link[assessment]]
     required: false
   - name: depends_on
     type: set[link[option]]

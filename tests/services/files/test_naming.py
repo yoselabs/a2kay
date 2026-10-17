@@ -55,7 +55,7 @@ def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Pat
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
     with pytest.raises(IdRequiredError, match="id_required"):
-        store.create("artifact", parent=entity_ref("project", "7"), fields={"status": "draft"})
+        store.create("doc", parent=entity_ref("project", "7"), fields={"status": "draft"})
 
 
 # --- a kind placed at the root or under a parent (ontology-v2 D9) -------------
@@ -91,7 +91,7 @@ _LONG = "The only published quality metric attached to a contract test is the pa
 def test_a_long_title_gives_an_id_that_ends_at_a_whole_word(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
-    made = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
+    made = store.create("doc", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
     assert made.id == "the-only-published-quality-metric-attached-to-a"
     assert len(made.id) <= 48
 
@@ -100,16 +100,16 @@ def test_a_live_collision_takes_the_next_number_whatever_the_parent(tmp_path: Pa
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
     store.create("project", id_="8", fields={"title": "Zephyr"}, body="Notes.\n")
-    first = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": "Risks"}).entity
-    second = store.create("artifact", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
-    third = store.create("artifact", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
+    first = store.create("doc", parent=entity_ref("project", "7"), fields={"title": "Risks"}).entity
+    second = store.create("doc", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
+    third = store.create("doc", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
     assert (first.id, second.id, third.id) == ("risks", "risks-2", "risks-3")
 
 
 def test_a_numbered_slug_stays_within_the_length_limit(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
-    store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG})
-    again = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
+    store.create("doc", parent=entity_ref("project", "7"), fields={"title": _LONG})
+    again = store.create("doc", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
     assert again.id == "the-only-published-quality-metric-attached-to-a-2"
     assert len(again.id) <= 52

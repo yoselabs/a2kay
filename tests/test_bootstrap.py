@@ -61,13 +61,26 @@ def test_fresh_install_loads_into_ontology_store(tmp_path: Path) -> None:
     assert sorted(store.names()) == sorted(_KINDS)
 
 
-def test_kernel_ships_the_v2_kind_set_plus_company(tmp_path: Path) -> None:
-    """The kernel plugin carries the ontology-v2 kinds, `company` included."""
+def test_kernel_ships_the_v2_kind_set_plus_org(tmp_path: Path) -> None:
+    """The kernel plugin carries the ontology-v2 kinds, `org` included."""
     target = _install(tmp_path)
     names = set(_store(target).names())
-    v2 = {"project", "research", "decision", "claim", "option", "question", "probe", "signal", "artifact", "capture", "person", "profile"}
+    v2 = {
+        "project",
+        "research",
+        "decision",
+        "assessment",
+        "option",
+        "question",
+        "experiment",
+        "observation",
+        "doc",
+        "inbox",
+        "person",
+        "profile",
+    }
     assert v2 <= names
-    assert "company" in names
+    assert "org" in names
 
 
 def test_no_shipped_kind_emits_a_companion(tmp_path: Path) -> None:
@@ -112,20 +125,20 @@ def test_a_plugin_layered_over_the_kernel_overrides_its_kinds_file_pattern(tmp_p
 
 _EXPECTED_SHAPES = {
     "decision": "leaf",
-    "artifact": "leaf",
-    "claim": "leaf",
+    "doc": "leaf",
+    "assessment": "leaf",
     "option": "leaf",
     "question": "leaf",
-    "probe": "leaf",
-    "signal": "leaf",
-    "capture": "leaf",
+    "experiment": "leaf",
+    "observation": "leaf",
+    "inbox": "leaf",
     "journal": "leaf",
     "person": "container",
     "profile": "leaf",
     "project": "container",
     "research": "container",
     "list": "container",
-    "company": "container",
+    "org": "container",
     "source": "leaf",
 }
 
@@ -165,7 +178,7 @@ def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:
     parsed = constitution.read(layout.constitution_path)
     assert set(parsed.sections) == {"strength", "evidence"}
     assert "felt < asserted < reported < documented < measured" in parsed.sections["strength"]
-    assert "evidence" in parsed.sections["evidence"].lower()  # a claim's strength is read off its evidence
+    assert "evidence" in parsed.sections["evidence"].lower()  # an assessment's strength is read off its evidence
     # A `global` heading is present (may be a placeholder comment).
     assert (tmp_path / "vault" / ".a2kay" / "constitution.md").read_text(encoding="utf-8").count("## global") == 1
 
@@ -251,5 +264,5 @@ def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path)
     pa = records["project-attachment"].meta
     assert pa is not None
     assert pa.schedule == "1h"
-    assert pa.triggers == ("artifact.created", "artifact.updated")
+    assert pa.triggers == ("doc.created", "doc.updated")
     assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False

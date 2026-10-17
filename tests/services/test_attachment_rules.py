@@ -193,8 +193,8 @@ def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
 def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
     vault.create("project", id_="137", fields={"title": "Fabrikam"}, body="Notes.\n")
-    deck = entity_ref("artifact", "deck")
-    vault.create("artifact", id_="deck", parent=entity_ref("project", "136"), fields={"title": "Deck"})
+    deck = entity_ref("doc", "deck")
+    vault.create("doc", id_="deck", parent=entity_ref("project", "136"), fields={"title": "Deck"})
     vault.attach(deck, data=PDF, name="deck.pdf")
     old = tmp_path / "vault" / vault.locate(deck)
 

@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 #: How many links a read lists; the rest are counted (05-read-granularity §4.2).
 LINKS_SHOWN = 20
 #: Rows each ``(edge, dir)`` group gets before the rest are filled in order, so one big
-#: group cannot hide every other (reads-fill-the-budget: a claim showed 19
+#: group cannot hide every other (reads-fill-the-budget: an assessment showed 19
 #: ``counter_evidence`` rows and none of its 19 ``evidence``).
 GROUP_SHARE = 2
 #: Fields a plain read leaves out for size and names in ``omitted_fields``; ``"*"`` has them.

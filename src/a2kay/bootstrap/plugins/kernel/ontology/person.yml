@@ -19,7 +19,7 @@ fields:
     type: string
     required: false
   - name: employer
-    type: set[link[company]]
+    type: set[link[org]]
     required: false
   - name: relationship
     type: object
@@ -35,5 +35,5 @@ fields:
         type: string
         required: false
       - name: influences
-        type: set[link[person|company]]
+        type: set[link[person|org]]
         required: false

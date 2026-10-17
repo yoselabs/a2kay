@@ -19,7 +19,7 @@ worker thread or another process's reader never sees half an index.
 
 Lexical first (search-cold-start). ``build`` and ``update_file`` write chunks with
 ``emb = NULL`` and never import the embedding stack; ``embed_pending`` fills the
-vectors afterwards — entities first, then calls, then artifacts, then markdown no kind
+vectors afterwards — entities first, then calls, then docs, then markdown no kind
 places (:data:`EMBED_ORDER`), so the fuzzy tier serves the entities early.
 
 Vectors also go to an embedding cache (``embed-cache.sqlite``, beside this file and never
@@ -83,11 +83,11 @@ EMBED_BATCH = 16
 #: The embedding cache's file, beside ``search.sqlite``.
 EMBED_CACHE_FILE = "embed-cache.sqlite"
 
-#: The order chunks are embedded in: entities, then calls, then artifacts, then markdown
-#: no kind places (``type`` NULL). Calls and artifacts are long and many; an entity is
+#: The order chunks are embedded in: entities, then calls, then docs, then markdown
+#: no kind places (``type`` NULL). Calls and docs are long and many; an entity is
 #: what a fuzzy question is mostly about. An index expression, so the next batch is a
 #: range read, not a sort of everything pending.
-EMBED_ORDER = "(CASE WHEN type IS NULL THEN 3 WHEN type = 'artifact' THEN 2 WHEN type = 'call' THEN 1 ELSE 0 END)"
+EMBED_ORDER = "(CASE WHEN type IS NULL THEN 3 WHEN type = 'doc' THEN 2 WHEN type = 'call' THEN 1 ELSE 0 END)"
 
 #: Most terms an any-word query asks for: the rarest, as Lucene's MoreLikeThis does. FTS5
 #: scores every matching row, and a whole document's common words match nearly all of
@@ -561,7 +561,7 @@ class SearchStore:
 
         ``kinds`` exists for a caller that is looking for one kind of row and would
         otherwise have its hits crowded out of the top ``n`` by everything else —
-        the evidence matcher wants claim chunks only, and a document-text query
+        the evidence matcher wants assessment chunks only, and a document-text query
         returns mostly body chunks.
         """
         terms = self.lex_terms(query)

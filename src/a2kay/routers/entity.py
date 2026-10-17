@@ -373,7 +373,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         """Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
         (see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like
-        `fields` (`add={"evidence": ["signal/12"]}`, nested for a set inside an object); remove applies first; the
+        `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object); remove applies first; the
         result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer
         `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set
         `replace_all`; all apply or none. `body` replaces the whole body and needs a whole read: a version ending

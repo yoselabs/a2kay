@@ -13,12 +13,12 @@ Per settled file it: skips partial-transfer and placeholder names, waits out a
 settle interval (a file still syncing is not yet a file), re-imposes the ingest
 guards (``is_file`` / size cap / media-type allowlist) because a synced folder is
 an untrusted ingress, content-hash-dedups against what it has already adopted, and
-creates a **``capture``** (``subtype: file``, ``source: drop``, ``status: new``,
+creates an **``inbox``** (``subtype: file``, ``source: drop``, ``status: new``,
 ontology-v2) carrying the bytes as its attachment, and an **ask** (asks): "What is
-<name>?", about the new capture.
+<name>?", about the new inbox item.
 
 Each sweep first applies the asks it created that have been answered: an answer that is
-a link (``[[project/7]]``) sets the capture's ``absorbed_into`` and ``status: absorbed``;
+a link (``[[project/7]]``) sets the inbox item's ``absorbed_into`` and ``status: absorbed``;
 any other answer leaves it new, because the owner said so. Then it deletes the ask.
 
 Two things it deliberately does NOT do:
@@ -55,12 +55,12 @@ if TYPE_CHECKING:
 
 
 #: The kind an adopted file becomes: an unclassified arrival, triaged by the owner.
-CAPTURE_KIND = "capture"
+INBOX_KIND = "inbox"
 ABSORBED = "absorbed"
 
 __a2kay_job__: dict[str, Any] = {
     "name": "adopt-inbox",
-    "kinds": ["capture", "ask"],
+    "kinds": ["inbox", "ask"],
     "schedule": "2m",
     "triggers": [],
     "timeout_seconds": 300,
@@ -84,13 +84,13 @@ def _name_skip_reason(name: str) -> str | None:
 
 
 def _already_adopted(ctx: JobCtx, digest: str) -> bool:
-    """Whether a capture with this content hash exists.
+    """Whether an inbox item with this content hash exists.
 
     Asked of the index (``sha256`` is a frontmatter key the graph holds), so the job
     needs neither the folder drops live in — that is the kind's ``file_pattern`` — nor a
     markdown parser.
     """
-    return bool(ctx.graph.query(type_=CAPTURE_KIND, where={"sha256": digest}, limit=1).items)
+    return bool(ctx.graph.query(type_=INBOX_KIND, where={"sha256": digest}, limit=1).items)
 
 
 #: Who the asks this job creates say asked them; how it finds them again.
@@ -103,7 +103,7 @@ def _ask_about(ctx: JobCtx, id_: str, name: str) -> None:
     ctx.create(
         type_=ASK_KIND,
         title=f"What is {name}?",
-        fields={"about": [f"{CAPTURE_KIND}/{id_}"], "asked_by": _ASKER},
+        fields={"about": [f"{INBOX_KIND}/{id_}"], "asked_by": _ASKER},
         body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it in the inbox.\n",
     )
 
@@ -116,15 +116,15 @@ def _apply_answers(ctx: JobCtx) -> int:
         answer = ask.fields.get("answer")
         if not answer:
             continue
-        about = _about_capture(ask.fields.get("about"))
+        about = _about_inbox(ask.fields.get("about"))
         if about is not None and _LINK.match(str(answer).strip()):
             if not _names_an_entity(ctx, str(answer)):
-                # A link field would keep a link to nothing as a waiting one, but a capture is
+                # A link field would keep a link to nothing as a waiting one, but an inbox item is
                 # absorbed into something that exists: ask the owner again.
                 ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": None})
                 continue
-            capture = ctx.read(ref=f"{CAPTURE_KIND}/{about}")
-            ctx.update(ref=capture.ref, version=capture.meta.version, fields={"absorbed_into": str(answer).strip(), "status": ABSORBED})
+            inbox = ctx.read(ref=f"{INBOX_KIND}/{about}")
+            ctx.update(ref=inbox.ref, version=inbox.meta.version, fields={"absorbed_into": str(answer).strip(), "status": ABSORBED})
         ctx.delete(ref=summary.ref)
         applied += 1
     return applied
@@ -140,9 +140,9 @@ def _names_an_entity(ctx: JobCtx, answer: str) -> bool:
     return True
 
 
-def _capture(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
-    """Create the capture of ``entry``; its ref and title. A second file of one name is titled with its digest too:
-    one title, one capture in the inbox (``duplicate_entity``)."""
+def _inbox(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
+    """Create the inbox item of ``entry``; its ref and title. A second file of one name is titled with its digest too:
+    one title, one inbox item in the inbox (``duplicate_entity``)."""
     fields = {
         "status": "new",
         "subtype": "file",
@@ -153,19 +153,19 @@ def _capture(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
     }
     attach = Attach(local_file=str(entry), name=entry.name, role="source")
     try:
-        return ctx.create(type_=CAPTURE_KIND, title=entry.name, fields=fields, attach=attach).ref, entry.name
+        return ctx.create(type_=INBOX_KIND, title=entry.name, fields=fields, attach=attach).ref, entry.name
     except ValidationFailedError as exc:
         if not any(f.get("check") == "duplicate_entity" for f in exc.details.get("findings", [])):
             raise
     title = f"{entry.name} ({digest[:8]})"
-    return ctx.create(type_=CAPTURE_KIND, title=title, fields=fields, attach=attach).ref, title
+    return ctx.create(type_=INBOX_KIND, title=title, fields=fields, attach=attach).ref, title
 
 
-def _about_capture(about: object) -> str | None:
-    """The id of the capture an ask is about, from the ``{ref, title}`` values a read returns."""
+def _about_inbox(about: object) -> str | None:
+    """The id of the inbox item an ask is about, from the ``{ref, title}`` values a read returns."""
     for value in about if isinstance(about, list) else []:
         ref = value.get("ref") if isinstance(value, dict) else None
-        if isinstance(ref, str) and ref.startswith(f"{CAPTURE_KIND}/"):
+        if isinstance(ref, str) and ref.startswith(f"{INBOX_KIND}/"):
             return ref.split("/", 1)[1]
     return None
 
@@ -214,7 +214,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 �
             results.append({"name": entry.name, "adopted": False, "reason": "already_adopted"})
             continue
 
-        ref, title = _capture(ctx, entry, digest)
+        ref, title = _inbox(ctx, entry, digest)
         id_ = ref.split("/", 1)[1]
         _ask_about(ctx, id_, title)
         known.add(digest)

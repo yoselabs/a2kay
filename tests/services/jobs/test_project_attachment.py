@@ -2,7 +2,7 @@
 
 Drives the job against a fake ctx (recorded reads/updates) whose ``attachment``
 serves bytes stored under ``tmp_path``. Covers the
-reactive path (a pending artifact is projected → managed region + ``done``), the
+reactive path (a pending doc is projected → managed region + ``done``), the
 failed-conversion path (unsupported binary → ``failed`` + entity intact), the
 pending-guard (a ``done`` entity is a clean no-op — this is what breaks the
 self-trigger loop), and the backstop sweep (enumerates ``ctx.graph.pending()``).
@@ -27,7 +27,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-_REF = "artifact/deck"
+_REF = "doc/deck"
 
 
 def _Read(*, body: str, status: str | None, attachments: list[AttachmentInfo]) -> EntityRead:  # noqa: N802 — reads as the class it replaced
@@ -37,7 +37,7 @@ def _Read(*, body: str, status: str | None, attachments: list[AttachmentInfo]) -
     the thing it stands in for — and `JobCtx` is a Protocol precisely so it can."""
     projection = ProjectionInfo(status=status) if status is not None else None
     meta = EntityMeta(version="v1", attachments=attachments, projection=projection)
-    return EntityRead(ref=_REF, type="artifact", id="deck", title="Deck", body=body, meta=meta)
+    return EntityRead(ref=_REF, type="doc", id="deck", title="Deck", body=body, meta=meta)
 
 
 class _GraphFacade:
@@ -86,8 +86,8 @@ class _FakeCtx(FakeCtxBase):
         return WriteResult(ref=ref, version="v2")
 
 
-def _vault_with_artifact(tmp_path: Path, attachment_name: str, attachment_bytes: bytes) -> _FakeCtx:
-    """An artifact entity pending projection, with its source attachment stored under tmp_path."""
+def _vault_with_doc(tmp_path: Path, attachment_name: str, attachment_bytes: bytes) -> _FakeCtx:
+    """A doc entity pending projection, with its source attachment stored under tmp_path."""
     att_dir = tmp_path / "deck.attachments"
     att_dir.mkdir(parents=True, exist_ok=True)
     (att_dir / attachment_name).write_bytes(attachment_bytes)
@@ -97,9 +97,9 @@ def _vault_with_artifact(tmp_path: Path, attachment_name: str, attachment_bytes:
 
 
 def test_reactive_projects_html_and_marks_done(tmp_path: Path) -> None:
-    ctx = _vault_with_artifact(tmp_path, "deck.html", b"<html><body><h1>Deck</h1><p>hello world</p></body></html>")
+    ctx = _vault_with_doc(tmp_path, "deck.html", b"<html><body><h1>Deck</h1><p>hello world</p></body></html>")
 
-    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/doc/deck"]})
 
     assert result["mode"] == "reactive"
     assert result["results"][0]["projected"] is True
@@ -116,9 +116,9 @@ def test_reactive_projects_html_and_marks_done(tmp_path: Path) -> None:
 
 
 def test_failed_conversion_marks_failed_and_keeps_entity(tmp_path: Path) -> None:
-    ctx = _vault_with_artifact(tmp_path, "mystery.zzz", b"binary noise")
+    ctx = _vault_with_doc(tmp_path, "mystery.zzz", b"binary noise")
 
-    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/doc/deck"]})
 
     assert result["results"][0]["status"] == "failed"
     assert ctx.updated[-1]["projection"]["status"] == "failed"
@@ -129,11 +129,11 @@ def test_failed_conversion_marks_failed_and_keeps_entity(tmp_path: Path) -> None
 
 
 def test_done_entity_is_a_noop_breaking_self_trigger(tmp_path: Path) -> None:
-    ctx = _vault_with_artifact(tmp_path, "deck.html", b"<html><body>x</body></html>")
+    ctx = _vault_with_doc(tmp_path, "deck.html", b"<html><body>x</body></html>")
     pending = ctx.read(ref=_REF)
     ctx.seed(_REF, _Read(body=pending.body, status="done", attachments=pending.meta.attachments))  # already projected
 
-    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/doc/deck"]})
 
     assert result["results"][0]["projected"] is False
     assert result["results"][0]["reason"] == "not_pending"
@@ -141,8 +141,8 @@ def test_done_entity_is_a_noop_breaking_self_trigger(tmp_path: Path) -> None:
 
 
 def test_backstop_sweep_projects_all_pending(tmp_path: Path) -> None:
-    ctx = _vault_with_artifact(tmp_path, "deck.html", b"<html><body><p>swept</p></body></html>")
-    ctx.graph = _GraphFacade([{"uri": "kay://entity/artifact/deck"}])
+    ctx = _vault_with_doc(tmp_path, "deck.html", b"<html><body><p>swept</p></body></html>")
+    ctx.graph = _GraphFacade([{"uri": "kay://entity/doc/deck"}])
 
     # No node_uri in args → backstop sweep enumerates ctx.graph.pending().
     result = project_attachment.run(ctx, {})
@@ -155,7 +155,7 @@ def test_backstop_sweep_projects_all_pending(tmp_path: Path) -> None:
 def test_missing_source_attachment_marks_failed(tmp_path: Path) -> None:
     ctx = _FakeCtx({_REF: _Read(body="", status="pending", attachments=[])}, tmp_path)
 
-    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/doc/deck"]})
 
     assert result["results"][0]["reason"] == "no_source_attachment"
     assert ctx.updated[-1]["projection"] == {"status": "failed", "reason": "no_source_attachment"}
@@ -171,7 +171,7 @@ _HTML = b"<html><body><h1>Deck</h1><p>hello world</p></body></html>"
 
 
 def _real_world(tmp_path: Path) -> tuple[JobContext, str, Path]:
-    """A kernel vault holding a pending ``artifact`` whose source is ``_HTML``; returns its stored copy."""
+    """A kernel vault holding a pending ``doc`` whose source is ``_HTML``; returns its stored copy."""
     v = build_vault(tmp_path, plugin="kernel")
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     router = v.entity_router()
@@ -183,7 +183,7 @@ def _real_world(tmp_path: Path) -> tuple[JobContext, str, Path]:
     drop = tmp_path / "drop" / "deck.html"
     drop.parent.mkdir()
     drop.write_bytes(_HTML)
-    ref = run(router.create(type_="artifact", title="Deck", attach=Attach(local_file=str(drop), role="source"))).ref
+    ref = run(router.create(type_="doc", title="Deck", attach=Attach(local_file=str(drop), role="source"))).ref
     projection = ctx.read(ref=ref).meta.projection
     assert projection is not None
     assert projection.status == "pending"

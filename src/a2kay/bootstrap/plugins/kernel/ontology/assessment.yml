@@ -1,14 +1,14 @@
-name: claim
+name: assessment
 id: {type: number}
-root_pattern: "Claims/{id}-{slug}.md"
-file_pattern: "{parent_path}/claims/{id}-{slug}.md"
-when_to_use: "Could be wrong: a hypothesis, finding or need. Not a dated observation (signal) or a plan (option)."
+root_pattern: "Assessments/{id}-{slug}.md"
+file_pattern: "{parent_path}/assessments/{id}-{slug}.md"
+when_to_use: "Could be wrong: a hypothesis, finding or need. Not a dated observation or a plan (option)."
 guidance: >-
-  Body sections: Claim (one sentence), Reasoning, Falsifier (what would prove it
+  Body sections: Assessment (one sentence), Reasoning, Falsifier (what would prove it
   wrong), Cheapest test, If true then, Trail (dated lines, append-only). Point
-  `evidence` and `counter_evidence` at signals, sources, calls or artifacts.
-  `confidence` is how sure we are today, a judgement beside the evidence. The title states the claim and its scope in one sentence. From a
-  paper, write only the claims we reason with, each pointing at the paper's one source.
+  `evidence` and `counter_evidence` at observations, sources, calls or docs.
+  `confidence` is how sure we are today, a judgement beside the evidence. The title states the assessment and its scope in one sentence. From a
+  paper, write only the assessments we reason with, each pointing at the paper's one source.
 shape: leaf
 body: expected
 parents: [project, research]
@@ -27,25 +27,25 @@ fields:
     required: false
     enum: [low, medium, high]
   - name: evidence
-    type: set[link[signal|source|call|artifact]]
+    type: set[link[observation|source|call|doc]]
     required: false
   - name: counter_evidence
-    type: set[link[signal|source|call|artifact]]
+    type: set[link[observation|source|call|doc]]
     required: false
   - name: rejected_evidence
-    type: set[link[signal|source|call|artifact]]
+    type: set[link[observation|source|call|doc]]
     required: false
   - name: depends_on
-    type: set[link[claim]]
+    type: set[link[assessment]]
     required: false
   - name: contradicts
-    type: set[link[claim]]
+    type: set[link[assessment]]
     required: false
   - name: expires
     type: datetime
     required: false
   - name: superseded_by
-    type: link[claim]
+    type: link[assessment]
     required: false
   - name: stage
     type: string

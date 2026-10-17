@@ -72,7 +72,7 @@ def test_dataclass_is_frozen() -> None:
 
 
 def test_inline_uri_is_deterministic_and_valid() -> None:
-    subj = "kay://entity/company/1"
+    subj = "kay://entity/org/1"
     a = uri.inline_uri("statement", subj, "Robin's employer")
     b = uri.inline_uri("statement", subj, "Robin's employer")
     assert a == b  # deterministic over (subject, content)
@@ -81,14 +81,14 @@ def test_inline_uri_is_deterministic_and_valid() -> None:
 
 
 def test_inline_uri_normalizes_whitespace() -> None:
-    subj = "kay://entity/company/1"
+    subj = "kay://entity/org/1"
     assert uri.inline_uri("statement", subj, "  a claim  ") == uri.inline_uri("statement", subj, "a claim")
 
 
 def test_inline_uri_varies_by_subject_and_content() -> None:
-    a = uri.inline_uri("statement", "kay://entity/company/1", "a claim")
-    assert a != uri.inline_uri("statement", "kay://entity/company/2", "a claim")  # subject differs
-    assert a != uri.inline_uri("statement", "kay://entity/company/1", "another claim")  # content differs
+    a = uri.inline_uri("statement", "kay://entity/org/1", "a claim")
+    assert a != uri.inline_uri("statement", "kay://entity/org/2", "a claim")  # subject differs
+    assert a != uri.inline_uri("statement", "kay://entity/org/1", "another claim")  # content differs
 
 
 # --- canonical_id — numeric ids are padding-insensitive (change 5, id-link-format).

@@ -27,9 +27,9 @@ def test_unknown_type_token_rejected() -> None:
     assert any("flurb" in r or "type" in r.lower() for r in reasons)
 
 
-_ARTIFACT = {
-    "name": "artifact",
-    "file_pattern": "Artifacts/{slug}.md",
+_DOC = {
+    "name": "doc",
+    "file_pattern": "Docs/{slug}.md",
     "id": {"type": "slug"},
     "shape": "leaf",
     "when_to_use": "A produced deliverable.",
@@ -79,9 +79,9 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
     "definition",
     [
         # attachment-projection D-1: a well-formed ``projection`` object validates.
-        pytest.param({**_ARTIFACT, "projection": {"source_role": "source"}}, id="well-formed-projection"),
+        pytest.param({**_DOC, "projection": {"source_role": "source"}}, id="well-formed-projection"),
         # ``source_role`` defaults, so a bare ``projection: {}`` is well-formed.
-        pytest.param({**_ARTIFACT, "projection": {}}, id="empty-projection-object"),
+        pytest.param({**_DOC, "projection": {}}, id="empty-projection-object"),
         pytest.param(
             {
                 "name": "widget",
@@ -95,8 +95,8 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
         ),
         pytest.param(
             {
-                "name": "company",
-                "file_pattern": "Companies/{id}-{slug}/README.md",
+                "name": "org",
+                "file_pattern": "Orgs/{id}-{slug}/README.md",
                 "id": {"type": "number"},
                 "shape": "container",
                 "when_to_use": "An org you work with.",
@@ -134,7 +134,7 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             id="empty-when-to-use",
         ),
         # A ``projection`` that is not a well-formed object fails meta-schema validation.
-        pytest.param({**_ARTIFACT, "projection": "source"}, "projection", id="malformed-projection"),
+        pytest.param({**_DOC, "projection": "source"}, "projection", id="malformed-projection"),
         pytest.param(
             {
                 "name": "bad",
@@ -147,14 +147,14 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             "flurb",
             id="nested-bad-subfield-token",
         ),
-        pytest.param({**_ARTIFACT, "body": "sometimes"}, "body", id="an-unknown-body-policy"),
+        pytest.param({**_DOC, "body": "sometimes"}, "body", id="an-unknown-body-policy"),
         pytest.param(
-            {**_ARTIFACT, "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "optional"}]},
+            {**_DOC, "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "optional"}]},
             "body: optional relaxes",
             id="body-optional-on-a-kind-that-expects-none",
         ),
         pytest.param(
-            {**_ARTIFACT, "body": "expected", "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "empty"}]},
+            {**_DOC, "body": "expected", "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "empty"}]},
             "conditions.0.body",
             id="a-condition-body-other-than-optional",
         ),
@@ -168,7 +168,7 @@ def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[s
 
 def test_projection_bad_source_role_rejected() -> None:
     """A non-string ``source_role`` is rejected."""
-    reasons = validate_type_definition({**_ARTIFACT, "projection": {"source_role": 5}})
+    reasons = validate_type_definition({**_DOC, "projection": {"source_role": 5}})
     assert reasons
     assert any("projection" in r or "source_role" in r for r in reasons)
 
@@ -240,7 +240,7 @@ def test_every_bundled_time_key_names_a_datetime_field() -> None:
         assert [r for r in validate_type_definition(raw) if r.startswith("time")] == [], path
         if "time" in raw:
             timed.append(f"{path.parent.parent.name}/{raw['name']}")
-    assert {"kernel/call", "kernel/capture", "kernel/decision", "kernel/journal", "kernel/source"} <= set(timed)
+    assert {"kernel/call", "kernel/inbox", "kernel/decision", "kernel/journal", "kernel/source"} <= set(timed)
 
 
 # --- summary (ontology-engine: a kind may declare the fields that summarize it) ---------
@@ -300,19 +300,19 @@ def test_bundled_kinds_declare_a_valid_summary_with_domain_time_first() -> None:
         summarized.add(raw["name"])
         if isinstance(raw.get("time"), str):
             assert raw["summary"][0] == raw["time"], path
-    assert {"project", "research", "call", "decision", "signal", "capture"} <= summarized
+    assert {"project", "research", "call", "decision", "observation", "inbox"} <= summarized
 
 
 # --- classes (ontology-engine: an enum may group its values into lifecycle classes) -----
 
-_CAPTURE_STATUS = ["new", "parked", "triaged", "absorbed", "dropped"]
+_INBOX_STATUS = ["new", "parked", "triaged", "absorbed", "dropped"]
 
 
 def _with_classes(classes: dict[str, list[str]]) -> list[str]:
-    status = {"name": "status", "type": "string", "enum": _CAPTURE_STATUS, "classes": classes}
+    status = {"name": "status", "type": "string", "enum": _INBOX_STATUS, "classes": classes}
     return validate_type_definition(
         {
-            "name": "capture",
+            "name": "inbox",
             "file_pattern": "Inbox/{id}-{slug}.md",
             "id": {"type": "number"},
             "shape": "leaf",

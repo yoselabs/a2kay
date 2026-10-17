@@ -1,5 +1,5 @@
-@agent @spec:claim-kind @spec:entity-crud @spec:id-links
-Feature: Track a claim and its evidence
+@agent @spec:assessment-kind @spec:entity-crud @spec:id-links
+Feature: Track an assessment and its evidence
   An agent states something that could be wrong, then records what backs it and what
   refutes it, so how sure we are is never separated from why.
 
@@ -10,90 +10,90 @@ Feature: Track a claim and its evidence
       ## Plan
       Move the harbor.
       """
-    And a signal "Gauge 3 drifted" with:
+    And an observation "Gauge 3 drifted" with:
       """
       {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01"}}
       """
-    And a signal "Gauge 3 reads true" with:
+    And an observation "Gauge 3 reads true" with:
       """
       {"id": "gauge-true", "parent": "project/7", "fields": {"date": "2026-09-05"}}
       """
 
-  Scenario: The agent states a claim, then marks it supported by a signal
+  Scenario: The agent states an assessment, then marks it supported by an observation
     When the agent calls "create" with:
       """
-      {"type": "claim", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"confidence": "medium"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"confidence": "medium"}, "body": "Notes on Tide tables are wrong.\n"}
       """
-    Then the entity "claim/31" matches:
+    Then the entity "assessment/31" matches:
       """
       {"fields": {"status": "open", "confidence": "medium"}}
       """
     When the agent calls "update" with:
       """
-      {"ref": "claim/31", "fields": {"status": "supported"}, "add": {"evidence": ["signal/gauge-drift"]}}
+      {"ref": "assessment/31", "fields": {"status": "supported"}, "add": {"evidence": ["observation/gauge-drift"]}}
       """
-    Then the result field "members.evidence" is "signal/gauge-drift"
-    And the entity "claim/31" matches:
+    Then the result field "members.evidence" is "observation/gauge-drift"
+    And the entity "assessment/31" matches:
       """
-      {"fields": {"status": "supported", "evidence": [{"ref": "signal/gauge-drift", "title": "Gauge 3 drifted"}]}}
+      {"fields": {"status": "supported", "evidence": [{"ref": "observation/gauge-drift", "title": "Gauge 3 drifted"}]}}
       """
 
   Scenario: Refuted without counter-evidence is refused
-    Given a claim "Tide tables are wrong" with:
+    Given an assessment "Tide tables are wrong" with:
       """
       {"id": "31", "parent": "project/7"}
       """
     When the agent calls "update" with:
       """
-      {"ref": "claim/31", "fields": {"status": "refuted"}}
+      {"ref": "assessment/31", "fields": {"status": "refuted"}}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
       """
       {"details": {"findings": [{"check": "required_field", "field": "counter_evidence"}]}}
       """
-    And the entity "claim/31" matches:
+    And the entity "assessment/31" matches:
       """
       {"fields": {"status": "open"}}
       """
 
   Scenario: Refuted together with its counter-evidence is accepted
-    Given a claim "Tide tables are wrong" with:
+    Given an assessment "Tide tables are wrong" with:
       """
       {"id": "31", "parent": "project/7"}
       """
     When the agent calls "update" with:
       """
-      {"ref": "claim/31", "fields": {"status": "refuted"}, "add": {"counter_evidence": ["signal/gauge-true"]}}
+      {"ref": "assessment/31", "fields": {"status": "refuted"}, "add": {"counter_evidence": ["observation/gauge-true"]}}
       """
-    Then the entity "claim/31" matches:
+    Then the entity "assessment/31" matches:
       """
-      {"fields": {"status": "refuted", "counter_evidence": [{"ref": "signal/gauge-true", "title": "Gauge 3 reads true"}]}}
+      {"fields": {"status": "refuted", "counter_evidence": [{"ref": "observation/gauge-true", "title": "Gauge 3 reads true"}]}}
       """
 
-  Scenario: Evidence of a kind that cannot back a claim is refused with the kinds that can
-    Given a claim "Tide tables are wrong" with:
+  Scenario: Evidence of a kind that cannot back an assessment is refused with the kinds that can
+    Given an assessment "Tide tables are wrong" with:
       """
       {"id": "31", "parent": "project/7"}
       """
-    And a claim "Gauges are cheap" with:
+    And an assessment "Gauges are cheap" with:
       """
       {"id": "32", "parent": "project/7"}
       """
     When the agent calls "update" with:
       """
-      {"ref": "claim/31", "add": {"evidence": ["claim/32"]}}
+      {"ref": "assessment/31", "add": {"evidence": ["assessment/32"]}}
       """
     Then the call is refused with "link_target_kind"
     And the refusal matches:
       """
-      {"details": {"field": "evidence", "actual_kind": "claim", "accepted_kinds": ["artifact", "call", "signal", "source"]}}
+      {"details": {"field": "evidence", "actual_kind": "assessment", "accepted_kinds": ["doc", "call", "observation", "source"]}}
       """
 
   Scenario: A confidence outside low, medium and high is refused with the values allowed
     When the agent calls "create" with:
       """
-      {"type": "claim", "title": "Tide tables are wrong", "parent": "project/7", "fields": {"confidence": "sure"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"type": "assessment", "title": "Tide tables are wrong", "parent": "project/7", "fields": {"confidence": "sure"}, "body": "Notes on Tide tables are wrong.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:

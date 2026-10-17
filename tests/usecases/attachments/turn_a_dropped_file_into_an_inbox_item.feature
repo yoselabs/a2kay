@@ -1,6 +1,6 @@
-@owner @scheduler @spec:attachment-inbox @spec:capture-kind @spec:asks
-Feature: Turn a dropped file into a capture
-  The owner drops a file in the inbox folder; the sweep copies it into the vault as a new capture and asks what it is.
+@owner @scheduler @spec:attachment-inbox @spec:inbox-kind @spec:asks
+Feature: Turn a dropped file into an inbox item
+  The owner drops a file in the inbox folder; the sweep copies it into the vault as a new inbox item and asks what it is.
 
   Background:
     Given a fresh vault served over MCP
@@ -11,7 +11,7 @@ Feature: Turn a dropped file into a capture
       Move the harbor.
       """
 
-  Scenario: A settled file becomes a new capture with an ask, and stays in the inbox
+  Scenario: A settled file becomes a new inbox item with an ask, and stays in the inbox
     Given the owner puts the file "pier-photo.png" in the inbox containing:
       """
       PNG pier photo
@@ -24,7 +24,7 @@ Feature: Turn a dropped file into a capture
     And the inbox holds "pier-photo.png"
     When the agent calls "find" with:
       """
-      {"type": "capture"}
+      {"type": "inbox"}
       """
     Then the result field "items.*.title" is "pier-photo.png"
     When the agent reads the first result
@@ -58,7 +58,7 @@ Feature: Turn a dropped file into a capture
     Then the result field "skipped" is "no inbox configured"
     When the agent calls "find" with:
       """
-      {"type": "capture"}
+      {"type": "inbox"}
       """
     Then nothing is found
 
@@ -127,8 +127,8 @@ Feature: Turn a dropped file into a capture
       {"results": [{"adopted": false, "reason": "already_adopted"}]}
       """
 
-  # One title is one capture in the inbox (duplicate_entity): the second takes its digest's head.
-  Scenario: Two different files dropped under one name become two captures
+  # One title is one inbox item in the inbox (duplicate_entity): the second takes its digest's head.
+  Scenario: Two different files dropped under one name become two inbox items
     Given the owner puts the file "pier-photo.png" in the inbox containing:
       """
       PNG first photo
@@ -148,12 +148,12 @@ Feature: Turn a dropped file into a capture
     Then the result field "adopted" is "1"
     When the agent calls "find" with:
       """
-      {"type": "capture"}
+      {"type": "inbox"}
       """
     Then the result field "items.0.title" is "pier-photo.png"
     And the result field "items.1.title" starts with "pier-photo.png ("
 
-  Scenario: Answering the ask with a link absorbs the capture into that entity
+  Scenario: Answering the ask with a link absorbs the inbox item into that entity
     Given the owner puts the file "pier-photo.png" in the inbox containing:
       """
       PNG pier photo
@@ -170,7 +170,7 @@ Feature: Turn a dropped file into a capture
     Then the result field "applied" is "1"
     When the agent calls "find" with:
       """
-      {"type": "capture"}
+      {"type": "inbox"}
       """
     And the agent reads the first result
     Then the result field "fields.status" is "absorbed"
@@ -198,7 +198,7 @@ Feature: Turn a dropped file into a capture
     Then the result field "applied" is "0"
     When the agent calls "find" with:
       """
-      {"type": "capture"}
+      {"type": "inbox"}
       """
     And the agent reads the first result
     Then the result field "fields.status" is "new"

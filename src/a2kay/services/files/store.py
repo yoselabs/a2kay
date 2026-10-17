@@ -335,13 +335,13 @@ class VaultEntityStore:
         old_path = self._placement.existing_path(ref.type, ref.id)
         self._check_precondition(ref, old_path, if_version, force=force)
         old_rel = self._placement.rel(old_path)
-        old_captures = schema.placement.match(old_rel) or {}
-        new_args: dict[str, Any] = {**old_captures, "id": ref.id}  # id preserved; only the location may change
+        old_inbox_items = schema.placement.match(old_rel) or {}
+        new_args: dict[str, Any] = {**old_inbox_items, "id": ref.id}  # id preserved; only the location may change
         new_handle: int | None = None
         if parent is not None:
             new_args["parent_path"] = self._placement.parent_path_of(parent)
             # Another parent is another place to be numbered in: the id stays, the handle is minted anew.
-            if schema.handle is not None and new_args["parent_path"] != old_captures.get("parent_path"):
+            if schema.handle is not None and new_args["parent_path"] != old_inbox_items.get("parent_path"):
                 new_handle = self._placement.mint_handle(parent)
         new_path = self._placement.path_for(schema, new_args)
 

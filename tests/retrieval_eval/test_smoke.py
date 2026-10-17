@@ -18,7 +18,7 @@ from tests.retrieval_eval.runner import CATEGORIES, Query, evaluate, load_querie
 if TYPE_CHECKING:
     from pathlib import Path
 
-_KINDS = {"project", "research", "claim", "decision", "call", "journal", "capture", "person", "company"}
+_KINDS = {"project", "research", "assessment", "decision", "call", "journal", "inbox", "person", "org"}
 _TOKEN = re.compile(r"[^\W_]+")
 
 

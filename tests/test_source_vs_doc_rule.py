@@ -1,12 +1,12 @@
-"""The `source`-vs-`artifact` authoring rule reaches the ingests it governs.
+"""The `source`-vs-`doc` authoring rule reaches the ingests it governs.
 
 Both evidence kinds are easy to confuse at authoring time, and the cost of getting
-it wrong is asymmetric: mis-filing a citation as an `artifact` over-claims
+it wrong is asymmetric: mis-filing a citation as a `doc` over-claims
 `documented` strength on something nobody holds.
 
 The rule is seeded in the kernel constitution under the `strength` scope — not
 `global` — because constitution sections are delivered by heading-matches-a-field
-(`ontology.describe`). `strength` is exactly the field `source` and `artifact`
+(`ontology.describe`). `strength` is exactly the field `source` and `doc`
 declare and other kinds do not, so the rule lands on those two write paths and
 stays off everyone else's.
 
@@ -58,7 +58,7 @@ def test_the_rule_ships_in_the_kernel_seed(tmp_path: Path) -> None:
 
 def test_the_rule_reaches_both_evidence_kinds(tmp_path: Path) -> None:
     router, _layout = _vault(tmp_path)
-    for kind in ("source", "artifact"):
+    for kind in ("source", "doc"):
         described = asyncio.run(router.describe(type_=kind))
         assert "`source` is shared" in (described.constitution or ""), f"{kind} did not receive the rule"
 
@@ -75,16 +75,16 @@ def test_the_rule_does_not_settle_captured_versus_produced(tmp_path: Path) -> No
 
     Bead a2kay-dz0c.6 parks the captured-proof (an ID scan, a call recording) vs
     produced-deliverable (a deck you authored) line until it actually bites; both
-    land on `artifact` today. The constitution stays silent on it rather than
+    land on `doc` today. The constitution stays silent on it rather than
     settling it by implication.
 
     Silence is the assertion here, so this test is the thing that notices if someone
     later slips the distinction in as prose — at which point they should go settle
     the ontology question instead. (An HTML-comment caveat was tried and removed:
     `constitution.parse` keeps comments in the delivered body, so it would have
-    reached every `source`/`artifact` write as noise.)
+    reached every `source`/`doc` write as noise.)
     """
     _router, layout = _vault(tmp_path)
     body = constitution.read(layout.constitution_path).sections[_SCOPE].lower()
     assert "captured" not in body
-    assert "raw_signal" not in body
+    assert "raw_observation" not in body

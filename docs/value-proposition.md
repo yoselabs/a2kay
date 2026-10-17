@@ -17,7 +17,7 @@ entity stays a plain `.md` file with YAML frontmatter that outlives the software
 | Layer | What it gives |
 | --- | --- |
 | **Vault** — Markdown + YAML files | The only truth. Human-readable, diffable, editable by hand; history in git (attachments in LFS). Exit cost: stop the server, keep the folder. |
-| **Ontology** — kinds as YAML | Typed entity kinds (project, research, claim, decision, call, person…), their fields, enums with lifecycle classes, links and child kinds. The ontology is a projection of kind definitions, the same way a note file is a projection of an entity. |
+| **Ontology** — kinds as YAML | Typed entity kinds (project, research, assessment, decision, call, person…), their fields, enums with lifecycle classes, links and child kinds. The ontology is a projection of kind definitions, the same way a note file is a projection of an entity. |
 | **Graph** — derived index | Nodes, typed edges, typed field values, domain time. Rebuildable from the vault at any time; answers "what links here", "what is live", "newest first", counts and facets in milliseconds. |
 | **Search** — derived index | Exact ids, dates and phrases; keyword ranking; semantic similarity; one hit per entity, each saying how it matched. |
 | **Agent surface** — eight MCP tools | `intro find read create update delete attachment feedback`. Entities addressed as `type/id` or by name; no paths, no file formats, no storage words; errors carry a code, a hint and the valid values. Under 8 KB of tool definitions per session. |

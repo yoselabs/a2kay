@@ -1,11 +1,11 @@
-name: probe
+name: experiment
 id: {type: number}
-file_pattern: "{parent_path}/probes/{id}-{slug}.md"
-when_to_use: "A test of claims with outcomes written before it runs (spike, experiment)."
+file_pattern: "{parent_path}/experiments/{id}-{slug}.md"
+when_to_use: "A test of assessments with outcomes written before it runs (spike, trial, benchmark)."
 guidance: >-
   Body sections: What we test, Outcomes (each possible result and what it would
   mean, written before running), Method, Result, Trail. Record what it measured
-  or observed as signals in `result`; what that means for a claim is the claim's `evidence`
+  or observed as observations in `result`; what that means for an assessment is the assessment's `evidence`
   or `counter_evidence`.
 shape: leaf
 body: expected
@@ -15,13 +15,13 @@ fields:
     type: string
     required: true
   - name: tests
-    type: set[link[claim]]
+    type: set[link[assessment]]
     required: true
   - name: settles
     type: set[link[question]]
     required: false
   - name: result
-    type: set[link[signal]]
+    type: set[link[observation]]
     required: false
   - name: status
     type: string

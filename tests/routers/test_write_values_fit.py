@@ -29,7 +29,7 @@ _TIME_FORMS = "YYYY, YYYY-MM, YYYY-MM-DD or an ISO instant"
 
 
 class World:
-    """A vault with a capture, a decision 188 under a project, and a kind of every type."""
+    """A vault with an inbox item, a decision 188 under a project, and a kind of every type."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.c: Components = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
@@ -63,7 +63,7 @@ class World:
                 body="We ship.",
             )
         )
-        run(self.c.entity_router.create(type_="capture", id_="1", title="Call Robin about the pilot"))
+        run(self.c.entity_router.create(type_="inbox", id_="1", title="Call Robin about the pilot"))
         self.vault = self.c.layout.vault_root
 
     def version(self, ref: str) -> str:
@@ -78,22 +78,22 @@ class World:
     def gadget(self, **fields: Any) -> Any:
         return run(self.c.entity_router.create(type_="gadget", title="Widget", fields=fields))
 
-    def capture_text(self) -> str:
+    def inbox_text(self) -> str:
         (path,) = (self.vault / "Inbox").glob("1-*.md")
         return path.read_text(encoding="utf-8")
 
     def hand_edit(self, lines: str) -> None:
-        """The owner adds frontmatter lines to the capture by hand; the watcher indexes it."""
+        """The owner adds frontmatter lines to the inbox item by hand; the watcher indexes it."""
         (path,) = (self.vault / "Inbox").glob("1-*.md")
         path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{lines}", 1), encoding="utf-8")
         run(self.c.admin_router.reconcile())
 
     def refused(self, ref: str, *, via: str = "fields", **fields: Any) -> list[dict[str, Any]]:
-        before = self.capture_text() if ref == "capture/1" else None
+        before = self.inbox_text() if ref == "inbox/1" else None
         with pytest.raises(ValidationFailedError) as caught:
             (self.add if via == "add" else self.update)(ref, **fields)
         if before is not None:
-            assert self.capture_text() == before, "a refused write leaves the file as it was"
+            assert self.inbox_text() == before, "a refused write leaves the file as it was"
         return list(caught.value.details["findings"])
 
     def mcp(self, tool: str, args: dict[str, Any]) -> Any:
@@ -120,8 +120,8 @@ def _only(findings: list[dict[str, Any]], check: str) -> dict[str, Any]:
 
 
 def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
-    before = w.capture_text()
-    res = w.mcp("update", {"ref": "capture/1", "version": w.version("capture/1"), "fields": {"arrived_at": 12345}})
+    before = w.inbox_text()
+    res = w.mcp("update", {"ref": "inbox/1", "version": w.version("inbox/1"), "fields": {"arrived_at": 12345}})
 
     assert res.is_error
     error = res.structured_content["error"]
@@ -131,12 +131,12 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     assert _TIME_FORMS in finding["expected"]
     # Lean (a2kay-6x01.6): the one field's spec rides on the finding; the kind is named, never echoed whole.
     assert finding["spec"] == {"name": "arrived_at", "type": "datetime", "required": False}
-    assert (error["details"]["kind"], error["details"]["contract"]) == ("capture", 'intro(kind="capture")')
-    assert w.capture_text() == before
+    assert (error["details"]["kind"], error["details"]["contract"]) == ("inbox", 'intro(kind="inbox")')
+    assert w.inbox_text() == before
 
 
 def test_a_scalar_for_a_list_of_links_is_refused_over_mcp(w: World) -> None:
-    res = w.mcp("create", {"type": "capture", "title": "Second", "fields": {"about": "not-a-list"}})
+    res = w.mcp("create", {"type": "inbox", "title": "Second", "fields": {"about": "not-a-list"}})
 
     assert res.is_error
     finding = _only(res.structured_content["error"]["details"]["findings"], "wrong_type")
@@ -145,7 +145,7 @@ def test_a_scalar_for_a_list_of_links_is_refused_over_mcp(w: World) -> None:
 
 
 def test_a_misspelled_kind_is_refused_with_what_it_meant_over_mcp(w: World) -> None:
-    res = w.mcp("update", {"ref": "capture/1", "version": w.version("capture/1"), "fields": {"absorbed_into": "decisin/188"}})
+    res = w.mcp("update", {"ref": "inbox/1", "version": w.version("inbox/1"), "fields": {"absorbed_into": "decisin/188"}})
 
     assert res.is_error
     error = res.structured_content["error"]
@@ -162,7 +162,7 @@ def test_a_misspelled_kind_is_refused_with_what_it_meant_over_mcp(w: World) -> N
 
 @pytest.mark.parametrize("when", ["2026", "2026-07", "2026-07-09", "2026-07-09T10:00:00Z"])
 def test_partial_dates_are_accepted(w: World, when: str) -> None:
-    assert w.update("capture/1", arrived_at=when).changed
+    assert w.update("inbox/1", arrived_at=when).changed
 
 
 @pytest.mark.parametrize(
@@ -202,8 +202,8 @@ def test_two_wrong_values_come_back_together(w: World) -> None:
 def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
     w.hand_edit("sha256: 12345\n")
 
-    assert w.update("capture/1", status="parked").changed
-    assert "sha256: 12345" in w.capture_text()
+    assert w.update("inbox/1", status="parked").changed
+    assert "sha256: 12345" in w.inbox_text()
 
 
 # --- id-links: a link field value resolves when it is written ------------------------
@@ -211,40 +211,40 @@ def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
 
 def test_an_explicit_ref_to_an_entity_not_created_yet_waits_and_names_the_nearest(w: World) -> None:
     """a2kay-6x01.11: a forward link is the documented flow; the warning carries what it may have meant."""
-    written = w.update("capture/1", absorbed_into="decision/1888")
+    written = w.update("inbox/1", absorbed_into="decision/1888")
     (warning,) = [x for x in written.warnings if x.startswith("unbound_link: absorbed_into")]
     assert "not created yet" in warning
     assert "decision/188" in warning
 
 
 def test_a_ref_whose_id_no_entity_of_its_kind_can_have_is_refused(w: World) -> None:
-    finding = _only(w.refused("capture/1", via="add", about=["[[project/Ghost|Ghost]]"]), "link_not_found")
+    finding = _only(w.refused("inbox/1", via="add", about=["[[project/Ghost|Ghost]]"]), "link_not_found")
     assert "can never name an entity" in finding["reason"]
 
 
 def test_a_name_matching_nothing_is_stored_as_plain_text_and_reported(w: World) -> None:
-    written = w.add("capture/1", about=["Fabrikam board"])
+    written = w.add("inbox/1", about=["Fabrikam board"])
 
     assert any(x.startswith("unbound_link:") and "about" in x and "Fabrikam board" in x for x in written.warnings)
-    text = w.capture_text()
+    text = w.inbox_text()
     assert "Fabrikam board" in text
     assert "[[Fabrikam board]]" not in text
-    edges = [(e.text, e.origin, e.target_uri) for e in w.c.graph.outgoing("kay://entity/capture/1") if e.edge_type == "about"]
+    edges = [(e.text, e.origin, e.target_uri) for e in w.c.graph.outgoing("kay://entity/inbox/1") if e.edge_type == "about"]
     assert edges == [("Fabrikam board", "frontmatter_ref", None)]
     assert w.c.graph.broken_refs() == []
 
 
 def test_a_unique_name_binds(w: World) -> None:
-    w.update("capture/1", absorbed_into="Ship the pilot")
-    assert "[[decision/188|Ship the pilot]]" in w.capture_text()
+    w.update("inbox/1", absorbed_into="Ship the pilot")
+    assert "[[decision/188|Ship the pilot]]" in w.inbox_text()
 
 
 def test_a_value_already_held_is_kept_as_stored(w: World) -> None:
     w.hand_edit("about:\n  - Sam Okoro\n  - '[[project/99]]'\n")
-    written = w.add("capture/1", about=["project/7"])
+    written = w.add("inbox/1", about=["project/7"])
 
     assert written.changed
-    text = w.capture_text()
+    text = w.inbox_text()
     assert "- Sam Okoro" in text
     assert "[[project/99]]" in text
     assert "[[project/7|Acme Rollout]]" in text

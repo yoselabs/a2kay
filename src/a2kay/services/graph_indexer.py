@@ -376,7 +376,7 @@ def kind_levels(schemas: Mapping[str, EntityType]) -> dict[str, int]:
 def link_scopes(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], frozenset[str]]:
     """``(source kind, edge_type)`` → the kinds that link may bind to (edge-lifecycle).
 
-    From the ontology: a ``link[company]`` field, the same field inside an inline kind's
+    From the ontology: a ``link[org]`` field, the same field inside an inline kind's
     items, and a relation naming a target type. ``link[any]``, a body mention and an
     undeclared field have no entry, so they look in every kind.
     """

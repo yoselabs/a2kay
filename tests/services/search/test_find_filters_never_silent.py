@@ -73,11 +73,11 @@ def test_a_link_field_filter_is_refused(c: Components, where: dict[str, str], co
 
 
 def test_the_related_tier_searches_inside_the_filters(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Each leg keeps a small pool, so the captures fill it before the decision can enter.
+    # Each leg keeps a small pool, so the inbox items fill it before the decision can enter.
     monkeypatch.setattr(fuzzy, "POOL", 2)
     for i in range(3):
         body = "Harbor sync options: harbor sync, harbor sync, harbor sync."
-        run(c.entity_router.create(type_="capture", id_=str(i + 1), title=f"Harbor sync note {i}", body=body))
+        run(c.entity_router.create(type_="inbox", id_=str(i + 1), title=f"Harbor sync note {i}", body=body))
     run(c.entity_router.create(type_="project", id_="1", title="Checkout", body="Notes.\n"))
     run(
         c.entity_router.create(

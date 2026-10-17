@@ -38,5 +38,5 @@ fields:
         type: string
         required: false
       - name: influences
-        type: set[link[person|company]]
+        type: set[link[person|org]]
         required: false

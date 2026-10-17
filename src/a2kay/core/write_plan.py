@@ -42,7 +42,7 @@ def create_fields(schema: EntityType, title: str, given: Mapping[str, Any], *, n
     that has one and was not given it."""
     sent = {"title": title, **given}
     if any(f.name == "arrived_at" for f in schema.fields) and "arrived_at" not in given:
-        # A capture arrives when it is created: without it new captures sorted by
+        # An inbox item arrives when it is created: without it new inbox items sorted by
         # `created` and migrated ones by `arrived_at` (mcp-feedback r3 W9).
         sent["arrived_at"] = format_timestamp(now)
     return sent

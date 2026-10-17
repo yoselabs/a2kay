@@ -27,31 +27,31 @@ def _init(tmp_path: Path, *, refresh: list[str] | None = None, dry_run: bool = F
 
 def test_a_stale_shipped_copy_the_vault_never_edited_is_refreshed_without_being_asked(tmp_path: Path) -> None:
     layout, _ = _init(tmp_path)
-    company = layout.ontology_dir / "company.yml"
-    shipped = company.read_text(encoding="utf-8")
+    org = layout.ontology_dir / "org.yml"
+    shipped = org.read_text(encoding="utf-8")
     # An older shipped version: the ledger holds its digest, as an init of that version would have written.
-    company.write_text(shipped.replace("  - name: country\n    type: string\n    required: false\n", ""), encoding="utf-8")
-    layout.shipped_ledger.write_text(f"company.yml: {kind_digest(company)}\n", encoding="utf-8")
+    org.write_text(shipped.replace("  - name: country\n    type: string\n    required: false\n", ""), encoding="utf-8")
+    layout.shipped_ledger.write_text(f"org.yml: {kind_digest(org)}\n", encoding="utf-8")
 
     _, said = _init(tmp_path, dry_run=True)
-    assert any("refreshed ontology/company.yml" in s and "fields.country missing" in s for s in said)
-    assert "country" not in company.read_text(encoding="utf-8")
+    assert any("refreshed ontology/org.yml" in s and "fields.country missing" in s for s in said)
+    assert "country" not in org.read_text(encoding="utf-8")
 
     _init(tmp_path)
-    assert company.read_text(encoding="utf-8") == shipped
-    assert read_ledger(layout)["company.yml"] == kind_digest(company)
+    assert org.read_text(encoding="utf-8") == shipped
+    assert read_ledger(layout)["org.yml"] == kind_digest(org)
     _, said = _init(tmp_path)
-    assert not [s for s in said if "company.yml" in s]
+    assert not [s for s in said if "org.yml" in s]
 
 
 def test_a_copy_that_predates_the_ledger_is_kept_and_named(tmp_path: Path) -> None:
     layout, _ = _init(tmp_path)
-    company = layout.ontology_dir / "company.yml"
+    org = layout.ontology_dir / "org.yml"
     layout.shipped_ledger.unlink()
-    company.write_text(company.read_text(encoding="utf-8").replace("website", "homepage"), encoding="utf-8")
+    org.write_text(org.read_text(encoding="utf-8").replace("website", "homepage"), encoding="utf-8")
     _, said = _init(tmp_path)
-    assert any("kept ontology/company.yml" in s and "fields.homepage not shipped" in s for s in said)
-    assert "homepage" in company.read_text(encoding="utf-8")
+    assert any("kept ontology/org.yml" in s and "fields.homepage not shipped" in s for s in said)
+    assert "homepage" in org.read_text(encoding="utf-8")
 
 
 def test_naming_a_kind_a2kay_does_not_ship_is_said(tmp_path: Path) -> None:
@@ -154,7 +154,8 @@ def test_nothing_init_ships_teaches_a_removed_concept() -> None:
         ("a pack ships", 1),
         ("children:\n  decision: 0..n", 1),
         ("decided_by: owner", 1),
-        ("a plugin, a signal, a claim, a list", 0),
+        ("a plugin, an observation, an assessment, a list", 0),
+        ("a signal, a claim, a probe, an artifact, a capture, a company", 6),
     ],
 )
 def test_removed_concepts_names_each_stale_term(text: str, removed: int) -> None:

@@ -166,7 +166,7 @@ class FieldSpec(_Spec):
 
     @property
     def link_target(self) -> str | None:
-        """The kinds a link field points at as written (``company|person``, ``any``), else ``None``."""
+        """The kinds a link field points at as written (``org|person``, ``any``), else ``None``."""
         parsed = self._parsed
         return parsed.link_target if parsed is not None else None
 

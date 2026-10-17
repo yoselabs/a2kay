@@ -23,7 +23,7 @@ pytestmark = pytest.mark.xdist_group("coldvault")
 
 
 def parse_call(text: str) -> Call:
-    """``find(type="capture", where={"status": "@open"})`` as a tool and its arguments."""
+    """``find(type="inbox", where={"status": "@open"})`` as a tool and its arguments."""
     node = ast.parse(text, mode="eval").body
     assert isinstance(node, ast.Call), text
     assert isinstance(node.func, ast.Name), text
@@ -45,7 +45,7 @@ def _routes(cold: ColdServer) -> list[dict[str, str]]:
 def test_the_map_renders_routes(cold: ColdServer) -> None:
     asks = {r["ask"] for r in _routes(cold)}
     assert "Who is the owner?" in asks
-    assert "What is in the inbox?" in asks  # the cold vault has captures
+    assert "What is in the inbox?" in asks  # the cold vault has inbox items
 
 
 def test_every_route_runs(cold: ColdServer) -> None:
@@ -58,8 +58,8 @@ def test_every_route_runs(cold: ColdServer) -> None:
 
 
 def test_a_route_is_parsed_as_written() -> None:
-    call = parse_call('find(type="capture", where={"status": "@open"}, order="when")')
-    assert call == Call(tool="find", args={"type": "capture", "where": {"status": "@open"}, "order": "when"})
+    call = parse_call('find(type="inbox", where={"status": "@open"}, order="when")')
+    assert call == Call(tool="find", args={"type": "inbox", "where": {"status": "@open"}, "order": "when"})
     assert json.dumps(parse_call('intro(sections=["user"])').args) == '{"sections": ["user"]}'
 
 

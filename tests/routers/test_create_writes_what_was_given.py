@@ -52,8 +52,8 @@ def test_a_child_file_carries_no_parent_key(vault: Vault) -> None:
     """The parent is where the file sits; a `parent:` key would be a second answer."""
     router, v = vault.entity_router(), vault
     _project(router)
-    asyncio.run(router.create(type_="artifact", title="Brief", parent="project/137"))
-    doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "artifacts" / "brief.md")
+    asyncio.run(router.create(type_="doc", title="Brief", parent="project/137"))
+    doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "docs" / "brief.md")
     assert "parent" not in doc.frontmatter
     assert doc.frontmatter["created"] == doc.frontmatter["updated"]
 

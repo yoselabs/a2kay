@@ -31,23 +31,23 @@ _NOTE = EntityType(
         FieldSpec(name="relationship", type="object", fields=(FieldSpec(name="influences", type="set[string]"), FieldSpec(name="trust"))),
     ),
 )
-_CAPTURE = EntityType(
+_INBOX = EntityType(
     id=IdSpec(type="slug"),
-    name="capture",
+    name="inbox",
     file_pattern="Inbox/{slug}.md",
     shape="leaf",
     fields=(FieldSpec(name="title"), FieldSpec(name="arrived_at")),
 )
-_KINDS = ("note", "capture")
+_KINDS = ("note", "inbox")
 
 
 @pytest.mark.parametrize(
     ("kind", "given", "expected"),
     [
         pytest.param(_NOTE, {"status": "done"}, {"title": "Acme", "status": "done"}, id="title_then_what_was_given"),
-        pytest.param(_CAPTURE, {}, {"title": "Acme", "arrived_at": "2026-10-01T09:00:00Z"}, id="a_capture_arrives_when_created"),
+        pytest.param(_INBOX, {}, {"title": "Acme", "arrived_at": "2026-10-01T09:00:00Z"}, id="an_inbox_arrives_when_created"),
         pytest.param(
-            _CAPTURE,
+            _INBOX,
             {"arrived_at": "2020-01-01T00:00:00Z"},
             {"title": "Acme", "arrived_at": "2020-01-01T00:00:00Z"},
             id="a_given_arrival_is_kept",

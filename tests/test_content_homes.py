@@ -55,15 +55,15 @@ def test_call_attendees_are_typed_edges(tmp_path: Path, plugin: str) -> None:
     assert f"kay://entity/{call.ref}" in {e.source_uri for e in c.graph.backlinks(f"kay://entity/{person.ref}")}
 
 
-def test_call_companies_link_to_a_company(tmp_path: Path) -> None:
+def test_call_orgs_link_to_an_org(tmp_path: Path) -> None:
     c = _k(tmp_path)
-    company = run(c.entity_router.create(type_="company", title="Fabrikam"))
+    org = run(c.entity_router.create(type_="org", title="Fabrikam"))
     call = run(
         c.entity_router.create(
-            type_="call", id_="2026-08-21_10-00-00Z", title="Vendor call", fields={"companies": [f"[[{company.ref}|Fabrikam]]"]}, body="x\n"
+            type_="call", id_="2026-08-21_10-00-00Z", title="Vendor call", fields={"companies": [f"[[{org.ref}|Fabrikam]]"]}, body="x\n"
         )
     )
-    assert _targets(c, call.ref, "companies") == [f"kay://entity/{company.ref}"]
+    assert _targets(c, call.ref, "companies") == [f"kay://entity/{org.ref}"]
 
 
 @pytest.mark.parametrize("plugin", ["kernel", "numbered"])
@@ -88,21 +88,21 @@ def test_an_ongoing_open_research_filters_as_open(tmp_path: Path, plugin: str) -
     assert [row.ref for row in page.items] == [research.ref]
 
 
-def test_a_research_lists_its_claims_with_status_in_one_call(tmp_path: Path) -> None:
+def test_a_research_lists_its_assessments_with_status_in_one_call(tmp_path: Path) -> None:
     c = _k(tmp_path, "kernel")
     research = run(c.entity_router.create(type_="research", title="Harness survey", body="Notes.\n"))
     run(
         c.entity_router.create(
-            type_="claim", parent=research.ref, title="Small harnesses ship faster", fields={"status": "open"}, body="Notes.\n"
+            type_="assessment", parent=research.ref, title="Small harnesses ship faster", fields={"status": "open"}, body="Notes.\n"
         )
     )
     run(
         c.entity_router.create(
-            type_="claim", parent=research.ref, title="Agents need lint", fields={"status": "supported"}, body="Notes.\n"
+            type_="assessment", parent=research.ref, title="Agents need lint", fields={"status": "supported"}, body="Notes.\n"
         )
     )
 
-    page = run(c.graph_router.query(parent=research.ref, type_="claim"))
+    page = run(c.graph_router.query(parent=research.ref, type_="assessment"))
 
     assert sorted((row.title, row.summary) for row in page.items) == [
         ("Agents need lint", "status=supported"),
@@ -114,10 +114,10 @@ def test_bundled_kinds_keep_their_domain_time(tmp_path: Path) -> None:
     c = _k(tmp_path, "kernel")
     expected = {
         "call": ["recorded_at"],
-        "capture": ["arrived_at"],
+        "inbox": ["arrived_at"],
         "decision": ["date"],
         "journal": ["date"],
-        "signal": ["date"],
+        "observation": ["date"],
         "list_item": ["date"],
         "source": ["date", "fetched"],
     }

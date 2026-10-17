@@ -25,21 +25,21 @@ _PERSON = EntityType(
     shape="container",
     fields=(
         FieldSpec(name="title"),
-        FieldSpec(name="employer", type="list[link[company]]"),
+        FieldSpec(name="employer", type="list[link[org]]"),
         FieldSpec(name="statements", type="list[statement]", fields=_STATEMENT_FIELDS, item_key="content"),
     ),
 )
 _KINDS = {
     name: EntityType(id=IdSpec(type="given"), name=name, file_pattern=f"{name}/{{slug}}.md", shape="leaf")
-    for name in ("company", "call", "artifact")
+    for name in ("org", "call", "doc")
 }
 
-# What exists: an Acme company, an intro call, Sam Okoro and person 12.
+# What exists: an Acme org, an intro call, Sam Okoro and person 12.
 _KNOWN = {
-    "acme": "kay://entity/company/acme",
+    "acme": "kay://entity/org/acme",
     "intro-call": "kay://entity/call/intro-call",
     "sam-okoro": "kay://entity/person/sam-okoro",
-    "acme-contract": "kay://entity/artifact/acme-contract",
+    "acme-contract": "kay://entity/doc/acme-contract",
     "person/12": "kay://entity/person/12",
 }
 
@@ -75,8 +75,8 @@ def _errors(result: ValidationResult, check: str) -> list[str]:
             id="wikilinks-to-the-right-kinds-are-clean",
         ),
         pytest.param({"employer": ["acme"]}, id="a-bare-name-is-accepted"),
-        pytest.param({"employer": ["company/acme"]}, id="a-type-id-is-accepted"),
-        pytest.param({"employer": [{"ref": "company/acme", "title": "Acme"}]}, id="a-read-mapping-is-accepted"),
+        pytest.param({"employer": ["org/acme"]}, id="a-type-id-is-accepted"),
+        pytest.param({"employer": [{"ref": "org/acme", "title": "Acme"}]}, id="a-read-mapping-is-accepted"),
         pytest.param({"statements": [{"content": "x", "evidence": ["[[intro-call]]", "[[acme]]"]}]}, id="any-accepts-every-kind"),
     ],
 )
@@ -110,7 +110,7 @@ def test_a_mapping_with_neither_ref_nor_title_is_refused() -> None:
 def test_a_link_to_another_kind_is_refused(value: str, found: str) -> None:
     result = _validate({"employer": [value]})
     reasons = _errors(result, "link_target")
-    assert any("company" in r and found in r for r in reasons), reasons
+    assert any("org" in r and found in r for r in reasons), reasons
 
 
 def test_an_anchor_is_judged_even_when_nothing_resolves_it() -> None:

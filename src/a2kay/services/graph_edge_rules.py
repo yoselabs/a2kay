@@ -50,8 +50,8 @@ def emit_ref(
     a pure function of ONE entity's file. Resolving here made a unit's output depend
     on what other units had already derived, so the same vault produced a different
     graph depending on the order it was walked in — measured, not supposed: a
-    claim whose evidence was written after it stayed unbacked forever, because the
-    later reindex that bound the evidence had no reason to revisit the claim.
+    assessment whose evidence was written after it stayed unbacked forever, because the
+    later reindex that bound the evidence had no reason to revisit the assessment.
     ``index_vault`` binds every waiting row once, after the walk.
     """
     store.upsert_edge(

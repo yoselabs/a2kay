@@ -1,6 +1,6 @@
 @agent @spec:entity-crud @spec:id-links @spec:ontology-engine @spec:validation-service
 Feature: Record a decision and link it to what it chose
-  An agent records a choice the team made, linked to the option it chose and the claims it
+  An agent records a choice the team made, linked to the option it chose and the assessments it
   rests on, so a later reader can walk from the decision to why.
 
   Background:
@@ -18,11 +18,11 @@ Feature: Record a decision and link it to what it chose
       """
       {"id": "9", "parent": "project/7"}
       """
-    And a claim "Tide tables are wrong" with:
+    And an assessment "Tide tables are wrong" with:
       """
       {"id": "31", "parent": "project/7"}
       """
-    And a claim "Gauges are cheap" with:
+    And an assessment "Gauges are cheap" with:
       """
       {"id": "32", "parent": "project/7"}
       """
@@ -30,7 +30,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The agent records a decision, then adds evidence to it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["claim/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["assessment/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" matches:
@@ -39,7 +39,7 @@ Feature: Record a decision and link it to what it chose
         "fields": {
           "status": "accepted",
           "chooses": [{"ref": "option/9", "title": "Use tide gauges"}],
-          "evidence": [{"ref": "claim/31", "title": "Tide tables are wrong"}]
+          "evidence": [{"ref": "assessment/31", "title": "Tide tables are wrong"}]
         }
       }
       """
@@ -49,9 +49,9 @@ Feature: Record a decision and link it to what it chose
       """
     When the agent calls "update" with:
       """
-      {"ref": "decision/1", "add": {"evidence": ["claim/32"]}}
+      {"ref": "decision/1", "add": {"evidence": ["assessment/32"]}}
       """
-    Then the result field "members.evidence" is "claim/31, claim/32"
+    Then the result field "members.evidence" is "assessment/31, assessment/32"
 
   @bug:a2kay-3sa
   Scenario: A decision's ref is its number, not its padded file name
@@ -108,11 +108,11 @@ Feature: Record a decision and link it to what it chose
   Scenario: A set sent in fields is refused with the way to change its members
     Given a decision "Adopt tide gauges" with:
       """
-      {"parent": "project/7", "fields": {"evidence": ["claim/31"], "decided_by": "person/robin"}}
+      {"parent": "project/7", "fields": {"evidence": ["assessment/31"], "decided_by": "person/robin"}}
       """
     When the agent calls "update" with:
       """
-      {"ref": "decision/1", "fields": {"evidence": ["claim/32"]}}
+      {"ref": "decision/1", "fields": {"evidence": ["assessment/32"]}}
       """
     Then the call is refused with "invalid_argument"
     And the refusal matches:
@@ -121,14 +121,14 @@ Feature: Record a decision and link it to what it chose
       """
     And the entity "decision/1" matches:
       """
-      {"fields": {"evidence": [{"ref": "claim/31", "title": "Tide tables are wrong"}]}}
+      {"fields": {"evidence": [{"ref": "assessment/31", "title": "Tide tables are wrong"}]}}
       """
 
   @bug:a2kay-b8i1
   Scenario: The same link twice in a set is refused on create
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["claim/31", "claim/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["assessment/31", "assessment/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -299,7 +299,7 @@ Feature: Record a decision and link it to what it chose
       """
     When the agent calls "create" with:
       """
-      {"type": "capture", "title": "Gauge idea", "fields": {"absorbed_into": "ADR 0001"}}
+      {"type": "inbox", "title": "Gauge idea", "fields": {"absorbed_into": "ADR 0001"}}
       """
     Then the call is refused with "ambiguous_ref"
     And the refusal matches:
@@ -332,20 +332,20 @@ Feature: Record a decision and link it to what it chose
   Scenario: A label that names the target's kind or source is refused with the target's names and both fixes
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[claim/32|signal]] and [[claim/31|WBS]].\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[assessment/32|observation]] and [[assessment/31|WBS]].\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
       """
       {"details": {"findings": [
-        {"check": "link_label_mismatch", "field": "body", "target": "claim/32", "label": "signal", "names": ["Gauges are cheap"]},
-        {"check": "link_label_mismatch", "field": "body", "target": "claim/31", "label": "WBS", "names": ["Tide tables are wrong"]}
+        {"check": "link_label_mismatch", "field": "body", "target": "assessment/32", "label": "observation", "names": ["Gauges are cheap"]},
+        {"check": "link_label_mismatch", "field": "body", "target": "assessment/31", "label": "WBS", "names": ["Tide tables are wrong"]}
       ]}}
       """
-    And the refusal field "message" contains "use one of its names, or add 'WBS' to claim/31's aliases"
+    And the refusal field "message" contains "use one of its names, or add 'WBS' to assessment/31's aliases"
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[claim/32|Gauges are cheap]].\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[assessment/32|Gauges are cheap]].\n"}
       """
     Then the result field "ref" is "decision/1"
 

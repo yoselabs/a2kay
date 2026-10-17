@@ -9,7 +9,7 @@ from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import parse
 from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
 from a2kay.services.graph_store import GraphStore
-from tests._helpers import claim_uri, statements_field
+from tests._helpers import assessment_uri, statements_field
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -169,11 +169,11 @@ def test_changed_only_promotes_a_bare_declared_relation_pending_edge(tmp_path: P
         assert store.broken_refs() == []  # a bare name waiting — never reported
 
         # Add the missing target and do ONLY an incremental reindex.
-        _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+        _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
         index_vault(tmp_path, schemas, store, changed_only=True)
         bound = [e for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"]
         assert len(bound) == 1
-        assert bound[0].target_uri == "kay://entity/company/acme"
+        assert bound[0].target_uri == "kay://entity/org/acme"
         assert bound[0].origin == "frontmatter_ref"
 
 
@@ -307,7 +307,7 @@ def test_aliases_and_legal_name_indexed_from_frontmatter(tmp_path: Path) -> None
 
 
 def _relation_schemas() -> dict[str, EntityType]:
-    """A `person` kind declaring `employer` (type `company`), a plain `company`
+    """A `person` kind declaring `employer` (type `org`), a plain `org`
     kind, and a plain `note` kind — the minimal shape for the declared-relation /
     bare-property / explicit-wikilink edge-rule scenarios."""
     schemas = _schemas()
@@ -316,9 +316,9 @@ def _relation_schemas() -> dict[str, EntityType]:
         name="person",
         file_pattern="People/{slug}.md",
         shape="leaf",
-        fields=(FieldSpec(name="employer", type="link[company]"),),
+        fields=(FieldSpec(name="employer", type="link[org]"),),
     )
-    schemas["company"] = EntityType(id=IdSpec(type="slug"), name="company", file_pattern="Companies/{slug}.md", shape="leaf")
+    schemas["org"] = EntityType(id=IdSpec(type="slug"), name="org", file_pattern="Orgs/{slug}.md", shape="leaf")
     return schemas
 
 
@@ -331,14 +331,14 @@ def _relation_schemas() -> dict[str, EntityType]:
     ],
 )
 def test_declared_relation_becomes_a_typed_edge(tmp_path: Path, employer: str, origin: str) -> None:
-    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+    _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
     _write(tmp_path / "People" / "robin.md", f"id: robin\ntype: person\nemployer: {employer}\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _relation_schemas(), store)
         out = store.outgoing("kay://entity/person/robin")
         employer_edges = [e for e in out if e.edge_type == "employer"]
         assert len(employer_edges) == 1
-        assert employer_edges[0].target_uri == "kay://entity/company/acme"
+        assert employer_edges[0].target_uri == "kay://entity/org/acme"
         assert employer_edges[0].origin == origin
 
 
@@ -348,7 +348,7 @@ def test_undeclared_bare_value_is_a_property_not_an_edge(tmp_path: Path) -> None
         index_vault(tmp_path, _relation_schemas(), store)
         out = store.outgoing("kay://entity/person/robin")
         assert not any(e.edge_type == "mood" for e in out)
-        assert out == []  # no relations declared, no company to resolve against
+        assert out == []  # no relations declared, no org to resolve against
         rows = store.query_nodes(where={"mood": "cautious"}, limit=50)
         assert {n.id for n in rows} == {"robin"}
 
@@ -378,11 +378,11 @@ def test_declared_relation_bare_unresolved_waits_as_a_frontmatter_ref(tmp_path: 
         # never reported as a broken ref (promotes on target creation instead).
         assert store.broken_refs() == []
 
-        _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+        _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
         index_vault(tmp_path, _relation_schemas(), store)
         bound = [e for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"]
         assert len(bound) == 1
-        assert bound[0].target_uri == "kay://entity/company/acme"
+        assert bound[0].target_uri == "kay://entity/org/acme"
 
 
 def test_unresolved_wikilink_in_frontmatter_waits_as_a_wikilink(tmp_path: Path) -> None:
@@ -402,7 +402,7 @@ def test_unresolved_wikilink_in_frontmatter_waits_as_a_wikilink(tmp_path: Path) 
 def test_declared_relation_field_is_still_projected_as_a_property(tmp_path: Path) -> None:
     """generic-edge-extraction 2.4: a declared-relation field's dual node_prop
     projection is unchanged by the edge-rule rewrite."""
-    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+    _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
     _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _relation_schemas(), store)
@@ -416,10 +416,10 @@ def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_pa
         name="person",
         file_pattern="People/{slug}.md",
         shape="leaf",
-        fields=(FieldSpec(name="employer", type="list[link[company]]"),),
+        fields=(FieldSpec(name="employer", type="list[link[org]]"),),
     )
-    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
-    _write(tmp_path / "Companies" / "globex.md", "id: globex\ntype: company\n")
+    _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
+    _write(tmp_path / "Orgs" / "globex.md", "id: globex\ntype: org\n")
     _write(
         tmp_path / "People" / "robin.md",
         "id: robin\ntype: person\nemployer:\n  - '[[acme]]'\n  - globex\n",
@@ -428,32 +428,32 @@ def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_pa
         index_vault(tmp_path, schemas, store)
         out = {(e.target_uri, e.origin) for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"}
         assert out == {
-            ("kay://entity/company/acme", "wikilink"),
-            ("kay://entity/company/globex", "frontmatter_ref"),
+            ("kay://entity/org/acme", "wikilink"),
+            ("kay://entity/org/globex", "frontmatter_ref"),
         }
 
 
 # --- inline statements (ADR 0038) ---------------------------------
 
-_COMPANY_SUBJECT = "kay://entity/company/1"
+_ORG_SUBJECT = "kay://entity/org/1"
 
 
 def _reify_schemas() -> dict[str, EntityType]:
-    """Schemas with a company kind holding statements, note targets, an artifact
+    """Schemas with an org kind holding statements, note targets, a doc
     evidence kind whose strength defaults to ``documented``, and a source evidence
     kind whose strength defaults to ``corroborated`` (source-and-decision-kinds)."""
     schemas = _schemas()
-    schemas["company"] = EntityType(
+    schemas["org"] = EntityType(
         id=IdSpec(type="number"),
-        name="company",
-        file_pattern="Companies/{id}-{slug}/README.md",
+        name="org",
+        file_pattern="Orgs/{id}-{slug}/README.md",
         shape="container",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title"), statements_field()),
     )
-    schemas["artifact"] = EntityType(
+    schemas["doc"] = EntityType(
         id=IdSpec(type="slug"),
-        name="artifact",
-        file_pattern="Artifacts/{slug}.md",
+        name="doc",
+        file_pattern="Docs/{slug}.md",
         shape="leaf",
         fields=(FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="documented"),),
     )
@@ -467,20 +467,20 @@ def _reify_schemas() -> dict[str, EntityType]:
     return schemas
 
 
-def _stmt_uri(content: str, subject: str = _COMPANY_SUBJECT) -> str:
-    return claim_uri(subject, content)
+def _stmt_uri(content: str, subject: str = _ORG_SUBJECT) -> str:
+    return assessment_uri(subject, content)
 
 
-def _company(id_: str = "1", slug: str = "acme", *, statements: str, title: str = "Acme") -> str:
-    return f"id: '{id_}'\ntype: company\ntitle: {title}\n{statements}"
+def _org(id_: str = "1", slug: str = "acme", *, statements: str, title: str = "Acme") -> str:
+    return f"id: '{id_}'\ntype: org\ntitle: {title}\n{statements}"
 
 
 def test_statement_reifies_all_three_edge_kinds(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
     _write(tmp_path / "Notes" / "scan.md", "id: scan\nkind: note\n")
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(
             statements=("statements:\n  - content: employer\n    link: '[[robin]]'\n    evidence:\n      - '[[scan]]'\n"),
         ),
     )
@@ -492,9 +492,9 @@ def test_statement_reifies_all_three_edge_kinds(tmp_path: Path) -> None:
         assert node.type == "statement"
         assert node.title == "employer"
         assert node.path is None
-        assert node.derived_from == _COMPANY_SUBJECT
+        assert node.derived_from == _ORG_SUBJECT
         # statements: subject → stmt, origin derived
-        hs = [e for e in store.outgoing(_COMPANY_SUBJECT) if e.edge_type == "statements"]
+        hs = [e for e in store.outgoing(_ORG_SUBJECT) if e.edge_type == "statements"]
         assert len(hs) == 1
         assert hs[0].target_uri == stmt
         assert hs[0].origin == "derived"
@@ -506,8 +506,8 @@ def test_statement_reifies_all_three_edge_kinds(tmp_path: Path) -> None:
 
 def test_statement_missing_evidence_is_pending_then_promotes(tmp_path: Path) -> None:
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(
             statements=("statements:\n  - content: paid monthly\n    evidence:\n      - '[[future-invoice]]'\n"),
         ),
     )
@@ -530,8 +530,8 @@ def test_statement_missing_evidence_is_pending_then_promotes(tmp_path: Path) -> 
 
 def test_bare_statement_emits_only_the_owner_edge(tmp_path: Path) -> None:
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: a lone claim\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: a lone claim\n"),
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
@@ -550,8 +550,8 @@ def test_bare_evidence_in_an_old_file_is_a_ref_never_a_broken_ref(tmp_path: Path
     appears and is never reported as broken — the false-positive class
     generic-edge-extraction deleted stays deleted."""
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(
             statements=("statements:\n  - content: employer\n    evidence:\n      - quarterly report p.4\n    attributed_to: Robin Vale\n"),
         ),
     )
@@ -564,25 +564,25 @@ def test_bare_evidence_in_an_old_file_is_a_ref_never_a_broken_ref(tmp_path: Path
 
 
 def test_an_authored_id_keeps_a_statement_through_a_reword(tmp_path: Path) -> None:
-    path = tmp_path / "Companies" / "1-acme" / "README.md"
-    _write(path, _company(statements="statements:\n  - id: s-turkish\n    content: Robin speaks Turkish\n"))
+    path = tmp_path / "Orgs" / "1-acme" / "README.md"
+    _write(path, _org(statements="statements:\n  - id: s-turkish\n    content: Robin speaks Turkish\n"))
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        before = _statement_nodes_of(store, _COMPANY_SUBJECT)
-        _write(path, _company(statements="statements:\n  - id: s-turkish\n    content: Robin speaks fluent Turkish\n"))
+        before = _statement_nodes_of(store, _ORG_SUBJECT)
+        _write(path, _org(statements="statements:\n  - id: s-turkish\n    content: Robin speaks fluent Turkish\n"))
         index_vault(tmp_path, _reify_schemas(), store)
-        after = _statement_nodes_of(store, _COMPANY_SUBJECT)
+        after = _statement_nodes_of(store, _ORG_SUBJECT)
         assert after == before
         node = store.get_node(after[0])
         assert node is not None and node.title == "Robin speaks fluent Turkish"
 
 
 def test_the_graph_stores_no_basis(tmp_path: Path) -> None:
-    """How well a claim is backed is its reader's to work out (ADR 0038)."""
-    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+    """How well an assessment is backed is its reader's to work out (ADR 0038)."""
+    _write(tmp_path / "Docs" / "scan.md", "id: scan\ntype: doc\n")
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
@@ -600,14 +600,14 @@ def test_a_declared_link_field_is_an_edge_named_after_the_field(tmp_path: Path) 
         name="note",
         file_pattern="Notes/{slug}.md",
         shape="leaf",
-        fields=(FieldSpec(name="employer", type="list[link[company]]"),),
+        fields=(FieldSpec(name="employer", type="list[link[org]]"),),
     )
-    _write(tmp_path / "Companies" / "1-acme" / "README.md", _company(statements=""))
+    _write(tmp_path / "Orgs" / "1-acme" / "README.md", _org(statements=""))
     _write(tmp_path / "Notes" / "robin.md", "id: robin\ntype: note\nemployer:\n  - '[[Acme]]'\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         out = {(e.edge_type, e.target_uri, e.origin) for e in store.outgoing("kay://entity/note/robin")}
-        assert ("employer", _COMPANY_SUBJECT, "wikilink") in out
+        assert ("employer", _ORG_SUBJECT, "wikilink") in out
 
 
 def _statement_nodes_of(store: GraphStore, subject: str) -> list[str]:
@@ -617,18 +617,18 @@ def _statement_nodes_of(store: GraphStore, subject: str) -> list[str]:
 def test_removing_a_statement_sweeps_its_node_and_edges(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
     two = "statements:\n  - content: first\n    link: '[[robin]]'\n  - content: second\n"
-    path = tmp_path / "Companies" / "1-acme" / "README.md"
-    _write(path, _company(statements=two))
+    path = tmp_path / "Orgs" / "1-acme" / "README.md"
+    _write(path, _org(statements=two))
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        assert len(_statement_nodes_of(store, _COMPANY_SUBJECT)) == 2
+        assert len(_statement_nodes_of(store, _ORG_SUBJECT)) == 2
         removed = _stmt_uri("first")
         assert store.get_node(removed) is not None
 
         # Drop the first statement, keep the second.
-        _write(path, _company(statements="statements:\n  - content: second\n"))
+        _write(path, _org(statements="statements:\n  - content: second\n"))
         index_vault(tmp_path, _reify_schemas(), store)
-        remaining = _statement_nodes_of(store, _COMPANY_SUBJECT)
+        remaining = _statement_nodes_of(store, _ORG_SUBJECT)
         assert remaining == [_stmt_uri("second")]
         assert store.get_node(removed) is None
         # The removed statement's link edge is gone (no orphan edge).
@@ -638,14 +638,14 @@ def test_removing_a_statement_sweeps_its_node_and_edges(tmp_path: Path) -> None:
 def test_reindex_is_idempotent_for_statements(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    link: '[[robin]]'\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: employer\n    link: '[[robin]]'\n"),
     )
 
     def _snapshot(store: GraphStore) -> tuple[set, set]:
         nodes = {n.uri for n in store.all_nodes(visibility=FULL)}
         stmt = _stmt_uri("employer")
-        edges = {(e.source_uri, e.edge_type, e.target_uri) for e in store.outgoing(_COMPANY_SUBJECT) + store.outgoing(stmt)}
+        edges = {(e.source_uri, e.edge_type, e.target_uri) for e in store.outgoing(_ORG_SUBJECT) + store.outgoing(stmt)}
         return nodes, edges
 
     with GraphStore.open(":memory:") as store:
@@ -657,18 +657,18 @@ def test_reindex_is_idempotent_for_statements(tmp_path: Path) -> None:
 
 def test_identical_content_collapses_to_one_node(tmp_path: Path) -> None:
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: same\n  - content: same\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: same\n  - content: same\n"),
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        assert _statement_nodes_of(store, _COMPANY_SUBJECT) == [_stmt_uri("same")]
+        assert _statement_nodes_of(store, _ORG_SUBJECT) == [_stmt_uri("same")]
 
 
 def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: a claim\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: a claim\n"),
     )
     schemas = _reify_schemas()
     with GraphStore.open(":memory:") as store:
@@ -683,8 +683,8 @@ def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
 def test_statement_is_reachable_by_backlinks_of_its_link_target(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    link: '[[robin]]'\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: employer\n    link: '[[robin]]'\n"),
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
@@ -696,8 +696,8 @@ def test_statement_is_reachable_by_backlinks_of_its_link_target(tmp_path: Path) 
 def test_statement_attributed_to_emits_an_edge_distinct_from_evidence(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
     _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    attributed_to: '[[robin]]'\n"),
+        tmp_path / "Orgs" / "1-acme" / "README.md",
+        _org(statements="statements:\n  - content: employer\n    attributed_to: '[[robin]]'\n"),
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
@@ -777,7 +777,7 @@ def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("rel", "frontmatter", "strength", "id_"),
     [
-        pytest.param("Artifacts/scan.md", "id: scan\ntype: artifact\n", "documented", "scan", id="kind_default_strength_is_queryable"),
+        pytest.param("Docs/scan.md", "id: scan\ntype: doc\n", "documented", "scan", id="kind_default_strength_is_queryable"),
         pytest.param(
             "Sources/paper.md", "id: paper\ntype: source\n", "corroborated", "paper", id="source_kind_default_strength_is_corroborated"
         ),
@@ -792,7 +792,7 @@ def test_kind_default_strength_is_queryable(tmp_path: Path, rel: str, frontmatte
 
 
 def test_authored_strength_overrides_default(tmp_path: Path) -> None:
-    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\nstrength: corroborated\n")
+    _write(tmp_path / "Docs" / "scan.md", "id: scan\ntype: doc\nstrength: corroborated\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         assert {n.id for n in store.query_nodes(where={"strength": "corroborated"}, limit=50)} == {"scan"}

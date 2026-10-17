@@ -35,13 +35,13 @@ Feature: Find, then read
 
   @pending @model
   Scenario: A question in the agent's words, with another wording, leads to the decision and its evidence
-    Given a claim "Tide tables lag a week" with:
+    Given an assessment "Tide tables lag a week" with:
       """
-      {"id": "5", "parent": "project/7", "body": "## Claim\nThe tide tables lag by a week.\n"}
+      {"id": "5", "parent": "project/7", "body": "## Assessment\nThe tide tables lag by a week.\n"}
       """
     And a decision "Cache tide tables for a day" with:
       """
-      {"id": "1", "parent": "project/7", "fields": {"evidence": ["claim/5"], "decided_by": "person/robin"}, "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"}
+      {"id": "1", "parent": "project/7", "fields": {"evidence": ["assessment/5"], "decided_by": "person/robin"}, "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"}
       """
     When the agent calls "find" with:
       """
@@ -50,7 +50,7 @@ Feature: Find, then read
     Then the first result is "decision/1"
     And the result matches:
       """
-      {"items": [{"ref": "decision/1", "related": [{"ref": "claim/5", "edge": "evidence"}]}]}
+      {"items": [{"ref": "decision/1", "related": [{"ref": "assessment/5", "edge": "evidence"}]}]}
       """
     When the agent reads the section the first result points at
     Then the section text contains "We cache the tide tables for one day."
@@ -91,15 +91,15 @@ Feature: Find, then read
 
   @bug:a2kay-p0h0.73
   Scenario: A transcript on one long line is read part by part without looping
-    Given an artifact "Harbor call transcript" with id "20" and a long body:
+    Given a doc "Harbor call transcript" with id "20" and a long body:
       """
       <filler 90000> the anchor is rusty
       """
     When the agent finds "rusty"
-    Then the first result is "artifact/20"
+    Then the first result is "doc/20"
     When the agent reads the section the first result points at
     Then the section text contains "the anchor is rusty"
-    When the agent reads "artifact/20"
+    When the agent reads "doc/20"
     Then the result field "meta.version" ends with "~part"
     And every part in the outline reads back the whole body, none repeated
 
