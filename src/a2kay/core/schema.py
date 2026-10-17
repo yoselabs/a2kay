@@ -83,7 +83,7 @@ CheckName = Literal[
     # the write-input check only, never a finding over a whole file.
     "wrong_type",
     "link_not_found",
-    # Content rules (content-homes D3, ADR 0051): refused at write, reported by the doctor.
+    # Content rules (content-homes D3, ADR 0052): refused at write, reported by the doctor.
     "title_markup",
     "path_link",
     "link_label_mismatch",

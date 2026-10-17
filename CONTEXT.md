@@ -111,7 +111,7 @@ a file repeats the placement and leaves the file on its next write.
 **What a kind's body is for** (`body:` on the kind): `expected` (refused empty), `none` (refused
 written), `optional`, or `derived` (read off `projection`, never declared). A kind says when an
 expected body may stay empty on the condition that names the state: `{when: {status: refused},
-require: [refused_because], body: optional}` (ADR 0051). Code: `EntityType.body_policy`,
+require: [refused_because], body: optional}` (ADR 0052). Code: `EntityType.body_policy`,
 `Condition.body`, check `body_policy`.
 
 ### guidance
@@ -239,7 +239,7 @@ The **identifier of a validation rule** (e.g. `id_written_twice`, `type_mismatch
 `composition_unknown_type`). Canonical: **check**. Code: `CheckName`, the `check` field.
 
 ### write rule
-**A rule checked before data enters the vault**, refused with its fix (ADR 0051). Every rule a2kay
+**A rule checked before data enters the vault**, refused with its fix (ADR 0052). Every rule a2kay
 holds an entity to is one: a2kay cannot write what breaks its own rules. A warning survives only
 where the advice is truly optional (a [waiting link](#waiting-link), `duplicate_body`), and a write
 returns every one in its result. Code: `ValidationService.validate_entity`, `content_checks`.
@@ -489,7 +489,7 @@ canonical link (that is the [wikilink](#wikilink) spelling's name for the same f
 **A link field value naming an entity not created yet**: a name stored as written (`[[Fabrikam]]`)
 or a `type/id` stored as its anchor (`[[decision/2]]`); its edge has no target, and it binds when the
 entity appears. A forward reference is how notes get written, so a waiting link is never refused; the
-write returns an `unbound_link` warning naming the nearest entities (ADR 0051). Its read is
+write returns an `unbound_link` warning naming the nearest entities (ADR 0052). Its read is
 `{ref: null, title}`. A body `[[link]]` is a [mention](#mention) and must bind now: the vault holds no
 broken mention.
 

@@ -1,5 +1,5 @@
 ---
-id: 0051
+id: 0052
 title: Every rule is a write rule; the doctor runs the same rules for data that arrived without a write
 statement: a2kay cannot write what breaks its rules: each is checked before data lands and refused with its fix; the doctor runs the same rules on data that arrived without a write.
 concerns: [ontology]
@@ -8,7 +8,7 @@ decided_by: owner
 updated: 2026-10-17
 ---
 
-# 0051 — Every rule is a write rule; the doctor runs the same rules for data that arrived without a write
+# 0052 — Every rule is a write rule; the doctor runs the same rules for data that arrived without a write
 
 ## Context
 

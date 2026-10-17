@@ -30,7 +30,7 @@ the file holds the reasons, the rejected options and the history.
 - [0037](0037-core-kinds.md) **Core kinds — what the engine names, it ships**: A kind the engine depends on is a core kind: packaged in code, always registered, never deletable; profile is the only one; bundled jobs declare their kinds; inbox_file becomes dropped_file.
 - [0038](0038-links-are-declared-in-the-ontology.md) **Links are declared in the ontology; the engine names no claim feature**: The ontology declares links, inline item kinds and field defaults; the engine names no claim feature; links are written [[target]]; edges are named after their field; basis is the reader's.
 - [0043](0043-ontology-v2-one-job-per-kind.md) **Ontology v2 — one job per kind**: Ontology v2: every kind has one job, in four layers (documents, signal, claim, option/decision/question/probe) plus lists, capture and containers; enforcement is generic kind conditions.
-- [0051](0051-every-rule-is-a-write-rule.md) **Every rule is a write rule; the doctor runs the same rules for data that arrived without a write**: a2kay cannot write what breaks its rules: each is checked before data lands and refused with its fix; the doctor runs the same rules on data that arrived without a write.
+- [0052](0052-every-rule-is-a-write-rule.md) **Every rule is a write rule; the doctor runs the same rules for data that arrived without a write**: a2kay cannot write what breaks its rules: each is checked before data lands and refused with its fix; the doctor runs the same rules on data that arrived without a write.
 
 ## process
 

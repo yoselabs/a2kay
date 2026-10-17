@@ -398,7 +398,7 @@ class GraphRouter(verb.Router):
         content rules included), the cross-entity ones (a title, alias or body twice; a name
         hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
         reaches the vault without a write — a hand edit, a migration, a pull — so this is how
-        it is checked, by the same rules (ADR 0051). Reads every file, which is why it is not on the agent surface.
+        it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
         Writes nothing. ``a2kay doctor`` exits 1 on a warn or block finding.
         """
         report = await self.validate_vault()
@@ -430,7 +430,7 @@ class GraphRouter(verb.Router):
                 for f in result.errors
             )
         rows.extend(self._removed_plugin_notes(read))
-        # The cross-entity content rules (content-homes D3, ADR 0051): over the same entities.
+        # The cross-entity content rules (content-homes D3, ADR 0052): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
             for f in content_findings(read, schemas)

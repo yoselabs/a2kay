@@ -53,7 +53,7 @@ def refuse_blocked(result: ValidationResult) -> list[str]:
     go; ``link_target_kind`` instead when every one is a link to a kind its field does
     not take. A domain invariant, so both stores call it.
 
-    A write that passes returns the advice it earned (ADR 0051): each warning a write may report,
+    A write that passes returns the advice it earned (ADR 0052): each warning a write may report,
     as ``check: reason``, for the result's ``warnings``; never silently dropped.
     """
     if not result.is_block:
@@ -70,7 +70,7 @@ def refuse_blocked(result: ValidationResult) -> list[str]:
     raise ValidationFailedError(msg, details={"findings": findings})
 
 
-#: Warnings about a file's own state that the doctor reports and a write does not (ADR 0051): a value
+#: Warnings about a file's own state that the doctor reports and a write does not (ADR 0052): a value
 #: the file already held that does not fit (`type_coerce`; a value a write sends is `wrong_type`), and
 #: the ones about a vault rather than the entity written.
 DOCTOR_ONLY: frozenset[str] = frozenset(
@@ -136,7 +136,7 @@ class SaveOutcome(BaseModel):
 
     entity: Entity
     changed: bool
-    #: The advice the write earned (``check: reason``), which the result carries (ADR 0051).
+    #: The advice the write earned (``check: reason``), which the result carries (ADR 0052).
     warnings: list[str] = []
 
 
@@ -147,7 +147,7 @@ class CreateOutcome(BaseModel):
 
     entity: Entity
     companions: list[Entity] = []
-    #: The advice the write earned (``check: reason``), which the result carries (ADR 0051).
+    #: The advice the write earned (``check: reason``), which the result carries (ADR 0052).
     warnings: list[str] = []
 
 

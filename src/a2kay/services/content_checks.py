@@ -1,4 +1,4 @@
-"""Content rules — how an entity reads, beyond its fields fitting its kind (content-homes D3, ADR 0051).
+"""Content rules — how an entity reads, beyond its fields fitting its kind (content-homes D3, ADR 0052).
 
 A vault can satisfy every field rule and still read badly: a title that holds link markup, a body
 that links a file path the graph cannot see, a link whose label names a different entity, a fact

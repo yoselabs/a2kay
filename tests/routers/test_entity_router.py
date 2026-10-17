@@ -272,7 +272,7 @@ def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path, vault: Vault
 
 
 def test_a_warning_the_write_earned_comes_back_in_the_result(vault: Vault) -> None:
-    """ADR 0051: nothing is dropped between the validator and the result. A kind that turns a rule
+    """ADR 0052: nothing is dropped between the validator and the result. A kind that turns a rule
     down to a warning still tells the writer, on create and on update."""
     note = vault.ontology.get("note")
     vault.ontology.upsert(note.model_copy(update={"body": "expected", "validation_overrides": {"body_policy": "warn"}}))

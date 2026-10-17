@@ -11,7 +11,7 @@ next verb runs):
 - a name with several refuses the write with ``ambiguous_ref`` and the candidates;
 - a name with none among the accepted kinds and exactly one outside them binds to that one,
   so validation refuses the wrong kind (``link_target``);
-- a link to an entity not created yet **waits** (a2kay-6x01.11, ADR 0051): a plain name is stored
+- a link to an entity not created yet **waits** (a2kay-6x01.11, ADR 0052): a plain name is stored
   as text, a ``type/id`` as its anchor; either is a waiting ``frontmatter_ref`` that binds when the
   entity appears, and the write returns an ``unbound_link`` warning naming the nearest entities;
 - ``link_not_found`` is for a value that can never bind: an address of a kind that does not exist

@@ -294,7 +294,7 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
 
 
 def kind_structure(ontology: OntologyStore, kind: str, *, constitution: Constitution | None = None) -> KindStructure:
-    """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0051).
+    """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
 
     Every rule a write of the kind applies is here, read off the kind itself: its fields with
     the conditions that require them, its body policy and when an expected body may stay empty,

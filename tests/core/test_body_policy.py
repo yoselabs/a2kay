@@ -92,7 +92,7 @@ def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, Any], body: str) ->
 
 
 def test_the_finding_blocks_by_default() -> None:
-    """A body against its kind is refused before it is written (ADR 0051)."""
+    """A body against its kind is refused before it is written (ADR 0052)."""
     svc = ValidationService(schemas={"t": _type(body="none")})
     result = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose."))
     assert result.severity == "block"

@@ -1068,7 +1068,7 @@ class KindAspect(_Lean):
 
 
 class KindBody(_Lean):
-    """What a kind's body is for (ADR 0051): ``policy`` expected|none|optional|derived, and the
+    """What a kind's body is for (ADR 0052): ``policy`` expected|none|optional|derived, and the
     states in which an ``expected`` body may stay empty (``status: refused with refused_because``)."""
 
     _OMIT: ClassVar[tuple[str, ...]] = ("empty_when",)
@@ -1079,7 +1079,7 @@ class KindBody(_Lean):
 
 class KindStructure(_Lean):
     """One kind's whole contract: what ``intro(kind=…)`` returns, every rule a write of it applies
-    (ADR 0051). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
+    (ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
     sections whose heading is a field of the kind."""
 
     _OMIT: ClassVar[tuple[str, ...]] = (

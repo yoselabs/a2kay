@@ -272,7 +272,7 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     def _same_body(self, entity: Entity, visibility: Visibility) -> list[str]:
         """``duplicate_body`` advice: other entities of the kind hold this long body. A template body is
-        no crime, so the write lands and is told (ADR 0051); the doctor lists the same pairs."""
+        no crime, so the write lands and is told (ADR 0052); the doctor lists the same pairs."""
         digest = body_digest(entity.body)
         if digest is None:
             return []
@@ -293,7 +293,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         parent: EntityURI | None,
         visibility: Visibility,
     ) -> None:
-        """Refuse a write that makes a name stop meaning one thing in its scope (ADR 0050, 0051), before
+        """Refuse a write that makes a name stop meaning one thing in its scope (ADR 0050, 0052), before
         anything is written: a create titled like another of its kind under the same parent
         (``duplicate_entity``), and an alias or handle the write adds that another entity under that
         parent already answers to (``duplicate_alias``). ``current`` is the entity an update changes;

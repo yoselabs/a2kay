@@ -73,7 +73,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # that lets a body stay empty in some state says so with a condition's `body: optional` (a
     # refused option). The first save of a document about to be written is one create with a body.
     "body_policy": "block",
-    # The rest stay warn, each for its own reason; a write never reports them (ADR 0051):
+    # The rest stay warn, each for its own reason; a write never reports them (ADR 0052):
     #   type_coerce   — a value a write SENDS that does not fit is `wrong_type`, refused; this one
     #                   is a value a file already holds, which the doctor reports.
     #   broken_ref    — a [[wikilink]] or a name in a link field that names nothing yet is a
@@ -119,7 +119,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # over a whole file, so a file written before the rule still reads, indexes and gates.
     "wrong_type": "block",
     "link_not_found": "block",
-    # Content rules (content-homes D3, ADR 0051): each is checked before a write lands and refused
+    # Content rules (content-homes D3, ADR 0052): each is checked before a write lands and refused
     # with its fix; the doctor runs the same rule over files that arrived without a write.
     "title_markup": "block",
     "path_link": "block",

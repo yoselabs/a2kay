@@ -82,7 +82,7 @@ def test_a_retry_after_a_timeout_makes_no_twin(c: Components) -> None:
 
 
 def test_different_content_under_the_same_title_is_refused_as_a_twin(c: Components) -> None:
-    """One kind, one parent, one title (ADR 0051): the refusal names the first and says to update it."""
+    """One kind, one parent, one title (ADR 0052): the refusal names the first and says to update it."""
     first = _capture(c, body="One.")
     with pytest.raises(ValidationFailedError) as caught:
         _capture(c, body="Two.")

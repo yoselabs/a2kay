@@ -219,7 +219,7 @@ class OntologyRouter(verb.Router):
 
     def _guard_schema_consistency(self, new_schema: EntityType) -> None:
         """Block a register/update whose *own* type has a ``file_pattern`` that
-        contradicts its cardinality (ADR 0027 D-5) or its declared ``shape`` (ADR 0051).
+        contradicts its cardinality (ADR 0027 D-5) or its declared ``shape`` (ADR 0052).
         Both are self-contained: they read only the kind being written.
 
         A *composition* entry naming a not-yet-registered child type is NOT
@@ -229,7 +229,7 @@ class OntologyRouter(verb.Router):
         block-vs-warn clause in favor of its concrete validate_vault scenario).
         """
         candidate = {**self._store.schemas, new_schema.name: new_schema}
-        # A declared shape the pattern contradicts is the kind's author and its file disagreeing (ADR 0051): refused
+        # A declared shape the pattern contradicts is the kind's author and its file disagreeing (ADR 0052): refused
         # here, where the kind is written, never on an entity write. A hand-edited kind file stays the doctor's warning.
         refused = {"pattern_cardinality_mismatch", "schema_shape_mismatch"}
         offending = [f for f in schema_findings(candidate) if f.type_ == new_schema.name and f.check in refused]

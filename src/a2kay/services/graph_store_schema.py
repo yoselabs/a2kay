@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS node (
     -- create within its window returns this node instead of making a twin.
     create_fp         TEXT,
     -- A digest of a non-trivial body (``content_checks.body_digest``), NULL for a short or
-    -- heading-only one: a create whose body another entity of its kind holds is told so (ADR 0051).
+    -- heading-only one: a create whose body another entity of its kind holds is told so (ADR 0052).
     body_digest       TEXT,
     -- Sensitivity as a rank, 0 normal < 1 private < 2 restricted (entity-sensitivity D3).
     -- ``own`` is the entity's mark, else its kind's default, written at upsert;

@@ -209,7 +209,7 @@ def test_an_alias_inside_a_project_that_hides_a_name_outside_is_found(tmp_path: 
 
 
 def test_a_title_inside_a_project_like_one_outside_is_no_shadowing(tmp_path: Path) -> None:
-    """Nobody writes a long title as a link; a template title or an absorbed capture's is not a hazard (ADR 0051)."""
+    """Nobody writes a long title as a link; a template title or an absorbed capture's is not a hazard (ADR 0052)."""
     report = _doctor(
         tmp_path,
         {

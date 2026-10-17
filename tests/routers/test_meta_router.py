@@ -333,7 +333,7 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert company.targets == ["company"]
 
 
-# --- intro(kind=…) is the kind's whole contract (a2kay-6x01.4, ADR 0051) ------------------
+# --- intro(kind=…) is the kind's whole contract (a2kay-6x01.4, ADR 0052) ------------------
 
 
 def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
@@ -356,7 +356,7 @@ def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
     assert signal.constitution is not None and "Strength describes the evidence" in signal.constitution
 
 
-#: What one kind's contract may cost an agent's context. Measured at ADR 0051: the largest kernel
+#: What one kind's contract may cost an agent's context. Measured at ADR 0052: the largest kernel
 #: kind (signal, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
 #: more rule section, and a kind past it says too much for one read.
 _KIND_BUDGET = 5_120

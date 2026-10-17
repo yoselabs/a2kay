@@ -140,7 +140,7 @@ questions:
     call: {tool: intro, args: {kind: capture}}
     expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
     # base's three link fields (relations-vocabulary) ride on every kind's description, and since
-    # ADR 0051 every rule a write applies does too: id, placement, body, attach (1,927 B measured).
+    # ADR 0052 every rule a write applies does too: id, placement, body, attach (1,927 B measured).
     max_bytes: 2200
     needs: []
 
