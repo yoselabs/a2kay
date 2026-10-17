@@ -44,12 +44,14 @@ import sqlite_sidecar
 import sqlite_vec
 from anyembed import EmbeddingCache
 
+from a2kay.core.attachments import attachments_dir
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
+from a2kay.services.projection import readable
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
 from a2kay.services.search.fuzzy import SETTINGS
@@ -60,6 +62,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
     from contextlib import AbstractContextManager
 
+    from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
 
@@ -69,7 +72,7 @@ if TYPE_CHECKING:
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 7  # 7: a chunk inside a line too long for one read part names its own characters
+SCHEMA_VERSION = 8  # 7: a chunk inside a line too long for one read part names its own characters; 8: attachment text (ADR 0054)
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
@@ -114,12 +117,29 @@ class _Row:
     section: str | None = None
     #: The owning entity's effective sensitivity rank (entity-sensitivity D4).
     sens: int = 0
+    #: The attachment whose text the chunk is, read with ``attachment(format="text")`` (ADR 0054).
+    attachment: str | None = None
 
     def values(self) -> tuple[object, ...]:
-        return (self.node_uri, self.type_, self.file, self.line, self.body, self.title, self.parent, self.heading, self.section, self.sens)
+        return (
+            self.node_uri,
+            self.type_,
+            self.file,
+            self.line,
+            self.body,
+            self.title,
+            self.parent,
+            self.heading,
+            self.section,
+            self.sens,
+            self.attachment,
+        )
 
 
-_INSERT = "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section, sens) VALUES (?,?,?,?,?,?,?,?,?,?)"
+_INSERT = (
+    "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section, sens, attachment) "
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+)
 
 #: A chunk's own row and the row carrying its parent's title (that entity's first titled chunk).
 _WITH_PARENT = (
@@ -152,7 +172,7 @@ _SCHEMA = (
         "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT, "
         # The owning entity's effective sensitivity rank: every read filters on it in SQL,
         # before ranking (entity-sensitivity D4, D7).
-        "sens INTEGER NOT NULL DEFAULT 0)"
+        "sens INTEGER NOT NULL DEFAULT 0, attachment TEXT)"
     ),
     "CREATE INDEX search_chunks_file ON search_chunks(file)",
     "CREATE INDEX search_chunks_key ON search_chunks(coalesce(node_uri, file))",
@@ -486,6 +506,7 @@ class SearchStore:
             for c in chunk_markdown(entity.body)
         ]
         rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel, parent=parent))
+        rows.extend(_attachment_rows(vault / rel, entity, rel, parent=parent))
         schema = schemas.get(entity.type)
         # The file's own mark and its kind's default, raised by what the graph derived for
         # the entity and its container: a new child of a restricted project is restricted
@@ -729,10 +750,18 @@ class SearchStore:
         return [(r[0], r[1]) for r in rows]
 
     def chunk(self, cid: int) -> dict[str, Any] | None:
-        row = self._row("SELECT node_uri, type, file, line, body, section FROM search_chunks WHERE cid = ?", [cid])
+        row = self._row("SELECT node_uri, type, file, line, body, section, attachment FROM search_chunks WHERE cid = ?", [cid])
         if row is None:
             return None
-        return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4], "section": row[5]}
+        return {
+            "node_uri": row[0],
+            "type_": row[1],
+            "file": row[2],
+            "line": row[3],
+            "body": row[4],
+            "section": row[5],
+            "attachment": row[6],
+        }
 
     def best_by_key(self, qemb: list[float] | None, keys: Collection[str], *, visibility: Visibility) -> dict[str, int]:
         """Each key's chunk nearest ``qemb``; without a vector (or an embedded chunk), its first chunk."""
@@ -818,6 +847,25 @@ def _frontmatter_chunk_rows(
     identity_text = "\n".join([title, *aliases] if title is not None else aliases)
     if identity_text.strip():
         rows.append(_Row(node_uri, type_, rel, 1, identity_text, title, parent))
+    return rows
+
+
+def _attachment_rows(path: Path, entity: Entity, rel: str, *, parent: str | None) -> list[_Row]:
+    """The chunks of the entity's attachment text, under the entity (ADR 0054): each binary's
+    projection and each prose file (a transcript), so a deck or a call is found by what it says."""
+    if entity.meta is None or not entity.meta.attachments:
+        return []
+    folder = attachments_dir(path)
+    node_uri = str(entity.ref)
+    rows: list[_Row] = []
+    for entry in entity.meta.attachments:
+        text = readable(folder, entry)
+        if text is None:
+            continue
+        rows.extend(
+            _Row(node_uri, entity.type, rel, c.line, c.text, entity.title, parent, _path(c.headings), None, attachment=entry.name)
+            for c in chunk_markdown(text)
+        )
     return rows
 
 

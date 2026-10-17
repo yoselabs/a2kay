@@ -1,7 +1,6 @@
 """The wire speaks fields and meta, never storage (entity-is-fields-and-meta D9; mcp-wire-v2).
 
-`entity.create`/`update` take `title`, `fields` and the server-owned arguments that exist
-(`created` on create, `projection` on update); `read` returns `title`, `fields` and a typed
+`entity.create`/`update` take `title` and `fields`; `read` returns `title`, `fields` and a typed
 `meta`. A server-owned key inside `fields` is refused, never silently dropped, and nothing
 on the wire names a path, a slug or a frontmatter mapping. The refusals of the arguments are
 rows of `tests/routers/test_entity_args.py`; what a write and a read carry is pinned here.
@@ -44,22 +43,6 @@ def _read(router: EntityRouter, ref: str = "project/7") -> EntityRead:
 
 
 # --- in -----------------------------------------------------------------------------
-
-
-def test_projection_is_set_as_projection_state(tmp_path: Path) -> None:
-    router, _ = _router(tmp_path)
-    run(router.create(type_="doc", id_="deck", parent="project/7", title="Deck"))
-    run(
-        router.update(
-            ref="doc/deck",
-            version=_read(router, "doc/deck").meta.version,
-            projection={"status": "done", "engine": "markitdown", "fidelity": "high"},
-        )
-    )
-    read = _read(router, "doc/deck")
-    assert read.meta.projection == ProjectionInfo(status="done", engine="markitdown", fidelity="high")
-    assert "projection_status" not in read.fields
-    assert "projection" not in read.fields
 
 
 @pytest.mark.parametrize("argument", ["slug", "args", "frontmatter", "path", "file_path"])
@@ -123,7 +106,6 @@ def test_the_envelope_carries_only_defaults_when_nothing_else_applies(tmp_path: 
     meta = _read(router).meta
     assert meta.defaulted == ["status", "horizon"]
     assert meta.attachments == []
-    assert meta.projection is None
     assert meta.truncated is None
 
 
@@ -136,14 +118,16 @@ def test_the_envelope_lists_attachments(tmp_path: Path) -> None:
     assert [(a.name, a.size, a.role) for a in atts] == [("brief.txt", 6, "supporting")]
 
 
-def test_the_envelope_and_the_store_agree(tmp_path: Path) -> None:
+def test_the_envelope_and_the_store_agree_on_an_attachments_projection(tmp_path: Path) -> None:
     router, vault = _router(tmp_path)
-    run(router.create(type_="doc", id_="deck", parent="project/7", title="Deck"))
-    run(router.update(ref="doc/deck", version=_read(router, "doc/deck").meta.version, projection={"status": "pending"}))
-    read = _read(router, "doc/deck")
-    assert read.meta.projection == ProjectionInfo(status="pending")
-    stored = frontmatter_io.read(vault / "Projects" / "007-acme" / "docs" / "deck.md").frontmatter
-    assert stored["projection_status"] == "pending"
+    src = tmp_path / "brief.html"
+    src.write_text("<p>brief</p>\n")
+    run(router.update(ref="project/7", version=_read(router).meta.version, attach=Attach(local_file=str(src))))
+    (att,) = _read(router).meta.attachments
+    assert att.projection == ProjectionInfo(status="pending")
+    stored = frontmatter_io.read(vault / ACME).frontmatter
+    assert stored["attachments"][0]["projection"] == {"status": "pending"}
+    assert "projection" not in _read(router).fields
 
 
 # --- the refusal ----------------------------------------------------------------------

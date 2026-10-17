@@ -130,6 +130,9 @@ class FakeCtxBase:
     def write_distilled(self, **kwargs: Any) -> Any:
         raise NotImplementedError
 
+    def write_projection(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: Any = "hybrid", limit: int = 8) -> Any:
         raise NotImplementedError
 

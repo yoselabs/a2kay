@@ -33,9 +33,10 @@ from any_markdown import Markdown, WikiLink, parse_one
 from lean_wire import is_empty
 from pydantic import Field
 
-from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_media, text_window
+from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_media, projection_name, text_window
 from a2kay.core.body_edits import apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
+from a2kay.core.entity import AttachmentProjection
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
@@ -92,7 +93,7 @@ if TYPE_CHECKING:
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
-    from a2kay.services.entity_store import EntityStore
+    from a2kay.services.entity_store import AttachmentRef, EntityStore
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
@@ -344,7 +345,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             existing: list[dict[str, Any]] = []
             ref = onto
         else:
-            existing = [a.model_dump() for a in onto.meta.attachments] if onto.meta is not None else []
+            existing = [a.stored() for a in onto.meta.attachments] if onto.meta is not None else []
             ref = onto.ref.anchor
         with _attach_arguments():
             data, default = attach_rules.read_local_file(attach.local_file, self._vault)
@@ -368,7 +369,6 @@ class EntityRouter(EntityHelpers, verb.Router):
         edits: list[BodyEdit] | None = None,
         force: bool = False,
         attach: Attach | None = None,
-        projection: dict[str, Any] | None = None,
     ) -> WriteResult:
         """Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
@@ -386,7 +386,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         visibility = base_visibility(call)
         address = self._address(ref, visibility)
         schema = self._schema(address.type)
-        patch = patch_args(schema.fields, title=title, fields=fields, add=add, remove=remove, projection=projection)
+        patch = patch_args(schema.fields, title=title, fields=fields, add=add, remove=remove)
         new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
@@ -458,8 +458,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | None,
         staged: tuple[bytes, str] | None,
     ) -> tuple[bool, list[str]]:
-        """Write a checked update: the fields and body, then the move, the projection and the
-        attachment. Whether anything changed, and the warnings the save earned."""
+        """Write a checked update: the fields and body, then the move and the attachment.
+        Whether anything changed, and the warnings the save earned."""
         # Links already in the file are anchored when they bind uniquely — on a write
         # that changes something, never as a write of their own (D7a).
         sent = {*save.fields, *save.patch.adding, *save.patch.removing}
@@ -480,8 +480,6 @@ class EntityRouter(EntityHelpers, verb.Router):
             self._check_composition_or_raise(child_type=address.type, parent_ref=_ref_text(new_parent))
             self._store.move(address, parent=new_parent, if_version=None, force=save.force)
             changed = True
-        if save.patch.projection is not None:
-            changed = self._store.set_projection(address, save.patch.projection).changed or changed
         return self._attach_staged(address, attach, staged) or changed, outcome.warnings
 
     @verb.write(surfaces=_SPOKE)
@@ -504,6 +502,46 @@ class EntityRouter(EntityHelpers, verb.Router):
         async with self._store.write():
             overlay = self._store.write_overlay(address, suffix=vault_paths.DERIVED_SUFFIX, fields=fields or {}, body=body)
         return WriteResult(ref=address.anchor, version=overlay.version, changed=True)
+
+    @verb.write(surfaces=_SPOKE)
+    @audited("entity.write_projection")
+    async def write_projection(
+        self,
+        *,
+        ref: str,
+        name: str,
+        sha256: str | None,
+        status: Literal["done", "failed"],
+        text: str | None = None,
+        engine: str | None = None,
+        fidelity: str | None = None,
+        lost: list[str] | None = None,
+        reason: str | None = None,
+    ) -> WriteResult:
+        """Write attachment ``name``'s projection beside it and record it on its manifest entry (ADR 0054).
+
+        The projection job's verb, never an agent's: a projection is server-written. ``sha256`` is the
+        hash the entry recorded for the bytes converted (``None`` for one recorded before hashes); an
+        entry that holds other bytes by now is left alone
+        (``changed: false``), and the job's next run converts the new ones. ``text`` is the Markdown of
+        a ``done`` projection. Like ``write_distilled`` it publishes no change event, so a job triggered
+        by writes is never re-fired by its own output; the entity is re-indexed, so the projection is
+        found by search under the entity.
+        """
+        address = self._address(ref, base_visibility(current_call()))
+        written = text if status == "done" else None
+        mirror = AttachmentProjection(
+            status=status,
+            file=projection_name(name) if written is not None else None,
+            engine=engine,
+            fidelity=fidelity,
+            lost=lost or None,
+            reason=reason,
+        )
+        async with self._store.write():
+            changed = self._store.record_projection(address, name, sha256=sha256, projection=mirror, text=written)
+            entity = self._store.get(address)
+        return WriteResult(ref=address.anchor, version=_version(entity), changed=changed)
 
     @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
@@ -573,9 +611,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         bound: Literal["wire", "store"] = "wire",
     ) -> AttachmentResult:
         """Get an entity's attachment: its bytes (up to 1 MiB), with `format` "link" its name, type and size, or with
-        `format` "text" a text, JSON or CSV attachment of any size as text: `lines` "A-B" ("A" reads to the end; line
-        1 by default), at most 64 KB of whole lines, returned with the range read and the file's line_count. `name`
-        picks one; without it, the only one.
+        `format` "text" a text file, or a PDF, deck or page as its Markdown projection: `lines` "A-B" ("A" reads to the
+        end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks
+        one; without it, the only one.
         """
         if format_ not in {"bytes", "link", "text"}:
             msg = f"unknown attachment format: {format_!r}"
@@ -599,14 +637,18 @@ class EntityRouter(EntityHelpers, verb.Router):
         found = self._store.read_attachment(address, name, limit=limit)
         return AttachmentResult(ref=wire_ref, name=found.name, media_type=found.media_type, size=found.size, bytes=found.data)
 
-    tools = (read, create, update, delete, write_distilled, attachment)
+    tools = (read, create, update, delete, write_distilled, write_projection, attachment)
 
     # --- helpers ----------------------------------------------------------
 
     def _attachment_text(self, address: EntityURI, wire_ref: str, name: str | None, lines: str | None) -> AttachmentResult:
-        """A window of a text attachment's lines. The whole file is read on the server, up to the
-        store cap; only the window crosses the wire (attachment-text-reads)."""
+        """A window of a text attachment's lines, or of a binary's projection (ADR 0054). The whole
+        file is read on the server, up to the store cap; only the window crosses the wire
+        (attachment-text-reads)."""
         located = self._store.describe_attachment(address, name)
+        mirror = self._projection_of(address, located.name)
+        if mirror is not None and (mirror.status != "none" or not is_text_media(located.media_type)):
+            return self._projection_text(address, wire_ref, located, mirror, lines)
         if not is_text_media(located.media_type):
             msg = f"invalid_argument: {located.name} is {located.media_type}, not text"
             raise InvalidArgumentError(
@@ -627,6 +669,38 @@ class EntityRouter(EntityHelpers, verb.Router):
             text=window,
             lines=f"{first}-{last}",
             line_count=total,
+        )
+
+    def _projection_of(self, address: EntityURI, name: str) -> AttachmentProjection | None:
+        meta = self._store.get(address).meta
+        entry = next((a for a in meta.attachments if a.name == name), None) if meta is not None else None
+        return entry.projection if entry is not None else None
+
+    def _projection_text(
+        self, address: EntityURI, wire_ref: str, located: AttachmentRef, mirror: AttachmentProjection, lines: str | None
+    ) -> AttachmentResult:
+        """A window of a binary attachment's projection, or why there is none to read yet."""
+        if mirror.status != "done" or mirror.file is None:
+            reason = {"pending": "is not projected yet", "failed": "could not be converted", "none": "has no converter"}[mirror.status]
+            msg = f"invalid_argument: {located.name} {reason}, so it has no text yet" + (f" ({mirror.reason})" if mirror.reason else "")
+            hint = (
+                "the projection job converts it shortly; read it again later"
+                if mirror.status == "pending"
+                else 'read it with format="bytes"'
+            )
+            details = {"argument": "format", "ref": wire_ref, "name": located.name, "projection": mirror.status}
+            raise InvalidArgumentError(msg, hint=hint, details=details)
+        text = self._store.read_projection(address, located.name)
+        window, first, last, total = text_window(text, lines)
+        return AttachmentResult(
+            ref=wire_ref,
+            name=located.name,
+            media_type=located.media_type,
+            size=located.size,
+            text=window,
+            lines=f"{first}-{last}",
+            line_count=total,
+            projection=mirror.file,
         )
 
     def _kinds(self) -> set[str]:

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from lean_wire import is_empty
 
-from a2kay.core.entity import SERVER_OWNED, Projection, projection_of
+from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.typed_errors import InvalidArgumentError, ServerOwnedKeyError
 from a2kay.core.uri import canonical_id
 from a2kay.core.version import split_partial
@@ -50,12 +50,11 @@ class BodyChange:
 @dataclass(frozen=True)
 class Patch:
     """An update's field arguments, checked: ``fields`` (the title among them), ``add`` and
-    ``remove``, and a job's projection state."""
+    ``remove``."""
 
     fields: dict[str, Any]
     adding: dict[str, Any]
     removing: dict[str, Any]
-    projection: Projection | None
 
 
 def create_args(
@@ -102,7 +101,6 @@ def patch_args(
     fields: Mapping[str, Any] | None,
     add: Mapping[str, Any] | None,
     remove: Mapping[str, Any] | None,
-    projection: Mapping[str, Any] | None,
 ) -> Patch:
     """An update's ``fields``, ``add`` and ``remove``, each refused for a server-owned key, and
     ``add``/``remove`` for naming anything but a set; ``title`` joins the fields, one line."""
@@ -114,7 +112,7 @@ def patch_args(
     if title is not None:
         refuse_line_break(title)
         given["title"] = title
-    return Patch(fields=given, adding=adding, removing=removing, projection=projection_in(projection) if projection is not None else None)
+    return Patch(fields=given, adding=adding, removing=removing)
 
 
 def fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:
@@ -152,15 +150,6 @@ def refuse_line_break(title: str | None) -> None:
         raise InvalidArgumentError(msg, details={"argument": "title", "value": title})
 
 
-def projection_in(raw: Mapping[str, Any]) -> Projection:
-    """A job's projection state, as the store records it."""
-    found = projection_of(raw.get("status"), raw)
-    if found is None:
-        msg = f"invalid_argument: projection status {raw.get('status')!r} is not pending, done or failed"
-        raise InvalidArgumentError(msg, details={"argument": "projection", "allowed": ["pending", "done", "failed"]})
-    return found
-
-
 def attach_of(attach: Attach | Mapping[str, Any] | None) -> Attach | None:
     """``attach`` as the model: a job calling the verb in-process may hand the mapping the
     wire would have validated."""
@@ -182,7 +171,6 @@ __all__ = [
     "create_args",
     "fields_in",
     "patch_args",
-    "projection_in",
     "refuse_line_break",
     "refuse_members_outside_sets",
 ]

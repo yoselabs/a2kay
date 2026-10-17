@@ -38,7 +38,7 @@ import any_file
 
 from a2kay.core import attachments as att
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
-from a2kay.core.entity import AttachmentEntry
+from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.typed_errors import (
     AmbiguousAttachmentError,
@@ -49,6 +49,7 @@ from a2kay.core.typed_errors import (
     NoAttachmentError,
     NotFoundError,
 )
+from a2kay.services import projection
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -128,6 +129,7 @@ def prepare(existing: Sequence[Any] | None, *, ref: str, data: bytes, name: str,
     if twin is not None:
         msg = f"attachment_name_collision: {clean!r} differs from {twin!r} only by case or normalization"
         raise AttachmentNameCollisionError(msg, details={"ref": ref, "name": clean, "existing": twin})
+    _refuse_projection_name(existing, clean, ref=ref)
     if len(data) > _MAX_ATTACHMENT_BYTES:
         raise _too_large(len(data))
     resolved = _resolve_media_type(clean, media_type)
@@ -138,7 +140,25 @@ def prepare(existing: Sequence[Any] | None, *, ref: str, data: bytes, name: str,
     if att.is_text_name(clean) and att.looks_binary(data):
         msg = f"attachment_binary_as_text: {clean!r} has a text extension but holds binary bytes; attach it under a binary extension"
         raise AttachmentBinaryAsTextError(msg, details={"ref": ref, "name": clean})
-    return AttachmentEntry(name=clean, media_type=resolved, size=len(data), sha256=hashlib.sha256(data).hexdigest(), role=role)
+    digest = hashlib.sha256(data).hexdigest()
+    held = recorded(existing, clean)
+    # The same bytes again keep the projection already made of them; new bytes start over.
+    kept = held.get("projection") if held is not None and held.get("sha256") == digest else None
+    mirror = AttachmentProjection.model_validate(kept) if isinstance(kept, dict) else projection.initial(clean, resolved)
+    return AttachmentEntry(name=clean, media_type=resolved, size=len(data), sha256=digest, role=role, projection=mirror)
+
+
+def _refuse_projection_name(existing: Sequence[Any] | None, name: str, *, ref: str) -> None:
+    """A projection file sits beside its attachment as ``{name}.md`` (ADR 0054): an attachment may
+    neither take a projection's name nor be a file whose projection would overwrite another attachment."""
+    names = [str(e.get("name") or "") for e in _entries(existing)]
+    mirrored = next((n for n in names if att.projection_name(n) == name and projection.converts(n)), None)
+    overwritten = att.projection_name(name) if projection.converts(name) and att.projection_name(name) in names else None
+    clash = mirrored or overwritten
+    if clash is not None:
+        mirrored_by, mirror = min(name, clash, key=len), max(name, clash, key=len)
+        msg = f"attachment_name_collision: {mirror!r} is where the projection of {mirrored_by!r} is written"
+        raise AttachmentNameCollisionError(msg, hint="attach it under another name", details={"ref": ref, "name": name, "existing": clash})
 
 
 def recorded(existing: Sequence[Any] | None, name: str) -> dict[str, Any] | None:
@@ -155,7 +175,7 @@ def record(existing: Sequence[Any] | None, entry: AttachmentEntry) -> list[dict[
     precondition for the adopt-sweep, which re-sees each file on every tick.
     """
     entries = _entries(existing)
-    payload = entry.model_dump()
+    payload = entry.stored()
     for i, present in enumerate(entries):
         if str(present.get("name") or "") == entry.name:
             entries[i] = payload

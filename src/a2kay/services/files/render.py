@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Collection, MutableMapping
     from datetime import datetime
 
-    from a2kay.core.entity import Projection
     from a2kay.core.schema import EntityType
 
 
@@ -59,14 +58,4 @@ def render_aspects(fm: MutableMapping[str, Any], *, schema: EntityType, installe
         fm.pop("aspects", None)
 
 
-def render_projection(fm: MutableMapping[str, Any], projection: Projection) -> None:
-    """``projection_status`` plus the ``projection`` block, or no block when it is empty."""
-    fm["projection_status"] = projection.status
-    detail = projection.model_dump(exclude={"status"}, exclude_defaults=True)
-    if detail:
-        fm["projection"] = detail
-    else:
-        fm.pop("projection", None)
-
-
-__all__ = ["render_aspects", "render_identity", "render_projection", "render_stamps"]
+__all__ = ["render_aspects", "render_identity", "render_stamps"]

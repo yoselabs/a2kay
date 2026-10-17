@@ -136,38 +136,6 @@ def test_when_to_use_round_trips(tmp_path: Path) -> None:
     assert fresh.get("project").when_to_use == "Track a delivery with a lifecycle and decisions."
 
 
-def test_projection_round_trips(tmp_path: Path) -> None:
-    """attachment-projection D-1: a declared ``projection`` survives dump→load."""
-    from a2kay.core.schema import ProjectionSpec  # noqa: PLC0415
-
-    schema = EntityType(
-        id=IdSpec(type="slug"),
-        name="doc",
-        file_pattern="Docs/{slug}.md",
-        shape="leaf",
-        when_to_use="A produced deliverable projected from a raw source.",
-        projection=ProjectionSpec(source_role="source"),
-    )
-    store = OntologyStore(dir_=tmp_path)
-    store.upsert(schema)
-    assert "projection" in (tmp_path / "doc.yml").read_text(encoding="utf-8")
-
-    fresh = OntologyStore(dir_=tmp_path)
-    fresh.load()
-    loaded = fresh.get("doc")
-    assert loaded.projection is not None
-    assert loaded.projection.source_role == "source"
-
-
-def test_no_projection_loads_as_non_projecting(tmp_path: Path) -> None:
-    """A type without a ``projection`` block loads with ``projection is None``."""
-    store = OntologyStore(dir_=tmp_path)
-    store.upsert(_timeline())
-    fresh = OntologyStore(dir_=tmp_path)
-    fresh.load()
-    assert fresh.get("timeline").projection is None
-
-
 def test_field_serializes_leanly(tmp_path: Path) -> None:
     """A plain field serializes without the removed form-metadata keys (S4)."""
     schema = EntityType(

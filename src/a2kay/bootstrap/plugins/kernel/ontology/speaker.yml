@@ -1,0 +1,16 @@
+name: speaker
+storage: inline
+key: label
+when_to_use: >-
+  Who a transcript label is (`S1`, `me`): the person, and why we think so. Written once per
+  call; an unmatched label keeps no `person`.
+fields:
+  - name: label
+    type: string
+    required: true
+  - name: person
+    type: link[person]
+    required: false
+  - name: basis
+    type: string
+    required: false

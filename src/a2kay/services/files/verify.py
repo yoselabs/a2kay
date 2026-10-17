@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from a2kay.core.entity import AttachmentEntry, Meta
     from a2kay.core.schema import EntityType
 
 _CHUNK = 1024 * 1024
@@ -54,7 +55,7 @@ def check(vault: Path, schemas: Mapping[str, EntityType]) -> Findings:
     for stored in iter_stored(vault, schemas):
         uri = str(stored.entity.ref)
         meta = stored.entity.meta
-        entries: list[dict[str, Any]] = [e.model_dump() for e in meta.attachments] if meta is not None else []
+        entries: list[dict[str, Any]] = [e.stored() for e in meta.attachments] if meta is not None else []
         folder = att.attachments_dir(vault / stored.rel)
         if not entries and not folder.is_dir():
             continue
@@ -72,12 +73,19 @@ def check(vault: Path, schemas: Mapping[str, EntityType]) -> Findings:
                 found.problems.append(AttachmentProblem(entity=uri, name=name, path=rel, verdict=verdict))
         if backfill:
             found.unhashed[uri] = [_ordered(e) for e in filled]
-        recorded = {str(e.get("name") or "") for e in entries}
+        # A projection file is recorded by the entry of the attachment it mirrors (ADR 0054).
+        recorded = {str(e.get("name") or "") for e in entries} | _projection_files(meta)
         if folder.is_dir():
             for stray in sorted(p for p in folder.iterdir() if p.is_file() and p.name not in recorded):
                 rel = stray.relative_to(vault).as_posix()
                 found.problems.append(AttachmentProblem(entity=uri, name=stray.name, path=rel, verdict="unrecorded"))
     return found
+
+
+def _projection_files(meta: Meta | None) -> set[str]:
+    """The projection files the entity's manifest names."""
+    entries: list[AttachmentEntry] = meta.attachments if meta is not None else []
+    return {e.projection.file for e in entries if e.projection is not None and e.projection.file}
 
 
 def _verdict(folder: Path, entry: dict[str, Any], found: Findings) -> tuple[str | None, dict[str, Any]]:

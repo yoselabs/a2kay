@@ -457,8 +457,8 @@ class Retrieval:
                     continue
                 # A wikilink to a withheld entity shows its ref only, here as in a read (D9).
                 text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
-                if all(p.section != found[0] and p.text != text for p in passages):
-                    passages.append(Passage(section=found[0], text=text))
+                if all((p.section, p.attachment) != (found[0], found[2]) and p.text != text for p in passages):
+                    passages.append(Passage(section=found[0], text=text, attachment=found[2]))
             near, more = neighbours.get(node.uri, ([], 0))
             shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, near or None, more or None, aliases.get(node.uri))
         return shown

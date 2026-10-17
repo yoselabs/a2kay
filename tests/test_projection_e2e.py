@@ -1,18 +1,15 @@
-"""e2e: a projecting create fires the projection job through the spoke into the core.
+"""e2e: an attachment fires the projection job through the spoke into the core (ADR 0054).
 
-The keystone proof of attachment-projection. The parent holds the single-writer
-DuckDB and serves the 0600 UDS spoke, with the folded trigger dispatcher subscribed
-to the change bus. We create a ``doc`` (a projecting kind) with an inline html
-source attachment through the core: the write marks it ``projection_status: pending``
-and publishes ``doc.created``, the dispatcher fires the bundled
-``project-attachment`` job off-loop through the loopback spawner (passing the changed
-node uri as args), and the job — reading the source attachment, running the light html
-converter, and writing the managed body region via ``ctx.update`` — lands the projected
-body + ``done`` status back in the core while the parent holds the DB.
+The parent holds the single-writer store and serves the 0600 UDS spoke, with the trigger
+dispatcher subscribed to the change bus. We create a ``doc`` with an html attachment through
+the core: the write records the attachment's projection ``pending`` and publishes
+``doc.created``, the dispatcher fires the bundled ``project-attachment`` job off-loop through
+the loopback spawner, and the job — reading the attachment, running the light html converter
+and calling the spoke-only ``write_projection`` — lands the projection file beside the
+attachment and ``done`` on its manifest entry while the parent holds the store.
 
-Uses html (trafilatura) to keep CI light. Counterpart to
-``test_change_events_e2e``; here the triggered job writes back to the SAME entity
-(idempotent managed region + the pending-guard break the self-trigger loop).
+Uses html (trafilatura) to keep CI light. ``write_projection`` publishes no event, so the job
+is not re-fired by its own output.
 """
 
 from __future__ import annotations
@@ -26,7 +23,6 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.services.projection import PROJECTION_END, PROJECTION_START
 from a2kay.wire.models import Attach
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
@@ -88,20 +84,20 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
                     await asyncio.sleep(0.1)
                     await scheduler.drain()
                     read = await components.entity_router.read(ref="doc/deck")
-                    if read.meta.projection is not None and read.meta.projection.status == "done":
+                    projection = read.meta.attachments[0].projection
+                    if projection is not None and projection.status == "done":
                         break
             finally:
                 unsubscribe()
 
             read = await components.entity_router.read(ref="doc/deck")
-            # The read surfaces projection state in meta, never in fields.
-            assert read.meta.projection is not None
-            assert read.meta.projection.status == "done"
-            assert "projection_status" not in read.fields
-            # The managed region holds the converted markdown.
-            assert PROJECTION_START in read.body
-            assert PROJECTION_END in read.body
-            assert "hello projection world" in read.body.lower()
+            projection = read.meta.attachments[0].projection
+            assert projection is not None
+            assert (projection.status, projection.file) == ("done", "deck.html.md")
+            assert "hello projection world" not in read.body.lower()
+            text = await components.entity_router.attachment(ref="doc/deck", name="deck.html", format_="text")
+            assert text.text is not None
+            assert "hello projection world" in text.text.lower()
 
     asyncio.run(scenario())
 

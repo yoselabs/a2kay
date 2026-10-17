@@ -46,11 +46,9 @@ _LOG = logging.getLogger(__name__)
 
 _LOCAL_PATH_PARAM = "attach"
 _LOCAL_PATH_VERBS = frozenset({"create", "update"})
-#: Parameters only a job or the operator may send, never shown to an agent: a job writes
-#: an entity's projection state through `update` and reads an attachment bounded by the
-#: store cap. An agent does neither.
+#: Parameters only a job or the operator may send, never shown to an agent: a job reads an
+#: attachment bounded by the store cap. An agent does not.
 _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
-    "update": frozenset({"projection"}),
     "attachment": frozenset({"bound"}),
 }
 

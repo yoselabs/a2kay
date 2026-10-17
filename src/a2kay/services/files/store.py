@@ -15,9 +15,9 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core import frontmatter_io, version
-from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
+from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name, projection_name, resolve_within
 from a2kay.core.document import Document
-from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
+from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
 from a2kay.core.ids import dated_id, id_problem
 from a2kay.core.link import render_link_fields
@@ -54,7 +54,7 @@ from a2kay.services.files.attachments import AttachmentStore
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
-from a2kay.services.files.render import render_aspects, render_identity, render_projection, render_stamps
+from a2kay.services.files.render import render_aspects, render_identity, render_stamps
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
@@ -243,9 +243,6 @@ class VaultEntityStore:
             fm.update(anchored)
 
         return self._rewrite(ref, patch, body=body, if_version=if_version, force=force, on_change=anchor if anchored else None)
-
-    def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
-        return self._rewrite(ref, lambda fm: render_projection(fm, projection))
 
     def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
         recorded = [e.model_dump() for e in entries]
@@ -458,13 +455,51 @@ class VaultEntityStore:
             raise LfsMissingError(msg, details={"ref": f"{ref.type}/{ref.id}", "name": entry.name})
         if self._attachments.store(path, entry, data):
             WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), entity=str(ref))
-        if rules.recorded(existing, entry.name) == entry.model_dump():
+        if rules.recorded(existing, entry.name) == entry.stored():
             return entry  # the same bytes under the same entry: nothing to record
         frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
-        self._mark_pending_if_projecting(ref, self._schema(ref.type), attachment_role=role)
         self._indexes.apply(changed=[self._placement.rel(path)])
         return entry
+
+    @_readable
+    def record_projection(
+        self, ref: EntityURI, name: str, *, sha256: str | None, projection: AttachmentProjection, text: str | None
+    ) -> bool:
+        """Write attachment ``name``'s projection file and record ``projection`` on its entry (ADR 0054).
+
+        Server-written and event-free: the job that converted the file calls it, and nothing
+        else may write a projection. ``sha256`` is the hash of the bytes the job converted; an
+        entry that now holds other bytes, or is gone, is left for the next run and False is
+        returned. ``text`` is the projection's Markdown, ``None`` when there is none to write.
+        """
+        path = self._placement.existing_path(ref.type, ref.id)
+        doc = frontmatter_io.read(path)
+        existing = doc.frontmatter.get("attachments")
+        held = rules.recorded(existing, name)
+        if held is None or held.get("sha256") != sha256:
+            return False
+        if text is not None:
+            folder = self._attachments.dir_for(path)
+            target = resolve_within(folder, projection_name(name))
+            target.write_text(text, encoding="utf-8")
+            WriteScope.touched(self._placement.rel(target), entity=str(ref))
+        entry = AttachmentEntry.model_validate({**held, "projection": projection.model_dump(exclude_none=True)})
+        if held != entry.stored():
+            frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
+            WriteScope.touched(self._placement.rel(path), entity=str(ref))
+        self._indexes.apply(changed=[self._placement.rel(path)])
+        return True
+
+    @_readable
+    def read_projection(self, ref: EntityURI, name: str) -> str:
+        """The text of attachment ``name``'s projection file; ``not_found`` when it is not on disk."""
+        path = self._placement.existing_path(ref.type, ref.id)
+        target = resolve_within(self._attachments.dir_for(path), projection_name(name))
+        if not target.is_file():
+            msg = f"projection missing: {self._placement.rel(target)}"
+            raise NotFoundError(msg, details={"ref": f"{ref.type}/{ref.id}", "name": name})
+        return target.read_text(encoding="utf-8")
 
     @_readable
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef:
@@ -572,23 +607,6 @@ class VaultEntityStore:
         if identified is None or doc.frontmatter.get("type") == identified:
             return
         frontmatter_io.write(new_path, doc.with_frontmatter({**doc.frontmatter, "type": identified}))
-
-    def _mark_pending_if_projecting(self, ref: EntityURI, schema: EntityType, *, attachment_role: str) -> None:
-        """Mark projection ``pending`` when a NEW source attachment lands on a projecting
-        kind (attachment-projection D-3), through :meth:`set_projection`.
-
-        Fires only when the kind declares ``projection`` AND the just-stored attachment
-        carries the declared ``source_role`` — so a supporting sidecar never marks
-        pending, and a non-projecting kind is untouched. NO conversion runs inline; the
-        projection job fills the body asynchronously. Idempotent: an entity already
-        pending is left alone.
-        """
-        if schema.projection is None or attachment_role != schema.projection.source_role:
-            return
-        current = self.get(ref).meta
-        if current is not None and current.projection is not None and current.projection.status == "pending":
-            return
-        self.set_projection(ref, Projection(status="pending"))
 
 
 __all__ = ["VaultEntityStore"]

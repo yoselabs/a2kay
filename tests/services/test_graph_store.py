@@ -340,39 +340,20 @@ def test_query_nodes_parent_transitive_by_default_matches_contains(kwargs: dict[
         assert {n.uri for n in rows} == {uris[name] for name in expected}
 
 
-# --- queue: projection_status column ----------------------------------------
+# --- queue: the projection_pending column (ADR 0054) -------------------------
 
 
-def test_projection_status_indexed_and_queryable() -> None:
+def test_pending_lists_the_entities_with_an_attachment_waiting_for_its_projection() -> None:
     with _store() as store:
-        store.upsert_node(
-            Node(uri="kay://entity/doc/1", type="doc", id="1", title="Deck", path="Docs/1.md", projection_status="pending"),
-        )
-        store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", title="N", path="Notes/n1.md"))
-        rows = store.query_nodes(where={"projection_status": "pending"}, limit=50)
-        assert {n.uri for n in rows} == {"kay://entity/doc/1"}
-        assert rows[0].projection_status == "pending"
-
-
-def test_projection_status_query_reflects_completion() -> None:
-    with _store() as store:
-        store.upsert_node(
-            Node(uri="kay://entity/doc/1", type="doc", id="1", path="Docs/1.md", projection_status="pending"),
-        )
-        assert len(store.query_nodes(where={"projection_status": "pending"}, limit=50)) == 1
-        # Re-upsert as done → no longer in the pending queue.
-        store.upsert_node(
-            Node(uri="kay://entity/doc/1", type="doc", id="1", path="Docs/1.md", projection_status="done"),
-        )
-        assert store.query_nodes(where={"projection_status": "pending"}, limit=50) == []
-
-
-def test_pending_lists_pending_uris() -> None:
-    with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/doc/1", type="doc", id="1", projection_status="pending"))
-        store.upsert_node(Node(uri="kay://entity/doc/2", type="doc", id="2", projection_status="done"))
-        store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
+        store.upsert_node(Node(uri="kay://entity/doc/1", type="doc", id="1", projection_pending=True))
+        store.upsert_node(Node(uri="kay://entity/doc/2", type="doc", id="2"))
         assert store.pending() == ["kay://entity/doc/1"]
+        # Re-upserted once its projections are written: out of the queue.
+        store.upsert_node(Node(uri="kay://entity/doc/1", type="doc", id="1"))
+        assert store.pending() == []
+        node = store.get_node("kay://entity/doc/2")
+        assert node is not None
+        assert node.projection_pending is False
 
 
 # --- derived nodes (reify-statements) -----------------------------------------

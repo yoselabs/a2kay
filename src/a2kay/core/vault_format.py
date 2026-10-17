@@ -14,7 +14,7 @@ recording the new number (it does, for every step). A change that leaves old vau
 needs no bump.
 
 Format 1 is the format of ADR 0050 (ids global per kind, handles per parent). Format 2 renamed six kernel kinds
-(ADR 0053).
+(ADR 0053). Format 3 moved projections onto attachments and a call's transcript out of its body (ADR 0054).
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
-VAULT_FORMAT: Final = 2
+VAULT_FORMAT: Final = 3
 
 #: Where a vault records its format, under ``.a2kay/``.
 FORMAT_FILE: Final = "vault-format.yml"

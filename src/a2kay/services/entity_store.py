@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, Entity, Projection
+from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, AttachmentProjection, Entity
 from a2kay.core.typed_errors import DuplicateValueError, LinkTargetKindError, ServerOwnedKeyError, ValidationFailedError
 
 if TYPE_CHECKING:
@@ -232,8 +232,15 @@ class EntityStore(Protocol):
         """
         ...
 
-    def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
-        """Record projection state — meta, so never a field write (attachment-projection)."""
+    def record_projection(
+        self, ref: EntityURI, name: str, *, sha256: str | None, projection: AttachmentProjection, text: str | None
+    ) -> bool:
+        """Write attachment ``name``'s projection and record it on its entry, when the entry still holds
+        the bytes ``sha256`` names (ADR 0054). Server-written: only the projection job calls it."""
+        ...
+
+    def read_projection(self, ref: EntityURI, name: str) -> str:
+        """The text of attachment ``name``'s projection; ``not_found`` when none is written."""
         ...
 
     def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:

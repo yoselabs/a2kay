@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import version
 from a2kay.core.aspects import attached
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
-from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, moved_stamp, server_owned_frontmatter
+from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, Meta, moved_stamp, server_owned_frontmatter
 from a2kay.core.field_patch import apply_patch
 from a2kay.core.ids import dated_id
 from a2kay.core.link import parse_link_fields, render_link_fields
@@ -79,8 +79,9 @@ class _Held:
     created: datetime
     updated: datetime
     attachments: list[AttachmentEntry] = field(default_factory=list)
-    projection: Projection | None = None
     blobs: dict[str, bytes] = field(default_factory=dict)
+    #: Each attachment's projection text, by the attachment's name.
+    projections: dict[str, str] = field(default_factory=dict)
     aspects: list[str] = field(default_factory=list)
 
     def entity(self) -> Entity:
@@ -96,7 +97,6 @@ class _Held:
             created=self.created,
             updated=self.updated,
             attachments=list(self.attachments),
-            projection=self.projection,
             aspects=list(self.aspects),
         )
 
@@ -244,9 +244,24 @@ class MemoryEntityStore:
         """``fields`` with link field values as ``Link`` — what the file storage's parse gives."""
         return parse_link_fields(self._schema(type_).fields, fields, self._ontology.schemas.keys())
 
-    def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
+    def record_projection(
+        self, ref: EntityURI, name: str, *, sha256: str | None, projection: AttachmentProjection, text: str | None
+    ) -> bool:
         held = self._require(ref)
-        return self._rewrite(ref, held, projection=projection)
+        entry = next((a for a in held.attachments if a.name == name), None)
+        if entry is None or entry.sha256 != sha256:
+            return False
+        if text is not None:
+            held.projections[name] = text
+        held.attachments = [a.model_copy(update={"projection": projection}) if a.name == name else a for a in held.attachments]
+        return True
+
+    def read_projection(self, ref: EntityURI, name: str) -> str:
+        held = self._require(ref)
+        if name not in held.projections:
+            msg = f"projection missing: {ref.type}/{ref.id} {name}"
+            raise NotFoundError(msg, details={"ref": f"{ref.type}/{ref.id}", "name": name})
+        return held.projections[name]
 
     def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
         held = self._require(ref)
@@ -259,7 +274,6 @@ class MemoryEntityStore:
         *,
         fields: dict[str, Any] | None = None,
         body: str | None = None,
-        projection: Projection | None = None,
         attachments: list[AttachmentEntry] | None = None,
         if_version: str | None = None,
         force: bool = False,
@@ -275,8 +289,8 @@ class MemoryEntityStore:
             created=held.created,
             updated=held.updated,
             attachments=held.attachments if attachments is None else attachments,
-            projection=held.projection if projection is None else projection,
             blobs=held.blobs,
+            projections=held.projections,
         )
         candidate.aspects = attached(
             candidate.fields, self._schema(held.type), held=held.aspects, installed=self._ontology.installed_plugins()
@@ -341,10 +355,10 @@ class MemoryEntityStore:
         if data is None or name is None:
             msg = "the in-memory store takes bytes directly: pass data and name"
             raise InvalidArgumentError(msg, details={"argument": "data"})
-        existing = [a.model_dump() for a in held.attachments]
+        existing = [a.stored() for a in held.attachments]
         entry = rules.prepare(existing, ref=f"{ref.type}/{ref.id}", data=data, name=name, media_type=media_type, role=role)
         held.blobs[entry.name] = data
-        if rules.recorded(existing, entry.name) != entry.model_dump():
+        if rules.recorded(existing, entry.name) != entry.stored():
             held.attachments = [AttachmentEntry.model_validate(a) for a in rules.record(existing, entry)]
         return entry
 

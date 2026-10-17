@@ -1,9 +1,9 @@
 """Tests for entity.attachment over first-class raw attachments (entity-attachments).
 
 The ``upload`` verb is removed (ADR 0033): a raw attachment now rides in on
-``entity.create(attach=...)`` and its body is filled by projection
-(attachment-projection), not an in-process upload stub. These tests cover the
-attachment read path over that first-class attachment model.
+``entity.create(attach=...)``, and a file a converter reads gets its projection written
+beside it by the projection job (ADR 0054). These tests cover the attachment read path
+over that first-class attachment model, and the projection's life on its manifest entry.
 
 The inline ``file: bytes`` param these tests originally drove is gone
 (attachment-ingestion §1) — ``_drop`` writes the fixture bytes to a real file so
@@ -96,87 +96,70 @@ def test_attachment_without_one_errors(vault: Vault) -> None:
         run(router.attachment(ref="project/136"))
 
 
-# --- mark-pending on projecting ingest (attachment-projection D-3) -----------
+# --- a projection's life on its manifest entry (ADR 0054) ------------------------------
 
 
 def _html_bytes() -> bytes:
     return b"<html><body><h1>Deck</h1><p>hello</p></body></html>"
 
 
-def _projection_status(router: EntityRouter, ref: str) -> str | None:
-    projection = run(router.read(ref=ref)).meta.projection
+def _status_of(router: EntityRouter, ref: str) -> str | None:
+    projection = run(router.read(ref=ref)).meta.attachments[0].projection
     return None if projection is None else projection.status
 
 
-def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path, vault: Vault) -> None:
-    router = vault.entity_router()
-    _project(router)
-    out = run(
-        router.create(
-            type_="doc",
-            title="Deck",
-            parent="project/136",
-            attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
-        ),
-    )
-    assert out.ref == "doc/deck"
-    assert _projection_status(router, out.ref) == "pending"
-    # No conversion ran inline: the body has no converted markdown / managed region.
-    body = run(router.read(ref=out.ref)).body
-    assert "a2kay:projection" not in body
-
-
-def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path, vault: Vault) -> None:
-    router = vault.entity_router()
-    run(
-        router.create(
-            type_="project",
-            id_="136",
-            title="a2kay",
-            attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
-            body="Notes.\n",
-        ),
-    )
-    assert _projection_status(router, "project/136") is None
-
-
-def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path, vault: Vault) -> None:
-    router = vault.entity_router()
+def _deck(tmp_path: Path, router: EntityRouter) -> str:
+    """A doc holding ``deck.html``, its projection written; returns the attachment's sha256."""
     _project(router)
     run(
         router.create(
-            type_="doc",
-            title="Deck",
-            parent="project/136",
-            attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
-        ),
+            type_="doc", title="Deck", parent="project/136", attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()))
+        )
     )
-    # Simulate projection having completed: flip status to done.
-    run(router.update(ref="doc/deck", version=latest(router, "doc/deck"), projection={"status": "done"}))
-    assert _projection_status(router, "doc/deck") == "done"
-    # A body-only update (no new source attachment) must NOT re-mark pending.
-    run(router.update(ref="doc/deck", version=latest(router, "doc/deck"), body="hand-written note\n"))
-    assert _projection_status(router, "doc/deck") == "done"
+    sha = run(router.read(ref="doc/deck")).meta.attachments[0].sha256
+    assert sha is not None
+    run(router.write_projection(ref="doc/deck", name="deck.html", sha256=sha, status="done", text="# Deck\n\nhello\n"))
+    return sha
 
 
-def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path, vault: Vault) -> None:
+def test_the_same_bytes_attached_again_keep_their_projection(tmp_path: Path, vault: Vault) -> None:
     router = vault.entity_router()
-    _project(router)
+    _deck(tmp_path, router)
+
     run(
-        router.create(
-            type_="doc",
-            title="Deck",
-            parent="project/136",
-            attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
-        ),
+        router.update(
+            ref="doc/deck", version=latest(router, "doc/deck"), attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()))
+        )
     )
-    run(router.update(ref="doc/deck", version=latest(router, "doc/deck"), projection={"status": "done"}))
-    # A replacement source attachment re-marks pending (D3 open-question: yes).
+
+    assert _status_of(router, "doc/deck") == "done"
+
+
+def test_new_bytes_under_the_same_name_wait_for_a_new_projection(tmp_path: Path, vault: Vault) -> None:
+    router = vault.entity_router()
+    _deck(tmp_path, router)
+
     run(
         router.update(
             ref="doc/deck",
             version=latest(router, "doc/deck"),
-            attach=Attach(local_file=_drop(tmp_path, "deck-v2.html", b"<html><body>v2</body></html>"), role="source"),
+            attach=Attach(local_file=_drop(tmp_path, "deck.html", b"<html><body>v2</body></html>")),
         ),
     )
-    assert _projection_status(router, "doc/deck") == "pending"
+
+    assert _status_of(router, "doc/deck") == "pending"
+
+
+def test_a_projection_of_bytes_the_entry_no_longer_holds_is_not_recorded(tmp_path: Path, vault: Vault) -> None:
+    router = vault.entity_router()
+    _project(router)
+    run(
+        router.create(
+            type_="doc", title="Deck", parent="project/136", attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()))
+        )
+    )
+
+    out = run(router.write_projection(ref="doc/deck", name="deck.html", sha256="0" * 64, status="done", text="stale\n"))
+
+    assert out.changed is False
+    assert _status_of(router, "doc/deck") == "pending"

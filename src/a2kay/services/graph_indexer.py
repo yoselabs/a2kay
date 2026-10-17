@@ -228,9 +228,8 @@ def index_vault(
         type_, id_ = entity.type, entity.id
         fields = entity.fields
         title = fields.get("title")
-        # The projection status is the queryable queue column (attachment-projection
-        # D-2). Absent → NULL (not projecting).
-        projection_status = meta.projection.status if meta.projection is not None else None
+        # The projection queue column (ADR 0054): an attachment still waits for its projection.
+        projection_pending = any(a.projection is not None and a.projection.status == "pending" for a in meta.attachments)
         legal_name, aliases = _identity_keys(fields, schemas.get(type_))
         schema = schemas.get(type_)
         content_hash = meta.version
@@ -269,7 +268,7 @@ def index_vault(
                     title=str(title) if title else None,
                     path=rel,
                     content_hash=content_hash,
-                    projection_status=projection_status,
+                    projection_pending=projection_pending,
                     legal_name=legal_name,
                     aliases=aliases,
                     props=_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),

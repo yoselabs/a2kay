@@ -1,7 +1,7 @@
 @agent @spec:entity-crud @spec:entity-attachments @spec:id-links
 Feature: File meeting notes under a project
-  An agent keeps a meeting's notes and transcript as a call linked to the project it was
-  about, so the project shows every conversation that touched it.
+  An agent keeps a meeting as a call linked to the project it was about: the body is our minutes,
+  the transcript a record attachment, so the project shows every conversation that touched it.
 
   Background:
     Given a fresh vault served over MCP
@@ -15,8 +15,13 @@ Feature: File meeting notes under a project
       {"speaker": "Ana Ortiz", "text": "We ship on Friday."}
       {"speaker": "Ben Ruiz", "text": "Agreed."}
       """
+    And a local file "2026-10-06_10-00-00Z.transcript.md" containing:
+      """
+      [00:00] S1: We ship on Friday.
+      [00:04] S2: Agreed, the cranes are ready.
+      """
 
-  Scenario: The agent files a call with its transcript and the project shows it
+  Scenario: The agent files a call with its minutes and transcript, and the project shows it
     When the agent calls "create" with:
       """
       {
@@ -26,10 +31,15 @@ Feature: File meeting notes under a project
         "fields": {
           "recorded_at": "2026-10-06T10:00:00Z",
           "participants": ["Ana Ortiz", "Ben Ruiz"],
-          "projects": ["project/7"]
+          "projects": ["project/7"],
+          "records": [
+            {"file": "2026-10-06_10-00-00Z_mic.wav", "kind": "audio", "stored": false},
+            {"file": "2026-10-06_10-00-00Z.transcript.md", "kind": "transcript", "produced_by": "a speech model"}
+          ],
+          "speakers": [{"label": "S1", "basis": "named herself at 00:00"}]
         },
-        "body": "## Notes\nWe ship on Friday.\n",
-        "attach": {"local_file": "transcript.jsonl"}
+        "body": "## Summary\nThe harbor ships on Friday.\n\n## Decisions & agreements\n- Ship on Friday.\n",
+        "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}
       }
       """
     Then the result field "ref" is "call/2026-10-06_10-00-00Z"
@@ -39,14 +49,31 @@ Feature: File meeting notes under a project
         "fields": {
           "participants": ["Ana Ortiz", "Ben Ruiz"],
           "projects": [{"ref": "project/7", "title": "Harbor migration"}]
-        }
+        },
+        "meta": {"attachments": [{"name": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}]}
       }
       """
+    And the entity "call/2026-10-06_10-00-00Z" field "fields.records.1.kind" is "transcript"
     And "call/2026-10-06_10-00-00Z" has 1 attachment
     And the entity "project/7" matches:
       """
       {"links": [{"dir": "in", "ref": "call/2026-10-06_10-00-00Z", "edge": "projects"}]}
       """
+    When the agent finds "cranes"
+    Then the first result is "call/2026-10-06_10-00-00Z"
+
+  Scenario: A call with no minutes is refused, unless its minutes are marked pending
+    When the agent calls "create" with:
+      """
+      {"type": "call", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"recorded_at": "2026-10-06T10:00:00Z"}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "minutes: pending"
+    When the agent calls "create" with:
+      """
+      {"type": "call", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"recorded_at": "2026-10-06T10:00:00Z", "minutes": "pending"}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    Then the result field "ref" is "call/2026-10-06_10-00-00Z"
 
   Scenario: A project named by its title resolves to its ref
     When the agent calls "create" with:
@@ -173,7 +200,7 @@ Feature: File meeting notes under a project
   Scenario: A call named by anything but its start instant is refused; without an id it is named by recorded_at
     When the agent calls "create" with:
       """
-      {"type": "call", "title": "Harbor weekly", "id": "2026-09-30_15-30-00Z.gmeet", "fields": {"recorded_at": "2026-09-30T15:30:00Z", "transcriber": "Meet notes"}, "body": "## Notes\nWe ship on Friday.\n"}
+      {"type": "call", "title": "Harbor weekly", "id": "2026-09-30_15-30-00Z.gmeet", "fields": {"recorded_at": "2026-09-30T15:30:00Z"}, "body": "## Summary\nWe ship on Friday.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -184,7 +211,7 @@ Feature: File meeting notes under a project
     And the refusal field "message" contains "minted from recorded_at"
     When the agent calls "create" with:
       """
-      {"type": "call", "title": "Harbor weekly", "fields": {"recorded_at": "2026-09-30T15:30:00Z", "transcriber": "Meet notes"}, "body": "## Notes\nWe ship on Friday.\n"}
+      {"type": "call", "title": "Harbor weekly", "fields": {"recorded_at": "2026-09-30T15:30:00Z"}, "body": "## Summary\nWe ship on Friday.\n"}
       """
     Then the result field "ref" is "call/2026-09-30_15-30-00Z"
 

@@ -323,7 +323,7 @@ def kind_structure(ontology: OntologyStore, kind: str, *, constitution: Constitu
         body=body_rule(schema),
         rules=condition_rules(schema) or None,
         unique=list(schema.unique) or None,
-        attach=attach_rule(schema),
+        attach=ATTACH_RULE,
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
         fields=[field_definition(f, required_when=required_when(schema, f.name)) for f in schema.fields if not f.aspects],
@@ -387,12 +387,11 @@ def condition_rules(schema: EntityType) -> list[str]:
     return out
 
 
-def attach_rule(schema: EntityType) -> str:
-    """How a file is attached to an entity of ``schema``; a projecting kind's body is the file's text."""
-    rule = "create or update with attach={local_file: <path on this host>, name?, media_type?, role?}"
-    if schema.projection is not None:
-        rule += f"; the file with role {schema.projection.source_role} becomes the body"
-    return rule
+#: How a file is attached to an entity, and how a binary one is read: the same for every kind,
+#: because what projects is chosen by the file's format, never the kind (ADR 0054).
+ATTACH_RULE = (
+    'create or update with attach={local_file: <path on this host>, name?, media_type?, role?}; read it with attachment(format="text")'
+)
 
 
 def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None) -> KindField:

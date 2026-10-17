@@ -76,7 +76,7 @@ def test_the_entry_carries_the_hash_of_the_stored_bytes(store: EntityStore) -> N
 
     assert entry.sha256 == hashlib.sha256(PDF).hexdigest()
     recorded = _entries(store, REF)[0]
-    assert list(recorded.model_dump()) == ["name", "media_type", "size", "sha256", "role"]
+    assert list(recorded.stored()) == ["name", "media_type", "size", "sha256", "role", "projection"]
     assert recorded.sha256 == entry.sha256
 
 
@@ -202,3 +202,21 @@ def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
 
     assert not old.with_suffix(".attachments").exists()
     assert vault.read_attachment(deck, "deck.pdf").data == PDF
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param("deck.pdf", "deck.pdf.md", id="a-name-another-attachments-projection-takes"),
+        pytest.param("brief.html.md", "brief.html", id="a-file-whose-projection-would-overwrite-an-attachment"),
+    ],
+)
+def test_an_attachment_and_a_projection_never_share_a_file_by_both(store: EntityStore, first: str, second: str) -> None:
+    """ADR 0054: a projection sits beside its attachment as `{name}.md`, written by the server alone."""
+    store.attach(REF, data=PDF if first.endswith(".pdf") else b"<p>brief</p>\n", name=first)
+
+    with pytest.raises(A2KayError) as refused:
+        store.attach(REF, data=b"Not the projection.\n" if second.endswith(".md") else b"<p>brief</p>\n", name=second)
+
+    assert refused.value.code == "attachment_name_collision"
+    assert [e.name for e in _entries(store, REF)] == [first]

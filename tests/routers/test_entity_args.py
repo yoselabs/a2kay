@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from a2kay.core.entity import SERVER_OWNED, Projection
+from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.schema import FieldSpec
 from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity_args import body_change, create_args, patch_args
@@ -126,7 +126,7 @@ def test_body_change(body: str | None, edits: list[Any] | None, version: str, ex
 
 
 def _patch(**over: Any) -> dict[str, Any]:
-    return {"title": None, "fields": None, "add": None, "remove": None, "projection": None, **over}
+    return {"title": None, "fields": None, "add": None, "remove": None, **over}
 
 
 @pytest.mark.parametrize(
@@ -151,12 +151,6 @@ def _patch(**over: Any) -> dict[str, Any]:
             id="add_on_a_plain_field_inside_an_object",
         ),
         pytest.param({"title": "a\nb"}, "invalid_argument", {"argument": "title", "value": "a\nb"}, id="title_over_two_lines"),
-        pytest.param(
-            {"projection": {"status": "stuck"}},
-            "invalid_argument",
-            {"argument": "projection", "allowed": ["pending", "done", "failed"]},
-            id="an_unknown_projection_status",
-        ),
     ],
 )
 def test_patch_args_refuses(over: dict[str, Any], code: str, details: dict[str, Any]) -> None:
@@ -173,11 +167,8 @@ def test_patch_args() -> None:
             fields={"status": None},
             add={"tags": ["a"], "relationship": {"influences": ["robin"]}},
             remove={"tags": ["b"]},
-            projection={"status": "done", "engine": "markitdown"},
         ),
     )
     assert patch.fields == {"status": None, "title": "Acme Ltd"}
     assert patch.adding == {"tags": ["a"], "relationship": {"influences": ["robin"]}}
     assert patch.removing == {"tags": ["b"]}
-    assert isinstance(patch.projection, Projection)
-    assert patch.projection.status == "done"

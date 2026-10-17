@@ -11,10 +11,9 @@ refreshed both:
 - ``reconcile`` re-derived the graph and never touched search. The fs-watcher
   drives ``reconcile`` on every debounced out-of-band edit, so an Obsidian or
   ``git pull`` edit left the search chunks and embeddings stale indefinitely.
-- The inverse: ``_mark_pending_if_projecting`` and the attachment writer refreshed
-  search and not the graph — while ``projection_status`` is the *node column*
-  ``GraphStore.pending()`` queues on, so the projection backstop went blind until
-  the next full reindex.
+- The inverse: the attachment writer refreshed search and not the graph — while the
+  projection queue is a *node column* ``GraphStore.pending()`` reads, so the
+  projection backstop went blind until the next full reindex.
 - Pruning a deleted file's node lived only in ``reconcile``, so ``entity.delete``
   removed the file and left the node: ``query``, ``backlinks`` and ``resolve`` kept
   answering with a deleted entity until someone reconciled.

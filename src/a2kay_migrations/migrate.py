@@ -14,6 +14,10 @@ Steps:
 - The kernel kinds renamed (ADR 0053): ``signal``, ``claim``, ``probe``, ``artifact``, ``capture`` and ``company`` became
   ``observation``, ``assessment``, ``experiment``, ``doc``, ``inbox`` and ``org`` (``kernel_kinds.py``), first, so every
   step after it reads today's names.
+- Projection per attachment and a call's body as its minutes (ADR 0054, ``records.py``): projection regions become
+  projection files, every convertible attachment waits for its projection, a call's inline transcript becomes its
+  ``{id}.transcript.md`` attachment and ``audio``/``transcriber`` its ``records``. After the identity steps, so it
+  reads the files where they now are.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -77,10 +81,13 @@ from a2kay.bootstrap.install import (
     shipped_ontology,
     shipped_seeds,
 )
+from a2kay.core.attachments import is_text_name
 from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
+from a2kay.core.vault_paths import is_attachment
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
+from a2kay_migrations.records import migrate_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -205,6 +212,7 @@ def migrate_vault(
         say("decision.decided_by is a required link to a person now (the kind file is updated)")
     for note in tally.notes:
         say(note)
+    migrate_records(layout, say)
     _retired_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
     _record_format(layout, say)
@@ -249,8 +257,14 @@ def plan_migration(
 
 
 def _not_a_note_or_kind_file(folder: str, names: list[str]) -> set[str]:
+    """What a dry run leaves out of its copy: git, and every file but a note, a kind file or a text attachment
+    (a step reads a call's transcript attachment)."""
     inside = ".a2kay" in Path(folder).parts
-    return {n for n in names if n == ".git" or (Path(folder, n).is_file() and not inside and not n.endswith(".md"))}
+    return {n for n in names if n == ".git" or (Path(folder, n).is_file() and not inside and not _kept(Path(folder, n)))}
+
+
+def _kept(path: Path) -> bool:
+    return path.suffix == ".md" or (is_attachment(path) and is_text_name(path.name))
 
 
 def _snapshot(vault_root: Path) -> dict[str, bytes]:

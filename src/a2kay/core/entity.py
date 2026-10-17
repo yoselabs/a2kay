@@ -19,7 +19,7 @@ validated fields would put that failure back. Fields are coerced where they are 
 be the same value stored twice with nothing keeping the copies equal.
 
 **Server-owned values are not fields** (:data:`SERVER_OWNED`). The store stamps
-``created``/``updated``, records attachments and projection state, and decides
+``created``/``updated``, records attachments and their projections, and decides
 type, id and parent; a write naming one of them as a field is refused.
 """
 
@@ -41,16 +41,37 @@ from a2kay.core.uri import EntityURI
 Fields = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
 
 #: The keys the system owns. Never an entity's field; a store refuses a write naming one.
-SERVER_OWNED: frozenset[str] = frozenset(
-    {"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection", "aspects"}
-)
+SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "aspects"})
+
+
+#: Where an attachment's projection stands: waiting for the job, written, the converter
+#: gave up, or no converter reads this kind of file.
+ProjectionStatus = Literal["pending", "done", "failed", "none"]
+
+
+class AttachmentProjection(BaseModel):
+    """The projection of one attachment: the Markdown mirror the server writes beside it (ADR 0054).
+
+    ``file`` names the projection file in the same attachments folder (``{name}.md``) once it is
+    written. ``engine`` and ``fidelity`` are the converter's; ``reason`` says why there is none.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    status: ProjectionStatus
+    file: str | None = None
+    engine: str | None = None
+    fidelity: str | None = None
+    reason: str | None = None
+    lost: list[str] | None = None
 
 
 class AttachmentEntry(BaseModel):
     """One stored attachment, as the entity records it.
 
     Declaration order is the key order the file storage writes. ``sha256`` is ``None``
-    only for an entry written before hashes were recorded.
+    only for an entry written before hashes were recorded. ``projection`` is ``None`` for a
+    text attachment, which reads as itself.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -60,19 +81,11 @@ class AttachmentEntry(BaseModel):
     size: int
     sha256: str | None = None
     role: str
+    projection: AttachmentProjection | None = None
 
-
-class Projection(BaseModel):
-    """An attachment-projecting entity's projection state (attachment-projection)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    status: Literal["pending", "done", "failed"]
-    engine: str | None = None
-    fidelity: str | None = None
-    reason: str | None = None
-    lost: list[str] = []
-    warnings: list[str] = []
+    def stored(self) -> dict[str, Any]:
+        """The entry as the manifest holds it: no key for a value that is absent."""
+        return self.model_dump(exclude_none=True)
 
 
 class Meta(BaseModel):
@@ -85,7 +98,6 @@ class Meta(BaseModel):
     created: datetime | None = None  # None when the stored value is absent or unreadable
     updated: datetime | None = None
     attachments: list[AttachmentEntry] = []
-    projection: Projection | None = None
     #: The aspects the entity's fields attach (``crm.contact``): kept by the server on every write.
     aspects: list[str] = []
 
@@ -126,20 +138,13 @@ def attachment_entries(value: Any) -> list[AttachmentEntry]:
         try:
             out.append(AttachmentEntry.model_validate(item))
         except (ValidationError, TypeError, ValueError):
-            continue
+            # A projection block nobody can read leaves the file it describes listed.
+            bare = {k: v for k, v in cast("dict[str, Any]", item).items() if k != "projection"} if isinstance(item, dict) else None
+            try:
+                out.append(AttachmentEntry.model_validate(bare))
+            except (ValidationError, TypeError, ValueError):
+                continue
     return out
-
-
-def projection_of(status: Any, block: Any) -> Projection | None:
-    """Stored ``projection_status`` plus ``projection`` block as one value, or ``None``."""
-    if status not in ("pending", "done", "failed"):
-        return None
-    detail: dict[str, Any] = dict(cast("dict[str, Any]", block)) if isinstance(block, dict) else {}
-    known = {k: v for k, v in detail.items() if k in Projection.model_fields}
-    try:
-        return Projection.model_validate({**known, "status": status})
-    except ValidationError:
-        return Projection.model_validate({"status": status})
 
 
 class Entity(BaseModel):
@@ -176,7 +181,7 @@ def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
     """The server-owned keys an entity's file carries, as the wire still shows them.
 
     ``type`` always; ``created``/``updated`` when known; ``attachments`` when there are
-    any; ``aspects`` when it attaches any; ``projection_status`` and ``projection`` for a projecting entity.
+    any; ``aspects`` when it attaches any.
     """
     out: dict[str, Any] = {"type": entity.type}
     meta = entity.meta
@@ -187,27 +192,22 @@ def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
     if meta.updated is not None:
         out["updated"] = format_timestamp(meta.updated)
     if meta.attachments:
-        out["attachments"] = [a.model_dump() for a in meta.attachments]
+        out["attachments"] = [a.stored() for a in meta.attachments]
     if meta.aspects:
         out["aspects"] = list(meta.aspects)
-    if meta.projection is not None:
-        out["projection_status"] = meta.projection.status
-        detail = meta.projection.model_dump(exclude={"status"}, exclude_defaults=True)
-        if detail:
-            out["projection"] = detail
     return out
 
 
 __all__ = [
     "SERVER_OWNED",
     "AttachmentEntry",
+    "AttachmentProjection",
     "Entity",
     "Fields",
     "Meta",
-    "Projection",
+    "ProjectionStatus",
     "attachment_entries",
     "format_timestamp",
     "parse_timestamp",
-    "projection_of",
     "server_owned_frontmatter",
 ]

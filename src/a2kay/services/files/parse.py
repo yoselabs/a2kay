@@ -12,7 +12,7 @@ rule the indexer's containment binding applies to the graph, applied to files, s
 depends on files only.
 
 Reads are total: an unreadable timestamp becomes ``None``, a malformed attachment entry
-is skipped, an unknown projection status is no projection. The raw values stay in the file.
+is skipped. The raw values stay in the file.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
 from a2kay.core.coerce import str_seq
-from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp, projection_of
+from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp
 from a2kay.core.link import parse_link_fields
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.files.identity import FileIdentity, identify
@@ -128,7 +128,6 @@ def _entity(
         created=parse_timestamp(fm.get("created")),
         updated=parse_timestamp(fm.get("updated")),
         attachments=attachment_entries(fm.get("attachments")),
-        projection=projection_of(fm.get("projection_status"), fm.get("projection")),
         aspects=list(str_seq(fm.get("aspects"))),
     )
     return Entity(

@@ -16,10 +16,12 @@ Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not ye
   and is cited by many owners: file it once, link it everywhere. A `doc` lives under
   exactly one parent (`{parent_path}/docs/{slug}.md`) and is that parent's own
   document. If two entities would both want to cite it, it is a `source`.
-- **Reach for `doc` when you hold a file to project.** `doc` carries a
-  projection: attach the document and its body is extracted into the entity. A reference
-  you can only point at (a URL, a book, a paper you read *about*) has no file to project
-  and belongs in `Sources/` with its `url` / `origin` / `date`.
+- **A file is an attachment of the work it manifests; its text is its projection.** Ours is a
+  `doc`, theirs a `source`, a conversation's a `call`, one not sorted yet an `inbox` item.
+  A PDF, deck, docx, xlsx or html file gets a Markdown projection beside it, whatever the kind:
+  read it with `attachment(ref, name, format="text")`. The body is never the file's text: it
+  is what we say about the file (a call's body is our minutes). A reference you can only point
+  at (a URL, a book) has no file and is a `source` with its `url` / `origin` / `date`.
 - **Decompose only on reference.** A piece of a document becomes its own `observation`, `assessment`,
   `decision` or `question` only when another entity links to it or it has a status of its
   own. Everything else stays text in the document. Do not make a one-line entity for every

@@ -6,7 +6,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Get an entity's attachment: its bytes (up to 1 MiB), with `format` \"link\" its name, type and size, or with\n`format` \"text\" a text, JSON or CSV attachment of any size as text: `lines` \"A-B\" (\"A\" reads to the end; line\n1 by default), at most 64 KB of whole lines, returned with the range read and the file's line_count. `name`\npicks one; without it, the only one.",
+  "description": "Get an entity's attachment: its bytes (up to 1 MiB), with `format` \"link\" its name, type and size, or with\n`format` \"text\" a text file, or a PDF, deck or page as its Markdown projection: `lines` \"A-B\" (\"A\" reads to the\nend; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks\none; without it, the only one.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -67,7 +67,7 @@
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` ``source`` feeds a projecting\nkind's body.",
+       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` is what it is to the entity (a\ncall's ``transcript``).",
        "properties": {
         "local_file": {
          "type": "string"
@@ -634,7 +634,7 @@
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` ``source`` feeds a projecting\nkind's body.",
+       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` is what it is to the entity (a\ncall's ``transcript``).",
        "properties": {
         "local_file": {
          "type": "string"

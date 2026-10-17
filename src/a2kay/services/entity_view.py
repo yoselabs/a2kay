@@ -207,18 +207,21 @@ def meta_of(entity: Entity) -> EntityMeta:
     meta = entity.meta
     if meta is None:
         return EntityMeta()
-    projection = None
-    if meta.projection is not None:
-        p = meta.projection
-        projection = ProjectionInfo(status=p.status, engine=p.engine, fidelity=p.fidelity, reason=p.reason)
     return EntityMeta(
         created=format_timestamp(meta.created) if meta.created is not None else None,
         updated=format_timestamp(meta.updated) if meta.updated is not None else None,
         version=meta.version,
         attachments=[
-            AttachmentInfo(name=a.name, media_type=a.media_type, size=a.size, role=a.role, sha256=a.sha256) for a in meta.attachments
+            AttachmentInfo(
+                name=a.name,
+                media_type=a.media_type,
+                size=a.size,
+                role=a.role,
+                sha256=a.sha256,
+                projection=ProjectionInfo.model_validate(a.projection.model_dump(exclude={"lost"})) if a.projection is not None else None,
+            )
+            for a in meta.attachments
         ],
-        projection=projection,
         aspects=list(meta.aspects) or None,
     )
 

@@ -93,6 +93,11 @@ def is_text_name(name: str) -> bool:
     return Path(name).suffix.lower().lstrip(".") in TEXT_EXTENSIONS
 
 
+def projection_name(name: str) -> str:
+    """The file an attachment's projection is written to, beside it: ``{name}.md`` (ADR 0054)."""
+    return f"{name}.md"
+
+
 def attachments_dir(entity_path: Path) -> Path:
     """The directory holding one entity's raw attachments (entity-attachments D-1).
 
@@ -171,6 +176,7 @@ __all__ = [
     "looks_binary",
     "name_collision",
     "parse_attachment_uri",
+    "projection_name",
     "resolve_within",
     "safe_attachment_name",
     "text_window",

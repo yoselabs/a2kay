@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.entity import AttachmentEntry, Projection
+from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.uri import EntityURI
 from a2kay.services.files.parse import parse
@@ -51,9 +51,8 @@ def test_server_owned_keys_become_meta_and_the_rest_are_fields(tmp_path: Path) -
         "created: '2026-01-02T03:04:05Z'\n"
         "updated: '2026-02-03T04:05:06Z'\n"
         "attachments:\n"
-        "- {name: scan.pdf, media_type: application/pdf, size: 3, sha256: abc, role: source}\n"
-        "projection_status: done\n"
-        "projection: {engine: markitdown, fidelity: high}\n"
+        "- {name: scan.pdf, media_type: application/pdf, size: 3, sha256: abc, role: source,\n"
+        "   projection: {status: done, file: scan.pdf.md, engine: pymupdf4llm, fidelity: high}}\n"
         "title: Scan\n"
         "status: final\n"
         "---\nbody\n",
@@ -68,8 +67,10 @@ def test_server_owned_keys_become_meta_and_the_rest_are_fields(tmp_path: Path) -
     assert entity.meta.uri == "kay://entity/doc/scan"
     assert entity.meta.created == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     assert entity.meta.updated == datetime(2026, 2, 3, 4, 5, 6, tzinfo=UTC)
-    assert entity.meta.attachments == [AttachmentEntry(name="scan.pdf", media_type="application/pdf", size=3, sha256="abc", role="source")]
-    assert entity.meta.projection == Projection(status="done", engine="markitdown", fidelity="high")
+    projection = AttachmentProjection(status="done", file="scan.pdf.md", engine="pymupdf4llm", fidelity="high")
+    assert entity.meta.attachments == [
+        AttachmentEntry(name="scan.pdf", media_type="application/pdf", size=3, sha256="abc", role="source", projection=projection)
+    ]
 
 
 _ACME = {"Projects/085-acme/README.md": "---\ntitle: Acme\n---\n"}

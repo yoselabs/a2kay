@@ -14,6 +14,13 @@ none:
 - **Retained but excluded** — a top-level `Archive/` (vault-layout D7): it stays in the
   working tree and in git, and is excluded from every derived index.
 
+A **projection file** (`{name}.md` beside a binary attachment, ADR 0054) is machine-written
+too, and differs from a derived file on purpose: it is committed and synced (another machine
+reads the deck without running a converter), and its text is indexed under its entity, not as
+a file of its own. It sits in the attachments folder, so the walk skips it like every
+attachment (:func:`is_attachment`); the entity's manifest names it, and its write publishes no
+change event.
+
 The three are kept apart rather than collapsed into one "skip" predicate, because they are
 not the same statement. A derived file is a2kay's own output; an archived file is the
 user's, deliberately parked. Code that only wants one of those meanings can ask for it.

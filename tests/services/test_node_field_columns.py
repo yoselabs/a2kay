@@ -1,6 +1,6 @@
 """One declaration of which frontmatter keys are node COLUMNS, and three users of it.
 
-``projection_status`` was spelled out in three places at once — the ``node`` DDL,
+A column key (once ``projection_status``) was spelled out in three places at once — the ``node`` DDL,
 ``_QUERY_WHERE_FIELDS`` (what ``graph.query(where=…)`` may filter on structurally)
 and ``_PROP_SKIP_FIELDS`` (what is NOT re-projected into ``node_prop``) — and the
 last one carried an extra member nobody could see the reason for.
@@ -29,8 +29,8 @@ if TYPE_CHECKING:
 # Exactly the keys the fixture's frontmatter reaches `node_prop` with today.
 # Changing this set is a wire change, not a refactor.
 #
-# `attachments` and `projection` are absent and belong absent: both are nested
-# (a list of mappings, a mapping), and `_frontmatter_props` projects only scalars and
+# `attachments` is absent and belongs absent: it is nested (a list of mappings, each with
+# its projection), and `_frontmatter_props` projects only scalars and
 # lists of scalars. They are system-managed all the same, which is why "system-managed"
 # is the wrong axis to build the skip list on — the axis is "already a node column".
 _EXPECTED_PROPS = frozenset({"created", "updated", "status", "tags", "strength"})
@@ -63,13 +63,11 @@ def test_the_keys_reaching_node_prop_are_exactly_these(tmp_path: Path) -> None:
         "type: note\n"
         "title: One\n"
         "path: ignored\n"
-        "projection_status: done\n"
         "created: '2026-04-27T00:00:00Z'\n"
         "updated: '2026-04-27T00:00:00Z'\n"
         "status: active\n"
         "tags: [a, b]\n"
-        "attachments: [{name: scan.pdf, role: source}]\n"
-        "projection: {engine: pdf, fidelity: full}\n"
+        "attachments: [{name: scan.pdf, role: source, projection: {status: done, file: scan.pdf.md}}]\n"
         "strength: documented\n"
         "statements:\n"
         "  - content: A claim.\n"

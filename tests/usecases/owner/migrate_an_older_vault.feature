@@ -169,7 +169,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "kernel kinds renamed (ADR 0053): signal -> observation, company -> org"
     And the output contains "moved 2 folder(s)"
-    And the output contains "vault format 1 -> 2"
+    And the output contains "vault format 1 -> 3"
     And the vault holds ".a2kay/ontology/observation.yml"
     And the vault holds ".a2kay/ontology/org.yml"
     And the vault holds no ".a2kay/ontology/signal.yml"
@@ -736,6 +736,110 @@ Feature: Migrate an older vault
     And the output does not contain "unplaced_file"
     And the output does not contain "list_item"
 
+  @spec:attachment-projection
+  Scenario: Migrate moves a call's transcript out of its minutes and a doc's projection beside its file
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 2
+      """
+    And the owner puts the file "Calls/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      title: Harbor weekly
+      recorded_at: '2026-10-06T10:00:00Z'
+      transcriber: a speech model
+      transcribed_at: '2026-10-06T11:00:00Z'
+      audio:
+        - 2026-10-06_10-00-00Z_mic.wav
+      type: call
+      ---
+      ## Summary
+
+      The harbor ships on Friday.
+
+      ---
+
+      [00:00] S1: We ship on Friday.
+
+      [00:04] S2: Agreed, the cranes are ready.
+
+      [00:09] S1: Then it is settled.
+      """
+    And the owner puts the file "Calls/2026/10/2026-10-07_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      title: Dock check-in
+      type: call
+      ---
+      [00:00] S1: The dock lights are out.
+
+      [00:03] S2: I will call the electrician.
+
+      [00:07] S1: Thanks.
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      ---
+      Move the harbor.
+      """
+    And the owner puts the file "Projects/harbor/docs/pier-brief.attachments/pier-brief.html" in the vault containing:
+      """
+      <html><body><p>Berth four opens in May.</p></body></html>
+      """
+    And the owner puts the file "Projects/harbor/docs/pier-brief.attachments/pier-plan.html" in the vault containing:
+      """
+      <html><body><p>Berth five opens in June.</p></body></html>
+      """
+    And the owner puts the file "Projects/harbor/docs/pier-brief.md" in the vault containing:
+      """
+      ---
+      title: Pier brief
+      type: doc
+      attachments:
+        - {name: pier-brief.html, media_type: text/html, size: 59, role: source}
+        - {name: pier-plan.html, media_type: text/html, size: 59, role: supporting}
+      projection_status: done
+      projection: {engine: trafilatura, fidelity: high}
+      ---
+      The brief we sent the harbor master.
+
+      <!-- a2kay:projection start -->
+      Berth four opens in May.
+      <!-- a2kay:projection end -->
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "2 transcript(s) moved out of the body"
+    And the output contains "1 body region(s) became projection files"
+    And the output contains "vault format 2 -> 3"
+    And the vault holds "Calls/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md"
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md" contains "the cranes are ready"
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" contains "The harbor ships on Friday."
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" does not contain "[00:04]"
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" contains "role: transcript"
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" contains "{file: 2026-10-06_10-00-00Z_mic.wav, kind: audio, stored: false}"
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" contains "kind: transcript, produced_by: a"
+    And the vault file "Calls/2026/10/2026-10-06_10-00-00Z.md" does not contain "transcriber:"
+    And the vault file "Calls/2026/10/2026-10-07_10-00-00Z.md" contains "minutes: pending"
+    And the vault file "Projects/harbor/docs/pier-brief.attachments/pier-brief.html.md" contains "Berth four opens in May."
+    And the vault file "Projects/harbor/docs/pier-brief.md" does not contain "a2kay:projection"
+    And the vault file "Projects/harbor/docs/pier-brief.md" does not contain "projection_status"
+    And the vault file "Projects/harbor/docs/pier-brief.md" contains "The brief we sent the harbor master."
+    And the vault file "Projects/harbor/docs/pier-brief.md" contains "{status: done, file: pier-brief.html.md, engine: trafilatura"
+    And the vault file "Projects/harbor/docs/pier-brief.md" contains "{status: pending}"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output does not contain "would "
+    When the owner runs "a2kay admin trust_vault"
+    And the owner runs "a2kay admin run_job --name project-attachment"
+    Then the vault file "Projects/harbor/docs/pier-brief.attachments/pier-plan.html.md" contains "Berth five opens in June."
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    And the output does not contain "unrecorded"
+
   @spec:vault-format
   Scenario: A vault that records no format is refused until migrate records it
     Given the owner runs "a2kay init"
@@ -744,12 +848,12 @@ Feature: Migrate an older vault
     Then the exit code is "1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "vault format not recorded -> 2"
+    Then the output contains "vault format not recorded -> 3"
     And the output contains "would write .a2kay/vault-format.yml"
     And the vault holds no ".a2kay/vault-format.yml"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 2"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 3"
     When the owner runs "a2kay migrate"
     Then the output does not contain "vault format"
     When the owner runs "a2kay doctor"
@@ -767,8 +871,8 @@ Feature: Migrate an older vault
     And the output contains "in format 1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate"
-    Then the output contains "vault format 1 -> 2"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 2"
+    Then the output contains "vault format 1 -> 3"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 3"
 
   @spec:vault-format
   Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
@@ -779,7 +883,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 2 - update a2kay and restart"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 3 - update a2kay and restart"
     When the owner runs "a2kay admin health"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
@@ -788,7 +892,7 @@ Feature: Migrate an older vault
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay status"
     Then the exit code is "1"
-    And the output contains "vault format 99, this a2kay reads 2"
+    And the output contains "vault format 99, this a2kay reads 3"
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay migrate"
     Then the exit code is "1"

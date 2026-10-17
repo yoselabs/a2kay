@@ -100,9 +100,8 @@ CheckName = Literal[
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
 #: frontmatter is the typed row, the body a text column — and until a type says
-#: what that column means for it, nothing can be checked. ``derived`` is resolved from ``projection``, never declared: see
-#: :attr:`EntityType.body_policy`.
-BodyPolicy = Literal["optional", "expected", "none", "derived"]
+#: what that column means for it, nothing can be checked. See :attr:`EntityType.body_policy`.
+BodyPolicy = Literal["optional", "expected", "none"]
 
 
 class FieldSpec(_Spec):
@@ -253,20 +252,6 @@ class HandleSpec(_Spec):
         return written
 
 
-class ProjectionSpec(_Spec):
-    """A type's declared projection (attachment-projection D-1).
-
-    Declaring a ``projection`` means entities of this type derive their body from a
-    raw source attachment via the opinionated converter. The spec is minimal — it
-    names only the attachment *role* that feeds the body (default ``source``) —
-    because the converter itself is chosen by the attachment's format at dispatch
-    time, not declared per kind. Presence of the spec, not its contents, is the
-    opt-in signal.
-    """
-
-    source_role: str = "source"
-
-
 class Condition(_Spec):
     """What a kind requires while a field has a value (ontology-v2 D9).
 
@@ -341,13 +326,8 @@ class EntityType(_Spec):
     file_pattern: str
     # Declared file shape (shape-and-convert, D-1).
     shape: Shape
-    # Optional projection declaration (attachment-projection D-1). ``None`` means
-    # the type is non-projecting; presence is the opt-in.
-    projection: ProjectionSpec | None = None
-    #: What this type's body is for — see :data:`BodyPolicy`. ``derived`` is not
-    #: settable here; a type with a ``projection`` already has a machine-written
-    #: body, so declaring both is refused rather than left to disagree. Read the
-    #: effective value from :attr:`body_policy`, never from this field.
+    #: What this type's body is for — see :data:`BodyPolicy`. Read the effective value
+    #: from :attr:`body_policy`, never from this field.
     body: BodyPolicy | None = None
     fields: tuple[FieldSpec, ...] = ()
     #: The kinds this kind may live under (ADR 0042 item 14). The child names its parents,
@@ -404,25 +384,10 @@ class EntityType(_Spec):
             raise ValueError(msg)
         return self
 
-    @model_validator(mode="after")
-    def _body_and_projection_cannot_disagree(self) -> EntityType:
-        """A projected body is already machine-written; saying so twice invites drift."""
-        if self.projection is not None and self.body is not None:
-            msg = f"{self.name}: a type with a projection already derives its body — remove `body: {self.body}`"
-            raise ValueError(msg)
-        return self
-
     @property
     def body_policy(self) -> BodyPolicy:
-        """What this type's body is for, resolved.
-
-        ``derived`` is read off ``projection`` rather than declared, so the two can
-        never disagree — the constructor refuses a type that declares both. An
-        undeclared, unprojected type is ``optional``: it asserts nothing, which is
-        what every ontology written before this policy existed meant.
-        """
-        if self.projection is not None:
-            return "derived"
+        """What this type's body is for, resolved: an undeclared type is ``optional``, which
+        asserts nothing — what every ontology written before this policy existed meant."""
         return self.body or "optional"
 
     def body_may_be_empty(self, values: Mapping[str, Any]) -> bool:

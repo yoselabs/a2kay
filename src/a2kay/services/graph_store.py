@@ -59,10 +59,8 @@ if TYPE_CHECKING:
 
 #: Structural node columns a ``query`` ``where`` filter targets directly on the column
 #: (lean-mcp-surface D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri``
-#: is served by ``read`` and ``content_hash`` is not a useful filter. ``projection_status``
-#: (attachment-projection D-2) is here so the ``pending`` queue is enumerable via
-#: ``graph.query(where={projection_status: "pending"})``. Each key is also the physical
-#: node column name. Any ``where`` key NOT in this set filters generically via
+#: is served by ``read`` and ``content_hash`` is not a useful filter. Each key is also the
+#: physical node column name. Any ``where`` key NOT in this set filters generically via
 #: ``node_prop`` (generic-node-properties D4) — new ontology fields never extend this set.
 _QUERY_WHERE_FIELDS: frozenset[str] = NODE_FIELD_COLUMNS
 
@@ -116,10 +114,9 @@ class Node:
     title: str | None = None
     path: str | None = None
     content_hash: str | None = None
-    # Projection queue state (attachment-projection D-2), derived by the indexer
-    # from the entity's frontmatter ``projection_status``. ``None`` for entities of
-    # a non-projecting kind (the common case).
-    projection_status: str | None = None
+    # Whether an attachment of the entity waits for its projection (ADR 0054): the queue
+    # the projection job's backstop sweeps, derived by the indexer from the manifest.
+    projection_pending: bool = False
     # Identity resolution inputs (kernel-identity), derived by the indexer from
     # frontmatter. ``legal_name`` is the single official name; ``aliases`` are the
     # alternate strings. They are NOT node columns — ``upsert_node`` folds them into
@@ -199,7 +196,7 @@ _NODE_COLUMN_NAMES: tuple[str, ...] = (
     "title",
     "path",
     "content_hash",
-    "projection_status",
+    "projection_pending",
     "derived_from",
     "declared_id",
     "declared_type",
@@ -896,15 +893,13 @@ class GraphStore:
         return int(row[0]) if row and row[0] is not None else 0
 
     def pending(self) -> list[str]:
-        """The uris of every entity currently ``projection_status = 'pending'``.
+        """The uris of every entity holding an attachment whose projection is pending (ADR 0054).
 
-        The projection queue (attachment-projection D-4): the scheduled backstop
-        enumerates stuck-pending entities from here. Ordered by uri for a stable
-        sweep. ``pending`` is a query — running is in-memory, only pending→done/
-        failed persists — so this re-derives cheaply from the index each call.
+        The projection queue: the job's scheduled backstop enumerates it. Ordered by uri for a
+        stable sweep; re-derived from the index each call.
         """
         rows = self._all(
-            "SELECT uri FROM node WHERE projection_status = 'pending' ORDER BY uri",
+            "SELECT uri FROM node WHERE projection_pending = 1 ORDER BY uri",
         )
         return [r[0] for r in rows]
 
@@ -1615,6 +1610,7 @@ def _row_to_node(row: tuple[Any, ...]) -> Node:
     for column in _NODE_TIME_COLUMNS:
         if values[column] is not None:
             values[column] = from_text(values[column])
+    values["projection_pending"] = bool(values["projection_pending"])
     return Node(**values)
 
 

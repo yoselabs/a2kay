@@ -1,7 +1,11 @@
 name: call
 id: {type: instant}
 file_pattern: "Calls/{yyyy}/{mm}/{id}.md"
-when_to_use: "One recorded conversation (transcript), keyed by its start time. What was said becomes an observation only when something links to it."
+when_to_use: "One conversation, keyed by its start time. What was said becomes an observation only when something links to it."
+guidance: >-
+  Body sections: Summary, Decisions & agreements, Action items, Key facts (our minutes, never
+  the transcript: attach that with role `transcript`, listed in `records`). `minutes: pending`
+  until written.
 shape: leaf
 time: recorded_at
 summary: [recorded_at, duration_sec]
@@ -19,14 +23,13 @@ fields:
   - name: tz
     type: string
     required: false
-  - name: transcriber
-    type: string
+  # Every file of the call — the recording, the transcript, AI notes, a chat export — kept or not.
+  - name: records
+    type: list[record]
     required: false
-  - name: transcribed_at
-    type: datetime
-    required: false
-  - name: audio
-    type: list[string]
+  # Who each transcript label is: written once per call.
+  - name: speakers
+    type: list[speaker]
     required: false
   # The calendar event the call was: its title and who organised it, as the invite named them.
   - name: event_title
@@ -54,3 +57,11 @@ fields:
     type: enum[felt < asserted < reported < documented < measured]
     required: false
     default: documented
+  # Set while the minutes are not written yet: the body may stay empty until then.
+  - name: minutes
+    type: string
+    required: false
+    enum: [pending]
+conditions:
+  - when: {minutes: pending}
+    body: optional

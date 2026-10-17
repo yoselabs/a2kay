@@ -1092,10 +1092,9 @@ def _check_item_fields(schemas: Iterable[EntityType], frontmatter: Mapping[str, 
 def _check_body_policy(schema: EntityType, frontmatter: Mapping[str, Any], body: str) -> Iterable[Finding]:
     """Whether the body agrees with what the kind says its body is for.
 
-    Only the two policies that assert something are checked. ``optional`` asserts
-    nothing by definition, and ``derived`` asserts nothing because the projection
-    converter writes that body — its content is not the author's to answer for. An
-    ``expected`` body may stay empty while a condition declaring ``body: optional`` holds.
+    Only the two policies that assert something are checked; ``optional`` asserts
+    nothing by definition. An ``expected`` body may stay empty while a condition
+    declaring ``body: optional`` holds.
     """
     policy = schema.body_policy
     written = bool(body.strip())

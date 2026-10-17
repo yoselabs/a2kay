@@ -6,9 +6,8 @@ anything for it, so nothing could be checked and templates could not be held to
 it — the live vault carries 231 byte-identical `# Timeline\\n\\n## \\n\\n- Created.`
 bodies because nothing ever said a timeline was supposed to have real content.
 
-Four modes, one of which cannot be written down: a type carrying a `projection`
-has a machine-written body by definition, so `derived` is read off the projection
-rather than declared twice.
+Three modes. A body is never machine-written: an attachment's text is its projection
+file, not the body (ADR 0054).
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from typing import Any
 import pytest
 from ruamel.yaml import YAML
 
-from a2kay.core.schema import Condition, EntityType, FieldSpec, IdSpec, ProjectionSpec
+from a2kay.core.schema import Condition, EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import Entity, ValidationService
 
 
@@ -36,20 +35,8 @@ def _findings(schema: EntityType, body: str) -> list[str]:
 # --- what the type declares ---------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("kw", "policy"),
-    [
-        pytest.param({}, "optional", id="an-undeclared-type-is-optional"),
-        pytest.param({"projection": ProjectionSpec()}, "derived", id="a-projected-type-is-derived-without-saying-so"),
-    ],
-)
-def test_a_type_that_declares_no_policy_reads_one(kw: dict[str, Any], policy: str) -> None:
-    assert _type(**kw).body_policy == policy
-
-
-def test_declaring_a_body_policy_alongside_a_projection_is_refused() -> None:
-    with pytest.raises(ValueError, match="projection"):
-        _type(projection=ProjectionSpec(), body="expected")
+def test_a_type_that_declares_no_policy_is_optional() -> None:
+    assert _type().body_policy == "optional"
 
 
 def test_a_declared_policy_is_what_it_says() -> None:
@@ -82,9 +69,6 @@ def test_a_body_that_breaks_the_policy_is_a_finding(policy: str, body: str) -> N
         pytest.param({"body": "expected"}, "Real content.", id="a-real-body-on-a-type-that-expects-one"),
         pytest.param({}, "", id="an-optional-type-asserts-nothing-without-a-body"),
         pytest.param({}, "Some prose.", id="an-optional-type-asserts-nothing-with-a-body"),
-        # The converter writes a projected type's body; its content is not the author's to answer for.
-        pytest.param({"projection": ProjectionSpec()}, "", id="a-projected-type-asserts-nothing-without-a-body"),
-        pytest.param({"projection": ProjectionSpec()}, "Converted content.", id="a-projected-type-asserts-nothing-with-a-body"),
     ],
 )
 def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, Any], body: str) -> None:

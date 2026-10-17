@@ -226,7 +226,7 @@ def test_the_rendering_shows_a_link_by_ref_and_title_and_no_storage_key(tmp_path
     out = _read(mcp, "kay://entity/project/85")
     assert out.startswith("# Acme Rollout\n")
     assert '- origin_party: person/12 "Robin Vale"' in out
-    for storage in ("created:", "updated:", "version", "attachments:", "projection_status"):
+    for storage in ("created:", "updated:", "version", "attachments:", "projection"):
         assert storage not in out
     assert out.rstrip().endswith("Plan.")
 

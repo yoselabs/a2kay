@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from a2kay.core.document import Document
-from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, Entity, Meta, Projection, parse_timestamp
+from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, AttachmentProjection, Entity, Meta, attachment_entries, parse_timestamp
 from a2kay.core.uri import EntityURI
 from a2kay.core.version import compute_version, version_of
 
@@ -30,18 +30,29 @@ def test_title_reads_the_title_field() -> None:
     assert Entity(type="note", id="n", fields={"title": 3}).title == "3"
 
 
-def test_meta_and_projection_round_trip() -> None:
+def test_meta_and_an_attachments_projection_round_trip() -> None:
+    projection = {"status": "done", "file": "a.pdf.md", "engine": "pymupdf4llm", "fidelity": "high"}
     meta = _meta(
         created=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
-        attachments=[{"name": "a.pdf", "media_type": "application/pdf", "size": 3, "sha256": "x", "role": "source"}],
-        projection={"status": "done", "engine": "markitdown", "fidelity": "high", "lost": ["tables"]},
+        attachments=[
+            {"name": "a.pdf", "media_type": "application/pdf", "size": 3, "sha256": "x", "role": "source", "projection": projection}
+        ],
     )
 
     again = Meta.model_validate(meta.model_dump())
 
     assert again == meta
-    assert again.attachments == [AttachmentEntry(name="a.pdf", media_type="application/pdf", size=3, sha256="x", role="source")]
-    assert again.projection == Projection(status="done", engine="markitdown", fidelity="high", lost=["tables"])
+    assert again.attachments[0].projection == AttachmentProjection(status="done", file="a.pdf.md", engine="pymupdf4llm", fidelity="high")
+
+
+def test_an_entry_is_stored_without_the_keys_it_has_no_value_for() -> None:
+    entry = AttachmentEntry(name="a.md", media_type="text/markdown", size=3, sha256="x", role="supporting")
+    assert entry.stored() == {"name": "a.md", "media_type": "text/markdown", "size": 3, "sha256": "x", "role": "supporting"}
+
+
+def test_an_unreadable_projection_leaves_its_attachment_listed() -> None:
+    entries = attachment_entries([{"name": "a.pdf", "media_type": "application/pdf", "size": 3, "role": "source", "projection": "done"}])
+    assert entries == [AttachmentEntry(name="a.pdf", media_type="application/pdf", size=3, role="source")]
 
 
 def test_a_timestamp_that_does_not_parse_is_none() -> None:
@@ -51,8 +62,8 @@ def test_a_timestamp_that_does_not_parse_is_none() -> None:
     assert parse_timestamp(datetime(2026, 1, 2, tzinfo=UTC)) == datetime(2026, 1, 2, tzinfo=UTC)
 
 
-def test_server_owned_names_nine_keys() -> None:
-    assert {"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection", "aspects"} == SERVER_OWNED
+def test_server_owned_names_seven_keys() -> None:
+    assert {"type", "id", "parent", "created", "updated", "attachments", "aspects"} == SERVER_OWNED
 
 
 def test_a_version_over_fields_and_body_equals_the_document_version() -> None:

@@ -83,7 +83,7 @@ class GraphFacade:
         return _run(self._g.walk(type_=type_, id_=id_, steps=steps), self._job)
 
     def pending(self) -> Any:
-        """The projection queue: rows of ``{uri}`` for every pending entity (D4)."""
+        """The projection queue: rows of ``{uri}`` for every entity holding an attachment whose projection is pending."""
         return _run(self._g.pending(), self._job)
 
     def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
@@ -142,6 +142,10 @@ class JobContext:
     def write_distilled(self, **kwargs: Any) -> Any:
         return _run(self._entity.write_distilled(**kwargs), self._job)
 
+    def write_projection(self, **kwargs: Any) -> WriteResult:
+        """Write one attachment's projection beside it (ADR 0054); publishes no change event."""
+        return _run(self._entity.write_projection(**kwargs), self._job)
+
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
         """Ranked hits for ``query``, only of ``kinds`` when given; ``lex`` skips embeddings."""
         if self._search is None:
@@ -191,6 +195,7 @@ _RESPONSE_MODELS: dict[str, Any] = {
     "entity_delete": DeleteResult,
     "entity_attachment": AttachmentResult,
     "entity_write_distilled": WriteResult,
+    "entity_write_projection": WriteResult,
     "graph_edges": Page[EdgeRow],
     "search_search": SearchPage,
 }
@@ -280,6 +285,9 @@ class LoopbackCtx:
     def write_distilled(self, **kwargs: Any) -> Any:
         return self._call("entity_write_distilled", **kwargs)
 
+    def write_projection(self, **kwargs: Any) -> WriteResult:
+        return cast("WriteResult", self._call("entity_write_projection", **kwargs))
+
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
         return cast("SearchPage", self._call("search_search", query=query, kinds=kinds, mode=mode, limit=limit))
 
@@ -340,6 +348,7 @@ class JobCtx(Protocol):
     def delete(self, **kwargs: Any) -> DeleteResult: ...
     def attachment(self, *, ref: str, name: str | None = ...) -> AttachmentResult: ...
     def write_distilled(self, **kwargs: Any) -> Any: ...
+    def write_projection(self, **kwargs: Any) -> WriteResult: ...
     def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> SearchPage: ...
 
     @property

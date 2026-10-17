@@ -96,20 +96,20 @@ checks run where values are used. Never holds a [server-owned key](#server-owned
 
 ### meta
 **What the server knows about an entity that is not the author's data.** Code: `Entity.meta`
-(`Meta`): `uri`, `version`, `created`, `updated`, `attachments`, `projection`. Built by the store
+(`Meta`): `uri`, `version`, `created`, `updated`, `attachments`, `aspects`. Built by the store
 alone. `None` only before the entity is first written. A `created` that does not parse is `None`;
 the raw value stays in the file.
 
 ### server-owned key
 **A key the server writes and an author never does**: `type`, `id`, `parent`, `created`, `updated`,
-`attachments`, `projection_status`, `projection`. Code: `core.entity.SERVER_OWNED`. In a file they sit
+`attachments`, `aspects`. Code: `core.entity.SERVER_OWNED`. In a file they sit
 in frontmatter; on the entity they are its own attributes or [meta](#meta). A write naming one as a
 field is refused (`server_owned_key`), and a kind may not declare one as a field. A `parent:` key in
 a file repeats the placement and leaves the file on its next write.
 
 ### body policy
 **What a kind's body is for** (`body:` on the kind): `expected` (refused empty), `none` (refused
-written), `optional`, or `derived` (read off `projection`, never declared). A kind says when an
+written) or `optional`. A kind says when an
 expected body may stay empty on the condition that names the state: `{when: {status: refused},
 require: [refused_because], body: optional}` (ADR 0052). Code: `EntityType.body_policy`,
 `Condition.body`, check `body_policy`.
@@ -380,10 +380,25 @@ indexer-skipped, **event-free**, and never synced. Event-free is the one that ke
 publish a change for a regenerating job's own output and its trigger fires it again, on itself.
 Code: `core/vault_paths.is_derived`, `derived_sibling`.
 
-Distinct from **archived** (`Archive/` at the vault root): retained in the working tree and in git,
+Distinct from a [projection file](#projection-file), which a2kay writes too but which is synced and
+indexed. Distinct from **archived** (`Archive/` at the vault root): retained in the working tree and in git,
 excluded from every derived index, and the user's content rather than a2kay's. Distinct again from
 a2kay's **config tree** (`.a2kay/`), which is never vault content. Code: `is_archived`, `is_config`,
 and `is_indexable` for the walk all three compose into.
+
+### projection file
+**The Markdown mirror of one attachment**, written by the server beside it as `{name}.md` in the
+same attachments folder (ADR 0054): a PDF with its tables, a deck, a docx, an xlsx, an html page.
+Canonical: **projection**. Per attachment and blind to the entity's kind: whatever holds the file
+(a doc, a source, a call, an inbox item), a format a converter reads (`services/projection.converts`)
+is projected; a text attachment reads as itself and has none; a binary nothing reads records
+`status: none`. The manifest entry carries `projection: {status, file, engine, fidelity}`; status
+`pending` until the `project-attachment` job writes it (`write_projection`, spoke-only, event-free).
+Unlike a [derived file](#derived-file) it is **committed and synced** (another machine reads the deck
+without a converter) and **indexed** under its entity's uri; like one it is server-written and
+event-free, and no attachment may take its name. Read with `attachment(ref, name, format="text")`, in
+line windows. Never the body: the body is what we say about the file. Code: `AttachmentProjection`,
+`core/attachments.projection_name`.
 
 ### declared location
 Where a type's entities live is stated **once**, by that type's `file_pattern`, and resolved from the
@@ -430,8 +445,8 @@ interface takes no path, slug or pattern placeholder. `locate` is the one path o
 the wire still reports one. A create takes fields and the file name renders from the entity (the
 title's slug for a numbered kind, the id for a slug-named one). A write names the keys it changes
 (`fields` / `add` / `remove` / `body`) rather than assembling a mapping, so no caller can truncate a file; a write
-that changes nothing writes nothing and reports `changed=False`. Projection state and the attachment
-manifest have their own writes.
+that changes nothing writes nothing and reports `changed=False`. The attachment manifest and an
+attachment's [projection](#projection-file) have their own writes.
 
 ### file storage
 **The store that keeps entities as markdown files**, and the only code that knows how an entity looks
@@ -557,8 +572,13 @@ containers  project · research · person · org
 handed over. One per document (`url` is unique); never holds our conclusions.
 
 ### call
-**A recording or transcript of a conversation**, keyed by its start instant. What was said in it
-becomes observations that cite it.
+**A conversation that happened**, keyed by its start instant: the occasion, not a document. Its body
+is **our minutes** — `## Summary`, `## Decisions & agreements`, `## Action items`, `## Key facts`;
+`minutes: pending` while they are not written. Its files are **records**: the transcript is an
+attachment with role `transcript` (`{id}.transcript.md`), AI notes another; `records` lists every
+file of the call, stored or not (an audio file is `stored: false`), with what made it. `participants`
+are the names as the invite or recorder gave them, `people` the matched persons, `speakers` maps a
+transcript label to a person. What was said becomes observations that cite it.
 
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
@@ -677,7 +697,7 @@ name. Code: `services/addressing.py`.
 ### wire fields and meta
 `read` returns `fields` — the effective fields (defaults filled, listed in `meta.defaulted`), a
 link as `{ref, title}`, without `title` and without any server-owned key — and `meta`, the
-server's envelope (`created`, `updated`, `version`, `attachments`, `projection?`). Distinct from
+server's envelope (`created`, `updated`, `version`, `attachments`, each with its `projection?`). Distinct from
 the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMeta`
 (`wire/models.py`), built once by `services/entity_view.py`.
 

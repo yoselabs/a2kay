@@ -170,12 +170,14 @@ class RefTitle(_Lean):
 
 class Passage(_Lean):
     """Where a text query matched inside an entity: the section ``read(ref, section)``
-    opens, and the words around the match. No section for a frontmatter statement."""
+    opens, and the words around the match. No section for a frontmatter statement; in an
+    attachment's text, ``attachment`` names it, read with ``attachment(format="text")``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("section",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("section", "attachment")
 
     section: str | None = None
     text: str
+    attachment: str | None = None
 
 
 class Neighbour(_Lean):
@@ -346,28 +348,32 @@ class LinkRow(_Lean):
         return _stubbed(_drop_none(handler(self), self._OMIT))
 
 
+class ProjectionInfo(_Lean):
+    """One attachment's projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,
+    read with ``attachment(format="text")``), ``failed``, or ``none`` (no converter reads it)."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("file", "engine", "fidelity", "reason")
+
+    status: str
+    file: str | None = None
+    engine: str | None = None
+    fidelity: str | None = None
+    reason: str | None = None
+
+
 class AttachmentInfo(_Lean):
     """One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.
-    ``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes."""
+    ``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes.
+    ``projection`` is absent for a text file, which reads as itself."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("sha256",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("sha256", "projection")
 
     name: str
     media_type: str
     size: int
     role: str
     sha256: str | None = None
-
-
-class ProjectionInfo(_Lean):
-    """An attachment-projecting entity's projection state."""
-
-    _OMIT: ClassVar[tuple[str, ...]] = ("engine", "fidelity", "reason")
-
-    status: str
-    engine: str | None = None
-    fidelity: str | None = None
-    reason: str | None = None
+    projection: ProjectionInfo | None = None
 
 
 class EntityMeta(_Lean):
@@ -377,13 +383,12 @@ class EntityMeta(_Lean):
     with their kind's default; ``truncated`` says the body is its lead and an outline.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "projection", "defaulted", "truncated", "aspects")
+    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "defaulted", "truncated", "aspects")
 
     created: str | None = None
     updated: str | None = None
     version: str = ""
     attachments: list[AttachmentInfo] = []
-    projection: ProjectionInfo | None = None
     #: The aspects the entity's fields attach (``crm.contact``), names only; ``read(aspect=…)`` has their fields.
     aspects: list[str] | None = None
     defaulted: list[str] | None = None
@@ -540,7 +545,7 @@ class AttachmentResult(_Lean):
     even when the bytes are too large to cross the wire.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("bytes", "text", "lines", "line_count")
+    _OMIT: ClassVar[tuple[str, ...]] = ("bytes", "text", "lines", "line_count", "projection")
     # Bytes travel as base64 in JSON: an attachment is binary as often as it is text.
     model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
@@ -556,13 +561,15 @@ class AttachmentResult(_Lean):
     text: str | None = None
     lines: str | None = None
     line_count: int | None = None
+    #: With ``format="text"`` on a binary: the projection file the text was read from.
+    projection: str | None = None
 
 
 class Attach(BaseModel):
     """A file on the server's own filesystem to store as an attachment (same host only).
 
-    ``name`` defaults to the file's basename; ``role`` ``source`` feeds a projecting
-    kind's body.
+    ``name`` defaults to the file's basename; ``role`` is what it is to the entity (a
+    call's ``transcript``).
     """
 
     model_config = ConfigDict(extra="forbid")

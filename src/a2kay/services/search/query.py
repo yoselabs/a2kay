@@ -216,16 +216,17 @@ def snippet(store: SearchStore, cid: int, patterns: Sequence[str]) -> str | None
     return None if row is None else _snippet(row["body"], patterns)
 
 
-def passage(store: SearchStore, cid: int, patterns: Sequence[str], *, width: int = _SNIPPET) -> tuple[str | None, str] | None:
-    """Chunk ``cid`` as a passage: the section ``read`` opens on it, and its ``width``-char
-    window around the match. The headings the chunk opens with are left out: the section
-    names them, and the first is mostly the row's own title again."""
+def passage(store: SearchStore, cid: int, patterns: Sequence[str], *, width: int = _SNIPPET) -> tuple[str | None, str, str | None] | None:
+    """Chunk ``cid`` as a passage: the section ``read`` opens on it, its ``width``-char window
+    around the match, and the attachment it is the text of, if any. The headings the chunk
+    opens with are left out: the section names them, and the first is mostly the row's own
+    title again."""
     row = store.chunk(cid)
     if row is None:
         return None
     body = str(row["body"])
     text = _LEADING_HEADINGS.sub("", body)
-    return row["section"], _snippet(text if text.strip() else body, patterns, width)
+    return row["section"], _snippet(text if text.strip() else body, patterns, width), row["attachment"]
 
 
 def wants_vector(store: SearchStore, query: str, mode: SearchMode) -> bool:

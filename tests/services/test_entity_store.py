@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.entity import SERVER_OWNED, Entity, Projection
+from a2kay.core.entity import SERVER_OWNED, AttachmentProjection, Entity
 from a2kay.core.link import Link
 from a2kay.core.typed_errors import ServerOwnedKeyError, VersionConflictError
 from a2kay.core.uri import EntityURI
@@ -341,15 +341,40 @@ def test_anchoring_rides_on_a_real_change_only(store: EntityStore) -> None:
     assert store.get(ref).fields["client"] == anchored["client"]
 
 
-def test_set_projection_records_projection_meta(store: EntityStore) -> None:
+_BRIEF = b"<html><body><p>Berth four opens in May.</p></body></html>"
+_DONE = AttachmentProjection(status="done", file="brief.html.md", engine="trafilatura", fidelity="high")
+
+
+def test_a_convertible_attachment_waits_for_its_projection(store: EntityStore) -> None:
+    _new(store)
+    entry = store.attach(entity_ref("project", "136"), data=_BRIEF, name="brief.html")
+    assert entry.projection == AttachmentProjection(status="pending")
+
+
+def test_record_projection_writes_the_text_and_records_it_on_the_entry(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    outcome = store.set_projection(ref, Projection(status="done", engine="markitdown", fidelity="high"))
-    assert outcome.changed
+    entry = store.attach(ref, data=_BRIEF, name="brief.html")
+
+    assert store.record_projection(ref, "brief.html", sha256=entry.sha256, projection=_DONE, text="Berth four opens in May.\n")
+
     meta = store.get(ref).meta
     assert meta is not None
-    assert meta.projection == Projection(status="done", engine="markitdown", fidelity="high")
-    assert "projection_status" not in store.get(ref).fields
+    assert meta.attachments[0].projection == _DONE
+    assert store.read_projection(ref, "brief.html") == "Berth four opens in May.\n"
+    assert "projection" not in store.get(ref).fields
+
+
+def test_record_projection_leaves_an_entry_that_holds_other_bytes_by_now(store: EntityStore) -> None:
+    _new(store)
+    ref = entity_ref("project", "136")
+    store.attach(ref, data=_BRIEF, name="brief.html")
+
+    assert not store.record_projection(ref, "brief.html", sha256="0" * 64, projection=_DONE, text="Stale.\n")
+
+    meta = store.get(ref).meta
+    assert meta is not None
+    assert meta.attachments[0].projection == AttachmentProjection(status="pending")
 
 
 def test_locate_names_where_the_entity_is(store: EntityStore) -> None:
@@ -388,8 +413,11 @@ def test_both_adapters_return_equal_entities(tmp_path: Path) -> None:
     )
     same(vault.get(ref), memory.get(ref))
     same(vault.save(ref, fields={"status": "closed"}).entity, memory.save(ref, fields={"status": "closed"}).entity)
-    projection = Projection(status="pending")
-    same(vault.set_projection(ref, projection).entity, memory.set_projection(ref, projection).entity)
+    sha = vault.attach(ref, data=_BRIEF, name="brief.html").sha256
+    assert sha == memory.attach(ref, data=_BRIEF, name="brief.html").sha256
+    assert vault.record_projection(ref, "brief.html", sha256=sha, projection=_DONE, text="Berth.\n")
+    assert memory.record_projection(ref, "brief.html", sha256=sha, projection=_DONE, text="Berth.\n")
+    same(vault.get(ref), memory.get(ref))
     vault.remove(ref)
     memory.remove(ref)
     assert not vault.exists(ref)

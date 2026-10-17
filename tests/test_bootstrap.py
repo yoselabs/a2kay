@@ -264,5 +264,5 @@ def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path)
     pa = records["project-attachment"].meta
     assert pa is not None
     assert pa.schedule == "1h"
-    assert pa.triggers == ("doc.created", "doc.updated")
+    assert pa.triggers == ("*.created", "*.updated")
     assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False

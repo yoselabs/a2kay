@@ -5,11 +5,10 @@ file_pattern: "{parent_path}/docs/{slug}.md"
 when_to_use: "A document we wrote, read whole (brief, estimate, deck, lesson, method). Theirs is a source."
 guidance: >-
   Set `doc_type` to what it is (brief, debrief, estimate, wbs, deck, prfaq, playbook,
-  lesson, method, report, memo, constitution, cluster). A binary deliverable is the
-  `source` attachment; its body is projected from it.
+  lesson, method, report, memo, constitution, cluster). A binary deliverable is its
+  attachment; the body says what it is, who it was for, which version and what changed.
+  The file's text is its projection, read with attachment(format="text").
 shape: leaf
-projection:
-  source_role: source
 parents: [project, research, person, org]
 fields:
   - name: title

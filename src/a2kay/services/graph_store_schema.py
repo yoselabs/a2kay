@@ -19,8 +19,9 @@ if TYPE_CHECKING:
     import sqlite3
 
 #: Bump on any change to the tables below: an open at another version empties the file.
-#: 20 is the first SQLite schema (19 was DuckDB's last); 21 adds the sensitivity levels; 22 the body digest.
-SCHEMA_VERSION = 22
+#: 20 is the first SQLite schema (19 was DuckDB's last); 21 adds the sensitivity levels; 22 the body digest;
+#: 23 the projection queue per attachment (ADR 0054).
+SCHEMA_VERSION = 23
 
 # The ``node`` columns that MIRROR a frontmatter key — declared once, because three
 # things need the same answer and used to spell it out separately: this DDL, what
@@ -34,12 +35,12 @@ SCHEMA_VERSION = 22
 # indexer and correspond to no frontmatter key, so they are neither filterable as an
 # authored field nor at risk of being double-projected.
 #
-# And NOT "the fields a2kay manages". ``created``, ``updated``, ``attachments`` and
-# ``projection`` are system-managed too, and they are deliberately absent: they reach
+# And NOT "the fields a2kay manages". ``created``, ``updated`` and ``attachments``
+# are system-managed too, and they are deliberately absent: they reach
 # ``node_prop`` as ordinary properties, which is what makes
 # ``graph.query(where={"created": …})`` match. Adding one here would silently break
 # that query — no error, just nothing found.
-NODE_FIELD_COLUMNS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
+NODE_FIELD_COLUMNS: frozenset[str] = frozenset({"type", "id", "title", "path"})
 
 # And NOT ``declared_id`` / ``declared_type``. Those hold what the FILE said, beside the
 # columns holding what a2kay resolved — the pair `validate_vault` compares. They are
@@ -87,7 +88,8 @@ CREATE TABLE IF NOT EXISTS node (
     title             TEXT,
     path              TEXT,
     content_hash      TEXT,
-    projection_status TEXT,
+    -- 1 while an attachment of the entity waits for its projection (ADR 0054).
+    projection_pending INTEGER NOT NULL DEFAULT 0,
     derived_from      TEXT,
     -- What the FILE declared, beside what a2kay resolved (a2kay-641.7). The path is
     -- authoritative for both id (ADR 0032) and type (okf-type-rename), so ``id`` and

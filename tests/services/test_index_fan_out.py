@@ -10,7 +10,7 @@ each call site made only the one its author was thinking about.
   upserts — so the node stayed, and ``query`` / ``backlinks`` / ``resolve`` kept
   answering with a deleted entity. Pruning existed only inside ``reconcile``.
 - The attachment writers refreshed search and not the graph, while
-  ``projection_status`` is the NODE column ``GraphStore.pending()`` queues on.
+  the projection queue is the NODE column ``GraphStore.pending()`` reads.
 """
 
 from __future__ import annotations

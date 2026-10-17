@@ -1,6 +1,7 @@
-@scheduler @agent @spec:attachment-projection @spec:attachment-pipeline @spec:managed-region
-Feature: Project an attachment into a readable body
-  A doc's source file is converted into the managed part of its body, so it can be read and found.
+@scheduler @agent @spec:attachment-projection @spec:attachment-pipeline @spec:vault-search
+Feature: Read an attachment as Markdown
+  Every attachment a converter reads, on any kind, gets a Markdown projection written beside it by
+  the server, so an agent reads a deck or a PDF in windows and search finds what it says (ADR 0054).
 
   Background:
     Given a fresh vault served over MCP
@@ -9,39 +10,78 @@ Feature: Project an attachment into a readable body
       <html><body><h1>Pier brief</h1><p>Berth four opens in May.</p></body></html>
       """
 
-  Scenario: A new doc waits for projection, then the job fills its body
+  Scenario: An attachment waits for its projection, then the agent reads it as Markdown and finds it
     When the agent calls "create" with:
       """
-      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html", "role": "source"}}
+      {"type": "source", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
       """
-    Then the entity "doc/pier-brief" field "meta.projection.status" is "pending"
+    Then the entity "source/pier-brief" field "meta.attachments.0.projection.status" is "pending"
     When the job "project-attachment" runs with:
       """
-      {"node_uris": ["kay://entity/doc/pier-brief"]}
+      {"node_uris": ["kay://entity/source/pier-brief"]}
       """
-    Then the entity "doc/pier-brief" field "meta.projection.status" is "done"
-    When the agent reads "doc/pier-brief"
-    Then the section text contains "Berth four opens in May."
+    Then the entity "source/pier-brief" matches:
+      """
+      {"meta": {"attachments": [{"name": "pier-brief.html", "projection": {"status": "done", "file": "pier-brief.html.md"}}]}}
+      """
+    When the agent reads attachment "pier-brief.html" of "source/pier-brief" as text
+    Then the result field "text" contains "Berth four opens in May."
+    And the result field "projection" is "pier-brief.html.md"
+    When the agent reads "source/pier-brief"
+    Then the section text does not contain "Berth four opens in May."
     When the agent finds "berth"
-    Then the first result is "doc/pier-brief"
+    Then the first result is "source/pier-brief"
+    And the result field "items.0.passages.0.attachment" is "pier-brief.html"
 
-  Scenario: A source the converter cannot read is marked failed and the doc is kept
+  Scenario: Before the job has run, reading the attachment as text says its projection is pending
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
+      """
+    And the agent calls "attachment" with:
+      """
+      {"ref": "doc/pier-brief", "name": "pier-brief.html", "format": "text"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.projection" is "pending"
+
+  Scenario: A file no converter reads says so, and the job leaves it alone
     Given a local file "foghorn.mp3" of 1 MiB of random bytes
     When the agent calls "create" with:
       """
-      {"type": "doc", "title": "Foghorn recording", "id": "foghorn", "attach": {"local_file": "foghorn.mp3", "role": "source"}}
+      {"type": "inbox", "title": "Foghorn recording", "attach": {"local_file": "foghorn.mp3"}}
       """
-    And the job "project-attachment" runs with:
+    Then the result field "ref" starts with "inbox/"
+    And the entity "inbox/1" matches:
       """
-      {"node_uris": ["kay://entity/doc/foghorn"]}
+      {"meta": {"attachments": [{"name": "foghorn.mp3", "projection": {"status": "none", "reason": "no_converter"}}]}}
       """
-    Then the entity "doc/foghorn" field "meta.projection.status" is "failed"
-    And "doc/foghorn" has attachment "foghorn.mp3" of type "audio/mpeg"
+    When the job "project-attachment" runs with:
+      """
+      {"node_uris": ["kay://entity/inbox/1"]}
+      """
+    Then the result field "results" has 0 items
 
-  Scenario: A source whose stored bytes are not the recorded ones is not projected
+  Scenario: A text attachment reads as itself and has no projection
+    Given a local file "berth-notes.md" containing:
+      """
+      Berth four needs new fenders.
+      """
     When the agent calls "create" with:
       """
-      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html", "role": "source"}}
+      {"type": "source", "title": "Berth notes", "id": "berth-notes", "attach": {"local_file": "berth-notes.md"}}
+      """
+    Then the entity "source/berth-notes" field "meta.attachments.0.projection" is not set
+    When the agent reads attachment "berth-notes.md" of "source/berth-notes" as text
+    Then the result field "text" contains "new fenders"
+    And the result field "projection" is not set
+    When the agent finds "fenders"
+    Then the first result is "source/berth-notes"
+
+  Scenario: An attachment whose stored bytes are not the recorded ones is not projected
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
       """
     And the attachment file "doc/pier-brief/pier-brief.html" is a git-lfs pointer
     And the job "project-attachment" runs with:
@@ -50,15 +90,15 @@ Feature: Project an attachment into a readable body
       """
     Then the entity "doc/pier-brief" matches:
       """
-      {"meta": {"projection": {"status": "failed", "reason": "attachment_unverified"}}}
+      {"meta": {"attachments": [{"projection": {"status": "failed", "reason": "attachment_unverified"}}]}}
       """
-    When the agent reads "doc/pier-brief"
-    Then the section text does not contain "Berth four opens in May."
+    When the agent finds "berth"
+    Then nothing is found
 
-  Scenario: A projected doc is left alone when the job runs for it again
+  Scenario: A projected attachment is left alone when the job runs for it again
     When the agent calls "create" with:
       """
-      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html", "role": "source"}}
+      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
       """
     And the job "project-attachment" runs with:
       """
@@ -69,24 +109,41 @@ Feature: Project an attachment into a readable body
       """
       {"node_uris": ["kay://entity/doc/pier-brief"]}
       """
-    Then the entity "doc/pier-brief" field "meta.version" is "$version_read"
+    Then the result field "results" has 0 items
+    And the entity "doc/pier-brief" field "meta.version" is "$version_read"
 
-  Scenario: The backstop sweep projects every doc still pending
+  Scenario: The backstop sweep projects every attachment still pending, whatever holds it
     Given a local file "dock-memo.html" containing:
       """
       <html><body><p>Dock lighting is due in June.</p></body></html>
       """
     When the agent calls "create" with:
       """
-      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html", "role": "source"}}
+      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
       """
     And the agent calls "create" with:
       """
-      {"type": "doc", "title": "Dock memo", "id": "dock-memo", "attach": {"local_file": "dock-memo.html", "role": "source"}}
+      {"type": "source", "title": "Dock memo", "id": "dock-memo", "attach": {"local_file": "dock-memo.html"}}
       """
     And the job "project-attachment" runs with:
       """
       {}
       """
-    Then the entity "doc/pier-brief" field "meta.projection.status" is "done"
-    And the entity "doc/dock-memo" field "meta.projection.status" is "done"
+    Then the entity "doc/pier-brief" field "meta.attachments.0.projection.status" is "done"
+    And the entity "source/dock-memo" field "meta.attachments.0.projection.status" is "done"
+
+  Scenario: An attachment cannot take the name of another one's projection
+    Given a local file "pier-brief.html.md" containing:
+      """
+      Not the projection.
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "doc/pier-brief", "attach": {"local_file": "pier-brief.html.md"}}
+      """
+    Then the call is refused with "attachment_name_collision"
+    And "doc/pier-brief" has 1 attachment

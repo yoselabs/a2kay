@@ -99,19 +99,8 @@ META_SCHEMA: dict[str, Any] = {
         "storage": {"enum": ["inline"]},
         "key": {"type": "string", "minLength": 1},
         # What the body is for: `expected` (refused empty, unless a condition says `body: optional`),
-        # `none` (refused written), `optional`. `derived` is read off `projection`, never declared.
+        # `none` (refused written), `optional`.
         "body": {"enum": ["expected", "none", "optional"]},
-        # Optional projection declaration (attachment-projection D-1). When present
-        # it MUST be a well-formed object; the only recognized property is the
-        # optional string ``source_role`` (the attachment role that feeds the body).
-        # A non-object (or a non-string ``source_role``) is rejected — the spec
-        # requires a malformed projection to fail validation.
-        "projection": {
-            "type": "object",
-            "properties": {
-                "source_role": {"type": "string", "minLength": 1},
-            },
-        },
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
         # The kinds this kind may live under (ADR 0042 item 14). A child is a file in its
         # parent's folder; anything else this kind points at is a link field.

@@ -54,6 +54,7 @@ _GOLDEN: dict[str, list[str]] = {
     "entity_read": ["mcp", "api"],
     "entity_update": ["mcp", "api"],
     "entity_write_distilled": ["api"],
+    "entity_write_projection": ["api"],
     "graph_backlinks": ["api"],
     "graph_broken_refs": ["api"],
     "graph_contained_in": [],

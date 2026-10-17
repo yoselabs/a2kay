@@ -78,10 +78,6 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
 @pytest.mark.parametrize(
     "definition",
     [
-        # attachment-projection D-1: a well-formed ``projection`` object validates.
-        pytest.param({**_DOC, "projection": {"source_role": "source"}}, id="well-formed-projection"),
-        # ``source_role`` defaults, so a bare ``projection: {}`` is well-formed.
-        pytest.param({**_DOC, "projection": {}}, id="empty-projection-object"),
         pytest.param(
             {
                 "name": "widget",
@@ -133,8 +129,6 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             "when_to_use",
             id="empty-when-to-use",
         ),
-        # A ``projection`` that is not a well-formed object fails meta-schema validation.
-        pytest.param({**_DOC, "projection": "source"}, "projection", id="malformed-projection"),
         pytest.param(
             {
                 "name": "bad",
@@ -166,19 +160,12 @@ def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[s
     assert any(named in r for r in reasons)
 
 
-def test_projection_bad_source_role_rejected() -> None:
-    """A non-string ``source_role`` is rejected."""
-    reasons = validate_type_definition({**_DOC, "projection": {"source_role": 5}})
-    assert reasons
-    assert any("projection" in r or "source_role" in r for r in reasons)
-
-
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted([*_PLUGINS.glob("*/ontology/*.yml"), *(_PLUGINS.parent / "core").glob("ontology/*.yml")])
-    # kernel (17) + the core `ask` and `profile` (ADR 0037) = 19 shipped kind definitions;
+    # kernel (17, and the inline `record` and `speaker`) + the core `ask` and `profile` (ADR 0037) = 21 shipped kind definitions;
     # the numbered test plugin's kinds are held to the same schema.
     yml_files += sorted((Path(__file__).resolve().parents[1] / "fixture_plugins" / "numbered" / "ontology").glob("*.yml"))
-    assert len(yml_files) == 19 + 6, f"expected 19 shipped and 6 numbered kind files, found {len(yml_files)}"
+    assert len(yml_files) == 21 + 6, f"expected 21 shipped and 6 numbered kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"
