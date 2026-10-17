@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from a2kay.core.layout import VaultLayout
+from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format
 from a2kay_migrations.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import legacy_marker, migrate_vault, plan_migration, rename_legacy_marker
 
@@ -49,6 +50,11 @@ def run(argv: list[str]) -> None:
         parser.error("--apply goes with --extract-sources")
     layout = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config)
     say = _say
+    recorded = read_format(layout.vault_root)
+    if recorded is not None and recorded > VAULT_FORMAT:
+        # Migrating forward only: stamping an older number would hide that a newer a2kay wrote this vault.
+        msg = f"a2kay: {format_problem(recorded)}"
+        raise SystemExit(msg)
     if args.dry_run:
         if layout.is_vault() or legacy_marker(layout).is_file():
             plan_migration(layout, say, refresh_jobs=args.refresh_jobs, refresh_ontology=args.refresh_ontology)

@@ -139,6 +139,14 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
 | owner-conflict (another owner holds the lock) | `conflict` | no — quit the other owner |
 | version-skew (checkout newer than server) | `skewed` | no — restart deliberately |
 
+## Updating the Mac
+
+Run `scripts/mac-update.sh` in the Mac's checkout. It fast-forwards to `origin/main`, reinstalls a2kay, restarts the
+daemon, waits for the server, and then verifies the restarted server: it must report the checkout's own build (a
+launchd-restarted old install shows another commit) and `a2kay status` must show the vault's format and the one this
+a2kay reads. A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by
+it, so update first, then restart; a vault the new code finds in an older format needs `a2kay migrate` once.
+
 ## Boundaries (v1)
 
 - **Local only.** The token + loopback bind + host/origin protection is the same same-uid

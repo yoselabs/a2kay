@@ -15,11 +15,13 @@ import pytest
 from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import VaultLockedError
+from a2kay.core.vault_format import VAULT_FORMAT
 from a2kay.services import reconciler
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sync import (
     HistorySync,
     MergeLock,
+    alert_text,
     history_sync_for,
     read_status,
 )
@@ -95,6 +97,20 @@ def test_a_short_outage_raises_no_alert_a_long_one_does(tmp_path: Path) -> None:
     assert first.state == later.state == "offline"
     assert later.alerts == ()
     assert "offline>24h" in long_after.alerts
+
+
+def test_a_vault_already_in_a_newer_format_is_neither_synced_nor_pushed(tmp_path: Path) -> None:
+    vault, remote = _setup(tmp_path)
+    _commit(vault, ".a2kay/vault-format.yml", f"format: {VAULT_FORMAT + 1}\n")
+    engine = _engine(vault, tmp_path, _Clock())
+    before = _remote_head(remote)
+
+    pushed = engine.push_now()
+    synced = run(engine.sync())
+
+    assert pushed.state == synced.state == "format"
+    assert any(alert_text(a).startswith("this vault is in format") and "update a2kay and restart" in alert_text(a) for a in pushed.alerts)
+    assert _remote_head(remote) == before
 
 
 def test_refused_credentials_alert_at_once_and_stop_retrying(tmp_path: Path) -> None:

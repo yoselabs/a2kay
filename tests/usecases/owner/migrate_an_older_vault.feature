@@ -637,3 +637,62 @@ Feature: Migrate an older vault
     Then the output does not contain "id_written_twice"
     And the output does not contain "unplaced_file"
     And the output does not contain "list_item"
+
+  @spec:vault-format
+  Scenario: A vault that records no format is refused until migrate records it
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/vault-format.yml" is deleted
+    When the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "run `a2kay migrate`"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "vault format not recorded -> 1"
+    And the output contains "would write .a2kay/vault-format.yml"
+    And the vault holds no ".a2kay/vault-format.yml"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 1"
+    When the owner runs "a2kay migrate"
+    Then the output does not contain "vault format"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+
+  @spec:vault-format
+  Scenario: A vault an older format records is refused until migrate brings it forward
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 0
+      """
+    When the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "in format 0"
+    And the output contains "run `a2kay migrate`"
+    When the owner runs "a2kay migrate"
+    Then the output contains "vault format 0 -> 1"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 1"
+
+  @spec:vault-format
+  Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 99
+      """
+    When the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 1 - update a2kay and restart"
+    When the owner runs "a2kay admin health"
+    Then the exit code is "1"
+    And the output contains "update a2kay and restart"
+    When the owner runs "a2kay serve --transport http"
+    Then the exit code is "1"
+    And the output contains "update a2kay and restart"
+    When the owner runs "a2kay status"
+    Then the exit code is "1"
+    And the output contains "vault format 99, this a2kay reads 1"
+    And the output contains "update a2kay and restart"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "1"
+    And the output contains "update a2kay and restart"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 99"

@@ -14,6 +14,9 @@ Failures are named, never swallowed:
   more than 24 hours.
 - ``auth`` — credentials refused. Not retried (it would fail the same way); alerts at once.
 - ``blocked`` — a local file the merge would overwrite. Nothing changes; alerts.
+- ``format`` — the vault's recorded format (ADR 0051) is not the one this a2kay reads: a pull that
+  would bring a newer format in is stopped before anything is written, and a vault already in a
+  newer one is not synced. Nothing changes; alerts with what to do (update a2kay, or ``a2kay migrate``).
 - ``conflict`` — the merge conflicted. It is left in progress with markers in the files and
   the whole knowledge base is locked (:class:`MergeLock`): every verb refuses, history
   commits nothing, nothing is pushed. A person resolves the files in the vault folder — by
@@ -40,6 +43,7 @@ import git_porcelain as git
 from atomic_io import atomic_write_text
 
 from a2kay.core.typed_errors import VaultLockedError
+from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.git_write_lock import git_write_lock
 from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SERVER_COMMIT_CONFIG, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
@@ -54,7 +58,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-HistoryState = Literal["ok", "pending", "offline", "auth", "conflict", "blocked", "degraded", "no_remote", "off", "untracked", "unknown"]
+HistoryState = Literal[
+    "ok", "pending", "offline", "auth", "conflict", "blocked", "format", "degraded", "no_remote", "off", "untracked", "unknown"
+]
 RemoteMode = Literal["auto", "off"]
 
 PUSH_DELAY = timedelta(seconds=30)
@@ -124,8 +130,24 @@ ALERT_TEXT = {
 }
 
 
+#: An alert that carries its own sentence: ``format: <what is wrong and what to do>``.
+FORMAT_ALERT = "format: "
+
+
 def alert_text(alert: str) -> str:
+    if alert.startswith(FORMAT_ALERT):
+        return alert.removeprefix(FORMAT_ALERT)
     return ALERT_TEXT.get(alert, f"History: {alert}")
+
+
+def record_format_refusal(status_path: Path, problem: str) -> None:
+    """Write the status a refused vault shows on every operator surface: state ``format`` and the alert.
+
+    The serve process calls it when it will not start on the vault, so ``a2kay status`` and the menu bar say why.
+    """
+    status = HistoryStatus(state="format", alerts=(FORMAT_ALERT + problem,), last_error=problem, checked_at=datetime.now(UTC).isoformat())
+    status_path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(status_path, status.to_json())
 
 
 def history_report(vault: Path, status_path: Path, *, check_push: bool = False) -> HistoryReport:
@@ -286,6 +308,10 @@ def _split_upstream(upstream: str | None) -> tuple[str, str | None]:
     return remote, branch or None
 
 
+class _FormatRefusedError(Exception):
+    """The fetched upstream is in a newer vault format than this a2kay reads (ADR 0051)."""
+
+
 class HistorySync:
     """Keeps one vault's history in step with its upstream."""
 
@@ -353,8 +379,8 @@ class HistorySync:
             # take minutes, and every verb would wait on it. It writes only under `.git`.
             try:
                 lfs = await asyncio.to_thread(self._fetch, fetch_timeout)
-            except git.RemoteError as exc:
-                return self._done(self._failed(exc))
+            except (git.RemoteError, _FormatRefusedError) as exc:
+                return self._done(self._set("format", last_error=str(exc)) if isinstance(exc, _FormatRefusedError) else self._failed(exc))
         async with self._scope(label="sync", principal=SYNC_PRINCIPAL):
             if self.lock.locked():
                 outcome = await asyncio.to_thread(self._finish)
@@ -410,6 +436,9 @@ class HistorySync:
             remote, _branch = _split_upstream(upstream)
             git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG)
             lfs = upstream is not None and self._history.lfs_ready()
+            # Before anything is merged: a pull that brings a newer format in is stopped here (ADR 0051).
+            if (problem := self._upstream_format_problem()) is not None:
+                raise _FormatRefusedError(problem)
             if lfs:
                 git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG)
             return lfs
@@ -469,7 +498,27 @@ class HistorySync:
             return self._set("conflict")
         if git.upstream(self.vault) is None:
             return self._set("no_remote", unpushed=0)
+        if (problem := self._local_format_problem()) is not None:
+            return self._set("format", last_error=problem)
         return None
+
+    def _local_format_problem(self) -> str | None:
+        """Why the vault itself is in a newer format than this a2kay reads, else ``None``.
+
+        Only a newer record stops history: an older or missing one is the serve start's refusal (it never runs on it),
+        and a bare repository without a record is not a vault this check can speak for.
+        """
+        recorded = read_format(self.vault)
+        return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
+
+    def _upstream_format_problem(self) -> str | None:
+        """Why merging the fetched upstream would bring in a newer format than this a2kay reads, else ``None``."""
+        upstream = git.upstream(self.vault)
+        if upstream is None:
+            return None
+        text = git.run_git(self.vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", check=False)
+        recorded = parse_format(text)
+        return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
 
     def _ahead(self) -> int:
         out = git.run_git(self.vault, "rev-list", "--count", "@{upstream}..HEAD", check=False).strip()
@@ -493,10 +542,12 @@ class HistorySync:
         self._m.next_attempt = now + wait
         return self._set("offline", last_error=str(exc), unpushed=self._ahead())
 
-    def _alerts(self, state: HistoryState, health: HistoryHealth | None) -> tuple[str, ...]:
+    def _alerts(self, state: HistoryState, health: HistoryHealth | None, last_error: str | None) -> tuple[str, ...]:
         alerts: list[str] = []
         if state in ("auth", "conflict", "blocked"):
             alerts.append(state)
+        if state == "format":
+            alerts.append(FORMAT_ALERT + (last_error or "the vault's format is not the one this a2kay reads"))
         if state == "offline" and self._m.offline_since is not None and self.clock() - self._m.offline_since > OFFLINE_ALERT_AFTER:
             alerts.append("offline>24h")
         if health is not None and health.degraded:
@@ -533,12 +584,12 @@ class HistorySync:
         previous = self._m.status
         status = HistoryStatus(
             state=state,
-            alerts=self._alerts(state, health),
+            alerts=self._alerts(state, health, last_error),
             unpushed=previous.unpushed if unpushed is None else unpushed,
             unpushed_since=self._m.offline_since.isoformat() if self._m.offline_since else None,
             conflicted=(previous.conflicted if conflicted is None else conflicted) if state == "conflict" else (),
             merge=merge if merge is not None else previous.merge,
-            last_error=last_error if state in ("offline", "auth", "blocked") else None,
+            last_error=last_error if state in ("offline", "auth", "blocked", "format") else None,
             degraded=bool(health and health.degraded),
             refused=health.refused if health else (),
             checked_at=self.clock().isoformat(),

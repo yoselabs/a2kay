@@ -118,3 +118,39 @@ Feature: Sync the vault with a remote
     Then the tool list field "sync" is not set
     And the tool list field "history_status" is not set
     And the tool list field "history_push" is not set
+
+  @spec:vault-format
+  Scenario: A pull that brings a newer vault format is stopped before anything is written, with an alert
+    Given another machine puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 99
+      """
+    And another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "format"
+    And the output field "last_error" contains "written by a newer a2kay"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 1"
+    And the vault holds no "Projects/12/README.md"
+    When the owner runs "a2kay admin history_status"
+    Then the output field "history.state" is "format"
+    And the output field "history.alerts" contains "update a2kay and restart"
+
+  @spec:vault-format
+  Scenario: A pull in the same format is merged as before
+    Given another machine puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 1
+      # written on the other machine
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "fast_forward"

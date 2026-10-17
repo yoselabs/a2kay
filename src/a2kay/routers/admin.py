@@ -26,6 +26,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
+from a2kay.core.vault_format import VAULT_FORMAT, read_format
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import frontmatter_out
@@ -198,6 +199,8 @@ class AdminRouter(verb.Router):
             types_registered=len(self._ontology.schemas),
             # An operator command: the full probe, push access included.
             history=history_report(vault, self._layout.history_status_path, check_push=True),
+            vault_format=read_format(vault),
+            code_format=VAULT_FORMAT,
         )
 
     @verb.read(surfaces=_CLI)

@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import cast
 
-from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
+from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 
 ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
 
@@ -96,7 +96,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     config_root = Path(args.config) if args.config else None
     try:
         serve(args.instance, transport=args.transport, host=args.host, port=args.port, vault_root=vault_root, config_root=config_root)
-    except (NotAVaultError, OwnerConflictError) as exc:
+    except (NotAVaultError, OwnerConflictError, VaultFormatError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
@@ -191,6 +191,7 @@ def _run_status(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format  # noqa: PLC0415
     from a2kay.transport.endpoint import connect  # noqa: PLC0415
     from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
@@ -201,6 +202,12 @@ def _run_status(argv: list[str]) -> None:
     args = parser.parse_args(_own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
     token = resolve_server_token(VaultLayout.resolve("default", Path.cwd()))
+    # The vault's format first: a server that refused the vault is not up, and this says why (ADR 0051).
+    recorded = read_format(VaultLayout.resolve("default", Path.cwd()).vault_root)
+    print(f"a2kay: vault format {recorded if recorded is not None else 'not recorded'}, this a2kay reads {VAULT_FORMAT}")
+    problem = format_problem(recorded)
+    if problem is not None:
+        print(f"a2kay: {problem}", file=sys.stderr)
 
     async def _probe() -> str | None:
         client = connect(url, headers={SERVER_TOKEN_HEADER: token})
@@ -224,6 +231,8 @@ def _run_status(argv: list[str]) -> None:
     print(f"a2kay: history {history.state}" + (f", {history.unpushed} not pushed" if history.unpushed else ""))
     for alert in history.alerts:
         print(f"a2kay: {alert_text(alert)}")
+    if problem is not None:
+        raise SystemExit(1)
     try:
         check_attach_version(build_identity(), advertised)
     except ServerVersionSkewError as exc:

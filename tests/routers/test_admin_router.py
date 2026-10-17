@@ -9,6 +9,7 @@ import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
+from a2kay.core.vault_format import VAULT_FORMAT
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditEntry, AuditStore
@@ -41,6 +42,7 @@ def test_health_reports_state(tmp_path: Path) -> None:
     # kernel's 14 kinds (10 original + list/list_item/journal/stage)
     # + k's 3 additions (scoping_doc, profile, company) = 17.
     assert health.types_registered == 20
+    assert health.vault_format == health.code_format == VAULT_FORMAT
 
 
 def test_health_reports_history_not_git_identity(tmp_path: Path) -> None:

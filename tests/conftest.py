@@ -25,6 +25,7 @@ from git_porcelain.testing import apply_hermetic_env
 from launchd_agent.testing import refusing_launchctl_bin
 
 from a2kay.core.layout import VaultLayout
+from a2kay.core.vault_format import write_format
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_indexer import index_vault
@@ -139,6 +140,7 @@ def build_vault(
     if git_files:
         layout.ensure_git_files()
     install_plugin(layout, plugin=plugin)
+    write_format(layout.vault_root)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)

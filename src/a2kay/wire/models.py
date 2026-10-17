@@ -745,6 +745,8 @@ class HealthResult(BaseModel):
     config_readable: bool
     types_registered: int
     history: HistoryReport = HistoryReport()
+    vault_format: int | None = None  # the format the vault records (ADR 0051); None: it records none
+    code_format: int = 0  # the one format this a2kay reads
 
 
 class InstanceInfo(BaseModel):

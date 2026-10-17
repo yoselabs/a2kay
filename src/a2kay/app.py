@@ -26,6 +26,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import DerivedStoreDamagedError, NotAVaultError
+from a2kay.core.vault_format import require_format, write_format
 from a2kay.core.write_guard import WriteGuard
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.admin import AdminRouter
@@ -142,6 +143,8 @@ def init_vault(
     if not layout.is_vault():
         selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
         install_bootstrap(layout, plugin=selected, jobs=jobs)
+        # Only a new vault is stamped: an existing one without the record is older, and `a2kay migrate` stamps it (ADR 0051).
+        write_format(layout.vault_root)
     return layout
 
 
@@ -225,6 +228,7 @@ def build_components(
     if not layout.is_vault():
         msg = f"not a knowledge base: run `a2kay init` here first ({layout.vault_root})"
         raise NotAVaultError(msg, hint="run `a2kay init` in that folder", details={"vault": str(layout.vault_root)})
+    require_format(layout.vault_root)
     layout.ensure_derived()
 
     ontology_store = OntologyStore.for_layout(layout)

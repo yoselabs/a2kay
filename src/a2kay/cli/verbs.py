@@ -32,7 +32,7 @@ from verb_cli import FlagJsonError, FlagSpec, flags_of, kwargs_of, to_argparse
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
 from a2kay.cli.render import exit_for, print_server_result, render, render_error
-from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
+from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 from a2kay.verb_derivation import derive_cli_verbs
 
 if TYPE_CHECKING:
@@ -167,8 +167,8 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     kwargs = _collect_kwargs(ns, specs)
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
-    except NotAVaultError as exc:
-        # Only `a2kay init` makes a vault (init-only-vaults D2): refuse, write nothing.
+    except (NotAVaultError, VaultFormatError) as exc:
+        # A vault in another format is refused too (ADR 0051). Only `a2kay init` makes a vault (init-only-vaults D2): refuse, write nothing.
         print(f"a2kay: {exc}", file=sys.stderr)
         return 1
     except OwnerConflictError:

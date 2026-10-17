@@ -437,6 +437,14 @@ class NotAVaultError(A2KayError):
     code = "not_a_vault"
 
 
+class VaultFormatError(A2KayError):
+    """The vault's recorded format is not the one this a2kay reads (ADR 0051): newer (update a2kay and
+    restart) or older or unrecorded (run `a2kay migrate`). ``details``: ``vault``, ``vault_format``, ``code_format``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "vault_format"
+
+
 def ambiguous_ref(
     text: str, candidates: list[dict[str, Any]], *, field: str | None = None, argument: str | None = None
 ) -> AmbiguousRefError:

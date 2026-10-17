@@ -47,6 +47,12 @@ A folder is a vault when it holds `.a2kay/plugin.yml`; only `a2kay init` writes 
 command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vault`, `init_vault`,
 `validate_vault`, `trust_vault`.
 
+**Vault format.** One integer, `VAULT_FORMAT` (`a2kay.core.vault_format`), names the on-disk shape this a2kay reads; the
+vault records the one it is in at `.a2kay/vault-format.yml` (`format: N`). `a2kay init` writes it for a new vault, `a2kay migrate`
+as its last step. A vault in a newer format is neither served nor synced (a sync that would pull one stops before it writes, with an
+alert: update a2kay and restart); an older or unrecorded one is not served (run `a2kay migrate`). A migration step that changes the
+on-disk shape bumps `VAULT_FORMAT` in the same change (ADR 0051). `a2kay status` and `admin health` show both numbers.
+
 **Migration.** `a2kay init` only makes a vault; core carries no compatibility with retired shapes. An older
 vault is brought up to date by `a2kay migrate [--dry-run]`, which lives in the isolated package `a2kay_migrations`
 (same distribution; core never imports it, an import-linter contract holds that). `migrate` renames the retired

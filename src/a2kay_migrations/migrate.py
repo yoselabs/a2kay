@@ -11,6 +11,8 @@ a hand-written note moves.
 
 Steps:
 
+- The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
+  on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
 - ``register`` and ``register_item`` became ``list`` and ``list_item`` (ADR 0042 item 12): the
   kind files, every reference to the kinds, the entities' ``type``, links to them, and the
@@ -73,6 +75,7 @@ from a2kay.bootstrap.install import (
     shipped_seeds,
 )
 from a2kay.core.vault_config import config_path
+from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 
 if TYPE_CHECKING:
@@ -192,6 +195,16 @@ def migrate_vault(
         say(note)
     _retired_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
+    _record_format(layout, say)
+
+
+def _record_format(layout: VaultLayout, say: Callable[[str], None]) -> None:
+    """The last step, so a run that failed earlier leaves the vault unstamped: record the format this a2kay reads (ADR 0051)."""
+    recorded = read_format(layout.vault_root)
+    if recorded == VAULT_FORMAT:
+        return
+    say(f"vault format {recorded if recorded is not None else 'not recorded'} -> {VAULT_FORMAT} (.a2kay/vault-format.yml)")
+    write_format(layout.vault_root)
 
 
 def plan_migration(

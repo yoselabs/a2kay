@@ -38,11 +38,18 @@ launchctl kickstart -k "$label"
 say "wait for the server"
 for _ in $(seq 1 60); do
     if out=$("$a2kay" status 2>&1); then
-        echo "$out"
-        echo "mac-update: OK"
-        exit 0
+        break
     fi
     sleep 2
 done
-echo "$out" >&2
-fail "the server did not come up within 120 s (last status above)"
+[ -n "${out:-}" ] && echo "$out"
+echo "$out" | grep -q "server up" || fail "the server did not come up within 120 s (last status above)"
+
+say "check the restarted server runs this checkout and a format the vault is in"
+# `status` prints "(version 0.1.0+<count>.g<sha>)": the build the server loaded, which must be the checkout's commit
+# (a server that kept running old code, or an old install launchd restarted, shows another sha). It also exits 1 and says
+# so when the vault's format is not the one this a2kay reads (newer: update; older: `a2kay migrate`).
+expected="$(git log -1 --format=%h -- src/a2kay)"
+echo "$out" | grep -q "version .*g${expected}" || fail "the server reports another build than this checkout's ${expected}: $(echo "$out" | grep 'server up')"
+echo "$out" | grep -q "^a2kay: vault format [0-9]*, this a2kay reads" || fail "status did not report the vault format"
+echo "mac-update: OK"

@@ -27,6 +27,7 @@ import contextlib
 import functools
 import logging
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
 
@@ -35,13 +36,15 @@ from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
 from a2kay.cli.verbs import write_verb_table
+from a2kay.core.layout import VaultLayout
 from a2kay.core.sensitivity import NORMAL
+from a2kay.core.typed_errors import VaultFormatError
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components
 from a2kay.services.discovery import connect_pitch
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
-from a2kay.services.history_sync import make_history_sync_service
+from a2kay.services.history_sync import make_history_sync_service, record_format_refusal
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search_warm import make_search_warm_service
 from a2kay.services.watcher import make_fs_watcher_service
@@ -52,7 +55,6 @@ from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
-    from pathlib import Path
 
     from fastmcp import FastMCP
 
@@ -310,7 +312,13 @@ def serve(
     :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
     this stays a thin build-then-run.
     """
-    c = build_components(instance, vault_root=vault_root, config_root=config_root)
+    try:
+        c = build_components(instance, vault_root=vault_root, config_root=config_root)
+    except VaultFormatError as exc:
+        # Not served, and said where the operator surfaces look (`a2kay status`, the menu bar), not only on stderr (ADR 0051).
+        layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
+        record_format_refusal(layout.history_status_path, str(exc))
+        raise
     server = build_serve_server(c, transport=transport, host=host, enable_spoke=True)
     if transport == "stdio":
         server.run(transport="stdio")

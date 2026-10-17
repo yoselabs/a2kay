@@ -1,0 +1,89 @@
+"""The vault format version: one integer that says which on-disk shape a vault has (ADR 0051).
+
+``VAULT_FORMAT`` is the shape this a2kay reads and writes. The vault records the shape it is in,
+in ``.a2kay/vault-format.yml`` (``format: N``): ``a2kay init`` writes it for a new vault and
+``a2kay migrate`` writes it once its steps succeeded. Core reads exactly one format, its own;
+there is no compatibility path (constitution article 11). Any other record is refused:
+
+- newer than ``VAULT_FORMAT``: a newer a2kay wrote it; update a2kay and restart;
+- older, or no record at all: the vault was made before the record or before the change; run ``a2kay migrate``.
+
+**Bump ``VAULT_FORMAT`` in the same change as any migration step that changes the on-disk shape**
+(a kind's id, a folder, a file name, a field's type), and have that step's ``migrate`` run end by
+recording the new number (it does, for every step). A change that leaves old vaults readable
+needs no bump.
+
+Format 1 is the format of ADR 0050 (ids global per kind, handles per parent).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Final
+
+from atomic_io import atomic_write_text
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
+
+from a2kay.core.typed_errors import VaultFormatError
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+#: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
+VAULT_FORMAT: Final = 1
+
+#: Where a vault records its format, under ``.a2kay/``.
+FORMAT_FILE: Final = "vault-format.yml"
+
+
+def format_path(vault_root: Path) -> Path:
+    return vault_root / ".a2kay" / FORMAT_FILE
+
+
+def read_format(vault_root: Path) -> int | None:
+    """The format the vault records, or ``None`` when it records none (or the record is unreadable)."""
+    try:
+        return parse_format(format_path(vault_root).read_text(encoding="utf-8"))
+    except OSError:
+        return None
+
+
+def parse_format(text: str) -> int | None:
+    """The format a record's text names, or ``None`` when it names none."""
+    try:
+        raw = YAML(typ="safe").load(text)
+    except YAMLError:
+        return None
+    value = raw.get("format") if isinstance(raw, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def write_format(vault_root: Path, value: int = VAULT_FORMAT) -> None:
+    """Record ``value`` as the vault's format."""
+    path = format_path(vault_root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, f"format: {value}\n")
+
+
+def format_problem(recorded: int | None) -> str | None:
+    """What is wrong with a vault that records ``recorded``, in plain words with what to do; ``None`` when it is this a2kay's format."""
+    if recorded == VAULT_FORMAT:
+        return None
+    if recorded is None:
+        return f"this vault records no format (made by an older a2kay); this a2kay reads format {VAULT_FORMAT} - run `a2kay migrate`"
+    if recorded > VAULT_FORMAT:
+        return (
+            f"this vault is in format {recorded}, written by a newer a2kay; this a2kay reads up to {VAULT_FORMAT} - "
+            "update a2kay and restart"
+        )
+    return f"this vault is in format {recorded}; this a2kay reads format {VAULT_FORMAT} - run `a2kay migrate`"
+
+
+def require_format(vault_root: Path) -> None:
+    """Raise :class:`VaultFormatError` unless the vault's recorded format is this a2kay's."""
+    recorded = read_format(vault_root)
+    if (problem := format_problem(recorded)) is not None:
+        raise VaultFormatError(problem, details={"vault": str(vault_root), "vault_format": recorded, "code_format": VAULT_FORMAT})
+
+
+__all__ = ["FORMAT_FILE", "VAULT_FORMAT", "format_path", "format_problem", "parse_format", "read_format", "require_format", "write_format"]
