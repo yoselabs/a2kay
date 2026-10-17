@@ -81,6 +81,16 @@ Feature: Get oriented in a vault I have never seen
       {"user": {"status": "ok", "name": "Dana Reyes"}}
       """
 
+  Scenario: A kernel vault's rules open with the analyst's-notebook brief, and no note to the file's author is sent
+    When the agent calls "intro" with:
+      """
+      {"sections": ["copilot", "constitution"]}
+      """
+    Then the result field "constitution.global_rules" starts with "This is an analyst's notebook: observations are logged"
+    And the result field "constitution.global_rules" contains "Documents are ours (`doc`), theirs (`source`)"
+    And the result field "constitution.global_rules" does not contain "<!--"
+    And the result field "copilot.text" does not contain "<!--"
+
   Scenario: The rules the engine ships come before the vault's own, and a vault may switch them off
     Given the owner puts the file ".a2kay/constitution.md" in the vault containing:
       """

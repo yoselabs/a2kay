@@ -1,8 +1,13 @@
 ## global
 
+This is an analyst's notebook: observations are logged as they happen, assessments are what we
+judge from them, and options, decisions, questions and experiments are what we do about it.
+Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not yet sorted (`inbox`).
+
 <!-- This vault's own rules, the ones that bind every entity. a2kay's own rules (the
      admission ladder, how to write entities) are sent before these; do not repeat them.
-     Each ingest may teach a rule; add it here (human-gated). Seeded empty. -->
+     Each ingest may teach a rule; add it here (human-gated). Seeded with the kernel's brief;
+     a comment like this one is never sent to an agent. -->
 
 ## strength
 

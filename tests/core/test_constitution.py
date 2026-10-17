@@ -63,3 +63,9 @@ def test_read_existing_file(tmp_path: Path) -> None:
     p.write_text(_SAMPLE, encoding="utf-8")
     c = read(p)
     assert "statements" in c.sections
+
+
+def test_a_comment_beside_a_rule_is_not_part_of_it() -> None:
+    """An HTML comment is a note to the file's author: a section keeps its rule and drops the note (ADR 0053)."""
+    c = parse("## global\n\nName the berth first.\n\n<!-- for the author: keep this short -->\n")
+    assert c.global_body == "Name the berth first."

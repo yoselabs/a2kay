@@ -147,7 +147,7 @@ def copilot_section(layout: VaultLayout, *, detail: bool = False) -> CopilotSect
     path = layout.prompt_path
     if not path.exists():
         return CopilotSection(text=None)
-    return CopilotSection(text=_truncate(path.read_text(encoding="utf-8"), detail=detail))
+    return CopilotSection(text=_truncate(constitution_svc.without_comments(path.read_text(encoding="utf-8")).strip(), detail=detail))
 
 
 _FIX_MISSING = (

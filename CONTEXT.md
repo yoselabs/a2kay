@@ -534,6 +534,11 @@ hides a name outside; the inner one wins, so it is never refused).
 
 ## Kinds (the kernel plugin, ontology-v2)
 
+The vault is an analyst's notebook: observations are logged as they happen, assessments are what we judge
+from them, and options, decisions, questions and experiments are what we do about it. Documents are
+ours (`doc`), theirs (`source`), a conversation (`call`) or not yet sorted (`inbox`). `intro()` opens with
+this sentence (the kind brief) ahead of the kind list.
+
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
 

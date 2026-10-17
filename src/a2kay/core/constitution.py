@@ -57,7 +57,7 @@ Each rule is checked before a write lands; `intro(kind=…)` has a kind's own.
 
 - Title: plain text, no link markup.
 - Links store `[[type/id|label]]`, never a path; write `type/id`, a name or handle (`[[ADR 0007]]`).
-- A label is the target's title, alias or handle, not its kind (`|signal`), status (`|refused`)
+- A label is the target's title, alias or handle, not its kind (`|observation`), status (`|refused`)
   or evidence (`|WBS`); to cite briefly, alias the target.
 - A link field may name what is not created yet: it binds when it appears. A body `[[link]]` must bind now.
 - A kind that expects a body is refused without one.
@@ -66,6 +66,11 @@ Each rule is checked before a write lands; `intro(kind=…)` has a kind's own.
 """
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def without_comments(text: str) -> str:
+    """``text`` without its HTML comments: an owner-authored seed's notes to its human author are never sent to an agent."""
+    return _HTML_COMMENT.sub("", text)
 
 
 def _is_placeholder(body: str) -> bool:
@@ -105,7 +110,7 @@ def parse(text: str) -> Constitution:
     global_body: str | None = None
     sections: dict[str, str] = {}
     for scope, body_lines in scopes.items():
-        body = "\n".join(body_lines).strip()
+        body = without_comments("\n".join(body_lines)).strip()
         if _is_placeholder(body):
             # A comment-only / empty section is not yet a rule — omit it so surfaces
             # advertise a scope (or global rules) only once real content lands.
@@ -133,4 +138,4 @@ def read(path: Path) -> Constitution:
     return parse(path.read_text(encoding="utf-8"))
 
 
-__all__ = ["GLOBAL_SCOPE", "Constitution", "parse", "read"]
+__all__ = ["GLOBAL_SCOPE", "Constitution", "parse", "read", "without_comments"]
