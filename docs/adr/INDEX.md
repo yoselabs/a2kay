@@ -31,6 +31,7 @@ the file holds the reasons, the rejected options and the history.
 - [0038](0038-links-are-declared-in-the-ontology.md) **Links are declared in the ontology; the engine names no claim feature**: The ontology declares links, inline item kinds and field defaults; the engine names no claim feature; links are written [[target]]; edges are named after their field; basis is the reader's.
 - [0043](0043-ontology-v2-one-job-per-kind.md) **Ontology v2 — one job per kind**: Ontology v2: every kind has one job, in four layers (documents, signal, claim, option/decision/question/probe) plus lists, capture and containers; enforcement is generic kind conditions.
 - [0052](0052-every-rule-is-a-write-rule.md) **Every rule is a write rule; the doctor runs the same rules for data that arrived without a write**: a2kay cannot write what breaks its rules: each is checked before data lands and refused with its fix; the doctor runs the same rules on data that arrived without a write.
+- [0053](0053-kernel-kinds-renamed.md) **Kernel kinds renamed to plain words a cold agent reads right**: Six kernel kinds take plain names (observation, assessment, experiment, doc, inbox, org); intro carries the analyst's-notebook brief; vault format 2, converted by a2kay migrate.
 
 ## process
 
