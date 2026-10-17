@@ -154,6 +154,8 @@ class Node:
     # The create fingerprint (mcp-wire-v2 D15): type, parent, fields, body and attached
     # bytes, hashed. ``None`` for a derived node.
     create_fp: str | None = None
+    # The digest of a non-trivial body (``content_checks.body_digest``); ``None`` for a short one.
+    body_digest: str | None = None
     # Sensitivity ranks (entity-sensitivity D3): ``own`` is what the indexer wrote (the
     # entity's mark, else its kind's default); ``eff`` adds containment, derived by
     # :meth:`GraphStore.derive_sensitivity` after a pass. Read :attr:`sensitivity`.
@@ -205,6 +207,7 @@ _NODE_COLUMN_NAMES: tuple[str, ...] = (
     "when_hi",
     "when_source",
     "create_fp",
+    "body_digest",
     "sensitivity_own",
     "sensitivity_eff",
 )
@@ -1247,6 +1250,10 @@ class GraphStore:
 
     # --- edges -------------------------------------------------------------
 
+    def same_body(self, type_: str, digest: str) -> list[str]:
+        """The uris of the entities of ``type_`` whose body digests to ``digest``."""
+        return [r[0] for r in self._all("SELECT uri FROM node WHERE type = ? AND body_digest = ? ORDER BY uri", [type_, digest])]
+
     def upsert_edge(self, edge: Edge) -> None:
         """Insert ``edge``, or keep the row that already has its identity.
 
@@ -1708,6 +1715,7 @@ class GraphReads(Protocol):
     def aliases_matching(self, uris: Sequence[str], text: str) -> dict[str, str]: ...
     def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]: ...
     def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]: ...
+    def same_body(self, type_: str, digest: str) -> list[str]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
     def backlinks(self, target_uri: str) -> list[Edge]: ...
     def outgoing(self, source_uri: str) -> list[Edge]: ...

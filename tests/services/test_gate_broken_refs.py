@@ -58,7 +58,7 @@ _README = "Projects/301-ex/README.md"
 
 def _project_with_body(router: EntityRouter, layout: VaultLayout, body: str) -> None:
     """A project whose body is written outside a2kay, as an imported or hand-edited file is."""
-    asyncio.run(router.create(type_="project", id_="301", title="Ex"))
+    asyncio.run(router.create(type_="project", id_="301", title="Ex", body="Notes.\n"))
     path = layout.vault_root / _README
     path.write_text(path.read_text(encoding="utf-8") + body + "\n", encoding="utf-8")
 
@@ -87,7 +87,7 @@ def test_the_gate_lets_dangling_mentions_through(tmp_path: Path, body: str) -> N
 
 def test_a_resolvable_link_does_not_block_either(tmp_path: Path) -> None:
     router, layout, validation = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="302", title="Target"))
+    asyncio.run(router.create(type_="project", id_="302", title="Target", body="Notes.\n"))
     _project_with_body(router, layout, "Depends on [[project/302]].")
     assert validation.gate([_README], vault_root=layout.vault_root) == []
 
@@ -126,7 +126,7 @@ def test_the_frontmatter_parse_block_is_untouched(tmp_path: Path, text: str) -> 
 def test_one_malformed_file_does_not_stop_the_gate_reaching_the_others(tmp_path: Path) -> None:
     router, layout, validation = _setup(tmp_path)
     _project_with_body(router, layout, "fine")
-    asyncio.run(router.create(type_="project", id_="303", title="Second"))
+    asyncio.run(router.create(type_="project", id_="303", title="Second", body="Notes.\n"))
     (layout.vault_root / _README).write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
     second = "Projects/303-second/README.md"
     (layout.vault_root / second).write_text("---\n\tbad: indent\n---\nbody\n", encoding="utf-8")

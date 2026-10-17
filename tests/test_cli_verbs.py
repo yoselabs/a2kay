@@ -33,7 +33,7 @@ def _base(tmp_path: Path) -> list[str]:
 
 
 def test_create_then_read_roundtrips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    create = ["entity", "create", "--type", "project", "--id", "p1", "--title", "Hello"]
+    create = ["entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]
     rc = main([*_base(tmp_path), *create])
     assert rc == 0
     capsys.readouterr()
@@ -49,7 +49,7 @@ def test_a_finished_command_lets_go_of_the_vault(tmp_path: Path) -> None:
     # owner lock open. Every outcome closes them: success, a typed error, a usage error.
     import process_lock  # noqa: PLC0415
 
-    assert main([*_base(tmp_path), "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello"]) == 0
+    assert main([*_base(tmp_path), "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]) == 0
     assert main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"]) == 2
     with pytest.raises(SystemExit):
         main([*_base(tmp_path), "entity", "nope"])

@@ -120,7 +120,7 @@ def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
 
     async def _roundtrip() -> object:
         async with Client(server) as client:
-            await client.call_tool("create", {"type": "project", "id": "p1", "title": "First"})
+            await client.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "p1", "title": "First"})
             return await client.call_tool("read", {"ref": "project/p1"})
 
     res: Any = asyncio.run(_roundtrip())
@@ -188,7 +188,7 @@ def test_read_without_an_output_schema_still_returns_structured_content(tmp_path
     async def _run() -> Any:
         async with Client(server) as client:
             tools = {t.name: t for t in await client.list_tools()}
-            created = await client.call_tool("create", {"type": "project", "title": "Acme Rollout"})
+            created = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout"})
             return tools["read"], await client.call_tool("read", {"ref": created.data["ref"]})
 
     tool, res = asyncio.run(_run())

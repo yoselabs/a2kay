@@ -47,7 +47,7 @@ class _World:
     def router_create_project(self) -> None:
         from tests._helpers import run  # noqa: PLC0415
 
-        run(self.router.create(type_="project", id_="7", title="Acme"))
+        run(self.router.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
 
     def sweep(self) -> dict[str, Any]:
         return adopt_inbox.run(self.ctx, {})

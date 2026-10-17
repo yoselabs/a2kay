@@ -61,7 +61,7 @@ def test_a_stdio_client_uses_the_server_through_the_bridge(tmp_path: Path) -> No
         async with serve_mcp(build_agent_http_app(server, token)) as url:
             port = url.split(":")[2].split("/")[0]
             async with Client(StreamableHttpTransport(url, headers={SERVER_TOKEN_HEADER: token})) as direct:
-                made = await direct.call_tool("create", {"type": "project", "id": "701", "title": "Relayed"})
+                made = await direct.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "701", "title": "Relayed"})
                 assert not made.is_error, made.content
             transport = StdioTransport(
                 command=sys.executable,

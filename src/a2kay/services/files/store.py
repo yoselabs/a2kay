@@ -19,18 +19,22 @@ from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
-from a2kay.core.ids import dated_id
+from a2kay.core.ids import dated_id, id_problem
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
 from a2kay.core.secret_names import refuse_secret_name
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import (
     EntityUnreadableError,
     IdExistsError,
     IdRequiredError,
     InvalidArgumentError,
     LfsMissingError,
+    NotFoundError,
+    UnknownTypeError,
     VersionConflictError,
 )
+from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import (
@@ -51,9 +55,10 @@ from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
 from a2kay.services.files.render import render_aspects, render_identity, render_projection, render_stamps
+from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import ValidationResult, ValidationService
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
@@ -172,6 +177,8 @@ class VaultEntityStore:
         refuse_handle(schema, fields)
         title = fields.get("title")
         title_text = str(title) if title not in (None, "") else None
+        if id_ is not None and (problem := id_problem(schema, id_)) is not None:
+            refuse_blocked(ValidationResult(severity="block", errors=(Finding("invalid_id", problem, field="id"),)))
         resolved_id = id_ if id_ is not None else self._minted_id(schema, title_text, fields)
         if id_ is not None and self._placement.retired(type_, resolved_id):
             msg = f"id_exists: {type_}/{resolved_id} belonged to a deleted entity, and an id is never given out twice; pick another id"
@@ -197,7 +204,7 @@ class VaultEntityStore:
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
         render_aspects(doc.frontmatter, schema=schema, installed=self._ontology.installed_plugins())
         render_stamps(doc.frontmatter, created=now, updated=now)
-        self._validate_or_raise(type_, doc, parent=parent)
+        warnings = self._validate_or_raise(type_, doc, parent=parent)
         duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
         frontmatter_io.write(path, doc)
         emitted = self._emit_companions(schema, parent_dir=path.parent, now=now)
@@ -207,7 +214,7 @@ class VaultEntityStore:
         # disk that no index knows about.
         self._indexes.apply(changed=[self._placement.rel(path), *emitted])
         companions = [e for rel in emitted if (e := self._entity_at(rel)) is not None]
-        return CreateOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), companions=companions)
+        return CreateOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), companions=companions, warnings=warnings)
 
     @_readable
     def save(
@@ -281,11 +288,14 @@ class VaultEntityStore:
         if version.compute_version(patched(current)) == before:
             return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=False)
 
+        warnings: list[str] = []
+
         def merge(doc: Document) -> Document:
+            before = unwritten(ref.type, doc, self._ontology.schemas)
             out = patched(doc, changing=True)
             # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
-            self._validate_or_raise(ref.type, out, parent=sits_under)
+            warnings[:] = self._validate_or_raise(ref.type, out, parent=sits_under, held=before)
             duplicate_value(self._schema(ref.type), out.frontmatter, self._holders(ref.type), ref)
             return out
 
@@ -296,7 +306,7 @@ class VaultEntityStore:
             raise
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._indexes.apply(changed=[self._placement.rel(path)])
-        return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=True)
+        return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=True, warnings=warnings)
 
     @_readable
     def stamp_external_edit(self, ref: EntityURI, at: datetime) -> None:
@@ -505,10 +515,12 @@ class VaultEntityStore:
 
         return held
 
-    def _validate_or_raise(self, type_: str, doc: Document, *, parent: EntityURI | None = None) -> None:
-        """Refuse a document its kind blocks; a list item is also held to the item fields of the list it sits in."""
+    def _validate_or_raise(self, type_: str, doc: Document, *, parent: EntityURI | None = None, held: Entity | None = None) -> list[str]:
+        """Refuse a document its kind or a content rule blocks; a list item is also held to the item fields
+        of the list it sits in. The label rule reads the linked entities' names from this store."""
         above = self._entity_above(parent) if type_ == ITEM_KIND else None
-        refuse_blocked(self._validation.validate_entity(unwritten(type_, doc, self._ontology.schemas), parent=above))
+        entity = unwritten(type_, doc, self._ontology.schemas)
+        return refuse_blocked(self._validation.validate_entity(entity, parent=above, names=_StoredNames(self, self._graph), held=held))
 
     def _entity_above(self, parent: EntityURI | None) -> Entity | None:
         return self.get(parent) if parent is not None and self.exists(parent) else None
@@ -580,3 +592,20 @@ class VaultEntityStore:
 
 
 __all__ = ["VaultEntityStore"]
+
+
+class _StoredNames:
+    """The names a write's links point at, read from the store and the graph (content_checks.NameIndex)."""
+
+    def __init__(self, store: VaultEntityStore, graph: GraphStore) -> None:
+        self._store = store
+        self._graph = graph
+
+    def entity(self, ref: str) -> Entity | None:
+        try:
+            return self._store.get(parse_anchor(ref))
+        except (NotFoundError, InvalidArgumentError, UnknownTypeError):
+            return None
+
+    def holders(self, name: str) -> set[str]:
+        return {node.anchor for node in self._graph.nodes_named(name, visibility=FULL)}

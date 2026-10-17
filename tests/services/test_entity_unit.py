@@ -50,7 +50,7 @@ def test_an_old_keyword_is_refused() -> None:
 def test_validate_entity_takes_the_unit() -> None:
     svc = ValidationService(schemas={"note": _type(body="expected")})
     result = svc.validate_entity(Entity(type="note", fields={"title": "X"}, body=""))
-    assert [f.check for f in result.warnings] == ["body_policy"]
+    assert [f.check for f in result.errors] == ["body_policy"]
 
 
 def test_validate_refs_takes_the_same_unit() -> None:

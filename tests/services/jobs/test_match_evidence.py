@@ -32,10 +32,10 @@ class _World:
         self.ctx = JobContext(
             entity_router=c.entity_router, graph_router=c.graph_router, meta_router=c.meta_router, search_router=c.search_router
         )
-        run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+        run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
 
     def claim(self, title: str = _CLAIM, **fields: Any) -> str:
-        created = run(self.c.entity_router.create(type_="claim", parent="project/7", title=title, fields=fields or None))
+        created = run(self.c.entity_router.create(type_="claim", parent="project/7", title=title, fields=fields or None, body="Notes.\n"))
         return _URI + created.ref
 
     def artifact(self, id_: str = "offer", title: str = "Signed offer") -> str:

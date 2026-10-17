@@ -17,7 +17,7 @@ Feature: Connect an MCP client to the running server
     When the agent connects as client "pier-desk" through "a2kay bridge --port $PORT"
     And the agent calls "create" with:
       """
-      {"type": "project", "title": "Harbor migration", "id": "7"}
+      {"type": "project", "title": "Harbor migration", "id": "7", "body": "Notes on Harbor migration.\n"}
       """
     And the owner runs "a2kay admin audit_log --verb entity.create"
     Then the output contains "mcp:pier-desk"

@@ -48,7 +48,7 @@ def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
         "mkproj",
         "__a2kay_job__ = {'name': 'mkproj', 'timeout_seconds': 60}\n"
         "def run(ctx):\n"
-        "    r = ctx.create(type_='project', id_='42', title='From Job')\n"
+        "    r = ctx.create(type_='project', id_='42', title='From Job', body='Made by the job.')\n"
         "    return {'ref': r.ref}\n",
     )
     _trust(layout)

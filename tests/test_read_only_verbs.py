@@ -37,7 +37,7 @@ def _populated(tmp_path: Path) -> Components:
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "init")
     brief = tmp_path / "brief.txt"
     brief.write_text("Acme rollout brief\n", encoding="utf-8")
-    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", attach=Attach(local_file=str(brief))))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", attach=Attach(local_file=str(brief)), body="Notes.\n"))
     run(c.entity_router.create(type_="person", id_="12", title="Robin Vale", body="Works on [[project/7]].\n"))
     run(c.admin_router.profile_set(body="# Me\n\nI build things.\n", frontmatter={"title": "Sam Okoro"}))
     return c

@@ -139,8 +139,9 @@ questions:
     ask: "What can I record on a capture?"
     call: {tool: intro, args: {kind: capture}}
     expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
-    # base's three link fields (relations-vocabulary) ride on every kind's description.
-    max_bytes: 1700
+    # base's three link fields (relations-vocabulary) ride on every kind's description, and since
+    # ADR 0051 every rule a write applies does too: id, placement, body, attach (1,927 B measured).
+    max_bytes: 2200
     needs: []
 
   - id: q27_attachments_of_an_entity

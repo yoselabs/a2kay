@@ -33,20 +33,20 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore, Va
 def test_project_emits_its_declared_timeline(tmp_path: Path) -> None:
     router, layout, ontology, _validation = _setup(tmp_path)
     assert ontology.get("project").on_create_emit == ("timeline",)
-    out = asyncio.run(router.create(type_="project", id_="137", title="Ex"))
+    out = asyncio.run(router.create(type_="project", id_="137", title="Ex", body="Notes.\n"))
     assert (layout.vault_root / "Projects" / "137-ex" / "timeline.md").exists()
     assert any(e.startswith("timeline/") for e in out.emitted)
 
 
 def test_research_emits_its_declared_timeline(tmp_path: Path) -> None:
     router, layout, _ontology, _validation = _setup(tmp_path)
-    asyncio.run(router.create(type_="research", id_="141", title="Ex"))
+    asyncio.run(router.create(type_="research", id_="141", title="Ex", body="Notes.\n"))
     assert (layout.vault_root / "Researches" / "141-ex" / "timeline.md").exists()
 
 
 def test_no_transitive_emit_cascade(tmp_path: Path) -> None:
     router, layout, _ontology, _validation = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="160", title="Ex"))
+    asyncio.run(router.create(type_="project", id_="160", title="Ex", body="Notes.\n"))
     # timeline has no companions of its own → nothing nested under the emitted timeline.
     timeline = layout.vault_root / "Projects" / "160-ex" / "timeline.md"
     assert timeline.exists()

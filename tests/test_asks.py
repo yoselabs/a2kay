@@ -109,7 +109,7 @@ def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> No
     v = build_vault(tmp_path)
     entity = _entity(v)
     # A link names an entity that exists (write-values-fit-their-field).
-    run(entity.create(type_="project", id_="7", title="Acme Rollout"))
+    run(entity.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
     for q in ("First?", "Second?", "Third?"):
         _ask(entity, q, about=["[[project/7]]"])
     answered = _ask(entity, "Answered?")

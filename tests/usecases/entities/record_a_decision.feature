@@ -30,7 +30,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The agent records a decision, then adds evidence to it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["claim/31"], "decided_by": "person/robin"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["claim/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" matches:
@@ -57,7 +57,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A decision's ref is its number, not its padded file name
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" field "ancestors.-1.ref" is "project/7"
@@ -99,7 +99,7 @@ Feature: Record a decision and link it to what it chose
       """
       {"details": {"findings": [{"check": "required_field", "field": "superseded_by"}]}}
       """
-    And the refusal field "details.kind.kind" is "decision"
+    And the refusal field "details.kind" is "decision"
     And the entity "decision/1" matches:
       """
       {"fields": {"status": "accepted"}}
@@ -128,7 +128,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The same link twice in a set is refused on create
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["claim/31", "claim/31"], "decided_by": "person/robin"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["claim/31", "claim/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -161,7 +161,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A status outside the kind's list is refused with the values it allows
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "approved", "decided_by": "person/robin"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "approved", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -172,12 +172,12 @@ Feature: Record a decision and link it to what it chose
       """
       {"details": {"findings": [{"field": "status", "allowed": ["accepted", "superseded", "reversed"]}]}}
       """
-    And the refusal field "details.kind.kind" is "decision"
+    And the refusal field "details.kind" is "decision"
 
   Scenario: A decision names the person who made it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the entity "decision/1" matches:
       """
@@ -191,7 +191,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A decision that names nobody is refused
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -202,7 +202,7 @@ Feature: Record a decision and link it to what it chose
   Scenario Outline: The owner or a session is no one to name, on create and on update
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "<name>"}}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "<name>"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -327,3 +327,63 @@ Feature: Record a decision and link it to what it chose
       """
     Then the entity "decision/1" field "handle" is "ADR 0002"
     And the entity "decision/1" field "ancestors.-1.ref" is "project/14"
+
+  @bug:a2kay-6x01.4
+  Scenario: A label that names the target's kind or source is refused with the target's names and both fixes
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[claim/32|signal]] and [[claim/31|WBS]].\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [
+        {"check": "link_label_mismatch", "field": "body", "target": "claim/32", "label": "signal", "names": ["Gauges are cheap"]},
+        {"check": "link_label_mismatch", "field": "body", "target": "claim/31", "label": "WBS", "names": ["Tide tables are wrong"]}
+      ]}}
+      """
+    And the refusal field "message" contains "use one of its names, or add 'WBS' to claim/31's aliases"
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[claim/32|Gauges are cheap]].\n"}
+      """
+    Then the result field "ref" is "decision/1"
+
+  @bug:a2kay-6x01.11
+  Scenario: A link to a decision not written yet waits and binds when the decision appears
+    Given a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"status": "superseded", "superseded_by": "decision/2"}}
+      """
+    Then the result field "warnings" contains "unbound_link: superseded_by holds 'decision/2', which is not created yet"
+    Given a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"superseded_by": {"ref": "decision/2", "title": "Adopt buoys"}}}
+      """
+
+  Scenario: An alias another decision of the project already answers to is refused, naming it
+    Given a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/2", "add": {"aliases": ["ADR 0001"]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "duplicate_alias", "name": "ADR 0001", "existing": ["decision/1"]}]}}
+      """

@@ -51,7 +51,7 @@ Feature: Two sessions share one server
     When the owner runs "a2kay entity read --ref project/7"
     Then the exit code is "0"
     And the output contains "Harbor migration"
-    When the owner runs "a2kay entity create --type project --id 9 --title 'Pier survey'"
+    When the owner runs "a2kay entity create --type project --id 9 --title 'Pier survey' --body 'The pier survey.'"
     Then the exit code is "0"
     When the owner runs "a2kay entity read --ref project/9"
     Then the output contains "Pier survey"

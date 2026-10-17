@@ -127,6 +127,7 @@ Feature: Turn a dropped file into a capture
       {"results": [{"adopted": false, "reason": "already_adopted"}]}
       """
 
+  # One title is one capture in the inbox (duplicate_entity): the second takes its digest's head.
   Scenario: Two different files dropped under one name become two captures
     Given the owner puts the file "pier-photo.png" in the inbox containing:
       """
@@ -149,7 +150,8 @@ Feature: Turn a dropped file into a capture
       """
       {"type": "capture"}
       """
-    Then the result field "items.*.title" is "pier-photo.png, pier-photo.png"
+    Then the result field "items.0.title" is "pier-photo.png"
+    And the result field "items.1.title" starts with "pier-photo.png ("
 
   Scenario: Answering the ask with a link absorbs the capture into that entity
     Given the owner puts the file "pier-photo.png" in the inbox containing:

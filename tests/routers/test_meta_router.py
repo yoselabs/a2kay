@@ -13,8 +13,10 @@ from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
+from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
+from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import IntroResult
 from tests._helpers import run
@@ -114,7 +116,7 @@ def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
 
 def test_stats_reflect_the_live_graph(tmp_path: Path) -> None:
     meta, entity, _l, _o, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="1", title="P"))
+    run(entity.create(type_="project", id_="1", title="P", body="Notes.\n"))
     out = run(meta.intro(sections=["stats"]))
     assert out.stats is not None
     assert out.stats.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
@@ -125,7 +127,7 @@ def test_stats_reflect_the_live_graph(tmp_path: Path) -> None:
 def test_l0_caps_the_map_and_l1_says_more(tmp_path: Path) -> None:
     meta, entity, *_ = _setup(tmp_path)
     for i in range(6):
-        run(entity.create(type_="project", id_=str(i + 1), title=f"P{i}"))
+        run(entity.create(type_="project", id_=str(i + 1), title=f"P{i}", body="Notes.\n"))
     l0 = run(meta.intro(sections=["map"]))
     l1 = run(meta.intro(sections=["map"], detail=True))
     assert l0.map is not None and l1.map is not None
@@ -186,7 +188,7 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     """L0 default manifest stays compact (≈400-token target → char ceiling)."""
     meta, entity, *_ = _setup(tmp_path)
     for i in range(20):
-        run(entity.create(type_="project", id_=str(i + 1), title=f"Project number {i}"))
+        run(entity.create(type_="project", id_=str(i + 1), title=f"Project number {i}", body="Notes.\n"))
     out = run(meta.intro())
     size = len(out.model_dump_json())
     # Ceiling already sat at 4517 on main before signal/purchase_list (pre-existing
@@ -246,7 +248,7 @@ def test_the_map_counts_and_orders_by_domain_time(tmp_path: Path) -> None:
     for arrived in ("2026-07-20", "2026-06-01", "2026-07-03"):
         made = run(entity.create(type_="capture", title=f"Arrived {arrived}", fields={"arrived_at": f"{arrived}T09:00:00Z"}))
         refs[arrived] = made.ref
-    run(entity.create(type_="project", title="Contoso audit"))
+    run(entity.create(type_="project", title="Contoso audit", body="Notes.\n"))
     out = run(meta.intro())
     assert out.map is not None
     kinds = [k.kind for k in out.map.kinds]
@@ -267,7 +269,7 @@ def test_live_counts_the_live_class(tmp_path: Path) -> None:
     )
     ontology.upsert(project.model_copy(update={"fields": tuple(status if f.name == "status" else f for f in project.fields)}))
     for state in ("active", "blocked", "closed"):
-        run(entity.create(type_="project", title=f"Fabrikam {state}", fields={"status": state}))
+        run(entity.create(type_="project", title=f"Fabrikam {state}", fields={"status": state}, body="Notes.\n"))
     out = run(meta.intro(sections=["map"]))
     assert out.map is not None
     [row] = [k for k in out.map.kinds if k.kind == "project"]
@@ -329,3 +331,57 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert {"company", "role"} <= {f.name for f in inline.fields}
     [company] = [f for f in inline.fields if f.name == "company"]
     assert company.targets == ["company"]
+
+
+# --- intro(kind=…) is the kind's whole contract (a2kay-6x01.4, ADR 0051) ------------------
+
+
+def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    probe = run(meta.intro(kind="probe")).kind
+    call = run(meta.intro(kind="call")).kind
+    signal = run(meta.intro(kind="signal")).kind
+    assert probe is not None and call is not None and signal is not None
+
+    assert probe.guidance is not None and probe.guidance.startswith("Body sections: What we test, Outcomes")
+    assert probe.body is not None and probe.body.policy == "expected"
+    assert probe.rules == ["when status is running or done: the body needs a `## Outcomes` section"]
+    assert [f.required_when for f in probe.fields if f.name == "result"] == [["status is done"]]
+    assert probe.placement == "{parent_path}/probes/{id}-{slug}.md; a create names a parent (project or research)"
+    assert probe.id is not None and probe.id.startswith("number:")
+
+    assert call.id is not None and "minted from recorded_at" in call.id and "nothing else goes in it" in call.id
+    assert call.attach is not None and "local_file" in call.attach
+    # The vault's rules for the fields the kind declares come with it: a signal has `strength`.
+    assert signal.constitution is not None and "Strength describes the evidence" in signal.constitution
+
+
+#: What one kind's contract may cost an agent's context. Measured at ADR 0051: the largest kernel
+#: kind (signal, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
+#: more rule section, and a kind past it says too much for one read.
+_KIND_BUDGET = 5_120
+
+
+def test_every_kinds_contract_fits_its_budget(tmp_path: Path) -> None:
+    meta, _, _, ontology, _ = _setup(tmp_path)
+    for kind in ontology.schemas:
+        out = run(meta.intro(kind=kind)).kind
+        assert out is not None
+        size = len(out.model_dump_json().encode())
+        assert size <= _KIND_BUDGET, f"intro(kind={kind!r}) is {size} B, over {_KIND_BUDGET} B"
+
+
+def test_describe_and_intro_kind_read_one_contract(tmp_path: Path) -> None:
+    """The CLI's `ontology describe` and the agent's `intro(kind=…)` cannot drift: same fields, same
+    guidance, same body, the same scoped rules."""
+    meta, _, layout, ontology, _ = _setup(tmp_path)
+    router = OntologyRouter(ontology, ValidationService(schemas=ontology), constitution_path=layout.constitution_path)
+    for kind in ontology.schemas:
+        described = run(router.describe(type_=kind))
+        intro = run(meta.intro(kind=kind)).kind
+        assert intro is not None
+        assert described.fields == intro.fields, kind
+        assert " ".join(described.guidance.split()) == (intro.guidance or ""), kind
+        assert intro.body is not None, kind
+        assert intro.body.policy in {described.body or "optional", "derived"}, kind
+        assert intro.constitution is None or intro.constitution in (described.constitution or ""), kind

@@ -46,15 +46,18 @@ if TYPE_CHECKING:
     from a2kay.services.validation import ValidationResult
 
 
-def refuse_blocked(result: ValidationResult) -> None:
+def refuse_blocked(result: ValidationResult) -> list[str]:
     """Refuse a write whose validation returned ``block`` (validation-service).
 
     ``validation_failed`` with every blocking finding, so the caller fixes them in one
     go; ``link_target_kind`` instead when every one is a link to a kind its field does
     not take. A domain invariant, so both stores call it.
+
+    A write that passes returns the advice it earned (ADR 0051): each warning a write may report,
+    as ``check: reason``, for the result's ``warnings``; never silently dropped.
     """
     if not result.is_block:
-        return
+        return write_warnings(result)
     blocking = list(result.errors)
     if blocking and all(f.check == "link_target" and f.facts is not None for f in blocking):
         first = blocking[0]
@@ -65,6 +68,19 @@ def refuse_blocked(result: ValidationResult) -> None:
     findings = [{"check": f.check, "field": f.field, "reason": f.reason, **(f.facts or {})} for f in blocking]
     msg = "validation_failed: " + "; ".join(f"{f.check}:{f.reason}" for f in blocking) if blocking else "validation_failed"
     raise ValidationFailedError(msg, details={"findings": findings})
+
+
+#: Warnings about a file's own state that the doctor reports and a write does not (ADR 0051): a value
+#: the file already held that does not fit (`type_coerce`; a value a write sends is `wrong_type`), and
+#: the ones about a vault rather than the entity written.
+DOCTOR_ONLY: frozenset[str] = frozenset(
+    {"type_coerce", "schema_drift", "shadowed_name", "id_written_twice", "unplaced_file", "type_mismatch", "schema_shape_mismatch"}
+)
+
+
+def write_warnings(result: ValidationResult) -> list[str]:
+    """The warnings of ``result`` a write reports: every one but the doctor's own."""
+    return [f"{f.check}: {f.reason}" for f in result.warnings if f.check not in DOCTOR_ONLY]
 
 
 def refuse_server_owned(keys: Iterable[str]) -> None:
@@ -120,6 +136,8 @@ class SaveOutcome(BaseModel):
 
     entity: Entity
     changed: bool
+    #: The advice the write earned (``check: reason``), which the result carries (ADR 0051).
+    warnings: list[str] = []
 
 
 class CreateOutcome(BaseModel):
@@ -129,6 +147,8 @@ class CreateOutcome(BaseModel):
 
     entity: Entity
     companions: list[Entity] = []
+    #: The advice the write earned (``check: reason``), which the result carries (ADR 0051).
+    warnings: list[str] = []
 
 
 class MoveOutcome(BaseModel):

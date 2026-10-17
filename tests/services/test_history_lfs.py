@@ -63,7 +63,7 @@ def _vault(tmp_path: Path, *, remote: bool = False) -> Components:
         _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
         _git(vault, "remote", "add", "origin", str(bare))
         _git(vault, "push", "-q", "-u", "origin", "main")
-    run(c.entity_router.create(type_="project", id_="7", title="Acme"))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
     return c
 
 
@@ -107,7 +107,7 @@ def test_a_binary_is_committed_as_a_pointer_and_text_as_content(tmp_path: Path) 
 def test_a_moved_entity_keeps_its_binary_in_lfs(tmp_path: Path) -> None:
     c = _vault(tmp_path)
     vault = c.layout.vault_root
-    run(c.entity_router.create(type_="project", id_="8", title="Fabrikam"))
+    run(c.entity_router.create(type_="project", id_="8", title="Fabrikam", body="Notes.\n"))
     run(c.entity_router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
     run(
         c.entity_router.update(

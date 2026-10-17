@@ -49,8 +49,10 @@ def test_setting_the_same_profile_again_changes_nothing(tmp_path: Path) -> None:
 
 def test_resync_publishes_per_changed_entity_and_leaves_non_entities_alone(tmp_path: Path) -> None:
     admin, entity, v, seen = _setup(tmp_path)
-    run(entity.create(type_="project", id_="199", title="Real Title"))
+    run(entity.create(type_="project", id_="199", title="Stale", body="Notes.\n"))
     run(entity.create(type_="note", id_="n1", title="N", body="See [[project/199|Stale]] here.\n"))
+    version = run(entity.read(ref="project/199", section="*")).meta.version
+    run(entity.update(ref="project/199", version=version, title="Real Title"))
     loose = "Scratch/loose.md"
     v.write(loose, "---\ntitle: loose\n---\nSee [[project/199|Stale]].\n")
     run(admin.reindex())

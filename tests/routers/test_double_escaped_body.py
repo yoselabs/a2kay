@@ -43,7 +43,6 @@ def test_write_distilled_refuses_a_double_escaped_body(vault: Vault) -> None:
         ),
         pytest.param("405", "Tip", r"Use \n to break a line.", "405-tip", id="a-one-line-body-mentioning-one-escape"),
         pytest.param("406", "Ok", "# Ok\n\nPlain text.\n", "406-ok", id="an-ordinary-body"),
-        pytest.param("407", "Empty", "", "407-empty", id="an-empty-body"),
     ],
 )
 def test_a_body_that_is_not_double_escaped_is_accepted(vault: Vault, id_: str, title: str, body: str, folder: str) -> None:

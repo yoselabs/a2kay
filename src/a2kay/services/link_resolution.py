@@ -6,16 +6,17 @@ kinds its field accepts, in the graph as it is now (the store indexes every writ
 next verb runs):
 
 - an explicit qualified ref that names an entity keeps its anchor and takes the target's title;
-  a shorter chain (``decision/7``) is a name resolved from the writer's scope; one that names
-  nothing is a ``link_not_found`` finding, with the closest entities of its kind;
+  a shorter chain (``decision/7``) is a name resolved from the writer's scope;
 - a name with one match binds to it;
 - a name with several refuses the write with ``ambiguous_ref`` and the candidates;
 - a name with none among the accepted kinds and exactly one outside them binds to that one,
   so validation refuses the wrong kind (``link_target``);
-- a name written like an address of a kind that does not exist (``decisin/188``) is a
-  ``link_not_found`` finding, with the entity the closest kind's address names;
-- any other name waits, stored as plain text: a waiting ``frontmatter_ref``, never a broken
-  ``[[…]]`` (the vault holds zero broken refs), and reported as an ``unbound_link`` warning.
+- a link to an entity not created yet **waits** (a2kay-6x01.11, ADR 0051): a plain name is stored
+  as text, a ``type/id`` as its anchor; either is a waiting ``frontmatter_ref`` that binds when the
+  entity appears, and the write returns an ``unbound_link`` warning naming the nearest entities;
+- ``link_not_found`` is for a value that can never bind: an address of a kind that does not exist
+  (``decisin/188``, with the entity the closest kind's address names), an id that is no id of its
+  kind (``decision/abc``), or a link inside a plain object, which is no edge and so cannot wait.
 
 Names and relative refs resolve lexically (ADR 0050, :mod:`a2kay.core.scope`): from the scope
 of the entity writing outward, the first level with exactly one match binds, and a level with
@@ -43,6 +44,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import Markdown
 
+from a2kay.core.ids import id_problem
 from a2kay.core.link import Link, iter_links, map_links, parse_link_fields
 from a2kay.core.sensitivity import level_of
 from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
@@ -56,10 +58,11 @@ from a2kay.services.validation import Finding
 from a2kay.wire.models import LinkRead, UnresolvedMention
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
+    from a2kay.core.uri import EntityURI
     from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.ontology_store import OntologyStore
 
@@ -101,7 +104,8 @@ class LinkResolver:
         if schema is None:
             return Resolution(fields=dict(fields))
         parsed = parse_link_fields(schema.fields, fields, self._schemas.keys())
-        run = _Run(self._graph, self._schemas.keys(), visibility, _held_links(schema, held or {}, self._schemas.keys()), scope)
+        stored = _held_links(schema, held or {}, self._schemas.keys())
+        run = _Run(self._graph, self._schemas, visibility, stored, scope, fields=schema.fields)
         resolved = map_links(schema.fields, parsed, lambda link, spec, where, _holder: self._as_written(link, run.one(link, spec, where)))
         return Resolution(fields=resolved, findings=run.findings, waits=run.waits)
 
@@ -113,7 +117,7 @@ class LinkResolver:
         so a write may not add one. ``own`` is the keys the entity being written answers to; a
         link to itself binds before it is indexed. The links are read as the indexer reads them."""
         before = {resolution_key(link.anchor) for link in Markdown(held).wikilinks}
-        run = _Run(self._graph, self._schemas.keys(), visibility, {}, scope)
+        run = _Run(self._graph, self._schemas, visibility, {}, scope)
         seen: set[str] = set()
         for link in Markdown(body).wikilinks:
             key = resolution_key(link.anchor)
@@ -189,10 +193,19 @@ class _Run:
     """One write's resolution: each sent link value, judged and collected."""
 
     def __init__(
-        self, graph: GraphReads, kinds: Collection[str], visibility: Visibility, held: Mapping[str, list[Link]], scope: str | None
+        self,
+        graph: GraphReads,
+        schemas: Mapping[str, EntityType],
+        visibility: Visibility,
+        held: Mapping[str, list[Link]],
+        scope: str | None,
+        *,
+        fields: Sequence[FieldSpec] = (),
     ) -> None:
         self._graph = graph
-        self._kinds = kinds
+        self._schemas = schemas
+        self._kinds = schemas.keys()
+        self._fields = fields
         self._visibility = visibility
         self._held = held
         self._scope = scope
@@ -208,7 +221,11 @@ class _Run:
         if held is not None:
             return held
         if link.ref is not None:
-            self._not_found(link, where)
+            problem = self._id_problem(link.ref)
+            if problem is not None or not self._can_wait(where):
+                self._not_found(link, where, problem)
+                return link
+            self._wait(link, spec, where)
             return link
         if (shaped := _ADDRESS_SHAPED.match(link.text)) is not None:
             self._unknown_kind(link, shaped["kind"], shaped["id"], where)
@@ -250,7 +267,18 @@ class _Run:
 
     # --- refusals and waits ----------------------------------------------------
 
-    def _not_found(self, link: Link, where: str) -> None:
+    def _id_problem(self, ref: EntityURI) -> str | None:
+        """Why ``ref``'s id can never be one of its kind's (ADR 0050), else ``None``."""
+        schema = self._schemas.get(ref.type)
+        return id_problem(schema, ref.id) if schema is not None else None
+
+    def _can_wait(self, where: str) -> bool:
+        """Whether a link at ``where`` is an edge, which can wait for its target: a top-level link field or
+        one inside an inline item. A link inside a plain object is no edge (sets-and-nested-links)."""
+        top = next((f for f in self._fields if f.name == where.split(".", maxsplit=1)[0]), None)
+        return "." not in where or (top is not None and top.node_kind is not None)
+
+    def _not_found(self, link: Link, where: str, problem: str | None) -> None:
         anchor = link.anchor
         assert link.ref is not None  # noqa: S101 — only an explicit ref reaches here
         nodes = [n for n in self._visible() if n.type == link.ref.type]
@@ -258,7 +286,8 @@ class _Run:
         if link.text:
             near += closest(link.text, {n.uri: n.title for n in nodes if n.title})
         candidates = self._views(dict.fromkeys(uri for uri, _ in sorted(near, key=lambda m: -m[1])))
-        reason = f"{where}: no {link.ref.type} answers to {anchor!r} — create it first, or link one that exists"
+        why = problem or "a link inside an object is no edge, so it cannot wait for its target"
+        reason = f"{where}: {anchor!r} can never name an entity — {why}"
         self._refuse(where, anchor, reason, candidates)
 
     def _unknown_kind(self, link: Link, kind: str, id_: str, where: str) -> None:
@@ -288,11 +317,17 @@ class _Run:
 
     def _wait(self, link: Link, spec: FieldSpec, where: str) -> None:
         kinds = spec.link_kinds
-        near = closest(link.text, {n.uri: n.title for n in self._visible() if n.title and (kinds is None or n.type in kinds)})
-        meant = f" — did you mean {', '.join(ref_of(uri) for uri, _ in near)}?" if near else ""
-        self.waits.append(
-            f"unbound_link: {where} holds {link.text!r}, which names no entity yet; it is kept as text and binds when one appears{meant}"
-        )
+        nodes = [n for n in self._visible() if kinds is None or n.type in kinds]
+        if link.ref is not None:
+            near = closest(link.anchor, {n.uri: n.anchor for n in nodes if n.type == link.ref.type})
+            near += closest(link.text, {n.uri: n.title for n in nodes if n.title}) if link.text else []
+            held = f"{link.anchor!r}, which is not created yet; it waits and binds when it is"
+        else:
+            near = closest(link.text, {n.uri: n.title for n in nodes if n.title})
+            held = f"{link.text!r}, which names no entity yet; it is kept as text and binds when one appears"
+        shown = dict.fromkeys(ref_of(uri) for uri, _ in sorted(near, key=lambda m: -m[1]))
+        meant = f" — did you mean {', '.join(list(shown)[:LIMIT])}?" if shown else ""
+        self.waits.append(f"unbound_link: {where} holds {held}{meant}")
 
     def _views(self, uris: Iterable[str]) -> list[dict[str, Any]]:
         return [target_view(self._graph, uri, self._visibility).model_dump() for uri in list(uris)[:LIMIT]]

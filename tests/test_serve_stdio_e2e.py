@@ -49,7 +49,7 @@ def test_a2kay_serve_boots_and_serves_over_real_stdio(tmp_path: Path) -> None:
     async def _drive() -> dict[str, Any]:
         async with Client(transport) as client:
             tools = {t.name for t in await client.list_tools()}
-            await client.call_tool("create", {"type": "project", "id": "p1", "title": "Smoke"})
+            await client.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "p1", "title": "Smoke"})
             read = await client.call_tool("read", {"ref": "project/p1"})
             err = await client.call_tool("read", {"ref": "project/ghost"}, raise_on_error=False)
             return {"tools": tools, "read": read, "err": err}

@@ -54,6 +54,7 @@ from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import FULL, rank
+from a2kay.services.content_checks import body_digest
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
@@ -288,6 +289,7 @@ def index_vault(
                         entity.body,
                         [a.sha256 for a in meta.attachments if a.sha256],
                     ),
+                    body_digest=body_digest(entity.body),
                     # The entity's own mark; its kind's default and its container's level
                     # are added by the derive pass below (entity-sensitivity D3).
                     sensitivity_own=rank(opt_str(fields.get("sensitivity"))),

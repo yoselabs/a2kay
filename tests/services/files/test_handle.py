@@ -22,13 +22,13 @@ if TYPE_CHECKING:
 def _routers(tmp_path: Path) -> tuple[EntityRouter, Vault]:
     v = build_vault(tmp_path)
     entity = v.entity_router()
-    run(entity.create(type_="project", id_="85", title="Acme"))
-    run(entity.create(type_="project", id_="90", title="Zephyr"))
+    run(entity.create(type_="project", id_="85", title="Acme", body="Notes.\n"))
+    run(entity.create(type_="project", id_="90", title="Zephyr", body="Notes.\n"))
     return entity, v
 
 
 def _decide(entity: EntityRouter, parent: str, title: str) -> str:
-    return run(entity.create(type_="decision", parent=f"project/{parent}", title=title, fields=decider(entity))).ref
+    return run(entity.create(type_="decision", parent=f"project/{parent}", title=title, fields=decider(entity), body="Notes.\n")).ref
 
 
 def _handle(entity: EntityRouter, ref: str) -> int:
@@ -52,7 +52,7 @@ def test_handles_restart_in_each_project_while_ids_stay_one_number_per_kind(tmp_
 def test_a_handle_is_never_written_by_a_caller(tmp_path: Path) -> None:
     entity, _ = _routers(tmp_path)
     with pytest.raises(ServerOwnedKeyError):
-        run(entity.create(type_="decision", parent="project/85", title="x", fields={**decider(entity), "handle": 7}))
+        run(entity.create(type_="decision", parent="project/85", title="x", fields={**decider(entity), "handle": 7}, body="Notes.\n"))
     ref = _decide(entity, "85", "a")
     version = run(entity.read(ref=ref)).meta.version
     with pytest.raises(ServerOwnedKeyError):

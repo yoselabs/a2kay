@@ -27,7 +27,7 @@ Feature: Triage the inbox
     Then the results are "capture/2, capture/1"
     When the agent calls "create" with:
       """
-      {"type": "option", "title": "Use tide gauges", "id": "9", "parent": "project/7"}
+      {"type": "option", "title": "Use tide gauges", "id": "9", "parent": "project/7", "body": "Notes on Use tide gauges.\n"}
       """
     And the agent calls "update" with:
       """
@@ -53,7 +53,7 @@ Feature: Triage the inbox
       """
       {"details": {"findings": [{"check": "required_field", "field": "absorbed_into"}]}}
       """
-    And the refusal field "details.kind.kind" is "capture"
+    And the refusal field "details.kind" is "capture"
     When the agent calls "find" with:
       """
       {"type": "capture", "where": {"status": "@open"}, "order": "when"}

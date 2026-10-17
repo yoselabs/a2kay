@@ -30,11 +30,11 @@ def c(tmp_path: Path) -> Components:
 
 def _tree(c: Components) -> None:
     e = c.entity_router
-    run(e.create(type_="project", title="Acme Rollout"))
-    run(e.create(type_="project", title="Fabrikam Pilot"))
-    run(e.create(type_="project", title="Contoso Move"))
+    run(e.create(type_="project", title="Acme Rollout", body="Notes.\n"))
+    run(e.create(type_="project", title="Fabrikam Pilot", body="Notes.\n"))
+    run(e.create(type_="project", title="Contoso Move", body="Notes.\n"))
     for title in ("Use DuckDB", "Keep one manifest", "Drop the pilot"):
-        run(e.create(type_="decision", fields=decider(e), title=title, parent="project/acme-rollout"))
+        run(e.create(type_="decision", fields=decider(e), title=title, parent="project/acme-rollout", body="Notes.\n"))
 
 
 def _refs(page: Any) -> list[str]:
@@ -112,8 +112,8 @@ def test_describe_drops_nothing_intro_kind_shows(c: Components) -> None:
 
 
 def test_a_title_prefix_is_a_name_hit_after_the_exact_ones(c: Components) -> None:
-    run(c.entity_router.create(type_="project", title="Acme Rollout Plan"))
-    run(c.entity_router.create(type_="project", title="Acme"))
+    run(c.entity_router.create(type_="project", title="Acme Rollout Plan", body="Notes.\n"))
+    run(c.entity_router.create(type_="project", title="Acme", body="Notes.\n"))
     page = run(c.graph_router.query(text="acme"))
     named = [row.ref for row in page.items if row.match == "name"]
     assert named[:2] == ["project/acme", "project/acme-rollout-plan"]
@@ -123,10 +123,10 @@ def test_a_title_prefix_is_a_name_hit_after_the_exact_ones(c: Components) -> Non
 def test_a_code_under_a_name_is_no_name_hit(c: Components) -> None:
     """An alias that continues the text with `:` or `/` is a code under it (`P160:S102` under
     `P160`), not a name for it (a2kay-p0h0.16): R189's 1,288 signals each counted as a name."""
-    run(c.entity_router.create(type_="project", title="AI factory", fields={"aliases": ["P160"]}))
+    run(c.entity_router.create(type_="project", title="AI factory", fields={"aliases": ["P160"]}, body="Notes.\n"))
     for n in (1, 2):
-        run(c.entity_router.create(type_="project", title=f"Signal {n}", fields={"aliases": [f"P160:S{n}", f"P160/S{n}"]}))
-    run(c.entity_router.create(type_="project", title="P160 retrospective"))
+        run(c.entity_router.create(type_="project", title=f"Signal {n}", fields={"aliases": [f"P160:S{n}", f"P160/S{n}"]}, body="Notes.\n"))
+    run(c.entity_router.create(type_="project", title="P160 retrospective", body="Notes.\n"))
 
     page = run(c.graph_router.query(text="P160"))
 
@@ -145,7 +145,7 @@ def _call(c: Components, renderer: Any, name: str, args: dict[str, Any]) -> Any:
 
 
 def test_a_renderer_adds_html_to_meta_only(c: Components) -> None:
-    run(c.entity_router.create(type_="project", title="Acme Rollout"))
+    run(c.entity_router.create(type_="project", title="Acme Rollout", body="Notes.\n"))
 
     def render(tool: str, result: dict[str, Any]) -> str | None:
         return f"<h1>{result['title']}</h1>" if tool == "read" else None
@@ -167,7 +167,7 @@ def test_a_renderer_adds_html_to_meta_only(c: Components) -> None:
 def test_a_call_from_the_ui_client_is_audited_as_ui(c: Components) -> None:
     from mcp.types import Implementation  # noqa: PLC0415
 
-    run(c.entity_router.create(type_="project", title="Acme Rollout"))
+    run(c.entity_router.create(type_="project", title="Acme Rollout", body="Notes.\n"))
 
     async def go() -> None:
         server = fastmcp_server_from_components(c)

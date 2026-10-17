@@ -236,8 +236,8 @@ def test_the_rendering_shows_a_link_by_ref_and_title_and_no_storage_key(tmp_path
 
 def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="project", id_="1", title="Acme Rollout"))
-    asyncio.run(c.entity_router.create(type_="project", id_="2", title="Fabrikam Pilot"))
+    asyncio.run(c.entity_router.create(type_="project", id_="1", title="Acme Rollout", body="Notes.\n"))
+    asyncio.run(c.entity_router.create(type_="project", id_="2", title="Fabrikam Pilot", body="Notes.\n"))
     assert _registered(mcp).get("kay://intro") == "text/markdown"
     out = _read(mcp, "kay://intro")
     intro = asyncio.run(c.meta_router.intro())

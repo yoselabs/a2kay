@@ -43,7 +43,7 @@ _TRIGGERED_JOB = (
     '__a2kay_job__ = {"name": "serve-proof", "triggers": ["note.created"], "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(type_="project", id_="787", title="Served Proof")\n'
+    '    ctx.create(type_="project", id_="787", title="Served Proof", body="Made by the job.")\n'
     '    return {"id": "787"}\n'
 )
 

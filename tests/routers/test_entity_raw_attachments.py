@@ -46,7 +46,7 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 
 def test_container_entity_stores_attachment_under_attachments_dir(tmp_path: Path, vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     run(
         router.update(
             ref="project/136",
@@ -82,7 +82,7 @@ def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path, vault: Vau
 
 def test_multiple_attachments_accumulate(tmp_path: Path, vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="101", title="Call"))
+    run(router.create(type_="project", id_="101", title="Call", body="Notes.\n"))
     run(
         router.update(
             ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"aaa"))
@@ -103,7 +103,9 @@ def test_multiple_attachments_accumulate(tmp_path: Path, vault: Vault) -> None:
 
 def test_create_with_file_attaches(tmp_path: Path, vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="200", title="New", attach=Attach(local_file=_drop(tmp_path, "a.txt", b"DATA"))))
+    run(
+        router.create(type_="project", id_="200", title="New", attach=Attach(local_file=_drop(tmp_path, "a.txt", b"DATA")), body="Notes.\n")
+    )
     stored = layout.vault_root / "Projects" / "200-new" / "attachments" / "a.txt"
     assert stored.read_bytes() == b"DATA"
     assert _attachments(router, "project/200")[0].name == "a.txt"
@@ -112,7 +114,7 @@ def test_create_with_file_attaches(tmp_path: Path, vault: Vault) -> None:
 def test_bad_name_rejected_before_write(tmp_path: Path, vault: Vault) -> None:
     """An explicit traversal-bearing `attach.name` is refused even for a valid path."""
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     src = _drop(tmp_path, "harmless.png", b"x")
     with pytest.raises(A2KayError) as exc:
         run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=src, name="../../etc/evil")))
@@ -124,7 +126,7 @@ def test_bad_name_rejected_before_write(tmp_path: Path, vault: Vault) -> None:
 
 def test_explicit_attachment_name_overrides_the_basename(tmp_path: Path, vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     src = _drop(tmp_path, "IMG_4821.png", b"PNG")
     run(router.update(ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=src, name="floorplan.png")))
     atts = _attachments(router, "project/136")
@@ -139,7 +141,7 @@ def test_oversized_file_rejected_on_stat_without_being_read(tmp_path: Path, vaul
     payload to test the cap would be the very thing the guard exists to avoid.
     """
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     big = tmp_path / "_ingest" / "big.wav"
     big.parent.mkdir(parents=True, exist_ok=True)
     with big.open("wb") as fh:
@@ -159,7 +161,7 @@ def test_non_regular_file_rejected_before_any_read(tmp_path: Path, vault: Vault)
     open — this is why the guard cannot live after the read (design D3).
     """
     router = vault.entity_router()
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
 
     a_dir = tmp_path / "_ingest" / "a_directory"
     a_dir.mkdir(parents=True, exist_ok=True)
@@ -181,7 +183,7 @@ def test_non_regular_file_rejected_before_any_read(tmp_path: Path, vault: Vault)
 
 def test_disallowed_type_rejected(tmp_path: Path, vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     with pytest.raises(A2KayError) as exc:
         run(
             router.update(
@@ -199,7 +201,7 @@ def test_disallowed_type_rejected(tmp_path: Path, vault: Vault) -> None:
 
 def test_attachment_named(tmp_path: Path, vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="101", title="Call"))
+    run(router.create(type_="project", id_="101", title="Call", body="Notes.\n"))
     run(
         router.update(
             ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"MIC"))
@@ -217,7 +219,7 @@ def test_attachment_named(tmp_path: Path, vault: Vault) -> None:
 
 def test_attachment_sole_one_without_name(tmp_path: Path, vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     run(
         router.update(
             ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))
@@ -229,7 +231,7 @@ def test_attachment_sole_one_without_name(tmp_path: Path, vault: Vault) -> None:
 
 def test_attachment_ambiguous_without_name_fails(tmp_path: Path, vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="101", title="Call"))
+    run(router.create(type_="project", id_="101", title="Call", body="Notes.\n"))
     run(
         router.update(
             ref="project/101", version=latest(router, "project/101"), attach=Attach(local_file=_drop(tmp_path, "mic.wav", b"MIC"))
@@ -247,14 +249,14 @@ def test_attachment_ambiguous_without_name_fails(tmp_path: Path, vault: Vault) -
 
 def test_attachment_none_fails(vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     with pytest.raises(NoAttachmentError):
         run(router.attachment(ref="project/136"))
 
 
 def test_attachment_out_of_bounds_reference_refused(vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     # A hostile attachment name written past the write path (a hand edit).
     _hand_edit(layout.vault_root / "Projects" / "136-a2kay" / "README.md", "attachments: [{name: ../../../../etc/passwd}]")
     with pytest.raises(A2KayError) as exc:
@@ -264,7 +266,7 @@ def test_attachment_out_of_bounds_reference_refused(vault: Vault) -> None:
 
 def test_attachment_format_link_returns_the_link(tmp_path: Path, vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     run(
         router.update(
             ref="project/136", version=latest(router, "project/136"), attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))
@@ -293,7 +295,7 @@ def test_attaching_the_same_name_twice_upserts(vault: Vault) -> None:
     every name-less `download` (now `attachment`) failed `ambiguous_attachment` (attachment-ingestion §7).
     """
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
 
     _attach(router, "project", "136", data=b"V1", name="report.pdf", role="supporting")
     _attach(router, "project", "136", data=b"VERSION-2", name="report.pdf", role="source")
@@ -320,7 +322,7 @@ def test_repeated_ingestion_of_one_file_is_idempotent(vault: Vault) -> None:
     precondition for it (design D4/D6).
     """
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     for _ in range(3):
         _attach(router, "project", "136", data=b"SAME", name="scan.png", role="supporting")
 
@@ -333,7 +335,7 @@ def test_repeated_ingestion_of_one_file_is_idempotent(vault: Vault) -> None:
 
 def test_upsert_preserves_the_order_of_other_attachments(vault: Vault) -> None:
     router = vault.entity_router()
-    run(router.create(type_="project", id_="101", title="Call"))
+    run(router.create(type_="project", id_="101", title="Call", body="Notes.\n"))
     _attach(router, "project", "101", data=b"A", name="mic.wav", role="supporting")
     _attach(router, "project", "101", data=b"BB", name="system.wav", role="supporting")
     _attach(router, "project", "101", data=b"CCC", name="mic.wav", role="supporting")

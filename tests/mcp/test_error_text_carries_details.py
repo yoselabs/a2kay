@@ -37,7 +37,7 @@ def test_a_refused_delete_names_who_links_to_it(tmp_path: Path) -> None:
     res = _call(
         tmp_path,
         [
-            ("create", {"type": "project", "id": "1", "title": "Alpha"}),
+            ("create", {"type": "project", "body": "Notes.\n", "id": "1", "title": "Alpha"}),
             ("create", {"type": "project", "id": "2", "title": "Beta", "body": "Builds on [[project/1]]."}),
             ("delete", {"ref": "project/1"}),
         ],
@@ -50,7 +50,7 @@ def test_a_refused_delete_names_who_links_to_it(tmp_path: Path) -> None:
 
 
 def test_long_details_are_cut_in_the_text_and_kept_whole_in_the_envelope(tmp_path: Path) -> None:
-    steps: list[tuple[str, dict[str, Any]]] = [("create", {"type": "project", "id": "1", "title": "Alpha"})]
+    steps: list[tuple[str, dict[str, Any]]] = [("create", {"type": "project", "body": "Notes.\n", "id": "1", "title": "Alpha"})]
     steps += [("create", {"type": "project", "id": str(i), "title": f"P{i}", "body": "x " * 50 + "[[project/1]]"}) for i in range(2, 80)]
     res = _call(tmp_path, [*steps, ("delete", {"ref": "project/1"})])
     assert len(res.content[0].text) < 3_000

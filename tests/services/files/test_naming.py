@@ -24,7 +24,7 @@ def _store(tmp_path: Path) -> VaultEntityStore:
 
 def test_a_numbered_kind_is_named_by_its_title(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    created = store.create("project", fields={"title": "Acme Rollout"}).entity
+    created = store.create("project", fields={"title": "Acme Rollout"}, body="Notes.\n").entity
     assert store.locate(created.ref) == f"Projects/{int(created.id):03}-acme-rollout/README.md"
 
 
@@ -32,28 +32,28 @@ def test_a_numbered_kind_with_no_title_is_refused(tmp_path: Path) -> None:
     """`title` is required, so a create without one never reaches the name (required-means-content)."""
     store = _store(tmp_path)
     with pytest.raises(ValidationFailedError, match="required_field"):
-        store.create("project", id_="7")
+        store.create("project", id_="7", body="Notes.\n")
 
 
 def test_a_retitle_does_not_rename(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    ref = store.create("project", id_="7", fields={"title": "Acme"}).entity.ref
+    ref = store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n").entity.ref
     store.save(ref, fields={"title": "Fabrikam"})
     assert store.locate(ref) == "Projects/007-acme/README.md"
 
 
 def test_a_position_kind_is_named_by_its_title(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
+    store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
     decision = store.create(
-        "decision", parent=entity_ref("project", "7"), fields={"title": "Use DuckDB", "decided_by": "person/ada-quill"}
+        "decision", parent=entity_ref("project", "7"), fields={"title": "Use DuckDB", "decided_by": "person/ada-quill"}, body="Notes.\n"
     ).entity
     assert store.locate(decision.ref) == "Projects/007-acme/decisions/0001-use-duckdb.md"
 
 
 def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
+    store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
     with pytest.raises(IdRequiredError, match="id_required"):
         store.create("artifact", parent=entity_ref("project", "7"), fields={"status": "draft"})
 
@@ -63,15 +63,15 @@ def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Pat
 
 def test_a_journal_without_a_parent_lands_at_the_root(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    journal = store.create("journal", id_="2026-10-02").entity
+    journal = store.create("journal", id_="2026-10-02", body="Notes.\n").entity
     assert store.locate(journal.ref) == "Journals/2026/10/2026-10-02.md"
     assert journal.parent is None
 
 
 def test_a_journal_with_a_parent_lands_under_it(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
-    journal = store.create("journal", id_="2026-10-02", parent=entity_ref("project", "7")).entity
+    store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
+    journal = store.create("journal", id_="2026-10-02", parent=entity_ref("project", "7"), body="Notes.\n").entity
     assert store.locate(journal.ref) == "Projects/007-acme/journal/2026/10/2026-10-02.md"
     assert journal.parent == entity_ref("project", "7")
 
@@ -79,7 +79,7 @@ def test_a_journal_with_a_parent_lands_under_it(tmp_path: Path) -> None:
 def test_a_nested_only_kind_still_needs_a_parent(tmp_path: Path) -> None:
     store = _store(tmp_path)
     with pytest.raises(A2KayError) as exc:
-        store.create("decision", fields={"title": "Use DuckDB"})
+        store.create("decision", fields={"title": "Use DuckDB"}, body="Notes.\n")
     assert exc.value.code == "invalid_argument"
 
 
@@ -90,7 +90,7 @@ _LONG = "The only published quality metric attached to a contract test is the pa
 
 def test_a_long_title_gives_an_id_that_ends_at_a_whole_word(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
+    store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
     made = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
     assert made.id == "the-only-published-quality-metric-attached-to-a"
     assert len(made.id) <= 48
@@ -98,8 +98,8 @@ def test_a_long_title_gives_an_id_that_ends_at_a_whole_word(tmp_path: Path) -> N
 
 def test_a_live_collision_takes_the_next_number_whatever_the_parent(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
-    store.create("project", id_="8", fields={"title": "Zephyr"})
+    store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
+    store.create("project", id_="8", fields={"title": "Zephyr"}, body="Notes.\n")
     first = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": "Risks"}).entity
     second = store.create("artifact", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
     third = store.create("artifact", parent=entity_ref("project", "8"), fields={"title": "Risks"}).entity
@@ -108,7 +108,7 @@ def test_a_live_collision_takes_the_next_number_whatever_the_parent(tmp_path: Pa
 
 def test_a_numbered_slug_stays_within_the_length_limit(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
+    store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n")
     store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG})
     again = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": _LONG}).entity
     assert again.id == "the-only-published-quality-metric-attached-to-a-2"

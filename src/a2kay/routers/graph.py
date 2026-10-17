@@ -28,7 +28,7 @@ from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
-from a2kay.services.content_checks import content_findings
+from a2kay.services.content_checks import EntityNames, content_findings
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
@@ -252,17 +252,16 @@ class GraphRouter(verb.Router):
     ) -> FindPage:
         """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked
         by meaning, names first; ids, dates, "quoted phrases" and one word are looked up whole. Each row says how it
-        matched: name, text (holds every word; a word matches its forms, "totally" finds "total"), related (close in
-        meaning). total counts the entities holding the words;
-        related counts the rows close in meaning (total 0 with related rows: nothing holds the words). `text` may be a
-        list: the question first, then other wordings (another language, a note's own words) that widen only the
-        ranking, not total. limit defaults to 10 with text, 20 without. A text row carries passages (the
-        `section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,
+        matched: name, text (holds every word, in any of its forms), related (close in meaning). total counts the
+        entities holding the words (0 with related rows: none holds them). `text` may be a list: the question first,
+        then other wordings that widen only the ranking, not total. limit defaults to 10 with text, 20 without. A
+        text row carries passages (the `section` that `read(ref, section)` opens) and related entities (their `edge`,
+        dir in|out). `parent`,
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where`: {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}};
         dates may be partial; "@live" matches a status class; null matches a missing field ({"due": null}), and
         {"due!=": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by
-        kind, then id (numbers in number order); "-when" is newest first. Returns rows and their total; `counts`
+        kind, then id; "-when" is newest first. `counts`
         (["status", "horizon"]) counts them by each field named; `fields` adds those fields' values to every row
         (["status", "crm.stage"]). An unknown kind, field or value is refused with the valid ones. Private and
         restricted entities are left out (withheld counts the private ones); `sensitive` opts in.
@@ -395,10 +394,11 @@ class GraphRouter(verb.Router):
     async def doctor(self) -> ValidateVaultReport:
         """Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
 
-        The ``validate_vault`` report, plus each entity's ``validate_entity`` findings
-        and a ``frontmatter_parse`` finding per file that does not parse. Data reaches
-        the vault without a write — a hand edit, a migration, a pull — so this is how
-        it is checked. Reads every file, which is why it is not on the agent surface.
+        The ``validate_vault`` report, plus each entity's ``validate_entity`` findings (the
+        content rules included), the cross-entity ones (a title, alias or body twice; a name
+        hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
+        reaches the vault without a write — a hand edit, a migration, a pull — so this is how
+        it is checked, by the same rules (ADR 0051). Reads every file, which is why it is not on the agent surface.
         Writes nothing. ``a2kay doctor`` exits 1 on a warn or block finding.
         """
         report = await self.validate_vault()
@@ -418,8 +418,9 @@ class GraphRouter(verb.Router):
                 continue
             read.append(entity)
         sits_in = {str(e.ref): e for e in read}
+        names = EntityNames(read, schemas)  # the label rule reads the files walked, as a write reads the store
         for entity in read:
-            result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)))
+            result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)), names=names)
             rows.extend(
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="warn")
                 for f in result.warnings
@@ -429,7 +430,7 @@ class GraphRouter(verb.Router):
                 for f in result.errors
             )
         rows.extend(self._removed_plugin_notes(read))
-        # What the write rules let through (content-homes D3): over the same entities.
+        # The cross-entity content rules (content-homes D3, ADR 0051): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
             for f in content_findings(read, schemas)

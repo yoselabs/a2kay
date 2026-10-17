@@ -40,13 +40,13 @@ def _of(report: Any, check: str) -> list[Any]:
     return [f for f in report.schema_findings if f.check == check]
 
 
-def test_a_missing_title_is_found(tmp_path: Path) -> None:
+def test_a_missing_title_is_the_kinds_required_field(tmp_path: Path) -> None:
+    """A title a kind requires is `required_field`, at write and in the doctor alike: no second check for it."""
     report = _doctor(tmp_path, {"Notes/acme.md": "---\ntype: note\n---\nNo title here.\n"})
 
-    (finding,) = _of(report, "title_missing")
+    (finding,) = _of(report, "required_field")
     assert "note/acme" in finding.reason
-    assert finding.severity == "warn"
-    assert report.summary["title_missing"] == 1
+    assert finding.severity == "block"
 
 
 def test_link_markup_in_a_title_is_found(tmp_path: Path) -> None:
@@ -98,8 +98,9 @@ def test_the_same_long_body_twice_is_found(tmp_path: Path) -> None:
     body = "Acme supplies widgets to the fictional town of Zephyr. " * 5 + "\n"
     files = {"Companies/001-acme/README.md": _company("Acme", body), "Companies/002-contoso/README.md": _company("Contoso", body)}
 
-    (finding,) = _of(_doctor(tmp_path, files), "duplicate_entity")
+    (finding,) = _of(_doctor(tmp_path, files), "duplicate_body")
     assert "same body" in finding.reason
+    assert finding.severity == "warn"
 
 
 def test_stubs_with_an_empty_or_heading_only_body_are_not_duplicates(tmp_path: Path) -> None:
@@ -118,8 +119,12 @@ def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
     research = "---\ntype: research\ntitle: Harness survey\nextra:\n  horizon: ongoing\n  name: Harness survey\n---\nBody.\n"
     report = _doctor(tmp_path, {"Researches/042-harness/readme.md": research})
 
-    findings = _of(report, "known_key_in_extra")
-    assert [f.reason for f in findings] == ["research/42: extra.horizon holds a value for the declared field horizon, which is empty"]
+    (finding,) = _of(report, "known_key_in_extra")
+    assert finding.reason.endswith(
+        "extra.horizon: a value for the declared field horizon belongs in horizon, not extra; move it to horizon"
+    )
+    assert "research/42" in finding.reason
+    assert finding.severity == "block"
 
 
 @pytest.mark.parametrize(
@@ -187,7 +192,24 @@ def test_the_same_alias_under_two_parents_is_no_finding(tmp_path: Path) -> None:
     assert _of(report, "duplicate_alias") == []
 
 
-def test_a_name_inside_a_project_that_hides_one_outside_is_found(tmp_path: Path) -> None:
+def test_an_alias_inside_a_project_that_hides_a_name_outside_is_found(tmp_path: Path) -> None:
+    report = _doctor(
+        tmp_path,
+        {
+            **_project("harbor", "Harbor"),
+            "Companies/001-acme/README.md": _company("Acme"),
+            "Projects/001-harbor/artifacts/supplier.md": "---\ntype: artifact\ntitle: Supplier brief\naliases: [Acme]\n---\n",
+        },
+    )
+
+    (finding,) = _of(report, "shadowed_name")
+    assert "artifact/supplier" in finding.reason
+    assert "company/1" in finding.reason
+    assert finding.severity == "warn"
+
+
+def test_a_title_inside_a_project_like_one_outside_is_no_shadowing(tmp_path: Path) -> None:
+    """Nobody writes a long title as a link; a template title or an absorbed capture's is not a hazard (ADR 0051)."""
     report = _doctor(
         tmp_path,
         {
@@ -197,10 +219,7 @@ def test_a_name_inside_a_project_that_hides_one_outside_is_found(tmp_path: Path)
         },
     )
 
-    (finding,) = _of(report, "shadowed_name")
-    assert "artifact/acme" in finding.reason
-    assert "company/1" in finding.reason
-    assert finding.severity == "warn"
+    assert _of(report, "shadowed_name") == []
 
 
 def test_the_same_name_in_two_kinds_at_one_scope_is_no_shadowing(tmp_path: Path) -> None:
@@ -227,3 +246,13 @@ def test_a_label_that_is_the_formatted_handle_names_its_target(tmp_path: Path) -
     )
 
     assert _of(report, "link_label_mismatch") == []
+
+
+def test_a_call_named_by_more_than_its_instant_is_found(tmp_path: Path) -> None:
+    """a2kay-6x01.10: an id written before the kind said what an id is — the doctor holds it to `id.type` as a write does."""
+    call = "---\ntype: call\ntitle: Harbor weekly\nrecorded_at: '2026-09-30T15:30:00Z'\n---\nWe ship on Friday.\n"
+    report = _doctor(tmp_path, {"Calls/2026/09/2026-09-30_15-30-00Z.gmeet.md": call, "Calls/2026/09/2026-09-30_16-00-00Z.md": call})
+
+    (finding,) = _of(report, "invalid_id")
+    assert "2026-09-30_15-30-00Z.gmeet" in finding.reason
+    assert finding.severity == "block"

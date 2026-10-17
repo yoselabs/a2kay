@@ -75,8 +75,12 @@ def test_the_graph_answers_a_question_about_what_a_named_person_owns(c: Componen
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     run(c.entity_router.create(type_="project", id_="1", title="Harbor offline sync", body="Owned by [[person/1|Robin Vale]]."))
     run(c.entity_router.create(type_="project", id_="2", title="Pricing tiers", body="No owner yet."))
-    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="SQLite on the handset", parent="project/1"))
-    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Three plans", parent="project/2"))
+    run(
+        c.entity_router.create(
+            type_="decision", fields=decider(c.entity_router), title="SQLite on the handset", parent="project/1", body="Notes.\n"
+        )
+    )
+    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Three plans", parent="project/2", body="Notes.\n"))
     refs = [r for r, _ in _rows(run(c.graph_router.query(text="decisions in projects Robin owns")))]
     decisions = [r for r in refs if r.startswith("decision/")]
     assert decisions
@@ -96,7 +100,7 @@ def test_the_reranker_orders_the_related_tier(c: Components, monkeypatch: pytest
 
 
 def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entities(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="Checkout"))
+    run(c.entity_router.create(type_="project", id_="1", title="Checkout", body="Notes.\n"))
     body = "Intro.\n\n## Pool sizing\n\nThe connection pool holds twenty.\n"
     created = run(
         c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Twenty connections", parent="project/1", body=body)

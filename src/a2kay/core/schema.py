@@ -83,8 +83,7 @@ CheckName = Literal[
     # the write-input check only, never a finding over a whole file.
     "wrong_type",
     "link_not_found",
-    # Content the write rules let through (content-homes D3): doctor only.
-    "title_missing",
+    # Content rules (content-homes D3, ADR 0051): refused at write, reported by the doctor.
     "title_markup",
     "path_link",
     "link_label_mismatch",
@@ -92,6 +91,8 @@ CheckName = Literal[
     "duplicate_alias",
     "shadowed_name",
     "known_key_in_extra",
+    "duplicate_body",
+    "invalid_id",
     "plugin_not_installed",
     # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
     "field_type_clash",
@@ -274,6 +275,10 @@ class Condition(_Spec):
     least one in ``require_one_of``, a ``## <require_section>`` heading in the body,
     and none of the values in ``disallow``. A field counts as present when it has
     content (required-means-content).
+
+    ``body: optional`` is the one thing a condition relaxes: a kind whose body is
+    ``expected`` may leave it empty while the rule holds (a refused option says all it has
+    in ``refused_because``). The meta-schema refuses it on a kind that expects no body.
     """
 
     when: dict[str, str | list[str]]
@@ -281,6 +286,7 @@ class Condition(_Spec):
     require_one_of: tuple[str, ...] = ()
     require_section: str | None = None
     disallow: dict[str, list[str]] = Field(default_factory=dict)
+    body: Literal["optional"] | None = None
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -303,6 +309,13 @@ class Condition(_Spec):
             shown = " or ".join(expected) if isinstance(expected, list) else expected
             parts.append(f"{field} is {shown}")
         return " and ".join(parts)
+
+    def state(self) -> str:
+        """The state the rule switches on with what it then requires, as a refusal offers it:
+        ``status: refused with refused_because and revisit_trigger``."""
+        switch = ", ".join(f"{k}: {' or '.join(v) if isinstance(v, list) else v}" for k, v in self.when.items())
+        needs = [*self.require, *(["one of " + "/".join(self.require_one_of)] if self.require_one_of else [])]
+        return switch + (f" with {' and '.join(needs)}" if needs else "")
 
     def fields_named(self) -> set[str]:
         """Every field this rule reads or requires."""
@@ -411,6 +424,11 @@ class EntityType(_Spec):
         if self.projection is not None:
             return "derived"
         return self.body or "optional"
+
+    def body_may_be_empty(self, values: Mapping[str, Any]) -> bool:
+        """Whether an ``expected`` body may stay empty for an entity holding ``values``: a condition
+        declaring ``body: optional`` holds."""
+        return any(rule.body == "optional" and rule.holds(values) for rule in self.conditions)
 
     @property
     def time_fields(self) -> tuple[str, ...]:

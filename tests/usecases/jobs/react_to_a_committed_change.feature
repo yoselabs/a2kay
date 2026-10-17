@@ -33,7 +33,7 @@ Feature: React to a committed change
   Scenario: Creating an entity runs the job that watches that kind
     When the agent calls "create" with:
       """
-      {"type": "project", "title": "Harbor migration", "id": "7"}
+      {"type": "project", "title": "Harbor migration", "id": "7", "body": "Notes on Harbor migration.\n"}
       """
     And the scheduler finishes its runs
     Then the job "pier-watch" run count is "1"
@@ -65,7 +65,7 @@ Feature: React to a committed change
       """
     When the agent creates 6 project entities with:
       """
-      {"title": "Pier {i}"}
+      {"title": "Pier {i}", "body": "Notes.\n"}
       """
     And the owner puts the file ".a2kay/jobs/hold" in the vault containing:
       """

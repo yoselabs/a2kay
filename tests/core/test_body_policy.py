@@ -13,11 +13,13 @@ rather than declared twice.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
+from ruamel.yaml import YAML
 
-from a2kay.core.schema import EntityType, IdSpec, ProjectionSpec
+from a2kay.core.schema import Condition, EntityType, FieldSpec, IdSpec, ProjectionSpec
 from a2kay.services.validation import Entity, ValidationService
 
 
@@ -89,16 +91,9 @@ def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, Any], body: str) ->
     assert "body_policy" not in _findings(_type(**kw), body)
 
 
-def test_the_finding_is_warn_by_default() -> None:
+def test_the_finding_blocks_by_default() -> None:
+    """A body against its kind is refused before it is written (ADR 0051)."""
     svc = ValidationService(schemas={"t": _type(body="none")})
-    result = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose."))
-    assert result.severity == "warn"
-    assert [f.check for f in result.warnings] == ["body_policy"]
-
-
-def test_a_type_can_escalate_the_check_to_block() -> None:
-    schema = _type(body="none", validation_overrides={"body_policy": "block"})
-    svc = ValidationService(schemas={"t": schema})
     result = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose."))
     assert result.severity == "block"
     assert [f.check for f in result.errors] == ["body_policy"]
@@ -106,5 +101,45 @@ def test_a_type_can_escalate_the_check_to_block() -> None:
 
 def test_the_reason_names_the_policy_so_a_report_is_actionable() -> None:
     svc = ValidationService(schemas={"t": _type(body="none")})
-    (finding,) = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose.")).warnings
+    (finding,) = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose.")).errors
     assert "none" in finding.reason
+
+
+# --- when an expected body may stay empty ----------------------------------------
+
+
+_REFUSED = Condition(when={"status": "refused"}, require=("refused_because",), body="optional")
+
+
+def _option() -> EntityType:
+    fields = (FieldSpec(name="title", required=True), FieldSpec(name="status"), FieldSpec(name="refused_because"))
+    guidance = "Body sections: What it is, How it works. Link claims."
+    return _type("option", body="expected", fields=fields, conditions=(_REFUSED,), guidance=guidance)
+
+
+@pytest.mark.parametrize(
+    ("fields", "checks"),
+    [
+        pytest.param({"title": "X", "status": "refused", "refused_because": "Too dear."}, [], id="refused-with-its-reason-needs-no-body"),
+        pytest.param({"title": "X", "status": "proposed"}, ["body_policy"], id="any-other-status-needs-one"),
+        pytest.param({"title": "X", "status": "refused"}, ["required_field"], id="refused-still-needs-its-reason"),
+    ],
+)
+def test_a_condition_lets_an_expected_body_stay_empty(fields: dict[str, Any], checks: list[str]) -> None:
+    result = ValidationService(schemas={"option": _option()}).validate_entity(Entity(type="option", fields=fields, body=""))
+    assert [f.check for f in result.errors] == checks
+
+
+def test_the_refusal_says_what_the_body_is_for_and_when_it_may_stay_empty() -> None:
+    result = ValidationService(schemas={"option": _option()}).validate_entity(Entity(type="option", fields={"title": "X"}, body=""))
+    (finding,) = result.errors
+    assert "What it is, How it works" in finding.reason
+    assert "write one" in finding.reason
+    assert "status: refused with refused_because" in finding.reason
+
+
+def test_the_kernel_option_lets_a_refused_option_stay_bodiless() -> None:
+    kind = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "plugins" / "kernel" / "ontology" / "option.yml"
+    option = EntityType.model_validate(YAML(typ="safe").load(kind.read_text(encoding="utf-8")))
+    assert option.body_may_be_empty({"status": "refused"})
+    assert not option.body_may_be_empty({"status": "proposed"})

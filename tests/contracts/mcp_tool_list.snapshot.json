@@ -59,7 +59,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,\na name, or a handle (\"ADR 0007\": the parent's own first); links are stored as `type/id`. Safe to retry after a\ntimeout: an identical create within 15 minutes returns the first entity.",
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,\na name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body\nis refused without one. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind,\nstatus or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create\nwithin 15 minutes returns the first entity.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -270,7 +270,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked\nby meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. Each row says how it\nmatched: name, text (holds every word; a word matches its forms, \"totally\" finds \"total\"), related (close in\nmeaning). total counts the entities holding the words;\nrelated counts the rows close in meaning (total 0 with related rows: nothing holds the words). `text` may be a\nlist: the question first, then other wordings (another language, a note's own words) that widen only the\nranking, not total. limit defaults to 10 with text, 20 without. A text row carries passages (the\n`section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}};\ndates may be partial; \"@live\" matches a status class; null matches a missing field ({\"due\": null}), and\n{\"due!=\": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by\nkind, then id (numbers in number order); \"-when\" is newest first. Returns rows and their total; `counts`\n([\"status\", \"horizon\"]) counts them by each field named; `fields` adds those fields' values to every row\n([\"status\", \"crm.stage\"]). An unknown kind, field or value is refused with the valid ones. Private and\nrestricted entities are left out (withheld counts the private ones); `sensitive` opts in.",
+  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked\nby meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. Each row says how it\nmatched: name, text (holds every word, in any of its forms), related (close in meaning). total counts the\nentities holding the words (0 with related rows: none holds them). `text` may be a list: the question first,\nthen other wordings that widen only the ranking, not total. limit defaults to 10 with text, 20 without. A\ntext row carries passages (the `section` that `read(ref, section)` opens) and related entities (their `edge`,\ndir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}};\ndates may be partial; \"@live\" matches a status class; null matches a missing field ({\"due\": null}), and\n{\"due!=\": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by\nkind, then id; \"-when\" is newest first. `counts`\n([\"status\", \"horizon\"]) counts them by each field named; `fields` adds those fields' values to every row\n([\"status\", \"crm.stage\"]). An unknown kind, field or value is refused with the valid ones. Private and\nrestricted entities are left out (withheld counts the private ones); `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -486,7 +486,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for\ncommon questions (map.routes). `intro(kind=…)` returns one kind's fields and where it fits. `sections` picks\nparts; `detail` says more.",
+  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for\ncommon questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a\nkind's first create. `sections` picks parts; `detail` says more.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -614,7 +614,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list\ntoo); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field\n(see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like\n`fields` (`add={\"evidence\": [\"signal/12\"]}`, nested for a set inside an object); remove applies first, and\nthe result's members field lists each set after the write. `parent` moves it (its ref and links stay). To change\nthe body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must\noccur once, or set `replace_all`; all apply or none. `body` replaces the whole body and needs a read of the\nwhole body: a version ending `~part` (a cut read or one section) is refused with `body`. `version` comes from\n`read`; a stale one is refused with the current entity; `force` skips that check.",
+  "description": "Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list\ntoo); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field\n(see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like\n`fields` (`add={\"evidence\": [\"signal/12\"]}`, nested for a set inside an object); remove applies first; the\nresult's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer\n`edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set\n`replace_all`; all apply or none. `body` replaces the whole body and needs a whole read: a version ending\n`~part` is refused with it. Body and labels follow `create`'s rules. `version` comes from `read`; a stale one is\nrefused with the current entity; `force` skips that check.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

@@ -26,8 +26,8 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
 
 def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="a2kay"))
-    run(entity.create(type_="decision", fields=decider(entity), id_="0001", parent="project/136", title="One"))
+    run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
+    run(entity.create(type_="decision", fields=decider(entity), id_="0001", parent="project/136", title="One", body="Notes.\n"))
     contained = run(graph.backlinks(type_="project", id_="136", origin="contained_in"))
     assert all(e["origin"] == "contained_in" for e in contained)
     assert any("decision" in e["source_uri"] or "timeline" in e["source_uri"] for e in contained)
@@ -58,10 +58,10 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
 
 def _seed_register_tree(entity: EntityRouter) -> None:
     """project → register → list_item: an item two levels below the project."""
-    run(entity.create(type_="project", id_="134", title="Acme presale"))
-    run(entity.create(type_="decision", fields=decider(entity), parent="project/134", title="Scope"))
-    run(entity.create(type_="list", parent="project/134", title="Risks"))
-    run(entity.create(type_="list_item", parent="list/risks", title="Scope creep"))
+    run(entity.create(type_="project", id_="134", title="Acme presale", body="Notes.\n"))
+    run(entity.create(type_="decision", fields=decider(entity), parent="project/134", title="Scope", body="Notes.\n"))
+    run(entity.create(type_="list", parent="project/134", title="Risks", body="Notes.\n"))
+    run(entity.create(type_="list_item", parent="list/risks", title="Scope creep", body="Notes.\n"))
 
 
 # --- a fact past its expiry date (ontology-v2: a claim's `expires`) -----------

@@ -34,7 +34,7 @@ def _targets(c: Components, ref: str, edge_type: str) -> list[str | None]:
 def test_call_attendees_are_typed_edges(tmp_path: Path, plugin: str) -> None:
     c = _k(tmp_path, plugin)
     person = run(c.entity_router.create(type_="person", title="Robin Vale"))
-    project = run(c.entity_router.create(type_="project", title="Acme rollout"))
+    project = run(c.entity_router.create(type_="project", title="Acme rollout", body="Notes.\n"))
     call = run(
         c.entity_router.create(
             type_="call",
@@ -69,17 +69,19 @@ def test_call_companies_link_to_a_company(tmp_path: Path) -> None:
 @pytest.mark.parametrize("plugin", ["kernel", "numbered"])
 def test_a_research_has_no_verdict_and_a_project_keeps_its_tags(tmp_path: Path, plugin: str) -> None:
     c = _k(tmp_path, plugin)
-    project = run(c.entity_router.create(type_="project", title="Zephyr pilot", fields={"tags": ["pilot"]}))
+    project = run(c.entity_router.create(type_="project", title="Zephyr pilot", fields={"tags": ["pilot"]}, body="Notes.\n"))
     assert run(c.entity_router.read(ref=project.ref)).fields["tags"] == ["pilot"]
     with pytest.raises(A2KayError, match="undeclared_field"):
-        run(c.entity_router.create(type_="research", title="Harness survey", fields={"verdict": "Use the small one."}))
+        run(c.entity_router.create(type_="research", title="Harness survey", fields={"verdict": "Use the small one."}, body="Notes.\n"))
 
 
 @pytest.mark.parametrize("plugin", ["kernel", "numbered"])
 def test_an_ongoing_open_research_filters_as_open(tmp_path: Path, plugin: str) -> None:
     c = _k(tmp_path, plugin)
-    research = run(c.entity_router.create(type_="research", title="AI factories", fields={"horizon": "ongoing", "status": "open"}))
-    run(c.entity_router.create(type_="research", title="Harness survey", fields={"status": "concluded"}))
+    research = run(
+        c.entity_router.create(type_="research", title="AI factories", fields={"horizon": "ongoing", "status": "open"}, body="Notes.\n")
+    )
+    run(c.entity_router.create(type_="research", title="Harness survey", fields={"status": "concluded"}, body="Notes.\n"))
 
     page = run(c.graph_router.query(type_="research", where={"status": "@open"}))
 
@@ -88,9 +90,17 @@ def test_an_ongoing_open_research_filters_as_open(tmp_path: Path, plugin: str) -
 
 def test_a_research_lists_its_claims_with_status_in_one_call(tmp_path: Path) -> None:
     c = _k(tmp_path, "kernel")
-    research = run(c.entity_router.create(type_="research", title="Harness survey"))
-    run(c.entity_router.create(type_="claim", parent=research.ref, title="Small harnesses ship faster", fields={"status": "open"}))
-    run(c.entity_router.create(type_="claim", parent=research.ref, title="Agents need lint", fields={"status": "supported"}))
+    research = run(c.entity_router.create(type_="research", title="Harness survey", body="Notes.\n"))
+    run(
+        c.entity_router.create(
+            type_="claim", parent=research.ref, title="Small harnesses ship faster", fields={"status": "open"}, body="Notes.\n"
+        )
+    )
+    run(
+        c.entity_router.create(
+            type_="claim", parent=research.ref, title="Agents need lint", fields={"status": "supported"}, body="Notes.\n"
+        )
+    )
 
     page = run(c.graph_router.query(parent=research.ref, type_="claim"))
 
@@ -122,7 +132,7 @@ def test_no_caller_can_set_created(tmp_path: Path) -> None:
     assert "created" not in inspect.signature(c.entity_router.create).parameters
     assert "created" not in inspect.signature(c.entity_store.create).parameters
     assert not any(hasattr(store, "restamp") for store in (c.entity_store, MemoryEntityStore))
-    created = run(c.entity_router.create(type_="project", title="Acme rollout"))
+    created = run(c.entity_router.create(type_="project", title="Acme rollout", body="Notes.\n"))
     with pytest.raises(A2KayError) as exc:
         run(c.entity_router.update(ref=created.ref, version=created.version, fields={"created": "2026-03-14T00:00:00Z"}))
     assert exc.value.code == "server_owned_key"

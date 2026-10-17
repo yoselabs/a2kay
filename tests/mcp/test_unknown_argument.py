@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 def test_a_removed_argument_is_unknown_and_says_to_reconnect(tmp_path: Path) -> None:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
-    made = run(c.entity_router.create(type_="project", id_="1", title="P"))
+    made = run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
 
     async def _call() -> Any:
         async with Client(fastmcp_server_from_components(c)) as client:

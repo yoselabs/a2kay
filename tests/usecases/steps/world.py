@@ -78,6 +78,8 @@ def _long_entity(agent: Agent, type_: str, title: str, id_: str, docstring: str)
 @given(parsers.re(r'an? (?P<type_>\w+) "(?P<title>[^"]+)" with:'))
 def _entity_with(agent: Agent, type_: str, title: str, docstring: str) -> None:
     args: dict[str, Any] = {"type": type_, "title": title, **json.loads(docstring)}
+    if "body" not in args and "attach" not in args and agent.expects_body(type_):
+        args["body"] = f"Notes on {title}.\n"  # a Given sets up the world; a kind that expects a body gets one
     agent.ok("create", agent.prepare("create", args))
 
 

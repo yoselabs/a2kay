@@ -41,7 +41,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core.typed_errors import ValidationFailedError
+from a2kay.core.typed_errors import A2KayError, ValidationFailedError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.attachments import (
     _MAX_ATTACHMENT_BYTES,
@@ -118,21 +118,47 @@ def _apply_answers(ctx: JobCtx) -> int:
             continue
         about = _about_capture(ask.fields.get("about"))
         if about is not None and _LINK.match(str(answer).strip()):
-            capture = ctx.read(ref=f"{CAPTURE_KIND}/{about}")
-            try:
-                ctx.update(
-                    ref=capture.ref,
-                    version=capture.meta.version,
-                    fields={"absorbed_into": str(answer).strip(), "status": ABSORBED},
-                )
-            except ValidationFailedError:
-                # The answer links nothing that exists: ask the owner again rather than
-                # fail every sweep on it (write-values-fit-their-field).
+            if not _names_an_entity(ctx, str(answer)):
+                # A link field would keep a link to nothing as a waiting one, but a capture is
+                # absorbed into something that exists: ask the owner again.
                 ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": None})
                 continue
+            capture = ctx.read(ref=f"{CAPTURE_KIND}/{about}")
+            ctx.update(ref=capture.ref, version=capture.meta.version, fields={"absorbed_into": str(answer).strip(), "status": ABSORBED})
         ctx.delete(ref=summary.ref)
         applied += 1
     return applied
+
+
+def _names_an_entity(ctx: JobCtx, answer: str) -> bool:
+    """Whether the link ``answer`` (``[[project/7]]``, ``[[Acme|the client]]``) names one entity that exists."""
+    target = answer.strip().removeprefix("[[").removesuffix("]]").split("|", 1)[0]
+    try:
+        ctx.read(ref=target)
+    except A2KayError:
+        return False
+    return True
+
+
+def _capture(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
+    """Create the capture of ``entry``; its ref and title. A second file of one name is titled with its digest too:
+    one title, one capture in the inbox (``duplicate_entity``)."""
+    fields = {
+        "status": "new",
+        "subtype": "file",
+        "source": "drop",
+        "sha256": digest,
+        "origin_path": str(entry),
+        "arrived_at": datetime.now(UTC).isoformat(),
+    }
+    attach = Attach(local_file=str(entry), name=entry.name, role="source")
+    try:
+        return ctx.create(type_=CAPTURE_KIND, title=entry.name, fields=fields, attach=attach).ref, entry.name
+    except ValidationFailedError as exc:
+        if not any(f.get("check") == "duplicate_entity" for f in exc.details.get("findings", [])):
+            raise
+    title = f"{entry.name} ({digest[:8]})"
+    return ctx.create(type_=CAPTURE_KIND, title=title, fields=fields, attach=attach).ref, title
 
 
 def _about_capture(about: object) -> str | None:
@@ -188,21 +214,9 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
             results.append({"name": entry.name, "adopted": False, "reason": "already_adopted"})
             continue
 
-        created = ctx.create(
-            type_=CAPTURE_KIND,
-            title=entry.name,
-            fields={
-                "status": "new",
-                "subtype": "file",
-                "source": "drop",
-                "sha256": digest,
-                "origin_path": str(entry),
-                "arrived_at": datetime.now(UTC).isoformat(),
-            },
-            attach=Attach(local_file=str(entry), name=entry.name, role="source"),
-        )
-        id_ = created.ref.split("/", 1)[1]
-        _ask_about(ctx, id_, entry.name)
+        ref, title = _capture(ctx, entry, digest)
+        id_ = ref.split("/", 1)[1]
+        _ask_about(ctx, id_, title)
         known.add(digest)
         adopted += 1
         results.append({"name": entry.name, "adopted": True, "sha256": digest, "id": id_})

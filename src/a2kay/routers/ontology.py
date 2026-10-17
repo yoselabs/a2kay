@@ -27,7 +27,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
-from a2kay.services.discovery import field_definition
+from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.validation import ValidationService, schema_findings
 from a2kay.wire.models import (
     CheckEntry,
@@ -61,7 +61,7 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         file_pattern=schema.file_pattern,
         root_pattern=schema.root_pattern,
         shape=schema.shape,
-        fields=[field_definition(f) for f in schema.fields if not f.aspects],
+        fields=[field_definition(f, required_when=required_when(schema, f.name)) for f in schema.fields if not f.aspects],
         time=list(schema.time_fields),
         summary=list(schema.summary),
         unique=list(schema.unique),
@@ -73,6 +73,7 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},
         when_to_use=schema.when_to_use,
         guidance=schema.guidance,
+        body=schema.body,
     )
 
 
@@ -135,11 +136,7 @@ class OntologyRouter(verb.Router):
         parsed = constitution.read(self._constitution_path)
         if parsed.is_empty:
             return None
-        field_names = {f.name for f in schema.fields}
-        parts: list[str] = []
-        if parsed.global_body:
-            parts.append(parsed.global_body)
-        parts.extend(parsed.sections[scope] for scope in sorted(parsed.sections) if scope in field_names)
+        parts = [*([parsed.global_body] if parsed.global_body else []), *parsed.scoped_to({f.name for f in schema.fields})]
         return "\n\n".join(parts) or None
 
     # --- register/update/delete (write) ----------------------------------
@@ -222,9 +219,8 @@ class OntologyRouter(verb.Router):
 
     def _guard_schema_consistency(self, new_schema: EntityType) -> None:
         """Block a register/update whose *own* type has a ``file_pattern`` that
-        contradicts its cardinality/shape (ADR 0027 D-5). This is the only
-        hard-block on the ontology write path: it is self-contained and has an
-        explicit spec scenario.
+        contradicts its cardinality (ADR 0027 D-5) or its declared ``shape`` (ADR 0051).
+        Both are self-contained: they read only the kind being written.
 
         A *composition* entry naming a not-yet-registered child type is NOT
         blocked here — that would forbid registering a parent before its children
@@ -233,7 +229,10 @@ class OntologyRouter(verb.Router):
         block-vs-warn clause in favor of its concrete validate_vault scenario).
         """
         candidate = {**self._store.schemas, new_schema.name: new_schema}
-        offending = [f for f in schema_findings(candidate) if f.type_ == new_schema.name and f.check == "pattern_cardinality_mismatch"]
+        # A declared shape the pattern contradicts is the kind's author and its file disagreeing (ADR 0051): refused
+        # here, where the kind is written, never on an entity write. A hand-edited kind file stays the doctor's warning.
+        refused = {"pattern_cardinality_mismatch", "schema_shape_mismatch"}
+        offending = [f for f in schema_findings(candidate) if f.type_ == new_schema.name and f.check in refused]
         if offending:
             first = offending[0]
             msg = f"{first.check}: {first.reason}"

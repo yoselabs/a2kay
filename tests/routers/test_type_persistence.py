@@ -36,7 +36,7 @@ def _rel(router: EntityRouter, ref: str) -> str:
 @pytest.mark.parametrize(
     ("type_", "kwargs"),
     [
-        pytest.param("project", {"id_": "137", "title": "Example"}, id="project"),
+        pytest.param("project", {"id_": "137", "title": "Example", "body": "Notes."}, id="project"),
         pytest.param("note", {"title": "Hello", "body": "hi"}, id="note"),
     ],
 )
@@ -50,7 +50,7 @@ def test_create_persists_type_into_frontmatter(vault: Vault, type_: str, kwargs:
 
 def test_update_leaves_type_untouched(vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
-    created = run(router.create(type_="project", id_="137", title="Example"))
+    created = run(router.create(type_="project", id_="137", title="Example", body="Notes.\n"))
     run(router.update(ref="project/137", version=latest(router, "project/137"), fields={"status": "open"}))
     fm = _fm(layout, _rel(router, created.ref))
     assert fm["type"] == "project"
@@ -60,7 +60,7 @@ def test_update_leaves_type_untouched(vault: Vault) -> None:
 def test_reparenting_rewrites_type_to_path_inferred(vault: Vault) -> None:
     """A reparent re-derives ``type:`` from the new path; a stale declaration is corrected."""
     router, layout = vault.entity_router(), vault.layout
-    run(router.create(type_="project", id_="100", title="Parent"))
+    run(router.create(type_="project", id_="100", title="Parent", body="Notes.\n"))
     run(router.create(type_="artifact", title="Movee"))
 
     # Corrupt the declared type on disk, then reparent: the rewrite must restore the

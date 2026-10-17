@@ -51,7 +51,7 @@ def test_the_retired_number_survives_a_restart(c: Components, tmp_path: Path) ->
 
 
 def _signal(c: Components, title: str, **kw: Any) -> str:
-    run(c.entity_router.create(type_="project", id_="1", title="P")) if not kw.pop("no_project", False) else None
+    run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n")) if not kw.pop("no_project", False) else None
     ref: str = run(
         c.entity_router.create(type_="signal", title=title, parent="project/1", fields={"date": "2026-10-01"}, body="x", **kw)
     ).ref

@@ -51,8 +51,8 @@ def _files(c: Components) -> list[str]:
 def _acme(c: Components) -> str:
     """Company stand-in: a project ``acme`` with a decision under it, read once; returns the
     version the agent holds."""
-    run(c.entity_router.create(type_="project", id_="7", title="Acme", fields={"status": "open"}))
-    run(c.entity_router.create(type_="project", id_="8", title="Fabrikam"))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme", fields={"status": "open"}, body="Notes.\n"))
+    run(c.entity_router.create(type_="project", id_="8", title="Fabrikam", body="Notes.\n"))
     return run(c.entity_router.read(ref="project/7")).meta.version
 
 
@@ -127,7 +127,7 @@ def test_an_unparseable_file_is_entity_unreadable_and_left_alone(c: Components, 
 def test_two_blocking_findings_come_back_together(c: Components) -> None:
     before = _files(c)
     with pytest.raises(ValidationFailedError) as caught:
-        run(c.entity_router.create(type_="project", id_="8", title="", fields={"mood": "cautious"}))
+        run(c.entity_router.create(type_="project", id_="8", title="", fields={"mood": "cautious"}, body="Notes.\n"))
 
     assert caught.value.code == "validation_failed"
     findings = caught.value.details["findings"]
@@ -142,7 +142,7 @@ def test_two_blocking_findings_come_back_together(c: Components) -> None:
 def test_an_id_collision_names_the_existing_entity(c: Components) -> None:
     _acme(c)
     with pytest.raises(IdExistsError) as caught:
-        run(c.entity_router.create(type_="project", id_="7", title="Other"))
+        run(c.entity_router.create(type_="project", id_="7", title="Other", body="Notes.\n"))
     assert caught.value.code == "id_exists"
     assert caught.value.details == {"ref": "project/7"}
 

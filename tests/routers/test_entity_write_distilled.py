@@ -84,7 +84,7 @@ def test_write_distilled_creates_the_sibling_and_leaves_the_kernel_untouched(tmp
 
 def test_write_distilled_derives_sibling_from_the_entity_file_stem(tmp_path: Path) -> None:
     router, layout, _graph, _seen, _search = _router(tmp_path)
-    run(router.create(type_="project", id_="9", title="Proj"))
+    run(router.create(type_="project", id_="9", title="Proj", body="Notes.\n"))
 
     run(router.write_distilled(ref="project/9", body="distilled project view"))
 

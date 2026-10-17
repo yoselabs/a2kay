@@ -55,7 +55,7 @@ def test_run_job_happy_path_no_llm_no_provider(tmp_path: Path) -> None:
         "mk",
         "__a2kay_job__ = {'name': 'mk', 'timeout_seconds': 60}\n"
         "def run(ctx):\n"
-        "    r = ctx.create(type_='project', id_='7', title='J')\n"
+        "    r = ctx.create(type_='project', id_='7', title='J', body='Made by the job.')\n"
         "    return {'ref': r.ref}\n",
     )
     run(admin.trust_vault())

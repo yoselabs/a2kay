@@ -34,8 +34,8 @@ STALE = "0" * 64
 def c(tmp_path: Path) -> Components:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
     for i in (1, 2, 3):
-        run(c.entity_router.create(type_="project", id_=str(i), title=f"Project {i}"))
-    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Use DuckDB", parent="project/3"))
+        run(c.entity_router.create(type_="project", id_=str(i), title=f"Project {i}", body="Notes.\n"))
+    run(c.entity_router.create(type_="decision", fields=decider(c.entity_router), title="Use DuckDB", parent="project/3", body="Notes.\n"))
     run(c.entity_router.create(type_="note", id_="broken", title="Broken"))
     broken = c.layout.vault_root / c.entity_store.locate(entity_ref("note", "broken"))
     broken.write_text("---\ntitle: Broken\n<<<<<<< HEAD\nstatus: a\n=======\nstatus: b\n>>>>>>> theirs\n---\n", encoding="utf-8")
@@ -52,10 +52,10 @@ def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
         ("read", {"ref": "note/broken"}, "entity_unreadable"),
         ("read", {}, "invalid_argument"),
         ("create", {"type": "starship", "title": "Zephyr"}, "unknown_type"),
-        ("create", {"type": "project", "id": "1", "title": "Again"}, "id_exists"),
-        ("create", {"type": "project", "id": "9", "title": "Bad", "fields": {"mood": "x"}}, "validation_failed"),
+        ("create", {"type": "project", "body": "Notes.\n", "id": "1", "title": "Again"}, "id_exists"),
+        ("create", {"type": "project", "body": "Notes.\n", "id": "9", "title": "Bad", "fields": {"mood": "x"}}, "validation_failed"),
         ("create", {"type": "note", "title": " "}, "id_required"),
-        ("create", {"type": "project", "title": "Owned", "fields": {"created": "2026-01-01"}}, "server_owned_key"),
+        ("create", {"type": "project", "body": "Notes.\n", "title": "Owned", "fields": {"created": "2026-01-01"}}, "server_owned_key"),
         ("update", {"ref": "project/1", "version": STALE, "title": "X"}, "version_conflict"),
         ("update", {"ref": "project/1"}, "invalid_argument"),
         ("update", {"ref": "project/1", "version": STALE, "add": {"status": ["a"]}}, "invalid_argument"),

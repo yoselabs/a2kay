@@ -52,7 +52,7 @@ def _xlsx_bytes(tmp_path: Path) -> bytes:
 
 
 def _project(router: EntityRouter) -> None:
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
 
 
 def test_create_with_inline_attachment_stores_it(tmp_path: Path, vault: Vault) -> None:
@@ -64,6 +64,7 @@ def test_create_with_inline_attachment_stores_it(tmp_path: Path, vault: Vault) -
             id_="136",
             title="a2kay",
             attach=Attach(local_file=_drop(tmp_path, "estimate.xlsx", data)),
+            body="Notes.\n",
         ),
     )
     stored = layout.vault_root / "Projects" / "136-a2kay" / "attachments" / "estimate.xlsx"
@@ -80,6 +81,7 @@ def test_attachment_returns_bytes(tmp_path: Path, vault: Vault) -> None:
             id_="136",
             title="a2kay",
             attach=Attach(local_file=_drop(tmp_path, "estimate.xlsx", data)),
+            body="Notes.\n",
         ),
     )
     out = run(router.attachment(ref="project/136", name="estimate.xlsx"))
@@ -132,6 +134,7 @@ def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path, vault: Va
             id_="136",
             title="a2kay",
             attach=Attach(local_file=_drop(tmp_path, "deck.html", _html_bytes()), role="source"),
+            body="Notes.\n",
         ),
     )
     assert _projection_status(router, "project/136") is None

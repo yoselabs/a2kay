@@ -38,13 +38,13 @@ Feature: Find out who changed what
 
   @bug:a2kay-oub
   Scenario: A note named for secrets or tokens is still committed
-    Given a capture "Secret handshake" with id "secret-handshake" and body:
+    Given a capture "Secret handshake" with:
       """
-      The ops team greets Acme with a wave.
+      {"body": "The ops team greets Acme with a wave.\n"}
       """
-    And a capture "Token budget" with id "token-budget" and body:
+    And a capture "Token budget" with:
       """
-      Two tokens per berth.
+      {"body": "Two tokens per berth.\n"}
       """
     When the owner runs "git status --porcelain"
     Then the output is ""
@@ -118,7 +118,7 @@ Feature: Find out who changed what
     And the vault file ".git/index.lock" is deleted
     And the agent calls "create" with:
       """
-      {"type": "project", "title": "Lighthouse", "id": "8"}
+      {"type": "project", "title": "Lighthouse", "id": "8", "body": "Notes on Lighthouse.\n"}
       """
     And the owner runs "git status --porcelain"
     Then the output is ""

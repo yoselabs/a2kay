@@ -67,7 +67,7 @@ def test_require_type_returns_schema_for_known_type(vault: Vault) -> None:
 
 def test_attachment_unknown_format_lists_allowed(tmp_path: Path, vault: Vault) -> None:
     router, _ontology = vault.entity_router(), vault.ontology
-    run(router.create(type_="project", id_="136", title="a2kay"))
+    run(router.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     version = run(router.read(ref="project/136")).meta.version
     run(router.update(ref="project/136", version=version, attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))))
     with pytest.raises(A2KayError) as exc:

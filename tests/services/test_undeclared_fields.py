@@ -35,7 +35,7 @@ def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
     entity = _entity(build_vault(tmp_path, plugin="kernel"))
 
     with pytest.raises(ValidationFailedError, match="undeclared_field") as exc:
-        run(entity.create(type_="project", title="Acme", fields={"mood": "cautious"}))
+        run(entity.create(type_="project", title="Acme", fields={"mood": "cautious"}, body="Notes.\n"))
 
     assert "mood" in str(exc.value.details)
     assert "leave it out" in str(exc.value.details)
@@ -46,7 +46,9 @@ def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None
     v = build_vault(tmp_path, plugin="kernel")
     entity = _entity(v)
 
-    created = run(entity.create(type_="project", title="Acme", fields={"extra": {"mood": "cautious", "seen": "[[note/x]]"}}))
+    created = run(
+        entity.create(type_="project", title="Acme", fields={"extra": {"mood": "cautious", "seen": "[[note/x]]"}}, body="Notes.\n")
+    )
 
     assert run(entity.read(ref="project/acme", section="*")).fields["extra"]["mood"] == "cautious"
     assert v.graph.outgoing(f"kay://entity/{created.ref}") == []

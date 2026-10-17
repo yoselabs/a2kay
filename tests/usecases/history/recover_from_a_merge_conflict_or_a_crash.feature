@@ -104,7 +104,7 @@ Feature: Recover from a merge conflict or a crash
     Then the output is ""
 
   Scenario: A CLI write goes through the server that owns the vault, and a CLI read works
-    When the owner runs "a2kay entity create --type project --id 8 --title Lighthouse"
+    When the owner runs "a2kay entity create --type project --id 8 --title Lighthouse --body 'The lighthouse.'"
     Then the exit code is "0"
     When the owner runs "a2kay admin locate --ref project/8"
     Then the output contains "Projects/"

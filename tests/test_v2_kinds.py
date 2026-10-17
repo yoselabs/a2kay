@@ -34,12 +34,12 @@ class _Kb:
             graph=self.v.graph,
             instance=self.v.instance,
         )
-        self.project = self.store.create("project", id_="7", fields={"title": "Acme"}).entity
+        self.project = self.store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n").entity
 
     def make(self, type_: str, parent: Entity | None = None, **fields: Any) -> Entity:
         if type_ == "decision" and "decided_by" not in fields:
             fields["decided_by"] = _link(self.store.create("person", fields={"title": "Ada Quill"}).entity)
-        return self.store.create(type_, parent=parent.ref if parent else None, fields=fields).entity
+        return self.store.create(type_, parent=parent.ref if parent else None, fields=fields, body="Notes.\n").entity
 
     def refused(self, type_: str, parent: Entity | None = None, **fields: Any) -> str:
         with pytest.raises(A2KayError) as exc:

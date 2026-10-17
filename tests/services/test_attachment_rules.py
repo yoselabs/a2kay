@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import A2KayError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store_memory import MemoryEntityStore
@@ -37,7 +38,7 @@ def _stores(tmp_path: Path) -> tuple[VaultEntityStore, MemoryEntityStore]:
     vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
     memory = MemoryEntityStore(ontology=v.ontology, validation=validation)
     for store in (vault, memory):
-        store.create("project", id_="136", fields={"title": "First"})
+        store.create("project", id_="136", fields={"title": "First"}, body="Notes.\n")
     return vault, memory
 
 
@@ -144,9 +145,12 @@ def test_a_name_that_only_mentions_a_secret_attaches(store: EntityStore, name: s
 
 def test_a_note_named_like_a_secret_file_is_not_created(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
+    # A slug or a number is never a secret file's name (`.env` is no slug: invalid_id); a given id may be one.
+    keys = EntityType(name="key", id=IdSpec(type="given"), file_pattern="Keys/{id}.md", shape="leaf", when_to_use="A key.")
+    vault._ontology.upsert(keys)
 
     with pytest.raises(A2KayError) as refused:
-        vault.create("artifact", id_=".env", fields={"title": "Settings"})  # Docs/{slug}.md
+        vault.create("key", id_=".env", fields={"title": "Settings"})  # Keys/.env.md
 
     assert refused.value.code == "secret_file_name"
     assert refused.value.details["argument"] == "id"
@@ -188,7 +192,7 @@ def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
 
 def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
-    vault.create("project", id_="137", fields={"title": "Fabrikam"})
+    vault.create("project", id_="137", fields={"title": "Fabrikam"}, body="Notes.\n")
     deck = entity_ref("artifact", "deck")
     vault.create("artifact", id_="deck", parent=entity_ref("project", "136"), fields={"title": "Deck"})
     vault.attach(deck, data=PDF, name="deck.pdf")

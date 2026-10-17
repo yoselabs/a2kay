@@ -17,7 +17,7 @@ Feature: Keep a list whose items carry their own fields
   Scenario: An item carries the fields its list declares
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": 2, "store": "Corner shop"}}
+      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": 2, "store": "Corner shop"}, "body": "Notes on Milk.\n"}
       """
     Then the entity "list_item/1" matches:
       """
@@ -27,7 +27,7 @@ Feature: Keep a list whose items carry their own fields
   Scenario: A value of the wrong type is refused on create and on update
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": "two"}}
+      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": "two"}, "body": "Notes on Milk.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -51,7 +51,7 @@ Feature: Keep a list whose items carry their own fields
   Scenario: A field the list does not declare is refused with the names it does
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": 1, "colour": "white"}}
+      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": 1, "colour": "white"}, "body": "Notes on Milk.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -63,7 +63,7 @@ Feature: Keep a list whose items carry their own fields
   Scenario: A field the list requires cannot be left out
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"store": "Corner shop"}}
+      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"store": "Corner shop"}, "body": "Notes on Milk.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -78,14 +78,14 @@ Feature: Keep a list whose items carry their own fields
       """
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Moby Dick", "parent": "list/reading", "fields": {"status": "open"}}
+      {"type": "list_item", "title": "Moby Dick", "parent": "list/reading", "fields": {"status": "open"}, "body": "Notes on Moby Dick.\n"}
       """
     Then the result field "ref" is "list_item/1"
 
   Scenario: An item field named like a field the vault already types otherwise is refused
     When the agent calls "create" with:
       """
-      {"type": "list", "title": "Bikes", "fields": {"item_fields": [{"name": "status", "type": "int"}]}}
+      {"type": "list", "title": "Bikes", "fields": {"item_fields": [{"name": "status", "type": "int"}]}, "body": "Notes on Bikes.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -100,7 +100,7 @@ Feature: Keep a list whose items carry their own fields
       """
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Cheese", "parent": "list/deli", "fields": {"price": 2.5}}
+      {"type": "list_item", "title": "Cheese", "parent": "list/deli", "fields": {"price": 2.5}, "body": "Notes on Cheese.\n"}
       """
     Then the entity "list_item/1" matches:
       """
@@ -108,7 +108,7 @@ Feature: Keep a list whose items carry their own fields
       """
     When the agent calls "create" with:
       """
-      {"type": "list_item", "title": "Ham", "parent": "list/deli", "fields": {"price": "cheap"}}
+      {"type": "list_item", "title": "Ham", "parent": "list/deli", "fields": {"price": "cheap"}, "body": "Notes on Ham.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -117,7 +117,7 @@ Feature: Keep a list whose items carry their own fields
       """
     When the agent calls "create" with:
       """
-      {"type": "list", "title": "Bakery", "fields": {"item_fields": [{"name": "status", "type": "float"}]}}
+      {"type": "list", "title": "Bakery", "fields": {"item_fields": [{"name": "status", "type": "float"}]}, "body": "Notes on Bakery.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:

@@ -45,7 +45,12 @@ if TYPE_CHECKING:
 #
 # mcp-wire-v2 (`map` paid for by removing `memory`, `where_to_look`, `stats.per_type`
 # and locations) measured 4167 on the loaded vault: the ceiling holds unchanged.
-_CEILING = 5500
+#
+# Raised once, on purpose, for ADR 0051: the engine rules now state every write rule a write
+# refuses, with the counter-example a model needs (the one-line "a label names its target" was
+# read as free text by a whole filing job). 5,876 measured on the loaded vault; the menu's share
+# below is untouched, and the next growth must be paid for, not raised for.
+_CEILING = 6000
 _MENU_SHARE = 0.65
 
 
@@ -111,7 +116,7 @@ def _loaded_intro(tmp_path: Path):
     # Short titles: `recent` lists two of the twenty, whichever shares the newest second, so the
     # manifest's size varies by a few chars between runs and long titles put it on the ceiling.
     for i in range(20):
-        run(entity.create(type_="project", id_=str(i + 1), title=f"Project {i}"))
+        run(entity.create(type_="project", id_=str(i + 1), title=f"Project {i}", body="Notes.\n"))
     return run(meta.intro())
 
 

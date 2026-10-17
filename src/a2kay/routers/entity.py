@@ -48,7 +48,6 @@ from a2kay.core.typed_errors import (
     ReferencedRequiredError,
     SecretFileNameError,
     SensitivityLowerError,
-    UnknownTypeError,
     ValidationFailedError,
     VersionConflictError,
 )
@@ -64,12 +63,14 @@ from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change,
 from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
-from a2kay.services.discovery import kind_structure
+from a2kay.services.content_checks import alias_clashes, body_digest, normalized_title, twin_findings
+from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
 from a2kay.services.files import attachments as attach_rules
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
+from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
 from a2kay.services.validation import Finding, ValidationResult, ValidationService
 from a2kay.wire.models import (
@@ -103,21 +104,6 @@ _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 #: How long a create stays the one a retry returns (mcp-wire-v2 D15).
 DEDUPE_WINDOW = timedelta(minutes=15)
-
-#: The checks that refuse a write for its fields; their refusal carries the kind.
-_FIELD_CHECKS = frozenset(
-    {
-        "undeclared_field",
-        "required_field",
-        "type_coerce",
-        "wrong_type",
-        "invalid_value",
-        "invalid_status",
-        "link_format",
-        "link_target",
-        "link_not_found",
-    }
-)
 
 #: The wire's `attach` member names, by the argument name the store reports.
 _ATTACH_ARGUMENTS = {"file_path": "attach.local_file", "name": "attach.name", "media_type": "attach.media_type"}
@@ -226,8 +212,10 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | None = None,
     ) -> CreateResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
-        a name, or a handle ("ADR 0007": the parent's own first); links are stored as `type/id`. Safe to retry after a
-        timeout: an identical create within 15 minutes returns the first entity.
+        a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that expects a body
+        is refused without one. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind,
+        status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create
+        within 15 minutes returns the first entity.
         """
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach)
         visibility = base_visibility(current_call())
@@ -249,7 +237,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             first = self._first_create(type_, fingerprint, args.supplied_id)
             if first is not None:
                 return first
-            entity, emitted = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
+            self._refuse_name_clashes(type_, None, title=title, fields=resolution.fields, parent=parent_ref, visibility=visibility)
+            entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
@@ -257,7 +246,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             version=_version(entity),
             changed=True,
             emitted=emitted,
-            warnings=[*resolution.waits, *self._same_title(entity, title, visibility)],
+            warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility)],
             unresolved_mentions=mentions_left,
         )
 
@@ -270,29 +259,75 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         body: str | None,
         staged: tuple[bytes, str] | None,
-    ) -> tuple[Entity, list[str]]:
-        """Write the planned entity and what it attaches: the entity as stored now, and the
-        companions the create emitted."""
+    ) -> tuple[Entity, list[str], list[str]]:
+        """Write the planned entity and what it attaches: the entity as stored now, the companions
+        the create emitted, and the warnings the write earned."""
         outcome = self._store.create(type_, id_=args.supplied_id, parent=parent, fields=fields, body=body)
         entity = outcome.entity
         if self._attach_staged(entity.ref, args.attach, staged):
             # Re-read: the attachment changed the entity, so the version the caller
             # is handed must be the one stored now, not before.
             entity = self._store.get(entity.ref)
-        return entity, [c.ref.anchor for c in outcome.companions]
+        return entity, [c.ref.anchor for c in outcome.companions], outcome.warnings
 
-    def _same_title(self, entity: Entity, title: str, visibility: Visibility) -> list[str]:
-        """A warning naming the other entities of this kind with this title: a second capture
-        with the same title was created silently, and the inbox holds such pairs (r3 W7)."""
-        mine = entity.ref.anchor
-        twins = [
-            n.anchor
-            for n in self._graph.nodes_named(title, visibility=visibility)
-            if n.type == entity.type and n.anchor != mine and (n.title or "").casefold() == title.casefold()
-        ]
-        if not twins:
+    def _same_body(self, entity: Entity, visibility: Visibility) -> list[str]:
+        """``duplicate_body`` advice: other entities of the kind hold this long body. A template body is
+        no crime, so the write lands and is told (ADR 0051); the doctor lists the same pairs."""
+        digest = body_digest(entity.body)
+        if digest is None:
             return []
-        return [f"same_title: {', '.join(twins[:5])} already has this title; if it is the same thing, update it and delete {mine}"]
+        mine = str(entity.ref)
+        others = [uri for uri in self._graph.same_body(entity.type, digest) if uri != mine]
+        shown = [n.anchor for n in self._graph.nodes_at_uris(others, visibility=visibility)]
+        if not shown:
+            return []
+        return [f"duplicate_body: {', '.join(sorted(shown)[:5])} holds the same body; if it is the same thing, keep one"]
+
+    def _refuse_name_clashes(
+        self,
+        kind: str,
+        current: Entity | None,
+        *,
+        title: str | None,
+        fields: Mapping[str, Any],
+        parent: EntityURI | None,
+        visibility: Visibility,
+    ) -> None:
+        """Refuse a write that makes a name stop meaning one thing in its scope (ADR 0050, 0051), before
+        anything is written: a create titled like another of its kind under the same parent
+        (``duplicate_entity``), and an alias or handle the write adds that another entity under that
+        parent already answers to (``duplicate_alias``). ``current`` is the entity an update changes;
+        an alias it already held is not added, unless it moves to another parent."""
+        scope = parent.anchor if parent is not None else ""
+        mine = current.ref.anchor if current is not None else None
+        moved = current is not None and current.parent != parent
+        findings: list[Finding] = []
+        if current is None and title:
+            twins = [
+                n.anchor
+                for n in self._graph.nodes_named(title, visibility=visibility)
+                if n.type == kind and normalized_title(n.title) == normalized_title(title) and self._scope_of(n.uri) == scope
+            ]
+            findings += twin_findings(kind, title, twins)
+        held = set() if current is None or moved else {a.casefold() for a in _alias_list(current.fields.get("aliases"))}
+        names = [a for a in _alias_list(fields.get("aliases")) if a.casefold() not in held]
+        schema = self._ontology.schemas.get(kind)
+        if schema is not None and schema.handle is not None and parent is not None and (current is None or moved):
+            names += [label] if (label := schema.handle_label(self._graph.max_handle(str(parent)) + 1)) else []
+        clashes = {name: self._answering(name, scope, mine, visibility) for name in dict.fromkeys(names)}
+        findings += alias_clashes(clashes, scope)
+        if findings:
+            refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
+
+    def _answering(self, name: str, scope: str, mine: str | None, visibility: Visibility) -> set[str]:
+        """The entities in ``scope`` other than ``mine`` that answer to ``name``."""
+        found = self._graph.nodes_named(name, visibility=visibility)
+        return {n.anchor for n in found if n.anchor != mine and self._scope_of(n.uri) == scope}
+
+    def _scope_of(self, uri: str) -> str:
+        """The scope an entity's names sit in: its parent's ref, ``""`` at the vault root."""
+        parents = [e.target_uri for e in self._graph.outgoing(uri) if e.edge_type == CONTAINED_IN and e.target_uri is not None]
+        return addressing.ref_of(parents[0]) if parents else ""
 
     def _attach_staged(self, ref: EntityURI, attach: Attach | None, staged: tuple[bytes, str] | None) -> bool:
         """Store what :meth:`_stage` read; ``False`` when there is nothing to attach."""
@@ -338,12 +373,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         """Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
         (see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like
-        `fields` (`add={"evidence": ["signal/12"]}`, nested for a set inside an object); remove applies first, and
-        the result's members field lists each set after the write. `parent` moves it (its ref and links stay). To change
-        the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must
-        occur once, or set `replace_all`; all apply or none. `body` replaces the whole body and needs a read of the
-        whole body: a version ending `~part` (a cut read or one section) is refused with `body`. `version` comes from
-        `read`; a stale one is refused with the current entity; `force` skips that check.
+        `fields` (`add={"evidence": ["signal/12"]}`, nested for a set inside an object); remove applies first; the
+        result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer
+        `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set
+        `replace_all`; all apply or none. `body` replaces the whole body and needs a whole read: a version ending
+        `~part` is refused with it. Body and labels follow `create`'s rules. `version` comes from `read`; a stale one is
+        refused with the current entity; `force` skips that check.
         """
         change = body_change(body, edits, version)
         attach = attach_of(attach)
@@ -382,7 +417,14 @@ class EntityRouter(EntityHelpers, verb.Router):
                 body = apply_edits(current.body, change.edits)
             if body is not None:
                 self._refuse_new_broken_links(address, current, plan.sent, body, visibility)
-            changed = self._apply_update(
+            if "aliases" in plan.sent or "aliases" in patch.adding or new_parent is not None:
+                held = plan.sent.get("aliases", current.fields.get("aliases"))
+                aliases = [*_alias_list(held), *_alias_list(patch.adding.get("aliases"))]
+                where = new_parent if new_parent is not None else current.parent
+                self._refuse_name_clashes(
+                    address.type, current, title=None, fields={"aliases": aliases}, parent=where, visibility=visibility
+                )
+            changed, earned = self._apply_update(
                 address,
                 current,
                 _Save(resolution.fields, added.fields, patch, body, version, force),
@@ -401,7 +443,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             # A write after a partial read that did not send a whole body has still not shown it.
             version=partial(_version(entity)) if change.part else _version(entity),
             changed=changed,
-            warnings=[*resolution.waits, *added.waits],
+            warnings=[*resolution.waits, *added.waits, *earned, *(self._same_body(entity, visibility) if body is not None else [])],
             unresolved_mentions=mentions,
             members=members(schema.fields, entity.fields, {**patch.removing, **patch.adding}, kinds),
         )
@@ -415,9 +457,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         attach: Attach | None,
         staged: tuple[bytes, str] | None,
-    ) -> bool:
+    ) -> tuple[bool, list[str]]:
         """Write a checked update: the fields and body, then the move, the projection and the
-        attachment. Whether anything changed."""
+        attachment. Whether anything changed, and the warnings the save earned."""
         # Links already in the file are anchored when they bind uniquely — on a write
         # that changes something, never as a write of their own (D7a).
         sent = {*save.fields, *save.patch.adding, *save.patch.removing}
@@ -440,7 +482,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             changed = True
         if save.patch.projection is not None:
             changed = self._store.set_projection(address, save.patch.projection).changed or changed
-        return self._attach_staged(address, attach, staged) or changed
+        return self._attach_staged(address, attach, staged) or changed, outcome.warnings
 
     @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
@@ -739,17 +781,25 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     @contextlib.asynccontextmanager
     async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:
-        """A write refused for its fields leaves with ``details.kind``: the structure
-        ``intro(kind=…)`` returns, so the caller corrects the write without another call
-        (self-correcting-errors). Any other refusal is left as it is."""
+        """A write refused for its fields leaves lean (self-correcting-errors, a2kay-6x01.6): each
+        finding about a declared field carries that field's ``spec``, ``details.kind`` names the
+        kind, and ``details.contract`` is the call that returns all of it. Never the whole kind: a refusal is
+        read on every retry, and the kind's structure is ``intro(kind=…)``'s, read once."""
         try:
             yield
         except (ValidationFailedError, LinkTargetKindError) as exc:
+            schema = self._ontology.schemas.get(kind)
+            if schema is None:
+                raise
+            declared = {f.name: f for f in schema.fields}
             findings = exc.details.get("findings")
-            checks = {f.get("check") for f in findings if isinstance(f, dict)} if isinstance(findings, list) else set()
-            if isinstance(exc, LinkTargetKindError) or checks & _FIELD_CHECKS:
-                with contextlib.suppress(UnknownTypeError):
-                    exc.details["kind"] = kind_structure(self._ontology, kind).model_dump(mode="json")
+            for finding in findings if isinstance(findings, list) else [exc.details]:
+                name = str(finding.get("field") or "").split(".")[0] if isinstance(finding, dict) else ""
+                if name in declared:
+                    spec = field_definition(declared[name], required_when=required_when(schema, name))
+                    finding["spec"] = spec.model_dump(mode="json")
+            exc.details["kind"] = kind
+            exc.details["contract"] = f'intro(kind="{kind}")'
             raise
 
     def _first_create(self, type_: str, fingerprint: str, supplied_id: str | None) -> CreateResult | None:
@@ -819,6 +869,11 @@ def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> dict[str
         elif _links_to(value, keys):
             changed[name] = None
     return changed
+
+
+def _alias_list(value: object) -> list[str]:
+    """The aliases a field value holds, as text."""
+    return [str(a) for a in cast("list[object]", value) if not is_empty(a)] if isinstance(value, list) else []
 
 
 def _ref_text(address: EntityURI | None) -> str | None:

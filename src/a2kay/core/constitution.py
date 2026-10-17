@@ -26,6 +26,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.vault_config import read_vault_config
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
 GLOBAL_SCOPE = "global"
@@ -52,11 +53,16 @@ And it needs one reason: another kind links to it as itself; the engine enforces
 
 ## Writing entities
 
+Each rule is checked before a write lands; `intro(kind=…)` has a kind's own.
+
 - Title: plain text, no link markup.
-- Links store `[[type/id|label]]`, not paths; write `type/id`, a name or handle (`[[ADR 0007]]`).
-- A label names its target; short names go in `aliases`.
-- A declared field's value goes in that field, not `extra`.
-- `find` before creating.
+- Links store `[[type/id|label]]`, never a path; write `type/id`, a name or handle (`[[ADR 0007]]`).
+- A label is the target's title, alias or handle, not its kind (`|signal`), status (`|refused`)
+  or evidence (`|WBS`); to cite briefly, alias the target.
+- A link field may name what is not created yet: it binds when it appears. A body `[[link]]` must bind now.
+- A kind that expects a body is refused without one.
+- One title per kind, one alias or handle, under a parent: `find` before creating.
+- A field's value goes in that field, not `extra`.
 """
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -80,6 +86,11 @@ class Constitution:
     @property
     def is_empty(self) -> bool:
         return self.global_body is None and not self.sections
+
+    def scoped_to(self, field_names: Collection[str]) -> list[str]:
+        """The bodies of the sections whose heading is one of ``field_names``, by heading: the rules a
+        kind declaring those fields is written by (``intro(kind=…)`` and ``ontology.describe``)."""
+        return [self.sections[scope] for scope in sorted(self.sections) if scope in field_names]
 
 
 def parse(text: str) -> Constitution:

@@ -28,7 +28,7 @@ def _router(tmp_path: Path) -> tuple[EntityRouter, list[ChangeEvent]]:
 
 def test_create_publishes_created(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
-    run(router.create(type_="project", id_="1", title="P1"))
+    run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     assert len(seen) == 1
     ev = seen[0]
     assert (ev.op, ev.type_, ev.id) == ("created", "project", "1")
@@ -38,14 +38,14 @@ def test_create_publishes_created(tmp_path: Path) -> None:
 
 def test_update_publishes_updated(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
-    run(router.create(type_="project", id_="1", title="P1"))
+    run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     run(router.update(ref="project/1", version=latest(router, "project/1"), title="P1b"))
     assert [e.op for e in seen] == ["created", "updated"]
 
 
 def test_delete_publishes_deleted(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
-    run(router.create(type_="project", id_="1", title="P1"))
+    run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     run(router.delete(ref="project/1", force=True))
     assert seen[-1].op == "deleted"
     assert seen[-1].uri == "kay://entity/project/1"
@@ -53,9 +53,9 @@ def test_delete_publishes_deleted(tmp_path: Path) -> None:
 
 def test_reparent_publishes_one_updated_event_with_the_same_uri(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
-    run(router.create(type_="project", id_="1", title="P1"))
-    run(router.create(type_="project", id_="2", title="P2"))
-    run(router.create(type_="decision", fields=decider(router), id_="5", parent="project/1", title="D"))
+    run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
+    run(router.create(type_="project", id_="2", title="P2", body="Notes.\n"))
+    run(router.create(type_="decision", fields=decider(router), id_="5", parent="project/1", title="D", body="Notes.\n"))
     seen.clear()
     # Reparenting is id-preserving (ADR 0026/0030) and is an update (mcp-wire-v2): identity
     # is unchanged, so the one event carries the same uri.
@@ -65,11 +65,11 @@ def test_reparent_publishes_one_updated_event_with_the_same_uri(tmp_path: Path) 
 
 def test_rejected_write_publishes_nothing(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
-    run(router.create(type_="project", id_="1", title="P1"))
+    run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     seen.clear()
     # A duplicate id is refused before commit → no event.
     with pytest.raises(IdExistsError):
-        run(router.create(type_="project", id_="1", title="dupe"))
+        run(router.create(type_="project", id_="1", title="dupe", body="Notes.\n"))
     assert seen == []
 
 
@@ -77,7 +77,7 @@ def test_no_bus_is_a_noop(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     router = v.entity_router()
     # No events bus wired → create still succeeds.
-    result = run(router.create(type_="project", id_="1", title="P1"))
+    result = run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     assert result.ref == "project/1"
 
 
@@ -90,7 +90,7 @@ def test_an_unchanged_update_publishes_nothing_and_reports_no_change(tmp_path: P
     tell its caller that nothing happened.
     """
     router, seen = _router(tmp_path)
-    run(router.create(type_="project", id_="1", title="P1"))
+    run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     seen.clear()
     first = run(router.update(ref="project/1", version=latest(router, "project/1"), fields={"status": "open"}))
     assert first.changed is True

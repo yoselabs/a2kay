@@ -126,11 +126,11 @@ Feature: Retire an entity cleanly
       """
     And the agent calls "create" with:
       """
-      {"type": "signal", "title": "Gauge 5 drifted", "parent": "project/7", "fields": {"date": "2026-09-04"}}
+      {"type": "signal", "title": "Gauge 5 drifted", "parent": "project/7", "fields": {"date": "2026-09-04"}, "body": "Notes on Gauge 5 drifted.\n"}
       """
     Then the result field "ref" is "signal/gauge-5-drifted-2"
     When the agent calls "create" with:
       """
-      {"type": "signal", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05"}}
+      {"type": "signal", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05"}, "body": "Notes on Gauge 5 drifted again.\n"}
       """
     Then the call is refused with "id_exists"

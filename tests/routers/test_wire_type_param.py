@@ -72,7 +72,7 @@ def test_a_type_keyed_create_binds_and_reads_back(tmp_path: Path) -> None:
 
     async def _run() -> Any:
         async with Client(server) as client:
-            created = await client.call_tool("create", {"type": "project", "title": "Acme Rollout"})
+            created = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout"})
             return await client.call_tool("read", {"ref": created.data["ref"]})
 
     read = asyncio.run(_run()).structured_content

@@ -44,6 +44,8 @@ fields:
     type: string
     required: false
 conditions:
+  # A refused option says all it has in refused_because: its body may stay empty.
   - when: {status: refused}
-    require: [revisit_trigger]
+    require: [refused_because, revisit_trigger]
+    body: optional
 summary: [status]

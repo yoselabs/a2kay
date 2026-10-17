@@ -98,11 +98,11 @@ def test_a_null_removes_only_what_it_names(store: EntityStore) -> None:
     assert after.fields["title"] == "First"
 
 
-_EXTRA = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}, "tags": ["x", "y"]}
+_EXTRA = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}, "topics": ["x", "y"]}
 
 
 def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
-    store.create("project", id_="1", fields={"title": "First", "extra": extra})
+    store.create("project", id_="1", fields={"title": "First", "extra": extra}, body="Notes.\n")
     return entity_ref("project", "1")
 
 
@@ -111,13 +111,13 @@ def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
     [
         # extra-merges-on-update: a plain read leaves extra out, so a write of one key must not drop the rest.
         pytest.param(
-            {"extra": {"reviewed": True, "rows": {"c": 3}, "tags": ["z"]}},
-            {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "tags": ["z"], "reviewed": True},
+            {"extra": {"reviewed": True, "rows": {"c": 3}, "topics": ["z"]}},
+            {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "topics": ["z"], "reviewed": True},
             id="merges-by-key-and-keeps-what-was-not-sent",
         ),
         pytest.param(
             {"extra": {"source": None, "rows": {"a": None}}},
-            {"rows": {"b": 2}, "tags": ["x", "y"]},
+            {"rows": {"b": 2}, "topics": ["x", "y"]},
             id="a-null-removes-that-key-at-any-depth",
         ),
         pytest.param({"status": "closed"}, _EXTRA, id="a-write-without-extra-leaves-it-alone"),
@@ -294,7 +294,7 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
     v.graph.delete_node(str(entity_ref("project", "2")))
 
     with pytest.raises(Exception, match="id_exists"):
-        store.create("project", fields={"title": "Clash"})
+        store.create("project", fields={"title": "Clash"}, body="Notes.\n")
     assert stray.read_text(encoding="utf-8").count("Stray") == 1, "the unindexed file is untouched"
 
 
@@ -310,7 +310,7 @@ def test_a_write_naming_a_server_owned_key_is_refused(store: EntityStore, key: s
     with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         store.save(ref, fields={key: None})
     with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
-        store.create("project", id_="137", fields={"title": "Other", key: "x"})
+        store.create("project", id_="137", fields={"title": "Other", key: "x"}, body="Notes.\n")
 
 
 def test_fields_hold_the_authors_data_and_meta_the_servers(store: EntityStore) -> None:
@@ -323,14 +323,16 @@ def test_fields_hold_the_authors_data_and_meta_the_servers(store: EntityStore) -
 
 
 def test_both_adapters_hold_a_link_field_as_a_link(store: EntityStore) -> None:
-    store.create("project", id_="136", fields={"title": "First", "client": "[[company/acme|Acme]]", "research": ["Agents"]})
+    store.create(
+        "project", id_="136", fields={"title": "First", "client": "[[company/acme|Acme]]", "research": ["Agents"]}, body="Notes.\n"
+    )
     fields = store.get(entity_ref("project", "136")).fields
     assert fields["client"] == Link(ref=EntityURI(type="company", id="acme"), text="Acme")
     assert fields["research"] == [Link(ref=None, text="Agents")]
 
 
 def test_anchoring_rides_on_a_real_change_only(store: EntityStore) -> None:
-    store.create("project", id_="136", fields={"title": "First", "status": "open", "client": "[[Acme]]"})
+    store.create("project", id_="136", fields={"title": "First", "status": "open", "client": "[[Acme]]"}, body="Notes.\n")
     ref = entity_ref("project", "136")
     anchored = {"client": Link(ref=EntityURI(type="company", id="acme"), text="Acme")}
 
@@ -359,7 +361,7 @@ def test_locate_names_where_the_entity_is(store: EntityStore) -> None:
 
 def test_a_move_outcome_carries_only_the_entity(store: EntityStore) -> None:
     assert set(MoveOutcome.model_fields) == {"entity"}
-    assert set(CreateOutcome.model_fields) == {"entity", "companions"}
+    assert set(CreateOutcome.model_fields) == {"entity", "companions", "warnings"}
 
 
 def test_both_adapters_return_equal_entities(tmp_path: Path) -> None:

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 def _entity(tmp_path: Path) -> EntityRouter:
     v = build_vault(tmp_path)
     entity = v.entity_router()
-    run(entity.create(type_="project", id_="1", title="Alpha"))
+    run(entity.create(type_="project", id_="1", title="Alpha", body="Notes.\n"))
     return entity
 
 
@@ -99,9 +99,9 @@ def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> No
 
 def test_a_name_several_entities_answer_to_is_refused(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
-    run(entity.create(type_="project", id_="3", title="Gamma"))
-    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3"))
-    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1"))
+    run(entity.create(type_="project", id_="3", title="Gamma", body="Notes.\n"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3", body="Notes.\n"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1", body="Notes.\n"))
 
     with pytest.raises(ValidationFailedError) as caught:
         run(entity.create(type_="project", id_="2", title="Beta", body="See [[Zeta]].\n"))
@@ -112,9 +112,9 @@ def test_a_name_several_entities_answer_to_is_refused(tmp_path: Path) -> None:
 
 def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
-    run(entity.create(type_="project", id_="3", title="Gamma"))
-    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3"))
-    mine = run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1"))
+    run(entity.create(type_="project", id_="3", title="Gamma", body="Notes.\n"))
+    run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/3", body="Notes.\n"))
+    mine = run(entity.create(type_="decision", fields=decider(entity), title="Zeta", parent="project/1", body="Notes.\n"))
 
     run(entity.create(type_="signal", title="Gauge reading", parent="project/1", fields={"date": "2026-10-01"}, body="Backs [[Zeta]].\n"))
 
@@ -124,7 +124,7 @@ def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: 
 
 def test_a_near_name_the_caller_may_not_see_is_not_offered(tmp_path: Path) -> None:
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    run(c.entity_router.create(type_="project", id_="1", title="Secret Plan", fields={"sensitivity": "private"}))
+    run(c.entity_router.create(type_="project", id_="1", title="Secret Plan", fields={"sensitivity": "private"}, body="Notes.\n"))
     server = fastmcp_server_from_components(c)
 
     async def _go() -> Any:
@@ -165,10 +165,10 @@ def test_a_delete_of_a_linked_entity_is_refused_with_the_links(tmp_path: Path) -
 
 def test_a_forced_delete_unlinks_the_links_it_leaves(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
-    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]], `[[Alpha]]` and [[project/1|the first]].\n"))
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]], `[[Alpha]]` and [[project/1|Alpha]].\n"))
 
     result = run(entity.delete(ref="project/1", force=True))
 
     assert result.dangling_referrers == ["project/2"]
-    assert run(entity.read(ref="project/2")).body == "See Alpha, `[[Alpha]]` and the first.\n"
+    assert run(entity.read(ref="project/2")).body == "See Alpha, `[[Alpha]]` and Alpha.\n"
     assert _broken(entity) == []
