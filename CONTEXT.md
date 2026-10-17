@@ -75,11 +75,13 @@ internals.
 `type · id · parent · fields · body · meta`. `parent` is the address of the entity it is placed
 under, derived from where it is stored. `title` is a property over `fields`, never a second copy.
 
-**Writing rules** (what `doctor`'s content checks enforce; also in the engine constitution): a title
-is plain text, no link markup; link as `[[type/id|label]]`, never a file path; a label shares a word
-with the target's title, an alias or its id, so a short handle ("ADR 0008") goes in the target's
-`aliases`, not in a per-link nickname; a value for a declared field goes in that field, never in
-`extra`; `find` before creating.
+**Writing rules** (each a [write rule](#write-rule); also in the engine constitution): a title is plain
+text, no link markup (`title_markup`); link as `[[type/id|label]]`, never a file path (`path_link`); a
+label is one of the target's names — its title, an alias or its handle — never its kind (`|signal`),
+status (`|refused`) or evidence (`|WBS`), so a short name goes in the target's `aliases`
+(`link_label_mismatch`); a value for a declared field goes in that field, never in `extra`
+(`known_key_in_extra`); a kind that expects a body gets one ([body policy](#body-policy)); an id fits
+its kind (`invalid_id`); one title per kind under a parent (`duplicate_entity`): `find` before creating.
 
 ### fields
 **The author's data on an entity**, title included — everything a person or agent writes about it.
@@ -99,10 +101,17 @@ in frontmatter; on the entity they are its own attributes or [meta](#meta). A wr
 field is refused (`server_owned_key`), and a kind may not declare one as a field. A `parent:` key in
 a file repeats the placement and leaves the file on its next write.
 
+### body policy
+**What a kind's body is for** (`body:` on the kind): `expected` (refused empty), `none` (refused
+written), `optional`, or `derived` (read off `projection`, never declared). A kind says when an
+expected body may stay empty on the condition that names the state: `{when: {status: refused},
+require: [refused_because], body: optional}` (ADR 0051). Code: `EntityType.body_policy`,
+`Condition.body`, check `body_policy`.
+
 ### guidance
 **How an entity of a kind is usually written** — a decision's Y-statement, a project's
-sections. Code: `EntityType.guidance`, returned by `ontology.describe`, never written into an
-entity. A kind has no template (kinds-without-templates): advice is its guidance, a starting
+sections. Code: `EntityType.guidance`, returned by `intro(kind=…)` and `ontology.describe`, never
+written into an entity. A kind has no template (kinds-without-templates): advice is its guidance, a starting
 value is a field's `default`, which the graph records when the entity leaves the field out.
 
 ### Type
@@ -223,10 +232,17 @@ Code: the `backlinks` verb.
 The **identifier of a validation rule** (e.g. `id_written_twice`, `type_mismatch`,
 `composition_unknown_type`). Canonical: **check**. Code: `CheckName`, the `check` field.
 
+### write rule
+**A rule checked before data enters the vault**, refused with its fix (ADR 0051). Every rule a2kay
+holds an entity to is one: a2kay cannot write what breaks its own rules. A warning survives only
+where the advice is truly optional (a [waiting link](#waiting-link), `duplicate_body`), and a write
+returns every one in its result. Code: `ValidationService.validate_entity`, `content_checks`.
+
 ### Doctor
-The command that **lints every file in the vault with the rules a write applies** and
-reports what a create or update would have refused or warned about, plus files that do not
-parse. Canonical: **doctor**. Code: `a2kay doctor`, the `graph.doctor` verb.
+The command that **lints every file in the vault with the rules a write applies** — for data that
+arrived without a write: a hand edit, a pull, a migration — and reports what a create or update would
+have refused or warned about, plus the cross-entity findings one write cannot see whole and files that
+do not parse. Canonical: **doctor**. Code: `a2kay doctor`, the `graph.doctor` verb.
 
 ### Finding
 A [Check](#check)'s **result** on one entity. Canonical: **`Finding`** (`check` + `reason`). Severity
@@ -441,8 +457,10 @@ needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped 
 `list[link[…]]`. Each value is a [Link](#link). The agent writes one as `type/id` or a name
 (`[[…]]` and a read's `{ref, title}` are accepted too); the write resolves it among the kinds
 the field takes. A value that cannot be read as a link is refused (`link_format`), a target of
-a kind the field does not take is refused (`link_target`), and a name several entities answer
-to is refused with its candidates (`ambiguous_ref`). The edge is named after the field. Every
+a kind the field does not take is refused (`link_target`), a name several entities answer
+to is refused with its candidates (`ambiguous_ref`), and one that can never bind — no such kind, an
+id that is no id of its kind — is refused (`link_not_found`). One that names an entity not created
+yet is a [waiting link](#waiting-link). The edge is named after the field. Every
 kind inherits three from `base`, each `list[link[any]]`: `about` (what it is about or serves),
 `related` (see also, no direction) and `derived_from` (where it came from). Code:
 `FieldSpec.link_target`.
@@ -462,9 +480,12 @@ name-only link already in a file is anchored only when a2kay writes that entity.
 canonical link (that is the [wikilink](#wikilink) spelling's name for the same form in prose).
 
 ### waiting link
-**A link whose name matches nothing yet**: stored as written (`[[Fabrikam]]`), its edge has no
-target, and it binds when an entity answering to the name appears. A forward reference is how
-notes get written, so a waiting link is never refused. Its read is `{ref: null, title}`.
+**A link field value naming an entity not created yet**: a name stored as written (`[[Fabrikam]]`)
+or a `type/id` stored as its anchor (`[[decision/2]]`); its edge has no target, and it binds when the
+entity appears. A forward reference is how notes get written, so a waiting link is never refused; the
+write returns an `unbound_link` warning naming the nearest entities (ADR 0051). Its read is
+`{ref: null, title}`. A body `[[link]]` is a [mention](#mention) and must bind now: the vault holds no
+broken mention.
 
 ### inline kind
 **A kind whose instances live inside another entity's frontmatter**, never in a file of
@@ -500,8 +521,10 @@ pattern slot (it is gone).
 lexically from the writer's scope outward: the entity writing, then its parent, up to the vault root. The first
 level with exactly one match binds; a level with several is `ambiguous_ref` listing the candidates; a name no
 level holds binds when only one entity in the vault answers to it. Code: `a2kay.core.scope`. Identity is never
-resolved this way. The doctor warns when it is unsafe: `duplicate_alias` (one alias or handle twice under one
-parent), `shadowed_name` (a name inside a scope hides one outside).
+resolved this way. A write refuses what would make a name unsafe: a second title of a kind under one parent
+(`duplicate_entity`), an alias or handle another entity under the parent answers to (`duplicate_alias`). The doctor
+lists the same for files written by hand, and advises on `shadowed_name` (an alias or handle inside a scope that
+hides a name outside; the inner one wins, so it is never refused).
 
 ## Kinds (the kernel plugin, ontology-v2)
 
