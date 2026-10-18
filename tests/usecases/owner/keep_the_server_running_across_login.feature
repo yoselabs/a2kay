@@ -54,3 +54,26 @@ Feature: Keep the server running across login and reboot
     Given a fake "launchctl" on the path that exits 0
     When the owner runs "a2kay owner-login-item install --vault . --instance harbor"
     Then the home file "Library/LaunchAgents/dev.a2kay.menubar.harbor.plist" contains "dev.a2kay.menubar.harbor"
+
+  @bug:a2kay-xssx
+  Scenario: Stop pauses the supervised server and start resumes it
+    Given a fake "launchctl" on the path that exits 0
+    When the owner runs "a2kay owner-login-item install --vault ."
+    And the owner runs "a2kay owner-login-item stop"
+    Then the exit code is "0"
+    And the output contains "login item stopped"
+    And the fake "launchctl" log contains "bootout"
+    And the home file "Library/LaunchAgents/dev.a2kay.menubar.plist" contains "KeepAlive"
+    When the owner runs "a2kay owner-login-item start"
+    Then the exit code is "0"
+    And the output contains "login item started"
+
+  @bug:a2kay-xssx
+  Scenario: Stop and start with no login item installed say so and fail
+    Given a fake "launchctl" on the path that exits 0
+    When the owner runs "a2kay owner-login-item stop"
+    Then the exit code is "1"
+    And the output contains "no login item dev.a2kay.menubar installed"
+    When the owner runs "a2kay owner-login-item start"
+    Then the exit code is "1"
+    And the output contains "no login item dev.a2kay.menubar installed"

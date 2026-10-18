@@ -74,3 +74,5 @@ def test_a_second_process_refuses_with_owner_conflict(tmp_path: Path, held: Chil
     assert "already serving" in str(caught.value)
     assert caught.value.details["vault"] == str(tmp_path / "vault")
     assert caught.value.details["pid"] == held.pid
+    # launchd restarts a killed server, so the hint names the supported way to pause it.
+    assert "a2kay owner-login-item stop" in str(caught.value.hint)

@@ -122,6 +122,8 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
   ```bash
   a2kay owner-login-item install --vault /path/to/vault   # writes + loads the LaunchAgent
   a2kay owner-login-item status                            # installed? loaded?
+  a2kay owner-login-item stop                              # pauses the server (launchd restarts a killed one)
+  a2kay owner-login-item start                             # resumes it
   a2kay owner-login-item uninstall                         # unloads + removes it
   ```
 

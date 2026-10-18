@@ -119,3 +119,12 @@ def test_path_includes_the_folder_holding_claude() -> None:
     """The LLM jobs shell out to `claude`; launchd's PATH hid ~/.local/bin (NoProviderError)."""
     which = _which({"git": "/usr/bin/git", "claude": "/Users/u/.local/bin/claude"})
     assert li.launch_path(which) == "/Users/u/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+@pytest.mark.parametrize("action", [li.stop, li.start])
+def test_stop_and_start_report_a_launchctl_refusal(tmp_path: Path, action: Callable[..., None]) -> None:
+    """The return code is part of the contract: a refused bootout/bootstrap is an error, not a quiet success."""
+    agents = tmp_path / "LaunchAgents"
+    li.install(vault_root=tmp_path / "vault", agents_dir=agents, run_launchctl=FakeLaunchctl(), config_home=tmp_path / "config")
+    with pytest.raises(li.LoginItemError, match=r"refused dev\.a2kay\.menubar"):
+        action(agents_dir=agents, run_launchctl=lambda _cmd: subprocess.CompletedProcess(_cmd, 5))

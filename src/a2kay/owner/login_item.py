@@ -112,6 +112,41 @@ def uninstall(*, instance: str = "default", agents_dir: Path, run_launchctl: Lau
     return launchd_agent.uninstall(plist_label(instance), agents_dir=agents_dir, run_launchctl=run_launchctl)
 
 
+def stop(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchctl) -> None:
+    """Unload the login item and keep its plist: launchd relaunches a killed process, so
+    this is the only way to pause the supervised server for an offline task.
+
+    Raises :class:`LoginItemError` when nothing is installed or launchd refuses.
+    """
+    label = plist_label(instance)
+    _require_plist(label, agents_dir)
+    result = run_launchctl(["launchctl", "bootout", f"{launchd_agent.domain()}/{label}"])
+    if result.returncode != 0:
+        msg = f"launchctl bootout refused {label} (exit {result.returncode}); is it already stopped?"
+        raise LoginItemError(msg)
+
+
+def start(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchctl) -> None:
+    """Load an installed, stopped login item back into launchd; it starts the server again.
+
+    Raises :class:`LoginItemError` when nothing is installed or launchd refuses.
+    """
+    label = plist_label(instance)
+    path = _require_plist(label, agents_dir)
+    result = run_launchctl(["launchctl", "bootstrap", launchd_agent.domain(), str(path)])
+    if result.returncode != 0:
+        msg = f"launchctl bootstrap refused {label} (exit {result.returncode}); is it already running?"
+        raise LoginItemError(msg)
+
+
+def _require_plist(label: str, agents_dir: Path) -> Path:
+    path = launchd_agent.plist_path(label, agents_dir)
+    if not path.exists():
+        msg = f"no login item {label} installed; run `a2kay owner-login-item install` first"
+        raise LoginItemError(msg)
+    return path
+
+
 def status(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchctl) -> LoginItemStatus:
     """Report whether the plist is on disk and whether launchd currently has it loaded."""
     return launchd_agent.status(plist_label(instance), agents_dir=agents_dir, run_launchctl=run_launchctl)
@@ -124,6 +159,8 @@ __all__ = [
     "launch_path",
     "plist_label",
     "program_arguments",
+    "start",
     "status",
+    "stop",
     "uninstall",
 ]

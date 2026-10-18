@@ -45,7 +45,11 @@ class OwnerLock:
             )
             raise OwnerConflictError(
                 msg,
-                hint="Close the other a2kay session, or wait for it to exit, then retry.",
+                hint=(
+                    "Close the other a2kay session, or wait for it to exit, then retry. "
+                    "If the macOS login item runs it, `a2kay owner-login-item stop` pauses it "
+                    "(launchd restarts a killed server) and `a2kay owner-login-item start` resumes it."
+                ),
                 details={"vault": str(vault), "pid": exc.pid},
                 cause=exc,
             ) from exc

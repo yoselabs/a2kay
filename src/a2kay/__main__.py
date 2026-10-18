@@ -5,9 +5,14 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from launchd_agent import Launchctl
 
 ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
 
@@ -21,7 +26,7 @@ OWN_COMMANDS: dict[str, str] = {
     "bridge": "Relay MCP between stdio and the running server, for clients that only start programs.",
     "snippet": "Print the .mcp.json entry that attaches a client to the shared server.",
     "status": "Report whether the shared server is up, its version, and the vault history's state.",
-    "owner-login-item": "Install, remove or report the macOS login item that keeps the server running.",
+    "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
     "admin reid": ADMIN_REID_HELP,
@@ -343,10 +348,14 @@ def _run_owner_login_item(argv: list[str]) -> None:
     """
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.owner import login_item as li  # noqa: PLC0415 — only this verb pays for it
+    from a2kay.owner.login_item import LoginItemError  # noqa: PLC0415 — only this verb pays for it
 
     parser = argparse.ArgumentParser(prog="a2kay owner-login-item", description=OWN_COMMANDS["owner-login-item"])
-    parser.add_argument("action", choices=["install", "uninstall", "status"], help="install and load it, remove it, or report it")
+    parser.add_argument(
+        "action",
+        choices=["install", "uninstall", "status", "stop", "start"],
+        help="install and load it, remove it, report it, or pause (stop) / resume (start) the supervised server",
+    )
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--vault", default=None, help="vault to serve (defaults to cwd)")
     parser.add_argument("--inbox", default=None, help="folder the adopt-inbox sweep copies into the vault (off when absent)")
@@ -357,11 +366,29 @@ def _run_owner_login_item(argv: list[str]) -> None:
     def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
+    try:
+        _owner_login_item_action(args, agents_dir, run)
+    except LoginItemError as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
+def _owner_login_item_action(args: argparse.Namespace, agents_dir: Path, run: Launchctl) -> None:
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.owner import login_item as li  # noqa: PLC0415
+
     if args.action == "install":
         vault_root = Path(args.vault) if args.vault else Path.cwd()
         inbox_dir = Path(args.inbox).expanduser() if args.inbox else None
         path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run, inbox_dir=inbox_dir)
         print(f"a2kay: login item installed and loaded → {path}")
+    elif args.action == "stop":
+        li.stop(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
+        print("a2kay: login item stopped; `a2kay owner-login-item start` resumes the server")
+    elif args.action == "start":
+        li.start(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
+        print("a2kay: login item started")
     elif args.action == "uninstall":
         removed = li.uninstall(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
         print("a2kay: login item removed" if removed else "a2kay: no login item to remove")
