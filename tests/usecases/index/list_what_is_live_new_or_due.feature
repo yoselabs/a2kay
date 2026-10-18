@@ -81,6 +81,26 @@ Feature: List what is live, new or due
       """
     Then the result field "items.0.fields" is not set
 
+  @bug:a2kay-6x01.5
+  Scenario: The agent lists only refs, titles and statuses when that is all it needs
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "rows": "compact"}
+      """
+    Then the result matches:
+      """
+      {"total": 4, "items": [{"ref": "decision/1", "title": "Keep the old cranes", "status": "reversed"}, {"ref": "decision/4", "title": "Hire the ops team", "status": "accepted"}]}
+      """
+    And the result field "items.0.type" is not set
+    And the result field "items.0.when" is not set
+    And the result is under 330 bytes
+    When the agent calls "find" with:
+      """
+      {"text": "tide", "rows": "compact"}
+      """
+    Then the result field "items.0.ref" is "decision/2"
+    And the result field "items.0.passages" is not set
+
   Scenario: A column that is no field is refused with the ones that exist, whichever verb form carries it
     When the agent calls "find" with:
       """

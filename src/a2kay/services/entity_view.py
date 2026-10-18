@@ -12,6 +12,7 @@ linked entities are joined in one query, never read per row.
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 from any_markdown import Markdown
@@ -28,7 +29,7 @@ from a2kay.core.version import partial
 from a2kay.services.addressing import ref_of
 from a2kay.services.graph_store import CONTAINED_IN, MENTION
 from a2kay.services.link_resolution import mask_withheld_links, read_view
-from a2kay.wire.models import AttachmentInfo, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
+from a2kay.wire.models import AttachmentInfo, BodyDigest, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -70,9 +71,11 @@ def entity_view(
     section: str | None = None,
     aspect: str | None = None,
     installed: Collection[str] | None = None,
+    digest: bool = False,
     visibility: Visibility,
 ) -> EntityRead:
-    """``entity`` as ``read`` returns it; ``section`` picks one part of a long body.
+    """``entity`` as ``read`` returns it; ``section`` picks one part of a long body, ``digest``
+    describes the body instead of sending it (:func:`_digest_view`).
 
     The whole response stays within :data:`~a2kay.core.sections.READ_BYTES` (read-fits-a-client):
     the envelope is built first and the body gets what is left, whole or as its lead and an
@@ -91,6 +94,8 @@ def entity_view(
     uri = str(entity.ref)
     level = entity_level(entity, schema, graph)
     require_visible(level, entity.ref.anchor, visibility)
+    if digest:
+        return _digest_view(entity, level)
     if section is not None and section.strip() and section != sections.ALL:
         return _section_view(entity, graph, section, level, visibility)
     effective, defaulted = effective_fields(entity.fields, schema)
@@ -159,6 +164,30 @@ def _aspect_view(entity: Entity, aspect: str, level: int, hidden: list[str], fie
         withheld_fields=hidden or None,
         aspect=aspect,
         fields=fields,
+        meta=EntityMeta(version=partial(meta_of(entity).version)),
+    )
+
+
+def _digest_view(entity: Entity, level: int) -> EntityRead:
+    """The body described, not sent (a2kay-6x01.5): its sha256, lines and characters, and an
+    outline of every section (its line parts when it has no heading), with the section header.
+
+    The caller has not seen the body, so the version cannot carry a body write, as after one section.
+    """
+    body = entity.body
+    parts = sections.outline(body) or sections.line_parts(body, sections.PART_BYTES)
+    return EntityRead(
+        ref=entity.ref.anchor,
+        type=entity.type,
+        id=entity.id,
+        title=entity.title,
+        sensitivity=level_of(level),
+        digest=BodyDigest(
+            sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            lines=len(body.splitlines()),
+            chars=len(body),
+        ),
+        outline=[OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in parts] or None,
         meta=EntityMeta(version=partial(meta_of(entity).version)),
     )
 

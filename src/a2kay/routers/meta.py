@@ -73,17 +73,22 @@ class MetaRouter(verb.Router):
     async def intro(
         self,
         *,
-        kind: str | None = None,
+        kind: str | list[str] | None = None,
+        omit_base: bool = False,
         sections: list[str] | None = None,
         detail: bool = False,
     ) -> IntroResult:
         """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for
         common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a
-        kind's first create. `sections` picks parts; `detail` says more.
+        kind's first create. A list returns each kind's rules; `omit_base` drops shared ones. `sections` picks
+        parts; `detail` says more.
         """
-        if kind is not None and kind.strip():
+        named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
+        if named:
             rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))
-            return IntroResult(kind=discovery.kind_structure(self._ontology, kind.strip(), constitution=rules))
+            found = [discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base) for k in named]
+            # One kind named as a string is `kind`; a list, even of one, is `kinds` in its order.
+            return IntroResult(kinds=found) if isinstance(kind, list) else IntroResult(kind=found[0])
         unknown = sorted(set(sections or ()) - set(SECTIONS))
         if unknown:
             msg = f"invalid_argument: no intro section {unknown[0]!r}"

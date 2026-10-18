@@ -24,6 +24,7 @@ import base64
 import binascii
 import hashlib
 import json
+import zlib
 from typing import cast
 
 from a2kay.core.typed_errors import CursorMismatchError, InvalidArgumentError
@@ -66,7 +67,13 @@ def decode(cursor: str | None) -> str | None:
 #: last row's sort value and uri, and a fingerprint of the query, so replaying it against
 #: another filter or order is refused instead of silently resuming somewhere arbitrary.
 #: Not signed: it only carries a position, and every page re-applies the request's filters.
-_BOUND_PREFIX = "k2."
+#: The payload is raw-deflated before it is encoded: a question's cursor carries its ranked
+#: head (up to 30 refs, mostly of one or two kinds), and an agent pays for the cursor on every
+#: page (a2kay-6x01.5: 1.1 KB as plain base64).
+_BOUND_PREFIX = "k3."
+#: Raw deflate: no zlib header or checksum, which cost 6 bytes a cursor and guard nothing here
+#: (a corrupted cursor fails to inflate or to parse, either way a malformed cursor).
+_RAW = -zlib.MAX_WBITS
 
 
 def fingerprint(query: object) -> str:
@@ -78,25 +85,30 @@ def fingerprint(query: object) -> str:
 def encode_bound(value: object, uri: str, query_fingerprint: str) -> str:
     """Mint the cursor resuming after the row ``(value, uri)`` of the query fingerprinted."""
     payload = json.dumps({"v": value, "u": uri, "f": query_fingerprint}, separators=(",", ":"), default=str)
-    return _BOUND_PREFIX + base64.urlsafe_b64encode(payload.encode("utf-8")).decode("ascii")
+    deflate = zlib.compressobj(9, zlib.DEFLATED, _RAW)
+    packed = deflate.compress(payload.encode("utf-8")) + deflate.flush()
+    # The padding carries nothing: the decoder restores it.
+    return _BOUND_PREFIX + base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
 
 
 def decode_bound(cursor: str | None, query_fingerprint: str) -> tuple[object, str] | None:
     """The ``(sort value, uri)`` a bound cursor resumes after, or ``None`` for the first page.
 
-    A cursor from another build (``k1.``) or another query is refused, loud: the first is
-    ``bad_cursor``, the second ``cursor_mismatch``. The value comes back as JSON gave it;
-    the caller, which knows the sort field's type, restores it.
+    A cursor from another build (an older prefix) or another query is refused, loud: the first
+    is ``invalid_argument``, the second ``cursor_mismatch``. The value comes back as JSON gave
+    it; the caller, which knows the sort field's type, restores it.
     """
     if not cursor:
         return None
     if not cursor.startswith(_BOUND_PREFIX):
         raise _bad(cursor)
     try:
-        raw = base64.b64decode(cursor[len(_BOUND_PREFIX) :].encode("ascii"), altchars=b"-_", validate=True).decode("utf-8")
+        body = cursor[len(_BOUND_PREFIX) :]
+        packed = base64.b64decode((body + "=" * (-len(body) % 4)).encode("ascii"), altchars=b"-_", validate=True)
+        raw = zlib.decompress(packed, _RAW).decode("utf-8")
         payload = cast("dict[str, object]", json.loads(raw))
         value, uri, minted_for = payload["v"], str(payload["u"]), str(payload["f"])
-    except (binascii.Error, UnicodeError, ValueError, TypeError, KeyError) as exc:
+    except (binascii.Error, zlib.error, UnicodeError, ValueError, TypeError, KeyError) as exc:
         raise _bad(cursor) from exc
     if minted_for != query_fingerprint:
         msg = "cursor was minted for another query"

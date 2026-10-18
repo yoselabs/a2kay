@@ -167,17 +167,28 @@ class EntityRouter(EntityHelpers, verb.Router):
     @verb.read()
     @audited("entity.read")
     async def read(
-        self, *, ref: str, section: str | None = None, aspect: str | None = None, sensitive: Sensitive | None = None
+        self,
+        *,
+        ref: str,
+        section: str | None = None,
+        aspect: str | None = None,
+        digest: bool = False,
+        sensitive: Sensitive | None = None,
     ) -> EntityRead:
-        """Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as {ref,
-        title}, defaults filled in), body, meta (its version is what `update` takes), and up to 20 links in and out
-        with titles and edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the
-        body is its opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns
-        that part alone, with ref, title and version but no fields or links; "*" returns everything. A read that shows
-        less than the whole body returns a version ending `~part`: good for any update except a whole `body`. An
-        aspect (a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone; "*" has
-        every one. Private and restricted content is withheld; `sensitive` opts in.
+        """Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
+        {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more
+        with `find(backlinks_of=…, edge=…)`. Under 12 KB: past that the body is its opening and an outline of the
+        sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; "*" returns
+        everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; "*" has every one. `digest=true`
+        returns the body's sha256, lines, chars and outline, not the body. A read showing less than the whole body has
+        a `~part` version: good for any update but a whole `body`. Private and restricted content is withheld;
+        `sensitive` opts in.
         """
+        if digest and (section is not None or aspect is not None):
+            msg = "invalid_argument: a digest describes the whole body; read a section or an aspect without it"
+            raise InvalidArgumentError(
+                msg, details={"argument": "digest", "reason": "with_section" if section is not None else "with_aspect"}
+            )
         visibility = await visibility_for(sensitive)
         address = self._address(ref, visibility)
         entity = self._store.get(address)
@@ -185,7 +196,14 @@ class EntityRouter(EntityHelpers, verb.Router):
         if aspect is not None:
             self._require_aspect(entity.type, aspect, section)
         view = entity_view(
-            entity, schema, self._graph, section=section, aspect=aspect, installed=self._ontology.installed_plugins(), visibility=visibility
+            entity,
+            schema,
+            self._graph,
+            section=section,
+            aspect=aspect,
+            installed=self._ontology.installed_plugins(),
+            digest=digest,
+            visibility=visibility,
         )
         # The entity's own level, and the level of each sensitive field the read showed.
         shown = [f.sensitivity for f in (schema.fields if schema is not None else ()) if f.sensitivity and f.name in view.fields]

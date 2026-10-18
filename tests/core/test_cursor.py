@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.cursor import decode, encode
+from a2kay.core.cursor import decode, decode_bound, encode, encode_bound
 from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -71,3 +71,17 @@ def test_paging_to_the_end_yields_every_row_once(tmp_path: Path) -> None:
             break
     assert seen == sorted(seen)
     assert len(seen) == len(set(seen)) == 7
+
+
+def test_a_bound_cursor_round_trips_deflated() -> None:
+    head = [f"project/{n}" for n in range(30)]
+    cursor = encode_bound([1, 2.0, "", True, head], "kay://entity/project/7", "abcd1234")
+    assert decode_bound(cursor, "abcd1234") == ([1, 2.0, "", True, head], "kay://entity/project/7")
+    assert len(cursor) < 300
+
+
+@pytest.mark.parametrize("bad", ["k2.eyJ2IjoxLCJ1IjoieCIsImYiOiJhYmNkMTIzNCJ9", "k3.@@@", "k3.aGVsbG8", "k3."])
+def test_a_bound_cursor_from_another_build_or_corrupted_is_an_input_error(bad: str) -> None:
+    with pytest.raises(A2KayError) as exc:
+        decode_bound(bad, "abcd1234")
+    assert exc.value.code == "invalid_argument"

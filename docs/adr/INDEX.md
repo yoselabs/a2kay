@@ -45,6 +45,7 @@ the file holds the reasons, the rejected options and the history.
 ## server
 
 - [0044](0044-restarts-are-rare-clients-reconnect.md) **Restarts are rare, and clients reconnect**: A server restart ends every MCP session and clients reconnect; keep restarts rare (upgrades only) and under 15 s, and give Claude Code the token as a fixed header over direct HTTP.
+- [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kind=[…], omit_base) returns several kinds; a cursor is deflated, stateless.
 
 ## storage
 

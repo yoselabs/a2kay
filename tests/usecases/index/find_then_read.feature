@@ -116,3 +116,41 @@ Feature: Find, then read
       {"text": "tide", "sensitive": {"level": "private", "reason": "the owner asked about salaries"}}
       """
     Then "project/11" is among the results
+
+  @bug:a2kay-6x01.5
+  Scenario: The agent checks a body by its digest without reading it
+    When the agent calls "read" with:
+      """
+      {"ref": "project/7", "digest": true}
+      """
+    Then the result field "digest.sha256" is "85f7bbac3d5ff62fce29b5553248651614a9b8c3e3803208e4e31edc79afe796"
+    And the result field "digest.lines" is "5"
+    And the result field "outline.*.id" is "plan, risks"
+    And the result field "body" is not set
+    And the result field "fields" is not set
+    And the result field "meta.version" ends with "~part"
+    And the result is under 400 bytes
+    When the agent calls "read" with:
+      """
+      {"ref": "project/7", "digest": true, "section": "plan"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "digest"
+
+  @bug:a2kay-6x01.5
+  Scenario: Paging a question carries a short cursor
+    Given the agent creates 30 project entities with:
+      """
+      {"title": "Pier survey {i}", "body": "## Notes\nThe pier survey {i} found loose planks near the tide gauge.\n"}
+      """
+    When the agent calls "find" with:
+      """
+      {"text": "where did the pier survey find loose planks", "limit": 2}
+      """
+    Then the result field "next_cursor" is under 300 bytes
+    When the agent calls "find" with:
+      """
+      {"text": "where did the pier survey find loose planks", "limit": 2, "cursor": "$next_cursor"}
+      """
+    Then the result field "items" has 2 items
+    And the result field "next_cursor" is under 300 bytes

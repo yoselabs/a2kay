@@ -735,6 +735,14 @@ The one MCP read-path: `text` (the search tiers `name` / `text` / `related`), `t
 and partial dates, `order`, `counts`, `fields`, a query-bound cursor. It is the graph router's `query`
 verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph query`.
 
+### compact modes
+The lean forms of the three discovery reads, for an agent that needs only to know what is there
+(ADR 0057): `find(rows="compact")` rows are `ref`, `title` and `status` (and the `fields` asked for);
+`read(ref, digest=true)` describes the body (`digest`: `sha256` of its UTF-8, `lines`, `chars`) and
+outlines it instead of sending it, with a `~part` version; `intro(kind=[…], omit_base=true)` returns
+several kinds as `kinds`, without the fields every kind inherits from `base` or the attach shape. A
+cursor is deflated: a question's cursor carries its ranked head.
+
 ### counts
 `find(counts=[<field>, …])`: counts of the whole match set, one breakdown per named field (or
 `type`), each up to 20 `{value, count}`, a link field's value as its ref. The generic answer to

@@ -293,7 +293,9 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
     return out
 
 
-def kind_structure(ontology: OntologyStore, kind: str, *, constitution: Constitution | None = None) -> KindStructure:
+def kind_structure(
+    ontology: OntologyStore, kind: str, *, constitution: Constitution | None = None, omit_base: bool = False
+) -> KindStructure:
     """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
 
     Every rule a write of the kind applies is here, read off the kind itself: its fields with
@@ -301,6 +303,9 @@ def kind_structure(ontology: OntologyStore, kind: str, *, constitution: Constitu
     the other conditions, what an id is and how one is minted, its handle, where its file goes,
     how a file is attached, its unique fields, and the vault's ``constitution`` sections scoped to
     its fields. ``ontology.describe`` reads the same kind through the same helpers.
+
+    ``omit_base`` leaves out what every kind shares: the fields it inherits from ``base`` and
+    does not override, and the attach shape (a2kay-6x01.5) — said once, not once a kind.
     """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
@@ -323,10 +328,14 @@ def kind_structure(ontology: OntologyStore, kind: str, *, constitution: Constitu
         body=body_rule(schema),
         rules=condition_rules(schema) or None,
         unique=list(schema.unique) or None,
-        attach=ATTACH_RULE,
+        attach=None if omit_base else ATTACH_RULE,
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
-        fields=[field_definition(f, required_when=required_when(schema, f.name)) for f in schema.fields if not f.aspects],
+        fields=[
+            field_definition(f, required_when=required_when(schema, f.name))
+            for f in schema.fields
+            if not f.aspects and not (omit_base and f.inherited)
+        ],
         parents=parents or None,
         children=children or None,
         aspects=[

@@ -270,7 +270,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked\nby meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. Each row says how it\nmatched: name, text (holds every word, in any of its forms), related (close in meaning). total counts the\nentities holding the words (0 with related rows: none holds them). `text` may be a list: the question first,\nthen other wordings that widen only the ranking, not total. limit defaults to 10 with text, 20 without. A\ntext row carries passages (the `section` that `read(ref, section)` opens) and related entities (their `edge`,\ndir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}};\ndates may be partial; \"@live\" matches a status class; null matches a missing field ({\"due\": null}), and\n{\"due!=\": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by\nkind, then id; \"-when\" is newest first. `counts`\n([\"status\", \"horizon\"]) counts them by each field named; `fields` adds those fields' values to every row\n([\"status\", \"crm.stage\"]). An unknown kind, field or value is refused with the valid ones. Private and\nrestricted entities are left out (withheld counts the private ones); `sensitive` opts in.",
+  "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning,\nnames first; ids, dates, \"quoted phrases\" and one word are looked up whole. A row's match is name, text (every\nword, in any form) or related (close in meaning); total counts the name and text rows. `text` may be a list:\nthe question, then wordings that widen only the ranking. limit: 10 with text, else 20. A text row carries\npassages (the `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`,\n`outgoing_of` take `type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`:\n{\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; dates may be partial;\n\"@live\" matches a status class; {\"due\": null} a missing field, {\"due!=\": null} a present one. `aspect` keeps\nthose with that aspect. Rows go by kind, then id; `order` \"-when\" is newest first. `counts` ([\"status\"]) counts\nby each field; `fields` adds their values to each row; `rows` \"compact\" is ref, title and status only. An\nunknown kind, field or value is refused with the valid ones. Private and restricted entities are left out\n(withheld counts the private ones); `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -390,6 +390,14 @@
      ],
      "default": null
     },
+    "rows": {
+     "default": "full",
+     "enum": [
+      "full",
+      "compact"
+     ],
+     "type": "string"
+    },
     "sensitive": {
      "anyOf": [
       {
@@ -486,7 +494,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for\ncommon questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a\nkind's first create. `sections` picks parts; `detail` says more.",
+  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for\ncommon questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a\nkind's first create. A list returns each kind's rules; `omit_base` drops shared ones. `sections` picks\nparts; `detail` says more.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -500,10 +508,20 @@
        "type": "string"
       },
       {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
        "type": "null"
       }
      ],
      "default": null
+    },
+    "omit_base": {
+     "default": false,
+     "type": "boolean"
     },
     "sections": {
      "anyOf": [
@@ -536,7 +554,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref,\ntitle}, defaults filled in), body, meta (its version is what `update` takes), and up to 20 links in and out\nwith titles and edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the\nbody is its opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns\nthat part alone, with ref, title and version but no fields or links; \"*\" returns everything. A read that shows\nless than the whole body returns a version ending `~part`: good for any update except a whole `body`. An\naspect (a plugin's fields) is named in meta, its fields left out: `aspect=<name>` returns them alone; \"*\" has\nevery one. Private and restricted content is withheld; `sensitive` opts in.",
+  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as\n{ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more\nwith `find(backlinks_of=…, edge=…)`. Under 12 KB: past that the body is its opening and an outline of the\nsections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" returns\neverything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true`\nreturns the body's sha256, lines, chars and outline, not the body. A read showing less than the whole body has\na `~part` version: good for any update but a whole `body`. Private and restricted content is withheld;\n`sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -550,6 +568,10 @@
       }
      ],
      "default": null
+    },
+    "digest": {
+     "default": false,
+     "type": "boolean"
     },
     "ref": {
      "type": "string"

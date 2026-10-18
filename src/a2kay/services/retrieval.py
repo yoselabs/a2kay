@@ -141,9 +141,11 @@ class Retrieval:
         query_vector: list[float] | None = None,
         phrasings: Sequence[str] = (),
         phrasing_vectors: Sequence[list[float] | None] = (),
+        compact: bool = False,
         visibility: Visibility,
     ) -> FindPage:
         """One page of entities, with the total match count and, with ``counts``, one breakdown per field.
+        ``compact`` rows are ref, title and status alone; the page is the same.
 
         ``type``, every ``where`` key and value, ``edge``, ``order`` and every ``counts`` field are
         checked against ``schemas`` first (``aspect`` against the ``aspects`` there are; 04-loud-closed-world) and typed by it
@@ -216,6 +218,7 @@ class Retrieval:
                 schemas=schemas,
                 vectors=[query_vector, *phrasing_vectors],
                 phrasings=phrasings,
+                compact=compact,
             )
         rows, total = self._graph.query_page(**scope.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
         window = rows[:limit]
@@ -223,7 +226,7 @@ class Retrieval:
         if len(rows) > limit and window:
             last, value = window[-1]
             next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
-        items = self._rows([n for n, _ in window], schemas, visibility, columns=columns)
+        items = self._rows([n for n, _ in window], schemas, visibility, columns=columns, compact=compact)
         counts_page = self._counts(counts_on, scope)
         withheld = None
         if not visibility.admits("private"):
@@ -245,6 +248,7 @@ class Retrieval:
         schemas: Mapping[str, EntityType],
         vectors: Sequence[list[float] | None],
         phrasings: Sequence[str],
+        compact: bool,
     ) -> FindPage:
         """``find(text=…)``: name, text and related rows, one per entity, over the filtered set.
 
@@ -270,9 +274,8 @@ class Retrieval:
                 last, value = window[-1]
                 next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
             nodes = [n for n, _ in window]
-            items = self._rows(
-                nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text), columns=columns
-            )
+            evidence = None if compact else self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text)
+            items = self._rows(nodes, schemas, vis, evidence, columns=columns, compact=compact)
             return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld or None)
         question = _fills(base, found) if after is None else _filled(after)
         related = 0
@@ -291,9 +294,13 @@ class Retrieval:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
         nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
         nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
-        shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
+        shown = (
+            None
+            if compact
+            else self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
+        )
         return FindPage(
-            items=self._rows(nodes, schemas, vis, shown, columns=columns),
+            items=self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
             next_cursor=win.next_cursor,
             total=len(base.matches),
             related=related or None,
@@ -528,7 +535,10 @@ class Retrieval:
         shown: Mapping[str, _Shown] | None = None,
         *,
         columns: Columns = (),
+        compact: bool = False,
     ) -> list[EntityRow]:
+        if compact:
+            return self._compact_rows(nodes, schemas, visibility, columns)
         summaries = self._summaries(nodes, schemas, visibility)
         handles = self._handles(nodes, schemas)
         chosen = self._columns_of(nodes, columns)
@@ -559,6 +569,34 @@ class Retrieval:
                 )
             )
         return out
+
+    def _compact_rows(
+        self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility, columns: Columns
+    ) -> list[EntityRow]:
+        """``find(rows="compact")``: ref, title and status (and the columns asked for), one query for the page's statuses.
+
+        A kind's ``status`` declared above what the call may see is left out, as a column of it would be refused."""
+        visible = {
+            kind
+            for kind in {n.type for n in nodes}
+            if kind in schemas and any(f.name == "status" and visibility.admits(f.sensitivity) for f in schemas[kind].fields)
+        }
+        shown = [n.uri for n in nodes if n.type in visible]
+        held = self._graph.field_values(shown, ["status"], [])
+        chosen = self._columns_of(nodes, columns)
+        return [
+            EntityRow(
+                ref=ref_of(node.uri),
+                type=node.type,
+                id=node.id,
+                title=node.title,
+                sensitivity=level_of(node.sensitivity_eff),
+                status=next(iter(held.get(node.uri, {}).get("status", [])), None),
+                fields=chosen.get(node.uri),
+                compact=True,
+            )
+            for node in nodes
+        ]
 
     def _handles(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType]) -> dict[str, str]:
         """Each handled node's handle as people write it (``ADR 0007``), from the graph's property index."""

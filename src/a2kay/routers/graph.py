@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from async_scope import to_thread_joined
 from page_tsv import Page
@@ -249,22 +249,20 @@ class GraphRouter(verb.Router):
         cursor: str | None = None,
         transitive: bool = True,
         sensitive: Sensitive | None = None,
+        rows: Literal["full", "compact"] = "full",
     ) -> FindPage:
-        """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked
-        by meaning, names first; ids, dates, "quoted phrases" and one word are looked up whole. Each row says how it
-        matched: name, text (holds every word, in any of its forms), related (close in meaning). total counts the
-        entities holding the words (0 with related rows: none holds them). `text` may be a list: the question first,
-        then other wordings that widen only the ranking, not total. limit defaults to 10 with text, 20 without. A
-        text row carries passages (the `section` that `read(ref, section)` opens) and related entities (their `edge`,
-        dir in|out). `parent`,
-        `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
-        to one field. `where`: {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}};
-        dates may be partial; "@live" matches a status class; null matches a missing field ({"due": null}), and
-        {"due!=": null} a present one. `aspect` keeps the entities that have that aspect. Without `order` rows go by
-        kind, then id; "-when" is newest first. `counts`
-        (["status", "horizon"]) counts them by each field named; `fields` adds those fields' values to every row
-        (["status", "crm.stage"]). An unknown kind, field or value is refused with the valid ones. Private and
-        restricted entities are left out (withheld counts the private ones); `sensitive` opts in.
+        """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning,
+        names first; ids, dates, "quoted phrases" and one word are looked up whole. A row's match is name, text (every
+        word, in any form) or related (close in meaning); total counts the name and text rows. `text` may be a list:
+        the question, then wordings that widen only the ranking. limit: 10 with text, else 20. A text row carries
+        passages (the `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`,
+        `outgoing_of` take `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`:
+        {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; dates may be partial;
+        "@live" matches a status class; {"due": null} a missing field, {"due!=": null} a present one. `aspect` keeps
+        those with that aspect. Rows go by kind, then id; `order` "-when" is newest first. `counts` (["status"]) counts
+        by each field; `fields` adds their values to each row; `rows` "compact" is ref, title and status only. An
+        unknown kind, field or value is refused with the valid ones. Private and restricted entities are left out
+        (withheld counts the private ones); `sensitive` opts in.
         """
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
@@ -299,6 +297,7 @@ class GraphRouter(verb.Router):
             query_vector=vectors[0] if vectors else None,
             phrasings=texts[1:],
             phrasing_vectors=vectors[1:],
+            compact=rows == "compact",
             visibility=visibility,
         )
         note_exposed([(row.ref, row.sensitivity) for row in page.items])

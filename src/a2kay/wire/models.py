@@ -21,7 +21,7 @@ import builtins
 from typing import Any, ClassVar, Literal, override
 
 from page_tsv import Page
-from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 # Alias so ``AttachmentResult.bytes`` (a field named ``bytes``, which shadows the
 # builtin once it has a default) keeps a resolvable type annotation.
@@ -203,10 +203,15 @@ class EntityRow(_Lean):
     opens) and ``related`` (at most three linked entities) are set when the query had
     ``text``; ``alias`` on a ``name`` row an alias found. ``derived_from`` is the ref of the entity that holds an
     inline item.
+
+    A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``, ``title`` and
+    ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a stub:
+    ``type`` and ``id`` are in the ref, and are read back from it.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
         "title",
+        "status",
         "when",
         "when_source",
         "derived_from",
@@ -250,6 +255,30 @@ class EntityRow(_Lean):
     #: The values of the columns ``find(fields=[…])`` asked for; a field the entity holds
     #: nothing for is left out. One value is a string, several are a list.
     fields: dict[str, str | list[str]] | None = None
+    #: The entity's ``status``, on a compact row only; a full row asks for it as a column.
+    status: str | None = None
+    #: Whether the row is a compact one; never on the wire, where its shape says so.
+    compact: bool = Field(default=False, exclude=True)
+
+    _COMPACT: ClassVar[tuple[str, ...]] = ("ref", "title", "status", "sensitivity", "fields")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_ref(cls, data: Any) -> Any:
+        """A compact row read back (a job over the spoke): its ``type`` and ``id`` are in its ref."""
+        if isinstance(data, dict) and "type" not in data and isinstance(ref := data.get("ref"), str) and "/" in ref:
+            type_, id_ = ref.split("/", 1)
+            return {**data, "type": type_, "id": id_, "compact": True}
+        return data
+
+    @override
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = _drop_none(handler(self), self._OMIT)
+        if self.compact and isinstance(data, dict):
+            row: dict[str, Any] = data
+            return _stubbed({k: row[k] for k in self._COMPACT if k in row})
+        return data
 
 
 class FacetValue(BaseModel):
@@ -395,6 +424,15 @@ class EntityMeta(_Lean):
     truncated: bool | None = None
 
 
+class BodyDigest(BaseModel):
+    """What ``read(ref, digest=true)`` says of a body instead of sending it (a2kay-6x01.5):
+    ``sha256`` of its UTF-8 text, its line count and its length in characters."""
+
+    sha256: str
+    lines: int
+    chars: int
+
+
 class EntityRead(_Lean):
     """One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).
 
@@ -402,7 +440,8 @@ class EntityRead(_Lean):
     without ``title`` and without any server-owned key. ``ancestors`` is the containment
     chain, root first, the parent last. ``links`` lists up to 20 authored links in and
     out; ``link_counts`` totals them per ``<dir>:<type>:<edge>`` when any was left out.
-    A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts.
+    A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A
+    ``digest`` read is leaner still: the body's digest and outline in place of the body.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
@@ -410,6 +449,7 @@ class EntityRead(_Lean):
         "handle",
         "section",
         "aspect",
+        "digest",
         "outline",
         "link_counts",
         "sensitivity",
@@ -439,6 +479,8 @@ class EntityRead(_Lean):
     ancestors: list[RefTitle] = []
     fields: dict[str, Any] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
     body: str = ""
+    #: In place of the body, on a digest read: its hash, lines and characters.
+    digest: BodyDigest | None = None
     meta: EntityMeta = EntityMeta()
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
@@ -448,9 +490,11 @@ class EntityRead(_Lean):
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = _drop_none(handler(self), self._OMIT)
-        if self.section is not None and isinstance(data, dict):
+        if (self.section is not None or self.digest is not None) and isinstance(data, dict):
             for key in self._SECTION_OMITS:
                 data.pop(key, None)
+        if self.digest is not None and isinstance(data, dict):
+            data.pop("body", None)
         if self.aspect is not None and isinstance(data, dict):
             for key in ("ancestors", "links"):
                 data.pop(key, None)
@@ -1253,6 +1297,7 @@ class IntroResult(_Lean):
         "constitution",
         "asks",
         "kind",
+        "kinds",
     )
 
     copilot: CopilotSection | None = None
@@ -1266,6 +1311,8 @@ class IntroResult(_Lean):
     constitution: ConstitutionSection | None = None
     asks: AsksSection | None = None
     kind: KindStructure | None = None
+    #: Several kinds' structures, in the order ``intro(kinds=[…])`` named them.
+    kinds: list[KindStructure] | None = None
 
 
 __all__ = [
@@ -1277,6 +1324,7 @@ __all__ = [
     "AttachmentResult",
     "AttachmentVerifyReport",
     "BaselineResult",
+    "BodyDigest",
     "BodyEdit",
     "BrokenRefRow",
     "Candidate",

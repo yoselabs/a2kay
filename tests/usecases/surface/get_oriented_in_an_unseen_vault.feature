@@ -59,6 +59,24 @@ Feature: Get oriented in a vault I have never seen
     Then the result field "kind.children.*.kind" contains "decision"
     And the result field "kind.children.*.kind" contains "journal"
 
+  @bug:a2kay-6x01.5
+  Scenario: Before filing, the agent learns several kinds in one call, without the fields every kind shares
+    When the agent calls "intro" with:
+      """
+      {"kind": "decision"}
+      """
+    Then the result field "kind.fields.*.name" contains "aliases"
+    And the result field "kind.attach" is set
+    When the agent calls "intro" with:
+      """
+      {"kind": ["call", "observation", "decision"], "omit_base": true}
+      """
+    Then the result field "kinds.*.kind" is "call, observation, decision"
+    And the result field "kinds.2.fields.*.name" contains "decided_by"
+    And the result field "kinds.2.fields.*.name" does not contain "aliases"
+    And the result field "kinds.2.attach" is not set
+    And the result is under 10500 bytes
+
   Scenario: A vault with no owner profile says so and how to make one
     When the agent calls "intro" with:
       """
@@ -183,6 +201,11 @@ Feature: Get oriented in a vault I have never seen
     When the agent calls "intro" with:
       """
       {"kind": "starship"}
+      """
+    Then the call is refused with "unknown_type"
+    When the agent calls "intro" with:
+      """
+      {"kind": ["decision", "starship"]}
       """
     Then the call is refused with "unknown_type"
 

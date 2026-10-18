@@ -231,7 +231,15 @@ _READ = EntityRead(
     ),
     links=[LinkRow(ref="document/d1", title="Contoso deck", edge="supports", dir="in")],
 )
-_PAGE = FindPage(items=[EntityRow(ref="note/a", type="note", id="a", title="Alpha")], next_cursor="c2", total=3)
+# A compact row (find(rows="compact")) sends no type or id: they come back from its ref.
+_PAGE = FindPage(
+    items=[
+        EntityRow(ref="note/a", type="note", id="a", title="Alpha"),
+        EntityRow(ref="note/b", type="note", id="b", title="Beta", status="open", compact=True),
+    ],
+    next_cursor="c2",
+    total=3,
+)
 _MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="org/85", title="Acme")])
 _CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
 _WRITE = WriteResult(ref="note/n", version="v2", changed=False)
