@@ -9,6 +9,7 @@ guidance: >-
   attachment; the body says what it is, who it was for, which version and what changed.
   The file's text is its projection, read with attachment(format="text").
 shape: leaf
+time: [date]
 parents: [project, research, person, org]
 fields:
   - name: title
@@ -16,6 +17,9 @@ fields:
     required: false
   - name: doc_type
     type: string
+    required: false
+  - name: date
+    type: datetime
     required: false
   - name: status
     type: string
