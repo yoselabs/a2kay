@@ -34,6 +34,7 @@ the file holds the reasons, the rejected options and the history.
 - [0052](0052-every-rule-is-a-write-rule.md) **Every rule is a write rule; the doctor runs the same rules for data that arrived without a write**: a2kay cannot write what breaks its rules: each is checked before data lands and refused with its fix; the doctor runs the same rules on data that arrived without a write.
 - [0053](0053-kernel-kinds-renamed.md) **Kernel kinds renamed to plain words a cold agent reads right**: Six kernel kinds take plain names (observation, assessment, experiment, doc, inbox, org); intro carries the analyst's-notebook brief; vault format 2, converted by a2kay migrate.
 - [0055](0055-an-observation-is-one-dated-attributed-act-that-names-its-source.md) **An observation is one dated, attributed act that names its source; filed by month, never merged**: An observation passes five tests, cites its record, is filed by month; one speaker's repeat updates it, another's restates it; create lists near matches and never merges; a decision may be tentative.
+- [0056](0056-kernel-rules-are-served-the-vault-holds-only-the-owners.md) **The kernel's rules are served from a2kay; the vault's constitution holds only the owner's**: a2kay serves its plugins' constitution from the installed code, then the vault's own file, which holds only the owner's rules; migrate strips shipped kernel text.
 
 ## process
 

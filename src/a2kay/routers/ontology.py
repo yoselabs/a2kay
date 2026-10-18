@@ -97,7 +97,7 @@ class OntologyRouter(verb.Router):
     ) -> None:
         """``validation`` must read ``store`` (``ValidationService(schemas=store)``): a type
         written here is validated from the next call on with nothing to re-register.
-        ``constitution_path`` is the vault's ingestion constitution; ``None`` means none."""
+        ``constitution_path`` is the vault's own constitution (the owner's rules); ``None`` means none."""
         super().__init__()
         self._store = store
         self._validation = validation
@@ -130,10 +130,10 @@ class OntologyRouter(verb.Router):
 
     def _constitution_for(self, schema: EntityType) -> str | None:
         """The constitution slice for ``schema``: `global` + sections whose heading
-        matches a declared field name. None when the vault has no constitution file."""
-        if self._constitution_path is None:
-            return None
-        parsed = constitution.read(self._constitution_path)
+        matches a declared field name, the installed plugins' first, then the vault's own (ADR 0056)."""
+        parsed = constitution.plugin_rules(self._store.installed_plugins())
+        if self._constitution_path is not None:
+            parsed = parsed.then(constitution.read(self._constitution_path))
         if parsed.is_empty:
             return None
         parts = [*([parsed.global_body] if parsed.global_body else []), *parsed.scoped_to({f.name for f in schema.fields})]
@@ -180,7 +180,7 @@ class OntologyRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("ontology.constitution_set", redact=("body",))
     async def constitution_set(self, *, body: str) -> ConstitutionSetResult:
-        """Replace the vault's ingestion constitution with `body` (the owner's, CLI only).
+        """Replace the vault's own constitution with `body`: the owner's rules, sent after the shipped ones (CLI only).
 
         Written inside the write scope, so it is committed like any vault write. A body equal
         to the stored text writes nothing and says so.

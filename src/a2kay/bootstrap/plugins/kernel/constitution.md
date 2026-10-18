@@ -5,10 +5,11 @@ judge from them, and options, decisions, questions and experiments are what we d
 Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not yet sorted (`inbox`).
 What a person said is an observation `attributed_to` them, never an assessment.
 
-<!-- This vault's own rules, the ones that bind every entity. a2kay's own rules (the
-     admission ladder, how to write entities) are sent before these; do not repeat them.
-     Each ingest may teach a rule; add it here (human-gated). Seeded with the kernel's brief;
-     a comment like this one is never sent to an agent. -->
+<!-- The kernel plugin's rules. a2kay sends them from this file, as installed, to every vault
+     with the kernel: after a2kay's own rules (the admission ladder, how to write entities),
+     before the vault's own `.a2kay/constitution.md`. Never copied into a vault (ADR 0056), so a
+     rule changed here reaches every vault on the next release. A comment like this one is
+     never sent to an agent. -->
 
 ## doc_type, source_type
 

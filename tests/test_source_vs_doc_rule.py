@@ -38,16 +38,15 @@ def _vault(tmp_path: Path) -> tuple[OntologyRouter, VaultLayout]:
     layout.scaffold_config()
     layout.ensure_derived()
     install_plugin(layout, plugin="numbered")
-    store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    store = OntologyStore.for_layout(layout)
     store.load()
     graph = GraphStore.open(layout.graph_db)
     validation = ValidationService(schemas=store, ref_resolver=graph)
     return OntologyRouter(store=store, validation=validation, constitution_path=layout.constitution_path), layout
 
 
-def test_the_rule_ships_in_the_kernel_seed(tmp_path: Path) -> None:
-    _router, layout = _vault(tmp_path)
-    parsed = constitution.read(layout.constitution_path)
+def test_the_rule_ships_in_the_kernel_constitution(tmp_path: Path) -> None:
+    parsed = constitution.plugin_rules(["kernel"])
     assert _SCOPE in parsed.sections
     body = parsed.sections[_SCOPE].lower()
     # The settled discriminator: ownership, not possession.
@@ -85,7 +84,6 @@ def test_the_rule_does_not_settle_captured_versus_produced(tmp_path: Path) -> No
     `constitution.parse` keeps comments in the delivered body, so it would have
     reached every `source`/`doc` write as noise.)
     """
-    _router, layout = _vault(tmp_path)
-    body = constitution.read(layout.constitution_path).sections[_SCOPE].lower()
+    body = constitution.plugin_rules(["kernel"]).sections[_SCOPE].lower()
     assert "captured" not in body
     assert "raw_observation" not in body

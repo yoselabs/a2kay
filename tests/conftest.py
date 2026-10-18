@@ -143,7 +143,7 @@ def build_vault(
     write_format(layout.vault_root)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology = OntologyStore.for_layout(layout)
     ontology.load()
     return Vault(
         layout=layout,

@@ -82,7 +82,7 @@ class MetaRouter(verb.Router):
         kind's first create. `sections` picks parts; `detail` says more.
         """
         if kind is not None and kind.strip():
-            rules = constitution.read(self._layout.constitution_path)
+            rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))
             return IntroResult(kind=discovery.kind_structure(self._ontology, kind.strip(), constitution=rules))
         unknown = sorted(set(sections or ()) - set(SECTIONS))
         if unknown:
@@ -112,7 +112,7 @@ class MetaRouter(verb.Router):
         if "stats" in wanted:
             result.stats = discovery.stats_section(self._layout, self._graph, visibility=visibility)
         if "constitution" in wanted:
-            result.constitution = discovery.constitution_section(self._layout, detail=detail)
+            result.constitution = discovery.constitution_section(self._layout, self._ontology.installed_plugins(), detail=detail)
         if "asks" in wanted:
             result.asks = discovery.asks_section(self._graph, max_entities=cap, detail=detail)
         return result

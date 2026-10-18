@@ -66,25 +66,25 @@ def test_differences_name_the_dotted_path_and_what_happened() -> None:
     assert _differences(vault, shipped) == ["extra not shipped", "fields.a.type changed", "fields.b not shipped", "fields.c missing"]
 
 
-_OLD_CONSTITUTION = "## global\n\nmy rule\n\n## statements\n\n- A claim's basis is `corroborated` at best.\n"
+_OLD_PROMPT = "# copilot\n\nA statement is a claim with a register of packs.\n"
 
 
 def test_an_unedited_seed_the_ledger_knows_is_refreshed_without_being_asked(tmp_path: Path) -> None:
     layout, _ = _init(tmp_path)
-    shipped = layout.constitution_path.read_text(encoding="utf-8")
-    # An older seed, as an init of that version recorded it.
-    layout.constitution_path.write_text(_OLD_CONSTITUTION, encoding="utf-8")
-    layout.shipped_ledger.write_text(f"constitution.md: {seed_digest(_OLD_CONSTITUTION)}\n", encoding="utf-8")
+    shipped = layout.prompt_path.read_text(encoding="utf-8")
+    # An older stub, as an init of that version recorded it.
+    layout.prompt_path.write_text(_OLD_PROMPT, encoding="utf-8")
+    layout.shipped_ledger.write_text(f"prompt.md: {seed_digest(_OLD_PROMPT)}\n", encoding="utf-8")
 
     _, said = _init(tmp_path, dry_run=True)
-    assert any("refreshed constitution.md" in s for s in said)
-    assert layout.constitution_path.read_text(encoding="utf-8") == _OLD_CONSTITUTION
+    assert any("refreshed prompt.md" in s for s in said)
+    assert layout.prompt_path.read_text(encoding="utf-8") == _OLD_PROMPT
 
     _init(tmp_path)
-    assert layout.constitution_path.read_text(encoding="utf-8") == shipped
-    assert read_ledger(layout)["constitution.md"] == seed_digest(shipped)
+    assert layout.prompt_path.read_text(encoding="utf-8") == shipped
+    assert read_ledger(layout)["prompt.md"] == seed_digest(shipped)
     _, said = _init(tmp_path)
-    assert not [s for s in said if "constitution.md" in s]
+    assert not [s for s in said if "prompt.md" in s]
 
 
 @pytest.mark.parametrize("name", ["constitution.md", "prompt.md"])
@@ -98,7 +98,7 @@ def test_an_edited_seed_that_teaches_a_removed_concept_is_named_and_kept(tmp_pat
         assert kept
         assert "statement" in kept[0]
         assert "pack" in kept[0]
-        assert f"--refresh-ontology {name.removesuffix('.md')}" in kept[0]
+        assert ("--refresh-ontology prompt" in kept[0]) == (name == "prompt.md")
     assert "register of packs" in seed.read_text(encoding="utf-8")
 
 
@@ -114,11 +114,11 @@ def test_an_edited_seed_with_nothing_stale_is_left_and_not_mentioned(tmp_path: P
 
 def test_naming_a_seed_replaces_an_edited_one(tmp_path: Path) -> None:
     layout, _ = _init(tmp_path)
-    shipped = layout.constitution_path.read_text(encoding="utf-8")
-    layout.constitution_path.write_text(_OLD_CONSTITUTION, encoding="utf-8")
-    _, said = _init(tmp_path, refresh=["constitution"])
+    shipped = layout.prompt_path.read_text(encoding="utf-8")
+    layout.prompt_path.write_text(_OLD_PROMPT, encoding="utf-8")
+    _, said = _init(tmp_path, refresh=["prompt"])
     assert not [s for s in said if "does not ship" in s]
-    assert layout.constitution_path.read_text(encoding="utf-8") == shipped
+    assert layout.prompt_path.read_text(encoding="utf-8") == shipped
 
 
 def test_a_deleted_seed_is_not_brought_back(tmp_path: Path) -> None:

@@ -12,7 +12,7 @@ import pytest
 
 from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, install_bootstrap, plugin_kinds
 from a2kay.core import constitution
-from a2kay.core.layout import VaultLayout
+from a2kay.core.layout import CONSTITUTION_STUB, VaultLayout
 from a2kay.services.jobs.manifest import discover
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.ontology_store import OntologyStore
@@ -169,31 +169,27 @@ def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     assert sorted(second["skipped"]) == sorted(first["copied"])
 
 
-def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:
-    """The kernel ships a constitution seed: the vault's own rules, scoped by the fields they govern."""
+def test_bootstrap_writes_the_owners_constitution_stub_and_copies_no_kernel_rule(tmp_path: Path) -> None:
+    """The kernel's rules are served from the shipped plugin (ADR 0056); the vault's file starts as a note to its author."""
     layout = _layout(tmp_path)
     result = install_bootstrap(layout)
     assert "constitution.md" in result["copied"]
-    assert layout.constitution_path.exists()
-    parsed = constitution.read(layout.constitution_path)
-    assert set(parsed.sections) == {"strength", "evidence", "doc_type", "source_type", "absorbed_into", "nature"}
-    assert "felt < asserted < reported < documented < measured" in parsed.sections["strength"]
-    assert "evidence" in parsed.sections["evidence"].lower()  # an assessment's strength is read off its evidence
-    # A `global` heading is present (may be a placeholder comment).
-    assert (tmp_path / "vault" / ".a2kay" / "constitution.md").read_text(encoding="utf-8").count("## global") == 1
+    assert layout.constitution_path.read_text(encoding="utf-8") == CONSTITUTION_STUB
+    assert constitution.read(layout.constitution_path).is_empty
+    shipped = constitution.plugin_rules(["kernel"])
+    assert set(shipped.sections) == {"strength", "evidence", "doc_type", "source_type", "absorbed_into", "nature"}
+    assert "felt < asserted < reported < documented < measured" in shipped.sections["strength"]
+    assert (shipped.global_body or "").startswith("This is an analyst's notebook")
 
 
-def test_existing_constitution_preserved_without_force(tmp_path: Path) -> None:
+@pytest.mark.parametrize("force", [False, True])
+def test_a_reinstall_never_replaces_the_owners_constitution(tmp_path: Path, force: bool) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     layout.constitution_path.write_text("## global\n\nmy accrued rule\n", encoding="utf-8")
-    second = install_bootstrap(layout)
-    assert "constitution.md" in second["skipped"]
+    again = install_bootstrap(layout, force=force)
+    assert "constitution.md" in again["skipped"]
     assert "my accrued rule" in layout.constitution_path.read_text(encoding="utf-8")
-    # force overwrites back to the seed.
-    third = install_bootstrap(layout, force=True)
-    assert "constitution.md" in third["copied"]
-    assert "my accrued rule" not in layout.constitution_path.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(

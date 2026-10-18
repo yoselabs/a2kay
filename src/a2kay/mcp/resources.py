@@ -130,7 +130,7 @@ def render_intro(intro: IntroResult) -> str:
         lines.extend(f"- {t.name} ({t.count}): {t.when_to_use}" for t in intro.ontology)
         lines.append("")
     if intro.constitution is not None:
-        for rules in (intro.constitution.engine_rules, intro.constitution.global_rules):
+        for rules in (intro.constitution.engine_rules, intro.constitution.plugin_rules, intro.constitution.vault_rules):
             if rules:
                 lines.extend(["## Rules", "", rules.strip(), ""])
     return "\n".join(lines).rstrip("\n") + "\n"

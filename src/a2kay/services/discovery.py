@@ -65,7 +65,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from pathlib import Path
 
     from a2kay.core.constitution import Constitution
@@ -654,22 +654,25 @@ def profile_suggestion(
     )
 
 
-def constitution_section(layout: VaultLayout, *, detail: bool = False) -> ConstitutionSection | None:
-    """The ingestion-constitution spine for `intro` (ingestion-constitution).
+def constitution_section(layout: VaultLayout, plugins: Collection[str], *, detail: bool = False) -> ConstitutionSection | None:
+    """The ingestion-constitution spine for `intro` (ingestion-constitution, ADR 0056).
 
-    Returns the `global` rules + the non-`global` scope headings. The scoped bodies
-    are the write-time slice (`ontology.describe`), deliberately not inlined here. An
-    absent constitution file yields `None` (a missing constitution is not an error) unless a2kay's own
-    rules are in: those come first, then the vault's.
+    Returns the `global` rules in the order an agent reads them (a2kay's own, then the installed
+    ``plugins``' from the shipped code, then the vault's own file) + the non-`global` scope headings of
+    the plugins and the vault. The scoped bodies are the write-time slice (`intro(kind=…)`), deliberately
+    not inlined here. Nothing to send yields `None` (a missing constitution file is not an error).
     """
-    parsed = constitution_svc.read(layout.constitution_path)
+    shipped = constitution_svc.plugin_rules(plugins)
+    own = constitution_svc.read(layout.constitution_path)
     engine_rules = constitution_svc.ENGINE_RULES.strip() if constitution_svc.engine_enabled(layout.vault_root) else None
-    if parsed.is_empty and engine_rules is None:
+    if shipped.is_empty and own.is_empty and engine_rules is None:
         return None
-    global_rules = parsed.global_body
-    if global_rules is not None and not detail:
-        global_rules = _truncate(global_rules, detail=detail)
-    return ConstitutionSection(engine_rules=engine_rules, global_rules=global_rules, scopes=sorted(parsed.sections))
+    return ConstitutionSection(
+        engine_rules=engine_rules,
+        plugin_rules=_truncate(shipped.global_body, detail=detail) if shipped.global_body is not None else None,
+        vault_rules=_truncate(own.global_body, detail=detail) if own.global_body is not None else None,
+        scopes=sorted({*shipped.sections, *own.sections}),
+    )
 
 
 __all__ = [

@@ -163,25 +163,25 @@ def test_intro_constitution_carries_global_and_scope_spine(tmp_path: Path) -> No
     )
     out = run(meta.intro(sections=["constitution"]))
     assert out.constitution is not None
-    assert "Every entity earns its structure." in (out.constitution.global_rules or "")
+    assert "Every entity earns its structure." in (out.constitution.vault_rules or "")
     assert "statements" in out.constitution.scopes
     # The scoped body is NOT inlined at connect-time.
-    assert "Confidence never becomes basis" not in (out.constitution.global_rules or "")
+    assert "Confidence never becomes basis" not in (out.constitution.vault_rules or "")
 
 
-def test_intro_constitution_without_a_vault_one_is_the_engine_rules_until_switched_off(tmp_path: Path) -> None:
-    meta, *_ = _setup(tmp_path)
-    # No constitution seed in this vault (the kernel plugin ships one, a test replaces it).
-    layout = _setup(tmp_path)[2]
-    layout.constitution_path.unlink(missing_ok=True)
+def test_intro_constitution_without_the_vaults_file_is_the_shipped_rules_engine_first(tmp_path: Path) -> None:
+    meta, _e, layout, *_ = _setup(tmp_path)
+    layout.constitution_path.unlink(missing_ok=True)  # the owner's own rules may be absent (ADR 0056)
     out = run(meta.intro(sections=["constitution"]))
     assert out.constitution is not None
-    assert out.constitution.global_rules is None
+    assert out.constitution.vault_rules is None
     assert "admission ladder" in (out.constitution.engine_rules or "")
     assert "## Writing entities" in (out.constitution.engine_rules or "")
-    assert list(out.constitution.model_dump()) == ["engine_rules", "scopes"]  # the engine's come first
+    assert list(out.constitution.model_dump()) == ["engine_rules", "plugin_rules", "scopes"]  # the engine's come first
     layout.config_path.write_text("engine_constitution: false\n", encoding="utf-8")
-    assert run(meta.intro(sections=["constitution"])).constitution is None
+    after = run(meta.intro(sections=["constitution"])).constitution
+    assert after is not None and after.engine_rules is None
+    assert (after.plugin_rules or "").startswith("This is an analyst's notebook")
 
 
 def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:

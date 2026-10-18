@@ -29,9 +29,10 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 
-from a2kay.core.layout import PROMPT_STUB
+from a2kay.core.layout import CONSTITUTION_STUB, PROMPT_STUB
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -179,7 +180,7 @@ def install_aspects(layout: VaultLayout, plugin: str, plugin_dir: Path) -> list[
 def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Path:
     """Resolve a plan entry to its destination path. A ``subdir/name`` entry lands in
     the matching `.a2kay/` subtree; a slash-less entry is a vault-root artifact
-    (e.g. ``constitution.md``, ingestion-constitution)."""
+    (none today; the constitution stub is written by :func:`install_bootstrap` itself)."""
     if "/" in rel:
         subdir, filename = rel.split("/", 1)
         return dest_dirs[subdir] / filename
@@ -221,12 +222,7 @@ def install_bootstrap(
         for yml in sorted((plugin_dir / "ontology").glob("*.yml")):
             plan[f"ontology/{yml.name}"] = yml
         plan.update(_aspect_files(name, plugin_dir))
-        # Optional plugin-level ingestion constitution seed (ingestion-constitution): a
-        # single vault-root artifact, later-plugin-overrides, skip-if-exists (never
-        # clobbers a live, accrued constitution).
-        const_seed = plugin_dir / "constitution.md"
-        if const_seed.exists():
-            plan["constitution.md"] = const_seed
+        # A plugin's `constitution.md` is NOT copied: a2kay serves it from here, always current (ADR 0056).
     jobs_src = _bootstrap_root() / "jobs"
     shipped = BOOTSTRAP_JOB_NAMES if jobs is None else tuple(j for j in BOOTSTRAP_JOB_NAMES if j in jobs)
     for job in shipped if chain else ():
@@ -245,9 +241,15 @@ def install_bootstrap(
             shutil.copyfile(src, dst)
             copied.append(rel)
 
+    # The vault's own rules start as a note to their author; never replaced, even under `force`: they are the owner's.
+    if layout.constitution_path.exists():
+        skipped.append("constitution.md")
+    else:
+        atomic_write_text(layout.constitution_path, CONSTITUTION_STUB)
+        copied.append("constitution.md")
     _write_marker(layout, chain)
     record_shipped(layout, shipped_ontology(chain))
-    record_shipped_seeds(layout, shipped_seeds(chain))
+    record_shipped_seeds(layout, shipped_seeds())
     return {"copied": copied, "skipped": skipped}
 
 
@@ -276,17 +278,12 @@ def kind_digest(path: Path) -> str | None:
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def shipped_seeds(chain: Sequence[str]) -> dict[str, str]:
-    """The owner-authored seed files a plugin chain ships, by file name under ``.a2kay/``: the text a fresh vault gets.
+def shipped_seeds() -> dict[str, str]:
+    """The owner-authored seed files every vault starts with, by file name under ``.a2kay/``: two stubs.
 
-    ``constitution.md`` comes from the last plugin in the chain that has one (none: not shipped); ``prompt.md`` is every vault's stub.
+    Neither carries a rule a2kay or a plugin ships: those are served from the installed code (ADR 0056).
     """
-    seeds = {"prompt.md": PROMPT_STUB}
-    for name in chain:
-        seed = _plugin_dir(name) / "constitution.md"
-        if seed.exists():
-            seeds["constitution.md"] = seed.read_text(encoding="utf-8")
-    return seeds
+    return {"prompt.md": PROMPT_STUB, "constitution.md": CONSTITUTION_STUB}
 
 
 def seed_path(layout: VaultLayout, name: str) -> Path:

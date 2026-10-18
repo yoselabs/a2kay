@@ -44,14 +44,14 @@ def test_l0_drops_whole_rules_and_never_cuts_one_mid_sentence(vault: Vault) -> N
     rules = [f"- Rule {n}: " + "a link label names its target and never its kind or status, " * 3 + "ever." for n in range(1, 6)]
     vault.layout.constitution_path.write_text("## global\n\n" + "\n".join(rules) + "\n", encoding="utf-8")
 
-    section, whole = discovery.constitution_section(vault.layout), discovery.constitution_section(vault.layout, detail=True)
+    section, whole = discovery.constitution_section(vault.layout, ()), discovery.constitution_section(vault.layout, (), detail=True)
     assert section is not None and whole is not None
-    l0 = section.global_rules or ""
+    l0 = section.vault_rules or ""
     shown = [line for line in l0.splitlines() if line.startswith("- ")]
     assert shown, "at least one whole rule fits"
     assert all(line in rules for line in shown), "every rule shown is whole"
     assert f"{5 - len(shown)} more paragraph(s) or rule(s) — call with detail=True" in l0
-    assert (whole.global_rules or "").count("- Rule") == 5
+    assert (whole.vault_rules or "").count("- Rule") == 5
 
 
 # --- user -------------------------------------------------------------------

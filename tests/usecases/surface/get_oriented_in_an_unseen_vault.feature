@@ -86,11 +86,39 @@ Feature: Get oriented in a vault I have never seen
       """
       {"sections": ["copilot", "constitution"]}
       """
-    Then the result field "constitution.global_rules" starts with "This is an analyst's notebook: observations are logged"
-    And the result field "constitution.global_rules" contains "Documents are ours (`doc`), theirs (`source`)"
-    And the result field "constitution.global_rules" contains "is an observation `attributed_to` them, never an assessment"
-    And the result field "constitution.global_rules" does not contain "<!--"
+    Then the result field "constitution.plugin_rules" starts with "This is an analyst's notebook: observations are logged"
+    And the result field "constitution.plugin_rules" contains "Documents are ours (`doc`), theirs (`source`)"
+    And the result field "constitution.plugin_rules" contains "is an observation `attributed_to` them, never an assessment"
+    And the result field "constitution.plugin_rules" does not contain "<!--"
+    And the result field "constitution.vault_rules" is not set
     And the result field "copilot.text" does not contain "<!--"
+
+  Scenario: The kernel's rules come from a2kay, always current, and the vault's file adds only the owner's own
+    Given the owner puts the file ".a2kay/constitution.md" in the vault containing:
+      """
+      ## global
+
+      Harbor notes name the berth first.
+
+      ## strength
+
+      - A tide table is measured, never estimated.
+      """
+    When the agent calls "intro" with:
+      """
+      {"sections": ["constitution"]}
+      """
+    Then the result field "constitution.plugin_rules" starts with "This is an analyst's notebook"
+    And the result field "constitution.vault_rules" is "Harbor notes name the berth first."
+    And the result field "constitution.scopes" contains "nature"
+    And the result field "constitution.scopes" contains "strength"
+    When the agent calls "intro" with:
+      """
+      {"kind": "observation"}
+      """
+    Then the result field "kind.constitution" contains "An observation passes five tests, in order"
+    And the result field "kind.constitution" contains "Strength describes the evidence"
+    And the result field "kind.constitution" contains "A tide table is measured, never estimated."
 
   Scenario: Before logging an observation, the agent reads the five tests it must pass
     When the agent calls "intro" with:
@@ -121,7 +149,7 @@ Feature: Get oriented in a vault I have never seen
     Then the result field "constitution.engine_rules" contains "admission ladder"
     And the result field "constitution.engine_rules" contains "three gates"
     And the result field "constitution.engine_rules" contains "Writing entities"
-    And the result field "constitution.global_rules" contains "name the berth first"
+    And the result field "constitution.vault_rules" contains "name the berth first"
     Given the owner puts the file ".a2kay/config.yml" in the vault containing:
       """
       engine_constitution: false
@@ -131,7 +159,7 @@ Feature: Get oriented in a vault I have never seen
       {"sections": ["constitution"]}
       """
     Then the result field "constitution.engine_rules" is not set
-    And the result field "constitution.global_rules" contains "name the berth first"
+    And the result field "constitution.vault_rules" contains "name the berth first"
 
   @bug:a2kay-a7sw
   Scenario: An argument the tool no longer has says the client's tool list is stale

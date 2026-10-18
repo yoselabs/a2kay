@@ -10,7 +10,11 @@ ingest it governs (``ontology.describe`` returns ``global`` + the sections whose
 matches a field the type declares), while the file stays plain markdown a human authors
 and git versions.
 
-Stateless: re-read per call (the file is small, edits rare); nothing is persisted or
+Two sources, sent in this order (ADR 0056): the rules the installed plugins ship
+(``plugin_rules``: the kernel's brief and scoped rules, read from the installed a2kay, never
+copied into a vault), then the vault's own file, which holds only its owner's rules.
+
+Stateless: re-read per call (the files are small, edits rare); nothing is persisted or
 derived. Headings other than ``global`` are matched verbatim by consumers — the parser
 does NOT validate that a heading corresponds to a real field.
 """
@@ -19,6 +23,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_markdown import Markdown
@@ -28,12 +34,13 @@ from a2kay.core.vault_config import read_vault_config
 
 if TYPE_CHECKING:
     from collections.abc import Collection
-    from pathlib import Path
 
 GLOBAL_SCOPE = "global"
+#: The plugin every other builds on: its rules come first.
+KERNEL_PLUGIN = "kernel"
 
 #: a2kay's own constitution (ADR 0042 item 12): what the engine tells every agent before the
-#: vault's rules. A vault switches it off with ``engine_constitution: false`` in its config.
+#: plugins' and the vault's rules. A vault switches it off with ``engine_constitution: false`` in its config.
 ENGINE_RULES = """\
 ## The admission ladder
 
@@ -99,6 +106,16 @@ class Constitution:
         a heading names under several fields is delivered once."""
         return list(dict.fromkeys(self.sections[scope] for scope in sorted(self.sections) if scope in field_names))
 
+    def then(self, other: Constitution) -> Constitution:
+        """This constitution followed by ``other``: each scope's bodies joined, this one's first.
+
+        The plugins' rules ``then`` the vault's own: a kind's write-time slice carries both, in that order."""
+        bodies = [b for b in (self.global_body, other.global_body) if b]
+        sections = dict(self.sections)
+        for scope, body in other.sections.items():
+            sections[scope] = f"{sections[scope]}\n\n{body}" if scope in sections else body
+        return Constitution(global_body="\n\n".join(bodies) or None, sections=sections)
+
 
 def parse(text: str) -> Constitution:
     """Split ``text`` by its ``##`` sections, isolating the ``global`` scope.
@@ -126,6 +143,25 @@ def parse(text: str) -> Constitution:
     return Constitution(global_body=global_body, sections=sections)
 
 
+def _plugin_constitution(plugin: str) -> Path:
+    return Path(str(files("a2kay.bootstrap"))) / "plugins" / plugin / "constitution.md"
+
+
+def plugin_rules(plugins: Collection[str]) -> Constitution:
+    """The rules the installed plugins ship (the kernel's brief and scoped rules), read from the installed a2kay (ADR 0056).
+
+    Never from the vault: a vault's ``constitution.md`` holds only its owner's rules, so a rule a2kay adds or
+    changes reaches every vault on the next release. The kernel comes first (every plugin builds on it), then
+    the others by name; a plugin with no ``constitution.md``, or one a2kay does not bundle, adds nothing.
+    """
+    texts = [
+        p.read_text(encoding="utf-8")
+        for name in sorted(plugins, key=lambda n: (n != KERNEL_PLUGIN, n))
+        if (p := _plugin_constitution(name)).is_file()
+    ]
+    return parse("\n\n".join(texts))
+
+
 def engine_enabled(vault_root: Path) -> bool:
     """Whether the vault leaves a2kay's own constitution in (``engine_constitution`` in its config).
     A malformed config leaves it on: intro must still orient an agent in a vault with a broken file."""
@@ -142,4 +178,4 @@ def read(path: Path) -> Constitution:
     return parse(path.read_text(encoding="utf-8"))
 
 
-__all__ = ["GLOBAL_SCOPE", "Constitution", "parse", "read", "without_comments"]
+__all__ = ["GLOBAL_SCOPE", "KERNEL_PLUGIN", "Constitution", "parse", "plugin_rules", "read", "without_comments"]

@@ -99,6 +99,17 @@ This is a personal knowledge base. Call `intro` to
 discover what is here before reading or writing.
 """
 
+#: What ``init`` writes as ``.a2kay/constitution.md``: the vault's OWN rules and nothing else (ADR 0056).
+#: a2kay sends its rules and its plugins' (the kernel's) from the code it ships, always current, before
+#: these; the file starts as this note to its author, which is never sent to an agent.
+CONSTITUTION_STUB = """\
+<!-- This vault's own rules: what binds an entity here beyond the rules a2kay and its plugins
+     (the kernel) ship. a2kay sends those first, from the version installed, and keeps them
+     current itself: they are never copied here, so do not repeat them. Write a rule under
+     `## global` (every entity) or under `## <field>` (every kind that declares the field;
+     `## doc_type, source_type` names two). A comment like this one is never sent to an agent. -->
+"""
+
 _A2KAY_SUBDIRS = ("ontology", "skills", "jobs")
 
 
@@ -172,7 +183,9 @@ class VaultLayout:
         """Ingestion constitution — cross-cutting ingest rules (ingestion-constitution).
 
         Indexer-skipped prose (like the overlays), surfaced by `meta.intro` and
-        `ontology.describe`; seeded by bootstrap, human-authored thereafter.
+        `ontology.describe` after the rules a2kay and its plugins ship. It holds only the
+        owner's own rules (ADR 0056): ``init`` writes :data:`CONSTITUTION_STUB` for a new vault;
+        it may be absent.
         """
         return self.dot_a2kay / "constitution.md"
 

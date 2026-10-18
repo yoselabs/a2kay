@@ -32,7 +32,8 @@ def run(argv: list[str]) -> None:
         metavar="KIND",
         help=(
             "replace the vault's copies of shipped kinds with the shipped ones, even where you edited them (no KIND: every one that "
-            "differs). `constitution` or `prompt` names those seed files, which a bare use never replaces. "
+            "differs). `prompt` names that seed file, which a bare use never replaces; `constitution.md` holds only your own "
+            "rules and is never replaced. "
             "Without it, a copy you did not edit is refreshed and an edited one is reported and kept"
         ),
     )

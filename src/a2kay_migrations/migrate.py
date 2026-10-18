@@ -48,10 +48,14 @@ Steps:
   ``.a2kay/shipped-kinds.yml`` tells (the digest of the shipped file the copy last equalled). An edited copy, or one that
   predates the ledger, is reported with where it differs and left, unless ``a2kay migrate --refresh-ontology [kind ...]``
   names it (no kind: every differing one). A kind the vault has and a2kay does not ship is never touched.
-- ``constitution.md`` and ``prompt.md`` are owner-authored after they are seeded, and follow the same ledger: a copy that
-  still equals the seed it last equalled is refreshed; an edited one is left, and reported only when it still teaches a
-  concept the design removed (naming which). ``--refresh-ontology constitution`` / ``prompt`` replaces an edited one;
-  a bare ``--refresh-ontology`` never touches them. A seed the owner deleted is not brought back.
+- The vault's ``constitution.md`` holds only the owner's rules (ADR 0056, ``constitution.py``): every rule in it that is
+  the text of a kernel constitution a2kay shipped is removed (a2kay sends the plugins' rules from its own code), the
+  owner's are kept in place, and the output says which. Before the seed step, so that step sees the owner's file.
+- ``constitution.md`` and ``prompt.md`` start as stubs and are owner-authored after, and follow the same ledger: a copy
+  that still equals the stub it last equalled is refreshed; an edited one is left, and reported only when it still
+  teaches a concept the design removed (naming which). ``--refresh-ontology prompt`` replaces an edited prompt; a bare
+  ``--refresh-ontology`` never touches it. ``constitution`` is not refreshable: it holds only the owner's rules, and
+  there is nothing shipped to replace them with. A seed the owner deleted is not brought back.
 
 ``a2kay migrate --dry-run`` runs every step on a copy and says what would change (:func:`plan_migration`).
 """
@@ -88,6 +92,7 @@ from a2kay.core.attachments import is_text_name
 from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
+from a2kay_migrations.constitution import split_constitution
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.observations import migrate_observations
@@ -193,6 +198,7 @@ def migrate_vault(
     tally = _Tally()
     _migrate_ontology(layout, tally)
     _refresh_shipped_kinds(layout, tally, refresh_ontology)
+    split_constitution(layout, say)
     _refresh_seed_files(layout, tally, refresh_ontology)
     positions = migrate_kinds(layout, say)
     renamed = _active_field_renames(layout)
@@ -362,7 +368,12 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
     ledger = read_ledger(layout)
     asked = set(refresh) if refresh is not None else None
     for kind in sorted(asked or ()):
-        if f"{kind}.yml" not in shipped and kind not in {"constitution", "prompt"}:
+        if kind == "constitution":
+            tally.notes.append(
+                "--refresh-ontology constitution: nothing to refresh; constitution.md holds only your own rules, and a2kay "
+                "sends the kernel's from the version installed, always current (ADR 0056)"
+            )
+        elif f"{kind}.yml" not in shipped and kind != "prompt":
             tally.notes.append(f"--refresh-ontology {kind}: a2kay does not ship a kind of that name")
     for name, src in sorted(shipped.items()):
         copy = layout.ontology_dir / name
@@ -384,15 +395,15 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
 
 
 def _refresh_seed_files(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None) -> None:
-    """Bring the vault's ``constitution.md`` and ``prompt.md`` up to the shipped seeds when the vault has not edited them.
+    """Bring the vault's ``constitution.md`` and ``prompt.md`` up to the shipped stubs when the vault has not edited them.
 
-    Same ledger as the kind files. An edited seed is the owner's: it is replaced only when ``refresh`` names it
-    (``constitution``, ``prompt``; a bare ``--refresh-ontology`` does not), and otherwise reported only if it still
-    teaches a concept the design removed.
+    Same ledger as the kind files. An edited seed is the owner's: an edited ``prompt.md`` is replaced only when ``refresh``
+    names ``prompt`` (a bare ``--refresh-ontology`` does not), an edited ``constitution.md`` never; otherwise it is
+    reported only if it still teaches a concept the design removed.
     """
-    seeds = shipped_seeds(_installed_plugins(layout))
+    seeds = shipped_seeds()
     ledger = read_ledger(layout)
-    asked = set(refresh or ())
+    asked = set(refresh or ()) & {"prompt"}
     for name, text in sorted(seeds.items()):
         copy = seed_path(layout, name)
         if not copy.is_file() or (digest := seed_digest(current := copy.read_text(encoding="utf-8"))) == seed_digest(text):
@@ -400,7 +411,11 @@ def _refresh_seed_files(layout: VaultLayout, tally: _Tally, refresh: Collection[
         if ledger.get(name) == digest or name.removesuffix(".md") in asked:
             atomic_write_text(copy, text)
             tally.notes.append(f"refreshed {name} from the one this a2kay ships")
-        elif stale := removed_concepts(current):
+        elif (stale := removed_concepts(current)) and name == "constitution.md":
+            tally.notes.append(
+                f"kept {name}: it still teaches {'; '.join(stale)}. It holds your own rules, so it was left as it is: edit it"
+            )
+        elif stale:
             tally.notes.append(
                 f"kept {name}: it still teaches {'; '.join(stale)}. It is yours, so it was left as it is: "
                 f"run `a2kay migrate --refresh-ontology {name.removesuffix('.md')}` to replace it with the shipped one "

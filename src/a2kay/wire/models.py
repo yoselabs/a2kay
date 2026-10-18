@@ -1183,18 +1183,22 @@ class AsksSection(BaseModel):
 class ConstitutionSection(BaseModel):
     """Ingestion-constitution spine for `intro` (ingestion-constitution).
 
-    Connect-time view: the `global` rules that bind every entity, plus the list of
-    non-`global` scope headings (the domains).
+    Connect-time view: the `global` rules that bind every entity, in the order they are read
+    (a2kay's, its plugins', the vault's own: ADR 0056), plus the list of non-`global` scope
+    headings (the domains) from both the plugins and the vault.
     """
 
-    #: a2kay's own rules, read before the vault's; absent when the vault switched them off.
+    #: a2kay's own rules, read first; absent when the vault switched them off.
     engine_rules: str | None = None
-    global_rules: str | None = None
+    #: The installed plugins' rules (the kernel's brief), shipped with a2kay and always current.
+    plugin_rules: str | None = None
+    #: The vault's own rules (``.a2kay/constitution.md``), the owner's, read last.
+    vault_rules: str | None = None
     scopes: list[str] = []
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("engine_rules", "global_rules"))
+        return _drop_none(handler(self), ("engine_rules", "plugin_rules", "vault_rules"))
 
 
 class ProfileBacklink(BaseModel):

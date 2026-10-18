@@ -132,7 +132,7 @@ def test_clean_slate_installs_only_the_core_kinds(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     result = install_bootstrap(layout, plugin="none")
     assert result == {
-        "copied": ["ontology/ask.yml", "ontology/profile.yml"],
+        "copied": ["ontology/ask.yml", "ontology/profile.yml", "constitution.md"],
         "skipped": [],
     }
     assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE | _CORE_INLINE
