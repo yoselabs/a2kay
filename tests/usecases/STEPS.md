@@ -226,6 +226,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the {subject} has {n:d} item(s)` | implemented | the subject is a list of that length |
 | `the {subject} is {presence}` | implemented | the subject is present and not null, or absent or null |
 | `the {subject} matches:` + JSON | implemented | subset match (see "`matches:`") |
+| `the {subject} is under {n:d} bytes` | implemented | a size budget: the subject as the client gets it (a text as itself, anything else as compact JSON) is shorter than `n` bytes of UTF-8 |
 | `the refusal suggests "{values}"` | implemented | each value is in `details.allowed`, a finding's `allowed`, or a candidate's `ref` |
 | `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |

@@ -173,6 +173,9 @@ Feature: Record a decision and link it to what it chose
       {"details": {"findings": [{"field": "status", "allowed": ["tentative", "accepted", "superseded", "reversed"]}]}}
       """
     And the refusal field "details.kind" is "decision"
+    And the refusal field "details.contract" contains "intro(kind="
+    And the refusal field "details.findings.0.spec.name" is "status"
+    And the refusal is under 2048 bytes
 
   Scenario: A tentative decision is live until the owner accepts it
     When the agent calls "create" with:

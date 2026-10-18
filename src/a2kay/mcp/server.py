@@ -27,6 +27,7 @@ from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 from a2kay.core.call_context import trace_of, via_cli_endpoint
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices
+from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
@@ -137,7 +138,12 @@ class AskNoticeMiddleware(Middleware):
 
 
 def _session_of(context: MiddlewareContext[Any]) -> str:
-    """The MCP session a call belongs to; one shared key when the transport has none."""
+    """The session a call belongs to: the one ``a2kay bridge`` names, whose proxy opens a fresh
+    MCP session per request (a2kay-6x01.6); else the MCP session; one shared key when the
+    transport has none."""
+    bridged = bridged_session()
+    if bridged is not None:
+        return bridged
     ctx = context.fastmcp_context
     try:
         return ctx.session_id if ctx is not None else "local"

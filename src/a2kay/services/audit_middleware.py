@@ -82,6 +82,14 @@ def _bridge_headers() -> dict[str, str]:
         return {}
 
 
+def bridged_session() -> str | None:
+    """The session ``a2kay bridge`` names for the client behind it, or ``None`` off the bridge.
+
+    The bridge's proxy opens a fresh MCP session per request, so the MCP session id changes on
+    every call; this is the one that stays put for the client's whole session."""
+    return _bridge_headers().get(BRIDGE_SESSION_HEADER.lower())
+
+
 #: The MCP client name the web UI introduces itself by, and the principal its calls carry
 #: (audit-log). The minimal marker: the UI is an MCP client like any other, so its
 #: ``clientInfo.name`` is what tells it apart; no separate transport or token.
@@ -305,7 +313,7 @@ def _emitter_from_self(args: tuple[Any, ...]) -> _AuditEmitter | None:
     return em if isinstance(em, _AuditEmitter) else None
 
 
-__all__ = ["_AuditEmitter", "audited", "resolve_call"]
+__all__ = ["_AuditEmitter", "audited", "bridged_session", "resolve_call"]
 
 
 # Public re-export with a friendlier name for routers.

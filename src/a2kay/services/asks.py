@@ -8,35 +8,27 @@ This module reads asks off the graph index (``answer`` and ``asked_by`` are node
 properties, ``about`` too), so neither ``intro`` nor a notice opens a file.
 
 **Notices.** :class:`AskNotices` decides the one line a tool result carries. Per
-session it keeps the asks it has announced and when it last reminded the session of
-open asks:
+session it keeps the asks it has announced and whether it has said the open count:
 
 - an ask it has not announced is announced once (``1 new ask: <question>``);
-- otherwise, when no reminder was given in the last 30 minutes, the open count;
-- otherwise nothing, so a session that postponed its asks is not told again on
-  every call.
+- otherwise the open count, once a session (a2kay-6x01.6);
+- otherwise nothing, so a session that postponed its asks is not told again.
 
 A session's first call counts every existing ask as announced: those are reached
-through the reminder and ``intro``, not announced one by one. An ask is known by id and
+through the count and ``intro``, not announced one by one. An ask is known by id and
 question together, because an id is minted as max+1 and comes back once the newest ask
 is deleted.
 """
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from a2kay.services.graph_store import GraphReads
 
 ASK_KIND = "ask"
-
-#: How often a session is reminded of asks it has already been told about.
-REMIND_EVERY_S = 30 * 60
 
 #: More asks than anyone answers; a notice and intro are read by a person.
 _SCAN_LIMIT = 10_000
@@ -74,15 +66,14 @@ def open_asks(graph: GraphReads) -> list[OpenAsk]:
 @dataclass
 class _Session:
     announced: set[tuple[str, str]]
-    reminded_at: float | None = None
+    counted: bool = False
 
 
 class AskNotices:
     """The notice line a tool result carries, per session."""
 
-    def __init__(self, *, graph: GraphReads, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, *, graph: GraphReads) -> None:
         self._graph = graph
-        self._clock = clock
         self._sessions: dict[str, _Session] = {}
 
     def line(self, session: str) -> str | None:
@@ -95,13 +86,12 @@ class AskNotices:
         new = [a for a in asks if (a.id, a.question) not in state.announced]
         # Forget answered and deleted asks, so a reused id is new again.
         state.announced = current
-        now = self._clock()
         if new:
-            # Being told of a new ask is being reminded: the count waits another 30 minutes.
-            state.reminded_at = now
+            # Being told of a new ask is being told there are asks: the count is not said after it.
+            state.counted = True
             return _new_line(new)
-        if asks and (state.reminded_at is None or now - state.reminded_at >= REMIND_EVERY_S):
-            state.reminded_at = now
+        if asks and not state.counted:
+            state.counted = True
             return f"{len(asks)} open ask{'s' if len(asks) != 1 else ''} — intro(sections=['asks'], detail=true) lists them"
         return None
 
@@ -112,4 +102,4 @@ def _new_line(new: list[OpenAsk]) -> str:
     return f"{len(new)} new ask{'s' if len(new) != 1 else ''}: {named}{more}"
 
 
-__all__ = ["ASK_KIND", "REMIND_EVERY_S", "AskNotices", "OpenAsk", "open_asks"]
+__all__ = ["ASK_KIND", "AskNotices", "OpenAsk", "open_asks"]

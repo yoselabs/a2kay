@@ -87,6 +87,16 @@ def _presence(agent: Agent, subject: str, path: str | None, presence: str) -> No
     assert is_set == (presence == "set"), f"the {subject} {path or ''} is {actual!r}"
 
 
+@then(parsers.re(_SUBJECT + r" is under (?P<budget>\d+) bytes"))
+def _under_budget(agent: Agent, subject: str, path: str | None, budget: str) -> None:
+    actual, _ = _subject(agent, subject, path)
+    assert actual is not MISSING, f"the {subject} has no {path!r}"
+    # What the client is sent: a text as itself, anything else as the compact JSON the wire carries.
+    text = actual if isinstance(actual, str) else json.dumps(actual, separators=(",", ":"), ensure_ascii=False)
+    size = len(text.encode("utf-8"))
+    assert size < int(budget), f"the {subject} {path or ''} is {size} bytes, not under {budget}"
+
+
 @then(parsers.re(_SUBJECT + " matches:"))
 def _matches(agent: Agent, subject: str, path: str | None, docstring: str) -> None:
     actual, ref = _subject(agent, subject, path)

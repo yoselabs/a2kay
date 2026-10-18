@@ -23,6 +23,26 @@ Feature: Connect an MCP client to the running server
     Then the output contains "mcp:pier-desk"
     And the output does not contain "error"
 
+  @bug:a2kay-6x01.6 @spec:asks
+  Scenario: Through the bridge the open asks are counted once, not on every call
+    Given the vault is served over HTTP
+    And the agent connects as client "pier-desk" through "a2kay bridge --port $PORT"
+    When the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Which project is scan.pdf about?", "fields": {"asked_by": "usecase", "options": ["Harbor migration", "Dock rebuild"]}}
+      """
+    Then the result field "notices" contains "1 open ask"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "notices" has 0 items
+    When the agent calls "read" with:
+      """
+      {"ref": "ask/1"}
+      """
+    Then the result field "notices" has 0 items
+
   Scenario: With no server and no login item the bridge exits and names the fix
     Given a fake "launchctl" on the path that exits 3
     When the owner runs "a2kay bridge --port $PORT --wait 1"

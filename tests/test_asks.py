@@ -3,7 +3,7 @@
 One mechanism for every decision only the owner can make. An ask is a vault file, so it
 syncs to every device; answering it is an ordinary update; the asker applies the answer
 and deletes the ask. `intro` shows the open ones, and a tool result says when a new one
-appeared — once, then a reminder at most every 30 minutes.
+appeared — once, and the open count once a session.
 """
 
 from __future__ import annotations
@@ -138,19 +138,10 @@ def test_intro_reports_zero_when_nothing_is_asked(tmp_path: Path) -> None:
 # --- notices -------------------------------------------------------------------
 
 
-class _Clock:
-    def __init__(self) -> None:
-        self.now = 1_000_000.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
 def test_a_new_ask_is_announced_once(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    clock = _Clock()
-    notices = AskNotices(graph=v.graph, clock=clock)
+    notices = AskNotices(graph=v.graph)
     assert notices.line("s1") is None  # nothing open: no reminder
 
     _ask(entity, "What is scan.pdf?")
@@ -159,28 +150,24 @@ def test_a_new_ask_is_announced_once(tmp_path: Path) -> None:
     assert notices.line("s1") is None
 
 
-def test_postponed_asks_do_not_repeat_until_the_reminder_is_due(tmp_path: Path) -> None:
+def test_the_open_count_is_said_once_a_session(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
     for i in range(3):
         _ask(entity, f"Question {i}?")
-    clock = _Clock()
-    notices = AskNotices(graph=v.graph, clock=clock)
+    notices = AskNotices(graph=v.graph)
 
     first = notices.line("s1")
     quiet = [notices.line("s1") for _ in range(10)]
-    clock.now += 31 * 60
-    later = notices.line("s1")
 
     assert first == "3 open asks — intro(sections=['asks'], detail=true) lists them"
     assert quiet == [None] * 10
-    assert later == first
 
 
 def test_sessions_are_told_separately(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    notices = AskNotices(graph=v.graph, clock=_Clock())
+    notices = AskNotices(graph=v.graph)
     notices.line("s1")
     notices.line("s2")
 

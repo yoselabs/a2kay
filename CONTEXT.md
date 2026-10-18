@@ -534,7 +534,8 @@ that is a link absorbs it. _Avoid_: inbox file, dropped file.
 `title` (the question), `about`, `options`, `answer`, `asked_by`. Open while it has no `answer`;
 answering is an ordinary update, limited to `options` when there are any. The asker (a job, or the
 engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks, and a tool
-result names a new one once, then reminds of the open count at most every 30 minutes.
+result names a new one once and says the open count once a session (through `a2kay bridge`, the
+session the bridge names).
 
 ### handle
 **The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.
