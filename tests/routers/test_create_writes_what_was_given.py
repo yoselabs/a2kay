@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.typed_errors import ValidationFailedError
+from a2kay.core.typed_errors import InvalidArgumentError, ValidationFailedError
 from tests._helpers import decider
 from tests._vault import add_timeline_companion
 
@@ -37,7 +37,7 @@ def test_a_create_holds_only_what_was_written(vault: Vault) -> None:
 
 def test_an_omitted_title_is_refused(vault: Vault) -> None:
     router, _v = vault.entity_router(), vault
-    with pytest.raises(TypeError, match="title"):
+    with pytest.raises(InvalidArgumentError, match="title"):
         asyncio.run(router.create(type_="project", id_="201", body="Notes.\n"))  # type: ignore[call-arg]
 
 

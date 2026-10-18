@@ -92,6 +92,7 @@ _FROZEN_ERROR_TABLE = {
     "CursorMismatchError": ("cursor_mismatch", "input"),
     "DerivedStoreDamagedError": ("index_drift", "infra"),
     "DoubleEscapedBodyError": ("double_escaped_body", "input"),
+    "DependencyFailedError": ("dependency_failed", "input"),
     "DuplicateValueError": ("duplicate_value", "input"),
     "EntityUnreadableError": ("entity_unreadable", "infra"),
     "GitError": ("git_failed", "infra"),

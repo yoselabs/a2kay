@@ -1,0 +1,144 @@
+@agent @spec:entity-crud @spec:vault-history @spec:id-links
+Feature: File many entities in one call
+  An agent filing a whole meeting or project sends its entities as one batch: what they share is
+  said once in `defaults`, an item names another by the `$name` it was given in `ref_as`, and each
+  item gets its own ref or its own refusal. The batch lands as one commit.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+
+  Scenario: The agent files a source, what it says and an assessment on it in one call
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "derived_from": ["$survey"]}},
+        "items": [
+          {"type": "source", "title": "Quay survey", "ref_as": "survey", "parent": null},
+          {"title": "Robin: gauge 3 reads 40 cm high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
+          {"title": "Robin: berth 2 floods at spring tide", "ref_as": "berth", "body": "## Observed\nBerth 2 flooded on the spring tide.\n"},
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$gauge", "$berth"]}, "body": "## Why\nThe gauges read high: [[$gauge]].\n"}
+        ]
+      }
+      """
+    Then the result field "results.*.ref" is "source/quay-survey, observation/robin-gauge-3-reads-40-cm-high, observation/robin-berth-2-floods-at-spring-tide, assessment/1"
+    And the entity "observation/robin-gauge-3-reads-40-cm-high" matches:
+      """
+      {"ancestors": [{"ref": "project/7"}], "fields": {"date": "2026-10-09", "attributed_to": [{"ref": "person/robin"}], "derived_from": [{"ref": "source/quay-survey"}]}}
+      """
+    And the entity "assessment/1" matches:
+      """
+      {"ancestors": [{"ref": "project/7"}], "fields": {"evidence": [{"ref": "observation/robin-gauge-3-reads-40-cm-high"}, {"ref": "observation/robin-berth-2-floods-at-spring-tide"}]}}
+      """
+    And the entity "assessment/1" field "body" contains "[[observation/robin-gauge-3-reads-40-cm-high]]"
+    And the entity "source/quay-survey" field "ancestors" has 0 items
+    When the owner runs "git show -s --format=%(trailers:only,unfold) HEAD"
+    Then the output contains "A2kay-Entity: kay://entity/source/quay-survey"
+    And the output contains "A2kay-Entity: kay://entity/assessment/1"
+
+  Scenario: A refused item leaves the others written, and an item that names it is refused too
+    Given a source "Quay survey" with:
+      """
+      {"id": "quay-survey"}
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]}},
+        "items": [
+          {"title": "Robin: gauge 3 reads 40 cm high", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
+          {"title": "Robin: the berth floods", "ref_as": "berth", "fields": {"derived_from": null}, "body": "## Observed\nBerth 2 flooded.\n"},
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$berth"]}, "body": "## Why\nIt floods.\n"},
+          {"title": "Robin: crane 4 is idle", "body": "## Observed\nCrane 4 stood idle all week.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "results.1.code" is "validation_failed"
+    And the result field "results.1.message" contains "derived_from"
+    And the result field "results.2.code" is "dependency_failed"
+    And the result field "results.2.message" contains "$berth"
+    And the result field "results.3.ref" is "observation/robin-crane-4-is-idle"
+    And "assessment/1" does not exist
+
+  Scenario: An item may name one listed after it, but not a name no item was given
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"parent": "project/7"},
+        "items": [
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"depends_on": ["$tide"]}, "body": "## Why\nThe tide rises.\n"},
+          {"type": "assessment", "title": "Spring tides are rising", "ref_as": "tide", "body": "## Why\nThe gauges say so.\n"},
+          {"type": "assessment", "title": "Cranes need moving", "fields": {"depends_on": ["$quay"]}, "body": "## Why\nThe quay moves.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "assessment/2"
+    And the result field "results.1.ref" is "assessment/1"
+    And the entity "assessment/2" matches:
+      """
+      {"fields": {"depends_on": [{"ref": "assessment/1"}]}}
+      """
+    And the result field "results.2.code" is "invalid_argument"
+    And the result field "results.2.message" contains "$quay"
+
+  Scenario: Items that name each other are refused, with how to link them instead
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "assessment", "parent": "project/7"},
+        "items": [
+          {"title": "The quay needs raising", "ref_as": "quay", "fields": {"contradicts": ["$keep"]}, "body": "## Why\nIt floods.\n"},
+          {"title": "The quay can stay", "ref_as": "keep", "fields": {"contradicts": ["$quay"]}, "body": "## Why\nIt drains.\n"}
+        ]
+      }
+      """
+    Then the result field "results.*.code" is "dependency_failed, dependency_failed"
+    And the result field "results.0.hint" contains "update"
+    And "assessment/1" does not exist
+
+  Scenario: A batch sent again after a timeout returns the entities the first one wrote
+    Given a source "Quay survey" with:
+      """
+      {"id": "quay-survey"}
+      """
+    And the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]}},
+        "items": [
+          {"title": "Robin: gauge 3 reads 40 cm high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$gauge"]}, "body": "## Why\nIt floods.\n"}
+        ]
+      }
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]}},
+        "items": [
+          {"title": "Robin: gauge 3 reads 40 cm high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$gauge"]}, "body": "## Why\nIt floods.\n"}
+        ]
+      }
+      """
+    Then the result field "results.*.ref" is "observation/robin-gauge-3-reads-40-cm-high, assessment/1"
+    And the result field "results.*.changed" is "false, false"
+    And "assessment/2" does not exist
+
+  Scenario: A batch that also names a single entity is refused before anything is written
+    When the agent calls "create" with:
+      """
+      {"type": "assessment", "title": "The quay needs raising", "items": [{"type": "assessment", "title": "Spring tides are rising"}]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "items"
+    And "assessment/1" does not exist

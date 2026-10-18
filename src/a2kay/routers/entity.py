@@ -27,7 +27,7 @@ import contextlib
 import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
 
 from any_markdown import Markdown, WikiLink, parse_one
 from lean_wire import is_empty
@@ -43,6 +43,8 @@ from a2kay.core.link import Link
 from a2kay.core.lists import ITEM_KIND
 from a2kay.core.sensitivity import parse_level, rank, require_visible
 from a2kay.core.typed_errors import (
+    A2KayError,
+    DependencyFailedError,
     IdExistsError,
     InvalidArgumentError,
     LinkTargetKindError,
@@ -59,6 +61,7 @@ from a2kay.core.vault_config import ROOT_KIND, read_vault_config
 from a2kay.core.version import partial, unseal
 from a2kay.core.write_plan import create_fields, members, own_keys, plan_update
 from a2kay.routers import _base as verb
+from a2kay.routers import entity_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args
 from a2kay.services import addressing
@@ -81,9 +84,11 @@ from a2kay.wire.models import (
     AttachmentResult,
     BodyEdit,
     BodyFile,
+    CreateBatchResult,
     CreateResult,
     DeleteResult,
     EntityRead,
+    ItemRefusal,
     Sensitive,
     WriteResult,
 )
@@ -225,27 +230,51 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     # --- writes -----------------------------------------------------------
 
+    @overload
+    async def create(
+        self,
+        *,
+        type_: str,
+        title: str,
+        id_: str | None = None,
+        parent: str | None = None,
+        fields: dict[str, Any] | None = None,
+        body: str | None = None,
+        attach: Attach | None = None,
+    ) -> CreateResult: ...
+    @overload
+    async def create(self, *, items: list[dict[str, Any]], defaults: dict[str, Any] | None = None) -> CreateBatchResult: ...
     @verb.write(hints=verb.ADDS)
     @audited("entity.create")
     async def create(
         self,
         *,
-        type_: Annotated[str, Field(alias="type")],
-        title: str,
+        type_: Annotated[str | None, Field(alias="type")] = None,
+        title: str | None = None,
         id_: Annotated[str | None, Field(alias="id")] = None,
         parent: str | None = None,
         fields: dict[str, Any] | None = None,
         body: str | None = None,
         attach: Attach | None = None,
         body_file: BodyFile | None = None,
-    ) -> CreateResult:
+        items: list[dict[str, Any]] | None = None,
+        defaults: dict[str, Any] | None = None,
+    ) -> CreateResult | CreateBatchResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
         a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that expects a body
         is refused without one. `body_file` reads it from a text file in the vault or an attach folder
         (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
         is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write
-        earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity.
+        earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in
+        one commit: `items` (up to 100 creates, no `attach`), and `defaults` (their shared type, parent, fields; an
+        item's own win). An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
+        result or refusal, in order.
         """
+        if items is not None or defaults is not None:
+            return await self._create_batch(items, defaults, single=(type_, title, id_, parent, fields, body, attach, body_file))
+        if type_ is None or title is None:
+            msg = "invalid_argument: create takes `type` and `title`, or `items`"
+            raise InvalidArgumentError(msg, details={"argument": "type" if type_ is None else "title"})
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file)
         body = self._read_body_file(args.body_file) if args.body_file is not None else body
         visibility = base_visibility(current_call())
@@ -283,6 +312,51 @@ class EntityRouter(EntityHelpers, verb.Router):
             candidates=found or None,
             body_sha256=_sha256(entity.body) if args.body_file is not None else None,
         )
+
+    async def _create_batch(
+        self, items: Sequence[object] | None, defaults: Mapping[str, Any] | None, *, single: Sequence[object]
+    ) -> CreateBatchResult:
+        """``create(items=…)``: each item a create of its own, in an order where it follows the items
+        it names, all inside one write scope, so the batch is one commit (ADR 0061). A refused item
+        refuses the items that name it and nothing else."""
+        if items is None or any(not is_empty(a) for a in single):
+            msg = "invalid_argument: send `items` (with `defaults`), or one entity's `type` and `title`, not both"
+            raise InvalidArgumentError(msg, details={"argument": "items"})
+        steps = entity_batch.plan(items, defaults, self._field_names)
+        sequence, looped = entity_batch.order(steps)
+        outcomes: dict[int, CreateResult | ItemRefusal] = {i: _refusal(e) for i, e in looped.items()}
+        refs: dict[str, str] = {}
+        async with self._store.write():
+            for i in sequence:
+                outcome = outcomes[i] = await self._create_step(steps[i], refs)
+                name = steps[i].ref_as
+                if isinstance(outcome, CreateResult) and name is not None:
+                    refs[name] = outcome.ref
+        return CreateBatchResult(results=[outcomes[i] for i in range(len(steps))])
+
+    async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str]) -> CreateResult | ItemRefusal:
+        """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was
+        not written."""
+        if step.refusal is not None:
+            return _refusal(step.refusal)
+        missing = [n for n in step.needs if n not in refs]
+        if missing:
+            listed = ", ".join(f"${n}" for n in missing)
+            msg = f"dependency_failed: items[{step.index}] names {listed}, which was not created"
+            hint = "fix the item it names, then send both again"
+            return _refusal(DependencyFailedError(msg, hint=hint, details={"item": step.index, "needs": missing}))
+        sent: dict[str, Any] = entity_batch.bind(step.create, refs)
+        try:
+            return await self.create(
+                type_=sent["type_"], title=sent["title"], id_=sent["id_"], parent=sent["parent"], fields=sent["fields"], body=sent["body"]
+            )
+        except A2KayError as exc:
+            return _refusal(exc)
+
+    def _field_names(self, kind: str) -> frozenset[str] | None:
+        """The fields ``kind`` takes; ``None`` when there is no such kind."""
+        schema = self._ontology.schemas.get(kind)
+        return frozenset(f.name for f in schema.fields) if schema is not None else None
 
     def _apply_create(
         self,
@@ -1041,6 +1115,11 @@ def _deduplicated(entity: Entity) -> CreateResult:
         changed=False,
         warnings=[f"deduplicated: an identical create made {ref} moments ago; this is that entity"],
     )
+
+
+def _refusal(exc: A2KayError) -> ItemRefusal:
+    """A batch item's refusal: the error a single create would have returned, without ``details``."""
+    return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint)
 
 
 @contextlib.contextmanager

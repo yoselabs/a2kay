@@ -735,6 +735,16 @@ server's envelope (`created`, `updated`, `version`, `attachments`, each with its
 the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMeta`
 (`wire/models.py`), built once by `services/entity_view.py`.
 
+### batch create
+`create(items=[…], defaults={…})`: up to 100 creates in one call and one commit (ADR 0061). Each item takes
+a single create's arguments but `attach`; `defaults` holds the `type`, `parent` and `fields` they share (an
+item's own value wins, its null drops a default; a default field applies only to kinds that have it, and never
+to the item it names). An item's `ref_as: "x"` makes it **`$x`** — a whole string, or `[[$x]]` — in the other
+items' `parent`, fields and body; the items run in an order where each follows the ones it names. The result is
+`results`, one per item in the order sent: its create's result, or an **item refusal** (`code`, `message`,
+`hint`). A refused item refuses only the items naming it (`dependency_failed`), as do items naming each other.
+Each item is an ordinary create, so a resent batch returns the first entities. Code: `routers/entity_batch.py`.
+
 ### find
 The one MCP read-path: `text` (the search tiers `name` / `text` / `partial` / `related`), `type`, `parent`
 (`"/"` = the roots), `backlinks_of`, `outgoing_of` with `edge`, `where` with operator suffixes

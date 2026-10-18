@@ -127,7 +127,8 @@ class JobContext:
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> CreateResult:
-        return _run(self._entity.create(**kwargs), self._job)
+        # `create` answers a batch in another shape; a job sends one entity, so it gets a `CreateResult`.
+        return _run(cast("Awaitable[CreateResult]", self._entity.create(**kwargs)), self._job)
 
     def update(self, **kwargs: Any) -> WriteResult:
         return _run(self._entity.update(**kwargs), self._job)

@@ -315,6 +315,14 @@ class InvalidArgumentError(A2KayError, ValueError):
     code = "invalid_argument"
 
 
+class DependencyFailedError(A2KayError):
+    """A batch item names, by ``$name``, an item that was refused or that names it back, so
+    it was not tried. ``details``: ``item``, ``needs`` (the ``$names``)."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "dependency_failed"
+
+
 class UnknownArgumentError(A2KayError):
     """A call names an argument the tool does not have: the client's tool list is older than
     the server's (mcp-surface). ``details``: ``argument``, ``tool``."""

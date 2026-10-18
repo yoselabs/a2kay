@@ -1,0 +1,94 @@
+"""A batch create's plan (ADR 0061): defaults merged per item, ``$name`` found and bound, the order."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.routers.entity_batch import MAX_ITEMS, bind, order, plan
+
+_FIELDS = {"observation": frozenset({"date", "derived_from", "attributed_to"}), "source": frozenset({"date", "derived_from"})}
+
+
+def _declared(kind: str) -> frozenset[str] | None:
+    return _FIELDS.get(kind)
+
+
+@pytest.mark.parametrize(
+    ("items", "defaults", "argument"),
+    [
+        ([], None, "items"),
+        ([{"type": "source", "title": f"S{i}"} for i in range(MAX_ITEMS + 1)], None, "items"),
+        ([{"type": "source", "title": "A", "ref_as": "s"}, {"type": "source", "title": "B", "ref_as": "s"}], None, "items[1].ref_as"),
+        ([{"type": "source", "title": "A", "ref_as": "1st"}], None, "items[0].ref_as"),
+        ([{"type": "source", "title": "A"}], {"fields": {"attributed_to": ["person/robin"]}}, "defaults.fields"),
+        ([{"type": "source", "title": "A"}], {"attach": {}}, "defaults.attach"),
+    ],
+    ids=["no items", "too many", "a name twice", "not a name", "a default no kind takes", "an unknown default"],
+)
+def test_a_call_wide_fault_refuses_the_whole_call(items: list[Any], defaults: dict[str, Any] | None, argument: str) -> None:
+    with pytest.raises(InvalidArgumentError) as refused:
+        plan(items, defaults, _declared)
+    assert refused.value.details["argument"] == argument
+
+
+@pytest.mark.parametrize(
+    ("item", "message"),
+    [
+        ({"title": "A"}, "has no type"),
+        ({"type": "source"}, "items[0].title field required"),
+        ({"type": "source", "title": "A", "attach": {"local_file": "x"}}, "items[0].attach is not an argument an item takes"),
+        ({"type": "source", "title": "A", "parent": "$nobody"}, "$nobody, which no item is given"),
+    ],
+    ids=["no type", "no title", "attach", "an unknown name"],
+)
+def test_a_fault_in_one_item_refuses_that_item(item: dict[str, Any], message: str) -> None:
+    (step,) = plan([item], None, _declared)
+    assert step.refusal is not None
+    assert message in str(step.refusal)
+
+
+def test_an_items_own_values_win_and_null_drops_a_default() -> None:
+    defaults = {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"]}}
+    items = [{"title": "A", "parent": None, "fields": {"date": "2026-10-10", "attributed_to": None}}, {"type": "source", "title": "B"}]
+    first, second = plan(items, defaults, _declared)
+    assert (first.create["parent"], first.create["fields"]) == (None, {"date": "2026-10-10"})
+    # A default field goes only to the kinds that take it.
+    assert (second.create["type_"], second.create["parent"], second.create["fields"]) == ("source", "project/7", {"date": "2026-10-09"})
+
+
+def test_a_default_that_names_the_item_itself_is_left_off_it() -> None:
+    defaults = {"type": "observation", "fields": {"derived_from": ["$s"]}}
+    source, claim = plan([{"type": "source", "title": "S", "ref_as": "s"}, {"title": "C"}], defaults, _declared)
+    assert (source.create["fields"], source.needs) == ({}, ())
+    assert (claim.create["fields"], claim.needs) == ({"derived_from": ["$s"]}, ("s",))
+
+
+def test_the_order_puts_a_named_item_first_and_refuses_a_loop() -> None:
+    items = [
+        {"type": "source", "title": "A", "fields": {"derived_from": ["$b"]}},
+        {"type": "source", "title": "B", "ref_as": "b"},
+        {"type": "source", "title": "C", "ref_as": "c", "fields": {"derived_from": ["$d"]}},
+        {"type": "source", "title": "D", "ref_as": "d", "fields": {"derived_from": ["$c"]}},
+    ]
+    sequence, looped = order(plan(items, None, _declared))
+    assert sequence == [1, 0]
+    assert sorted(looped) == [2, 3]
+    assert looped[2].code == "dependency_failed"
+
+
+@pytest.mark.parametrize(
+    ("value", "bound"),
+    [
+        ("$s", "source/quay"),
+        ("[[$s]] and [[$s|the survey]]", "[[source/quay]] and [[source/quay|the survey]]"),
+        (["$s", {"to": "$s"}], ["source/quay", {"to": "source/quay"}]),
+        ("costs $5 or $s each", "costs $5 or $s each"),
+        (3, 3),
+    ],
+    ids=["whole", "links", "nested", "inside text", "not text"],
+)
+def test_bind_puts_the_ref_in_place_of_its_name(value: Any, bound: Any) -> None:
+    assert bind(value, {"s": "source/quay"}) == bound

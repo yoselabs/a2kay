@@ -57,7 +57,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity.",
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in one commit: `items` (up to 100 creates, no `attach`), and `defaults` (their shared type, parent, fields; an item's own win). An item with ref_as \"x\" is \"$x\" in the others' parent, fields and body. Returns each item's result or refusal, in order.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -138,6 +138,17 @@
       }
      ]
     },
+    "defaults": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "fields": {
      "anyOf": [
       {
@@ -159,6 +170,20 @@
       }
      ]
     },
+    "items": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "parent": {
      "anyOf": [
       {
@@ -170,16 +195,26 @@
      ]
     },
     "title": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "type": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
-   "required": [
-    "type",
-    "title"
-   ],
    "type": "object"
   },
   "meta": {

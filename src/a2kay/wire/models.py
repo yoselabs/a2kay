@@ -586,6 +586,24 @@ class CreateResult(WriteResult):
     candidates: list[Candidate] | None = None
 
 
+class ItemRefusal(_Lean):
+    """One batch item that was not written: the refusal a single ``create`` of it would have
+    returned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("hint",)
+
+    code: str
+    message: str
+    hint: str | None = None
+
+
+class CreateBatchResult(BaseModel):
+    """What ``create(items=…)`` returns: one entry per item, in the order sent — the item's
+    :class:`CreateResult`, or its :class:`ItemRefusal`."""
+
+    results: list[CreateResult | ItemRefusal]
+
+
 class FeedbackResult(BaseModel):
     """Result of a ``feedback`` write — the persisted friction report (feedback-loop).
 
@@ -1350,6 +1368,7 @@ __all__ = [
     "ConstitutionSection",
     "ConstitutionSetResult",
     "CopilotSection",
+    "CreateBatchResult",
     "CreateResult",
     "DeleteResult",
     "DeletedType",
@@ -1369,6 +1388,7 @@ __all__ = [
     "InlineCount",
     "InstanceInfo",
     "IntroResult",
+    "ItemRefusal",
     "JobRunReport",
     "JobStatusReport",
     "JobSummary",

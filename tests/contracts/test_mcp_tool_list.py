@@ -14,7 +14,9 @@ of ``list_tools()`` with unset members left out:
   created yet waits; find and intro said with fewer words to pay for it, 12,260 B;
 - kernel kinds renamed (ADR 0053): update's example names an ``observation``, five bytes more;
 - a body from a local file (a2kay-6x01.1): ``body_file`` on create and update, paid for by leaving
-  ``"default": null`` out of every schema (600 B) and descriptions on one line, 12,006 B (``SNAPSHOT``).
+  ``"default": null`` out of every schema (600 B) and descriptions on one line, 12,006 B;
+- batch writes (ADR 0061): ``create`` takes ``items`` and ``defaults`` (``SNAPSHOT``); the budget moves up, the
+  first raise: one call instead of hundreds pays for itself in the first filing job.
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
@@ -34,7 +36,7 @@ if TYPE_CHECKING:
 
 SNAPSHOT = Path(__file__).parent / "mcp_tool_list.snapshot.json"
 #: The budget every agent context pays for a2kay's tool list.
-BUDGET = 12_288
+BUDGET = 13_312
 
 #: (readOnly, destructive, idempotent) per tool — design D6. openWorld is false for all.
 HINTS: dict[str, tuple[bool, bool, bool]] = {
