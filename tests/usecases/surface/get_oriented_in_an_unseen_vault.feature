@@ -144,7 +144,7 @@ Feature: Get oriented in a vault I have never seen
       {"kind": "observation"}
       """
     Then the result field "kind.constitution" contains "An observation passes five tests, in order"
-    And the result field "kind.constitution" contains "sets its `last_seen`"
+    And the result field "kind.constitution" contains "set `last_seen`"
     And the result field "kind.constitution" does not contain "**`source` is shared; `doc` is owned.**"
     When the agent calls "intro" with:
       """

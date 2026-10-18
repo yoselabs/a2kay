@@ -610,8 +610,9 @@ it. Not a report (that is a doc).
 
 ### observation
 **One dated, attributed act: what someone said, did or measured**, true even if the words were wrong.
-Who said it is `attributed_to`; the record it came from is `derived_from`, which it always names (a call,
-source, doc, inbox item, journal or experiment). It passes five tests (act, task, one point, new, bears: the
+Who said it is `attributed_to`; the record it came from is `derived_from` (a call, source, doc, inbox item,
+journal or experiment), or, when no record exists any more, `source_lost`: a short plain-text reason. Exactly
+one of the two (ADR 0062); the doctor counts the `source_lost` ones as an info-level list to work down. It passes five tests (act, task, one point, new, bears: the
 kernel constitution's `## nature`). `nature` is how it was got (said, observed, measured, estimated,
 simulated), never its force. Filed under the month it happened. A fact about an org is an observation
 `about` it. It can go stale but cannot be wrong about having happened (ADR 0055).

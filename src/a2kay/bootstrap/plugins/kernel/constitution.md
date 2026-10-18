@@ -49,10 +49,12 @@ An observation passes five tests, in order; one failed and it is not one:
 1. Act: it reads "on <date>, <who> said, did or measured <p>" and stays true if <p> is false. Asserting <p> ourselves is an assessment.
 2. Task: <p> is about the work, not the conversation. Greetings, agenda, "can you hear me" are nothing; topic and attendees are the call's fields.
 3. One point: one speaker, one occasion, one point, rewritten to stand alone (names for pronouns, absolute dates, units, the denominator). Split only when each half would be cited alone.
-4. New: `find` the title first; `create` returns near matches. Same speaker and point: no new one; a later occasion adds its record to that observation's `derived_from` and sets its `last_seen`. Same point, another speaker: a new one that `restates` it. Taken back: `superseded_by`.
+4. New: `find` the title first; `create` returns near matches. Same speaker and point: no new one; add the later record to its `derived_from` and set `last_seen`. Same point, another speaker: a new one that `restates` it. Taken back: `superseded_by`.
 5. Bears: it is evidence for a live assessment, option, decision or question, or its date or speaker will be cited, or the owner asked. Otherwise it stays in the record's body.
 
 A current fact with no date to cite is the holder's field; two entities with nothing to cite are a link, not an observation. `nature`: said, observed, measured, estimated (a hedge is content), simulated (a model's number is never measured).
+
+Cite the record in `derived_from`, or say in `source_lost` why none exists; never both.
 
 ## evidence
 

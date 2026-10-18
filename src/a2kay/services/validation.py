@@ -142,6 +142,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "unresolved_deictic": "warn",
     # Same speaker, near-identical title, nothing linking the two (ADR 0055): advice; the server never merges.
     "near_duplicate": "warn",
+    # An entity that says its source is lost (ADR 0062): listed by the doctor as a count to work down. Info.
+    "source_lost": "info",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -609,6 +611,23 @@ def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: 
     return out
 
 
+def _check_exactly_one(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
+    """An ``exactly_one`` rule: one of its fields has content, not none and not both (ADR 0062)."""
+    out: list[Finding] = []
+    for rule in schema.exactly_one:
+        held = [name for name in rule.fields if _has_content(frontmatter.get(name))]
+        if len(held) == 1:
+            continue
+        options = " or ".join(rule.fields)
+        hint = f" — {rule.hint}" if rule.hint else ""
+        if held:
+            reason = f"give exactly one of {options}, not both: if you have a source, cite it{hint}"
+            out.append(Finding("invalid_value", reason, field=held[-1]))
+        else:
+            out.append(Finding("required_field", f"missing:one of {options}{hint}", field=rule.fields[0]))
+    return out
+
+
 def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
     """A field declaring ``one_of: <list field>`` holds one of that list's values."""
     findings: list[Finding] = []
@@ -964,6 +983,7 @@ class ValidationService:
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
             *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins()),
             *_check_conditions(schema, frontmatter, body),
+            *_check_exactly_one(schema, frontmatter),
             *(_check_item_fields(self._schemas.values(), frontmatter) if type_ == LIST_KIND else ()),
             *_check_id(schema, entity.id),
             *entity_findings(entity.model_copy(update={"fields": frontmatter}), schema, self._schemas, names, held),

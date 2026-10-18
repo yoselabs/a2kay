@@ -103,7 +103,8 @@ def test_an_edited_kind_file_gains_the_month_folders_the_methods_and_the_source(
     assert kind["root_pattern"] == "Observations/{yyyy}/{mm}/{slug}.md"
     assert fields["nature"]["enum"] == ["said", "observed", "measured", "estimated", "simulated"]
     assert fields["attributed_to"]["type"] == "set[link[person|org]]"
-    assert fields["derived_from"]["required"] is True
+    assert {"derived_from", "source_lost"} <= fields.keys()
+    assert kind["exactly_one"][0]["fields"] == ["derived_from", "source_lost"]
     assert {"last_seen", "about_time", "restates"} <= fields.keys()
     assert kind["novelty"] == {"speaker": "attributed_to", "seen": "last_seen"}
     assert "# ours" in (layout.ontology_dir / "observation.yml").read_text(encoding="utf-8")

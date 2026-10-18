@@ -492,6 +492,17 @@ def near_duplicates(entities: Sequence[Entity], schemas: Mapping[str, EntityType
     return out
 
 
+def sources_lost(entities: Sequence[Entity]) -> list[ContentFinding]:
+    """``source_lost``: an entity saying why it cites no source (ADR 0062), one finding each, so the
+    doctor's count is the list the owner works down."""
+    out: list[ContentFinding] = []
+    for entity in entities:
+        why = entity.fields.get("source_lost")
+        if isinstance(why, str) and why.strip():
+            out.append(ContentFinding("source_lost", entity.type, f"{short_ref(entity)}: source lost: {' '.join(why.split())}"))
+    return out
+
+
 def _linked(first: Entity, second: Entity) -> bool:
     """Whether either entity's fields link the other."""
     a, b = short_ref(first), short_ref(second)
@@ -507,6 +518,7 @@ def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityTyp
         check: CheckName = "duplicate_entity" if how == "same title" else "duplicate_body"
         out.append(ContentFinding(check, members[0].type, f"{refs}: {how}"))
     out.extend(near_duplicates(entities, schemas))
+    out.extend(sources_lost(entities))
     return out
 
 
@@ -533,6 +545,7 @@ __all__ = [
     "normalized_title",
     "path_links",
     "short_ref",
+    "sources_lost",
     "title_overlap",
     "twin_findings",
 ]

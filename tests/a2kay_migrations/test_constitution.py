@@ -13,8 +13,10 @@ from a2kay.core.layout import CONSTITUTION_STUB
 from a2kay_migrations.constitution import shipped_versions, strip_kernel_rules
 from a2kay_migrations.migrate import migrate_vault, plan_migration
 
-_KERNEL = Path(str(files("a2kay.bootstrap"))) / "plugins" / "kernel" / "constitution.md"
-_NATURE = _KERNEL.read_text(encoding="utf-8").split("## nature", 1)[1].split("## evidence", 1)[0]
+#: The text a vault was seeded with: the last one in the shipped list (the list is final, ADR 0056), not the
+#: current file, which a later change may edit.
+_SEEDED = Path(str(files("a2kay_migrations"))) / "kernel_constitutions" / "11-fb4c5e7.md"
+_NATURE = _SEEDED.read_text(encoding="utf-8").split("## nature", 1)[1].split("## evidence", 1)[0]
 
 #: A fictional owner's file: the kernel's text as an older init seeded it (rewrapped, one rule renamed by hand
 #: from `claim`), with the owner's own rules between.

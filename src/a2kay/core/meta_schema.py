@@ -124,6 +124,19 @@ META_SCHEMA: dict[str, Any] = {
             "additionalProperties": False,
             "properties": {"speaker": {"type": "string", "minLength": 1}, "seen": {"type": "string", "minLength": 1}},
         },
+        # Exactly one of several fields has content (ADR 0062).
+        "exactly_one": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["fields"],
+                "additionalProperties": False,
+                "properties": {
+                    "fields": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+                    "hint": {"type": "string"},
+                },
+            },
+        },
         # What is required while a field has a value (ontology-v2 D9).
         "conditions": {
             "type": "array",
@@ -177,6 +190,7 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_field_reasons(raw.get("fields"), "fields"))
     reasons.extend(_key_reasons(raw))
     reasons.extend(_condition_reasons(raw))
+    reasons.extend(_exactly_one_reasons(raw))
     reasons.extend(_unique_reasons(raw))
     reasons.extend(_time_reasons(raw))
     reasons.extend(_summary_reasons(raw))
@@ -229,6 +243,20 @@ def _unique_reasons(raw: dict[str, Any]) -> list[str]:
         return []
     names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
     return [f"unique:{name!r} is not a field of this kind" for name in cast("list[object]", unique) if name not in names]
+
+
+def _exactly_one_reasons(raw: dict[str, Any]) -> list[str]:
+    """An ``exactly_one`` rule names only fields the kind declares."""
+    rules = raw.get("exactly_one")
+    if not isinstance(rules, list):
+        return []
+    names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
+    reasons: list[str] = []
+    for i, item in enumerate(cast("list[object]", rules)):
+        listed = cast("dict[str, Any]", item).get("fields") if isinstance(item, dict) else None
+        if isinstance(listed, list):
+            reasons.extend(f"exactly_one.{i}:{n!r} is not a field of this kind" for n in cast("list[object]", listed) if n not in names)
+    return reasons
 
 
 def _condition_reasons(raw: dict[str, Any]) -> list[str]:

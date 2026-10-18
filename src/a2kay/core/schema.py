@@ -58,7 +58,7 @@ class _Spec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-Severity = Literal["warn", "block"]
+Severity = Literal["info", "warn", "block"]
 CheckName = Literal[
     "required_field",
     "body_policy",
@@ -100,6 +100,8 @@ CheckName = Literal[
     "unresolved_deictic",
     # Two entities of a kind that declares `novelty` say one thing: same speaker, near-identical title (ADR 0055).
     "near_duplicate",
+    # An entity says honestly that its source is lost (ADR 0062): a count the owner works down. Info.
+    "source_lost",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -331,6 +333,19 @@ class Condition(_Spec):
         return {*self.when, *self.require, *self.require_one_of, *self.disallow}
 
 
+class ExactlyOne(_Spec):
+    """Exactly one of ``fields`` has content on every entity of the kind (ADR 0062): a source cited, or
+    honestly said to be lost. ``hint`` says how to satisfy it, and is in the refusal."""
+
+    fields: tuple[str, ...]
+    hint: str = ""
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = prune_dict(handler(self))
+        return written
+
+
 class EntityType(_Spec):
     """Full in-memory shape of an ontology type — and the shape of its ``.yml`` file.
 
@@ -362,6 +377,8 @@ class EntityType(_Spec):
     on_create_emit: tuple[str, ...] = ()
     #: What is required while a field has a value — see :class:`Condition`.
     conditions: tuple[Condition, ...] = ()
+    #: Sets of fields of which exactly one must have content — see :class:`ExactlyOne`.
+    exactly_one: tuple[ExactlyOne, ...] = ()
     #: Fields no two entities of this kind may share a value of (a source's ``url``).
     unique: tuple[str, ...] = ()
     #: The ``datetime`` field(s) holding when it happened — the kind's domain time

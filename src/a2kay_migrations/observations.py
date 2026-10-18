@@ -6,7 +6,8 @@ The step converts a vault in one idempotent pass and says in a sentence what it 
   (the shipped-kind step); an edited one is retargeted: its patterns gain the month folders
   (``{parent_path}/observations/{yyyy}/{mm}/{slug}.md``, and the root pattern ``Observations/{yyyy}/{mm}/{slug}.md``),
   ``nature`` takes the five methods, ``attributed_to`` becomes a set, and the fields it lacks (``last_seen``,
-  ``about_time``, ``restates``, the required ``derived_from``) and ``novelty`` are added from the shipped kind.
+  ``about_time``, ``restates``, ``derived_from`` and ``source_lost``), ``exactly_one`` (one of the two, ADR 0062)
+  and ``novelty`` are added from the shipped kind.
   The pattern change and the moves land in one step: a file in a month folder under the old pattern would be unplaced.
 - **The files.** Each observation outside a month folder moves into ``observations/{yyyy}/{mm}/`` beside it, the
   month read from ``date`` (else ``created``), its attachments folder with it. Links are ``type/id``, so no link
@@ -58,7 +59,7 @@ _LINK_TYPE = re.compile(r"link\[(?P<kinds>[a-z_|]+)\]")
 _OLD_PATTERN = "{parent_path}/observations/{slug}.md"
 _NEW_PATTERN = "{parent_path}/observations/{yyyy}/{mm}/{slug}.md"
 _ROOT_PATTERN = "Observations/{yyyy}/{mm}/{slug}.md"
-_ADDED_FIELDS = ("last_seen", "about_time", "derived_from", "restates")
+_ADDED_FIELDS = ("last_seen", "about_time", "derived_from", "source_lost", "restates")
 
 _YAML = round_trip_yaml()
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
@@ -152,6 +153,9 @@ def _kind_file(layout: VaultLayout, tally: _Tally) -> None:
     if "novelty" not in doc and "novelty" in shipped:
         doc.insert(list(doc).index("fields"), "novelty", shipped["novelty"])
         tally.kind_file.append("novelty")
+    if "exactly_one" not in doc and "exactly_one" in shipped:
+        doc.insert(list(doc).index("fields"), "exactly_one", shipped["exactly_one"])
+        tally.kind_file.append("exactly_one source")
     if tally.kind_file:
         _dump(path, doc)
 

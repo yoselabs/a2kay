@@ -35,6 +35,7 @@ the file holds the reasons, the rejected options and the history.
 - [0053](0053-kernel-kinds-renamed.md) **Kernel kinds renamed to plain words a cold agent reads right**: Six kernel kinds take plain names (observation, assessment, experiment, doc, inbox, org); intro carries the analyst's-notebook brief; vault format 2, converted by a2kay migrate.
 - [0055](0055-an-observation-is-one-dated-attributed-act-that-names-its-source.md) **An observation is one dated, attributed act that names its source; filed by month, never merged**: An observation passes five tests, cites its record, is filed by month; one speaker's repeat updates it, another's restates it; create lists near matches and never merges; a decision may be tentative.
 - [0056](0056-kernel-rules-are-served-the-vault-holds-only-the-owners.md) **The kernel's rules are served from a2kay; the vault's constitution holds only the owner's**: a2kay serves its plugins' constitution from the installed code, then the vault's own file, which holds only the owner's rules; migrate strips shipped kernel text.
+- [0062](0062-an-observation-names-its-source-or-says-it-is-lost.md) **An observation names its source, or says honestly that the source is lost**: An observation holds exactly one of derived_from (cite the record) and source_lost (a short plain-text reason); writes and the doctor accept either, refuse neither or both, and the doctor lists source_lost ones as info.
 
 ## process
 

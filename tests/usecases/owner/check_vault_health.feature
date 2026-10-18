@@ -60,3 +60,22 @@ Feature: Check vault health
     And the owner runs "a2kay doctor"
     Then the exit code is "1"
     And the output contains "'pier' is in the set twice"
+
+  @spec:observation-kind
+  Scenario: An observation that says its source is lost is listed as information and does not fail doctor
+    When the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      source_lost: Archive research fact; the gauge log was never recorded
+      ---
+      ## Observed
+      Gauge 3 read 40 cm high.
+      """
+    And the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    And the output contains "source_lost"
+    And the output contains "observation/gauge-high: source lost: Archive research fact"
+    And the output contains "info"

@@ -57,8 +57,30 @@ Feature: Log an observation
       """
       {"details": {"findings": [{"check": "required_field", "field": "derived_from"}]}}
       """
+    And the refusal field "message" contains "derived_from or source_lost"
     And the refusal field "message" contains "cite the record it came from"
     And the refusal field "message" contains "file the dictation as an inbox item or doc first"
+    And the refusal field "message" contains "source_lost, a short plain-text reason"
+
+  Scenario: An observation whose source is lost says so and is written
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "source_lost": "Archive research fact; the gauge log was never recorded"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the result field "ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the entity "observation/robin-gauge-3-reads-40-cm-high" matches:
+      """
+      {"fields": {"source_lost": "Archive research fact; the gauge log was never recorded"}}
+      """
+
+  Scenario: An observation that cites a source and says it is lost is refused
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"], "source_lost": "gauge log lost"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "exactly one of derived_from or source_lost"
+    And the refusal field "message" contains "if you have a source, cite it"
 
   Scenario: A source that is not a record is refused with the kinds that are
     When the agent calls "create" with:
