@@ -535,7 +535,7 @@ class WriteResult(_Lean):
     whether it changed something is incomplete (AGENTS.md §2).
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ()
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256",)
 
     ref: str
     version: str
@@ -545,6 +545,9 @@ class WriteResult(_Lean):
     #: Each set the update's ``add``/``remove`` named, by dotted path, with its members after
     #: the write: a link as its ref, an inline item as its key, a string as itself.
     members: dict[str, list[str]] = {}
+    #: The SHA-256 of the body as stored, when the write read it from a ``body_file``: what the
+    #: agent checks to know the file landed whole without reading it back.
+    body_sha256: str | None = None
 
 
 class Candidate(_Lean):
@@ -570,7 +573,7 @@ class CreateResult(WriteResult):
     for a kind that declares ``novelty``, at most five entities it may repeat, best first;
     absent when there are none."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("candidates",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates")
 
     emitted: list[str] = []
     candidates: list[Candidate] | None = None
@@ -631,11 +634,7 @@ class AttachmentResult(_Lean):
 
 
 class Attach(BaseModel):
-    """A file on the server's own filesystem to store as an attachment (same host only).
-
-    ``name`` defaults to the file's basename; ``role`` is what it is to the entity (a
-    call's ``transcript``).
-    """
+    """A file in the vault or an attach folder to store; `name` defaults to its basename, `role` is what it is (a call's `transcript`)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -645,8 +644,19 @@ class Attach(BaseModel):
     role: str = "supporting"
 
 
+class BodyFile(BaseModel):
+    # The body read from a local file (ADR 0058). No docstring on purpose: pydantic would send it
+    # in create's and update's schemas both, and create's description says it once.
+
+    model_config = ConfigDict(extra="forbid")
+
+    local_file: str
+    strip_front_matter: bool = False
+
+
 class BodyEdit(BaseModel):
-    """Replace ``old_string`` with ``new_string`` in the body: it must occur once, or set ``replace_all``."""
+    # Replace `old_string` with `new_string` in the body: it must occur once, or set `replace_all`.
+    # No docstring on purpose: update's description says it, and the schema would say it again.
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1326,6 +1336,7 @@ __all__ = [
     "BaselineResult",
     "BodyDigest",
     "BodyEdit",
+    "BodyFile",
     "BrokenRefRow",
     "Candidate",
     "CheckEntry",

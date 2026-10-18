@@ -121,6 +121,12 @@ expected body may stay empty on the condition that names the state: `{when: {sta
 require: [refused_because], body: optional}` (ADR 0052). Code: `EntityType.body_policy`,
 `Condition.body`, check `body_policy`.
 
+### body file
+A body a write reads from a file instead of the call: `create`/`update` take
+`body_file={local_file, strip_front_matter}` and return `body_sha256`, the hash of the body as stored. The
+file is read under the attach guard (ADR 0058): only on a same-host server, only from the vault and the
+attach folders, UTF-8 text up to 2 MiB. _Avoid_: "upload" (nothing crosses the wire but the path).
+
 ### guidance
 **How an entity of a kind is usually written** — a decision's Y-statement, a project's
 sections. Code: `EntityType.guidance`, returned by `intro(kind=…)` and `ontology.describe`, never

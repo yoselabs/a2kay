@@ -70,6 +70,7 @@ from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
 from a2kay.services.files import attachments as attach_rules
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
+from a2kay.services.files.body_file import read_body_file
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
@@ -79,6 +80,7 @@ from a2kay.wire.models import (
     Attach,
     AttachmentResult,
     BodyEdit,
+    BodyFile,
     CreateResult,
     DeleteResult,
     EntityRead,
@@ -235,14 +237,17 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         body: str | None = None,
         attach: Attach | None = None,
+        body_file: BodyFile | None = None,
     ) -> CreateResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
         a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that expects a body
-        is refused without one. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind,
-        status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create
-        within 15 minutes returns the first entity.
+        is refused without one. `body_file` reads it from a text file in the vault or an attach folder
+        (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
+        is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write
+        earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity.
         """
-        args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach)
+        args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file)
+        body = self._read_body_file(args.body_file) if args.body_file is not None else body
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
         parent_ref = self._under_root(type_, args.supplied_id, self._parent(parent, visibility))
@@ -261,7 +266,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolution.fields, body, attach_sha)
             first = self._first_create(type_, fingerprint, args.supplied_id)
             if first is not None:
-                return first
+                return first.model_copy(update={"body_sha256": _sha256(body)}) if args.body_file is not None else first
             self._refuse_name_clashes(type_, None, title=title, fields=resolution.fields, parent=parent_ref, visibility=visibility)
             entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
@@ -276,6 +281,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility), *noted],
             unresolved_mentions=mentions_left,
             candidates=found or None,
+            body_sha256=_sha256(entity.body) if args.body_file is not None else None,
         )
 
     def _apply_create(
@@ -365,6 +371,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             self._store.attach(ref, data=staged[0], name=staged[1], media_type=attach.media_type, role=attach.role)
         return True
 
+    def _read_body_file(self, body_file: BodyFile) -> str:
+        """The body ``body_file`` names, read under the attach folders' guard (ADR 0058)."""
+        return read_body_file(body_file.local_file, self._vault, strip_front_matter=body_file.strip_front_matter)
+
     def _stage(self, attach: Attach, onto: Entity | str) -> tuple[bytes, str]:
         """The bytes and name ``attach`` would store on ``onto`` (an entity, or the type of one
         about to be created), read and checked against every rule; writes nothing."""
@@ -386,7 +396,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         self,
         *,
         ref: str,
-        version: str,
+        version: str | None = None,
         title: str | None = None,
         parent: str | None = None,
         fields: dict[str, Any] | None = None,
@@ -396,6 +406,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         edits: list[BodyEdit] | None = None,
         force: bool = False,
         attach: Attach | None = None,
+        body_file: BodyFile | None = None,
     ) -> WriteResult:
         """Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
@@ -403,12 +414,16 @@ class EntityRouter(EntityHelpers, verb.Router):
         `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object); remove applies first; the
         result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer
         `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set
-        `replace_all`; all apply or none. `body` replaces the whole body and needs a whole read: a version ending
-        `~part` is refused with it. Body and labels follow `create`'s rules. `version` comes from `read`; a stale one is
-        refused with the current entity; `force` skips that check.
+        `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
+        version ending `~part` is refused with it. Body and labels follow `create`'s rules. `version` comes from `read`;
+        a stale one is refused with the current entity; `force` skips that check. A call that only `add`s or `remove`s
+        members needs no `version`: those changes commute, so nothing can conflict.
         """
-        change = body_change(body, edits, version)
+        if version is None:
+            _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file)
+        change = body_change(body, edits, version or "", body_file)
         attach = attach_of(attach)
+        body = self._read_body_file(change.body_file) if change.body_file is not None else body
         call = current_call()
         visibility = base_visibility(call)
         address = self._address(ref, visibility)
@@ -417,13 +432,15 @@ class EntityRouter(EntityHelpers, verb.Router):
         new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
-            version = unseal(version, _version(current))
+            if version is not None:
+                version = unseal(version, _version(current))
             # `version` is checked first, before anything asked of the entity it read, even when
             # nothing but the parent changes: a stale write is `version_conflict` carrying the
             # current entity, whatever else it would be refused for (a2kay-trxm). Only the
             # arguments that need no entity are refused before it.
-            with self._conflict_carries_current():
-                _require_version(current, version, force=force)
+            if version is not None:
+                with self._conflict_carries_current():
+                    _require_version(current, version, force=force)
             staged = self._stage(attach, current) if attach is not None else None
             kinds = self._ontology.schemas.keys()
             plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
@@ -473,6 +490,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             warnings=[*resolution.waits, *added.waits, *earned, *(self._same_body(entity, visibility) if body is not None else [])],
             unresolved_mentions=mentions,
             members=members(schema.fields, entity.fields, {**patch.removing, **patch.adding}, kinds),
+            body_sha256=_sha256(entity.body) if change.body_file is not None else None,
         )
 
     def _apply_update(
@@ -939,7 +957,7 @@ class _Save:
     added: dict[str, Any]
     patch: Patch
     body: str | None
-    version: str
+    version: str | None
     force: bool
 
 
@@ -996,6 +1014,19 @@ def _lowering(ref: str, was: int, now: int) -> SensitivityLowerError:
     names = ("normal", "private", "restricted")
     msg = f"sensitivity_lower: {ref} would go from {names[was]} to {names[now]}"
     return SensitivityLowerError(msg, details={"ref": ref, "from": names[was], "to": names[now]})
+
+
+def _refuse_missing_version(members: object, *others: object) -> None:
+    """An update without ``version`` may only ``add``/``remove`` members, which commute: nothing to
+    add or remove, or any other argument in the call (``others``), needs the read's version."""
+    if is_empty(members) or any(o is not None for o in others):
+        msg = "invalid_argument: version is required unless the call only adds or removes members"
+        raise InvalidArgumentError(msg, hint="read the entity and send its version", details={"argument": "version"})
+
+
+def _sha256(body: str | None) -> str:
+    """The SHA-256 of a body as stored, the hash a ``body_file`` write returns."""
+    return hashlib.sha256((body or "").encode()).hexdigest()
 
 
 def _version(entity: Entity) -> str:

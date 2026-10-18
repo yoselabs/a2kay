@@ -74,15 +74,15 @@ def test_same_host_predicate() -> None:
 )
 def test_a_same_host_binding_exposes_attach(tmp_path: Path, transport: str, host: str) -> None:
     schemas, _ = _schemas(tmp_path, transport=transport, host=host)
-    assert "attach" in _params(schemas["create"])
-    assert "attach" in _params(schemas["update"])
+    assert {"attach", "body_file"} <= _params(schemas["create"])
+    assert {"attach", "body_file"} <= _params(schemas["update"])
 
 
 def test_routable_bind_hides_attach(tmp_path: Path) -> None:
     schemas, _ = _schemas(tmp_path, transport="http", host="0.0.0.0")
-    assert "attach" not in _params(schemas["create"])
-    assert "attach" not in _params(schemas["update"])
-    # Only that one param is withheld — the verbs are otherwise whole.
+    assert not {"attach", "body_file"} & _params(schemas["create"])
+    assert not {"attach", "body_file"} & _params(schemas["update"])
+    # Only those params are withheld — the verbs are otherwise whole.
     assert {"type", "title", "fields"} <= _params(schemas["create"])
     assert {"ref", "version", "fields"} <= _params(schemas["update"])
     # And no schema still carries the local-file object in a definition.

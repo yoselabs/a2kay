@@ -223,10 +223,11 @@ def attach_roots(vault: Path) -> list[Path]:
     return [vault.resolve(), *(Path(d).expanduser().resolve() for d in dirs if d.strip())]
 
 
-def allowed_ingest_path(file_path: str, vault: Path) -> Path:
+def allowed_ingest_path(file_path: str, vault: Path, *, argument: str = "file_path") -> Path:
     """``file_path`` resolved (``..`` and symlinks followed), when it sits in an allowed folder.
 
-    Refused ``invalid_argument`` naming the allowed folders otherwise, before the file is opened.
+    Refused ``invalid_argument`` naming the allowed folders otherwise, before the file is opened;
+    ``argument`` is what the caller sent the path as.
     """
     given = Path(file_path).expanduser()
     resolved = given.resolve()
@@ -236,7 +237,7 @@ def allowed_ingest_path(file_path: str, vault: Path) -> Path:
         # A symlink or `..` sits in an allowed folder by its name: say where it leads.
         where = f"{file_path} resolves to {resolved}, which is" if resolved != given.absolute() else f"{file_path} is"
         msg = f"attachment_path_not_allowed: {where} outside the folders a file may be attached from: {', '.join(allowed)}"
-        raise InvalidArgumentError(msg, details={"argument": "file_path", "value": file_path, "allowed": allowed})
+        raise InvalidArgumentError(msg, details={"argument": argument, "value": file_path, "allowed": allowed})
     return resolved
 
 

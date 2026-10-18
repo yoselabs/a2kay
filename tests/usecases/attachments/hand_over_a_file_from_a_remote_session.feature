@@ -32,3 +32,18 @@ Feature: Hand over a file from a remote session
     Then the call is refused with "unknown_argument"
     And the refusal field "details.argument" is "attach"
     And "project/7" has 0 attachments
+
+  Scenario: A body file the remote server does not offer is refused naming the argument
+    Given a local file "survey.md" containing:
+      """
+      Berth 4 needs new fenders.
+      """
+    Then the tool list field "create.body_file" is not set
+    And the tool list field "update.body_file" is not set
+    When the agent calls "create" with:
+      """
+      {"type": "inbox", "title": "Pier survey notes", "id": "pier-survey", "body_file": {"local_file": "survey.md"}}
+      """
+    Then the call is refused with "unknown_argument"
+    And the refusal field "details.argument" is "body_file"
+    And "inbox/pier-survey" does not exist

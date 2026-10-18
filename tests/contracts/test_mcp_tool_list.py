@@ -12,7 +12,9 @@ of ``list_tools()`` with unset members left out:
   description, 9,166 B;
 - every rule a write rule (ADR 0052): create and update say the body and label rules, a link not
   created yet waits; find and intro said with fewer words to pay for it, 12,260 B;
-- kernel kinds renamed (ADR 0053): update's example names an ``observation``, five bytes more (``SNAPSHOT``).
+- kernel kinds renamed (ADR 0053): update's example names an ``observation``, five bytes more;
+- a body from a local file (a2kay-6x01.1): ``body_file`` on create and update, paid for by leaving
+  ``"default": null`` out of every schema (600 B) and descriptions on one line, 12,006 B (``SNAPSHOT``).
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
@@ -97,8 +99,8 @@ def test_a_routable_bind_hides_attach_and_keeps_the_tool_set(tmp_path: Path) -> 
     far = {t["name"]: t for t in tool_list(c, same_host=False)}
     assert set(near) == set(far) == TOOLS
     for name in ("create", "update"):
-        assert "attach" in near[name]["inputSchema"]["properties"]
-        assert "attach" not in far[name]["inputSchema"]["properties"]
+        assert {"attach", "body_file"} <= set(near[name]["inputSchema"]["properties"])
+        assert not {"attach", "body_file"} & set(far[name]["inputSchema"]["properties"])
 
 
 def test_spoke_only_arguments_are_not_shown_to_an_agent(tmp_path: Path) -> None:

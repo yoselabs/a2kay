@@ -295,13 +295,15 @@ class Agent:
         """The arguments as the call sends them (STEPS.md "Tool calls")."""
         ref = args.get("ref")
         out: dict[str, Any] = self.substitute(args, str(ref) if ref is not None else None)
-        if tool in {"update", "delete"} and "version" not in out and ref is not None:
+        members_only = tool == "update" and set(out) <= {"ref", "add", "remove"}
+        if tool in {"update", "delete"} and "version" not in out and ref is not None and not members_only:
             current = self.peek(str(ref))
             if "meta" in current:
                 out["version"] = current["meta"]["version"]
-        attach = out.get("attach")
-        if isinstance(attach, dict) and isinstance(attach.get("local_file"), str):
-            attach["local_file"] = self.local_file(attach["local_file"])
+        for argument in ("attach", "body_file"):
+            given = out.get(argument)
+            if isinstance(given, dict) and isinstance(given.get("local_file"), str):
+                given["local_file"] = self.local_file(given["local_file"])
         return out
 
     def local_file(self, name: str) -> str:

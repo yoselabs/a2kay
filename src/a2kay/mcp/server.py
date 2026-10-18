@@ -14,8 +14,9 @@ which reads the ``@read/@write/@list_`` marker.
 
 from __future__ import annotations
 
+import inspect
 import logging
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 from a2effect import UnexpectedDefect
 from fastmcp import FastMCP
@@ -45,7 +46,8 @@ if TYPE_CHECKING:
 # read the *server's* filesystem.
 _LOG = logging.getLogger(__name__)
 
-_LOCAL_PATH_PARAM = "attach"
+#: The arguments that name a file on the server's own filesystem, left out of the schema off-host.
+_LOCAL_PATH_PARAMS = frozenset({"attach", "body_file"})
 _LOCAL_PATH_VERBS = frozenset({"create", "update"})
 #: Parameters only a job or the operator may send, never shown to an agent: a job reads an
 #: attachment bounded by the store cap. An agent does not.
@@ -189,7 +191,7 @@ def fastmcp_server_from_components(
 
     ``same_host`` says whether the caller necessarily shares a filesystem with this
     server — stdio, or an HTTP bind that only its own machine can reach. When false,
-    ``attach`` is dropped from ``create``/``update``'s advertised schema. It defaults
+    ``attach`` and ``body_file`` are dropped from ``create``/``update``'s advertised schema. It defaults
     true because every non-serve caller (the in-memory test path, the internal spoke)
     is by construction in-process.
 
@@ -205,7 +207,7 @@ def fastmcp_server_from_components(
         seen[desc.mcp_name] = desc.name
         drop = _SPOKE_ONLY_PARAMS.get(desc.mcp_name, frozenset())
         if not same_host and desc.mcp_name in _LOCAL_PATH_VERBS:
-            drop |= {_LOCAL_PATH_PARAM}
+            drop |= _LOCAL_PATH_PARAMS
         annotations = ToolAnnotations(
             readOnlyHint=desc.hints.read_only,
             destructiveHint=desc.hints.destructive,
@@ -213,13 +215,32 @@ def fastmcp_server_from_components(
             openWorldHint=False,
         )
         wrapped = _WIRE.guard(desc.fn, drop_params=drop)
-        server.add_tool(FunctionTool.from_function(wrapped, name=desc.mcp_name, annotations=annotations, output_schema=None))
+        tool = FunctionTool.from_function(
+            wrapped, name=desc.mcp_name, description=_one_line(desc.fn), annotations=annotations, output_schema=None
+        )
+        server.add_tool(tool.model_copy(update={"parameters": _without_null_defaults(tool.parameters)}))
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     if renderer is not None:
         # The optional HTML hook (mcp-surface): no renderer, no change to any result.
         server.add_middleware(RenderMiddleware(renderer))
     return server
+
+
+def _one_line(fn: Callable[..., Any]) -> str:
+    """A verb's docstring as its tool description, its line breaks spaces: a docstring wraps at the
+    code's line length, and each break cost the tool list an escaped ``\\n`` of its budget."""
+    return " ".join((inspect.getdoc(fn) or "").split())
+
+
+def _without_null_defaults(schema: object) -> object:
+    """``schema`` without ``"default": null``: an argument left out is ``None`` already, and the
+    note cost the tool list 15 bytes per optional argument, 600 of its 12,288 (a2kay-6x01.1)."""
+    if isinstance(schema, dict):
+        return {k: _without_null_defaults(v) for k, v in cast("dict[str, object]", schema).items() if not (k == "default" and v is None)}
+    if isinstance(schema, list):
+        return [_without_null_defaults(v) for v in cast("list[object]", schema)]
+    return schema
 
 
 def _a2kay_version() -> str:

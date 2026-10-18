@@ -22,7 +22,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, ServerOwnedKeyError
 from a2kay.core.uri import canonical_id
 from a2kay.core.version import split_partial
 from a2kay.routers._entity_helpers import reject_double_escaped
-from a2kay.wire.models import Attach, BodyEdit
+from a2kay.wire.models import Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
     from a2kay.core.body_edits import Edit
@@ -36,6 +36,7 @@ class CreateArgs:
     supplied_id: str | None
     fields: dict[str, Any]
     attach: Attach | None
+    body_file: BodyFile | None
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class BodyChange:
 
     edits: list[Edit] | None
     part: bool
+    body_file: BodyFile | None
 
 
 @dataclass(frozen=True)
@@ -58,25 +60,41 @@ class Patch:
 
 
 def create_args(
-    *, title: str, id_: str | None, fields: Mapping[str, Any] | None, body: str | None, attach: Attach | Mapping[str, Any] | None
+    *,
+    title: str,
+    id_: str | None,
+    fields: Mapping[str, Any] | None,
+    body: str | None,
+    attach: Attach | Mapping[str, Any] | None,
+    body_file: BodyFile | Mapping[str, Any] | None = None,
 ) -> CreateArgs:
-    """A create's arguments checked: a double-escaped body, a server-owned key or a ``title``
-    in ``fields``, and a title over more than one line are refused."""
+    """A create's arguments checked: a double-escaped body, a body sent both as text and as a file,
+    a server-owned key or a ``title`` in ``fields``, and a title over more than one line are refused."""
     reject_double_escaped(body)
     attached = attach_of(attach)
+    from_file = body_file_of(body_file)
+    refuse_two_bodies(from_file, body=body)
     supplied_id = None if is_empty(id_) or id_ is None else canonical_id(id_)
     given = fields_in(fields or {}, argument="fields")
     if "title" in given:
         msg = "invalid_argument: title is its own argument, not a field"
         raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
     refuse_line_break(title)
-    return CreateArgs(supplied_id=supplied_id, fields=given, attach=attached)
+    return CreateArgs(supplied_id=supplied_id, fields=given, attach=attached, body_file=from_file)
 
 
-def body_change(body: str | None, edits: Sequence[BodyEdit | Mapping[str, Any]] | None, version: str) -> BodyChange:
-    """An update's body arguments checked: ``body`` and ``edits`` together, a double-escaped
-    text, and a whole ``body`` sent with the version of a partial read are refused."""
+def body_change(
+    body: str | None,
+    edits: Sequence[BodyEdit | Mapping[str, Any]] | None,
+    version: str,
+    body_file: BodyFile | Mapping[str, Any] | None = None,
+) -> BodyChange:
+    """An update's body arguments checked: two of ``body``, ``edits`` and ``body_file`` together,
+    a double-escaped text, and a whole body (``body`` or ``body_file``) sent with the version of a
+    partial read are refused."""
     reject_double_escaped(body)
+    from_file = body_file_of(body_file)
+    refuse_two_bodies(from_file, body=body, edits=edits)
     if edits is not None and body is not None:
         msg = "invalid_argument: send edits or body, not both"
         raise InvalidArgumentError(msg, details={"argument": "edits"})
@@ -84,14 +102,26 @@ def body_change(body: str | None, edits: Sequence[BodyEdit | Mapping[str, Any]] 
     for _, new, _ in changes or ():
         reject_double_escaped(new)
     _, part = split_partial(version)
-    if part and body is not None:
-        msg = "invalid_argument: this version is from a read that did not show the whole body, so body would delete the rest"
+    if part and (body is not None or from_file is not None):
+        argument = "body" if body is not None else "body_file"
+        msg = f"invalid_argument: this version is from a read that did not show the whole body, so {argument} would delete the rest"
         raise InvalidArgumentError(
             msg,
-            hint="change the body with edits, or read with section='*' and send its version with body",
-            details={"argument": "body", "reason": "partial_read"},
+            hint=f"change the body with edits, or read with section='*' and send its version with {argument}",
+            details={"argument": argument, "reason": "partial_read"},
         )
-    return BodyChange(edits=changes, part=part)
+    return BodyChange(edits=changes, part=part, body_file=from_file)
+
+
+def refuse_two_bodies(body_file: BodyFile | None, *, body: str | None, edits: object = None) -> None:
+    """A body comes one way: ``body_file`` with ``body`` or ``edits`` is refused."""
+    if body_file is None:
+        return
+    other = "body" if body is not None else "edits" if edits is not None else None
+    if other is not None:
+        msg = f"invalid_argument: send body_file or {other}, not both"
+        hint = f"leave out {other}: the body is the file's text"
+        raise InvalidArgumentError(msg, hint=hint, details={"argument": "body_file", "with": other})
 
 
 def patch_args(
@@ -156,6 +186,12 @@ def attach_of(attach: Attach | Mapping[str, Any] | None) -> Attach | None:
     return Attach.model_validate(attach) if isinstance(attach, Mapping) else attach
 
 
+def body_file_of(body_file: BodyFile | Mapping[str, Any] | None) -> BodyFile | None:
+    """``body_file`` as the model: a job calling the verb in-process may hand the mapping the
+    wire would have validated."""
+    return BodyFile.model_validate(body_file) if isinstance(body_file, Mapping) else body_file
+
+
 def _edit_of(edit: BodyEdit | Mapping[str, Any]) -> BodyEdit:
     """``edit`` as the model: a job calling the verb in-process may hand the mapping the wire
     would have validated."""
@@ -168,9 +204,11 @@ __all__ = [
     "Patch",
     "attach_of",
     "body_change",
+    "body_file_of",
     "create_args",
     "fields_in",
     "patch_args",
     "refuse_line_break",
     "refuse_members_outside_sets",
+    "refuse_two_bodies",
 ]

@@ -42,6 +42,51 @@ Feature: Track an assessment and its evidence
       {"fields": {"status": "supported", "evidence": [{"ref": "observation/gauge-drift", "title": "Gauge 3 drifted"}]}}
       """
 
+  Scenario: Evidence is added and removed without a version, however much changed since the agent read
+    Given an assessment "Tide tables are wrong" with:
+      """
+      {"id": "31", "parent": "project/7"}
+      """
+    And someone else retitles "assessment/31" to "Tide tables are stale"
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "add": {"evidence": ["observation/gauge-drift"]}}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "add": {"evidence": ["observation/gauge-true"]}}
+      """
+    Then the result field "members.evidence" is "observation/gauge-drift, observation/gauge-true"
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "remove": {"evidence": ["observation/gauge-drift"]}}
+      """
+    Then the result field "members.evidence" is "observation/gauge-true"
+    And the entity "assessment/31" matches:
+      """
+      {"title": "Tide tables are stale"}
+      """
+
+  Scenario: Anything but members needs the version, and a stale one is still refused
+    Given an assessment "Tide tables are wrong" with:
+      """
+      {"id": "31", "parent": "project/7"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "version": null, "fields": {"confidence": "high"}, "add": {"evidence": ["observation/gauge-drift"]}}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal matches:
+      """
+      {"details": {"argument": "version"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "version": "stale", "add": {"evidence": ["observation/gauge-drift"]}}
+      """
+    Then the call is refused with "version_conflict"
+
   Scenario: Refuted without counter-evidence is refused
     Given an assessment "Tide tables are wrong" with:
       """

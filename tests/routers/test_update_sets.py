@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.typed_errors import InvalidArgumentError
 from tests._helpers import latest, run
 from tests.conftest import build_vault
 
@@ -163,5 +164,5 @@ def test_a_declared_object_merges_by_key(tmp_path: Path) -> None:
 def test_an_update_without_a_version_is_refused(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
 
-    with pytest.raises(TypeError, match="version"):
-        run(entity.update(ref="note/acme", title="Acme Ltd"))  # type: ignore[call-arg]
+    with pytest.raises(InvalidArgumentError, match="version is required"):
+        run(entity.update(ref="note/acme", title="Acme Ltd"))
