@@ -176,6 +176,7 @@ def test_two_entities_under_one_parent_sharing_an_alias_are_found(tmp_path: Path
     (finding,) = _of(report, "duplicate_alias")
     assert "doc/brief" in finding.reason
     assert "doc/plan" in finding.reason
+    assert finding.severity == "block"  # the severity a write refuses it at (ADR 0052)
 
 
 def test_the_same_alias_under_two_parents_is_no_finding(tmp_path: Path) -> None:

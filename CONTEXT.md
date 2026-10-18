@@ -544,7 +544,9 @@ level with exactly one match binds; a level with several is `ambiguous_ref` list
 level holds binds when only one entity in the vault answers to it. Code: `a2kay.core.scope`. Identity is never
 resolved this way. A write refuses what would make a name unsafe: a second title of a kind under one parent
 (`duplicate_entity`), an alias or handle another entity under the parent answers to (`duplicate_alias`). The doctor
-lists the same for files written by hand, and advises on `shadowed_name` (an alias or handle inside a scope that
+lists the same for files written by hand, at the severity a write enforces (a clash already in the vault is `block`
+like the one a write refuses; only the alias a write adds is refused, never an unrelated write of the entity that holds
+the old clash), and advises on `shadowed_name` (an alias or handle inside a scope that
 hides a name outside; the inner one wins, so it is never refused).
 
 ## Kinds (the kernel plugin, ontology-v2)
