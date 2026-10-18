@@ -220,6 +220,7 @@ class EntityRow(_Lean):
         "match",
         "alias",
         "hits",
+        "missing",
         "passages",
         "related",
         "related_more",
@@ -247,6 +248,8 @@ class EntityRow(_Lean):
     #: its ref, id or title was.
     alias: str | None = None
     hits: int | None = None
+    #: The words of the text a ``partial`` row does not hold (it holds most of the others).
+    missing: list[str] | None = None
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None
     #: How many more linked entities there are than ``related`` names (``find(backlinks_of=…)``
@@ -315,22 +318,26 @@ class FindPage(Page[EntityRow]):
     ``related`` counts the ``related`` rows this page carries after them: similar entities
     from a capped pool, never a population, so never part of ``total``. ``withheld`` counts
     the private matches left out because the call did not opt in; restricted ones are never
-    counted (entity-sensitivity D7)."""
+    counted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in
+    scope with entities that do not declare it, so none of theirs could match. ``filter``,
+    on a page that matched nothing (``total`` 0), says how each argument was read."""
 
     total: int = 0
     related: int | None = None
     counts: list[Facets] | None = None
     withheld: int | None = None
+    undeclared: dict[str, list[str]] | None = None
+    filter: dict[str, Any] | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("next_cursor", "related", "counts", "withheld"))
+        return _drop_none(handler(self), ("next_cursor", "related", "counts", "withheld", "undeclared", "filter"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
 #: only, and never loads the embedding model.
 SearchMode = Literal["hybrid", "lex"]
-SearchMatch = Literal["name", "text", "related"]
+SearchMatch = Literal["name", "text", "partial", "related"]
 
 
 class EdgeRow(BaseModel):

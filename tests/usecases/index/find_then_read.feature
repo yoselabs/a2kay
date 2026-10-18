@@ -154,3 +154,19 @@ Feature: Find, then read
       """
     Then the result field "items" has 2 items
     And the result field "next_cursor" is under 300 bytes
+  @bug:a2kay-6x01.8
+  Scenario: A question no entity holds whole ranks first the entities holding most of its words, naming the word each lacks
+    Given a project "Quay repairs" with id "9" and body:
+      """
+      ## Plan
+      Fix the budget for the quay.
+      """
+    When the agent finds "harbor tide budget"
+    Then the first result is "project/7"
+    And the result field "items.0.match" is "partial"
+    And the result field "items.0.missing" is "budget"
+    And the result field "total" is "0"
+    When the agent finds "harbor tide"
+    Then the first result is "project/7"
+    And the result field "items.0.match" is "text"
+    And the result field "items.0.missing" is not set

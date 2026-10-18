@@ -179,6 +179,32 @@ Feature: List what is live, new or due
     Then the call is refused with "invalid_argument"
     And the refusal field "details.argument" is "limit"
 
+  @bug:a2kay-6x01.8
+  Scenario: A filter on a field some kinds lack names those kinds, and an empty page echoes how the filter was read
+    When the agent calls "find" with:
+      """
+      {"type": ["decision", "project"], "where": {"date>=": "2026-08"}}
+      """
+    Then the results are "decision/3, decision/4"
+    And the result field "undeclared.date" is "project"
+    And the result field "filter" is not set
+    When the agent calls "find" with:
+      """
+      {"where": {"date>=": "2026-08"}}
+      """
+    Then the result field "undeclared.date" contains "person"
+    And the result field "undeclared.date" contains "project"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "parent": "Harbor migration", "where": {"date>=": "2026-09", "status": "@live", "decided_by": "Robin Vale"}}
+      """
+    Then nothing is found
+    And the result matches:
+      """
+      {"total": 0, "filter": {"type": "decision", "parent": "project/7", "where": ["date >= 2026-09-01", "status in tentative, accepted", "decided_by = person/robin"]}}
+      """
+    And the result field "undeclared" is not set
+
   @bug:a2kay-p0h0.20
   Scenario: An unknown filter field or order key is refused with the ones that exist
     When the agent calls "find" with:

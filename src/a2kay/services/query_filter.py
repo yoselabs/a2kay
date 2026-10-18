@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, time
 from typing import TYPE_CHECKING, Any, cast
 
 from partial_time import interval
@@ -32,6 +33,7 @@ from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
+from a2kay.services.addressing import ref_of
 from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 from a2kay.services.ontology_store import require_type
@@ -96,9 +98,12 @@ class QueryShape:
         # are the ones its owners' `list[<inline kind>]` field carries.
         inline = {f.node_kind: f.fields or () for s in schemas.values() for f in s.fields if f.node_kind is not None}
         if names is None:
-            kinds = [s.fields for s in schemas.values()] + list(inline.values())
+            by_kind = {k: s.fields for k, s in schemas.items()} | {k: f for k, f in inline.items() if k not in schemas}
         else:
-            kinds = [inline[n] if n in inline and n not in schemas else require_type(dict(schemas), n).fields for n in names]
+            by_kind = {n: inline[n] if n in inline and n not in schemas else require_type(dict(schemas), n).fields for n in names}
+        kinds = list(by_kind.values())
+        #: Each kind in scope and the fields it declares: what :meth:`lacking` reads.
+        self._declared = {kind: {spec.name for spec in fields} for kind, fields in by_kind.items()}
         self._fields: dict[str, list[_Field]] = {}
         self._opaque: set[str] = set()
         #: Each field's declared sensitivity rank, the highest among the kinds in scope.
@@ -141,6 +146,13 @@ class QueryShape:
             classes=found[0].classes if len(classes) == 1 else None,
             is_link=all(f.is_link for f in found),
         )
+
+    def lacking(self, name: str) -> list[str]:
+        """The kinds in scope that do not declare the field ``name``: none of their entities
+        holds it. Empty for a node column, a stamp or ``when``, which every entity has."""
+        if name in FILTER_COLUMNS or name in _STAMPS or name == VIRTUAL_TIME_FIELD:
+            return []
+        return sorted(kind for kind, declared in self._declared.items() if name not in declared)
 
     def level(self, name: str) -> int:
         """The sensitivity rank a field is declared with (its root, for a dotted name); 0 for none."""
@@ -284,6 +296,44 @@ def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Pr
     return predicates
 
 
+def filtered_fields(where: Mapping[str, Any] | None) -> list[str]:
+    """The fields ``where`` needs an entity to hold, in order: every one it names but those
+    it asks to be missing (``{"due": null}``), which an entity of a kind without them matches."""
+    entries, _ = _entries(where or {})
+    return list(dict.fromkeys(name for name, op, raw in entries if not (raw is None and op == "=")))
+
+
+def echo_where(where: Mapping[str, Any] | None, predicates: Sequence[Predicate]) -> list[str]:
+    """How each ``where`` entry was read, one line each: what a page that found nothing says
+    it looked for. ``predicates`` are :func:`compile_where`'s, in its order (a link's value
+    resolved to the entity's uri): a lifecycle class reads as its values, a time as the
+    bound the comparison uses, a link as the entity it named."""
+    entries, _ = _entries(where or {})
+    return [_echo(name, op, raw, predicate) for (name, op, raw), predicate in zip(entries, predicates, strict=False)]
+
+
+def _echo(name: str, op: Operator, raw: Any, predicate: Predicate) -> str:
+    value = predicate.value
+    if predicate.kind == "present":
+        return f"{name} {'missing' if predicate.op == '!=' else 'present'}"
+    if predicate.kind == "any":
+        return f"{name} {'not in' if op == '!=' else 'in'} {', '.join(cast('tuple[str, ...]', value))}"
+    if predicate.kind in {"time", "when"}:
+        lo, hi = cast("tuple[datetime, datetime]", value)
+        if op in {"=", "!="}:
+            return f"{name} {'outside' if op == '!=' else 'within'} {_moment(lo)}..{_moment(hi)}"
+        cmp, bound = {">=": (">=", lo), ">": (">=", hi), "<": ("<", lo), "<=": ("<", hi)}[op]
+        return f"{name} {cmp} {_moment(bound)}"
+    if predicate.kind == "link":
+        return f"{name} {op} {ref_of(str(value))}"
+    return f"{name} {op} {_as_text(raw)}"
+
+
+def _moment(at: datetime) -> str:
+    """A bound as a person writes it: the date alone at midnight."""
+    return at.date().isoformat() if at.time() == time(0) else at.isoformat()
+
+
 def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> InvalidFilterError:
     first = findings[0]
     msg = f"{type_ or 'query'}: {first['reason']}"
@@ -329,4 +379,13 @@ def compile_order(shape: QueryShape, order: str | None) -> Sort:
     return Sort(name, field.kind, descending)
 
 
-__all__ = ["CLASS_PREFIX", "FILTER_COLUMNS", "QueryShape", "aspect_predicate", "compile_order", "compile_where"]
+__all__ = [
+    "CLASS_PREFIX",
+    "FILTER_COLUMNS",
+    "QueryShape",
+    "aspect_predicate",
+    "compile_order",
+    "compile_where",
+    "echo_where",
+    "filtered_fields",
+]

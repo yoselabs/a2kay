@@ -49,7 +49,15 @@ from a2kay.services.graph_leg import GraphLeg
 from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
 from a2kay.services.link_resolution import mask_withheld_links
-from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, aspect_predicate, compile_order, compile_where
+from a2kay.services.query_filter import (
+    FILTER_COLUMNS,
+    QueryShape,
+    aspect_predicate,
+    compile_order,
+    compile_where,
+    echo_where,
+    filtered_fields,
+)
 from a2kay.services.suggest import closest
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
@@ -72,6 +80,8 @@ Columns = tuple[FacetOn, ...]
 
 #: Most values a facet counts (graph-index: "A query can count its rows by one field").
 _FACET_VALUES = 20
+#: More kinds than any ontology declares: counting entities by kind lists every kind.
+_EVERY_KIND = 10_000
 #: Most entities a related tier offers.
 _RELATED_POOL = 50
 #: The `text` rows a question's own-order leg reads (qmd caps its every-word list alike).
@@ -167,9 +177,8 @@ class Retrieval:
         kinds = _addressable(schemas)
         # A link field's value names an entity like an addressing argument does: a ref or a
         # name, refused when it names none — never a text compared with the file's spelling.
-        predicates = [self._linked(p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
-        if aspect is not None:
-            predicates.append(aspect_predicate(aspect, aspects, shape.type_))
+        matched = [self._linked(p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
+        predicates = [*matched, aspect_predicate(aspect, aspects, shape.type_)] if aspect is not None else matched
         sort = compile_order(shape, order)
         parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent", visibility)
         backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
@@ -205,7 +214,7 @@ class Retrieval:
             visibility=visibility,
         )
         if text is not None and text.strip():
-            return await self._text_page(
+            found = await self._text_page(
                 text.strip(),
                 scope,
                 sort=sort,
@@ -220,18 +229,73 @@ class Retrieval:
                 phrasings=phrasings,
                 compact=compact,
             )
+        else:
+            found = self._list_page(
+                scope,
+                sort=sort,
+                counts_on=counts_on,
+                columns=columns,
+                limit=limit,
+                after=after,
+                print_=query_print,
+                schemas=schemas,
+                compact=compact,
+            )
+        undeclared = self._undeclared(shape, where, replace(scope, predicates=predicates[len(matched) :]))
+        echo = None
+        if found.total == 0:
+            echo = {
+                "text": text.strip() if text is not None and text.strip() else None,
+                "type": types,
+                "parent": ref_of(parent_uri) if parent_uri is not None else None,
+                "backlinks_of": ref_of(backlinks_uri) if backlinks_uri is not None else None,
+                "outgoing_of": ref_of(outgoing_uri) if outgoing_uri is not None else None,
+                "edge": edge_type,
+                "where": echo_where(where, matched) or None,
+                "aspect": aspect,
+            }
+            echo = {k: v for k, v in echo.items() if v is not None}
+        return found.model_copy(update={"undeclared": undeclared or None, "filter": echo or None})
+
+    def _list_page(
+        self,
+        scope: _Scope,
+        *,
+        sort: Sort,
+        counts_on: Sequence[FacetOn],
+        columns: Columns,
+        limit: int,
+        after: tuple[object, str] | None,
+        print_: str,
+        schemas: Mapping[str, EntityType],
+        compact: bool = False,
+    ) -> FindPage:
+        """``find`` without ``text``: the filtered entities in ``sort`` order, by keyset."""
+        visibility = scope.visibility
         rows, total = self._graph.query_page(**scope.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
         window = rows[:limit]
         next_cursor = None
         if len(rows) > limit and window:
             last, value = window[-1]
-            next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
+            next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
         items = self._rows([n for n, _ in window], schemas, visibility, columns=columns, compact=compact)
         counts_page = self._counts(counts_on, scope)
         withheld = None
         if not visibility.admits("private"):
             withheld = len(self._graph.match_uris(**scope.counting(PRIVATE).kwargs())) - total or None
         return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld)
+
+    def _undeclared(self, shape: QueryShape, where: Mapping[str, Any] | None, unfiltered: _Scope) -> dict[str, list[str]]:
+        """Per field ``where`` needs held, the kinds in scope that do not declare it and have
+        entities ``unfiltered`` (the query without its ``where``) admits: the kinds the filter
+        left out whole, which an empty or short page would otherwise not say."""
+        lacking = {name: kinds for name in filtered_fields(where) if (kinds := shape.lacking(name))}
+        if not lacking:
+            return {}
+        held = {
+            kind for kind, count in self._graph.facet(FacetOn("type", "column"), **unfiltered.kwargs(), limit=_EVERY_KIND) if kind and count
+        }
+        return {name: present for name, kinds in lacking.items() if (present := [k for k in kinds if k in held])}
 
     async def _text_page(
         self,
@@ -287,6 +351,8 @@ class Retrieval:
                 head = await self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
             else:
                 head = self._restore_head(carried, base, vectors[0], allowed, vis)
+            if not base.matches:
+                head = _partial_first(self._partial(text, allowed, vis), head)
             ranked = _blend(base, head)
             related = sum(1 for m in head if m.tier == "related")
             win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=[ref_of(m.uri) for m in head])
@@ -357,6 +423,26 @@ class Retrieval:
             if uri not in matches:
                 matches[uri] = _Match(uri, "text", m.score, "", m.top or (m.best_cid,), m.hits)
         return _Ranked.of(matches.values(), withheld=len(withheld - set(matches))), allowed, found
+
+    def _partial(self, text: str, allowed: set[str] | None, visibility: Visibility) -> tuple[_Match, ...]:
+        """The entities holding most of a question's words, for when none holds them all:
+        fewest missing first, each naming the words it lacks."""
+        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+        from a2kay.services.search.match import parse  # noqa: PLC0415 — see `_exact`
+
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        parsed = parse(text)
+        found = self._search.partial_matches(parsed.words, parsed.exact, visibility=visibility)
+        owners = self._owners([m.key for m, _ in found], visibility)
+        out: dict[str, _Match] = {}
+        for m, missing in found:
+            owner = owners.get(m.key)
+            if owner is None or (allowed is not None and owner[0] not in allowed) or owner[0] in out:
+                continue
+            out[owner[0]] = _Match(owner[0], "partial", m.score, cids=m.top or (m.best_cid,), hits=m.hits, missing=missing)
+            if len(out) >= fuzzy.SETTINGS.rerank_depth:
+                break
+        return tuple(out.values())
 
     async def _head(
         self,
@@ -467,7 +553,9 @@ class Retrieval:
                 if all((p.section, p.attachment) != (found[0], found[2]) and p.text != text for p in passages):
                     passages.append(Passage(section=found[0], text=text, attachment=found[2]))
             near, more = neighbours.get(node.uri, ([], 0))
-            shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, near or None, more or None, aliases.get(node.uri))
+            shown[node.uri] = _Shown(
+                ev.tier, ev.hits, passages or None, near or None, more or None, aliases.get(node.uri), list(ev.missing) or None
+            )
         return shown
 
     def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, tuple[list[Neighbour], int]]:
@@ -561,6 +649,7 @@ class Retrieval:
                     children=children.get(node.uri),
                     match=cast("SearchMatch | None", row.match),
                     hits=row.hits,
+                    missing=row.missing,
                     passages=row.passages,
                     related=row.related,
                     related_more=row.related_more,
@@ -849,8 +938,8 @@ def _restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str]
     return str(value), uri
 
 
-Tier = Literal["name", "text", "related"]
-_TIER_RANK: dict[str, int] = {"name": 0, "text": 1, "related": 2}
+Tier = Literal["name", "text", "partial", "related"]
+_TIER_RANK: dict[str, int] = {"name": 0, "text": 1, "partial": 2, "related": 3}
 
 
 @dataclass(frozen=True)
@@ -868,6 +957,8 @@ class _Match:
     #: Where a question placed it: 0 names, 1 the head, 2 the text rows after it. A lookup
     #: sorts by tier.
     band: int | None = None
+    #: The words of the text a ``partial`` match lacks.
+    missing: tuple[str, ...] = ()
 
     @property
     def rank(self) -> int:
@@ -946,6 +1037,15 @@ def _blend(base: _Ranked, head: Sequence[_Match]) -> _Ranked:
     return _Ranked.of([*names, *ranked, *after], withheld=base.withheld)
 
 
+def _partial_first(partial: Sequence[_Match], head: Sequence[_Match]) -> tuple[_Match, ...]:
+    """A question's head when no entity holds every word: the entities holding most of them
+    first, then the head's rows only close in meaning; no longer than the head may be."""
+    from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+
+    taken = {m.uri for m in partial}
+    return (*partial, *(m for m in head if m.uri not in taken))[: max(fuzzy.SETTINGS.rerank_depth, len(head))]
+
+
 def _fills(base: _Ranked, found: Tiers) -> bool:
     """Whether a text is a question (one ranking of text and related rows) rather than a
     lookup: never an exact-term text, and a one-word text only when it has no match.
@@ -997,6 +1097,7 @@ class _Shown:
     related: list[Neighbour] | None = None
     related_more: int | None = None
     alias: str | None = None
+    missing: list[str] | None = None
 
 
 _NOT_SHOWN = _Shown()

@@ -34,6 +34,7 @@ import json
 import re
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass, replace
 from functools import cache
 from importlib import resources
@@ -220,6 +221,22 @@ class GroupMatch:
     hits: int
     #: Its best chunks, best first: what a row shows as passages.
     top: tuple[int, ...] = ()
+
+
+def _grouped(key: str, per_constraint: Sequence[dict[str, dict[int, float]]]) -> GroupMatch:
+    """One group's match over the constraints it holds: each constraint's best score summed,
+    its chunks ranked by their summed scores."""
+    chunk_scores: dict[int, float] = {}
+    for groups in per_constraint:
+        for cid, score in groups[key].items():
+            chunk_scores[cid] = chunk_scores.get(cid, 0.0) + score
+    top = sorted(chunk_scores, key=lambda c: (-chunk_scores[c], c))
+    score = sum(max(groups[key].values()) for groups in per_constraint)
+    return GroupMatch(key=key, best_cid=top[0], score=score, hits=len(chunk_scores), top=tuple(top[:2]))
+
+
+#: The fewest terms a text has for a partial match to mean anything: of two, "most" is both.
+_PARTIAL_MIN_TERMS = 3
 
 
 @cache
@@ -618,35 +635,56 @@ class SearchStore:
         candidates only. The AND is across the entity, not within one chunk: the words of
         "Fabrikam supported" may sit in two sections. Best score first; ties by key.
         """
+        per_constraint = [groups for _, groups in self._constraints(words, exact, kinds=kinds, visibility=visibility)]
+        if not per_constraint:
+            return []
+        keys = set(per_constraint[0]).intersection(*per_constraint[1:])
+        out = [_grouped(key, per_constraint) for key in keys]
+        out.sort(key=lambda m: (-m.score, m.key))
+        return out
+
+    def partial_matches(
+        self, words: Sequence[str], exact: Sequence[str], *, visibility: Visibility
+    ) -> list[tuple[GroupMatch, tuple[str, ...]]]:
+        """The entities holding most of a text's terms but not all, each with the terms it lacks.
+
+        Only for a text of three terms or more, and "most" is more than half: two of three,
+        three of four or five. Fewest lacking first, then best score; ties by key. What a
+        question that no entity holds whole ranks before anything only close in meaning.
+        """
+        found = self._constraints(words, exact, kinds=None, visibility=visibility)
+        if len(found) < _PARTIAL_MIN_TERMS:
+            return []
+        least = len(found) // 2 + 1
+        held = Counter(key for _, groups in found for key in groups)
+        out = [
+            (_grouped(key, [groups for _, groups in found if key in groups]), tuple(term for term, groups in found if key not in groups))
+            for key, count in held.items()
+            if least <= count < len(found)
+        ]
+        out.sort(key=lambda pair: (len(pair[1]), -pair[0].score, pair[0].key))
+        return out
+
+    def _constraints(
+        self, words: Sequence[str], exact: Sequence[str], *, kinds: Collection[str] | None, visibility: Visibility
+    ) -> list[tuple[str, dict[str, dict[int, float]]]]:
+        """Each term of a text that constrains anything, with its matching chunks by group key."""
         if not self._table_exists():
             return []
         stop = _stopwords()
-        per_constraint: list[dict[str, dict[int, float]]] = []
+        out: list[tuple[str, dict[str, dict[int, float]]]] = []
         for term in words:
             terms = fts_terms(term, stop)
             if terms:  # a stopword alone constrains nothing
-                per_constraint.append(self._bm25_groups(_match_all(terms), kinds=kinds, visibility=visibility, pattern=None))
+                out.append((term, self._bm25_groups(_match_all(terms), kinds=kinds, visibility=visibility, pattern=None)))
         for term in exact:
             # Stopwords stay in a phrase: the index holds them, so `plan of record` is
             # matched as written, and the regex then only checks the boundaries.
             terms = fts_terms(term, ())
             if terms:
-                per_constraint.append(self._bm25_groups(_phrase(terms), kinds=kinds, visibility=visibility, pattern=boundary_pattern(term)))
+                out.append((term, self._bm25_groups(_phrase(terms), kinds=kinds, visibility=visibility, pattern=boundary_pattern(term))))
             else:
-                per_constraint.append(self._scan_groups(term, kinds=kinds, visibility=visibility))
-        if not per_constraint:
-            return []
-        keys = set(per_constraint[0]).intersection(*per_constraint[1:])
-        out: list[GroupMatch] = []
-        for key in keys:
-            chunk_scores: dict[int, float] = {}
-            for groups in per_constraint:
-                for cid, score in groups[key].items():
-                    chunk_scores[cid] = chunk_scores.get(cid, 0.0) + score
-            top = sorted(chunk_scores, key=lambda c: (-chunk_scores[c], c))
-            score = sum(max(groups[key].values()) for groups in per_constraint)
-            out.append(GroupMatch(key=key, best_cid=top[0], score=score, hits=len(chunk_scores), top=tuple(top[:2])))
-        out.sort(key=lambda m: (-m.score, m.key))
+                out.append((term, self._scan_groups(term, kinds=kinds, visibility=visibility)))
         return out
 
     def lex_groups(self, query: str, n: int, *, visibility: Visibility, kinds: Collection[str] | None = None) -> list[GroupMatch]:

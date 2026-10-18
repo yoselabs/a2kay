@@ -736,7 +736,7 @@ the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMet
 (`wire/models.py`), built once by `services/entity_view.py`.
 
 ### find
-The one MCP read-path: `text` (the search tiers `name` / `text` / `related`), `type`, `parent`
+The one MCP read-path: `text` (the search tiers `name` / `text` / `partial` / `related`), `type`, `parent`
 (`"/"` = the roots), `backlinks_of`, `outgoing_of` with `edge`, `where` with operator suffixes
 and partial dates, `order`, `counts`, `fields`, a query-bound cursor. It is the graph router's `query`
 verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph query`.
@@ -748,6 +748,13 @@ The lean forms of the three discovery reads, for an agent that needs only to kno
 outlines it instead of sending it, with a `~part` version; `intro(kind=[…], omit_base=true)` returns
 several kinds as `kinds`, without the fields every kind inherits from `base` or the attach shape. A
 cursor is deflated: a question's cursor carries its ranked head.
+
+A question no entity holds whole degrades in order: first the **partial** rows, entities holding
+more than half of its terms (a text of three or more), each naming the terms it lacks (`missing`);
+then the `related` rows, only close in meaning. Neither counts in `total`. A `where` field some kinds
+in scope do not declare leaves their entities out whole; the page names them (`undeclared`:
+field → kinds that have entities). A page with `total` 0 echoes how the call was read (`filter`:
+the resolved `parent`, each `where` entry with a class as its values and a date as its bound).
 
 ### counts
 `find(counts=[<field>, …])`: counts of the whole match set, one breakdown per named field (or
