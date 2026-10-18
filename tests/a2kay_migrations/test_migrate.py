@@ -155,7 +155,8 @@ def test_nothing_init_ships_teaches_a_removed_concept() -> None:
         ("children:\n  decision: 0..n", 1),
         ("decided_by: owner", 1),
         ("a plugin, an observation, an assessment, a list", 0),
-        ("a signal, a claim, a probe, an artifact, a capture, a company", 6),
+        ("a `signal`, a `claims`, probe/p-1, [[artifact/a-1]], type: capture, `company`", 6),
+        ("fold a source's confidence signal into the prose; a company's claim", 0),
     ],
 )
 def test_removed_concepts_names_each_stale_term(text: str, removed: int) -> None:

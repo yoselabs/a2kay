@@ -142,7 +142,12 @@ REMOVED_CONCEPTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bpacks?\b", re.IGNORECASE), "`pack` (renamed `plugin`)"),
     (re.compile(r"^\s*children:", re.MULTILINE), "`children:` (a kind names its `parents:`)"),
     (re.compile(r"decided_by:\s*(?:owner|session)\b"), "`decided_by: owner|session` (`decided_by` links a person)"),
-    *((re.compile(rf"\b{old}s?\b|\b{old.capitalize()}s?\b"), f"`{old}` (renamed `{new}`)") for old, new in KERNEL_KIND_RENAMES.items()),
+    # An old kind name is taught where it names the kind (`signal`, signal/<id>, type: signal), never as a plain
+    # English word ("a confidence signal"), which every one of them also is.
+    *(
+        (re.compile(rf"`{old}s?`|(?<![\w/-]){old}/[\w-]|\btype:\s*['\"]?{old}\b"), f"`{old}` (renamed `{new}`)")
+        for old, new in KERNEL_KIND_RENAMES.items()
+    ),
 )
 
 
