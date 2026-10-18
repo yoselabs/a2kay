@@ -43,6 +43,12 @@ Feature: Connect an MCP client to the running server
     And the output contains "no server reachable"
     And the output contains "a2kay serve --transport http --port"
 
+  Scenario: Status reads the vault it is given, not only the current folder
+    When the owner runs "a2kay status --vault . --port $PORT"
+    Then the output contains "vault format 4"
+    When the owner runs "a2kay status --vault harbor --port $PORT"
+    Then the output contains "vault format not recorded"
+
   @pending
   Scenario: A client newer than the running server is told to restart it
     Given the vault is served over HTTP

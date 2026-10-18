@@ -202,13 +202,15 @@ def _run_status(argv: list[str]) -> None:
     from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay status", description=OWN_COMMANDS["status"])
+    parser.add_argument("--vault", type=Path, default=None, help="the vault to report on (default: the current folder)")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
     parser.add_argument("--port", type=int, default=8000, help="the server's port")
     args = parser.parse_args(_own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
-    token = resolve_server_token(VaultLayout.resolve("default", Path.cwd()))
+    layout = VaultLayout.resolve("default", args.vault or Path.cwd())
+    token = resolve_server_token(layout)
     # The vault's format first: a server that refused the vault is not up, and this says why (ADR 0051).
-    recorded = read_format(VaultLayout.resolve("default", Path.cwd()).vault_root)
+    recorded = read_format(layout.vault_root)
     print(f"a2kay: vault format {recorded if recorded is not None else 'not recorded'}, this a2kay reads {VAULT_FORMAT}")
     problem = format_problem(recorded)
     if problem is not None:
@@ -232,7 +234,7 @@ def _run_status(argv: list[str]) -> None:
     print(f"a2kay: server up at {url} (version {advertised})")
     from a2kay.services.history_sync import alert_text, read_status  # noqa: PLC0415
 
-    history = read_status(VaultLayout.resolve("default", Path.cwd()).history_status_path)
+    history = read_status(layout.history_status_path)
     print(f"a2kay: history {history.state}" + (f", {history.unpushed} not pushed" if history.unpushed else ""))
     for alert in history.alerts:
         print(f"a2kay: {alert_text(alert)}")
