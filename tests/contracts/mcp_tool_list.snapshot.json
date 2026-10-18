@@ -6,7 +6,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Get an entity's attachment: its bytes (up to 1 MiB), with `format` \"link\" its name, type and size, or with\n`format` \"text\" a text file, or a PDF, deck or page as its Markdown projection: `lines` \"A-B\" (\"A\" reads to the\nend; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks\none; without it, the only one.",
+  "description": "Get an entity's attachment: its bytes (up to 1 MiB), with `format` \"link\" its name, type and size, or with `format` \"text\" a text file, or a PDF, deck or page as its Markdown projection: `lines` \"A-B\" (\"A\" reads to the end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks one; without it, the only one.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -22,8 +22,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "name": {
      "anyOf": [
@@ -33,8 +32,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "ref": {
      "type": "string"
@@ -59,7 +57,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,\na name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body\nis refused without one. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind,\nstatus or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create\nwithin 15 minutes returns the first entity.",
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -67,7 +65,7 @@
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` is what it is to the entity (a\ncall's ``transcript``).",
+       "description": "A file in the vault or an attach folder to store; `name` defaults to its basename, `role` is what it is (a call's `transcript`).",
        "properties": {
         "local_file": {
          "type": "string"
@@ -80,8 +78,7 @@
           {
            "type": "null"
           }
-         ],
-         "default": null
+         ]
         },
         "name": {
          "anyOf": [
@@ -91,8 +88,7 @@
           {
            "type": "null"
           }
-         ],
-         "default": null
+         ]
         },
         "role": {
          "default": "supporting",
@@ -107,8 +103,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "body": {
      "anyOf": [
@@ -118,8 +113,30 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
+    },
+    "body_file": {
+     "anyOf": [
+      {
+       "additionalProperties": false,
+       "properties": {
+        "local_file": {
+         "type": "string"
+        },
+        "strip_front_matter": {
+         "default": false,
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "local_file"
+       ],
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "fields": {
      "anyOf": [
@@ -130,8 +147,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "id": {
      "anyOf": [
@@ -141,8 +157,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "parent": {
      "anyOf": [
@@ -152,8 +167,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "title": {
      "type": "string"
@@ -182,7 +196,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]`\nnames it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is\nremoved, and the result names the entities touched. History keeps it.",
+  "description": "Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]` names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is removed, and the result names the entities touched. History keeps it.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -201,8 +215,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     }
    },
    "required": [
@@ -224,7 +237,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Report friction: a tool or response that was unhandy, confusing or missing. `situation`: what you were doing;\n`friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap or confusion.",
+  "description": "Report friction: a tool or response that was unhandy, confusing or missing. `situation`: what you were doing; `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap or confusion.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -246,8 +259,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     }
    },
    "required": [
@@ -270,7 +282,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning,\nnames first; ids, dates, \"quoted phrases\" and one word are looked up whole. A row's match is name, text (every\nword), partial (most words; missing names the rest) or related (close in meaning); total counts\nname and text. `text` may be a list: the question, then wider wordings. limit: 10\nwith text, else 20. A text row carries passages (the `section` `read` opens) and related entities (`edge`, dir\nin|out). `parent`, `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\": the roots); `edge`\npicks one link field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\":\n\"2026-09\"}}; \"@live\" matches a status class; {\"due\": null} a missing field, {\"due!=\":\nnull} a present one; undeclared names kinds lacking a field. `aspect` filters.\nRows go by kind, id; `order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field;\n`fields` adds their values to each row; `rows` \"compact\" is ref, title, status only. An unknown kind, field or\nvalue is refused with valid ones; total 0 adds filter, the call as read. Private and restricted\nare left out (withheld counts); `sensitive` opts in.",
+  "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. A row's match is name, text (every word), partial (most words; missing names the rest) or related (close in meaning); total counts name and text. `text` may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\": null} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters. Rows go by kind, id; `order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds their values to each row; `rows` \"compact\" is ref, title, status only. An unknown kind, field or value is refused with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts); `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -282,8 +294,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "backlinks_of": {
      "anyOf": [
@@ -293,8 +304,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "counts": {
      "anyOf": [
@@ -307,8 +317,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "cursor": {
      "anyOf": [
@@ -318,8 +327,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "edge": {
      "anyOf": [
@@ -329,8 +337,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "fields": {
      "anyOf": [
@@ -343,8 +350,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "limit": {
      "anyOf": [
@@ -354,8 +360,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "order": {
      "anyOf": [
@@ -365,8 +370,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "outgoing_of": {
      "anyOf": [
@@ -376,8 +380,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "parent": {
      "anyOf": [
@@ -387,8 +390,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "rows": {
      "default": "full",
@@ -424,8 +426,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "text": {
      "anyOf": [
@@ -441,8 +442,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "transitive": {
      "default": true,
@@ -462,8 +462,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "where": {
      "anyOf": [
@@ -474,8 +473,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     }
    },
    "type": "object"
@@ -494,7 +492,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for\ncommon questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a\nkind's first create. A list returns each kind's rules; `omit_base` drops shared ones. `sections` picks\nparts; `detail` says more.",
+  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a kind's first create. A list returns each kind's rules; `omit_base` drops shared ones. `sections` picks parts; `detail` says more.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -516,8 +514,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "omit_base": {
      "default": false,
@@ -534,8 +531,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     }
    },
    "type": "object"
@@ -554,7 +550,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as\n{ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more\nwith `find(backlinks_of=…, edge=…)`. Under 12 KB: past that the body is its opening and an outline of the\nsections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" returns\neverything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true`\nreturns the body's sha256, lines, chars and outline, not the body. A read showing less than the whole body has\na `~part` version: good for any update but a whole `body`. Private and restricted content is withheld;\n`sensitive` opts in.",
+  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more with `find(backlinks_of=…, edge=…)`. Under 12 KB: past that the body is its opening and an outline of the sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" returns everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A read showing less than the whole body has a `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -566,8 +562,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "digest": {
      "default": false,
@@ -584,8 +579,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "sensitive": {
      "anyOf": [
@@ -613,8 +607,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     }
    },
    "required": [
@@ -636,7 +629,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);\na stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list\ntoo); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field\n(see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like\n`fields` (`add={\"evidence\": [\"observation/12\"]}`, nested for a set inside an object); remove applies first; the\nresult's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer\n`edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set\n`replace_all`; all apply or none. `body` replaces the whole body and needs a whole read: a version ending\n`~part` is refused with it. Body and labels follow `create`'s rules.",
+  "description": "Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`); a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field (see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like `fields` (`add={\"evidence\": [\"observation/12\"]}`, nested for a set inside an object); remove applies first; the result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or `remove`s members needs no `version`: those changes commute, so nothing can conflict.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -649,14 +642,13 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "attach": {
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` is what it is to the entity (a\ncall's ``transcript``).",
+       "description": "A file in the vault or an attach folder to store; `name` defaults to its basename, `role` is what it is (a call's `transcript`).",
        "properties": {
         "local_file": {
          "type": "string"
@@ -669,8 +661,7 @@
           {
            "type": "null"
           }
-         ],
-         "default": null
+         ]
         },
         "name": {
          "anyOf": [
@@ -680,8 +671,7 @@
           {
            "type": "null"
           }
-         ],
-         "default": null
+         ]
         },
         "role": {
          "default": "supporting",
@@ -696,8 +686,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "body": {
      "anyOf": [
@@ -707,15 +696,36 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
+    },
+    "body_file": {
+     "anyOf": [
+      {
+       "additionalProperties": false,
+       "properties": {
+        "local_file": {
+         "type": "string"
+        },
+        "strip_front_matter": {
+         "default": false,
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "local_file"
+       ],
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "edits": {
      "anyOf": [
       {
        "items": {
         "additionalProperties": false,
-        "description": "Replace ``old_string`` with ``new_string`` in the body: it must occur once, or set ``replace_all``.",
         "properties": {
          "new_string": {
           "type": "string"
@@ -739,8 +749,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "fields": {
      "anyOf": [
@@ -751,8 +760,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "force": {
      "default": false,
@@ -766,8 +774,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "ref": {
      "type": "string"
@@ -781,8 +788,7 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "title": {
      "anyOf": [
@@ -792,16 +798,21 @@
       {
        "type": "null"
       }
-     ],
-     "default": null
+     ]
     },
     "version": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
-    "ref",
-    "version"
+    "ref"
    ],
    "type": "object"
   },
