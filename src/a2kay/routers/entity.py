@@ -408,16 +408,16 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | None = None,
         body_file: BodyFile | None = None,
     ) -> WriteResult:
-        """Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list
+        """Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);
+        a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
         (see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like
         `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object); remove applies first; the
         result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer
         `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set
         `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
-        version ending `~part` is refused with it. Body and labels follow `create`'s rules. `version` comes from `read`;
-        a stale one is refused with the current entity; `force` skips that check. A call that only `add`s or `remove`s
-        members needs no `version`: those changes commute, so nothing can conflict.
+        version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
+        `remove`s members needs no `version`: those changes commute, so nothing can conflict.
         """
         if version is None:
             _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file)

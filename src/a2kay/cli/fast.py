@@ -61,6 +61,8 @@ def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[
     globals_parser = argparse.ArgumentParser(add_help=False)
     verb_table.add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)
+    if rest and not rest[0].startswith("-") and (pair := verb_table.alias_of(rest[0])) is not None:
+        rest = [*pair, *rest[1:]]  # an MCP verb name: `find` is `graph query`
     if len(rest) < 2 or rest[0].startswith("-") or rest[1].startswith("-"):
         return None
     slug, leaf, *flags = rest

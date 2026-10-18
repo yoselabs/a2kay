@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 _BASES: dict[str, Any] = {"int": int, "float": float, "path": Path, "bool": bool, "str": str, "json": object}
 _NAMES = {v: k for k, v in _BASES.items() if k != "json"}
-_FORMAT = 1
+_FORMAT = 2
 
 
 def add_global_options(parser: argparse.ArgumentParser) -> None:
@@ -46,7 +46,7 @@ def table_path(identity: str | None = None) -> Path:
     return root / "a2kay" / f"cli-verbs-{key}.json"
 
 
-def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]]) -> bool:
+def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]], aliases: Mapping[str, tuple[str, str]] | None = None) -> bool:
     """Write the table for this build unless it is there already; ``False`` when a flag's
     default is not JSON (the fast path then stays off for this build)."""
     path = table_path()
@@ -56,12 +56,24 @@ def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]]) -> bool:
     for (slug, leaf), specs in dispatch.items():
         verbs[f"{slug} {leaf}"] = [_spec_row(spec) for spec in specs]
     try:
-        text = json.dumps({"format": _FORMAT, "verbs": verbs}, ensure_ascii=False)
+        text = json.dumps(
+            {"format": _FORMAT, "verbs": verbs, "aliases": {k: list(v) for k, v in (aliases or {}).items()}}, ensure_ascii=False
+        )
     except TypeError:
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, text)
     return True
+
+
+def alias_of(name: str) -> tuple[str, str] | None:
+    """The ``(router, verb)`` an MCP verb name stands for, from this build's table."""
+    try:
+        table: dict[str, Any] = json.loads(table_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    pair = table.get("aliases", {}).get(name) if table.get("format") == _FORMAT else None
+    return (pair[0], pair[1]) if pair else None
 
 
 def specs_for(slug: str, leaf: str) -> list[FlagSpec] | None:

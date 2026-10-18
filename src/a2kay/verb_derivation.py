@@ -75,3 +75,19 @@ def derive_cli_verbs(router: Any) -> list[tuple[str, Callable[..., Any]]]:
     a CLI command.
     """
     return [(raw.__name__, getattr(router, raw.__name__)) for raw in router.tools]
+
+
+def derive_cli_aliases(routers: Any) -> dict[str, tuple[str, str]]:
+    """``mcp name -> (router slug, leaf)`` for every verb an agent reaches over MCP.
+
+    The CLI takes an agent's MCP spelling as a top-level command (``a2kay find`` is
+    ``a2kay graph query``), because ``intro`` writes its routes in that spelling
+    (a2kay-6x01.19). A name that is also a router slug stays the router.
+    """
+    slugs = {r.slug for r in routers}
+    out: dict[str, tuple[str, str]] = {}
+    for router in routers:
+        for desc in derive_descriptors(router):
+            if "mcp" in desc.expose and desc.mcp_name not in slugs:
+                out.setdefault(desc.mcp_name, (router.slug, desc.fn.__name__))
+    return out

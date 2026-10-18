@@ -15,7 +15,7 @@ import pytest
 
 from a2kay.__main__ import _subcommand
 from a2kay.app import ROUTER_TYPES
-from a2kay.verb_derivation import derive_cli_verbs
+from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
 from tests._cli import run_cli
 
 
@@ -104,6 +104,28 @@ def test_each_verb_prints_the_description_an_agent_reads_over_mcp(slug: str, lea
     assert run.returncode == 0
     assert doc, f"{slug} {leaf} has no docstring"
     assert doc in run.stdout
+
+
+_ALIASES = sorted(derive_cli_aliases(ROUTER_TYPES).items())
+
+
+def test_every_verb_an_agent_calls_over_mcp_is_a_cli_command() -> None:
+    """intro writes routes as MCP calls (`find(...)`); the CLI takes those names (a2kay-6x01.19)."""
+    assert {name for name, _ in _ALIASES} >= {"find", "read", "create", "update", "delete", "intro", "attachment", "feedback"}
+    assert dict(_ALIASES)["find"] == ("graph", "query")
+    top = run_cli("--help").stdout
+    assert all(name in top for name, _ in _ALIASES)
+
+
+@pytest.mark.parametrize(("name", "target"), _ALIASES, ids=[name for name, _ in _ALIASES])
+def test_an_mcp_verb_name_runs_the_router_verb(name: str, target: tuple[str, str]) -> None:
+    by_name, by_route = run_cli(name, "--help"), run_cli(*target, "--help")
+    assert by_name.returncode == 0
+    assert by_name.stdout == by_route.stdout
+
+
+def test_update_states_the_version_rule_where_agents_read_it() -> None:
+    assert "Needs `version` from `read` (CLI `--version`)" in " ".join(run_cli("update", "--help").stdout.split())
 
 
 @pytest.mark.parametrize("shortcut", _SHORTCUTS)

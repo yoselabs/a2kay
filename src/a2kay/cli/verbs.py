@@ -33,7 +33,7 @@ from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
 from a2kay.cli.render import exit_for, print_server_result, render, render_error
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
-from a2kay.verb_derivation import derive_cli_verbs
+from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -91,9 +91,11 @@ def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argpar
     if own_commands:
         width = max(map(len, own_commands))
         epilog = "commands:\n" + "\n".join(f"  {name:<{width}}  {text}" for name, text in own_commands.items())
+    aliases = derive_cli_aliases(ROUTER_TYPES)
+    named = ", ".join(f"{name} ({slug} {leaf})" for name, (slug, leaf) in sorted(aliases.items()))
     parser = argparse.ArgumentParser(
         prog="a2kay",
-        description="a2kay knowledge-vault CLI. `a2kay <router> <verb> --help` explains a verb.",
+        description=f"a2kay knowledge-vault CLI. `a2kay <router> <verb> --help` explains a verb. MCP verb names work too: {named}.",
         epilog=epilog,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -110,7 +112,7 @@ def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argpar
                 leaf, help=_summary(doc), description=doc, formatter_class=argparse.RawDescriptionHelpFormatter
             )
             dispatch[(router.slug, leaf)] = _add_verb_flags(verb_parser, fn)
-    verb_table.write(dispatch)
+    verb_table.write(dispatch, aliases)
     return parser, dispatch
 
 
@@ -159,6 +161,8 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     gopts, rest = globals_parser.parse_known_args(argv)
 
     parser, dispatch = _build_parser(own_commands)
+    if rest and (pair := derive_cli_aliases(ROUTER_TYPES).get(rest[0])) is not None:
+        rest = [*pair, *rest[1:]]  # `intro` writes routes as MCP calls: `find` is `graph query`
     ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
     # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
     # collide with them — not another object's private.
