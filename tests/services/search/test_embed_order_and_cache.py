@@ -64,8 +64,8 @@ def _components(tmp_path: Path) -> Components:
     _write(root, "Docs/zephyr-brief.md", "---\ntype: doc\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
     _write(
         root,
-        "Calls/2026/09/zephyr-sync.md",
-        "---\ntype: call\ntitle: Zephyr sync\nrecorded_at: 2026-09-01T10:00:00\n---\nRobin Vale walked through the relay.\n",
+        "Conversations/2026/09/zephyr-sync.md",
+        "---\ntype: conversation\ntitle: Zephyr sync\nstarted_at: 2026-09-01T10:00:00\n---\nRobin Vale walked through the relay.\n",
     )
     _write(root, "loose-notes.md", "Loose words about the relay, under no kind.\n")
     _write(root, "Notes/zephyr-notes.md", "---\ntype: note\ntitle: Zephyr notes\n---\n# Relay\nThe quorvex relay.\n")
@@ -82,7 +82,7 @@ def _kinds(store: SearchStore, n: int = 100) -> list[str | None]:
 
 
 def _rank(kind: str | None) -> int:
-    return {"call": 1, "doc": 2, None: 3}.get(kind, 0)
+    return {"conversation": 1, "doc": 2, None: 3}.get(kind, 0)
 
 
 def test_entities_embed_first_then_calls_then_docs_then_loose_markdown(tmp_path: Path) -> None:
@@ -91,7 +91,7 @@ def test_entities_embed_first_then_calls_then_docs_then_loose_markdown(tmp_path:
 
     kinds = _kinds(c.search)
 
-    assert {"note", "call", "doc", None} <= set(kinds)
+    assert {"note", "conversation", "doc", None} <= set(kinds)
     assert [_rank(k) for k in kinds] == sorted(_rank(k) for k in kinds)
 
 

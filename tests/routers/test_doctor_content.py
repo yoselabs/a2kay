@@ -251,8 +251,10 @@ def test_a_label_that_is_the_formatted_handle_names_its_target(tmp_path: Path) -
 
 def test_a_call_named_by_more_than_its_instant_is_found(tmp_path: Path) -> None:
     """a2kay-6x01.10: an id written before the kind said what an id is — the doctor holds it to `id.type` as a write does."""
-    call = "---\ntype: call\ntitle: Harbor weekly\nrecorded_at: '2026-09-30T15:30:00Z'\n---\nWe ship on Friday.\n"
-    report = _doctor(tmp_path, {"Calls/2026/09/2026-09-30_15-30-00Z.gmeet.md": call, "Calls/2026/09/2026-09-30_16-00-00Z.md": call})
+    call = "---\ntype: conversation\ntitle: Harbor weekly\nstarted_at: '2026-09-30T15:30:00Z'\n---\nWe ship on Friday.\n"
+    report = _doctor(
+        tmp_path, {"Conversations/2026/09/2026-09-30_15-30-00Z.gmeet.md": call, "Conversations/2026/09/2026-09-30_16-00-00Z.md": call}
+    )
 
     (finding,) = _of(report, "invalid_id")
     assert "2026-09-30_15-30-00Z.gmeet" in finding.reason

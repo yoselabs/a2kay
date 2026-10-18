@@ -90,7 +90,7 @@ Feature: Log an observation
     Then the call is refused with "link_target_kind"
     And the refusal matches:
       """
-      {"details": {"field": "derived_from", "actual_kind": "project", "accepted_kinds": ["call", "doc", "experiment", "inbox", "journal", "source"]}}
+      {"details": {"field": "derived_from", "actual_kind": "project", "accepted_kinds": ["conversation", "doc", "experiment", "inbox", "journal", "source"]}}
       """
 
   Scenario: The same speaker saying it again lands beside the earlier one, which the agent updates instead

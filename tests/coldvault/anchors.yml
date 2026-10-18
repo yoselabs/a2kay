@@ -163,39 +163,39 @@
 
 # --- calls with Robin Vale (q14): five, two of them long transcripts -----------------
 
-- {type: call, id: call-2026-04-08-163033, roles: [robin_calls],
-   fields: {title: 08 20_16 30 33Z, recorded_at: "2026-04-08T16:30:33Z", participants: ["[[person/23]]", "[[person/31]]"]},
+- {type: conversation, id: call-2026-04-08-163033, roles: [robin_calls],
+   fields: {title: 08 20_16 30 33Z, started_at: "2026-04-08T16:30:33Z", participants: ["[[person/23]]", "[[person/31]]"]},
    transcript_chars: 12000}
-- {type: call, id: call-2026-05-13-101500, roles: [robin_calls],
-   fields: {title: 13 20_10 15 00Z, recorded_at: "2026-05-13T10:15:00Z", participants: ["[[person/23]]"]},
+- {type: conversation, id: call-2026-05-13-101500, roles: [robin_calls],
+   fields: {title: 13 20_10 15 00Z, started_at: "2026-05-13T10:15:00Z", participants: ["[[person/23]]"]},
    transcript_chars: 12000}
-- {type: call, id: call-2026-06-17-140210, roles: [robin_calls],
-   fields: {title: 17 20_14 02 10Z, recorded_at: "2026-06-17T14:02:10Z", participants: ["[[person/23]]", "[[person/34]]"]},
+- {type: conversation, id: call-2026-06-17-140210, roles: [robin_calls],
+   fields: {title: 17 20_14 02 10Z, started_at: "2026-06-17T14:02:10Z", participants: ["[[person/23]]", "[[person/34]]"]},
    body: "Short sync on the packaging layout. Agreed to drop the nested pilot.\n"}
-- {type: call, id: call-2026-07-22-091845, roles: [robin_calls],
-   fields: {title: 22 20_09 18 45Z, recorded_at: "2026-07-22T09:18:45Z", participants: ["[[person/23]]"]},
+- {type: conversation, id: call-2026-07-22-091845, roles: [robin_calls],
+   fields: {title: 22 20_09 18 45Z, started_at: "2026-07-22T09:18:45Z", participants: ["[[person/23]]"]},
    body: "Robin walked through the signing question; no owner yet.\n"}
-- {type: call, id: call-2026-08-26-170500, roles: [robin_calls],
-   fields: {title: 26 20_17 05 00Z, recorded_at: "2026-08-26T17:05:00Z", participants: ["[[person/23]]", "[[person/31]]"]},
+- {type: conversation, id: call-2026-08-26-170500, roles: [robin_calls],
+   fields: {title: 26 20_17 05 00Z, started_at: "2026-08-26T17:05:00Z", participants: ["[[person/23]]", "[[person/31]]"]},
    body: "Planning the autumn release with Robin and the platform team.\n"}
 
 # --- calls that mention Fabrikam (q17): six, one mention each ------------------------
 
-- {type: call, id: call-2026-03-19-110000, roles: [fabrikam_calls],
-   fields: {title: 19 20_11 00 00Z, recorded_at: "2026-03-19T11:00:00Z", participants: ["[[person/35]]"]},
+- {type: conversation, id: call-2026-03-19-110000, roles: [fabrikam_calls],
+   fields: {title: 19 20_11 00 00Z, started_at: "2026-03-19T11:00:00Z", participants: ["[[person/35]]"]},
    body: "Kickoff for the warehouse pilot. Fabrikam wants a quote by the end of the month.\n"}
-- {type: call, id: call-2026-04-23-150000, roles: [fabrikam_calls],
-   fields: {title: 23 20_15 00 00Z, recorded_at: "2026-04-23T15:00:00Z", participants: ["[[person/36]]"]},
+- {type: conversation, id: call-2026-04-23-150000, roles: [fabrikam_calls],
+   fields: {title: 23 20_15 00 00Z, started_at: "2026-04-23T15:00:00Z", participants: ["[[person/36]]"]},
    body: "Pricing review. The Fabrikam quote needs a second tier.\n"}
-- {type: call, id: call-2026-05-28-093000, roles: [fabrikam_calls],
-   fields: {title: 28 20_09 30 00Z, recorded_at: "2026-05-28T09:30:00Z", participants: ["[[person/35]]"]},
+- {type: conversation, id: call-2026-05-28-093000, roles: [fabrikam_calls],
+   fields: {title: 28 20_09 30 00Z, started_at: "2026-05-28T09:30:00Z", participants: ["[[person/35]]"]},
    body: "Legal pass on the pilot contract that Fabrikam sent back.\n"}
-- {type: call, id: call-2026-06-30-161500, roles: [fabrikam_calls],
-   fields: {title: 30 20_16 15 00Z, recorded_at: "2026-06-30T16:15:00Z", participants: ["[[person/37]]"]},
+- {type: conversation, id: call-2026-06-30-161500, roles: [fabrikam_calls],
+   fields: {title: 30 20_16 15 00Z, started_at: "2026-06-30T16:15:00Z", participants: ["[[person/37]]"]},
    body: "Pilot week one. Fabrikam reported two scanner faults.\n"}
-- {type: call, id: call-2026-08-04-120000, roles: [fabrikam_calls],
-   fields: {title: 04 20_12 00 00Z, recorded_at: "2026-08-04T12:00:00Z", participants: ["[[person/36]]"]},
+- {type: conversation, id: call-2026-08-04-120000, roles: [fabrikam_calls],
+   fields: {title: 04 20_12 00 00Z, started_at: "2026-08-04T12:00:00Z", participants: ["[[person/36]]"]},
    body: "Retro on the pilot. Fabrikam will extend to a second site.\n"}
-- {type: call, id: call-2026-09-09-104500, roles: [fabrikam_calls],
-   fields: {title: 09 20_10 45 00Z, recorded_at: "2026-09-09T10:45:00Z", participants: ["[[person/37]]"]},
+- {type: conversation, id: call-2026-09-09-104500, roles: [fabrikam_calls],
+   fields: {title: 09 20_10 45 00Z, started_at: "2026-09-09T10:45:00Z", participants: ["[[person/37]]"]},
    body: "Second site planning; the Fabrikam team asked for weekly reports.\n"}

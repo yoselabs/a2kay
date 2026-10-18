@@ -49,7 +49,7 @@ fields:
     required: false
   # The record it came from: an observation names one, or says its source is lost (ADR 0055, 0062).
   - name: derived_from
-    type: set[link[call|source|doc|inbox|journal|experiment]]
+    type: set[link[conversation|source|doc|inbox|journal|experiment]]
     required: false
   # Why no record can be cited: the honest alternative to `derived_from`, never both (ADR 0062).
   - name: source_lost

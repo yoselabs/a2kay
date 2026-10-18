@@ -65,7 +65,7 @@ def test_the_rule_reaches_both_evidence_kinds(tmp_path: Path) -> None:
 def test_the_rule_stays_off_kinds_that_are_not_evidence(tmp_path: Path) -> None:
     """Delivery is heading-matches-a-field; `person` and `observation` declare neither field."""
     router, _layout = _vault(tmp_path)
-    for kind in ("person", "observation", "call"):
+    for kind in ("person", "observation", "conversation"):
         described = asyncio.run(router.describe(type_=kind))
         assert "`source` is shared" not in (described.constitution or ""), kind
 

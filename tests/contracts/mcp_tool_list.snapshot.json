@@ -65,7 +65,7 @@
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file in the vault or an attach folder to store; `name` defaults to its basename, `role` is what it is (a call's `transcript`).",
+       "description": "A file in the vault or an attach folder to store.\n\n`name` defaults to its basename, `role` is what it is (a conversation's `transcript`).",
        "properties": {
         "local_file": {
          "type": "string"
@@ -683,7 +683,7 @@
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file in the vault or an attach folder to store; `name` defaults to its basename, `role` is what it is (a call's `transcript`).",
+       "description": "A file in the vault or an attach folder to store.\n\n`name` defaults to its basename, `role` is what it is (a conversation's `transcript`).",
        "properties": {
         "local_file": {
          "type": "string"

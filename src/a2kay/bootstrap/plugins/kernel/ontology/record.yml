@@ -2,8 +2,8 @@ name: record
 storage: inline
 key: file
 when_to_use: >-
-  One file of a call: its recording, transcript, notes or chat export. A stored one is the
-  call's attachment named `file`; a recording not kept is `stored: false`.
+  One file of a conversation: its recording, transcript, notes, chat export or mails. A stored one
+  is the conversation's attachment named `file`; a recording not kept is `stored: false`.
 fields:
   - name: file
     type: string
@@ -11,7 +11,7 @@ fields:
   - name: kind
     type: string
     required: true
-    enum: [audio, transcript, notes, chat]
+    enum: [audio, transcript, notes, chat, email]
   - name: stored
     type: bool
     required: false

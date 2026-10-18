@@ -164,23 +164,23 @@ class Filler:
 
     def add_calls(self) -> None:
         """129 filler calls; with the 11 anchors, 140. Never an anchor participant."""
-        taken = {e.path for e in self.m.of_type("call")}
+        taken = {e.path for e in self.m.of_type("conversation")}
         made = 0
         while made < 129:
             at = self.when()
             cid = f"call-{at:%Y-%m-%d-%H%M%S}"
-            path = f"Calls/{at:%Y}/{at:%m}/{cid}.md"
+            path = f"Conversations/{at:%Y}/{at:%m}/{cid}.md"
             if path in taken:
                 continue
             taken.add(path)
             people = self.rng.sample(self.people, self.rng.randint(1, 3))
             fields = stamped(
-                "call",
+                "conversation",
                 f"{at:%d} 20_{at:%H} {at:%M} {at:%S}Z",  # the bad migrated titles (C7)
-                recorded_at=at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                started_at=at.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 participants=[f"[[person/{p}]]" for p in people],
             )
-            self.m.add(Entity("call", cid, path, self.residue(fields, f"CALL{made}"), f"{self.sentence(16)}\n"))
+            self.m.add(Entity("conversation", cid, path, self.residue(fields, f"CALL{made}"), f"{self.sentence(16)}\n"))
             made += 1
 
     def add_inbox_items(self) -> None:

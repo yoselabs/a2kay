@@ -136,7 +136,7 @@ Feature: Track an assessment and its evidence
     Then the call is refused with "link_target_kind"
     And the refusal matches:
       """
-      {"details": {"field": "evidence", "actual_kind": "assessment", "accepted_kinds": ["doc", "call", "observation", "source"]}}
+      {"details": {"field": "evidence", "actual_kind": "assessment", "accepted_kinds": ["conversation", "doc", "observation", "source"]}}
       """
 
   Scenario: A confidence outside low, medium and high is refused with the values allowed

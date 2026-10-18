@@ -289,11 +289,11 @@
     Telemetry from the pilot handsets showed median 2.4 h of no connectivity per shift.
 
 - key: call-harbor-kickoff
-  type: call
+  type: conversation
   id: call-2026-06-11-harbor-kickoff
   fields:
     title: Harbor kickoff with Robin
-    recorded_at: "2026-06-11T15:00:00Z"
+    started_at: "2026-06-11T15:00:00Z"
     participants: ["{{robin}}", "{{sable}}"]
     projects: ["{{proj-harbor}}"]
   body: |
@@ -302,11 +302,11 @@
     later. Robin wants a demo for Zephyr leadership by September.
 
 - key: call-harbor-demo-prep
-  type: call
+  type: conversation
   id: call-2026-09-17-harbor-demo-prep
   fields:
     title: Harbor demo prep with Robin
-    recorded_at: "2026-09-17T14:00:00Z"
+    started_at: "2026-09-17T14:00:00Z"
     participants: ["{{robin}}", "{{sable}}"]
     projects: ["{{proj-harbor}}"]
   body: |
@@ -415,11 +415,11 @@
     Засечь время сверки за октябрь.
 
 - key: call-ledger-ivo
-  type: call
+  type: conversation
   id: call-2026-08-27-ledger-tax-ivo
   fields:
     title: Звонок с Иво про налог
-    recorded_at: "2026-08-27T10:00:00Z"
+    started_at: "2026-08-27T10:00:00Z"
     participants: ["{{ivo}}", "{{lev}}"]
     projects: ["{{proj-ledger}}"]
   body: |
@@ -557,11 +557,11 @@
     as the only login, those go to their own IT desk.
 
 - key: call-sso-oren
-  type: call
+  type: conversation
   id: call-2026-07-20-sso-oren
   fields:
     title: SSO scoping with Oren
-    recorded_at: "2026-07-20T09:30:00Z"
+    started_at: "2026-07-20T09:30:00Z"
     participants: ["{{oren}}", "{{sable}}"]
     projects: ["{{proj-sso}}"]
   body: |
@@ -741,11 +741,11 @@
     Acme sales emailed: 20% discount on a batch of ten test phones if ordered before month end.
 
 - key: call-pricing-robin
-  type: call
+  type: conversation
   id: call-2026-08-10-pricing-robin
   fields:
     title: Pricing review with Robin
-    recorded_at: "2026-08-10T16:00:00Z"
+    started_at: "2026-08-10T16:00:00Z"
     participants: ["{{robin}}", "{{ivo}}", "{{sable}}"]
     projects: ["{{proj-pricing}}"]
   body: |
@@ -1008,11 +1008,11 @@
     were not interviewed.
 
 - key: call-churn-tessa
-  type: call
+  type: conversation
   id: call-2026-09-09-churn-tessa
   fields:
     title: Churn interviews readout with Tessa
-    recorded_at: "2026-09-09T13:00:00Z"
+    started_at: "2026-09-09T13:00:00Z"
     participants: ["{{tessa}}", "{{sable}}"]
   body: |
     Tessa summarised 22 exit interviews. Most small crews left because the app stopped
@@ -1032,22 +1032,22 @@
     Ищем одного сильного бэкенд-разработчика: очереди, Postgres, дежурства. Рекрутер — {{gus}}.
 
 - key: call-hire-kai
-  type: call
+  type: conversation
   id: call-2026-09-04-interview-kai
   fields:
     title: Interview with Kai Brightwater
-    recorded_at: "2026-09-04T11:00:00Z"
+    started_at: "2026-09-04T11:00:00Z"
     participants: ["{{kai}}", "{{sable}}", "{{vera}}"]
   body: |
     System design round: Kai designed a job queue with retries and dead letters, good on
     idempotency, vague on observability. Recommend a second round on debugging.
 
 - key: call-hire-petr
-  type: call
+  type: conversation
   id: call-2026-09-11-interview-petr
   fields:
     title: Собеседование с Петром Гусаковым
-    recorded_at: "2026-09-11T11:00:00Z"
+    started_at: "2026-09-11T11:00:00Z"
     participants: ["{{petr}}", "{{sable}}", "{{vera}}"]
   body: |
     Раунд по проектированию: Пётр спроектировал очередь задач с повторами и отложенной
@@ -1112,11 +1112,11 @@
     A minimum of 1 on the pool-size key, validated in CI, rejects the change that caused it.
 
 - key: call-outage-review
-  type: call
+  type: conversation
   id: call-2026-08-15-outage-review
   fields:
     title: Outage review
-    recorded_at: "2026-08-15T09:00:00Z"
+    started_at: "2026-08-15T09:00:00Z"
     participants: ["{{oren}}", "{{sable}}"]
   body: |
     Walked the timeline of yesterday's checkout failure: alert at 14:02, rollback at 14:49.

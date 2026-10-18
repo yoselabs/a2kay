@@ -48,7 +48,7 @@ SHIPPED_POSITION_KINDS: dict[str, tuple[str, str]] = {
 }
 
 _N_SLOT = re.compile(r"\{n(?::(\d+))?\}")
-_ID_TYPE_BY_KIND = {"journal": "date", "call": "instant"}
+_ID_TYPE_BY_KIND = {"journal": "date", "conversation": "instant"}
 
 
 @dataclass(frozen=True)

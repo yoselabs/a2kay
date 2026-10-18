@@ -1,0 +1,280 @@
+@agent @spec:entity-crud @spec:entity-attachments @spec:id-links
+Feature: File a conversation and link the project it was about
+  An agent keeps people talking (a call, a meeting, a chat thread, an email thread) as one
+  conversation linked to the project it was about: the body is our minutes, the transcript or
+  export a record attachment, so the project shows every conversation that touched it.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And a local file "transcript.jsonl" containing:
+      """
+      {"speaker": "Ana Ortiz", "text": "We ship on Friday."}
+      {"speaker": "Ben Ruiz", "text": "Agreed."}
+      """
+    And a local file "2026-10-06_10-00-00Z.transcript.md" containing:
+      """
+      [00:00] S1: We ship on Friday.
+      [00:04] S2: Agreed, the cranes are ready.
+      """
+
+  Scenario: The agent files a recorded call with its minutes and transcript, and the project shows it
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "fields": {
+          "started_at": "2026-10-06T10:00:00Z",
+          "participants": ["Ana Ortiz", "Ben Ruiz"],
+          "projects": ["project/7"],
+          "records": [
+            {"file": "2026-10-06_10-00-00Z_mic.wav", "kind": "audio", "stored": false},
+            {"file": "2026-10-06_10-00-00Z.transcript.md", "kind": "transcript", "produced_by": "a speech model"}
+          ],
+          "speakers": [{"label": "S1", "basis": "named herself at 00:00"}]
+        },
+        "body": "## Summary\nThe harbor ships on Friday.\n\n## Decisions & agreements\n- Ship on Friday.\n",
+        "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
+    And the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {
+        "fields": {
+          "participants": ["Ana Ortiz", "Ben Ruiz"],
+          "projects": [{"ref": "project/7", "title": "Harbor migration"}]
+        },
+        "meta": {"attachments": [{"name": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}]}
+      }
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.records.1.kind" is "transcript"
+    And "conversation/2026-10-06_10-00-00Z" has 1 attachment
+    And the entity "project/7" matches:
+      """
+      {"links": [{"dir": "in", "ref": "conversation/2026-10-06_10-00-00Z", "edge": "projects"}]}
+      """
+    When the agent finds "cranes"
+    Then the first result is "conversation/2026-10-06_10-00-00Z"
+
+  Scenario: A chat thread and an email thread are conversations too, and one find spans every medium
+    Given a local file "2026-10-01_08-15-00Z.chat.md" containing:
+      """
+      [2026-10-01 08:15] @robin_v: Are the cranes booked?
+      [2026-10-02 17:40] @sam: Booked for Friday.
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread",
+        "fields": {
+          "medium": "chat",
+          "channel": "Telegram",
+          "started_at": "2026-10-01T08:15:00Z",
+          "ended_at": "2026-10-02T17:40:00Z",
+          "projects": ["project/7"],
+          "records": [{"file": "2026-10-01_08-15-00Z.chat.md", "kind": "chat"}],
+          "speakers": [{"label": "@robin_v", "basis": "sender"}],
+          "minutes": "pending"
+        },
+        "attach": {"local_file": "2026-10-01_08-15-00Z.chat.md", "role": "transcript"}
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-01_08-15-00Z"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Tide gauge quote",
+        "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "records": [{"file": "quote.eml", "kind": "email", "stored": false}]},
+        "body": "## Summary\nThe vendor quoted the gauges.\n"
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-03_09-00-00Z"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nWe ship on Friday.\n"}
+      """
+    Then the entity "conversation/2026-10-06_10-00-00Z" field "fields.medium" is "call"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "order": "when"}
+      """
+    Then the results are "conversation/2026-10-01_08-15-00Z, conversation/2026-10-03_09-00-00Z, conversation/2026-10-06_10-00-00Z"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"medium": "chat"}}
+      """
+    Then the results are "conversation/2026-10-01_08-15-00Z"
+
+  Scenario: A conversation with no minutes is refused, unless its minutes are marked pending
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "minutes: pending"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending"}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
+
+  Scenario: A project named by its title resolves to its ref
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "fields": {
+          "started_at": "2026-10-06T10:00:00Z",
+          "projects": [
+            "Harbor migration"
+          ]
+        },
+        "body": "Notes on Harbor weekly.\n"
+      }
+      """
+    Then the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {"fields": {"projects": [{"ref": "project/7", "title": "Harbor migration"}]}}
+      """
+
+  Scenario: A project name nothing answers to is kept as text with a warning
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "fields": {
+          "started_at": "2026-10-06T10:00:00Z",
+          "projects": [
+            "Harbor rollout"
+          ]
+        },
+        "body": "Notes on Harbor weekly.\n"
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
+    And the result field "warnings" contains "unbound_link"
+
+  @bug:a2kay-ywik
+  Scenario: A JSON-lines transcript is stored as text and reads back as text
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "fields": {
+          "started_at": "2026-10-06T10:00:00Z"
+        },
+        "attach": {
+          "local_file": "transcript.jsonl"
+        },
+        "body": "Notes on Harbor weekly.\n"
+      }
+      """
+    Then "conversation/2026-10-06_10-00-00Z" has attachment "transcript.jsonl" of type "application/x-ndjson"
+    When the agent reads attachment "transcript.jsonl" of "conversation/2026-10-06_10-00-00Z" as text
+    Then the text is:
+      """
+      {"speaker": "Ana Ortiz", "text": "We ship on Friday."}
+      {"speaker": "Ben Ruiz", "text": "Agreed."}
+      """
+
+  Scenario: A conversation filed as a child of the project is refused with the kinds a project holds
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "parent": "project/7",
+        "fields": {
+          "started_at": "2026-10-06T10:00:00Z"
+        },
+        "body": "Notes on Harbor weekly.\n"
+      }
+      """
+    Then the call is refused with "child_type_not_permitted"
+    And the refusal matches:
+      """
+      {"details": {"parent_type": "project", "child_type": "conversation"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "conversation"}
+      """
+    Then nothing is found
+
+  Scenario: A transcript outside the attach folders is refused and no conversation is written
+    Given a local file "secret.txt" outside the attach folders containing:
+      """
+      Not for the vault.
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "fields": {
+          "started_at": "2026-10-06T10:00:00Z"
+        },
+        "attach": {
+          "local_file": "secret.txt"
+        },
+        "body": "Notes on Harbor weekly.\n"
+      }
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal matches:
+      """
+      {"details": {"argument": "attach.local_file"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "conversation"}
+      """
+    Then nothing is found
+
+  @bug:a2kay-6x01.10
+  Scenario: A conversation named by anything but its start instant is refused; without an id it is named by started_at
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-09-30_15-30-00Z.gmeet", "fields": {"started_at": "2026-09-30T15:30:00Z"}, "body": "## Summary\nWe ship on Friday.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_id", "field": "id"}]}}
+      """
+    And the refusal field "message" contains "YYYY-MM-DD_HH-MM-SSZ"
+    And the refusal field "message" contains "minted from started_at"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-09-30T15:30:00Z"}, "body": "## Summary\nWe ship on Friday.\n"}
+      """
+    Then the result field "ref" is "conversation/2026-09-30_15-30-00Z"
+
+  Scenario: Notes that link a file path instead of an entity are refused with the link to write
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "See [the plan](../Projects/7/README.md).\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "path_link", "field": "body"}]}}
+      """
+    And the refusal field "message" contains "[[type/id|label]]"

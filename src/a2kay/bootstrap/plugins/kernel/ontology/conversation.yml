@@ -1,0 +1,85 @@
+name: conversation
+id: {type: instant}
+file_pattern: "Conversations/{yyyy}/{mm}/{id}.md"
+when_to_use: >-
+  People talking: a call, meeting, chat or email thread, keyed by its start. A dictation is an inbox item.
+guidance: >-
+  Body sections: Summary, Decisions & agreements, Action items, Key facts (our minutes, never the
+  transcript or the export: attach that with role `transcript`, listed in `records`).
+  `minutes: pending` until written. The id is the first instant: the recording start, the first
+  message, the first mail. A thread exported again is the same conversation with a newer record. A document we wrote is a doc; one
+  email we received is a source.
+shape: leaf
+time: started_at
+summary: [started_at, medium, duration_sec]
+body: expected
+fields:
+  - name: title
+    type: string
+    required: true
+  # The kind of channel: a voice or video call, a meeting in person, a chat thread, an email thread.
+  # The product (Telegram, Zoom, Gmail) goes in `channel`.
+  - name: medium
+    type: string
+    required: false
+    enum: [call, meeting, chat, email]
+    default: call
+  - name: channel
+    type: string
+    required: false
+  - name: started_at
+    type: datetime
+    required: false
+  # A thread: when it was last heard from.
+  - name: ended_at
+    type: datetime
+    required: false
+  # A recording's length; empty on a thread.
+  - name: duration_sec
+    type: int
+    required: false
+  - name: tz
+    type: string
+    required: false
+  # Every file of the conversation — the recording, the transcript, AI notes, a chat export, the mails — kept or not.
+  - name: records
+    type: list[record]
+    required: false
+  # Who each label is (a diarizer label, a handle, an address): written once per conversation.
+  - name: speakers
+    type: list[speaker]
+    required: false
+  # The calendar event it was: its title and who organised it, as the invite named them.
+  - name: event_title
+    type: string
+    required: false
+  - name: organiser
+    type: string
+    required: false
+  # Who took part, as plain names: the event's attendees and the speaker labels the
+  # transcript carries. Never a link; `people` holds the matched persons.
+  - name: participants
+    type: set[string]
+    required: false
+  # Who and what the conversation involved, matched: each value is an edge named by its field.
+  - name: projects
+    type: set[link[project]]
+    required: false
+  - name: people
+    type: set[link[person]]
+    required: false
+  - name: companies
+    type: set[link[org]]
+    required: false
+  - name: strength
+    type: enum[felt < asserted < reported < documented < measured]
+    required: false
+    default: documented
+  # Set while the minutes are not written yet: the body may stay empty until then.
+  - name: minutes
+    type: string
+    required: false
+    enum: [pending]
+conditions:
+  - when: {minutes: pending}
+    body: optional

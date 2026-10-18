@@ -37,7 +37,7 @@ def test_call_attendees_are_typed_edges(tmp_path: Path, plugin: str) -> None:
     project = run(c.entity_router.create(type_="project", title="Acme rollout", body="Notes.\n"))
     call = run(
         c.entity_router.create(
-            type_="call",
+            type_="conversation",
             id_="2026-08-20_16-30-33Z",
             title="Intro call",
             fields={
@@ -60,7 +60,11 @@ def test_call_orgs_link_to_an_org(tmp_path: Path) -> None:
     org = run(c.entity_router.create(type_="org", title="Fabrikam"))
     call = run(
         c.entity_router.create(
-            type_="call", id_="2026-08-21_10-00-00Z", title="Vendor call", fields={"companies": [f"[[{org.ref}|Fabrikam]]"]}, body="x\n"
+            type_="conversation",
+            id_="2026-08-21_10-00-00Z",
+            title="Vendor call",
+            fields={"companies": [f"[[{org.ref}|Fabrikam]]"]},
+            body="x\n",
         )
     )
     assert _targets(c, call.ref, "companies") == [f"kay://entity/{org.ref}"]
@@ -113,7 +117,7 @@ def test_a_research_lists_its_assessments_with_status_in_one_call(tmp_path: Path
 def test_bundled_kinds_keep_their_domain_time(tmp_path: Path) -> None:
     c = _k(tmp_path, "kernel")
     expected = {
-        "call": ["recorded_at"],
+        "conversation": ["started_at"],
         "inbox": ["arrived_at"],
         "decision": ["date"],
         "journal": ["date"],

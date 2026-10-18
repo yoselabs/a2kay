@@ -72,7 +72,7 @@ questions:
   - id: q14_calls_with_robin
     review: "Calls with a person"
     ask: "Which calls did I have with Robin Vale?"
-    call: {tool: find, args: {backlinks_of: "person/23", type: call}}
+    call: {tool: find, args: {backlinks_of: "person/23", type: conversation}}
     expect: {refs_set: ["$robin_calls"]}
     max_bytes: 4000
     needs: [participant-edges]
@@ -80,7 +80,7 @@ questions:
   - id: q17_calls_mentioning_fabrikam
     review: "Calls mentioning an org"
     ask: "Which calls mention Fabrikam?"
-    call: {tool: find, args: {text: "Fabrikam", type: call}}
+    call: {tool: find, args: {text: "Fabrikam", type: conversation}}
     expect: {refs_set: ["$fabrikam_calls"], one_row_per_ref: true}
     max_bytes: 4000
     needs: [entity-hits]
@@ -163,7 +163,7 @@ questions:
   - id: q29_links_by_edge
     review: "Every owner of a person"
     ask: "Which calls name Robin Vale?"
-    call: {tool: find, args: {backlinks_of: "person/23", edge: references, type: call}}
+    call: {tool: find, args: {backlinks_of: "person/23", edge: references, type: conversation}}
     expect: {refs_set: ["$robin_calls"]}
     max_bytes: 1500
     needs: []

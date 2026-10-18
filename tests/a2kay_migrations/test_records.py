@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
 
-_CALL = "Calls/2026/10/2026-10-06_10-00-00Z.md"
-_FOLDER = "Calls/2026/10/2026-10-06_10-00-00Z.attachments"
+_CALL = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
+_FOLDER = "Conversations/2026/10/2026-10-06_10-00-00Z.attachments"
 _TRANSCRIPT = "[00:00] S1: We ship on Friday.\n\n[00:04] S2: Agreed.\n\n[00:09] S1: Settled.\n"
 
 
@@ -56,7 +56,7 @@ def test_an_attachment_already_holding_the_transcript_becomes_it_and_no_copy_is_
     _put(
         layout,
         _CALL,
-        "---\ntitle: Harbor weekly\ntype: call\nattachments:\n"
+        "---\ntitle: Harbor weekly\ntype: conversation\nattachments:\n"
         "  - {name: 2026-10-06_10-00-00Z.md, media_type: text/markdown, size: 70, role: supporting}\n"
         f"---\n## Summary\n\nWe ship on Friday.\n\n{_TRANSCRIPT}",
     )
@@ -77,7 +77,7 @@ def test_a_pointer_sentence_goes_and_a_stamped_attachment_is_the_transcript(tmp_
     _put(
         layout,
         _CALL,
-        "---\ntitle: Harbor weekly\ntype: call\nattachments:\n"
+        "---\ntitle: Harbor weekly\ntype: conversation\nattachments:\n"
         "  - {name: recorder.md, media_type: text/markdown, size: 70, role: supporting}\n"
         "---\nVerbatim transcript is the attachment `recorder.md`. Not copied into this body.\n",
     )
@@ -94,7 +94,7 @@ def test_a_pointer_sentence_goes_and_a_stamped_attachment_is_the_transcript(tmp_
 def test_a_transcript_a_heading_interrupts_is_left_and_named(tmp_path: Path) -> None:
     layout = _vault(tmp_path)
     body = f"## Summary\n\nWe ship.\n\n{_TRANSCRIPT}\n## Notes\n\nMore.\n"
-    _put(layout, _CALL, f"---\ntitle: Harbor weekly\ntype: call\n---\n{body}")
+    _put(layout, _CALL, f"---\ntitle: Harbor weekly\ntype: conversation\n---\n{body}")
 
     said = _run(layout)
 
@@ -105,7 +105,7 @@ def test_a_transcript_a_heading_interrupts_is_left_and_named(tmp_path: Path) -> 
 def test_transcript_sections_and_a_single_stamped_line_move_with_the_transcript(tmp_path: Path) -> None:
     layout = _vault(tmp_path)
     tail = "[00:00] S1: Thank you.\n\n## Mic channel transcript\n\n[00:02] me: Bye.\n"
-    _put(layout, _CALL, f"---\ntitle: Harbor weekly\ntype: call\n---\n## Summary\n\nA short goodbye.\n\n{tail}")
+    _put(layout, _CALL, f"---\ntitle: Harbor weekly\ntype: conversation\n---\n## Summary\n\nA short goodbye.\n\n{tail}")
 
     _run(layout)
 
@@ -118,7 +118,10 @@ def test_speaker_channels_become_speakers(tmp_path: Path) -> None:
     _put(
         layout,
         _CALL,
-        "---\ntitle: Harbor weekly\ntype: call\nextra:\n  speakers:\n    me: microphone\n    S1: system\n---\n## Summary\n\nWe ship.\n",
+        (
+            "---\ntitle: Harbor weekly\ntype: conversation\nextra:\n  speakers:\n    me: microphone\n    S1: system\n"
+            "---\n## Summary\n\nWe ship.\n"
+        ),
     )
 
     _run(layout)
@@ -180,7 +183,7 @@ def test_a_second_run_changes_nothing_and_says_nothing(tmp_path: Path) -> None:
     _put(
         layout,
         _CALL,
-        "---\ntitle: Harbor weekly\ntype: call\naudio: [a.wav]\ntranscriber: a speech model\n---\n## Summary\n\nWe ship.\n\n---\n\n"
+        "---\ntitle: Harbor weekly\ntype: conversation\naudio: [a.wav]\ntranscriber: a speech model\n---\n## Summary\n\nWe ship.\n\n---\n\n"
         + _TRANSCRIPT,
     )
     _run(layout)

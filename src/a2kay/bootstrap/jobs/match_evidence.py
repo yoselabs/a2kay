@@ -6,7 +6,7 @@ assessment and asks the owner, one ask per (assessment, document) pair: supports
 unrelated.
 
 **What it matches.** A document is an entity of a kind with an evidence ``strength``
-(``source``, ``doc``, ``call``, ``observation``) or one carrying an attachment. An assessment is
+(``source``, ``doc``, ``conversation``, ``observation``) or one carrying an attachment. An assessment is
 **open** while its status is ``open`` or ``contested`` and none of its ``evidence`` reaches
 a document of strength ``documented`` or above (ontology-v2). Two passes, unioned,
 ranked, capped:
@@ -62,7 +62,7 @@ _FIELD_FOR = {SUPPORTS: "evidence", CONTRADICTS: "counter_evidence", UNRELATED: 
 _OPEN_STATUSES = frozenset({"open", "contested"})
 
 #: The strength a kind's documents have when they do not say (the kinds' own defaults).
-_DEFAULT_STRENGTH = {"source": "reported", "doc": "documented", "call": "documented", "observation": "asserted"}
+_DEFAULT_STRENGTH = {"source": "reported", "doc": "documented", "conversation": "documented", "observation": "asserted"}
 #: Strengths that back an assessment on their own.
 _BACKING = frozenset({"documented", "measured"})
 

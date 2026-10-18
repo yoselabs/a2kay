@@ -14,6 +14,9 @@ Steps:
 - The kernel kinds renamed (ADR 0053): ``signal``, ``claim``, ``probe``, ``artifact``, ``capture`` and ``company`` became
   ``observation``, ``assessment``, ``experiment``, ``doc``, ``inbox`` and ``org`` (``kernel_kinds.py``), first, so every
   step after it reads today's names.
+- ``call`` became ``conversation`` (ADR 0063, ``conversations.py``): the kind file, ``Calls/`` -> ``Conversations/``, each
+  note's ``type`` and ``recorded_at`` (now ``started_at``), every link to a call; the docs and sources that look like a
+  chat or a mail thread are named for the owner. Second, for the same reason: the steps after it read ``conversation``.
 - Projection per attachment and a call's body as its minutes (ADR 0054, ``records.py``): projection regions become
   projection files, every convertible attachment waits for its projection, a call's inline transcript becomes its
   ``{id}.transcript.md`` attachment and ``audio``/``transcriber`` its ``records``. After the identity steps, so it
@@ -93,6 +96,7 @@ from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
 from a2kay_migrations.constitution import split_constitution
+from a2kay_migrations.conversations import migrate_conversations
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.observations import migrate_observations
@@ -148,6 +152,11 @@ REMOVED_CONCEPTS: tuple[tuple[re.Pattern[str], str], ...] = (
         (re.compile(rf"`{old}s?`|(?<![\w/-]){old}/[\w-]|\btype:\s*['\"]?{old}\b"), f"`{old}` (renamed `{new}`)")
         for old, new in KERNEL_KIND_RENAMES.items()
     ),
+    # "call" is an everyday word (a medium of a conversation, a tool call), so only the kind's own spellings count.
+    (
+        re.compile(r"`call`|\btype: call\b|\bcall\||\|call\b|\bCalls/|\brecorded_at\b"),
+        "the kind `call` (renamed `conversation`, its `recorded_at` `started_at`)",
+    ),
 )
 
 
@@ -200,6 +209,7 @@ def migrate_vault(
     ``refresh_ontology`` names the shipped kinds whose edited copies are replaced too (empty: every one); ``None`` replaces none.
     """
     rename_kernel_kinds(layout, say)
+    migrate_conversations(layout, say)
     tally = _Tally()
     _migrate_ontology(layout, tally)
     _refresh_shipped_kinds(layout, tally, refresh_ontology)

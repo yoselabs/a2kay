@@ -36,6 +36,7 @@ the file holds the reasons, the rejected options and the history.
 - [0055](0055-an-observation-is-one-dated-attributed-act-that-names-its-source.md) **An observation is one dated, attributed act that names its source; filed by month, never merged**: An observation passes five tests, cites its record, is filed by month; one speaker's repeat updates it, another's restates it; create lists near matches and never merges; a decision may be tentative.
 - [0056](0056-kernel-rules-are-served-the-vault-holds-only-the-owners.md) **The kernel's rules are served from a2kay; the vault's constitution holds only the owner's**: a2kay serves its plugins' constitution from the installed code, then the vault's own file, which holds only the owner's rules; migrate strips shipped kernel text.
 - [0062](0062-an-observation-names-its-source-or-says-it-is-lost.md) **An observation names its source, or says honestly that the source is lost**: An observation holds exactly one of derived_from (cite the record) and source_lost (a short reason); neither or both is refused; the doctor lists source_lost ones as info.
+- [0063](0063-conversation-kind.md) **A conversation is one kind; call, meeting, chat and email are its medium**: The kind `call` becomes `conversation` with a `medium` (call, meeting, chat, email); a chat or email thread is one, a dictation stays an inbox item; vault format 6.
 
 ## process
 

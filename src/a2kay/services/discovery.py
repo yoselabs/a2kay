@@ -272,7 +272,7 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
     inbox = _lifecycle_field(schemas.get("inbox"), OPEN)
     if inbox is not None:
         out.append(Route(ask="What is in the inbox?", call=f'find(type="inbox", where={{"{inbox.name}": "@{OPEN}"}}, order="when")'))
-    latest = next((k for k in ("journal", "call") if k in schemas), None)
+    latest = next((k for k in ("journal", "conversation") if k in schemas), None)
     if latest is not None:
         out.append(Route(ask=f"The latest {latest}", call=f'find(type="{latest}", order="-when", limit=1)'))
     out.append(

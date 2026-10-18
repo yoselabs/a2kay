@@ -84,7 +84,7 @@ def _add_anchor(manifest: Manifest, spec: dict[str, Any], rng: random.Random) ->
 
 
 #: Kinds whose path carries no `{id}`: the router writes `id:` into their frontmatter.
-_SLUG_ID_KINDS = {"call", "journal", "list", "doc", "decision", "observation"}
+_SLUG_ID_KINDS = {"conversation", "journal", "list", "doc", "decision", "observation"}
 
 
 #: Where each anchor kind lives (the numbered test plugin's patterns, ids zero-padded as on disk).
@@ -92,7 +92,7 @@ _PLACES = {
     "person": "People/{num:03d}-{slug}/README.md",
     "project": "Projects/{num:03d}-{slug}/README.md",
     "research": "Researches/{num:03d}-{slug}/readme.md",
-    "call": "Calls/{yyyy}/{mm}/{id}.md",
+    "conversation": "Conversations/{yyyy}/{mm}/{id}.md",
     "assessment": "{parent}/assessments/{id}-{slug}.md",
     "decision": "{parent}/decisions/{num:04d}-{slug}.md",
     "question": "{parent}/questions/{id}-{slug}.md",
@@ -105,7 +105,7 @@ def _place(manifest: Manifest, type_: str, id_: str, slug: object, parent: objec
     if type_ not in _PLACES:
         msg = f"cold vault anchors: no placement for kind {type_!r}"
         raise ValueError(msg)
-    at = str(fields.get("recorded_at") or fields.get("date") or "")
+    at = str(fields.get("started_at") or fields.get("date") or "")
     return _PLACES[type_].format(
         num=int(id_) if id_.isdigit() else 0,
         id=id_,

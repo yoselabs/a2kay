@@ -12,8 +12,10 @@ The step converts a vault in one idempotent pass and says in a sentence what it 
   text outside the region stays the body. Every attachment entry with no projection gets the one a new
   attachment records: ``pending`` for a format a converter reads, which the ``project-attachment`` job's
   sweep then writes (the migration converts nothing itself); ``none`` for a binary nothing reads.
-- **Calls.** A transcript in the body (its ``[mm:ss] speaker:`` lines, and any ``## ... transcript`` sections,
-  after the minutes) moves to ``{id}.transcript.md``, an attachment with role ``transcript``; when a text attachment already
+- **Calls** (``type: conversation`` by the time this runs: ``conversations.py`` renames them first). A
+  transcript in the body (its ``[mm:ss] speaker:`` lines, and any ``## ... transcript`` sections, after the
+  minutes) moves to ``{id}.transcript.md``,
+  an attachment with role ``transcript``; when a text attachment already
   holds that transcript it takes the role instead, and no second copy is written. A text attachment of
   timestamped lines is the transcript too. The sentence pointing at an attachment ("Verbatim transcript
   is the attachment ...") goes. ``audio``, ``transcriber`` and ``transcribed_at`` become ``records``
@@ -133,7 +135,7 @@ def _kind_files(layout: VaultLayout, tally: _Tally) -> None:
             del doc["projection"]
             _dump(path, doc)
             tally.kind_files.append(path.name)
-    if not (ontology / "call.yml").is_file() or "kernel" not in _installed(layout):
+    if not (ontology / "conversation.yml").is_file() or "kernel" not in _installed(layout):
         return
     shipped = Path(str(files("a2kay.bootstrap"))) / "plugins" / "kernel" / "ontology"
     for kind in INLINE_KINDS:
@@ -180,7 +182,7 @@ def _note(root: Path, path: Path, tally: _Tally) -> None:
     if changed is not None:
         body = changed
     entries = _entries(front)
-    if front.get("type") == "call":
+    if front.get("type") == "conversation":
         body = _call(root, path, (front, body), entries, tally)
     scheduled = _schedule(entries, tally)
     new = _join(front, body)

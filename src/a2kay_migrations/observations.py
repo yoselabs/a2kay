@@ -53,7 +53,7 @@ NATURE_REWRITES: dict[str, str] = {
     "measurement": "measured",
 }
 #: The kinds a record of an act lives in: what an observation's ``derived_from`` takes (ADR 0055).
-RECORD_KINDS = frozenset({"call", "source", "doc", "inbox", "journal", "experiment"})
+RECORD_KINDS = frozenset({"conversation", "source", "doc", "inbox", "journal", "experiment"})
 _LINK_KIND = re.compile(r"^(?:\[\[)?(?P<kind>[a-z_]+)/[^\s|\]]+")
 _LINK_TYPE = re.compile(r"link\[(?P<kinds>[a-z_|]+)\]")
 _OLD_PATTERN = "{parent_path}/observations/{slug}.md"

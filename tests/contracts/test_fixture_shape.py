@@ -36,7 +36,7 @@ def test_volume_and_status_traps(cold: ColdServer) -> None:
     m = cold.manifest
     assert len(m.of_type("project")) == 112
     assert m.count("project", status="active") >= 90  # C5: mostly `active`
-    assert len(m.of_type("call")) == 140
+    assert len(m.of_type("conversation")) == 140
     assert m.omitted("inbox", "status") >= 40  # W3: the default `new` is never written
 
 

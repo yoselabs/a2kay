@@ -81,11 +81,13 @@ def test_a_time_predicate_compares_in_time_order() -> None:
 
 def test_when_columns_read_back_as_datetimes() -> None:
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(Node(uri="kay://entity/call/1", type="call", id="1", when_lo=_at(3), when_hi=_at(4), when_source="recorded_at"))
-        node = store.get_node("kay://entity/call/1")
+        store.upsert_node(
+            Node(uri="kay://entity/conversation/1", type="conversation", id="1", when_lo=_at(3), when_hi=_at(4), when_source="started_at")
+        )
+        node = store.get_node("kay://entity/conversation/1")
         assert node is not None
         assert (node.when_lo, node.when_hi) == (_at(3), _at(4))
-        assert store.created_with("call", "fp", since=_at(1)) == []
+        assert store.created_with("conversation", "fp", since=_at(1)) == []
 
 
 def test_binding_counts_the_rows_it_bound() -> None:

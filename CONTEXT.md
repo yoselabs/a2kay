@@ -403,7 +403,7 @@ and `is_indexable` for the walk all three compose into.
 **The Markdown mirror of one attachment**, written by the server beside it as `{name}.md` in the
 same attachments folder (ADR 0054): a PDF with its tables, a deck, a docx, an xlsx, an html page.
 Canonical: **projection**. Per attachment and blind to the entity's kind: whatever holds the file
-(a doc, a source, a call, an inbox item), a format a converter reads (`services/projection.converts`)
+(a doc, a source, a conversation, an inbox item), a format a converter reads (`services/projection.converts`)
 is projected; a text attachment reads as itself and has none; a binary nothing reads records
 `status: none`. The manifest entry carries `projection: {status, file, engine, fidelity}`; status
 `pending` until the `project-attachment` job writes it (`write_projection`, spoke-only, event-free).
@@ -567,14 +567,14 @@ hides a name outside; the inner one wins, so it is never refused).
 
 The vault is an analyst's notebook: observations are logged as they happen, assessments are what we judge
 from them, and options, decisions, questions and experiments are what we do about it. Documents are
-ours (`doc`), theirs (`source`), a conversation (`call`) or not yet sorted (`inbox`). `intro()` opens with
+ours (`doc`), theirs (`source`), a `conversation` or not yet sorted (`inbox`). `intro()` opens with
 this sentence (the kind brief) ahead of the kind list.
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
 
 ```
-documents   source (theirs) · call (a recording) · doc (ours)
+documents   source (theirs) · conversation (people talking) · doc (ours)
 happened    observation     — dated, attributed; can go stale, cannot be wrong about having happened
 believed    assessment      — could be wrong
 acted       option (could do) · decision (chose) · question (unknown) · experiment (test)
@@ -587,14 +587,20 @@ containers  project · research · person · org
 **A document someone else wrote that we read** — a paper, an article, a vendor page, a file a client
 handed over. One per document (`url` is unique); never holds our conclusions.
 
-### call
-**A conversation that happened**, keyed by its start instant: the occasion, not a document. Its body
-is **our minutes** — `## Summary`, `## Decisions & agreements`, `## Action items`, `## Key facts`;
-`minutes: pending` while they are not written. Its files are **records**: the transcript is an
-attachment with role `transcript` (`{id}.transcript.md`), AI notes another; `records` lists every
-file of the call, stored or not (an audio file is `stored: false`), with what made it. `participants`
-are the names as the invite or recorder gave them, `people` the matched persons, `speakers` maps a
-transcript label to a person. What was said becomes observations that cite it.
+### conversation
+**People talking**: a call, a meeting, a chat thread or an email thread, its `medium` (default `call`;
+the product, Telegram or Gmail, is its `channel`). Keyed by its start instant (`started_at`; a thread's
+last message is `ended_at`): the occasion, not a document. Its body is **our minutes** — `## Summary`,
+`## Decisions & agreements`, `## Action items`, `## Key facts`; `minutes: pending` while they are not
+written. Its files are **records**: the transcript or the export is an attachment with role
+`transcript` (`{id}.transcript.md`), AI notes another; `records` lists every file of it, stored or not
+(an audio file is `stored: false`), with what made it (`audio`, `transcript`, `notes`, `chat`, `email`).
+`participants` are the names as the invite or recorder gave them, `people` the matched persons,
+`speakers` maps a label (a diarizer's, a handle, an address) to a person. A thread exported again is the
+same conversation with a newer record. What was said becomes observations that cite it. Not a
+dictation (one voice, no one else: an `inbox` item), not one mail we received (a `source`): a source has
+an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
+voice note (as kinds).
 
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
@@ -610,7 +616,7 @@ it. Not a report (that is a doc).
 
 ### observation
 **One dated, attributed act: what someone said, did or measured**, true even if the words were wrong.
-Who said it is `attributed_to`; the record it came from is `derived_from` (a call, source, doc, inbox item,
+Who said it is `attributed_to`; the record it came from is `derived_from` (a conversation, source, doc, inbox item,
 journal or experiment), or, when no record exists any more, `source_lost`: a short plain-text reason. Exactly
 one of the two (ADR 0062); the doctor counts the `source_lost` ones as an info-level list to work down. It passes five tests (act, task, one point, new, bears: the
 kernel constitution's `## nature`). `nature` is how it was got (said, observed, measured, estimated,

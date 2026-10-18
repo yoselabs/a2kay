@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 # worker that took a test built its own (~16 s of setup per test, 2026-10-11).
 pytestmark = [pytest.mark.model, pytest.mark.xdist_group("search-matches")]
 
-_TYPES = ("research", "project", "call", "decision")
+_TYPES = ("research", "project", "conversation", "decision")
 
 
 def _schemas() -> dict[str, EntityType]:
@@ -52,9 +52,9 @@ def _corpus(v: Path) -> None:
     _entity(v, "project", "155", "Email concierge", "# Notes\nThe consumer of the factory. See P160 notes.\n")
     _entity(v, "decision", "40", "Flat inbox", "# Decision\nDecided to keep the inbox flat. Round twelve of review.\n")
     sections = "".join(f"# Part {n}\nTailspin pricing, round {n}.\n" for n in range(5))
-    _entity(v, "call", "1", "Tailspin pricing", sections)
+    _entity(v, "conversation", "1", "Tailspin pricing", sections)
     for n in range(2, 32):
-        _entity(v, "call", str(n), f"Sync {n}", f"# Notes\nA routine sync; Northwind came up once (call {n}).\n")
+        _entity(v, "conversation", str(n), f"Sync {n}", f"# Notes\nA routine sync; Northwind came up once (call {n}).\n")
 
 
 @pytest.fixture(scope="module")

@@ -69,9 +69,9 @@ Feature: Get oriented in a vault I have never seen
     And the result field "kind.attach" is set
     When the agent calls "intro" with:
       """
-      {"kind": ["call", "observation", "decision"], "omit_base": true}
+      {"kind": ["conversation", "observation", "decision"], "omit_base": true}
       """
-    Then the result field "kinds.*.kind" is "call, observation, decision"
+    Then the result field "kinds.*.kind" is "conversation, observation, decision"
     And the result field "kinds.2.fields.*.name" contains "decided_by"
     And the result field "kinds.2.fields.*.name" does not contain "aliases"
     And the result field "kinds.2.attach" is not set

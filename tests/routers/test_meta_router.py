@@ -339,7 +339,7 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
 def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
     experiment = run(meta.intro(kind="experiment")).kind
-    call = run(meta.intro(kind="call")).kind
+    call = run(meta.intro(kind="conversation")).kind
     observation = run(meta.intro(kind="observation")).kind
     assert experiment is not None and call is not None and observation is not None
 
@@ -350,7 +350,7 @@ def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
     assert experiment.placement == "{parent_path}/experiments/{id}-{slug}.md; a create names a parent (project or research)"
     assert experiment.id is not None and experiment.id.startswith("number:")
 
-    assert call.id is not None and "minted from recorded_at" in call.id and "nothing else goes in it" in call.id
+    assert call.id is not None and "minted from started_at" in call.id and "nothing else goes in it" in call.id
     assert call.attach is not None and "local_file" in call.attach
     # The vault's rules for the fields the kind declares come with it: an observation has `strength`.
     assert observation.constitution is not None and "Strength describes the evidence" in observation.constitution

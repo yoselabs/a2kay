@@ -1,6 +1,6 @@
 """Ids a kind derives rather than mints: a day or a moment, spelled the way a file name holds it (ADR 0050).
 
-``date`` and ``instant`` kinds (a journal, a call) are named by when they happened. A create that
+``date`` and ``instant`` kinds (a journal, a conversation) are named by when they happened. A create that
 sends no ``id`` takes it from the kind's ``time`` field; the spellings are ``YYYY-MM-DD`` and
 ``YYYY-MM-DD_HH-MM-SSZ`` (UTC), the ones the file patterns' ``{yyyy}/{mm}`` already read.
 """

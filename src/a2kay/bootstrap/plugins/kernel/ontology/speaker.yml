@@ -2,8 +2,8 @@ name: speaker
 storage: inline
 key: label
 when_to_use: >-
-  Who a transcript label is (`S1`, `me`): the person, and why we think so. Written once per
-  call; an unmatched label keeps no `person`.
+  Who a label in a record is (`S1`, `me`, a handle, an address): the person, and why we think
+  so. Written once per conversation; an unmatched label keeps no `person`.
 fields:
   - name: label
     type: string

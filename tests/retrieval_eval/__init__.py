@@ -28,7 +28,7 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SEED = 11
 
 #: Filler entities per topic and kind: 10 topics x 26 = 260 entities.
-_PER_TOPIC = {"project": 1, "research": 1, "decision": 5, "assessment": 4, "call": 4, "journal": 6, "inbox": 5}
+_PER_TOPIC = {"project": 1, "research": 1, "decision": 5, "assessment": 4, "conversation": 4, "journal": 6, "inbox": 5}
 _FILLER_PEOPLE = 20
 
 
@@ -133,7 +133,7 @@ def _link_fields(value: Any, titles: dict[str, tuple[str, str]]) -> Any:
 
 
 def _place(type_: str, id_: str, slug: str, parent_dir: str | None, fields: dict[str, Any]) -> str:
-    when = str(fields.get("recorded_at") or fields.get("date") or "")
+    when = str(fields.get("started_at") or fields.get("date") or "")
     num = int(id_) if id_.isdigit() else 0
     places = {
         "person": f"People/{num:03d}-{slug}/README.md",
@@ -142,7 +142,7 @@ def _place(type_: str, id_: str, slug: str, parent_dir: str | None, fields: dict
         "research": f"Researches/{num:03d}-{slug}/readme.md",
         "decision": f"{parent_dir}/decisions/{num:04d}-{slug}.md",
         "assessment": f"{parent_dir}/assessments/{id_}-{slug}.md" if parent_dir else f"Assessments/{id_}-{slug}.md",
-        "call": f"Calls/{when[:4]}/{when[5:7]}/{id_}.md",
+        "conversation": f"Conversations/{when[:4]}/{when[5:7]}/{id_}.md",
         "journal": f"Journals/{when[:4]}/{when[5:7]}/{id_}.md",
         "inbox": f"Inbox/{id_}-{slug}.md",
     }
@@ -211,10 +211,12 @@ class _FillerPass:
             entity = _filler_entity(item, "decision", str(self.mint("decision")), item.title, home, more=more)
         elif item.type == "assessment":
             entity = _filler_entity(item, "assessment", str(self.mint("assessment")), item.title, home, more={"status": "open"})
-        elif item.type == "call":
+        elif item.type == "conversation":
             hour = rng.randint(8, 18)
-            more = {"recorded_at": f"{day.isoformat()}T{hour:02d}:00:00Z", "participants": [f"[[{r}]]" for r in rng.sample(self.people, 2)]}
-            entity = _filler_entity(item, "call", f"call-{day.isoformat()}-{hour:02d}00-{self.mint('call')}", item.title, None, more=more)
+            more = {"started_at": f"{day.isoformat()}T{hour:02d}:00:00Z", "participants": [f"[[{r}]]" for r in rng.sample(self.people, 2)]}
+            entity = _filler_entity(
+                item, "conversation", f"call-{day.isoformat()}-{hour:02d}00-{self.mint('conversation')}", item.title, None, more=more
+            )
         elif item.type == "journal":
             while day.isoformat() in self.taken_days:  # step back: never past LAST_DAY
                 day = date.fromordinal(day.toordinal() - 1)
@@ -233,7 +235,7 @@ def num_slug(title: str) -> str:
 def _filler_entity(item: FillerEntity, type_: str, id_: str, title: str, home: str | None, *, more: dict[str, Any]) -> Entity:
     fields = {"title": title, **more}
     path = _place(type_, id_, num_slug(title), home, fields)
-    heading = "" if type_ in {"call", "journal", "inbox"} else f"# {title}\n\n"
+    heading = "" if type_ in {"conversation", "journal", "inbox"} else f"# {title}\n\n"
     return Entity(f"filler-{type_}-{id_}", type_, id_, path, fields, f"{heading}{item.body}\n", anchor=False)
 
 
@@ -245,7 +247,7 @@ def _slug(text: str) -> str:
 # --- writing -----------------------------------------------------------------------
 
 
-_IDS_IN_FRONTMATTER = {"call", "journal", "decision"}
+_IDS_IN_FRONTMATTER = {"conversation", "journal", "decision"}
 
 
 def _frontmatter(entity: Entity) -> str:

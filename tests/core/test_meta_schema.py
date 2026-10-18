@@ -186,10 +186,10 @@ def test_body_is_a_reserved_field_name() -> None:
 
 # --- domain time (02-time-and-order §5.1) ------------------------------------
 
-_TIMED_FIELDS = [{"name": "recorded_at", "type": "datetime"}, {"name": "fetched", "type": "datetime"}, {"name": "tz", "type": "string"}]
+_TIMED_FIELDS = [{"name": "started_at", "type": "datetime"}, {"name": "fetched", "type": "datetime"}, {"name": "tz", "type": "string"}]
 _TIMED = {
-    "name": "call",
-    "file_pattern": "Calls/{slug}.md",
+    "name": "conversation",
+    "file_pattern": "Conversations/{slug}.md",
     "id": {"type": "slug"},
     "shape": "leaf",
     "when_to_use": "A recorded conversation.",
@@ -198,8 +198,8 @@ _TIMED = {
 
 
 def test_time_naming_a_datetime_field_is_accepted() -> None:
-    assert validate_type_definition({**_TIMED, "time": "recorded_at"}) == []
-    assert validate_type_definition({**_TIMED, "time": ["recorded_at", "fetched"]}) == []
+    assert validate_type_definition({**_TIMED, "time": "started_at"}) == []
+    assert validate_type_definition({**_TIMED, "time": ["started_at", "fetched"]}) == []
 
 
 @pytest.mark.parametrize(
@@ -227,7 +227,7 @@ def test_every_bundled_time_key_names_a_datetime_field() -> None:
         assert [r for r in validate_type_definition(raw) if r.startswith("time")] == [], path
         if "time" in raw:
             timed.append(f"{path.parent.parent.name}/{raw['name']}")
-    assert {"kernel/call", "kernel/inbox", "kernel/decision", "kernel/journal", "kernel/source"} <= set(timed)
+    assert {"kernel/conversation", "kernel/inbox", "kernel/decision", "kernel/journal", "kernel/source"} <= set(timed)
 
 
 # --- summary (ontology-engine: a kind may declare the fields that summarize it) ---------
@@ -287,7 +287,7 @@ def test_bundled_kinds_declare_a_valid_summary_with_domain_time_first() -> None:
         summarized.add(raw["name"])
         if isinstance(raw.get("time"), str):
             assert raw["summary"][0] == raw["time"], path
-    assert {"project", "research", "call", "decision", "observation", "inbox"} <= summarized
+    assert {"project", "research", "conversation", "decision", "observation", "inbox"} <= summarized
 
 
 # --- classes (ontology-engine: an enum may group its values into lifecycle classes) -----

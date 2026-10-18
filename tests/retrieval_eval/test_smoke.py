@@ -18,7 +18,7 @@ from tests.retrieval_eval.runner import CATEGORIES, Query, evaluate, load_querie
 if TYPE_CHECKING:
     from pathlib import Path
 
-_KINDS = {"project", "research", "assessment", "decision", "call", "journal", "inbox", "person", "org"}
+_KINDS = {"project", "research", "assessment", "decision", "conversation", "journal", "inbox", "person", "org"}
 _TOKEN = re.compile(r"[^\W_]+")
 
 
@@ -28,7 +28,7 @@ def test_corpus_is_seeded_sized_and_fictional_in_shape(tmp_path: Path) -> None:
     assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")  # judgments name refs: same seed, same tree
     assert 300 <= len(first.entities) <= 600
     assert {e.type for e in first.entities.values()} == _KINDS
-    dated = [str(e.fields.get(k))[:10] for e in first.filler for k in ("date", "recorded_at", "arrived_at") if k in e.fields]
+    dated = [str(e.fields.get(k))[:10] for e in first.filler for k in ("date", "started_at", "arrived_at") if k in e.fields]
     assert dated
     assert max(dated) <= LAST_DAY.isoformat(), "the last days belong to the anchors (recency queries)"
     cyrillic = sum(1 for e in first.anchors if re.search("[Ѐ-ӿ]", e.body))

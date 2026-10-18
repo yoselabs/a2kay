@@ -41,10 +41,10 @@ def _inbox(entity: EntityRouter, n: int, **fields: Any) -> None:
         run(entity.update(ref=made.ref, version=made.version, fields={"arrived_at": None}))
 
 
-def _call(entity: EntityRouter, slug: str, recorded_at: str, **fields: Any) -> None:
+def _call(entity: EntityRouter, slug: str, started_at: str, **fields: Any) -> None:
     # A call is named by its start time; the id only has to be unique here.
     id_ = f"2026-07-01_10-00-{ord(slug[0]) % 60:02d}Z"
-    run(entity.create(type_="call", id_=id_, title=f"Call {slug}", fields={"recorded_at": recorded_at, **fields}, body="Notes.\n"))
+    run(entity.create(type_="conversation", id_=id_, title=f"Call {slug}", fields={"started_at": started_at, **fields}, body="Notes.\n"))
 
 
 def _ids(page: FindPage) -> list[str]:
@@ -61,10 +61,10 @@ def _query(graph: GraphRouter, **kwargs: Any) -> FindPage:
 def test_a_declared_field_is_indexed_typed(tmp_path: Path) -> None:
     entity, _, store = _setup(tmp_path)
     _call(entity, "kickoff", "2026-07-09T13:00:00+03:00", duration_sec=1800, strength="asserted")
-    sql = "SELECT key, num, t_lo FROM node_prop WHERE node_uri LIKE 'kay://entity/call/%'"
+    sql = "SELECT key, num, t_lo FROM node_prop WHERE node_uri LIKE 'kay://entity/conversation/%'"
     rows = {key: (num, t_lo) for key, num, t_lo in store.connection().execute(sql).fetchall()}
-    assert rows["recorded_at"] == (None, "2026-07-09 10:00:00.000000"), "fixed-width text: text order is time order"
-    assert from_text(rows["recorded_at"][1]) == datetime(2026, 7, 9, 10)  # noqa: DTZ001 — naive UTC
+    assert rows["started_at"] == (None, "2026-07-09 10:00:00.000000"), "fixed-width text: text order is time order"
+    assert from_text(rows["started_at"][1]) == datetime(2026, 7, 9, 10)  # noqa: DTZ001 — naive UTC
     assert rows["duration_sec"][0] == 1800
     assert rows["strength"][0] == 1  # felt < asserted: the rank, so a range can compare it
     assert rows["created"][1] is not None  # the store's own stamps are times too
@@ -96,7 +96,7 @@ def test_order_by_an_int_field_is_numeric_not_text(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     for slug, secs in [("a", 100), ("b", 9), ("c", 20)]:
         _call(entity, slug, "2026-07-01T10:00:00Z", duration_sec=secs)
-    page = _query(graph, type_="call", order="duration_sec")
+    page = _query(graph, type_="conversation", order="duration_sec")
     assert [it.title for it in page.items] == ["Call b", "Call c", "Call a"]
 
 
@@ -161,7 +161,7 @@ def test_when_crosses_kinds(tmp_path: Path) -> None:
     _inbox(entity, 2, arrived_at="2026-05-02T09:00:00Z")
     _call(entity, "sync", "2026-07-10T10:00:00Z")
     page = _query(graph, where={"when": "2026-07"}, order="when")
-    assert [(it.type, it.title) for it in page.items] == [("inbox", "Inbox 1"), ("call", "Call sync")]
+    assert [(it.type, it.title) for it in page.items] == [("inbox", "Inbox 1"), ("conversation", "Call sync")]
 
 
 @pytest.mark.parametrize(
@@ -177,7 +177,7 @@ def test_range_on_a_field(tmp_path: Path, field: str, values: list[Any], where: 
     entity, graph, _ = _setup(tmp_path)
     for slug, value in zip(["a", "b", "c"], values, strict=True):
         _call(entity, slug, "2026-07-01T10:00:00Z", **{field: value})
-    page = _query(graph, type_="call", where=where)
+    page = _query(graph, type_="conversation", where=where)
     assert sorted(str(it.title) for it in page.items) == expected
 
 

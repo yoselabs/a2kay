@@ -1,7 +1,7 @@
 # Use-case scenarios
 
 This folder holds a2kay's use cases. A use case is one thing an actor would state as a task:
-"file meeting notes under a project", "trust the vault so its jobs run". Each one is written
+"file a conversation under a project", "trust the vault so its jobs run". Each one is written
 as Gherkin and driven through the surface the actor really uses: MCP for an agent; CLI,
 daemon or menubar for the owner; the job runtime for the scheduler. A single-call rule, such
 as "an enum value outside the list is refused", is a unit test and does not belong here.

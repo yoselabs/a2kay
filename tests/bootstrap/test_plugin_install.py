@@ -26,7 +26,7 @@ _KERNEL_KINDS = {
     "project",
     "research",
     "source",
-    "call",
+    "conversation",
     "doc",
     "observation",
     "assessment",

@@ -31,13 +31,13 @@ _PERSON = EntityType(
 )
 _KINDS = {
     name: EntityType(id=IdSpec(type="given"), name=name, file_pattern=f"{name}/{{slug}}.md", shape="leaf")
-    for name in ("org", "call", "doc")
+    for name in ("org", "conversation", "doc")
 }
 
 # What exists: an Acme org, an intro call, Sam Okoro and person 12.
 _KNOWN = {
     "acme": "kay://entity/org/acme",
-    "intro-call": "kay://entity/call/intro-call",
+    "intro-call": "kay://entity/conversation/intro-call",
     "sam-okoro": "kay://entity/person/sam-okoro",
     "acme-contract": "kay://entity/doc/acme-contract",
     "person/12": "kay://entity/person/12",
@@ -103,7 +103,7 @@ def test_a_mapping_with_neither_ref_nor_title_is_refused() -> None:
 @pytest.mark.parametrize(
     ("value", "found"),
     [
-        pytest.param("intro-call", "call", id="a-name-matching-only-another-kind"),
+        pytest.param("intro-call", "conversation", id="a-name-matching-only-another-kind"),
         pytest.param("person/12", "person", id="an-anchor-at-the-wrong-kind"),
     ],
 )
@@ -116,7 +116,7 @@ def test_a_link_to_another_kind_is_refused(value: str, found: str) -> None:
 def test_an_anchor_is_judged_even_when_nothing_resolves_it() -> None:
     # A file's explicit anchor names its kind: `validate_vault` judges it without the graph.
     svc = ValidationService(schemas={"person": _PERSON, **_KINDS})
-    result = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", "employer": ["[[call/9|Intro]]"]}, body=""))
+    result = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", "employer": ["[[conversation/9|Intro]]"]}, body=""))
     assert [e.check for e in result.errors] == ["link_target"]
 
 

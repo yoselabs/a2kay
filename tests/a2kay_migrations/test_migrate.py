@@ -157,6 +157,8 @@ def test_nothing_init_ships_teaches_a_removed_concept() -> None:
         ("a plugin, an observation, an assessment, a list", 0),
         ("a `signal`, a `claims`, probe/p-1, [[artifact/a-1]], type: capture, `company`", 6),
         ("fold a source's confidence signal into the prose; a company's claim", 0),
+        ("a `call` with its recorded_at", 1),
+        ("a call, a meeting, a chat thread; a tool call", 0),
     ],
 )
 def test_removed_concepts_names_each_stale_term(text: str, removed: int) -> None:

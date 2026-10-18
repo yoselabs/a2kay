@@ -38,22 +38,22 @@ def _refs(page: Any) -> list[str]:
 def _calls_with_robin(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     run(c.entity_router.create(type_="person", id_="2", title="Sam Okafor"))
-    fields = {"recorded_at": "2026-05-14T10:00:00Z", "people": ["[[person/1|Robin Vale]]"]}
-    run(c.entity_router.create(type_="call", id_="2026-05-14_10-00-00Z", title="Harbor sync", fields=fields, body="Notes.\n"))
-    fields = {"recorded_at": "2026-05-15T10:00:00Z", "people": ["[[person/2|Sam Okafor]]"]}
-    run(c.entity_router.create(type_="call", id_="2026-05-15_10-00-00Z", title="Pricing", fields=fields, body="Notes.\n"))
+    fields = {"started_at": "2026-05-14T10:00:00Z", "people": ["[[person/1|Robin Vale]]"]}
+    run(c.entity_router.create(type_="conversation", id_="2026-05-14_10-00-00Z", title="Harbor sync", fields=fields, body="Notes.\n"))
+    fields = {"started_at": "2026-05-15T10:00:00Z", "people": ["[[person/2|Sam Okafor]]"]}
+    run(c.entity_router.create(type_="conversation", id_="2026-05-15_10-00-00Z", title="Pricing", fields=fields, body="Notes.\n"))
 
 
 def test_a_link_field_matches_the_entity_by_ref_or_by_name(c: Components) -> None:
     _calls_with_robin(c)
 
-    by_ref = run(c.graph_router.query(type_="call", where={"people": "person/1"}))
-    by_name = run(c.graph_router.query(type_="call", where={"people": "Robin Vale"}))
-    without = run(c.graph_router.query(type_="call", where={"people!=": "person/1"}))
+    by_ref = run(c.graph_router.query(type_="conversation", where={"people": "person/1"}))
+    by_name = run(c.graph_router.query(type_="conversation", where={"people": "Robin Vale"}))
+    without = run(c.graph_router.query(type_="conversation", where={"people!=": "person/1"}))
 
-    assert _refs(by_ref) == ["call/2026-05-14_10-00-00Z"]
-    assert _refs(by_name) == ["call/2026-05-14_10-00-00Z"]
-    assert _refs(without) == ["call/2026-05-15_10-00-00Z"]
+    assert _refs(by_ref) == ["conversation/2026-05-14_10-00-00Z"]
+    assert _refs(by_name) == ["conversation/2026-05-14_10-00-00Z"]
+    assert _refs(without) == ["conversation/2026-05-15_10-00-00Z"]
     assert by_ref.total == 1
 
 
@@ -68,7 +68,7 @@ def test_a_link_field_filter_is_refused(c: Components, where: dict[str, str], co
     _calls_with_robin(c)
 
     with pytest.raises(A2KayError) as exc:
-        run(c.graph_router.query(type_="call", where=where))
+        run(c.graph_router.query(type_="conversation", where=where))
     assert exc.value.code == code
 
 

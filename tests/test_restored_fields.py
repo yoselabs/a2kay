@@ -23,7 +23,7 @@ def c(tmp_path: Path) -> Components:
 
 def test_a_call_keeps_its_event_title_organiser_and_attendees_as_names(c: Components) -> None:
     fields = {"event_title": "Quarterly planning", "organiser": "Robin Doe", "participants": ["Robin Doe", "Sam Roe"]}
-    ref = run(c.entity_router.create(type_="call", id_="2026-05-29_17-00-00Z", title="Planning", fields=fields, body="x")).ref
+    ref = run(c.entity_router.create(type_="conversation", id_="2026-05-29_17-00-00Z", title="Planning", fields=fields, body="x")).ref
     assert {k: v for k, v in run(c.entity_router.read(ref=ref)).fields.items() if k in fields} == fields
 
 

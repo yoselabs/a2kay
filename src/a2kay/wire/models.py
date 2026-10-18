@@ -659,7 +659,10 @@ class AttachmentResult(_Lean):
 
 
 class Attach(BaseModel):
-    """A file in the vault or an attach folder to store; `name` defaults to its basename, `role` is what it is (a call's `transcript`)."""
+    """A file in the vault or an attach folder to store.
+
+    `name` defaults to its basename, `role` is what it is (a conversation's `transcript`).
+    """
 
     model_config = ConfigDict(extra="forbid")
 

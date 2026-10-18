@@ -24,7 +24,7 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "project",
         "research",
         "source",
-        "call",
+        "conversation",
         "doc",
         "observation",
         "assessment",

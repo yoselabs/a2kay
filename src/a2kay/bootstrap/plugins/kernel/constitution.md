@@ -2,7 +2,7 @@
 
 This is an analyst's notebook: observations are logged as they happen, assessments are what we
 judge from them, and options, decisions, questions and experiments are what we do about it.
-Documents are ours (`doc`), theirs (`source`), a conversation (`call`) or not yet sorted (`inbox`).
+Documents are ours (`doc`), theirs (`source`), a `conversation` or not yet sorted (`inbox`).
 What a person said is an observation `attributed_to` them, never an assessment.
 
 <!-- The kernel plugin's rules. a2kay sends them from this file, as installed, to every vault
@@ -19,10 +19,10 @@ What a person said is an observation `attributed_to` them, never an assessment.
   exactly one parent (`{parent_path}/docs/{slug}.md`) and is that parent's own
   document. If two entities would both want to cite it, it is a `source`.
 - **A file is an attachment of the work it manifests; its text is its projection.** Ours is a
-  `doc`, theirs a `source`, a conversation's a `call`, one not sorted yet an `inbox` item.
+  `doc`, theirs a `source`, a recording or chat export its `conversation`, one not sorted yet an `inbox` item.
   A PDF, deck, docx, xlsx or html file gets a Markdown projection beside it, whatever the kind:
   read it with `attachment(ref, name, format="text")`. The body is never the file's text: it
-  is what we say about the file (a call's body is our minutes). A reference you can only point
+  is what we say about the file (a conversation's body is our minutes). A reference you can only point
   at (a URL, a book) has no file and is a `source` with its `url` / `origin` / `date`.
 
 ## strength
@@ -33,7 +33,7 @@ What a person said is an observation `attributed_to` them, never an assessment.
   citation, or for a fact nothing will ever look up again.
 - **Strength describes the evidence, not your confidence in it.** It climbs one ladder:
   felt < asserted < reported < documented < measured. A `source` defaults to `reported`, an
-  `doc` or a `call` to `documented`, an `observation` to `asserted`. Raise one only when it
+  `doc` or a `conversation` to `documented`, an `observation` to `asserted`. Raise one only when it
   really is the primary record. Never raise strength to show that you believe something
   strongly.
 
@@ -47,7 +47,7 @@ What a person said is an observation `attributed_to` them, never an assessment.
 An observation passes five tests, in order; one failed and it is not one:
 
 1. Act: it reads "on <date>, <who> said, did or measured <p>" and stays true if <p> is false. Asserting <p> ourselves is an assessment.
-2. Task: <p> is about the work, not the conversation. Greetings, agenda, "can you hear me" are nothing; topic and attendees are the call's fields.
+2. Task: <p> is about the work, not the conversation. Greetings, agenda, "can you hear me" are nothing; topic and attendees are the conversation's fields.
 3. One point: one speaker, one occasion, one point, rewritten to stand alone (names for pronouns, absolute dates, units, the denominator). Split only when each half would be cited alone.
 4. New: `find` the title first; `create` returns near matches. Same speaker and point: no new one; add the later record to its `derived_from` and set `last_seen`. Same point, another speaker: a new one that `restates` it. Taken back: `superseded_by`.
 5. Bears: it is evidence for a live assessment, option, decision or question, or its date or speaker will be cited, or the owner asked. Otherwise it stays in the record's body.
