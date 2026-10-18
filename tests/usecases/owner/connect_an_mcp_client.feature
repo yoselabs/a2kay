@@ -45,7 +45,7 @@ Feature: Connect an MCP client to the running server
 
   Scenario: Status reads the vault it is given, not only the current folder
     When the owner runs "a2kay status --vault . --port $PORT"
-    Then the output contains "vault format 4"
+    Then the output contains "this a2kay reads"
     When the owner runs "a2kay status --vault harbor --port $PORT"
     Then the output contains "vault format not recorded"
 
