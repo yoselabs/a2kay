@@ -363,6 +363,19 @@ loopback port whose URL the server writes to `cli.url`, opened only by the CLI t
 verb there instead of opening the vault, so a CLI write needs no restart. Calls through it are by
 principal `cli`. ADR 0044; spec serve-single-owner.
 
+### auth mode
+**What lets a client through the agent surface**: `token` (the default — every request carries
+the agent token in `X-A2kay-Token`) or `network` (no token; the private network the server sits
+on, and whatever login guards its way in, are the boundary). `network` is set only explicitly
+(`A2KAY_AUTH=network`) and said aloud at start. ADR 0065.
+_Avoid_: "open mode", "no-auth".
+
+### readiness stage
+**What a starting server is still waiting for** before it can serve: cloning the vault, pulling
+models, indexing, or a conflict lock. `/healthz` names the stage and its progress, and answers
+503 until none is left. Distinct from [Doctor](#doctor), which judges the vault's content, not
+whether the server is up. ADR 0065.
+
 ### conflict lock
 While a merge of the remote **waits on a person**, the knowledge base is locked: every verb refuses
 (reads too — the files hold conflict markers), history commits nothing and nothing is pushed. The

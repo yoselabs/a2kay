@@ -5,7 +5,7 @@ statement: A server restart ends every MCP session and clients reconnect; keep r
 concerns: [server]
 status: accepted
 decided_by: Alex
-updated: 2026-10-09
+updated: 2026-10-20
 ---
 
 # 0044 — Restarts are rare, and clients reconnect
@@ -13,7 +13,7 @@ updated: 2026-10-09
 ## Decision
 
 1. **A restart ends every MCP session, and that is accepted.** Clients reconnect as the spec asks. a2kay does not hold sessions across a restart and does not hide restarts from HTTP clients.
-2. **Restarts are rare and short.** The server restarts for an upgrade, not for a write: a CLI write goes through the running server. A restart stays under about 15 s, inside the client's retry window. A reinstall runs while the server is up (it keeps the code it loaded), and the restart follows it: a reinstall with the server down took 50 s on 2026-10-09, twice the window.
+2. **Restarts are rare and short.** The server restarts for an upgrade, not for a write (a container deployed on every push restarts per push during an active phase, ADR 0065): a CLI write goes through the running server. A restart stays under about 15 s, inside the client's retry window. A reinstall runs while the server is up (it keeps the code it loaded), and the restart follows it: a reinstall with the server down took 50 s on 2026-10-09, twice the window.
 3. **Claude Code gets the token as a fixed header** (`"headers": {"X-A2kay-Token": "<token>"}`), not `headersHelper`. The token is stable across restarts; a helper is one more program that can fail at the moment a reconnect needs it.
 4. **Claude Code connects over HTTP directly**, not through the bridge. A remote server must work without a2kay installed on the client.
 
@@ -42,3 +42,4 @@ updated: 2026-10-09
 ## History
 
 - 2026-10-09: decided (Alex, 2026-10-08/09, after a2kay-p0h0.5 and a research pass on MCP reconnects).
+- 2026-10-20: amended by ADR 0065: where every push deploys a container, upgrades are frequent while the project is in an active phase; each restart still stays under 15 s.
