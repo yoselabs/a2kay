@@ -37,3 +37,14 @@ def _parses(text: str) -> bool:
     except json.JSONDecodeError:
         return False
     return True
+
+
+def ref_flag_first(words: list[str], specs: list[FlagSpec]) -> list[str]:
+    """``words`` (a verb's arguments) with a leading bare word named ``--ref``, for a verb that takes one.
+
+    ``a2kay read observation/x`` is ``a2kay read --ref observation/x``; ``--ref`` still works.
+    """
+    takes_ref = any(spec.flag == "--ref" for spec in specs)
+    if takes_ref and words and not words[0].startswith("-"):
+        return ["--ref", *words]
+    return words

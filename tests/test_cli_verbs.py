@@ -78,3 +78,16 @@ def test_a_json_flag_takes_a_plain_word(tmp_path: Path, capsys: pytest.CaptureFi
     capsys.readouterr()
     assert main([*base, "graph", "query", *flags]) == 0
     assert "p1" in capsys.readouterr().out
+
+
+def test_a_verb_that_takes_a_ref_takes_it_as_a_bare_word(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    base = _base(tmp_path)
+    assert main([*base, "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]) == 0
+    capsys.readouterr()
+    reads = []
+    for words in (["entity", "read", "project/p1"], ["entity", "read", "--ref", "project/p1"], ["read", "project/p1", "--digest"]):
+        assert main([*base, *words]) == 0
+        reads.append(capsys.readouterr().out)
+    assert "Hello" in reads[0]
+    assert reads[0] == reads[1]
+    assert "sha256" in reads[2]
