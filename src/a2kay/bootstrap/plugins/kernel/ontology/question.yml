@@ -34,7 +34,7 @@ fields:
     type: link[person|org]
     required: false
   - name: answered_by
-    type: link[decision|experiment|observation]
+    type: link[decision|experiment|observation|doc|source|conversation|person]
     required: false
   # The record it was decided, asked or stated in, or why none exists (ADR 0065); never both.
   - name: derived_from
