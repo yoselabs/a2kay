@@ -101,7 +101,12 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
     (the CLI decides from `cli.url` before it takes the owner lock, so this process's own lock
     does not let it through), and `a2kay sync` waits on the server.
   - `the vault is served over HTTP` is `a2kay serve --transport http --port $PORT` as a child
-    process; sessions then connect over HTTP with the token. `with its job runtime` is the
+    process, ready once its `/healthz` says so; sessions then connect over HTTP with the token.
+    `over HTTP from this process` runs the same HTTP server on a thread here, until it is ready
+    (or refused, or held by a blocker such as the conflict lock); `, paused at its "<stage>"
+    stage` holds it at that readiness stage's first progress, and `the server resumes` lets it
+    go on and waits until it has finished starting. `the server log` is that server's startup
+    log (its stdout). `with its job runtime` is the
     in-process server with the spoke bound and one scheduler on the scenario's clock and no
     poll loop: `the scheduler ticks` is one tick. Jobs it starts are real child processes.
   - `the job "<name>" runs with:` runs the job's `run` in this process over the routers
@@ -129,18 +134,18 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{place}` | `vault`, `config home`, `home`, `inbox`, `attachment` (path `<ref>/<name>`) |
 | `{file_state}` | `deleted`, `corrupted`, `over the size cap`, `still being written`, `a git-lfs pointer` |
 | `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
-| `{serving}` | `over HTTP`, `with its job runtime` |
+| `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `with its job runtime` |
 | `{remote_state}` | `shared with another machine`, `removed`, `turned off`, `unreachable` |
 | `{inbox}` | `an`, `no` |
 | `{behaviour}` | `comes up`, `dies on every start` |
 | `{size}` | `<n> lines like "<template>"`, `<n> MiB of random bytes` |
 | `{scheduler_step}` | `ticks` (one tick, then wait for the runs), `finishes its runs` (wait, no tick) |
-| `{server_event}` | `stops`, `starts`, `stops answering`, `process dies`, `process exits because another owner holds the vault` |
+| `{server_event}` | `stops`, `starts`, `resumes`, `stops answering`, `process dies`, `process exits because another owner holds the vault` |
 | `{checks}` | `once`, `every second for <n> seconds` |
 | `{lease}` | `lease "<token>"`, `the lease the last run of "<name>" returned` |
 | `{task}` | `push`, `sync`, `file watcher` |
 | `{when}` | `once`, `<n> seconds after the last commit`, `after failing for <n> hours` |
-| `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server start count`, `job "<name>" run count`, `fake "<program>" log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
+| `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server start count`, `job "<name>" run count`, `fake "<program>" log`, `server log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
 | `{op}` | `is`, `is not`, `contains`, `does not contain`, `starts with`, `ends with`, `is more than` |
 | `{value}` | any text, empty allowed (`the output is ""`) |
 | `{presence}` | `set`, `not set` |
@@ -165,7 +170,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
 | `the owner works in another folder, with A2KAY_VAULT naming the vault` | implemented | sets `A2KAY_VAULT` to the vault; the owner's commands, and a server or client they start, run in a folder outside it (`docker exec a2kay a2kay ...`) |
 | `a vault with {jobs}` | implemented | a git vault made as `a2kay init` makes it, shipped with no bundled job or only the named one (`init_vault(jobs=...)`), committed |
-| `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
+| `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the same HTTP server on a thread here (optionally held at a readiness stage), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
 | `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |
 | `the vault's remote is {remote_state}` | implemented | a bare remote cloned by another machine; or the remote removed; or history sync off; or a remote that never answers |
@@ -205,7 +210,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
-| `the server {server_event}` | implemented | stops or restarts the in-process server; or what the supervised child does |
+| `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |

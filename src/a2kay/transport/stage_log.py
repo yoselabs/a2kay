@@ -1,0 +1,71 @@
+"""The startup told as it happens: each readiness stage logged at info (ADR 0066 decision 5).
+
+``docker logs`` is the operator's first look at a slow or stuck start, so the stages are a
+story there too: each one's start, its progress at a bounded rate (a large vault reports
+thousands of files; the log gets a line every ``interval`` seconds and the last one), its
+end with how long it took, then ``ready`` — or the refusal and its reason.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import TYPE_CHECKING, TextIO
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from a2kay.transport.readiness import Event, Readiness, Stage
+
+#: The logger the startup speaks through; ``serve`` gives it a handler on stdout.
+STARTUP_LOGGER = "a2kay.startup"
+#: Seconds between two progress lines of one stage.
+PROGRESS_INTERVAL = 5.0
+
+
+class StageLog:
+    """A readiness listener that logs each stage's start, bounded progress and end."""
+
+    def __init__(self, logger: logging.Logger, *, interval: float = PROGRESS_INTERVAL, clock: Callable[[], float] = time.monotonic) -> None:
+        self._log = logger
+        self._interval = interval
+        self._clock = clock
+        self._started = 0.0
+        self._last = 0.0
+
+    def __call__(self, event: Event, stage: Stage) -> None:
+        now = self._clock()
+        if event == "start":
+            self._started = self._last = now
+            self._log.info("%s: %s", stage.name, stage.message)
+        elif event == "progress":
+            final = stage.total is not None and stage.done == stage.total
+            if final or now - self._last >= self._interval:
+                self._last = now
+                self._log.info("%s: %s of %s", stage.name, stage.done, stage.total)
+        elif event == "end":
+            self._log.info("%s: done in %.1fs", stage.name, now - self._started)
+        elif event == "ready":
+            self._log.info("ready")
+        else:
+            self._log.error("refused: %s", stage.message)
+
+
+def log_stages(readiness: Readiness, stream: TextIO) -> Callable[[], None]:
+    """Log the startup to ``stream`` at info: a handler on :data:`STARTUP_LOGGER` and a
+    :class:`StageLog` on ``readiness``. The returned callable undoes both."""
+    logger = logging.getLogger(STARTUP_LOGGER)
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("a2kay: %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    unsubscribe = readiness.subscribe(StageLog(logger))
+
+    def undo() -> None:
+        unsubscribe()
+        logger.removeHandler(handler)
+
+    return undo
+
+
+__all__ = ["PROGRESS_INTERVAL", "STARTUP_LOGGER", "StageLog", "log_stages"]

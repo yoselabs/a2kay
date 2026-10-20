@@ -312,6 +312,9 @@ class SearchStore:
         #: Where a chunk's sensitivity comes from: the graph, set at composition. Without
         #: one (a test's bare index) only the file's own mark and its kind's default count.
         self.levels: LevelSource | None = None
+        #: Told ``(done, total)`` files as a build walks the vault: serve's readiness stage
+        #: (ADR 0066), set at composition. Called from the building thread.
+        self.progress: Callable[[int, int], None] | None = None
 
     @classmethod
     def open(cls, path: Path | str, *, cache: Path | None = None) -> SearchStore:
@@ -375,12 +378,15 @@ class SearchStore:
         started = time.time()
         rows: list[_Row] = []
         file_count = 0
-        for path in iter_indexable(vault):
+        paths = list(iter_indexable(vault))
+        for done, path in enumerate(paths, start=1):
             rel = str(path.relative_to(vault))
             file_rows = self._chunk_rows(vault, rel, schemas)
             if file_rows:
                 file_count += 1
                 rows.extend(file_rows)
+            if self.progress is not None:
+                self.progress(done, len(paths))
 
         with self._write() as con:
             con.execute("DROP TABLE IF EXISTS search_fts")

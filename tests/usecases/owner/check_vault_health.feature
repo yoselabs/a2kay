@@ -1,7 +1,9 @@
 @owner @spec:serve-single-owner @spec:validation-service @spec:graph-index @spec:vault-history
 Feature: Check vault health
   The owner lints every file with the rules a write applies and lists broken links, and
-  asks the running server how it and its history are doing.
+  asks the running server how it and its history are doing. A starting server says on
+  /healthz, and in its log, which readiness stage it waits for (ADR 0066); `a2kay health`
+  prints that for a container's healthcheck.
 
   Background:
     Given an empty folder the owner works in
@@ -22,6 +24,76 @@ Feature: Check vault health
     Then the exit code is "0"
     And the output contains "server up"
     And the output contains "a2kay: history"
+    And the server log contains "a2kay: ready"
+
+  @net
+  Scenario: A starting server tells each stage in its log, and health says when it is ready
+    Given the vault is served over HTTP from this process
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "ready" is "true"
+    And the output field "stage" is "ready"
+    And the server log contains "a2kay: version "
+    And the server log contains "a2kay: auth: token"
+    And the server log contains "a2kay: opening: done in"
+    And the server log contains "a2kay: recovering: done in"
+    And the server log contains "a2kay: indexing: done in"
+    And the server log contains "a2kay: ready"
+
+  @net
+  Scenario: While the server indexes a cold vault, health names the stage and its count, then ready
+    Given the vault is served over HTTP from this process, paused at its "indexing" stage
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "1"
+    And the output field "ready" is "false"
+    And the output field "stage" is "indexing"
+    And the output field "progress.done" is "1"
+    And the output field "progress.total" is more than "1"
+    When the server resumes
+    And the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "stage" is "ready"
+    And the server log contains "a2kay: indexing: building the search index"
+
+  @net
+  Scenario: Under a conflict lock health names the lock and the files it is on
+    Given the owner runs "git init -q -b main"
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm start"
+    And the owner runs "git checkout -q -b dock"
+    And the owner puts the file "Projects/8/README.md" in the vault containing:
+      """
+      ---
+      title: Dock repair
+      type: project
+      id: "8"
+      ---
+      Fix the pier in May.
+      """
+    And the owner runs "git commit -qam may"
+    And the owner runs "git checkout -q main"
+    And the owner puts the file "Projects/8/README.md" in the vault containing:
+      """
+      ---
+      title: Dock repair
+      type: project
+      id: "8"
+      ---
+      Fix the pier in June.
+      """
+    And the owner runs "git commit -qam june"
+    And the owner runs "git merge -q dock"
+    And the vault is served over HTTP from this process
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "1"
+    And the output field "stage" is "conflict_lock"
+    And the output field "message" contains "conflict lock on 1 file"
+    And the output field "files" is "Projects/8/README.md"
+
+  Scenario: With no server health says nothing answers and fails
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "1"
+    And the output contains "no server answers"
 
   @bug:a2kay-0xf
   Scenario: After a deletion and a reindex, doctor still reports links to the deleted entity

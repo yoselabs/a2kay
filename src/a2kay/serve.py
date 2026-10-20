@@ -27,6 +27,7 @@ import contextlib
 import functools
 import logging
 import os
+import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
 
@@ -35,6 +36,7 @@ from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
 from a2kay.cli.verbs import write_verb_table
+from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
 from a2kay.core.sensitivity import NORMAL
 from a2kay.core.typed_errors import VaultFormatError
@@ -43,22 +45,29 @@ from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_se
 from a2kay.services.discovery import connect_pitch
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
-from a2kay.services.history_sync import make_history_sync_service, record_format_refusal
+from a2kay.services.history_sync import MergeLock, make_history_sync_service, record_format_refusal
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search_warm import make_search_warm_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
+from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
+from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
-from a2kay.transport.server_token import ServerTokenMiddleware, resolve_cli_token, resolve_server_token
+from a2kay.transport.server_token import SERVER_TOKEN_HEADER, ServerTokenMiddleware, resolve_cli_token, resolve_server_token
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
+from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
+from a2kay.transport.version import build_identity
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
     from pathlib import Path
 
+    import uvicorn
     from fastmcp import FastMCP
 
     from a2kay.app import Components
+    from a2kay.transport.healthz import ASGIApp
+    from a2kay.transport.readiness import Blocker
 
 
 def resolve_instructions(c: Components) -> str:
@@ -290,6 +299,111 @@ def build_agent_http_app(server: FastMCP, token: str) -> Any:
     return ServerTokenMiddleware(ResponseOnceMiddleware(server.http_app(path=MCP_PATH)), token)
 
 
+def open_components(instance: str, vault_root: Path | None, config_root: Path | None) -> Components:
+    """:func:`build_components` for a server: a vault in another format is refused, and the
+    refusal recorded where the operator surfaces look (`a2kay status`, the menu bar), not
+    only on stderr (ADR 0051)."""
+    try:
+        return build_components(instance, vault_root=vault_root, config_root=config_root)
+    except VaultFormatError as exc:
+        layout = VaultLayout.resolve(instance, vault_root, config_root)
+        record_format_refusal(layout.history_status_path, str(exc))
+        raise
+
+
+def conflict_lock_blocker(lock: MergeLock) -> Blocker:
+    """The conflict lock as a readiness blocker: while a merge waits on a person, every verb
+    refuses, so the server is not ready; it names the conflicted files."""
+
+    def held() -> Stage | None:
+        if not lock.locked():
+            return None
+        files = lock.conflicted()
+        return Stage("conflict_lock", f"conflict lock on {len(files)} file(s): resolve them, then run `a2kay sync`", files=files)
+
+    return held
+
+
+class HttpServer:
+    """The shared server over HTTP: ``/healthz`` from its first second, the vault behind it.
+
+    uvicorn binds the port before the vault is opened, so a deployment that must first
+    clone the vault or pull models answers ``/healthz`` throughout (ADR 0066 decision 5).
+    Those stages go in :meth:`_boot` before ``opening``, each as a ``readiness.stage``.
+    A boot that fails stops the server, and :meth:`run` raises what failed.
+    """
+
+    def __init__(
+        self,
+        instance: str,
+        *,
+        readiness: Readiness,
+        host: str = "127.0.0.1",
+        port: int = 8000,
+        vault_root: Path | None = None,
+        config_root: Path | None = None,
+    ) -> None:
+        import uvicorn  # noqa: PLC0415 — heavy; only the http serve side pays for it
+
+        self.readiness = readiness
+        self._instance, self._host, self._port = instance, host, port
+        self._vault_root, self._config_root = vault_root, config_root
+        self._version = build_identity()
+        self.gate = ReadinessGate(readiness, self._boot, version=self._version, on_failure=lambda _exc: self.stop())
+        # uvicorn's own log stays at warning: the access log of every probe is noise.
+        self.server: uvicorn.Server = uvicorn.Server(uvicorn.Config(self.gate, host=host, port=port, log_level="warning", lifespan="on"))
+
+    def run(self) -> None:
+        """Serve until stopped (a signal, :meth:`stop`); raise what refused the start, if anything did."""
+        log = logging.getLogger(STARTUP_LOGGER)
+        vault = self._vault_root or default_vault_root()
+        log.info("version %s, vault %s (instance %s)", self._version, vault, self._instance)
+        log.info("auth: token, every request to %s carries %s", MCP_PATH, SERVER_TOKEN_HEADER)
+        log.info("listening on http://%s:%s, %s answers from now on", self._host, self._port, HEALTHZ_PATH)
+        self.server.run()
+        if self.gate.failure is not None:
+            raise self.gate.failure
+
+    def stop(self) -> None:
+        self.server.should_exit = True
+
+    async def _open(self) -> Components:
+        work = asyncio.ensure_future(asyncio.to_thread(open_components, self._instance, self._vault_root, self._config_root))
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            # Stopped while opening: what the thread opened is closed, the owner lock released.
+            with contextlib.suppress(BaseException):
+                (await work).close()
+            raise
+
+    async def _boot(self, publish: Callable[[ASGIApp], None]) -> None:
+        with self.readiness.stage("opening", "opening the vault and its derived stores"):
+            c = await self._open()
+        remove_blocker = self.readiness.add_blocker(conflict_lock_blocker(MergeLock(c.layout.vault_root, c.layout.history_status_path)))
+        try:
+            c.search.progress = self.readiness.progress
+            server = build_serve_server(c, transport="http", host=self._host, enable_spoke=True)
+            http = server.http_app(path=MCP_PATH)
+            async with contextlib.AsyncExitStack() as running:
+                # The serve lifespan: boot recovery of the history, the spoke, the services.
+                with self.readiness.stage("recovering", "committing what the last run left, starting the services"):
+                    await running.enter_async_context(http.lifespan(http))
+                publish(ServerTokenMiddleware(ResponseOnceMiddleware(http), resolve_server_token(c.layout)))
+                # Sessions are served from here on: the handshake never waits on the index.
+                with self.readiness.stage("indexing", "building the search index"):
+                    try:
+                        await c.retrieval.ensure_search(c.write_scope.guard)
+                    except Exception:
+                        # The first `search` retries the build; a failed one must not end serve.
+                        logging.getLogger(STARTUP_LOGGER).exception("indexing failed; the first search builds the index")
+                self.readiness.ready()
+                await asyncio.Event().wait()
+        finally:
+            remove_blocker()
+            c.close()
+
+
 def serve(
     instance: str = "default",
     *,
@@ -312,33 +426,31 @@ def serve(
     :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
     this stays a thin build-then-run.
     """
-    try:
-        c = build_components(instance, vault_root=vault_root, config_root=config_root)
-    except VaultFormatError as exc:
-        # Not served, and said where the operator surfaces look (`a2kay status`, the menu bar), not only on stderr (ADR 0051).
-        layout = VaultLayout.resolve(instance, vault_root, config_root)
-        record_format_refusal(layout.history_status_path, str(exc))
-        raise
-    server = build_serve_server(c, transport=transport, host=host, enable_spoke=True)
     if transport == "stdio":
-        server.run(transport="stdio")
-    else:
-        # The shared server: many sessions attach over loopback TCP, gated by the
-        # per-instance static token (loopback is same-host-reachable, so unix perms
-        # do not gate it). uvicorn runs the token-wrapped app so the gate sits in
-        # front of the MCP surface; the serve lifespan rides ``http_app``.
-        import uvicorn  # noqa: PLC0415 — heavy; only the http serve side pays for it
-
-        _install_sse_writer_noise_filter()  # frequent probe disconnects would otherwise flood the log
-        token = resolve_server_token(c.layout)
-        uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
+        # stdout is the MCP channel here: no startup log, no /healthz.
+        c = open_components(instance, vault_root, config_root)
+        build_serve_server(c, transport=transport, host=host, enable_spoke=True).run(transport="stdio")
+        return
+    # The shared server: many sessions attach over TCP, gated by the per-instance static
+    # token (loopback is same-host-reachable, so unix perms do not gate it); /healthz
+    # answers before the gate, from the first second, and the startup is told on stdout.
+    _install_sse_writer_noise_filter()  # frequent probe disconnects would otherwise flood the log
+    readiness = Readiness()
+    undo = log_stages(readiness, sys.stdout)
+    try:
+        HttpServer(instance, readiness=readiness, host=host, port=port, vault_root=vault_root, config_root=config_root).run()
+    finally:
+        undo()
 
 
 __all__ = [
+    "HttpServer",
     "build_agent_http_app",
     "build_serve_server",
+    "conflict_lock_blocker",
     "default_services",
     "is_same_host",
+    "open_components",
     "resolve_instructions",
     "serve",
     "serve_cli_endpoint",

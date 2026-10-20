@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 #: The `{subject}` values (STEPS.md), and their `field "<path>"` forms.
 _SUBJECT = (
     r'the (?P<subject>result|refusal|entity "[^"]+"|tool list|output|exit code|spoke status|server start count|menu bar'
-    r'|job "[^"]+" run count|last run of "[^"]+"|fake "[^"]+" log|(?:vault|config home|home|inbox|attachment) file "[^"]+")'
+    r'|job "[^"]+" run count|last run of "[^"]+"|fake "[^"]+" log|server log|(?:vault|config home|home|inbox|attachment) file "[^"]+")'
     r'(?: field "(?P<path>[^"]*)")?'
 )
 _OP = r"(?P<op>is not|is more than|is|does not contain|contains|starts with|ends with)"
@@ -47,6 +47,8 @@ def _subject(agent: Agent, subject: str, path: str | None) -> tuple[Any, str | N
     elif subject.startswith("fake "):
         log = agent.bin / f"{quoted}.log"
         value = log.read_text(encoding="utf-8") if log.exists() else ""
+    elif subject == "server log":
+        value = (agent.root / "serve.log").read_text(encoding="utf-8")
     elif subject.endswith(" run count"):
         value = len(job_runs(agent, quoted))
     elif subject.startswith("last run of "):

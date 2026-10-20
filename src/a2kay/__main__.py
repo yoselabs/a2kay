@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 
 if TYPE_CHECKING:
+    from http.client import HTTPResponse
     from pathlib import Path
 
     from launchd_agent import Launchctl
@@ -26,6 +27,7 @@ OWN_COMMANDS: dict[str, str] = {
     "bridge": "Relay MCP between stdio and the running server, for clients that only start programs.",
     "snippet": "Print the .mcp.json entry that attaches a client to the shared server.",
     "status": "Report whether the shared server is up, its version, and the vault history's state.",
+    "health": "Print what the shared server waits for (its /healthz); exit 0 only when it is ready.",
     "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
@@ -177,6 +179,39 @@ def _run_snippet(argv: list[str]) -> None:
     args = parser.parse_args(_own_args(argv, "snippet"))
     layout = VaultLayout.resolve(args.instance)
     print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port, layout=layout))
+
+
+def _run_health(argv: list[str]) -> None:
+    """Print the shared server's ``/healthz`` and exit 0 only when it is ready (ADR 0066).
+
+    A container's healthcheck: the JSON names the readiness stage the server waits for and
+    its progress, so ``docker inspect`` shows it. Unauthenticated, as ``/healthz`` is; it
+    opens no store and reads no vault.
+    """
+    import argparse  # noqa: PLC0415
+    import urllib.error  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay health", description=OWN_COMMANDS["health"])
+    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
+    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--timeout", type=float, default=5.0, help="seconds to wait for an answer")
+    args = parser.parse_args(_own_args(argv, "health"))
+    url = f"http://{args.host}:{args.port}/healthz"
+    try:
+        # No proxy: the server is the one this host's healthcheck means, never a proxy's.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        # `open` is typed loosely; for an http URL it is an HTTPResponse.
+        with cast("HTTPResponse", opener.open(url, timeout=args.timeout)) as reply:
+            body = reply.read().decode()
+    except urllib.error.HTTPError as exc:
+        # 503: the server answers but waits for a stage; the body says which.
+        print(exc.read().decode())
+        raise SystemExit(1) from exc
+    except OSError as exc:
+        print(f"a2kay: no server answers at {url} ({type(exc).__name__})", file=sys.stderr)
+        raise SystemExit(1) from exc
+    print(body)
 
 
 def _run_status(argv: list[str]) -> None:
@@ -435,6 +470,7 @@ def main(argv: list[str] | None = None) -> None:
         "token": _run_token,
         "bridge": _run_bridge,
         "status": _run_status,
+        "health": _run_health,
         "snippet": _run_snippet,
         "owner-login-item": _run_owner_login_item,
     }
