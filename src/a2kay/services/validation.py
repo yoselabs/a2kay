@@ -40,6 +40,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.content_checks import NameIndex, entity_findings
+from a2kay.services.excerpts import refusals as excerpt_refusals
 from a2kay.services.files import documents
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import unwritten
@@ -146,6 +147,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "near_duplicate": "warn",
     # An entity that says its source is lost (ADR 0062): listed by the doctor as a count to work down. Info.
     "source_lost": "info",
+    # A cited transcript or written projection with no excerpt, and a quote its text lacks (ADR 0065): advice; never a refusal.
+    "excerpt_missing": "warn",
+    "quote_not_found": "warn",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -1010,6 +1014,7 @@ class ValidationService:
             *_check_exactly_one(schema, frontmatter),
             *_check_any_of(schema, frontmatter),
             *_check_at_most_one(schema, frontmatter),
+            *excerpt_refusals(schema, frontmatter),
             *(_check_item_fields(self._schemas.values(), frontmatter) if type_ == LIST_KIND else ()),
             *_check_id(schema, entity.id),
             *entity_findings(

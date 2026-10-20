@@ -43,6 +43,10 @@ fields:
   - name: source_lost
     type: string
     required: false
+  # The passages of the cited records it rests on (ADR 0065): the record is one of `derived_from`.
+  - name: excerpts
+    type: list[excerpt]
+    required: false
   - name: stage
     type: string
     required: false

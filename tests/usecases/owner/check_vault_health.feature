@@ -102,3 +102,100 @@ Feature: Check vault health
     And the owner runs "a2kay doctor"
     Then the exit code is "1"
     And the output contains "missing:one of derived_from or source_lost"
+
+
+  @spec:observation-kind
+  Scenario: The doctor finds an excerpt of a record the entity does not cite, and a position that reads as no form
+    When the owner puts the file "Sources/tide-log.md" in the vault containing:
+      """
+      ---
+      type: source
+      title: Tide log
+      ---
+      A log.
+      """
+    And the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      derived_from: [source/tide-log]
+      excerpts:
+        - record: source/berth-log
+          quote: gauge 3
+        - record: source/tide-log
+          at: page three
+      ---
+      ## Observed
+      Gauge 3 read 40 cm high.
+      """
+    And the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "source/berth-log"
+    And the output contains "derived_from"
+    And the output contains "page three"
+    And the output contains "p.n"
+
+  @spec:observation-kind
+  Scenario: The doctor advises an excerpt for a cited transcript or written projection, and a quote the text lacks
+    When the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Gauge call
+      started_at: 2026-10-09T09:00:00Z
+      attachments:
+        - name: call.transcript.md
+          media_type: text/markdown
+          size: 52
+          role: transcript
+      ---
+      ## Summary
+      Gauge 3 is high.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.attachments/call.transcript.md" in the vault containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And the owner puts the file "Sources/survey.md" in the vault containing:
+      """
+      ---
+      type: source
+      title: Survey
+      attachments:
+        - name: survey.html
+          media_type: text/html
+          size: 30
+          role: supporting
+          projection:
+            status: done
+            file: survey.html.md
+      ---
+      A survey.
+      """
+    And the owner puts the file "Sources/survey.attachments/survey.html.md" in the vault containing:
+      """
+      The berth is twelve metres wide.
+      """
+    And the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      derived_from: [conversation/2026-10-09_09-00-00Z, source/survey]
+      excerpts:
+        - record: conversation/2026-10-09_09-00-00Z
+          at: "0:04"
+          quote: gauge 3 reads fifty centimetres high
+      ---
+      ## Observed
+      Gauge 3 read 40 cm high.
+      """
+    And the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "quote_not_found"
+    And the output contains "gauge 3 reads fifty centimetres high"
+    And the output contains "excerpt_missing"
+    And the output contains "source/survey"

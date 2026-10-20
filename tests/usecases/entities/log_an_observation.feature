@@ -282,3 +282,70 @@ Feature: Log an observation
       """
     Then the vault holds "Projects/7/observations/2026/10/gauge-high.md"
     And the vault holds no "Projects/7/observations/2026/11"
+
+
+  Scenario: An excerpt points at the passage of the transcript the observation came from, and is written
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:00] S1: Good morning.
+      [00:04] S2: Gauge 3 reads forty
+      centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04", "quote": "GAUGE 3 reads   forty centimetres high"}]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the result field "ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "warnings" does not contain "excerpt_missing"
+    And the result field "warnings" does not contain "quote_not_found"
+    And the entity "observation/robin-gauge-3-reads-40-cm-high" matches:
+      """
+      {"fields": {"excerpts": [{"record": {"ref": "conversation/2026-10-09_09-00-00Z"}, "at": "0:04"}]}}
+      """
+
+  Scenario: A cited conversation holding a transcript and no excerpt is advised to give one, and the write lands
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z", "source/tide-report"]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the result field "ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "warnings" contains "excerpt_missing: conversation/2026-10-09_09-00-00Z"
+    And the result field "warnings" does not contain "source/tide-report"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/robin-gauge-3-reads-40-cm-high", "fields": {"excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04"}]}}
+      """
+    Then the result field "warnings" does not contain "excerpt_missing"
+
+  Scenario: A quote the transcript does not hold is advised against and the write lands
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04", "quote": "gauge 3 reads fifty centimetres high"}]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the result field "ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "warnings" contains "quote_not_found: conversation/2026-10-09_09-00-00Z"
+    And the result field "warnings" contains "gauge 3 reads fifty centimetres high"
+    And the entity "observation/robin-gauge-3-reads-40-cm-high" matches:
+      """
+      {"fields": {"excerpts": [{"quote": "gauge 3 reads fifty centimetres high"}]}}
+      """

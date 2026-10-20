@@ -104,6 +104,9 @@ CheckName = Literal[
     "near_duplicate",
     # An entity says honestly that its source is lost (ADR 0062): a count the owner works down. Info.
     "source_lost",
+    # An excerpt's record has text to point at and the entity names no passage of it; a quote the text lacks (ADR 0065). Advice.
+    "excerpt_missing",
+    "quote_not_found",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —

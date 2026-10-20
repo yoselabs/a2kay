@@ -1,14 +1,14 @@
 ---
 id: 0065
-title: A judgement names its record; an excerpt names the passage; a live session is a chat conversation
-statement: A decision, question, assessment or option names its record, evidence or source_lost, else is refused; entities carry excerpts {record, at, quote}; a live session is a chat conversation; format 7.
+title: A judgement names its record; an excerpt names the passage; a conversation goes in finished
+statement: judgements cite a record or say source_lost; entities carry excerpts {record, at, quote}; a conversation goes in finished, keyed by channel and thread, a fuller one replacing it; vault format 7.
 concerns: [ontology]
 status: accepted
 decided_by: owner
 updated: 2026-10-20
 ---
 
-# 0065 — A judgement names its record; an excerpt names the passage; a live session is a chat conversation
+# 0065 — A judgement names its record; an excerpt names the passage; a conversation goes in finished
 
 ## Context
 
@@ -40,13 +40,17 @@ real cause, which may be the ontology, the API or the instructions, and is often
    doc with a written projection, and no excerpt earns the warning `excerpt_missing`; a `quote` not found in the
    projection earns `quote_not_found` (a write warning when the projection is written, otherwise the doctor). A required
    excerpt would invent locators where none exist, the failure 0062 removed.
-4. **A live session is a conversation.** Interlocutor is the test: a voice note to nobody stays an `inbox` item; an owner
-   speaking to an agent is a `conversation` with `medium: chat`, `channel` the tool, `external_id` the harness session
-   id, one per session (amends ADR 0063 item 4). `conversation` gains `external_id`; `create` with an `external_id`
-   already on file returns that conversation, said so, instead of a second one. `create` takes an inline `transcript`
-   text for a conversation (a text attachment, role `transcript`, no local file), and `update` takes `append_transcript`,
-   a commutative add needing no version (ADR 0059). Each line carries its time of day. The agent files the session
-   record and what cites it in one batch (ADR 0061 `ref_as`), and appends per filing turn, not per message.
+4. **A conversation goes in finished, and a fuller one replaces it.** a2kay does not ingest conversations as they
+   happen: the owner hands one over, a recording's final transcript or a few days of a chat, and an agent may file a
+   live session's text when it judges it worth keeping, once, as a `medium: chat` conversation (amends ADR 0063 item 4:
+   an interlocutor makes it a conversation). Nothing appends. `create` and `update` take an inline `transcript` text
+   (a text attachment, role `transcript`, no local file).
+   `conversation` gains `thread`: which chat, group, room or mail thread inside the `channel` it was, because the same
+   people talk in different chats. It is required for `chat` and `email` and warned (`thread_missing`) for `call` and
+   `meeting`. A create whose `channel` and `thread` match one on file and whose span (`started_at` to `ended_at`)
+   overlaps it is refused `conflict`, naming it. A fuller version is filed as an `update` of that conversation, which
+   keeps its links: its new span must contain the old one, or it is refused with both spans shown.
+   Integration with the owner's transcription app (finished recordings in its own folder) is a later importer design.
 5. **`question.answered_by`** takes a decision, experiment, observation, doc, source, conversation or person: what
    answered it, including the file or the person that did.
 6. **Feedback.** The kernel constitution tells the agent to call `feedback` when a rule does not fit what it is filing,
@@ -69,8 +73,10 @@ real cause, which may be the ontology, the API or the instructions, and is often
 - `exactly_one` on judgements: a decision's record and its evidence are different facts; both is normal.
 - `at` / `quote` as scalar fields: ambiguous once a repetition adds a second record.
 - Link properties on `derived_from`: engine work not yet earned; `excerpts` has the same entry shape to migrate to.
-- An inbox item as the session record: inbox means not yet evidence. One document per chat message: noise.
+- Appending a live session per message or per filing turn: a2kay holds finished records, not streams.
+- Merging two versions of a conversation: the fuller one replaces, after a same-thread, covering-span check.
 
 ## History
 
 - 2026-10-20: accepted by the owner, strict on all four kinds (a2kay-6x01.9, a2kay-wl94.12, a2kay-wl94.6).
+- 2026-10-20: excerpts built (a2kay-6x01.9.2). `excerpt.record` is typed `link[any]`, the rule that it is one of `derived_from` carrying the kinds; `intro(kind=…)` no longer lists a link field's `targets` (its `type` spells them), which kept observation under its 5,120 B budget.

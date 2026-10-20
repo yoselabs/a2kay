@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name, projection_name, resolve_within
 from a2kay.core.document import Document
-from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, moved_stamp, parse_timestamp
+from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, attachment_entries, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
 from a2kay.core.ids import dated_id, id_problem
 from a2kay.core.link import render_link_fields
@@ -49,6 +49,7 @@ from a2kay.services.entity_store import (
     refuse_handle,
     refuse_server_owned,
 )
+from a2kay.services.excerpts import record_text_of
 from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import AttachmentStore
 from a2kay.services.files.identity import type_of
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
+    from a2kay.services.excerpts import RecordText
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
@@ -148,6 +150,12 @@ class VaultEntityStore:
     def get(self, ref: EntityURI) -> Entity:
         path, doc = self._read(ref)
         return self._entity(ref, path, doc)
+
+    def record_text(self, ref: EntityURI) -> RecordText | None:
+        """What the record at ``ref`` offers to quote from (ADR 0065): its transcript, or a written projection."""
+        path, doc = self._read(ref)
+        entries = attachment_entries(doc.frontmatter.get("attachments"))
+        return record_text_of(ref.type, entries, self._attachments.dir_for(path))
 
     def exists(self, ref: EntityURI) -> bool:
         from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415
@@ -638,3 +646,9 @@ class _StoredNames:
 
     def holders(self, name: str) -> set[str]:
         return {node.anchor for node in self._graph.nodes_named(name, visibility=FULL)}
+
+    def record_text(self, ref: str) -> RecordText | None:
+        try:
+            return self._store.record_text(parse_anchor(ref))
+        except (NotFoundError, InvalidArgumentError, UnknownTypeError):
+            return None

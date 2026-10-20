@@ -493,3 +493,89 @@ Feature: Record a decision and link it to what it chose
       {"type": "decision", "title": "Replace gauges", "parent": "project/7", "fields": {"decided_by": "person/robin", "evidence": ["assessment/31"]}, "body": "Notes.\n"}
       """
     Then the call is refused with "validation_failed"
+
+
+  Scenario Outline: An excerpt of a record the entity does not cite is refused, on every kind that takes excerpts
+    Given a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    And a source "Berth log" with:
+      """
+      {"id": "berth-log"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it", "parent": "project/7", "fields": {<own>, "derived_from": ["source/tide-log"], "excerpts": [{"record": "source/berth-log", "quote": "gauge 3"}]}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_value", "field": "excerpts"}]}}
+      """
+    And the refusal field "message" contains "source/berth-log"
+    And the refusal field "message" contains "derived_from"
+    And the refusal field "message" contains "source/tide-log"
+
+    Examples:
+      | kind        | own                          |
+      | observation | "date": "2026-10-09"         |
+      | decision    | "decided_by": "person/robin" |
+      | question    | "kind": "blocking"           |
+      | assessment  | "confidence": "low"          |
+      | option      | "status": "proposed"         |
+
+  Scenario Outline: An excerpt position that reads as no known form is refused, and the right forms are written
+    Given a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it", "parent": "project/7", "fields": {<own>, "derived_from": ["source/tide-log"], "excerpts": [{"record": "source/tide-log", "at": "<at>"}]}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_value", "field": "excerpts"}]}}
+      """
+    And the refusal field "message" contains "H:MM:SS"
+    And the refusal field "message" contains "#n"
+    And the refusal field "message" contains "p.n"
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it again", "parent": "project/7", "fields": {<own>, "derived_from": ["source/tide-log"], "excerpts": [{"record": "source/tide-log", "at": "<good>"}]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "<kind>/"
+
+    Examples:
+      | kind        | own                          | at         | good    |
+      | observation | "date": "2026-10-09"         | 12 minutes | 1:02:33 |
+      | decision    | "decided_by": "person/robin" | 25:61:00   | 4:07    |
+      | question    | "kind": "blocking"           | #          | #12     |
+      | assessment  | "confidence": "low"          | p.x        | p.3     |
+      | option      | "status": "proposed"         | 12         | p.14    |
+
+  Scenario: Excerpts are changed by an update and a bad one is refused there too
+    Given a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    And a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin", "derived_from": ["source/tide-log"]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"excerpts": [{"record": "source/tide-log", "at": "p.3", "quote": "gauge 3"}]}}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"excerpts": [{"record": {"ref": "source/tide-log"}, "at": "p.3", "quote": "gauge 3"}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"excerpts": [{"record": "source/tide-log", "at": "page three"}]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "p.n"

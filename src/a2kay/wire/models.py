@@ -1128,7 +1128,7 @@ class StatsSection(BaseModel):
 class KindField(_Lean):
     """One field of a kind as ``intro(kind=…)`` shows it.
 
-    ``targets`` are the kinds a link field accepts; an inline kind shows as a field whose
+    A link field's ``type`` spells the kinds it accepts; an inline kind shows as a field whose
     ``fields`` are the inline kind's own.
     """
 
@@ -1139,7 +1139,6 @@ class KindField(_Lean):
         "default",
         "enum",
         "classes",
-        "targets",
         "one_of",
         "inherited_from",
         "fields",
@@ -1159,7 +1158,6 @@ class KindField(_Lean):
     default: str | int | bool | None = None
     enum: builtins.list[str] | None = None
     classes: dict[str, builtins.list[str]] | None = None
-    targets: builtins.list[str] | None = None
     # The field (a list of the same kind) whose values this one must be among.
     one_of: str | None = None
     # Where a field the kind does not declare itself comes from (``base``).

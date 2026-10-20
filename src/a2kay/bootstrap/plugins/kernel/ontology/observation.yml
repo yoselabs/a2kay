@@ -6,9 +6,8 @@ file_pattern: "{parent_path}/observations/{yyyy}/{mm}/{slug}.md"
 root_pattern: "Observations/{yyyy}/{mm}/{slug}.md"
 when_to_use: "Dated and attributed: what was said, done or measured, true even if the words were wrong."
 guidance: >-
-  Body: Observed (its words), Why it matters, Caveats. `attributed_to`: who spoke or
-  measured; `about`: what it concerns. `nature`: how it was got, not its force. Same
-  speaker again: add the record, set `last_seen`.
+  Body: Observed (its words), Why it matters, Caveats. `attributed_to`: who spoke or measured.
+  `excerpts` `at`: 1:02:33, #12, p.3.
 shape: leaf
 time: date
 summary: [date, nature, strength, status]
@@ -54,6 +53,10 @@ fields:
   # Why no record can be cited: the honest alternative to `derived_from`, never both (ADR 0062).
   - name: source_lost
     type: string
+    required: false
+  # The passages of the cited records it rests on (ADR 0065): the record is one of `derived_from`.
+  - name: excerpts
+    type: list[excerpt]
     required: false
   # The same point said earlier by another speaker; corroboration is how many restate it.
   - name: restates

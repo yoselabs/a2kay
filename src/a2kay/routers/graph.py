@@ -19,6 +19,7 @@ from pydantic import Field
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.aspects import plugin_of, removed_keys
+from a2kay.core.attachments import attachments_dir
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -28,7 +29,7 @@ from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
-from a2kay.services.content_checks import EntityNames, content_findings
+from a2kay.services.content_checks import EntityNames, content_findings, short_ref
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
@@ -405,6 +406,7 @@ class GraphRouter(verb.Router):
         rows = list(report.schema_findings)
         schemas = self._validation.schemas()
         read: list[Entity] = []
+        folders: dict[str, Path] = {}
         for path in iter_indexable(self._vault):
             rel = path.relative_to(self._vault).as_posix()
             doc = read_document(self._vault, rel)
@@ -417,8 +419,9 @@ class GraphRouter(verb.Router):
             if entity is None:
                 continue
             read.append(entity)
+            folders[short_ref(entity)] = attachments_dir(self._vault / rel)
         sits_in = {str(e.ref): e for e in read}
-        names = EntityNames(read, schemas)  # the label rule reads the files walked, as a write reads the store
+        names = EntityNames(read, schemas, folders)  # the label rule reads the files walked, as a write reads the store
         missing: dict[str, dict[str, int]] = {}
         for entity in read:
             result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)), names=names)

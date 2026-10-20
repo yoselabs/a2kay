@@ -417,7 +417,6 @@ ATTACH_RULE = (
 def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None) -> KindField:
     """One field with every part of its declaration (discovery-handshake, ontology-engine):
     what ``intro(kind=…)``, a field refusal and ``ontology describe`` show."""
-    targets = sorted(spec.link_kinds) if spec.link_kinds is not None else (["any"] if spec.link_target == "any" else None)
     return KindField(
         name=spec.name,
         type=spec.type,
@@ -428,7 +427,6 @@ def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None)
         default=spec.default,
         enum=list(spec.allowed_values) if spec.allowed_values else None,
         classes={k: list(v) for k, v in spec.classes.items()} if spec.classes else None,
-        targets=targets,
         one_of=spec.one_of,
         inherited_from=_BASE if spec.inherited else None,
         fields=[field_definition(f) for f in spec.fields] if spec.fields else None,

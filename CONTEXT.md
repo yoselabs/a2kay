@@ -630,6 +630,14 @@ assessment or option may instead stand on its `evidence`. Never both `derived_fr
 declares it as `any_of` (at least one field has content) and `at_most_one` (ADR 0065); a write is refused and the
 doctor reports the same. When the rule does not fit what is being filed, the agent calls `feedback`.
 
+### excerpt
+**The passage of a cited record that an observation, decision, question, assessment or option rests on:**
+`{record, at, quote}` in its `excerpts`. `record` must be one of the entity's `derived_from` (refused otherwise);
+`at` reads as `H:MM:SS` or `M:SS` (a recording), `#n` (a message) or `p.n` (a page), refused otherwise. Never
+required: a cited conversation holding a transcript, or a source or doc with a written projection, and no excerpt
+earns the warning `excerpt_missing`; a `quote` its text lacks (case and whitespace aside) earns `quote_not_found`,
+at write when the text is written, else in the doctor (ADR 0065). A quote is never refused.
+
 ### restates
 **An observation's link to the same point said earlier by another speaker.** Corroboration is how many
 restate it, never a stored count. The same speaker saying it again is no new observation: the earlier one

@@ -36,13 +36,17 @@ from lean_wire import is_empty
 from a2kay.core.link import Link
 from a2kay.core.lists import item_field_specs
 from a2kay.core.uri import canonical_id, resolution_key
+from a2kay.services.excerpts import advice as excerpt_advice
+from a2kay.services.excerpts import record_text_of
 from a2kay.services.findings import Finding
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping, Sequence
+    from pathlib import Path
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import CheckName, EntityType, NoveltySpec
+    from a2kay.services.excerpts import RecordText
 
 #: A body shorter than this is a template or a stub; two of them agreeing says nothing.
 MIN_DUPLICATE_BODY = 200
@@ -91,12 +95,17 @@ class NameIndex(Protocol):
 
     def holders(self, name: str) -> set[str]: ...
 
+    def record_text(self, ref: str) -> RecordText | None:
+        """What the record at ``type/id`` offers to quote (ADR 0065); ``None`` when it has no transcript or projection."""
+        ...
+
 
 class EntityNames:
     """A :class:`NameIndex` over entities already read: the doctor's, over the files it walked."""
 
-    def __init__(self, entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> None:
+    def __init__(self, entities: Sequence[Entity], schemas: Mapping[str, EntityType], folders: Mapping[str, Path] | None = None) -> None:
         self._by_ref = {short_ref(e): e for e in entities}
+        self._folders = folders or {}
         self._owner: dict[str, set[str]] = {}
         for entity in entities:
             for key in name_keys(entity, schemas.get(entity.type)):
@@ -107,6 +116,13 @@ class EntityNames:
 
     def holders(self, name: str) -> set[str]:
         return self._owner.get(resolution_key(name).casefold(), set())
+
+    def record_text(self, ref: str) -> RecordText | None:
+        """The text of a walked record's transcript or written projection; ``folders`` maps a ref to its attachments folder."""
+        entity, folder = self._by_ref.get(ref), self._folders.get(ref)
+        if entity is None or entity.meta is None or folder is None:
+            return None
+        return record_text_of(entity.type, entity.meta.attachments, folder)
 
 
 def normalized_title(title: str | None) -> str:
@@ -228,6 +244,7 @@ def entity_findings(
     out.extend(_escaped_quote_findings(entity.body))
     out.extend(_extra_findings(entity, schema, item_list))
     out.extend(_standalone_findings(entity, schema))
+    out.extend(excerpt_advice(entity, schema, names))
     return out
 
 

@@ -192,7 +192,7 @@ def test_a_name_matching_only_another_kind_is_refused(w: World) -> None:
     details = dict(caught.value.details)
     # The refusal names the kind, the call that returns its whole contract, and the field's own spec.
     assert (details.pop("kind"), details.pop("contract")) == ("person", 'intro(kind="person")')
-    assert details.pop("spec")["targets"] == ["org"]
+    assert details.pop("spec")["type"] == "list[link[org]]"
     assert details == {"field": "employers", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["org"]}
 
 

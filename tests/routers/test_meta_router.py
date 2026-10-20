@@ -330,7 +330,7 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert inline.inline_in == ["person"]
     assert {"company", "role"} <= {f.name for f in inline.fields}
     [company] = [f for f in inline.fields if f.name == "company"]
-    assert company.targets == ["org"]
+    assert company.type == "link[org]"
 
 
 # --- intro(kind=…) is the kind's whole contract (a2kay-6x01.4, ADR 0052) ------------------
