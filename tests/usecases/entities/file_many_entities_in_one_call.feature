@@ -141,6 +141,7 @@ Feature: File many entities in one call
       """
     Then the call is refused with "invalid_argument"
     And the refusal field "message" contains "items"
+    And the refusal field "hint" contains "one: type="
     And "assessment/1" does not exist
 
   Scenario: Each item carries its own attached file, and defaults.attach is the one an item without its own takes

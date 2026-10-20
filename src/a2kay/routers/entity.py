@@ -336,8 +336,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         it names, all inside one write scope, so the batch is one commit (ADR 0061). A refused item
         refuses the items that name it and nothing else."""
         if items is None or any(not is_empty(a) for a in single):
-            msg = "invalid_argument: send `items` (with `defaults`), or one entity's `type` and `title`, not both"
-            raise InvalidArgumentError(msg, details={"argument": "items"})
+            msg = "invalid_argument: send `items` or one entity's `type` and `title`, not both"
+            hint = 'many: items=[{"type":"note","title":"A"}], defaults={...}; one: type="note", title="A"'
+            raise InvalidArgumentError(msg, hint=hint, details={"argument": "items"})
         steps = entity_batch.plan(items, defaults, self._field_names)
         sequence, looped = entity_batch.order(steps)
         outcomes: dict[int, CreateResult | ItemRefusal] = {i: _refusal(e) for i, e in looped.items()}
