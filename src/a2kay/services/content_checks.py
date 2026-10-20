@@ -53,7 +53,10 @@ _MD_LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\s]+)\)")
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _WORD = re.compile(r"\w+")
 #: What makes a statement lean on where it was said (ADR 0055): a pronoun or a date relative to the occasion.
-_DEICTIC = re.compile(r"\b(?:this|that|they|here|there|next week|tomorrow|yesterday)\b", re.IGNORECASE)
+#: ``this``/``that`` count only before a noun that points at the occasion; alone they are mostly relative
+#: pronouns ("gates that decide") and no sign the sentence leans on its record.
+_OCCASION = "call|meeting|conversation|session|discussion|chat|thread|email|message|point|time|week|day|morning|afternoon"
+_DEICTIC = re.compile(rf"\b(?:(?:this|that) (?:{_OCCASION})|they|here|there|today|tonight|next week|tomorrow|yesterday)\b", re.IGNORECASE)
 #: Two titles whose word sets overlap this much (Jaccard) say one thing (ADR 0055).
 NEAR_DUPLICATE = 0.6
 

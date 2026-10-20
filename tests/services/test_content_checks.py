@@ -35,6 +35,12 @@ def _remark(id_: str, title: str, *speakers: str, **more: object) -> Entity:
         ("The crane arrives tomorrow, not next week", ["next week", "tomorrow"]),
         ("Robin: the crane arrives on 2026-10-21", []),
         ("Thereafter the berth opened", []),
+        ("Gates that decide continue or stop", []),
+        ("The ruling that they appealed", ["they"]),
+        ("Robin: that meeting moved to this call", ["that meeting", "this call"]),
+        ("The crane is here today", ["here", "today"]),
+        ("Robin: that is the crane", []),
+        ("Everything that matters is this", []),
     ],
 )
 def test_a_standalone_title_is_warned_for_each_word_that_leans_on_its_context(title: str, words: list[str]) -> None:
