@@ -240,7 +240,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         parent: str | None = None,
         fields: dict[str, Any] | None = None,
         body: str | None = None,
-        attach: Attach | None = None,
+        attach: Attach | str | None = None,
     ) -> CreateResult: ...
     @overload
     async def create(self, *, items: list[dict[str, Any]], defaults: dict[str, Any] | None = None) -> CreateBatchResult: ...
@@ -255,8 +255,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         parent: str | None = None,
         fields: dict[str, Any] | None = None,
         body: str | None = None,
-        attach: Attach | None = None,
-        body_file: BodyFile | None = None,
+        attach: Attach | str | None = None,
+        body_file: BodyFile | str | None = None,
         items: list[dict[str, Any]] | None = None,
         defaults: dict[str, Any] | None = None,
     ) -> CreateResult | CreateBatchResult:
@@ -479,8 +479,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         body: str | None = None,
         edits: list[BodyEdit] | None = None,
         force: bool = False,
-        attach: Attach | None = None,
-        body_file: BodyFile | None = None,
+        attach: Attach | str | None = None,
+        body_file: BodyFile | str | None = None,
     ) -> WriteResult:
         """Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);
         a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list

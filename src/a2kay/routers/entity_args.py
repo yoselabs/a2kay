@@ -65,8 +65,8 @@ def create_args(
     id_: str | None,
     fields: Mapping[str, Any] | None,
     body: str | None,
-    attach: Attach | Mapping[str, Any] | None,
-    body_file: BodyFile | Mapping[str, Any] | None = None,
+    attach: Attach | Mapping[str, Any] | str | None,
+    body_file: BodyFile | Mapping[str, Any] | str | None = None,
 ) -> CreateArgs:
     """A create's arguments checked: a double-escaped body, a body sent both as text and as a file,
     a server-owned key or a ``title`` in ``fields``, and a title over more than one line are refused."""
@@ -87,7 +87,7 @@ def body_change(
     body: str | None,
     edits: Sequence[BodyEdit | Mapping[str, Any]] | None,
     version: str,
-    body_file: BodyFile | Mapping[str, Any] | None = None,
+    body_file: BodyFile | Mapping[str, Any] | str | None = None,
 ) -> BodyChange:
     """An update's body arguments checked: two of ``body``, ``edits`` and ``body_file`` together,
     a double-escaped text, and a whole body (``body`` or ``body_file``) sent with the version of a
@@ -180,15 +180,19 @@ def refuse_line_break(title: str | None) -> None:
         raise InvalidArgumentError(msg, details={"argument": "title", "value": title})
 
 
-def attach_of(attach: Attach | Mapping[str, Any] | None) -> Attach | None:
-    """``attach`` as the model: a job calling the verb in-process may hand the mapping the
-    wire would have validated."""
+def attach_of(attach: Attach | Mapping[str, Any] | str | None) -> Attach | None:
+    """``attach`` as the model: a bare path is the file to store as it is, and a job calling the verb
+    in-process may hand the mapping the wire would have validated. An empty path is none."""
+    if isinstance(attach, str):
+        return None if is_empty(attach) else Attach(local_file=attach)
     return Attach.model_validate(attach) if isinstance(attach, Mapping) else attach
 
 
-def body_file_of(body_file: BodyFile | Mapping[str, Any] | None) -> BodyFile | None:
-    """``body_file`` as the model: a job calling the verb in-process may hand the mapping the
-    wire would have validated."""
+def body_file_of(body_file: BodyFile | Mapping[str, Any] | str | None) -> BodyFile | None:
+    """``body_file`` as the model: a bare path is the file read whole, and a job calling the verb
+    in-process may hand the mapping the wire would have validated. An empty path is none."""
+    if isinstance(body_file, str):
+        return None if is_empty(body_file) else BodyFile(local_file=body_file)
     return BodyFile.model_validate(body_file) if isinstance(body_file, Mapping) else body_file
 
 

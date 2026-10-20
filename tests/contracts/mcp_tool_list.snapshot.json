@@ -101,6 +101,9 @@
        "type": "object"
       },
       {
+       "type": "string"
+      },
+      {
        "type": "null"
       }
      ]
@@ -132,6 +135,9 @@
         "local_file"
        ],
        "type": "object"
+      },
+      {
+       "type": "string"
       },
       {
        "type": "null"
@@ -719,6 +725,9 @@
        "type": "object"
       },
       {
+       "type": "string"
+      },
+      {
        "type": "null"
       }
      ]
@@ -750,6 +759,9 @@
         "local_file"
        ],
        "type": "object"
+      },
+      {
+       "type": "string"
       },
       {
        "type": "null"

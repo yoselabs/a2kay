@@ -39,6 +39,22 @@ Feature: File a long text from a local file
     And the entity "doc/harbor-brief" field "body" contains "recorder: a dictation app"
     And the entity "doc/harbor-brief" field "body" contains "Move the harbor cranes before the storm season."
 
+  Scenario: The agent names the body file as a plain path, on create and on update
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Harbor brief", "id": "harbor-brief", "parent": "project/7", "body_file": "brief.md"}
+      """
+    Then the entity "doc/harbor-brief" field "body" contains "recorder: a dictation app"
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "body_file": "brief.md"}
+      """
+    Then the entity "project/7" field "body" contains "Move the harbor cranes before the storm season."
+
+  Scenario: The tool list shows the body file object's shape, and a plain path beside it
+    Then the tool list field "create.body_file.anyOf.0.properties.strip_front_matter.type" is "boolean"
+    And the tool list field "update.body_file.anyOf.1.type" is "string"
+
   Scenario: The agent replaces an entity's body with a local file
     When the agent calls "update" with:
       """

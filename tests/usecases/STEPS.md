@@ -25,7 +25,8 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
   so one step covers every argument a tool takes. Before sending:
   - an `update` or `delete` without `version` gets the entity's current version, except an `update` whose
     arguments are only `ref`, `add` and `remove` (it needs none);
-  - `attach.local_file` or `body_file.local_file` holding a bare name means the desk file of that name;
+  - `attach` or `body_file` as a bare name, or its `local_file` holding one (also in a batch's `defaults` and `items`),
+    means the desk file of that name;
   - a `$` placeholder is replaced (see below).
   A call may be refused; the refusal is remembered, never raised.
 - **Placeholders**, in any JSON docstring or quoted value:

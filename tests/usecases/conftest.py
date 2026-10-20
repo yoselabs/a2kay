@@ -300,11 +300,23 @@ class Agent:
             current = self.peek(str(ref))
             if "meta" in current:
                 out["version"] = current["meta"]["version"]
-        for argument in ("attach", "body_file"):
-            given = out.get(argument)
-            if isinstance(given, dict) and isinstance(given.get("local_file"), str):
-                given["local_file"] = self.local_file(given["local_file"])
+        self._desk_files(out)
+        defaults = out.get("defaults")
+        if isinstance(defaults, dict):
+            self._desk_files(defaults)
+        for item in out.get("items") or []:
+            if isinstance(item, dict):
+                self._desk_files(item)
         return out
+
+    def _desk_files(self, args: dict[str, Any]) -> None:
+        """`attach` and `body_file` in `args`, a plain name or a `local_file`, pointed at the desk."""
+        for argument in ("attach", "body_file"):
+            given = args.get(argument)
+            if isinstance(given, str):
+                args[argument] = self.local_file(given)
+            elif isinstance(given, dict) and isinstance(given.get("local_file"), str):
+                given["local_file"] = self.local_file(given["local_file"])
 
     def local_file(self, name: str) -> str:
         """A bare name is the desk file of that name; a path is sent as given."""

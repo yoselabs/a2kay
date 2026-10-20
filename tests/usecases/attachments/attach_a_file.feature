@@ -81,6 +81,22 @@ Feature: Attach a file
     Then "project/12" has attachment "minutes.txt" of type "text/plain"
     And "project/12" has 1 attachment
 
+  Scenario: The agent names the file as a plain path, on create and on update
+    When the agent calls "create" with:
+      """
+      {"type": "project", "title": "Pier extension", "id": "12", "attach": "minutes.txt", "body": "Notes on Pier extension.\n"}
+      """
+    Then "project/12" has attachment "minutes.txt" of type "text/plain"
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "attach": "minutes.txt"}
+      """
+    Then "project/7" has attachment "minutes.txt" of type "text/plain"
+
+  Scenario: The tool list shows the attach object's shape, and a plain path beside it
+    Then the tool list field "create.attach.anyOf.0.properties.local_file.type" is "string"
+    And the tool list field "update.attach.anyOf.1.type" is "string"
+
   # secret-names: one list for every file, naming secret files rather than secret words. A
   # name that only mentions one commits like any other (the history check after the scenario
   # fails it if anything was left out); a secret file's name is refused before anything is written.
