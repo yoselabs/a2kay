@@ -142,3 +142,60 @@ Feature: File many entities in one call
     Then the call is refused with "invalid_argument"
     And the refusal field "message" contains "items"
     And "assessment/1" does not exist
+
+  Scenario: Each item carries its own attached file, and defaults.attach is the one an item without its own takes
+    Given a local file "survey-a.txt" containing:
+      """
+      Berth 4 needs new fenders.
+      """
+    And a local file "survey-b.txt" containing:
+      """
+      Berth 7 needs a new ladder.
+      """
+    And a local file "cover.txt" containing:
+      """
+      Both surveys were taken in October.
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "source", "attach": "cover.txt"},
+        "items": [
+          {"title": "Berth 4 survey", "id": "berth-4", "attach": {"local_file": "survey-a.txt", "role": "transcript"}},
+          {"title": "Berth 7 survey", "id": "berth-7", "attach": "survey-b.txt"},
+          {"title": "Pier survey", "id": "pier"},
+          {"title": "Loose note", "id": "loose", "attach": null}
+        ]
+      }
+      """
+    Then the result field "results.*.ref" is "source/berth-4, source/berth-7, source/pier, source/loose"
+    And "source/berth-4" has attachment "survey-a.txt" of type "text/plain"
+    And "source/berth-4" has 1 attachment
+    And "source/berth-7" has attachment "survey-b.txt" of type "text/plain"
+    And "source/pier" has attachment "cover.txt" of type "text/plain"
+    And "source/loose" has 0 attachments
+
+  Scenario: An item whose file the agent may not attach is refused alone, and nothing of it is written
+    Given a local file "survey-a.txt" containing:
+      """
+      Berth 4 needs new fenders.
+      """
+    And a local file "host-keys.txt" outside the attach folders containing:
+      """
+      Host *
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "source"},
+        "items": [
+          {"title": "Berth 4 survey", "id": "berth-4", "attach": "survey-a.txt"},
+          {"title": "Host notes", "id": "host-notes", "attach": "host-keys.txt"}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "source/berth-4"
+    And the result field "results.1.code" is "invalid_argument"
+    And the result field "results.1.message" contains "attachment_path_not_allowed"
+    And "source/berth-4" has 1 attachment
+    And "source/host-notes" does not exist

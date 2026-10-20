@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from a2kay.core.typed_errors import A2KayError, DependencyFailedError, InvalidArgumentError
+from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -34,7 +35,7 @@ _REF_AS = re.compile(_NAME)
 
 
 class _Item(BaseModel):
-    """One item as the wire sends it: a single create's arguments but ``attach``, and ``ref_as``."""
+    """One item as the wire sends it: a single create's arguments but ``body_file``, and ``ref_as``."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -44,6 +45,7 @@ class _Item(BaseModel):
     parent: str | None = None
     fields: dict[str, Any] | None = None
     body: str | None = None
+    attach: Attach | str | None = None
     ref_as: str | None = None
 
 
@@ -55,6 +57,7 @@ class _Defaults(BaseModel):
     type_: str | None = Field(default=None, alias="type")
     parent: str | None = None
     fields: dict[str, Any] | None = None
+    attach: Attach | str | None = None
 
 
 @dataclass(frozen=True)
@@ -179,7 +182,16 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     parent = item.parent if "parent" in item.model_fields_set else shared.parent
     if mine & set(_names_in(parent)) and "parent" not in item.model_fields_set:
         parent = None
-    create: dict[str, Any] = {"type_": kind, "title": item.title, "id_": item.id_, "parent": parent, "fields": fields, "body": item.body}
+    attach = item.attach if "attach" in item.model_fields_set else shared.attach
+    create: dict[str, Any] = {
+        "type_": kind,
+        "title": item.title,
+        "id_": item.id_,
+        "parent": parent,
+        "fields": fields,
+        "body": item.body,
+        "attach": attach,
+    }
     needs = tuple(dict.fromkeys(_names_in([parent, fields, item.body])))
     unknown = [n for n in needs if n not in named]
     if unknown:
@@ -208,7 +220,8 @@ def _refuse_unused_defaults(shared: _Defaults, steps: Sequence[Step], declared: 
 def _invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
     """A pydantic failure as the one ``invalid_argument`` an agent can act on."""
     first = exc.errors()[0]
-    where = ".".join(str(p) for p in first["loc"])
+    # A union of models adds the member's class name to the location (`attach.Attach.local_file`); a field is never capitalised.
+    where = ".".join(str(p) for p in first["loc"] if not (isinstance(p, str) and p[:1].isupper()))
     at = f"{argument}.{where}" if where else argument
     reason = "is not an argument an item takes" if first["type"] == "extra_forbidden" else first["msg"].lower()
     msg = f"invalid_argument: {at} {reason}"

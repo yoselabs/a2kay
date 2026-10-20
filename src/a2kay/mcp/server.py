@@ -14,6 +14,7 @@ which reads the ``@read/@write/@list_`` marker.
 
 from __future__ import annotations
 
+import functools
 import inspect
 import logging
 from typing import TYPE_CHECKING, Any, cast, override
@@ -22,6 +23,7 @@ from a2effect import UnexpectedDefect
 from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
+from lean_wire import is_empty
 from mcp.types import TextContent, ToolAnnotations
 from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 
@@ -214,7 +216,8 @@ def fastmcp_server_from_components(
             idempotentHint=desc.hints.idempotent,
             openWorldHint=False,
         )
-        wrapped = _WIRE.guard(desc.fn, drop_params=drop)
+        fn = desc.fn if same_host or desc.mcp_name != "create" else _without_nested_local_paths(desc.fn)
+        wrapped = _WIRE.guard(fn, drop_params=drop)
         tool = FunctionTool.from_function(
             wrapped, name=desc.mcp_name, description=_one_line(desc.fn), annotations=annotations, output_schema=None
         )
@@ -225,6 +228,24 @@ def fastmcp_server_from_components(
         # The optional HTML hook (mcp-surface): no renderer, no change to any result.
         server.add_middleware(RenderMiddleware(renderer))
     return server
+
+
+def _without_nested_local_paths(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """``fn`` refusing an ``attach`` inside a batch's ``items`` or ``defaults``: those are free-form
+    objects, so dropping the top-level parameter from the schema does not keep them off-host, and
+    silently dropping the file would file the entity without it."""
+
+    @functools.wraps(fn)
+    async def _checked(**kwargs: Any) -> Any:
+        sent = [("defaults", kwargs.get("defaults"))] + [(f"items.{i}", item) for i, item in enumerate(kwargs.get("items") or [])]
+        for where, value in sent:
+            if isinstance(value, dict) and not is_empty(cast("dict[str, Any]", value).get("attach")):
+                argument = f"{where}.attach"
+                msg = f"unknown_argument: {argument} is not offered: the server cannot read this caller's files"
+                raise UnknownArgumentError(msg, details={"argument": argument, "tool": "create"})
+        return await fn(**kwargs)
+
+    return _checked
 
 
 def _one_line(fn: Callable[..., Any]) -> str:

@@ -47,3 +47,21 @@ Feature: Hand over a file from a remote session
     Then the call is refused with "unknown_argument"
     And the refusal field "details.argument" is "body_file"
     And "inbox/pier-survey" does not exist
+
+  Scenario Outline: A batch item or default naming a file to attach is refused naming the argument
+    Given a local file "survey.txt" containing:
+      """
+      Berth 4 needs new fenders.
+      """
+    When the agent calls "create" with:
+      """
+      {<shape>}
+      """
+    Then the call is refused with "unknown_argument"
+    And the refusal field "details.argument" is "<argument>"
+    And "source/pier-survey" does not exist
+
+    Examples:
+      | shape                                                                                           | argument            |
+      | "items": [{"title": "Pier survey", "id": "pier-survey", "attach": "survey.txt"}]               | items.0.attach      |
+      | "defaults": {"attach": "survey.txt"}, "items": [{"type": "source", "title": "Pier survey"}]     | defaults.attach     |

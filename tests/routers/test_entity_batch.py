@@ -24,7 +24,7 @@ def _declared(kind: str) -> frozenset[str] | None:
         ([{"type": "source", "title": "A", "ref_as": "s"}, {"type": "source", "title": "B", "ref_as": "s"}], None, "items[1].ref_as"),
         ([{"type": "source", "title": "A", "ref_as": "1st"}], None, "items[0].ref_as"),
         ([{"type": "source", "title": "A"}], {"fields": {"attributed_to": ["person/robin"]}}, "defaults.fields"),
-        ([{"type": "source", "title": "A"}], {"attach": {}}, "defaults.attach"),
+        ([{"type": "source", "title": "A"}], {"body_file": "x.md"}, "defaults.body_file"),
     ],
     ids=["no items", "too many", "a name twice", "not a name", "a default no kind takes", "an unknown default"],
 )
@@ -39,10 +39,11 @@ def test_a_call_wide_fault_refuses_the_whole_call(items: list[Any], defaults: di
     [
         ({"title": "A"}, "has no type"),
         ({"type": "source"}, "items[0].title field required"),
-        ({"type": "source", "title": "A", "attach": {"local_file": "x"}}, "items[0].attach is not an argument an item takes"),
+        ({"type": "source", "title": "A", "body_file": "x.md"}, "items[0].body_file is not an argument an item takes"),
+        ({"type": "source", "title": "A", "attach": {"name": "x"}}, "items[0].attach.local_file field required"),
         ({"type": "source", "title": "A", "parent": "$nobody"}, "$nobody, which no item is given"),
     ],
-    ids=["no type", "no title", "attach", "an unknown name"],
+    ids=["no type", "no title", "a body file", "an attach without a file", "an unknown name"],
 )
 def test_a_fault_in_one_item_refuses_that_item(item: dict[str, Any], message: str) -> None:
     (step,) = plan([item], None, _declared)

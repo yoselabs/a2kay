@@ -266,7 +266,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
         is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write
         earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in
-        one commit: `items` (up to 100 creates, no `attach`), and `defaults` (their shared type, parent, fields; an
+        one commit: `items` (up to 100 creates), and `defaults` (their shared type, parent, fields, attach; an
         item's own win). An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
         result or refusal, in order.
         """
@@ -348,7 +348,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         sent: dict[str, Any] = entity_batch.bind(step.create, refs)
         try:
             return await self.create(
-                type_=sent["type_"], title=sent["title"], id_=sent["id_"], parent=sent["parent"], fields=sent["fields"], body=sent["body"]
+                type_=sent["type_"],
+                title=sent["title"],
+                id_=sent["id_"],
+                parent=sent["parent"],
+                fields=sent["fields"],
+                body=sent["body"],
+                attach=sent["attach"],
             )
         except A2KayError as exc:
             return _refusal(exc)
