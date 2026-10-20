@@ -577,13 +577,17 @@ class CreateResult(WriteResult):
     """What ``create`` returns: the new entity's ref (its id minted when none was given),
     its version, and the companions created beside it as refs. A retried create returns
     the first entity with ``changed`` false and a ``deduplicated:`` warning. ``candidates``:
-    for a kind that declares ``novelty``, at most five entities it may repeat, best first;
-    absent when there are none."""
+    for a kind that declares ``novelty``, the entities it most likely repeats (the same speaker, a title
+    overlapping at least 0.6), at most five, best first. With none that close, ``near_matches`` counts the weaker
+    ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
+    sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches")
 
     emitted: list[str] = []
     candidates: list[Candidate] | None = None
+    nearest: RefTitle | None = None
+    near_matches: int | None = None
 
 
 class ItemRefusal(_Lean):

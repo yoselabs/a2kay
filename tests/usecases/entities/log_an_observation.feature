@@ -142,6 +142,68 @@ Feature: Log an observation
       """
     Then the results are "observation/sam-gauge-3-reads-40-cm-high"
 
+  @bug:a2kay-wl94.3
+  Scenario: Another speaker's same point is a count and the nearest one, not a list of full candidates
+    Given an observation "Robin: gauge 3 reads 40 cm high" with:
+      """
+      {"id": "gauge-high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Sam: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-12", "attributed_to": ["person/sam"], "derived_from": ["source/berth-survey"]}, "body": "## Observed\nSam saw it.\n"}
+      """
+    Then the result field "candidates" is not set
+    And the result field "near_matches" is "1"
+    And the result field "nearest.ref" is "observation/gauge-high"
+
+  @bug:a2kay-wl94.3
+  Scenario: candidates=false leaves the near matches out
+    Given an observation "Robin: gauge 3 reads 40 cm high" with:
+      """
+      {"id": "gauge-high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 still reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-20", "attributed_to": ["person/robin"], "derived_from": ["source/berth-survey"]}, "body": "## Observed\nStill high.\n", "candidates": false}
+      """
+    Then the result field "candidates" is not set
+    And the result field "nearest" is not set
+    And the result field "near_matches" is not set
+    And the result field "warnings" contains "near_duplicate: observation/gauge-high"
+
+  @bug:a2kay-wl94.3
+  Scenario: A batch of twenty observations about different points stays small
+    When the agent calls "create" with:
+      """
+      {
+        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}},
+        "items": [
+          {"title": "Robin: crane stalled at dawn", "body": "## Observed\ncrane stalled at dawn.\n"},
+          {"title": "Robin: pump three failed", "body": "## Observed\npump three failed.\n"},
+          {"title": "Robin: fog closed the channel", "body": "## Observed\nfog closed the channel.\n"},
+          {"title": "Robin: ferry skipped noon sailing", "body": "## Observed\nferry skipped noon sailing.\n"},
+          {"title": "Robin: dredger hit bedrock", "body": "## Observed\ndredger hit bedrock.\n"},
+          {"title": "Robin: lamp flickered nightly", "body": "## Observed\nlamp flickered nightly.\n"},
+          {"title": "Robin: buoy drifted north", "body": "## Observed\nbuoy drifted north.\n"},
+          {"title": "Robin: tug needed repairs", "body": "## Observed\ntug needed repairs.\n"},
+          {"title": "Robin: warehouse roof leaked", "body": "## Observed\nwarehouse roof leaked.\n"},
+          {"title": "Robin: gate hinge snapped", "body": "## Observed\ngate hinge snapped.\n"},
+          {"title": "Robin: ramp surface cracked", "body": "## Observed\nramp surface cracked.\n"},
+          {"title": "Robin: tide table misprinted", "body": "## Observed\ntide table misprinted.\n"},
+          {"title": "Robin: signal mast swayed", "body": "## Observed\nsignal mast swayed.\n"},
+          {"title": "Robin: fuel barge delayed", "body": "## Observed\nfuel barge delayed.\n"},
+          {"title": "Robin: pilot boat idled", "body": "## Observed\npilot boat idled.\n"},
+          {"title": "Robin: cable reel missing", "body": "## Observed\ncable reel missing.\n"},
+          {"title": "Robin: bollard rusted through", "body": "## Observed\nbollard rusted through.\n"},
+          {"title": "Robin: scaffold tilted east", "body": "## Observed\nscaffold tilted east.\n"},
+          {"title": "Robin: generator coughed twice", "body": "## Observed\ngenerator coughed twice.\n"},
+          {"title": "Robin: survey stake vanished", "body": "## Observed\nsurvey stake vanished.\n"}
+        ]
+      }
+      """
+    Then the result field "results.*.ref" has 20 items
+    And the result is under 7500 bytes
+
   Scenario: A title that leans on its context is written and warned
     When the agent calls "create" with:
       """

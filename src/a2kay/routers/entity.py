@@ -241,9 +241,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         body: str | None = None,
         attach: Attach | str | None = None,
+        candidates: bool = True,
     ) -> CreateResult: ...
     @overload
-    async def create(self, *, items: list[dict[str, Any]], defaults: dict[str, Any] | None = None) -> CreateBatchResult: ...
+    async def create(
+        self, *, items: list[dict[str, Any]], defaults: dict[str, Any] | None = None, candidates: bool = True
+    ) -> CreateBatchResult: ...
     @verb.write(hints=verb.ADDS)
     @audited("entity.create")
     async def create(
@@ -259,6 +262,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         body_file: BodyFile | str | None = None,
         items: list[dict[str, Any]] | None = None,
         defaults: dict[str, Any] | None = None,
+        candidates: bool = True,
     ) -> CreateResult | CreateBatchResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
         a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that expects a body
@@ -267,11 +271,14 @@ class EntityRouter(EntityHelpers, verb.Router):
         is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write
         earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in
         one commit: `items` (up to 100 creates), and `defaults` (their shared type, parent, fields, attach; an
-        item's own win). An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
+        item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the
+        nearest; `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
         result or refusal, in order.
         """
         if items is not None or defaults is not None:
-            return await self._create_batch(items, defaults, single=(type_, title, id_, parent, fields, body, attach, body_file))
+            return await self._create_batch(
+                items, defaults, single=(type_, title, id_, parent, fields, body, attach, body_file), candidates=candidates
+            )
         if type_ is None or title is None:
             msg = "invalid_argument: create takes `type` and `title`, or `items`"
             raise InvalidArgumentError(msg, details={"argument": "type" if type_ is None else "title"})
@@ -300,21 +307,23 @@ class EntityRouter(EntityHelpers, verb.Router):
             entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
             # After the write, never instead of it: the server does not merge (ADR 0055).
-            found, noted = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility)
+            near = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             ref=entity.ref.anchor,
             version=_version(entity),
             changed=True,
             emitted=emitted,
-            warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility), *noted],
+            warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility), *near.notes],
             unresolved_mentions=mentions_left,
-            candidates=found or None,
+            candidates=near.full or None if candidates else None,
+            nearest=near.nearest if candidates else None,
+            near_matches=near.count or None if candidates else None,
             body_sha256=_sha256(entity.body) if args.body_file is not None else None,
         )
 
     async def _create_batch(
-        self, items: Sequence[object] | None, defaults: Mapping[str, Any] | None, *, single: Sequence[object]
+        self, items: Sequence[object] | None, defaults: Mapping[str, Any] | None, *, single: Sequence[object], candidates: bool
     ) -> CreateBatchResult:
         """``create(items=…)``: each item a create of its own, in an order where it follows the items
         it names, all inside one write scope, so the batch is one commit (ADR 0061). A refused item
@@ -328,13 +337,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         refs: dict[str, str] = {}
         async with self._store.write():
             for i in sequence:
-                outcome = outcomes[i] = await self._create_step(steps[i], refs)
+                outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates)
                 name = steps[i].ref_as
                 if isinstance(outcome, CreateResult) and name is not None:
                     refs[name] = outcome.ref
         return CreateBatchResult(results=[outcomes[i] for i in range(len(steps))])
 
-    async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str]) -> CreateResult | ItemRefusal:
+    async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool) -> CreateResult | ItemRefusal:
         """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was
         not written."""
         if step.refusal is not None:
@@ -355,6 +364,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 fields=sent["fields"],
                 body=sent["body"],
                 attach=sent["attach"],
+                candidates=candidates,
             )
         except A2KayError as exc:
             return _refusal(exc)
