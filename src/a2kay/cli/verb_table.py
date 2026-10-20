@@ -33,7 +33,7 @@ _FORMAT = 2
 
 def add_global_options(parser: argparse.ArgumentParser) -> None:
     """The options every verb takes; they go before ``<router> <verb>``."""
-    parser.add_argument("--vault", type=Path, default=None, help="the vault to use (default: the current folder)")
+    parser.add_argument("--vault", type=Path, default=None, help="the vault to use (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--json", dest="_json", action="store_true", help="print the result as JSON (the default today)")

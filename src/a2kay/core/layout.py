@@ -31,7 +31,7 @@ from atomic_io import atomic_write_text
 from managed_region import replace_region
 
 from a2kay.core.attachments import TEXT_EXTENSIONS
-from a2kay.core.config_home import default_config_root
+from a2kay.core.config_home import default_config_root, default_vault_root
 from a2kay.core.vault_config import config_path
 
 # What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
@@ -278,11 +278,14 @@ class VaultLayout:
     def resolve(
         cls,
         instance: str,
-        vault_root: Path,
+        vault_root: Path | None = None,
         config_root: Path | None = None,
     ) -> VaultLayout:
+        """The layout of ``vault_root`` (default: ``$A2KAY_VAULT``, else the current folder) under
+        ``config_root`` (default: ``$A2KAY_CONFIG_HOME``, else the XDG config dir)."""
+        vault = default_vault_root() if vault_root is None else Path(vault_root)
         root = default_config_root() if config_root is None else config_root
-        return cls(instance=instance, vault_root=Path(vault_root), config_root=root)
+        return cls(instance=instance, vault_root=vault, config_root=root)
 
     # --- scaffolding ------------------------------------------------------
 

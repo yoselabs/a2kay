@@ -49,7 +49,7 @@ def _served_over_http(agent: Agent) -> None:
     log = (agent.root / "serve.log").open("w")
     child = spawn(
         [sys.executable, "-m", "a2kay", "serve", "--transport", "http", "--port", str(agent.port)],
-        cwd=agent.vault,
+        cwd=agent.workdir,
         env=dict(os.environ),
         stdin=subprocess.DEVNULL,
         stdout=log,
@@ -79,7 +79,7 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
     else:
         argv = shlex.split(agent.substitute(route))
         assert argv[0] == "a2kay", f"a client starts only a2kay: {route}"
-        transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.vault))
+        transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.workdir))
         session = Client(transport, client_info=Implementation(name=client, version="1"))
     agent.runner.run(session.__aenter__())
     agent.sessions[actor] = session

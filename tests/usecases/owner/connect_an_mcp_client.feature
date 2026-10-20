@@ -69,6 +69,32 @@ Feature: Connect an MCP client to the running server
     When the owner runs "a2kay status --vault harbor --port $PORT"
     Then the output contains "vault format not recorded"
 
+  Scenario: From another folder the owner's commands reach the server of the vault A2KAY_VAULT names
+    Given the owner works in another folder, with A2KAY_VAULT naming the vault
+    And the vault is served over HTTP
+    When the owner runs "a2kay status --port $PORT"
+    Then the exit code is "0"
+    And the output contains "server up"
+    And the output does not contain "not recorded"
+    When the owner runs "a2kay token --header-json"
+    Then the output contains "X-A2kay-Token"
+    When the owner runs "a2kay entity create --type project --id 9 --title 'Pier survey' --body 'The pier survey.'"
+    Then the exit code is "0"
+    When the owner runs "a2kay sync"
+    Then the exit code is "0"
+    When the owner runs "a2kay admin audit_log --verb entity.create"
+    Then the output field "0.principal" is "cli"
+
+  Scenario: From another folder with no server running the owner's commands open the vault A2KAY_VAULT names
+    Given the owner works in another folder, with A2KAY_VAULT naming the vault
+    When the owner runs "a2kay entity create --type project --id 9 --title 'Pier survey' --body 'The pier survey.'"
+    Then the exit code is "0"
+    When the owner runs "a2kay entity read --ref project/9"
+    Then the output contains "Pier survey"
+    When the owner runs "a2kay status --port $PORT"
+    Then the output contains "no server reachable"
+    And the output does not contain "not recorded"
+
   @pending
   Scenario: A client newer than the running server is told to restart it
     Given the vault is served over HTTP

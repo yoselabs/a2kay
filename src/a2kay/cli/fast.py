@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
 from mcp_call import EndpointRefused, McpCallError, McpEndpoint
 from verb_cli import FlagJsonError, FlagSpec, to_argparse
@@ -67,7 +66,7 @@ def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[
     if len(rest) < 2 or rest[0].startswith("-") or rest[1].startswith("-"):
         return None
     slug, leaf, *flags = rest
-    layout = VaultLayout.resolve(gopts.instance, gopts.vault or Path.cwd(), gopts.config)
+    layout = VaultLayout.resolve(gopts.instance, gopts.vault, gopts.config)
     url = _endpoint_url(layout)
     specs = verb_table.specs_for(slug, leaf) if url else None
     if url is None or specs is None:

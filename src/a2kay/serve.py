@@ -27,7 +27,6 @@ import contextlib
 import functools
 import logging
 import os
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
 
@@ -55,6 +54,7 @@ from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+    from pathlib import Path
 
     from fastmcp import FastMCP
 
@@ -316,7 +316,7 @@ def serve(
         c = build_components(instance, vault_root=vault_root, config_root=config_root)
     except VaultFormatError as exc:
         # Not served, and said where the operator surfaces look (`a2kay status`, the menu bar), not only on stderr (ADR 0051).
-        layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
+        layout = VaultLayout.resolve(instance, vault_root, config_root)
         record_format_refusal(layout.history_status_path, str(exc))
         raise
     server = build_serve_server(c, transport=transport, host=host, enable_spoke=True)

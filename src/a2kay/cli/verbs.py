@@ -22,7 +22,6 @@ import asyncio
 import functools
 import inspect
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2effect import AppError
@@ -129,7 +128,7 @@ def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments:
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
 
-    layout = VaultLayout.resolve(gopts.instance, gopts.vault or Path.cwd(), gopts.config)
+    layout = VaultLayout.resolve(gopts.instance, gopts.vault, gopts.config)
     try:
         result = asyncio.run(through_server.call_server(layout, f"{verb[0]}_{verb[1]}", arguments, wait=through_server.WAIT_FOR_ENDPOINT))
     except (through_server.ServerStartingError, ServerVersionSkewError) as exc:

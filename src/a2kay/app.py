@@ -15,7 +15,6 @@ import contextlib
 import os
 import sqlite3
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sqlite_sidecar import is_corruption, prepare
@@ -53,6 +52,7 @@ from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
+    from pathlib import Path
 
     from a2kay.routers._base import Router
 
@@ -136,7 +136,7 @@ def init_vault(
     no git command (init-only-vaults D3, D7). Init is greenfield: an older vault is brought up to date by
     ``a2kay migrate`` (:mod:`a2kay_migrations`), which core never imports.
     """
-    layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
+    layout = VaultLayout.resolve(instance, vault_root, config_root)
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
@@ -224,7 +224,7 @@ def build_components(
     This process becomes the vault's owner, or :class:`OwnerConflictError` says another
     process is (the CLI then calls that server instead: cli-through-the-server).
     """
-    layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
+    layout = VaultLayout.resolve(instance, vault_root, config_root)
     if not layout.is_vault():
         msg = f"not a knowledge base: run `a2kay init` here first ({layout.vault_root})"
         raise NotAVaultError(msg, hint="run `a2kay init` in that folder", details={"vault": str(layout.vault_root)})

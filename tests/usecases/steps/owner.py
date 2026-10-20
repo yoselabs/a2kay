@@ -69,6 +69,13 @@ def _empty_folder(agent: Agent) -> None:
     agent.vault.mkdir()
 
 
+@given("the owner works in another folder, with A2KAY_VAULT naming the vault")
+def _another_folder(agent: Agent) -> None:
+    # As in `docker exec a2kay a2kay sync`: the commands run outside the vault (ADR 0066).
+    agent.monkeypatch.setenv("A2KAY_VAULT", str(agent.vault))
+    agent.extra["workdir"] = agent.elsewhere
+
+
 @given(parsers.re(r'a vault with (?P<jobs>no jobs|only the shipped job "(?P<keep>[^"]+)")'))
 def _vault_with_jobs(agent: Agent, jobs: str, keep: str | None) -> None:
     # The owner's vault, under git as production keeps one, made as `a2kay init` makes it
@@ -100,7 +107,8 @@ def _fake(agent: Agent, program: str, code: str, docstring: str | None = None) -
 
 
 def run_owner(agent: Agent, command: str) -> None:
-    """Run `command` as the owner in the vault folder; remember stdout, stderr and the code.
+    """Run `command` as the owner in their folder (the vault, unless they work in another);
+    remember stdout, stderr and the code.
 
     `git ...` runs git in the vault. `a2kay ...` runs the CLI in this process, as fast as a
     function call. While a server serves the vault it runs on a worker thread, so the server
@@ -122,7 +130,7 @@ def run_owner(agent: Agent, command: str) -> None:
 
 def _in_process(agent: Agent, argv: list[str]) -> tuple[str, str, int]:
     out, err = io.StringIO(), io.StringIO()
-    agent.monkeypatch.chdir(agent.vault)
+    agent.monkeypatch.chdir(agent.workdir)
     code = 0
     with _open_terminal(), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:

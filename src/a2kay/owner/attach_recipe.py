@@ -65,12 +65,10 @@ def mcp_json_snippet(
     running daemon gates on, inlined and ready to paste with no further edits.
     """
     if token is None:
-        from pathlib import Path  # noqa: PLC0415
-
         from a2kay.core.layout import VaultLayout  # noqa: PLC0415
         from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
-        layout = layout or VaultLayout.resolve(instance, Path.cwd())
+        layout = layout or VaultLayout.resolve(instance)
         token = resolve_server_token(layout)
     entry = build_attach_entry(instance=instance, host=host, port=port, token=token)
     return json.dumps(entry, indent=2)

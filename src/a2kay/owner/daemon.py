@@ -18,7 +18,6 @@ from __future__ import annotations
 import sys
 import time
 from enum import StrEnum
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
@@ -27,6 +26,7 @@ from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
 
@@ -213,7 +213,7 @@ class OwnerDaemon:
         if self._layout_cache is None:
             from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — lazy: avoid layout IO in unit tests
 
-            self._layout_cache = VaultLayout.resolve(self.instance, self._vault_root or Path.cwd())
+            self._layout_cache = VaultLayout.resolve(self.instance, self._vault_root)
         return self._layout_cache
 
     def default_child_command(self) -> list[str]:
@@ -237,7 +237,7 @@ class OwnerDaemon:
         if self._log_path is None:
             self._log_path = self._layout().derived_root / "daemon.log"
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
-        cwd = self._vault_root or Path.cwd()
+        cwd = self._layout().vault_root
         rotate_log(self._log_path)  # each launch starts a clean log; the prior run rolls to .1/.2
         log = self._log_path.open("w", encoding="utf-8")
         stamp = datetime.now().astimezone().isoformat(timespec="seconds")

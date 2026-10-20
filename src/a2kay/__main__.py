@@ -88,7 +88,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     parser.add_argument("--port", type=int, default=8000, help="http: the port to bind")
     # --vault pins the vault explicitly (cwd-independent); the supervisor passes it
     # so a .app / uv-run cwd never decides which vault is served.
-    parser.add_argument("--vault", default=None, help="the vault to serve (default: the current folder)")
+    parser.add_argument("--vault", default=None, help="the vault to serve (default: $A2KAY_VAULT, else the current folder)")
     # The CLI's global options (the verbs read them too): serve honours them instead of dropping them.
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
@@ -117,7 +117,6 @@ def _run_token(argv: list[str]) -> None:
     """
     import argparse  # noqa: PLC0415
     import json  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
@@ -126,7 +125,7 @@ def _run_token(argv: list[str]) -> None:
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--header-json", action="store_true", help='print it as {"X-A2kay-Token": "<token>"}, for a headersHelper')
     args = parser.parse_args(_own_args(argv, "token"))
-    token = resolve_server_token(VaultLayout.resolve(args.instance, Path.cwd()))
+    token = resolve_server_token(VaultLayout.resolve(args.instance))
     print(json.dumps({SERVER_TOKEN_HEADER: token}) if args.header_json else token)
 
 
@@ -138,7 +137,6 @@ def _run_bridge(argv: list[str]) -> None:
     ``a2kay bridge [--instance default] [--port 8000] [--wait 180]``.
     """
     import argparse  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.owner import bridge  # noqa: PLC0415
@@ -150,7 +148,7 @@ def _run_bridge(argv: list[str]) -> None:
     parser.add_argument("--port", type=int, default=8000, help="the server's port")
     parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT, help="seconds to wait for a server that is down to come up")
     args = parser.parse_args(_own_args(argv, "bridge"))
-    token = resolve_server_token(VaultLayout.resolve(args.instance, Path.cwd()))
+    token = resolve_server_token(VaultLayout.resolve(args.instance))
     url = f"http://{args.host}:{args.port}/mcp/"
     try:
         bridge.run(url=url, token=token, instance=args.instance, wait=args.wait)
@@ -168,7 +166,6 @@ def _run_snippet(argv: list[str]) -> None:
     Usage: ``a2kay snippet --port 8000``.
     """
     import argparse  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.owner.attach_recipe import mcp_json_snippet  # noqa: PLC0415
@@ -178,7 +175,7 @@ def _run_snippet(argv: list[str]) -> None:
     parser.add_argument("--port", type=int, default=8000, help="the server's port")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     args = parser.parse_args(_own_args(argv, "snippet"))
-    layout = VaultLayout.resolve(args.instance, Path.cwd())
+    layout = VaultLayout.resolve(args.instance)
     print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port, layout=layout))
 
 
@@ -202,12 +199,12 @@ def _run_status(argv: list[str]) -> None:
     from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay status", description=OWN_COMMANDS["status"])
-    parser.add_argument("--vault", type=Path, default=None, help="the vault to report on (default: the current folder)")
+    parser.add_argument("--vault", type=Path, default=None, help="the vault to report on (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
     parser.add_argument("--port", type=int, default=8000, help="the server's port")
     args = parser.parse_args(_own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
-    layout = VaultLayout.resolve("default", args.vault or Path.cwd())
+    layout = VaultLayout.resolve("default", args.vault)
     token = resolve_server_token(layout)
     # The vault's format first: a server that refused the vault is not up, and this says why (ADR 0051).
     recorded = read_format(layout.vault_root)
@@ -264,11 +261,13 @@ def _run_init(argv: list[str]) -> None:
 
     parser = argparse.ArgumentParser(prog="a2kay init", description=OWN_COMMANDS["init"])
     parser.add_argument("--plugin", action="append", default=None, help="plugin for a new vault: kernel (default) or none; repeatable")
-    parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
+    parser.add_argument(
+        "--vault", type=Path, default=None, help="the folder to make a vault (default: $A2KAY_VAULT, else the current folder)"
+    )
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     args = parser.parse_args(_own_args(argv, "init"))
-    existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
+    existed = VaultLayout.resolve(args.instance, args.vault, args.config).is_vault()
     layout = init_vault(
         args.instance,
         vault_root=args.vault,
@@ -301,7 +300,7 @@ def _run_admin_reid(argv: list[str]) -> None:
     parser.add_argument("pair", nargs="*", help="OLD NEW: one rename, as type/id type/id")
     parser.add_argument("--map", type=Path, default=None, help='a JSON file of {"type/old": "type/new"} pairs, applied in one pass')
     parser.add_argument("--dry-run", action="store_true", help="print the plan (moves, rewrite counts per file); change nothing")
-    parser.add_argument("--vault", type=Path, default=None, help="the vault (default: the current folder)")
+    parser.add_argument("--vault", type=Path, default=None, help="the vault (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--instance", default="default", help="the instance whose lock to take")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     args = parser.parse_args(_own_args(_own_args(argv, "admin"), "reid"))
@@ -314,7 +313,7 @@ def _run_admin_reid(argv: list[str]) -> None:
             if not isinstance(loaded, dict) or not all(isinstance(v, str) for v in cast("dict[object, object]", loaded).values()):
                 parser.error('--map must hold a JSON object of {"type/old": "type/new"}')
             pairs = {str(k): str(v) for k, v in cast("dict[object, object]", loaded).items()}
-        layout = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config)
+        layout = VaultLayout.resolve(args.instance, args.vault, args.config)
         if not layout.is_vault():
             msg = f"{layout.vault_root} is not an a2kay vault (run `a2kay init`)"
             raise NotAVaultError(msg)  # noqa: TRY301
@@ -359,7 +358,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
         help="install and load it, remove it, report it, or pause (stop) / resume (start) the supervised server",
     )
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    parser.add_argument("--vault", default=None, help="vault to serve (defaults to cwd)")
+    parser.add_argument("--vault", default=None, help="vault to serve (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--inbox", default=None, help="folder the adopt-inbox sweep copies into the vault (off when absent)")
     args = parser.parse_args(_own_args(argv, "owner-login-item"))
 
@@ -378,10 +377,11 @@ def _run_owner_login_item(argv: list[str]) -> None:
 def _owner_login_item_action(args: argparse.Namespace, agents_dir: Path, run: Launchctl) -> None:
     from pathlib import Path  # noqa: PLC0415
 
+    from a2kay.core.config_home import default_vault_root  # noqa: PLC0415
     from a2kay.owner import login_item as li  # noqa: PLC0415
 
     if args.action == "install":
-        vault_root = Path(args.vault) if args.vault else Path.cwd()
+        vault_root = Path(args.vault) if args.vault else default_vault_root()
         inbox_dir = Path(args.inbox).expanduser() if args.inbox else None
         path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run, inbox_dir=inbox_dir)
         print(f"a2kay: login item installed and loaded → {path}")

@@ -16,7 +16,7 @@ DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (
 def run(argv: list[str]) -> None:
     """Parse the flags of ``a2kay migrate`` (``argv`` without the verb) and run it on the vault."""
     parser = argparse.ArgumentParser(prog="a2kay migrate", description=DESCRIPTION)
-    parser.add_argument("--vault", type=Path, default=None, help="the vault to migrate (default: cwd)")
+    parser.add_argument("--vault", type=Path, default=None, help="the vault to migrate (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     parser.add_argument("--dry-run", action="store_true", help="print what migrating would change; write nothing")
@@ -49,7 +49,7 @@ def run(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     if args.apply and not args.extract_sources:
         parser.error("--apply goes with --extract-sources")
-    layout = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config)
+    layout = VaultLayout.resolve(args.instance, args.vault, args.config)
     say = _say
     recorded = read_format(layout.vault_root)
     if recorded is not None and recorded > VAULT_FORMAT:

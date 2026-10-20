@@ -1,6 +1,6 @@
-"""Where a2kay's machine-local config tree lives.
+"""Where a2kay's machine-local config tree lives, and which vault a command means by default.
 
-Substrate, not a service: it reads two environment variables. It sat in
+Substrate, not a service: it reads environment variables. It sat in
 ``services/ontology_store`` because the ontology was the first thing to need a config root, which meant ``core.layout`` — the module every
 path resolves through — imported a service to find out where ``~/.config`` is.
 
@@ -30,4 +30,21 @@ def default_config_root() -> Path:
     return Path.home() / ".config"
 
 
-__all__ = ["default_config_root"]
+#: The vault a command means when it names none: the menu bar's launcher, a login item and a
+#: container set it, so the working directory never decides the vault (ADR 0066).
+VAULT_ENV = "A2KAY_VAULT"
+
+
+def default_vault_root() -> Path:
+    """The vault a command serves or reaches when given none: `$A2KAY_VAULT`, else the current folder.
+
+    ``docker exec a2kay a2kay sync`` runs in the container's working directory, not the vault;
+    the variable makes it find the vault (and through it the running server) with no flag.
+    """
+    env = os.environ.get(VAULT_ENV)
+    if env:
+        return Path(env)
+    return Path.cwd()
+
+
+__all__ = ["VAULT_ENV", "default_config_root", "default_vault_root"]

@@ -15,6 +15,7 @@ import re
 import socket
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -46,7 +47,6 @@ from tests.usecases.steps.world import *  # noqa: F403
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
     from fastmcp import FastMCP
 
@@ -134,6 +134,12 @@ class Agent:
     @property
     def vault(self) -> Path:
         return self.root / "vault"
+
+    @property
+    def workdir(self) -> Path:
+        """The folder the owner's commands and the programs they start run in: the vault, or
+        `elsewhere` once the owner works in another folder."""
+        return Path(self.extra.get("workdir", self.vault))
 
     @property
     def bin(self) -> Path:
