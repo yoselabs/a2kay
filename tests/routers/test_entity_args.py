@@ -50,6 +50,10 @@ def _create(**over: Any) -> dict[str, Any]:
         pytest.param({"title": "first\nsecond"}, "invalid_argument", {"argument": "title", "value": "first\nsecond"}, id="title_newline"),
         pytest.param({"title": "first\rsecond"}, "invalid_argument", {"argument": "title", "value": "first\rsecond"}, id="title_return"),
         pytest.param({"body": _CORRUPT}, "double_escaped_body", {}, id="double_escaped_body"),
+        pytest.param({"attach": [{"local_file": "a.txt"}]}, "invalid_argument", {"argument": "attach", "value": "list"}, id="attach_list"),
+        pytest.param(
+            {"body_file": [{"local_file": "a.md"}]}, "invalid_argument", {"argument": "body_file", "value": "list"}, id="body_file_list"
+        ),
     ],
 )
 def test_create_args_refuses(over: dict[str, Any], code: str, details: dict[str, Any]) -> None:

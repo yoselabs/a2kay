@@ -214,7 +214,16 @@ def attach_of(attach: Attach | Mapping[str, Any] | str | None) -> Attach | None:
     in-process may hand the mapping the wire would have validated. An empty path is none."""
     if isinstance(attach, str):
         return None if is_empty(attach) else Attach(local_file=attach)
+    _refuse_sequence(attach, "attach", '{"local_file": "/path/a.pdf"}')
     return Attach.model_validate(attach) if isinstance(attach, Mapping) else attach
+
+
+def _refuse_sequence(value: object, argument: str, example: str) -> None:
+    """A list where the argument is one object: the CLI sends no validated model, so a list got here."""
+    if isinstance(value, (list, tuple)):
+        msg = f"invalid_argument: {argument} is one object, not a list (one per call)"
+        hint = f"send one {argument} like {example}; for several files use items, each with its own {argument}"
+        raise InvalidArgumentError(msg, hint=hint, details={"argument": argument, "value": "list"})
 
 
 def body_file_of(body_file: BodyFile | Mapping[str, Any] | str | None) -> BodyFile | None:
@@ -222,6 +231,7 @@ def body_file_of(body_file: BodyFile | Mapping[str, Any] | str | None) -> BodyFi
     in-process may hand the mapping the wire would have validated. An empty path is none."""
     if isinstance(body_file, str):
         return None if is_empty(body_file) else BodyFile(local_file=body_file)
+    _refuse_sequence(body_file, "body_file", '{"local_file": "/path/body.md"}')
     return BodyFile.model_validate(body_file) if isinstance(body_file, Mapping) else body_file
 
 

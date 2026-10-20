@@ -91,3 +91,11 @@ def test_a_verb_that_takes_a_ref_takes_it_as_a_bare_word(tmp_path: Path, capsys:
     assert "Hello" in reads[0]
     assert reads[0] == reads[1]
     assert "sha256" in reads[2]
+
+
+def test_attach_given_a_list_is_refused_not_a_traceback(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    attach = '[{"local_file": "a.txt"}, {"local_file": "b.txt"}]'
+    base = _base(tmp_path)
+    rc = main([*base, "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--attach", attach])
+    assert rc == 2
+    assert "one object, not a list" in capsys.readouterr().err
