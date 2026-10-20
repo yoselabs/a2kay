@@ -151,6 +151,24 @@ Feature: Log an observation
     And the result field "warnings" contains "unresolved_deictic"
     And the result field "warnings" contains "next week"
 
+  @bug:a2kay-wl94.8
+  Scenario: A body holding backslash-quotes is written and warned, on create and on update, but not inside code
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: the gate is shut", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nRobin said \\\"shut\\\".\n"}
+      """
+    Then the result field "warnings" contains "escaped_quote"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/robin-the-gate-is-shut", "body": "## Observed\nRobin said \\\"shut\\\" again.\n"}
+      """
+    Then the result field "warnings" contains "escaped_quote"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/robin-the-gate-is-shut", "body": "## Observed\nRobin said `\\\"shut\\\"`.\n"}
+      """
+    Then the result field "warnings" does not contain "escaped_quote"
+
   Scenario: Changing an observation's date does not move its file
     Given an observation "Robin: gauge 3 reads 40 cm high" with:
       """

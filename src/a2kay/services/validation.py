@@ -140,6 +140,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "field_type_clash": "block",
     # A `standalone` value holding a pronoun or a relative date (ADR 0055): the write lands and is told.
     "unresolved_deictic": "warn",
+    # A body with `\"` outside code: stored literally, so it reads wrong until a second edit. Advice.
+    "escaped_quote": "warn",
     # Same speaker, near-identical title, nothing linking the two (ADR 0055): advice; the server never merges.
     "near_duplicate": "warn",
     # An entity that says its source is lost (ADR 0062): listed by the doctor as a count to work down. Info.

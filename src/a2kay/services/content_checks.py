@@ -57,6 +57,7 @@ _WORD = re.compile(r"\w+")
 #: pronouns ("gates that decide") and no sign the sentence leans on its record.
 _OCCASION = "call|meeting|conversation|session|discussion|chat|thread|email|message|point|time|week|day|morning|afternoon"
 _DEICTIC = re.compile(rf"\b(?:(?:this|that) (?:{_OCCASION})|they|here|there|today|tonight|next week|tomorrow|yesterday)\b", re.IGNORECASE)
+_ESCAPED_QUOTE = re.compile(r"\\[\"']")
 #: Two titles whose word sets overlap this much (Jaccard) say one thing (ADR 0055).
 NEAR_DUPLICATE = 0.6
 
@@ -224,9 +225,23 @@ def entity_findings(
             target = names.entity(target_ref)
             if target is not None and not (entity.id and target_ref == short_ref(entity)):
                 out.extend(_label_finding(target, label, where, names, schemas.get(target.type)))
+    out.extend(_escaped_quote_findings(entity.body))
     out.extend(_extra_findings(entity, schema, item_list))
     out.extend(_standalone_findings(entity, schema))
     return out
+
+
+def _escaped_quote_findings(body: str) -> list[Finding]:
+    """``escaped_quote``: a backslash before a quote in prose is stored as written, so an agent whose
+    encoder escaped twice leaves ``\\"`` in the text. Advice: the write lands and is told to resend it plain."""
+    if "\\" not in body:
+        return []
+    doc = Markdown(body)
+    hits = [m for m in _ESCAPED_QUOTE.finditer(body) if not doc.is_code(m.start())]
+    if not hits:
+        return []
+    reason = f"body: {len(hits)} backslash-quote sequence(s) outside code are stored literally; send the quote plain, unescaped"
+    return [Finding("escaped_quote", reason, field="body", facts={"count": len(hits)})]
 
 
 def _standalone_findings(entity: Entity, schema: EntityType) -> list[Finding]:
