@@ -72,6 +72,39 @@ class TestBuildIdentity:
             assert count.isdigit()
             assert sha.startswith("g")
 
+    @pytest.mark.parametrize(
+        ("env", "expected"),
+        [
+            ({"A2KAY_BUILD_COUNT": "158", "A2KAY_BUILD_COMMIT": "8d2c874"}, "0.1.0+158.g8d2c874"),
+            ({"A2KAY_BUILD_COUNT": "158"}, "0.1.0"),
+            ({"A2KAY_BUILD_COMMIT": "8d2c874"}, "0.1.0"),
+            ({"A2KAY_BUILD_COUNT": "", "A2KAY_BUILD_COMMIT": "8d2c874"}, "0.1.0"),
+            ({}, "0.1.0"),
+        ],
+        ids=["image-build", "count-only", "commit-only", "empty-count", "neither"],
+    )
+    def test_without_a_repository_reads_the_build_env(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], expected: str
+    ) -> None:
+        """An image has no ``.git``: the commit passed at build is its identity (ADR 0065 decision 7)."""
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        assert build_identity(tmp_path) == expected
+
+    def test_a_repository_outranks_the_build_env(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        import subprocess  # noqa: PLC0415
+
+        git = ["git", "-C", str(tmp_path), "-c", "user.name=S", "-c", "user.email=s@example.com"]
+        subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+        (tmp_path / "code.py").write_text("x = 1\n")
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "code"], check=True)
+        from_git = build_identity(tmp_path)
+        monkeypatch.setenv("A2KAY_BUILD_COUNT", "999")
+        monkeypatch.setenv("A2KAY_BUILD_COMMIT", "fffffff")
+        assert build_identity(tmp_path) == from_git
+        assert from_git.startswith("0.1.0+1.g")
+
 
 def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_path: Path) -> None:
     """End to end: the real serve server advertises ``build_identity()`` on the wire;
