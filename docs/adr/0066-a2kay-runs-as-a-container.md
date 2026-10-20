@@ -1,5 +1,5 @@
 ---
-id: 0065
+id: 0066
 title: a2kay runs as a container — one vault, one server, open behind a network
 statement: A public image serves one vault; it clones into an empty volume, keeps models in a volume, says on /healthz what it waits for, and runs tokenless only when told the network is the boundary.
 concerns: [server]
@@ -8,7 +8,7 @@ decided_by: owner
 updated: 2026-10-20
 ---
 
-# 0065 — a2kay runs as a container
+# 0066 — a2kay runs as a container
 
 ## Decision
 
