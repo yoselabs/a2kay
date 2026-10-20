@@ -204,6 +204,46 @@ Feature: Log an observation
     Then the result field "results.*.ref" has 20 items
     And the result is under 7500 bytes
 
+  @bug:a2kay-wl94.7
+  Scenario: A speaker is swapped by replacing the set, which intro marks and the refusal points to
+    Given an observation "Robin: gauge 3 reads 40 cm high" with:
+      """
+      {"id": "gauge-high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}}
+      """
+    When the agent calls "intro" with:
+      """
+      {"kind": "observation"}
+      """
+    Then the result matches:
+      """
+      {"kind": {"fields": [{"name": "attributed_to", "set": true}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/gauge-high", "fields": {"attributed_to": ["person/sam"]}}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "hint" contains "replace"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/gauge-high", "fields": {"attributed_to": ["person/sam"]}, "replace": ["attributed_to"]}
+      """
+    Then the entity "observation/gauge-high" matches:
+      """
+      {"fields": {"attributed_to": [{"ref": "person/sam"}]}}
+      """
+    And the result field "members.attributed_to" is "person/sam"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/gauge-high", "fields": {"title": "Sam: gauge 3 reads 40 cm high"}, "replace": ["attributed_to"]}
+      """
+    Then the call is refused with "invalid_argument"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/gauge-high", "fields": {"date": "2026-10-10"}, "replace": ["date"]}
+      """
+    Then the call is refused with "invalid_argument"
+
   Scenario: A title that leans on its context is written and warned
     When the agent calls "create" with:
       """

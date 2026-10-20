@@ -14,6 +14,10 @@ the file holds the reasons, the rejected options and the history.
 
 - [0040](0040-server-owned-history.md) **The server owns the vault's history**: The server owns history: every write is one commit of exactly its paths, it syncs with the remote, a delete is a commit, a merge conflict locks the knowledge base, and git is not an agent tool.
 
+## mcp
+
+- [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
+
 ## node-model
 
 - [0026](0026-everything-is-a-node-registered-kinds.md) **Everything is a node; all registered kinds (light↔heavy), no loose docs**: Every .md concept file is a node of a registered kind, heavy or light; there are no loose documents, and a new document type needs cheap kind registration.

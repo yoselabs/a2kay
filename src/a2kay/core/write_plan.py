@@ -100,7 +100,10 @@ def refuse_sets_in_fields(
             msg = f"invalid_argument: {where} is a set: `fields` would replace its members"
             raise InvalidArgumentError(
                 msg,
-                hint=f'add members with add={{"{name}": [...]}}, drop them with remove={{"{name}": [...]}}; nested sets nest the same way',
+                hint=(
+                    f'add members with add={{"{name}": [...]}}, drop them with remove={{"{name}": [...]}}; '
+                    f'to swap the whole set send it in fields with replace=["{name}"]'
+                ),
                 details={"argument": "fields", "field": where},
             )
         if spec.type == "object" and spec.fields and isinstance(value, Mapping):

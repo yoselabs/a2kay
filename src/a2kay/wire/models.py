@@ -1135,6 +1135,7 @@ class KindField(_Lean):
     _OMIT: ClassVar[tuple[str, ...]] = (
         "required_when",
         "list",
+        "set",
         "default",
         "enum",
         "classes",
@@ -1153,6 +1154,8 @@ class KindField(_Lean):
     # True for a list field; left out otherwise. Named as the wire names it, so the members
     # below spell the builtin `builtins.list`.
     list: bool | None = None
+    # True for a `set[…]`: `update` changes its members with add/remove, or swaps it whole with `replace`.
+    set: bool | None = None
     default: str | int | bool | None = None
     enum: builtins.list[str] | None = None
     classes: dict[str, builtins.list[str]] | None = None

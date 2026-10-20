@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 from lean_wire import is_empty
 
 from a2kay.core.entity import SERVER_OWNED
+from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.typed_errors import InvalidArgumentError, ServerOwnedKeyError
 from a2kay.core.uri import canonical_id
 from a2kay.core.version import split_partial
@@ -25,6 +26,8 @@ from a2kay.routers._entity_helpers import reject_double_escaped
 from a2kay.wire.models import Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.core.body_edits import Edit
     from a2kay.core.schema import FieldSpec
 
@@ -143,6 +146,32 @@ def patch_args(
         refuse_line_break(title)
         given["title"] = title
     return Patch(fields=given, adding=adding, removing=removing)
+
+
+def replace_sets(specs: Sequence[FieldSpec], held: Mapping[str, Any], patch: Patch, names: Sequence[str], kinds: Collection[str]) -> Patch:
+    """``patch`` with each set in ``names`` replaced whole: its members in ``fields`` become the set, by adding
+    the new ones and removing the held ones the list leaves out (a2kay-wl94.7, ADR 0064). A name must be a
+    top-level set and sit in ``fields``, a list; an empty list empties the set."""
+    fields, adding, removing = dict(patch.fields), dict(patch.adding), dict(patch.removing)
+    for name in names:
+        spec = next((s for s in specs if s.name == name), None)
+        if spec is None or not spec.is_set:
+            msg = f"invalid_argument: replace names {name!r}, which is not a set field"
+            hint = "replace takes the names of set fields; any other field is replaced by `fields` alone"
+            raise InvalidArgumentError(msg, hint=hint, details={"argument": "replace", "field": name})
+        sent = fields.pop(name, None)
+        if not isinstance(sent, list):
+            msg = f"invalid_argument: replace names {name!r}, so `fields` must hold its new members as a list"
+            raise InvalidArgumentError(msg, hint=f'fields={{"{name}": [<member>, …]}}', details={"argument": "replace", "field": name})
+        members = cast("list[Any]", sent)
+        stored = held.get(name)
+        kept: list[Any] = cast("list[Any]", stored) if isinstance(stored, list) else []
+        gone = [m for m in kept if not any(same_member(m, n, spec, kinds) for n in members)]
+        if gone:
+            removing[name] = [member_label(m, spec, kinds) if spec.link_target is not None else m for m in gone]
+        if members:
+            adding[name] = members
+    return Patch(fields=fields, adding=adding, removing=removing)
 
 
 def fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:

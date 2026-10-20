@@ -63,7 +63,7 @@ from a2kay.core.write_plan import create_fields, members, own_keys, plan_update
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
-from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args
+from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets
 from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
@@ -492,6 +492,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         add: dict[str, Any] | None = None,
         remove: dict[str, Any] | None = None,
+        replace: list[str] | None = None,
         body: str | None = None,
         edits: list[BodyEdit] | None = None,
         force: bool = False,
@@ -501,16 +502,16 @@ class EntityRouter(EntityHelpers, verb.Router):
         """Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);
         a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
-        (see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like
-        `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object); remove applies first; the
-        result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer
-        `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set
-        `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
+        (see `intro(kind=…)`) is sent in `fields` only with `replace=["its name"]`, which swaps it whole; else `add` and `remove` change
+        its members, shaped like `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object);
+        remove applies first; the result's members lists each set after. `parent` moves it (its ref and links stay).
+        To change the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur
+        once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
         version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
         `remove`s members needs no `version`: those changes commute, so nothing can conflict.
         """
         if version is None:
-            _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file)
+            _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file, replace)
         change = body_change(body, edits, version or "", body_file)
         attach = attach_of(attach)
         body = self._read_body_file(change.body_file) if change.body_file is not None else body
@@ -522,6 +523,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
+            if replace:
+                patch = replace_sets(schema.fields, current.fields, patch, replace, self._ontology.schemas.keys())
             if version is not None:
                 version = unseal(version, _version(current))
             # `version` is checked first, before anything asked of the entity it read, even when
