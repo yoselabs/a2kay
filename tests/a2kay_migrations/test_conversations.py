@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import record_shipped
 from a2kay_migrations.conversations import migrate_conversations
@@ -163,3 +165,24 @@ def test_the_whole_migration_leaves_a_call_from_format_two_a_conversation_with_r
     text = _read(layout, _CONVERSATION)
     assert "type: conversation" in text
     assert "{file: a.wav, kind: audio, stored: false}" in text
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "source_lost: call/2026-10-06_10-00-00Z and call/2026-10-07_10-00-00Z were both\n  never recorded",
+        "source_lost: call/2026-10-06_10-00-00Z and\n  call/2026-10-07_10-00-00Z were never recorded",
+        "source_lost: >-\n  call/2026-10-06_10-00-00Z and call/2026-10-07_10-00-00Z\n  were lost",
+        "derived_from: [call/2026-10-06_10-00-00Z, call/2026-10-07_10-00-00Z,\n  call/2026-10-08_10-00-00Z]",
+    ],
+)
+def test_one_run_rewrites_every_call_ref_in_a_value_however_it_wraps(tmp_path: Path, value: str) -> None:
+    layout = _vault(tmp_path)
+    rel = "Projects/harbor/observations/2026/10/lost.md"
+    _put(layout, rel, f"---\ntitle: Lost\ntype: observation\n{value}\n---\nBody.\n")
+    _run(layout)
+    text = _read(layout, rel)
+    assert "call/2026" not in text
+    assert text.count("conversation/2026") == value.count("call/2026")
+    _run(layout)
+    assert _read(layout, rel) == text

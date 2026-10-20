@@ -67,11 +67,16 @@ class KindRenames:
         # A ref that is a whole frontmatter value (``key: old/x``, ``- old/x``, ``[old/x, old/y]``), never a word in prose.
         object.__setattr__(self, "bare_ref", re.compile(rf"((?:^|[:,\[]|^[ \t]*-)[ \t]*['\"]?)({old})/(?=[\w-])", re.MULTILINE))
         object.__setattr__(self, "kind_word", re.compile(rf"\b({old})\b"))
+        # Any ref inside a scalar that opens with one (``source_lost: old/x and old/y``, wrapped or not).
+        object.__setattr__(self, "led_head", re.compile(rf"['\"\[]?(?:{old}|{'|'.join(self.kinds.values())})/[\w-]"))
+        object.__setattr__(self, "led_ref", re.compile(rf"(?<=[\s'\"\[,(])({old})/(?=[\w-])"))
 
     type_line: re.Pattern[str] = field(init=False, repr=False, compare=False)
     anchor: re.Pattern[str] = field(init=False, repr=False, compare=False)
     bare_ref: re.Pattern[str] = field(init=False, repr=False, compare=False)
     kind_word: re.Pattern[str] = field(init=False, repr=False, compare=False)
+    led_head: re.Pattern[str] = field(init=False, repr=False, compare=False)
+    led_ref: re.Pattern[str] = field(init=False, repr=False, compare=False)
 
     def new(self, match: re.Match[str], group: int = 1) -> str:
         return self.kinds[match.group(group)]
@@ -79,7 +84,41 @@ class KindRenames:
     def relink(self, text: str, *, bare: bool) -> str:
         """``text`` with every anchor (and, in frontmatter, every bare ref) pointing at the new kinds."""
         linked = self.anchor.sub(lambda m: f"{m.group(1)}{self.kinds[m.group(2)]}/", text)
-        return self.bare_ref.sub(lambda m: f"{m.group(1)}{self.kinds[m.group(2)]}/", linked) if bare else linked
+        if not bare:
+            return linked
+        linked = self.bare_ref.sub(lambda m: f"{m.group(1)}{self.kinds[m.group(2)]}/", linked)
+        return self._relink_led_scalars(linked)
+
+    def _relink_led_scalars(self, front: str) -> str:
+        """Rewrite every ref in a frontmatter scalar whose own text opens with one, however it wraps over lines.
+
+        ``bare_ref`` sees a ref only at the start of a value or of a line; a scalar naming two refs on one line, or
+        wrapped so the second sits mid-line, kept it. A scalar that does not open with a ref is prose and is left.
+        """
+        lines = front.split("\n")
+        key = re.compile(r"^([ \t]*)(?:-[ \t]+)?[^\s:#\-][^:]*:(?:[ \t]+(.*))?$")
+        out: list[str] = []
+        i = 0
+        while i < len(lines):
+            out.append(lines[i])
+            m = key.match(lines[i])
+            i += 1
+            if m is None:
+                continue
+            indent = len(m.group(1))
+            j = i
+            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+                j += 1
+            head = (m.group(2) or "").strip()
+            body = lines[i:j]
+            if re.fullmatch(r"[>|][-+]?\d*", head):
+                head = next((b.strip() for b in body if b.strip()), "")
+            if not head or head.startswith("- ") or not self.led_head.match(head):
+                continue
+            out[-1] = self.led_ref.sub(lambda r: f"{self.kinds[r.group(1)]}/", lines[i - 1])
+            out.extend(self.led_ref.sub(lambda r: f"{self.kinds[r.group(1)]}/", b) for b in body)
+            i = j
+        return "\n".join(out)
 
 
 @dataclass
