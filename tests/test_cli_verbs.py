@@ -63,3 +63,18 @@ def test_not_found_exits_input_code_with_stderr(tmp_path: Path, capsys: pytest.C
     captured = capsys.readouterr()
     assert captured.err  # prose on stderr
     assert not captured.out  # nothing on stdout for the error path
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--type", "project", "--rows", "compact"],  # a bare word where the flag is JSON-typed
+        ["--type", '["project"]', "--rows", '"compact"'],  # JSON still parses as before
+    ],
+)
+def test_a_json_flag_takes_a_plain_word(tmp_path: Path, capsys: pytest.CaptureFixture[str], flags: list[str]) -> None:
+    base = _base(tmp_path)
+    assert main([*base, "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]) == 0
+    capsys.readouterr()
+    assert main([*base, "graph", "query", *flags]) == 0
+    assert "p1" in capsys.readouterr().out

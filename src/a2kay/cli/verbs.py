@@ -27,10 +27,11 @@ from typing import TYPE_CHECKING, Any
 
 from a2effect import AppError
 from pydantic import BaseModel
-from verb_cli import FlagJsonError, FlagSpec, flags_of, kwargs_of, to_argparse
+from verb_cli import FlagJsonError, FlagSpec, flags_of, to_argparse
 
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
+from a2kay.cli.flags import kwargs_of
 from a2kay.cli.render import exit_for, print_server_result, render, render_error
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
