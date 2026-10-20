@@ -1110,3 +1110,55 @@ Feature: Migrate an older vault
     When the owner runs "a2kay doctor"
     Then the output contains "provenance_predates"
     And the output contains "decision/1: source lost: predates provenance fields (format 7)"
+
+  @spec:vault-format
+  Scenario: Migrate moves a derived_from link that names no record to related and follows the observation's record in
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 6
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      ---
+      Move the harbor.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      title: Harbor weekly
+      type: conversation
+      started_at: '2026-10-06T10:00:00Z'
+      ---
+      We ship.
+      """
+    And the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      derived_from: ['[[conversation/2026-10-06_10-00-00Z]]']
+      ---
+      Gauge 3 read 40 cm high.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0001-use-oak.md" in the vault containing:
+      """
+      ---
+      title: Use oak
+      type: decision
+      decided_by: person/robin
+      derived_from: ['[[observation/gauge-high]]']
+      ---
+      Oak holds.
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "moved 1 derived_from link(s) that name no record to related"
+    And the output contains "followed 1 record(s) in"
+    And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "related: ['[[observation/gauge-high]]']"
+    And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "derived_from: ['[[conversation/2026-10-06_10-00-00Z]]']"
+    And the vault file "Projects/harbor/decisions/0001-use-oak.md" does not contain "source_lost"

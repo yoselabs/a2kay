@@ -104,3 +104,66 @@ def test_crlf_files_keep_their_line_endings_and_an_empty_source_lost_key_is_repo
     assert path.read_bytes() == f"---\r\ntitle: A\r\ntype: decision\r\n{_STAMP}\r\n---\r\nb\r\n".encode()
     assert _read(layout, "Projects/harbor/empty.md").count("source_lost") == 1
     assert any("skipped 1" in s for s in said)
+
+
+# --- derived_from links that are no record (the second format 7 step) ----------------------------------------------
+
+
+def _observation(layout: VaultLayout, name: str, *, cites: str | None = None) -> None:
+    cited = f"derived_from: ['[[{cites}]]']\n" if cites else ""
+    _put(layout, f"Observations/2026/10/{name}.md", f"---\ntitle: Gauge reads high\ntype: observation\ndate: 2026-10-09\n{cited}---\nb\n")
+
+
+def test_a_link_to_an_observation_moves_to_related_and_the_record_that_observation_cites_is_followed_in(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _observation(layout, "gauge-high", cites="conversation/2026-10-06_10-00-00Z")
+    old = "---\ntitle: Use oak\n# kept\ntype: decision\nderived_from: ['[[observation/gauge-high|Gauge]]']\nzeta: 1\n---\nBody\n"
+    _put(layout, "Projects/harbor/decisions/0001-use-oak.md", old)
+    said = _run(layout)
+    assert _read(layout, "Projects/harbor/decisions/0001-use-oak.md") == (
+        "---\ntitle: Use oak\n# kept\ntype: decision\nderived_from: ['[[conversation/2026-10-06_10-00-00Z]]']\nzeta: 1\n"
+        "related: ['[[observation/gauge-high|Gauge]]']\n---\nBody\n"
+    )
+    assert any("moved 1 derived_from link(s)" in s and "followed 1 record(s)" in s and "1 decision(s)" in s for s in said)
+
+
+def test_a_link_to_an_observation_that_cites_nothing_moves_and_the_judgement_is_then_stamped(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _observation(layout, "gauge-high")
+    _put(
+        layout,
+        "Projects/harbor/questions/1-which-oak.md",
+        "---\ntitle: Which\ntype: question\nderived_from:\n  - observation/gauge-high\n  - project/harbor\n"
+        "related: [person/robin]\n---\nb\n",
+    )
+    _run(layout)
+    assert _read(layout, "Projects/harbor/questions/1-which-oak.md") == (
+        f"---\ntitle: Which\ntype: question\nrelated: ['person/robin', 'observation/gauge-high', 'project/harbor']\n{_STAMP}\n---\nb\n"
+    )
+
+
+def test_a_record_link_stays_and_evidence_spares_the_stamp(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _observation(layout, "gauge-high", cites="doc/spec")
+    keep = (
+        "---\ntitle: A\ntype: assessment\nevidence: [observation/gauge-high]\nderived_from: [observation/gauge-high, source/s1]\n---\nb\n"
+    )
+    _put(layout, "Projects/harbor/a.md", keep)
+    _run(layout)
+    text = _read(layout, "Projects/harbor/a.md")
+    assert "derived_from: ['source/s1', '[[doc/spec]]']" in text
+    assert "related: ['observation/gauge-high']" in text
+    assert "source_lost" not in text
+
+
+def test_the_link_step_is_idempotent_and_leaves_a_clean_judgement_alone(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _observation(layout, "gauge-high", cites="doc/spec")
+    _put(layout, "Projects/harbor/d.md", "---\ntitle: A\ntype: decision\nderived_from: [observation/gauge-high]\n---\nb\n")
+    clean = "---\ntitle: B\ntype: decision\nderived_from: [doc/x]\n---\nb\n"
+    _put(layout, "Projects/harbor/c.md", clean)
+    _run(layout)
+    once = _read(layout, "Projects/harbor/d.md")
+    assert _run(layout) == []
+    assert _read(layout, "Projects/harbor/d.md") == once
+    assert _read(layout, "Projects/harbor/c.md") == clean
