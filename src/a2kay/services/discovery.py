@@ -294,7 +294,12 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
 
 
 def kind_structure(
-    ontology: OntologyStore, kind: str, *, constitution: Constitution | None = None, omit_base: bool = False
+    ontology: OntologyStore,
+    kind: str,
+    *,
+    constitution: Constitution | None = None,
+    omit_base: bool = False,
+    sent: set[str] | None = None,
 ) -> KindStructure:
     """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
 
@@ -306,6 +311,9 @@ def kind_structure(
 
     ``omit_base`` leaves out what every kind shares: the fields it inherits from ``base`` and
     does not override, and the attach shape (a2kay-6x01.5) — said once, not once a kind.
+
+    ``sent`` holds the constitution sections an earlier kind of the same call already carried: a section
+    in it is left out here, and the ones this kind adds are put in it (a2kay-wl94.4).
     """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
@@ -318,6 +326,9 @@ def kind_structure(
     parents = [KindLink(kind=p, when_to_use=schemas[p].when_to_use if p in schemas else "") for p in sorted(schema.parents)]
     children = [KindLink(kind=child, when_to_use=schemas[child].when_to_use) for child in children_of(kind, schemas.values())]
     scoped: list[str] = constitution.scoped_to({f.name for f in schema.fields}) if constitution is not None else []
+    if sent is not None:
+        scoped = [body for body in scoped if body not in sent]
+        sent.update(scoped)
     return KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,

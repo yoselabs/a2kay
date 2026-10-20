@@ -80,13 +80,14 @@ class MetaRouter(verb.Router):
     ) -> IntroResult:
         """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for
         common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a
-        kind's first create. A list returns each kind's rules; `omit_base` drops shared ones. `sections` picks
+        kind's first create. A list sends a rule shared by kinds once; `omit_base` also drops the shared fields. `sections` picks
         parts; `detail` says more.
         """
         named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
         if named:
             rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))
-            found = [discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base) for k in named]
+            sent: set[str] = set()  # a rule shared by several kinds rides with the first of them only
+            found = [discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base, sent=sent) for k in named]
             # One kind named as a string is `kind`; a list, even of one, is `kinds` in its order.
             return IntroResult(kinds=found) if isinstance(kind, list) else IntroResult(kind=found[0])
         unknown = sorted(set(sections or ()) - set(SECTIONS))

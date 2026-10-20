@@ -77,6 +77,16 @@ Feature: Get oriented in a vault I have never seen
     And the result field "kinds.2.attach" is not set
     And the result is under 10500 bytes
 
+  @bug:a2kay-wl94.4
+  Scenario: Kinds learned in one call share a rule once, not once per kind
+    When the agent calls "intro" with:
+      """
+      {"kind": ["observation", "conversation", "doc"], "omit_base": true}
+      """
+    Then the result field "kinds.0.constitution" contains "Decompose only on reference"
+    And the result field "kinds.1.constitution" is not set
+    And the result field "kinds.2.constitution" does not contain "Decompose only on reference"
+
   Scenario: A vault with no owner profile says so and how to make one
     When the agent calls "intro" with:
       """
