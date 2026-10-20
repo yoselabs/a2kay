@@ -114,6 +114,55 @@ Feature: File a conversation and link the project it was about
       """
     Then the results are "conversation/2026-10-01_08-15-00Z"
 
+  @bug:a2kay-wl94.17
+  Scenario: A conversation filed again is told of the one already on file, by its transcript or by its start and participants
+    Given the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-06_10-00-00Z",
+        "fields": {"started_at": "2026-10-06T10:00:00Z", "participants": ["Ana Ortiz", "Ben Ruiz"]},
+        "body": "## Summary\nWe ship on Friday.\n",
+        "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}
+      }
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly, second filing",
+        "id": "2026-10-07_09-00-00Z",
+        "fields": {"started_at": "2026-10-07T09:00:00Z"},
+        "body": "## Summary\nThe same call, filed again.\n",
+        "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-07_09-00-00Z"
+    And the result field "warnings" contains "near_duplicate: conversation/2026-10-06_10-00-00Z"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly, from the calendar",
+        "id": "2026-10-06_10-00-01Z",
+        "fields": {"started_at": "2026-10-06T10:00:00Z", "participants": ["ben ruiz", "Cleo Park"]},
+        "body": "## Summary\nThe same call, from the invite.\n"
+      }
+      """
+    Then the result field "warnings" contains "near_duplicate: conversation/2026-10-06_10-00-00Z"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Same hour, other people",
+        "id": "2026-10-06_10-00-02Z",
+        "fields": {"started_at": "2026-10-06T10:00:00Z", "participants": ["Dev Rao"]},
+        "body": "## Summary\nAnother call at the same instant.\n"
+      }
+      """
+    Then the result field "warnings" does not contain "near_duplicate"
+
   Scenario: A conversation with no minutes is refused, unless its minutes are marked pending
     When the agent calls "create" with:
       """

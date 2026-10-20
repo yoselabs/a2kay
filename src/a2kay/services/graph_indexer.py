@@ -271,7 +271,10 @@ def index_vault(
                     projection_pending=projection_pending,
                     legal_name=legal_name,
                     aliases=aliases,
-                    props=_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
+                    props=(
+                        *_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
+                        *((ATTACHMENT_SHA, a.sha256) for a in meta.attachments if a.sha256),
+                    ),
                     # What the file itself said, beside the resolved answers above. The
                     # path wins for both (ADR 0032, okf-type-rename); keeping the
                     # declared spelling is what lets `validate_vault` report the
@@ -481,6 +484,10 @@ def _index_edges_for(
 # structural fields already held as node columns. An inline-kind field's items are
 # nested objects, which the projection skips; each item is a node with its own props.
 _PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS
+
+#: The property key under which each attachment's sha256 is indexed, so a create can find the entity
+#: that already holds the same bytes (a2kay-wl94.17).
+ATTACHMENT_SHA = "attachment_sha256"
 
 
 def prop_text(value: object) -> str | None:

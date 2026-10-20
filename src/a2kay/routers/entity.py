@@ -68,6 +68,7 @@ from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import alias_clashes, body_digest, normalized_title, twin_findings
+from a2kay.services.conversation_twins import twin_warnings
 from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
@@ -314,7 +315,13 @@ class EntityRouter(EntityHelpers, verb.Router):
             version=_version(entity),
             changed=True,
             emitted=emitted,
-            warnings=[*resolution.waits, *earned, *self._same_body(entity, visibility), *near.notes],
+            warnings=[
+                *resolution.waits,
+                *earned,
+                *self._same_body(entity, visibility),
+                *near.notes,
+                *twin_warnings(entity, self._graph, visibility=visibility),
+            ],
             unresolved_mentions=mentions_left,
             candidates=near.full or None if candidates else None,
             nearest=near.nearest if candidates else None,
