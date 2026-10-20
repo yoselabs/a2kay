@@ -43,6 +43,7 @@ CONSUMER = frozenset(
         "vault_locked",
         "invalid_argument",
         "dependency_failed",
+        "conflict",
         "unknown_argument",
         "internal_error",
         # entity-sensitivity: what an agent meets when it names withheld content.
@@ -122,6 +123,7 @@ def test_the_consumer_subset_is_the_specs() -> None:
         "consent_unavailable",
         "sensitivity_lower",
         "dependency_failed",
+        "conflict",
     }
     assert owners | added == CONSUMER
 

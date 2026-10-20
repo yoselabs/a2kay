@@ -57,7 +57,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in one commit: `items` (up to 100 creates), and `defaults` (their shared type, parent, fields, attach; an item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest; `candidates=false` drops them. An item with ref_as \"x\" is \"$x\" in the others' parent, fields and body. Returns each item's result or refusal, in order.",
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in one commit: `items` (up to 100 creates), and `defaults` (their shared type, parent, fields, attach; an item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest; `candidates=false` drops them. An item with ref_as \"x\" is \"$x\" in the others' parent, fields and body. Returns each item's result or refusal, in order. A conversation takes `transcript` text; one overlapping another of its channel and thread is a conflict: update that.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -205,6 +205,16 @@
      ]
     },
     "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "transcript": {
      "anyOf": [
       {
        "type": "string"
@@ -674,7 +684,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`); a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field (see `intro(kind=…)`) is sent in `fields` only with `replace=[\"its name\"]`, which swaps it whole; else `add` and `remove` change its members, shaped like `fields` (`add={\"evidence\": [\"observation/12\"]}`, nested for a set inside an object); remove applies first; the result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or `remove`s members needs no `version`: those changes commute, so nothing can conflict.",
+  "description": "Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`); a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field (see `intro(kind=…)`) is sent in `fields` only with `replace=[\"its name\"]`, which swaps it whole; else `add` and `remove` change its members, shaped like `fields` (`add={\"evidence\": [\"observation/12\"]}`, nested for a set inside an object); remove applies first; the result's members lists each set after. `parent` moves it (its ref and links stay). To change the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or `remove`s members needs no `version`: those changes commute. `transcript` replaces a conversation's text; its span must contain the old.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -855,6 +865,16 @@
      ]
     },
     "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "transcript": {
      "anyOf": [
       {
        "type": "string"

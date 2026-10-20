@@ -33,6 +33,7 @@ from any_markdown import Markdown, WikiLink, parse_one
 from lean_wire import is_empty
 from pydantic import Field
 
+from a2kay.core import transcript as transcripts
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_media, projection_name, text_window
 from a2kay.core.body_edits import apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
@@ -68,7 +69,7 @@ from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import alias_clashes, body_digest, normalized_title, twin_findings
-from a2kay.services.conversation_twins import twin_warnings
+from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, span_of, twin_warnings
 from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
@@ -242,6 +243,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         body: str | None = None,
         attach: Attach | str | None = None,
+        transcript: str | None = None,
         candidates: bool = True,
     ) -> CreateResult: ...
     @overload
@@ -261,6 +263,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         body: str | None = None,
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
+        transcript: str | None = None,
         items: list[dict[str, Any]] | None = None,
         defaults: dict[str, Any] | None = None,
         candidates: bool = True,
@@ -274,16 +277,18 @@ class EntityRouter(EntityHelpers, verb.Router):
         one commit: `items` (up to 100 creates), and `defaults` (their shared type, parent, fields, attach; an
         item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the
         nearest; `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
-        result or refusal, in order.
+        result or refusal, in order. A conversation takes `transcript` text; one overlapping another of its channel
+        and thread is a conflict: update that.
         """
         if items is not None or defaults is not None:
             return await self._create_batch(
-                items, defaults, single=(type_, title, id_, parent, fields, body, attach, body_file), candidates=candidates
+                items, defaults, single=(type_, title, id_, parent, fields, body, attach, body_file, transcript), candidates=candidates
             )
         if type_ is None or title is None:
             msg = "invalid_argument: create takes `type` and `title`, or `items`"
             raise InvalidArgumentError(msg, details={"argument": "type" if type_ is None else "title"})
-        args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file)
+        args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file, transcript=transcript)
+        transcripts.refuse_other_kind(type_, args.transcript, argument="transcript")
         body = self._read_body_file(args.body_file) if args.body_file is not None else body
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
@@ -300,10 +305,14 @@ class EntityRouter(EntityHelpers, verb.Router):
                 type_, sent, visibility=visibility, mentions=mentions, under=self._list_above(type_, parent_ref), scope=scope
             )
             attach_sha = [hashlib.sha256(staged[0]).hexdigest()] if staged is not None else []
+            if args.transcript is not None:
+                attach_sha.append(hashlib.sha256(args.transcript.encode()).hexdigest())
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolution.fields, body, attach_sha)
             first = self._first_create(type_, fingerprint, args.supplied_id)
             if first is not None:
                 return first.model_copy(update={"body_sha256": _sha256(body)}) if args.body_file is not None else first
+            if type_ == transcripts.KIND:
+                refuse_overlap(resolution.fields, self._graph, visibility=visibility)
             self._refuse_name_clashes(type_, None, title=title, fields=resolution.fields, parent=parent_ref, visibility=visibility)
             entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
@@ -372,6 +381,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 fields=sent["fields"],
                 body=sent["body"],
                 attach=sent["attach"],
+                transcript=sent["transcript"],
                 candidates=candidates,
             )
         except A2KayError as exc:
@@ -396,7 +406,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         the create emitted, and the warnings the write earned."""
         outcome = self._store.create(type_, id_=args.supplied_id, parent=parent, fields=fields, body=body)
         entity = outcome.entity
-        if self._attach_staged(entity.ref, args.attach, staged):
+        stored = self._attach_staged(entity.ref, args.attach, staged)
+        if args.transcript is not None:
+            self._store.attach(
+                entity.ref, data=transcripts.stored(args.transcript), name=transcripts.name_of(entity.ref.id), role=transcripts.ROLE
+            )
+            stored = True
+        if stored:
             # Re-read: the attachment changed the entity, so the version the caller
             # is handed must be the one stored now, not before.
             entity = self._store.get(entity.ref)
@@ -506,6 +522,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         force: bool = False,
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
+        transcript: str | None = None,
     ) -> WriteResult:
         """Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);
         a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list
@@ -516,16 +533,19 @@ class EntityRouter(EntityHelpers, verb.Router):
         To change the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur
         once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
         version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
-        `remove`s members needs no `version`: those changes commute, so nothing can conflict.
+        `remove`s members needs no `version`: those changes commute.
+        `transcript` replaces a conversation's text; its span must contain the old.
         """
+        text = transcripts.text_of(transcript, argument="transcript")
         if version is None:
-            _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file, replace)
+            _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file, replace, text)
         change = body_change(body, edits, version or "", body_file)
         attach = attach_of(attach)
         body = self._read_body_file(change.body_file) if change.body_file is not None else body
         call = current_call()
         visibility = base_visibility(call)
         address = self._address(ref, visibility)
+        transcripts.refuse_other_kind(address.type, text, argument="transcript")
         schema = self._schema(address.type)
         patch = patch_args(schema.fields, title=title, fields=fields, add=add, remove=remove)
         new_parent = self._parent(parent, visibility) if parent is not None else None
@@ -558,6 +578,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 scope=address.anchor,
             )
             added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields, under=above, scope=address.anchor)
+            self._refuse_span_clash(address, current, plan.sent, filed=text is not None, visibility=visibility)
             if change.edits is not None:
                 body = apply_edits(current.body, change.edits)
             if body is not None:
@@ -577,6 +598,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 attach=attach,
                 staged=staged,
             )
+            changed = (text is not None and self._replace_transcript(address, text)) or changed
             entity = self._store.get(address)
             mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
@@ -593,6 +615,29 @@ class EntityRouter(EntityHelpers, verb.Router):
             members=members(schema.fields, entity.fields, {**patch.removing, **patch.adding}, kinds),
             body_sha256=_sha256(entity.body) if change.body_file is not None else None,
         )
+
+    def _replace_transcript(self, address: EntityURI, text: str) -> bool:
+        """Keep ``text`` as the conversation's transcript attachment, replacing the one held; whether it differs (ADR 0065)."""
+        data = transcripts.stored(text)
+        name = transcripts.name_of(address.id)
+        held = self._store.get(address)
+        same = any(a.name == name and a.sha256 == hashlib.sha256(data).hexdigest() for a in (held.meta.attachments if held.meta else []))
+        if not same:
+            self._store.attach(address, data=data, name=name, role=transcripts.ROLE)
+        return not same
+
+    def _refuse_span_clash(
+        self, address: EntityURI, current: Entity, sent: Mapping[str, Any], *, filed: bool, visibility: Visibility
+    ) -> None:
+        """A conversation's update, held to ADR 0065: a fuller version (its span or its text changes) contains the span
+        it replaces, and a changed span, channel or thread does not land on another conversation of the chat."""
+        if address.type != transcripts.KIND:
+            return
+        merged = {k: v for k, v in {**current.fields, **sent}.items() if v is not None}
+        if filed or {"started_at", "ended_at"} & set(sent):
+            refuse_narrowing(current.fields, merged)
+        if {"started_at", "ended_at", "thread", "channel"} & set(sent) and span_of(merged.get("started_at")) is not None:
+            refuse_overlap(merged, self._graph, visibility=visibility, own=address.anchor)
 
     def _apply_update(
         self,

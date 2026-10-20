@@ -107,6 +107,8 @@ CheckName = Literal[
     # An excerpt's record has text to point at and the entity names no passage of it; a quote the text lacks (ADR 0065). Advice.
     "excerpt_missing",
     "quote_not_found",
+    # A field a kind recommends while a condition holds is not there (ADR 0065): advice.
+    "thread_missing",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -283,6 +285,10 @@ class HandleSpec(_Spec):
         return written
 
 
+#: The fields a condition may ``warn`` about, and the check that says so.
+WARN_MISSING: dict[str, CheckName] = {"thread": "thread_missing"}
+
+
 class Condition(_Spec):
     """What a kind requires while a field has a value (ontology-v2 D9).
 
@@ -303,6 +309,9 @@ class Condition(_Spec):
     require_section: str | None = None
     disallow: dict[str, list[str]] = Field(default_factory=dict)
     body: Literal["optional"] | None = None
+    #: Fields whose absence is advice, not a refusal, while the rule holds: the check is ``<field>_missing``
+    #: (:data:`WARN_MISSING` names the fields that have one).
+    warn: tuple[str, ...] = ()
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -335,7 +344,7 @@ class Condition(_Spec):
 
     def fields_named(self) -> set[str]:
         """Every field this rule reads or requires."""
-        return {*self.when, *self.require, *self.require_one_of, *self.disallow}
+        return {*self.when, *self.require, *self.require_one_of, *self.disallow, *self.warn}
 
 
 class ExactlyOne(_Spec):

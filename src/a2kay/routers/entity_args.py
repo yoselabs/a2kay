@@ -19,6 +19,7 @@ from lean_wire import is_empty
 
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.field_patch import member_label, same_member
+from a2kay.core.transcript import text_of
 from a2kay.core.typed_errors import InvalidArgumentError, ServerOwnedKeyError
 from a2kay.core.uri import canonical_id
 from a2kay.core.version import split_partial
@@ -40,6 +41,7 @@ class CreateArgs:
     fields: dict[str, Any]
     attach: Attach | None
     body_file: BodyFile | None
+    transcript: str | None
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,7 @@ def create_args(
     body: str | None,
     attach: Attach | Mapping[str, Any] | str | None,
     body_file: BodyFile | Mapping[str, Any] | str | None = None,
+    transcript: str | None = None,
 ) -> CreateArgs:
     """A create's arguments checked: a double-escaped body, a body sent both as text and as a file,
     a server-owned key or a ``title`` in ``fields``, and a title over more than one line are refused."""
@@ -83,7 +86,9 @@ def create_args(
         msg = "invalid_argument: title is its own argument, not a field"
         raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
     refuse_line_break(title)
-    return CreateArgs(supplied_id=supplied_id, fields=given, attach=attached, body_file=from_file)
+    return CreateArgs(
+        supplied_id=supplied_id, fields=given, attach=attached, body_file=from_file, transcript=text_of(transcript, argument="transcript")
+    )
 
 
 def body_change(

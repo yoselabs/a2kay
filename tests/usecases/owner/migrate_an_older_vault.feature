@@ -994,7 +994,7 @@ Feature: Migrate an older vault
     And the owner runs "a2kay admin run_job --name project-attachment"
     Then the vault file "Projects/harbor/docs/pier-brief.attachments/pier-plan.html.md" contains "Berth five opens in June."
     When the owner runs "a2kay doctor"
-    Then the exit code is "0"
+    Then the output contains "thread_missing"
     And the output does not contain "unrecorded"
 
   @spec:vault-format

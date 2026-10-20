@@ -46,6 +46,7 @@ class _Item(BaseModel):
     fields: dict[str, Any] | None = None
     body: str | None = None
     attach: Attach | str | None = None
+    transcript: str | None = None
     ref_as: str | None = None
 
 
@@ -191,6 +192,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
         "fields": fields,
         "body": item.body,
         "attach": attach,
+        "transcript": item.transcript,
     }
     needs = tuple(dict.fromkeys(_names_in([parent, fields, item.body])))
     unknown = [n for n in needs if n not in named]

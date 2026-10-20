@@ -23,6 +23,7 @@ from a2kay.core import file_pattern as fp
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_token_error
+from a2kay.core.schema import WARN_MISSING
 from a2kay.core.sensitivity import LEVELS
 
 if TYPE_CHECKING:
@@ -175,6 +176,8 @@ META_SCHEMA: dict[str, Any] = {
                     },
                     "require": {"type": "array", "items": {"type": "string"}},
                     "require_one_of": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+                    # Fields whose absence is advice while the rule holds (`WARN_MISSING` names the allowed ones).
+                    "warn": {"type": "array", "items": {"type": "string"}},
                     "require_section": {"type": "string", "minLength": 1},
                     "disallow": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
                     # While the rule holds, an `expected` body may stay empty (`_condition_reasons`).
@@ -313,10 +316,15 @@ def _condition_reasons(raw: dict[str, Any]) -> list[str]:
         for key in ("when", "disallow"):
             if isinstance(rule.get(key), dict):
                 named.extend(rule[key])
-        for key in ("require", "require_one_of"):
+        for key in ("require", "require_one_of", "warn"):
             if isinstance(rule.get(key), list):
                 named.extend(str(n) for n in rule[key])
         reasons.extend(f"conditions.{i}:{name!r} is not a field of this kind" for name in dict.fromkeys(named) if name not in names)
+        reasons.extend(
+            f"conditions.{i}:warn names {name!r}, which has no advice check"
+            for name in cast("list[object]", rule.get("warn") or [])
+            if name not in WARN_MISSING
+        )
         if rule.get("body") is not None and raw.get("body") != "expected":
             reasons.append(f"conditions.{i}:body: optional relaxes `body: expected`, which this kind does not declare")
     return reasons

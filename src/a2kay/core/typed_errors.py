@@ -323,6 +323,14 @@ class DependencyFailedError(A2KayError):
     code = "dependency_failed"
 
 
+class ConflictError(A2KayError):
+    """A write would make two entities say one thing: a conversation filed over one of the same chat and span, or
+    narrowing the span of one already filed (ADR 0065). ``details``: ``existing`` (a ref), the spans."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "conflict"
+
+
 class UnknownArgumentError(A2KayError):
     """A call names an argument the tool does not have: the client's tool list is older than
     the server's (mcp-surface). ``details``: ``argument``, ``tool``."""

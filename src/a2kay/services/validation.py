@@ -35,7 +35,7 @@ from a2kay.core.field_types import type_family, type_token_error
 from a2kay.core.ids import id_problem
 from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
-from a2kay.core.schema import children_of
+from a2kay.core.schema import WARN_MISSING, children_of
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
@@ -150,6 +150,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A cited transcript or written projection with no excerpt, and a quote its text lacks (ADR 0065): advice; never a refusal.
     "excerpt_missing": "warn",
     "quote_not_found": "warn",
+    "thread_missing": "warn",  # a conversation without the chat it was in (ADR 0065): advice for a call or meeting
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -596,14 +597,20 @@ def _has_section(body: str, heading: str) -> bool:
 def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: str | None) -> list[Finding]:
     """What a kind requires while a field has a value (ontology-v2 D9)."""
     out: list[Finding] = []
+    held = {f.name: f.default for f in schema.fields if f.default is not None} | dict(frontmatter)
     for rule in schema.conditions:
-        if not rule.holds(frontmatter):
+        if not rule.holds(held):
             continue
         why = f"required when {rule.describe()}"
         out.extend(
             Finding("required_field", f"missing:{name} ({why})", field=name)
             for name in rule.require
             if not _has_content(frontmatter.get(name))
+        )
+        out.extend(
+            Finding(WARN_MISSING[name], f"{name} is not given ({why}); name it so a later filing of the same one is recognised", field=name)
+            for name in rule.warn
+            if name in WARN_MISSING and not _has_content(frontmatter.get(name))
         )
         if rule.require_one_of and not any(_has_content(frontmatter.get(name)) for name in rule.require_one_of):
             out.append(Finding("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why})"))

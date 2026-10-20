@@ -77,6 +77,7 @@ Feature: File a conversation and link the project it was about
         "fields": {
           "medium": "chat",
           "channel": "Telegram",
+          "thread": "Harbor crew",
           "started_at": "2026-10-01T08:15:00Z",
           "ended_at": "2026-10-02T17:40:00Z",
           "projects": ["project/7"],
@@ -93,7 +94,7 @@ Feature: File a conversation and link the project it was about
       {
         "type": "conversation",
         "title": "Tide gauge quote",
-        "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "records": [{"file": "quote.eml", "kind": "email", "stored": false}]},
+        "fields": {"medium": "email", "channel": "Gmail", "thread": "Tide gauge quote", "started_at": "2026-10-03T09:00:00Z", "records": [{"file": "quote.eml", "kind": "email", "stored": false}]},
         "body": "## Summary\nThe vendor quoted the gauges.\n"
       }
       """
@@ -162,6 +163,189 @@ Feature: File a conversation and link the project it was about
       }
       """
     Then the result field "warnings" does not contain "near_duplicate"
+
+  Scenario: A chat goes in finished with its thread and its text, and a fuller export replaces the text
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread",
+        "fields": {
+          "medium": "chat",
+          "channel": "Telegram",
+          "thread": "Harbor crew",
+          "started_at": "2026-10-01T08:15:00Z",
+          "ended_at": "2026-10-01T17:00:00Z",
+          "projects": ["project/7"],
+          "minutes": "pending"
+        },
+        "transcript": "[08:15:00] robin: Are the cranes booked?\n[17:00:00] sam: Booked for Friday."
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-01_08-15-00Z"
+    And "conversation/2026-10-01_08-15-00Z" has attachment "2026-10-01_08-15-00Z.transcript.md" of type "text/markdown"
+    And the entity "conversation/2026-10-01_08-15-00Z" matches:
+      """
+      {"meta": {"attachments": [{"name": "2026-10-01_08-15-00Z.transcript.md", "role": "transcript"}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {
+        "ref": "conversation/2026-10-01_08-15-00Z",
+        "fields": {"ended_at": "2026-10-03T09:00:00Z"},
+        "transcript": "[08:15:00] robin: Are the cranes booked?\n[17:00:00] sam: Booked for Friday.\n[09:00:00] robin: Thanks."
+      }
+      """
+    Then the result field "changed" is "true"
+    When the agent reads attachment "2026-10-01_08-15-00Z.transcript.md" of "conversation/2026-10-01_08-15-00Z" as text
+    Then the text is:
+      """
+      [08:15:00] robin: Are the cranes booked?
+      [17:00:00] sam: Booked for Friday.
+      [09:00:00] robin: Thanks.
+      """
+    And "conversation/2026-10-01_08-15-00Z" has 1 attachment
+    And the entity "project/7" matches:
+      """
+      {"links": [{"dir": "in", "ref": "conversation/2026-10-01_08-15-00Z", "edge": "projects"}]}
+      """
+
+  Scenario: A transcript is only for a conversation, and not blank
+    When the agent calls "create" with:
+      """
+      {"type": "inbox", "title": "A thought", "transcript": "[09:00:12] owner: hm"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "transcript"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending"}, "transcript": "   "}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "transcript"
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "transcript": "[09:00:12] owner: hm"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "transcript"
+
+  Scenario: A chat or an email names its thread, and a call or meeting without one is told
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "channel": "Telegram", "started_at": "2026-10-01T08:15:00Z", "minutes": "pending"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "required_field", "field": "thread"}]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Tide gauge quote", "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "minutes": "pending"}}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
+    And the result field "warnings" contains "thread_missing"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly, zoom", "fields": {"started_at": "2026-10-07T10:00:00Z", "channel": "Zoom", "thread": "weekly", "minutes": "pending"}}
+      """
+    Then the result field "warnings" does not contain "thread_missing"
+
+  Scenario: A conversation overlapping one of the same chat is refused, naming it, and a fuller one is an update
+    Given the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread",
+        "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T17:00:00Z", "minutes": "pending"}
+      }
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread, a shorter export",
+        "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-01T10:00:00Z", "ended_at": "2026-10-01T12:00:00Z", "minutes": "pending"}
+      }
+      """
+    Then the call is refused with "conflict"
+    And the refusal field "message" contains "conversation/2026-10-01_08-15-00Z"
+    And the refusal field "hint" contains "update"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Another crew", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Pier crew", "started_at": "2026-10-01T10:00:00Z", "minutes": "pending"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-01_10-00-00Z"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Same name, other app", "fields": {"medium": "chat", "channel": "Signal", "thread": "Harbor crew", "started_at": "2026-10-01T10:00:01Z", "minutes": "pending"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-01_10-00-01Z"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Crane booking thread, next week", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-08T08:15:00Z", "minutes": "pending"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-08_08-15-00Z"
+
+  Scenario: A conversation with only a start is a point: inside a span or on its end is a clash, past it is not
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"channel": "Zoom", "thread": "weekly", "started_at": "2026-10-06T10:00:00Z", "ended_at": "2026-10-06T11:00:00Z", "minutes": "pending"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly, a note", "fields": {"channel": "Zoom", "thread": "weekly", "started_at": "2026-10-06T10:30:00Z", "minutes": "pending"}}
+      """
+    Then the call is refused with "conflict"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly, at the end", "fields": {"channel": "Zoom", "thread": "weekly", "started_at": "2026-10-06T11:00:00Z", "minutes": "pending"}}
+      """
+    Then the call is refused with "conflict"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly, after", "fields": {"channel": "Zoom", "thread": "weekly", "started_at": "2026-10-06T11:00:01Z", "minutes": "pending"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-06_11-00-01Z"
+
+  Scenario: A fuller version must contain the span it replaces, and may not move into another conversation
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T17:00:00Z", "minutes": "pending"}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Crane booking thread, later", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-05T08:15:00Z", "minutes": "pending"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "fields": {"ended_at": "2026-10-01T12:00:00Z"}}
+      """
+    Then the call is refused with "conflict"
+    And the refusal field "message" contains "2026-10-01T17:00:00Z"
+    And the refusal field "message" contains "2026-10-01T12:00:00Z"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "fields": {"ended_at": null}}
+      """
+    Then the call is refused with "conflict"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-05_08-15-00Z", "fields": {"started_at": "2026-10-01T09:00:00Z", "ended_at": "2026-10-06T08:15:00Z"}}
+      """
+    Then the call is refused with "conflict"
+    And the refusal field "message" contains "conversation/2026-10-01_08-15-00Z"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "fields": {"started_at": "2026-10-01T07:00:00Z", "ended_at": "2026-10-02T17:00:00Z"}}
+      """
+    Then the result field "changed" is "true"
 
   Scenario: A conversation with no minutes is refused, unless its minutes are marked pending
     When the agent calls "create" with:

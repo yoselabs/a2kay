@@ -9,6 +9,7 @@ guidance: >-
   `minutes: pending` until written. The id is the first instant: the recording start, the first
   message, the first mail. A thread exported again is the same conversation with a newer record. A document we wrote is a doc; one
   email we received is a source.
+  Handed over finished, never appended: a fuller version is an update (its span must contain the old one). `thread` names the chat.
 shape: leaf
 time: started_at
 summary: [started_at, medium, duration_sec]
@@ -39,6 +40,10 @@ fields:
     type: int
     required: false
   - name: tz
+    type: string
+    required: false
+  # Which chat, group, room or mail thread inside the channel (ADR 0065): the same people talk in different ones.
+  - name: thread
     type: string
     required: false
   # Every file of the conversation — the recording, the transcript, AI notes, a chat export, the mails — kept or not.
@@ -83,3 +88,8 @@ fields:
 conditions:
   - when: {minutes: pending}
     body: optional
+  # A chat or an email is told apart by its thread; a call or meeting is advised to name one.
+  - when: {medium: [chat, email]}
+    require: [thread]
+  - when: {medium: [call, meeting]}
+    warn: [thread]
