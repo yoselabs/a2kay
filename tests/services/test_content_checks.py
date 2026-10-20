@@ -66,3 +66,13 @@ def test_one_speakers_near_identical_titles_are_a_near_duplicate_unless_one_link
     assert any(r.startswith("remark/b: remark/a has the same said_by") and "set last_seen" in r for r in reasons)
     assert not any("remark/c" in r for r in reasons)
     assert not any(r.startswith("remark/d: remark/a") for r in reasons)
+
+
+def test_a_source_lost_that_predates_provenance_is_counted_apart_from_the_other_reasons() -> None:
+    from a2kay.core.vault_format import PREDATES_PROVENANCE  # noqa: PLC0415
+    from a2kay.services.content_checks import sources_lost  # noqa: PLC0415
+
+    old = Entity(type="decision", id="a", fields={"source_lost": PREDATES_PROVENANCE})
+    own = Entity(type="decision", id="b", fields={"source_lost": "the call was never recorded"})
+    found = {f.reason.split(":")[0]: f.check for f in sources_lost([old, own])}
+    assert found == {"decision/a": "provenance_predates", "decision/b": "source_lost"}

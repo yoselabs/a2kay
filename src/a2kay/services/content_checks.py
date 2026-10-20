@@ -36,6 +36,7 @@ from lean_wire import is_empty
 from a2kay.core.link import Link
 from a2kay.core.lists import item_field_specs
 from a2kay.core.uri import canonical_id, resolution_key
+from a2kay.core.vault_format import PREDATES_PROVENANCE
 from a2kay.services.excerpts import advice as excerpt_advice
 from a2kay.services.excerpts import record_text_of
 from a2kay.services.findings import Finding
@@ -551,7 +552,9 @@ def sources_lost(entities: Sequence[Entity]) -> list[ContentFinding]:
     for entity in entities:
         why = entity.fields.get("source_lost")
         if isinstance(why, str) and why.strip():
-            out.append(ContentFinding("source_lost", entity.type, f"{short_ref(entity)}: source lost: {' '.join(why.split())}"))
+            reason = " ".join(why.split())
+            check: CheckName = "provenance_predates" if reason == PREDATES_PROVENANCE else "source_lost"
+            out.append(ContentFinding(check, entity.type, f"{short_ref(entity)}: source lost: {reason}"))
     return out
 
 

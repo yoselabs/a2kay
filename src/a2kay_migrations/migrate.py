@@ -24,6 +24,9 @@ Steps:
 - Observations by month, by method, naming their source (ADR 0055, ``observations.py``): each observation moves
   into ``observations/{yyyy}/{mm}/``, its ``nature`` becomes the method (the old word in ``extra.nature_was``), a single
   ``attributed_to`` a list, and an edited kind file is retargeted; one without ``derived_from`` is named, not refused.
+- A judgement names its record or says it is lost (ADR 0065 item 7, ``provenance.py``): each decision, question, assessment
+  and option the provenance rule would refuse gets ``source_lost: "predates provenance fields (format 7)"``, one added
+  line; nothing else in a file or any other entity moves.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -100,6 +103,7 @@ from a2kay_migrations.conversations import migrate_conversations
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.observations import migrate_observations
+from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.records import migrate_records
 
 if TYPE_CHECKING:
@@ -239,6 +243,7 @@ def migrate_vault(
         say(note)
     migrate_records(layout, say)
     migrate_observations(layout, say)
+    migrate_provenance(layout, say)
     _retired_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
     _record_format(layout, say)

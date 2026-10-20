@@ -178,7 +178,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "kernel kinds renamed (ADR 0053): signal -> observation, company -> org"
     And the output contains "moved 2 folder(s)"
-    And the output contains "vault format 1 -> 6"
+    And the output contains "vault format 1 -> 7"
     And the vault holds ".a2kay/ontology/observation.yml"
     And the vault holds ".a2kay/ontology/org.yml"
     And the vault holds no ".a2kay/ontology/signal.yml"
@@ -245,7 +245,7 @@ Feature: Migrate an older vault
     And the output contains "1 nature(s) rewritten to the method"
     And the output contains "1 attributed_to wrapped in a list"
     And the output contains "1 observation(s) name no source (derived_from)"
-    And the output contains "vault format 3 -> 6"
+    And the output contains "vault format 3 -> 7"
     And the vault holds no "Projects/harbor/observations/cranes-ready-friday.md"
     And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature: said"
     And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature_was: assertion"
@@ -330,7 +330,7 @@ Feature: Migrate an older vault
     And the output contains "moved 1 folder(s) holding 2 file(s) to Conversations/"
     And the output contains "1 conversation(s) retyped, 1 recorded_at renamed started_at, 1 file(s) with links updated"
     And the output contains "looks like a conversation: Docs/re-gauge-quote.md"
-    And the output contains "vault format 5 -> 6"
+    And the output contains "vault format 5 -> 7"
     And the vault holds no ".a2kay/ontology/call.yml"
     And the vault file ".a2kay/ontology/conversation.yml" contains "Conversations/{yyyy}/{mm}/{id}.md"
     And the vault file ".a2kay/ontology/conversation.yml" contains "name: medium"
@@ -972,7 +972,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "2 transcript(s) moved out of the body"
     And the output contains "1 body region(s) became projection files"
-    And the output contains "vault format 2 -> 6"
+    And the output contains "vault format 2 -> 7"
     And the vault holds "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md" contains "the cranes are ready"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "The harbor ships on Friday."
@@ -1005,12 +1005,12 @@ Feature: Migrate an older vault
     Then the exit code is "1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "vault format not recorded -> 6"
+    Then the output contains "vault format not recorded -> 7"
     And the output contains "would write .a2kay/vault-format.yml"
     And the vault holds no ".a2kay/vault-format.yml"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 6"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 7"
     When the owner runs "a2kay migrate"
     Then the output does not contain "vault format"
     When the owner runs "a2kay doctor"
@@ -1028,8 +1028,8 @@ Feature: Migrate an older vault
     And the output contains "in format 1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate"
-    Then the output contains "vault format 1 -> 6"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 6"
+    Then the output contains "vault format 1 -> 7"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 7"
 
   @spec:vault-format
   Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
@@ -1040,7 +1040,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 6 - update a2kay and restart"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 7 - update a2kay and restart"
     When the owner runs "a2kay admin health"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
@@ -1049,9 +1049,64 @@ Feature: Migrate an older vault
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay status"
     Then the exit code is "1"
-    And the output contains "vault format 99, this a2kay reads 6"
+    And the output contains "vault format 99, this a2kay reads 7"
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay migrate"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
     And the vault file ".a2kay/vault-format.yml" contains "format: 99"
+
+  @spec:vault-format
+  Scenario: Migrate stamps source_lost on each judgement the provenance rule would refuse, and the doctor counts them apart
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 6
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor
+      type: project
+      ---
+      Move the harbor.
+      """
+    And the owner puts the file "Projects/harbor/decisions/0001-use-oak.md" in the vault containing:
+      """
+      ---
+      # kept comment
+      title: Use oak
+      type: decision
+      decided_by: person/robin
+      ---
+      Oak holds.
+      """
+    And the owner puts the file "Projects/harbor/questions/1-which-oak.md" in the vault containing:
+      """
+      ---
+      title: Which oak
+      kind: request
+      type: question
+      ---
+      Which?
+      """
+    And the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      ---
+      Gauge 3 read 40 cm high.
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "stamped source_lost on 2 judgement(s): 1 decision(s), 1 question(s)"
+    And the output contains "vault format 6 -> 7"
+    And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "# kept comment"
+    And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "predates provenance fields (format 7)"
+    And the vault file "Projects/harbor/questions/1-which-oak.md" contains "predates provenance fields (format 7)"
+    And the vault file "Observations/2026/10/gauge-high.md" does not contain "source_lost"
+    When the owner runs "a2kay doctor"
+    Then the output contains "provenance_predates"
+    And the output contains "decision/1: source lost: predates provenance fields (format 7)"

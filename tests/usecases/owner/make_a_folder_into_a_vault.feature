@@ -14,7 +14,7 @@ Feature: Make a folder into a vault
     And the vault holds ".a2kay/ontology/project.yml"
     And the vault holds ".gitignore"
     And the vault holds ".gitattributes"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 6"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 7"
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
     And the vault holds no "**/*.sqlite"

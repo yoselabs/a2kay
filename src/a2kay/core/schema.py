@@ -109,6 +109,8 @@ CheckName = Literal[
     "quote_not_found",
     # A field a kind recommends while a condition holds is not there (ADR 0065): advice.
     "thread_missing",
+    # The reason the format 7 migration stamped on a judgement that predates provenance fields (ADR 0065): its own count. Info.
+    "provenance_predates",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —

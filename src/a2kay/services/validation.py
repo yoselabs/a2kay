@@ -151,6 +151,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "excerpt_missing": "warn",
     "quote_not_found": "warn",
     "thread_missing": "warn",  # a conversation without the chat it was in (ADR 0065): advice for a call or meeting
+    # The migration's stamp (ADR 0065 item 7): the judgements to work down, apart from the reasons written by hand. Info.
+    "provenance_predates": "info",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
