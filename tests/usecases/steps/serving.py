@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING, Any
 
+import httpx
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from mcp.types import Implementation
@@ -67,6 +68,7 @@ def _served_over_http(agent: Agent) -> None:
         log.close()
 
     agent.cleanups.append(stop)
+    agent.extra["server log"] = lambda: (agent.root / "serve.log").read_text(encoding="utf-8")
     deadline = time.monotonic() + _START_TIMEOUT
     # Started is what its /healthz says: ready.
     while not _ready(agent):
@@ -142,6 +144,24 @@ def _server_resumes(agent: Agent) -> None:
     resume, settled = agent.extra["resume"]
     resume.set()
     assert settled.wait(_START_TIMEOUT), f"the server did not finish starting within {_START_TIMEOUT}s"
+
+
+_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "caller", "version": "1"}},
+}
+
+
+@when(parsers.re(r'a caller reaches the server with (?P<credential>the token|no token)(?: as host "(?P<host>[^"]+)")?'))
+def _reach_server(agent: Agent, credential: str, host: str | None) -> None:
+    headers = {"accept": "application/json, text/event-stream"}
+    if credential == "the token":
+        headers[SERVER_TOKEN_HEADER] = _token(agent)
+    if host is not None:
+        headers["host"] = agent.substitute(host)
+    agent.extra["server status"] = httpx.post(_url(agent), json=_INITIALIZE, headers=headers).status_code
 
 
 @given(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))

@@ -98,12 +98,13 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.serve import serve  # noqa: PLC0415 — deferred: the server costs seconds to import, and only `serve` needs it
+    from a2kay.transport.server_token import AuthModeError  # noqa: PLC0415 — deferred with `serve`
 
     vault_root = Path(args.vault) if args.vault else None
     config_root = Path(args.config) if args.config else None
     try:
         serve(args.instance, transport=args.transport, host=args.host, port=args.port, vault_root=vault_root, config_root=config_root)
-    except (NotAVaultError, OwnerConflictError, VaultFormatError) as exc:
+    except (AuthModeError, NotAVaultError, OwnerConflictError, VaultFormatError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 

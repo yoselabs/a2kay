@@ -143,9 +143,10 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{server_event}` | `stops`, `starts`, `resumes`, `stops answering`, `process dies`, `process exits because another owner holds the vault` |
 | `{checks}` | `once`, `every second for <n> seconds` |
 | `{lease}` | `lease "<token>"`, `the lease the last run of "<name>" returned` |
+| `{credential}` | `the token`, `no token`; either may end ` as host "<host>"` |
 | `{task}` | `push`, `sync`, `file watcher` |
 | `{when}` | `once`, `<n> seconds after the last commit`, `after failing for <n> hours` |
-| `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server start count`, `job "<name>" run count`, `fake "<program>" log`, `server log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
+| `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server status`, `server log` (what the HTTP server printed since it started), `server start count`, `job "<name>" run count`, `fake "<program>" log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
 | `{op}` | `is`, `is not`, `contains`, `does not contain`, `starts with`, `ends with`, `is more than` |
 | `{value}` | any text, empty allowed (`the output is ""`) |
 | `{presence}` | `set`, `not set` |
@@ -190,6 +191,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
+| `the owner sets "{name}" to "{value}" in the environment` | implemented | sets an environment variable for the rest of the scenario: the owner's commands and a server they start see it |
 | `the owner runs "{command}"` | implemented | the CLI in process (`a2kay ...`) or `git -C <vault> ...`, split with `shlex`; remembers output and exit code |
 
 ## When: the action under test
@@ -214,6 +216,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |
+| `a caller reaches the server with {credential}` | implemented | one MCP `initialize` to the HTTP server's URL with or without the agent token, and the `Host` header it names (the URL's own when it names none); the status is the `server status` |
 | `the background {task} runs {when}` | implemented | one pass of the history push (at a time after the last commit, or after an outage of that length), the periodic sync, or one debounced file-watcher burst |
 | `the owner answers the ask "{title}" with "{answer}"` | implemented | sets `answer` on the ask with that title |
 

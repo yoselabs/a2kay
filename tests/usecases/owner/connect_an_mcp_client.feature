@@ -43,6 +43,30 @@ Feature: Connect an MCP client to the running server
       """
     Then the result field "notices" has 0 items
 
+  Scenario Outline: In <mode> auth mode a caller without the token gets <no token>, and a host the server does not answer to is refused
+    Given the owner sets "A2KAY_AUTH" to "<mode>" in the environment
+    And the owner sets "A2KAY_ALLOWED_HOSTS" to "kay-box" in the environment
+    And the vault is served over HTTP
+    When a caller reaches the server with no token
+    Then the server status is "<no token>"
+    And the server log <says> "auth mode network"
+    When a caller reaches the server with the token as host "rebind.example"
+    Then the server status is "421"
+    When a caller reaches the server with the token as host "kay-box:$PORT"
+    Then the server status is "200"
+
+    Examples:
+      | mode    | no token | says             |
+      | token   | 401      | does not contain |
+      | network | 200      | contains         |
+
+  Scenario: An auth mode a2kay does not know refuses to start
+    Given the owner sets "A2KAY_AUTH" to "open" in the environment
+    When the owner runs "a2kay serve --transport http --port $PORT"
+    Then the exit code is "1"
+    And the output contains "A2KAY_AUTH"
+    And the output contains "token, network"
+
   Scenario: With no server and no login item the bridge exits and names the fix
     Given a fake "launchctl" on the path that exits 3
     When the owner runs "a2kay bridge --port $PORT --wait 1"

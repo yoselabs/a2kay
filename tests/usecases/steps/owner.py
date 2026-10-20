@@ -164,6 +164,11 @@ def _open_terminal() -> Generator[None]:
         os.close(write_end)
 
 
+@given(parsers.re(r'the owner sets "(?P<name>[A-Z0-9_]+)" to "(?P<value>[^"]*)" in the environment'))
+def _owner_sets_env(agent: Agent, name: str, value: str) -> None:
+    agent.monkeypatch.setenv(name, value)
+
+
 @given(parsers.parse('the owner runs "{command}"'))
 @when(parsers.parse('the owner runs "{command}"'))
 def _owner_runs(agent: Agent, command: str) -> None:

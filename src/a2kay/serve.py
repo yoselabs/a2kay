@@ -53,7 +53,14 @@ from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, ServerTokenMiddleware, resolve_cli_token, resolve_server_token
+from a2kay.transport.server_token import (
+    SERVER_TOKEN_HEADER,
+    ServerTokenMiddleware,
+    allowed_hosts,
+    auth_mode,
+    resolve_cli_token,
+    resolve_server_token,
+)
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
 from a2kay.transport.version import build_identity
@@ -68,6 +75,8 @@ if TYPE_CHECKING:
     from a2kay.app import Components
     from a2kay.transport.healthz import ASGIApp
     from a2kay.transport.readiness import Blocker
+
+_log = logging.getLogger(__name__)
 
 
 def resolve_instructions(c: Components) -> str:
@@ -288,15 +297,21 @@ def build_serve_server(
     return server
 
 
-def build_agent_http_app(server: FastMCP, token: str) -> Any:
+def build_agent_http_app(server: FastMCP, token: str | None, hosts: Sequence[str] = ()) -> Any:
     """The agent-surface ASGI app: FastMCP Streamable HTTP behind the static token gate.
 
     Shared by :func:`serve` (run under uvicorn on a fixed port) and the owner-bridge
     e2e (run under ``serve_mcp``), so both drive the *same* wired surface. The
     server's own ``http_app`` carries the serve lifespan (spoke + services + Invariant-D
-    teardown); ``host_origin_protection`` is left on (its default) for the agent surface.
+    teardown). ``token`` None is the ``network`` auth mode: no token gate (ADR 0066).
+
+    Host/Origin protection is on in either mode, set here because fastmcp's default is off:
+    a request whose ``Host`` is not loopback, the address it reached, or one of ``hosts`` is
+    refused 421, and a browser ``Origin`` from elsewhere 403, so a DNS-rebound page cannot
+    drive verbs.
     """
-    return ServerTokenMiddleware(ResponseOnceMiddleware(server.http_app(path=MCP_PATH)), token)
+    app = ResponseOnceMiddleware(server.http_app(path=MCP_PATH, host_origin_protection=True, allowed_hosts=list(hosts)))
+    return app if token is None else ServerTokenMiddleware(app, token)
 
 
 def open_components(instance: str, vault_root: Path | None, config_root: Path | None) -> Components:
@@ -348,6 +363,9 @@ class HttpServer:
         self.readiness = readiness
         self._instance, self._host, self._port = instance, host, port
         self._vault_root, self._config_root = vault_root, config_root
+        # Read before the vault is touched: an unknown mode refuses the start (ADR 0066 decision 6).
+        self._mode = auth_mode(os.environ)
+        self._hosts = allowed_hosts(os.environ)
         self._version = build_identity()
         self.gate = ReadinessGate(readiness, self._boot, version=self._version, on_failure=lambda _exc: self.stop())
         # uvicorn's own log stays at warning: the access log of every probe is noise.
@@ -358,7 +376,13 @@ class HttpServer:
         log = logging.getLogger(STARTUP_LOGGER)
         vault = self._vault_root or default_vault_root()
         log.info("version %s, vault %s (instance %s)", self._version, vault, self._instance)
-        log.info("auth: token, every request to %s carries %s", MCP_PATH, SERVER_TOKEN_HEADER)
+        if self._mode == "token":
+            log.info("auth: token, every request to %s carries %s", MCP_PATH, SERVER_TOKEN_HEADER)
+        else:
+            log.warning(
+                "auth: a2kay serves in auth mode network (A2KAY_AUTH=network): no agent token is asked for; "
+                "the network this server sits on, and the login in front of it, are the only gate"
+            )
         log.info("listening on http://%s:%s, %s answers from now on", self._host, self._port, HEALTHZ_PATH)
         self.server.run()
         if self.gate.failure is not None:
@@ -384,12 +408,14 @@ class HttpServer:
         try:
             c.search.progress = self.readiness.progress
             server = build_serve_server(c, transport="http", host=self._host, enable_spoke=True)
-            http = server.http_app(path=MCP_PATH)
+            # Host/Origin protection on in either mode; fastmcp's default is off (build_agent_http_app).
+            http = server.http_app(path=MCP_PATH, host_origin_protection=True, allowed_hosts=list(self._hosts))
             async with contextlib.AsyncExitStack() as running:
                 # The serve lifespan: boot recovery of the history, the spoke, the services.
                 with self.readiness.stage("recovering", "committing what the last run left, starting the services"):
                     await running.enter_async_context(http.lifespan(http))
-                publish(ServerTokenMiddleware(ResponseOnceMiddleware(http), resolve_server_token(c.layout)))
+                app = ResponseOnceMiddleware(http)
+                publish(ServerTokenMiddleware(app, resolve_server_token(c.layout)) if self._mode == "token" else app)
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):
                     try:
@@ -425,6 +451,9 @@ def serve(
     lock and opens the sidecars eagerly; the caller (``a2kay.__main__``) translates an
     :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
     this stays a thin build-then-run.
+
+    The auth mode is read once, here, before the vault is touched: an ``A2KAY_AUTH`` a2kay
+    does not know raises :class:`AuthModeError` and nothing starts.
     """
     if transport == "stdio":
         # stdout is the MCP channel here: no startup log, no /healthz.
