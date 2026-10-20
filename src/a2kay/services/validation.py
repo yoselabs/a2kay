@@ -986,7 +986,14 @@ class ValidationService:
             *_check_exactly_one(schema, frontmatter),
             *(_check_item_fields(self._schemas.values(), frontmatter) if type_ == LIST_KIND else ()),
             *_check_id(schema, entity.id),
-            *entity_findings(entity.model_copy(update={"fields": frontmatter}), schema, self._schemas, names, held),
+            *entity_findings(
+                entity.model_copy(update={"fields": frontmatter}),
+                schema,
+                self._schemas,
+                names,
+                held=held,
+                item_list=_item_list(schema, parent),
+            ),
         ]
         for finding in findings:
             (errors if _severity_for(finding.check, schema) == "block" else warnings).append(finding)
@@ -1081,6 +1088,11 @@ def _check_id(schema: EntityType, id_: str) -> list[Finding]:
     """``invalid_id`` for an id that is not what the kind's ``id.type`` says an id is (ADR 0050)."""
     problem = id_problem(schema, id_) if id_ else None
     return [Finding("invalid_id", problem, field="id", facts={"id_type": schema.id.type})] if problem else []
+
+
+def _item_list(schema: EntityType, parent: Entity | None) -> Entity | None:
+    """The list a ``list_item`` sits in; ``None`` for anything else."""
+    return parent if schema.name == ITEM_KIND and parent is not None and parent.type == LIST_KIND else None
 
 
 def _with_item_fields(schema: EntityType, parent: Entity | None) -> EntityType:

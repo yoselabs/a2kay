@@ -60,6 +60,28 @@ Feature: Keep a list whose items carry their own fields
       """
     And the refusal suggests "quantity, store"
 
+  Scenario: The item's contract says its list's item_fields are the item's own top-level fields
+    When the agent calls "intro" with:
+      """
+      {"kind": "list_item"}
+      """
+    Then the result field "kind.guidance" contains "item_fields"
+    And the result field "kind.guidance" contains "top-level fields"
+    And the result field "kind.guidance" contains "not in extra"
+
+  Scenario: A field the list declares, sent inside extra, is refused naming the list's item_fields
+    When the agent calls "create" with:
+      """
+      {"type": "list_item", "title": "Milk", "parent": "list/groceries", "fields": {"quantity": 1, "extra": {"store": "Corner shop"}}, "body": "Notes on Milk.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "known_key_in_extra", "key": "store", "item_fields": ["quantity", "store"]}]}}
+      """
+    And the refusal field "message" contains "item_fields of list/groceries"
+    And "list_item/1" does not exist
+
   Scenario: A field the list requires cannot be left out
     When the agent calls "create" with:
       """

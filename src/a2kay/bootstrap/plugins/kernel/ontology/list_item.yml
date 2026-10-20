@@ -3,6 +3,9 @@ id: {type: number}
 handle: {format: "{n}", scope: parent}
 file_pattern: "{parent_path}/{id:04}-{slug}.md"
 when_to_use: "One item in a list, with its own status."
+guidance: >-
+  The parent list's `item_fields` are this item's own top-level fields: set them in
+  `fields` beside status, not in extra.
 shape: leaf
 time: date
 body: expected

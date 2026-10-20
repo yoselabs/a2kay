@@ -34,6 +34,7 @@ from any_markdown import ATX_HEADING_RE, Markdown
 from lean_wire import is_empty
 
 from a2kay.core.link import Link
+from a2kay.core.lists import item_field_specs
 from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.services.findings import Finding
 
@@ -186,7 +187,13 @@ def _anchored_links(entity: Entity, schema: EntityType | None) -> Iterable[tuple
 
 
 def entity_findings(
-    entity: Entity, schema: EntityType, schemas: Mapping[str, EntityType], names: NameIndex | None, held: Entity | None = None
+    entity: Entity,
+    schema: EntityType,
+    schemas: Mapping[str, EntityType],
+    names: NameIndex | None,
+    *,
+    held: Entity | None = None,
+    item_list: Entity | None = None,
 ) -> list[Finding]:
     """The content rules one entity breaks, each with its fix: a title holding markup, a link to a file
     path, a label naming something other than its target, a declared field's value in ``extra``. The
@@ -194,7 +201,8 @@ def entity_findings(
 
     ``held`` is the entity as stored before a write: a label it already held is not the write's to
     answer for (its target may have been renamed since; ``admin resync_link_names`` mends it), so only
-    the labels a write adds are judged. The doctor passes none and judges every one."""
+    the labels a write adds are judged. The doctor passes none and judges every one. ``item_list`` is the
+    list a ``list_item`` sits in, whose ``item_fields`` its fields come from."""
     out = _title_findings(entity)
     out.extend(
         Finding(
@@ -213,7 +221,7 @@ def entity_findings(
             target = names.entity(target_ref)
             if target is not None and not (entity.id and target_ref == short_ref(entity)):
                 out.extend(_label_finding(target, label, where, names, schemas.get(target.type)))
-    out.extend(_extra_findings(entity, schema))
+    out.extend(_extra_findings(entity, schema, item_list))
     out.extend(_standalone_findings(entity, schema))
     return out
 
@@ -291,11 +299,14 @@ def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, 
             yield "extra", key, "different"
 
 
-def _extra_findings(entity: Entity, schema: EntityType) -> list[Finding]:
+def _extra_findings(entity: Entity, schema: EntityType, item_list: Entity | None = None) -> list[Finding]:
     """``known_key_in_extra``: a declared field's value parked in ``extra``. When the field would not
-    take the value (an enum that does not list it), moving it is no fix: say so, and what it takes."""
+    take the value (an enum that does not list it), moving it is no fix: say so, and what it takes.
+    A field its list's ``item_fields`` declare is named so, with all of them: nothing else says
+    that an item's list gives it fields."""
     specs = {f.name: f for f in schema.fields}
     extra = cast("dict[str, Any]", entity.fields.get("extra") or {})
+    item_fields = [f.name for f in item_field_specs(item_list.fields)] if item_list is not None else []
     out: list[Finding] = []
     for where, key, how in extra_known_keys(entity, schema):
         value = extra[key]
@@ -309,7 +320,13 @@ def _extra_findings(entity: Entity, schema: EntityType) -> list[Finding]:
             continue
         fix = f"move it to {key}" if how == "empty" else f"{key} holds another value: keep one, in {key}"
         reason = f"{where}.{key}: a value for the declared field {key} belongs in {key}, not extra; {fix}"
-        out.append(Finding("known_key_in_extra", reason, field="extra", facts={"key": key}))
+        facts: dict[str, Any] = {"key": key}
+        if item_list is not None and key in item_fields:
+            reason += (
+                f". {key} is one of the item_fields of {short_ref(item_list)} ({', '.join(item_fields)}): an item's own top-level field"
+            )
+            facts["item_fields"] = item_fields
+        out.append(Finding("known_key_in_extra", reason, field="extra", facts=facts))
     return out
 
 
