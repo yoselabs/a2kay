@@ -121,6 +121,14 @@ Feature: Get oriented in a vault I have never seen
     And the result field "constitution.vault_rules" is not set
     And the result field "copilot.text" does not contain "<!--"
 
+  Scenario: The kernel's rules tell the agent to report a rule that does not fit instead of inventing a value
+    When the agent calls "intro" with:
+      """
+      {"sections": ["constitution"]}
+      """
+    Then the result field "constitution.plugin_rules" contains "call `feedback`"
+    And the result field "constitution.plugin_rules" contains "never invent a value"
+
   Scenario: The kernel's rules come from a2kay, always current, and the vault's file adds only the owner's own
     Given the owner puts the file ".a2kay/constitution.md" in the vault containing:
       """

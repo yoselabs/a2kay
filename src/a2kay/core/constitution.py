@@ -46,14 +46,14 @@ ENGINE_RULES = """\
 
 A new idea lands on the lowest rung that holds it:
 
-1. A field value or tag: a state, a role, a purpose (shared, paid, for-the-renovation).
-2. A list that declares its item fields: groceries, bicycles, a toy collection.
-3. An aspect of an existing kind: the plugin's own prefixed fields on that kind's entity (crm.stage on a person).
+1. A field value or tag: a state, a role, a purpose.
+2. A list that declares its item fields: groceries, bicycles.
+3. An aspect of an existing kind: the plugin's own prefixed fields on that kind's entity.
 4. A kind.
 
 A kind must pass three gates:
 
-- It stays for the instance's whole life (permanent).
+- It stays for the instance's whole life.
 - A question an agent must answer needs it.
 - It differs from its nearest kind by what it is, not by purpose or owner.
 

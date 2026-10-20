@@ -4,6 +4,7 @@ This is an analyst's notebook: observations are logged as they happen, assessmen
 judge from them, and options, decisions, questions and experiments are what we do about it.
 Documents are ours (`doc`), theirs (`source`), a `conversation` or not yet sorted (`inbox`).
 What a person said is an observation `attributed_to` them, never an assessment.
+A rule that does not fit what you file: call `feedback` naming it and the material, never invent a value.
 
 <!-- The kernel plugin's rules. a2kay sends them from this file, as installed, to every vault
      with the kernel: after a2kay's own rules (the admission ladder, how to write entities),
