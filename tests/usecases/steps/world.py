@@ -63,15 +63,33 @@ def _fresh_remote(agent: Agent) -> None:
     assert agent.ok("find", {})["total"] == 0
 
 
+_JUDGEMENT_RECORDS: dict[str, tuple[str, ...]] = {
+    "decision": ("derived_from", "source_lost"),
+    "question": ("derived_from", "source_lost"),
+    "assessment": ("evidence", "derived_from", "source_lost"),
+    "option": ("evidence", "derived_from", "source_lost"),
+}
+
+
+def with_provenance(args: dict[str, Any]) -> dict[str, Any]:
+    """A fixture judgement that names no record gets `source_lost: "fixture"` (ADR 0065): a Given sets
+    up the world and is not about provenance. A scenario about provenance sends its own `create`."""
+    needs = _JUDGEMENT_RECORDS.get(str(args.get("type")))
+    fields = args.get("fields")
+    if needs is None or (isinstance(fields, dict) and any(name in fields for name in needs)):
+        return args
+    return {**args, "fields": {**(fields if isinstance(fields, dict) else {}), "source_lost": "fixture"}}
+
+
 @given(parsers.parse('a {type_} "{title}" with id "{id_}" and body:'))
 def _entity(agent: Agent, type_: str, title: str, id_: str, docstring: str) -> None:
-    agent.ok("create", {"type": type_, "id": id_, "title": title, "body": docstring + "\n"})
+    agent.ok("create", with_provenance({"type": type_, "id": id_, "title": title, "body": docstring + "\n"}))
 
 
 @given(parsers.re(r'an? (?P<type_>\w+) "(?P<title>[^"]+)" with id "(?P<id_>[^"]+)" and a long body:'))
 def _long_entity(agent: Agent, type_: str, title: str, id_: str, docstring: str) -> None:
     body = _FILLER.sub(lambda m: filler(int(m.group(1))), docstring) + "\n"
-    out = agent.ok("create", {"type": type_, "id": id_, "title": title, "body": body})
+    out = agent.ok("create", with_provenance({"type": type_, "id": id_, "title": title, "body": body}))
     agent.bodies[str(out["ref"])] = body
 
 
@@ -80,7 +98,7 @@ def _entity_with(agent: Agent, type_: str, title: str, docstring: str) -> None:
     args: dict[str, Any] = {"type": type_, "title": title, **json.loads(docstring)}
     if "body" not in args and "attach" not in args and agent.expects_body(type_):
         args["body"] = f"Notes on {title}.\n"  # a Given sets up the world; a kind that expects a body gets one
-    agent.ok("create", agent.prepare("create", args))
+    agent.ok("create", agent.prepare("create", with_provenance(args)))
 
 
 @given(parsers.parse('a local file "{name}" containing:'))

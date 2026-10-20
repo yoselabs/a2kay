@@ -86,13 +86,14 @@ def latest(router: EntityRouter, type_or_ref: str, id_: str | None = None) -> st
 
 
 def decider(router: EntityRouter) -> dict[str, str]:
-    """The ``decided_by`` a decision needs: a person who exists, made on first use.
+    """What a decision needs to be written: a ``decided_by`` person who exists, made on first use, and
+    ``source_lost`` for the record it names none of (ADR 0065).
 
     Returned as a one-key ``fields`` dict: a call with no other fields passes it whole, and one
     with some spreads it (``fields={**decider(entity), "status": "accepted"}``). Asking again
     answers with the same person: an identical create returns the first entity.
     """
-    return {"decided_by": run(router.create(type_="person", title="Ada Quill")).ref}
+    return {"decided_by": run(router.create(type_="person", title="Ada Quill")).ref, "source_lost": "fixture"}
 
 
 class FakeCtxBase:

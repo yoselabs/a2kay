@@ -30,7 +30,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The agent records a decision, then adds evidence to it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["assessment/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "chooses": ["option/9"], "evidence": ["assessment/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" matches:
@@ -57,7 +57,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A decision's ref is its number, not its padded file name
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the result field "ref" is "decision/1"
     And the entity "decision/1" field "ancestors.-1.ref" is "project/7"
@@ -128,7 +128,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: The same link twice in a set is refused on create
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["assessment/31", "assessment/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "evidence": ["assessment/31", "assessment/31"], "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -161,7 +161,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A status outside the kind's list is refused with the values it allows
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "approved", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "status": "approved", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -180,7 +180,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A tentative decision is live until the owner accepts it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "tentative", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "status": "tentative", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the entity "decision/1" matches:
       """
@@ -203,7 +203,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A decision names the person who made it
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the entity "decision/1" matches:
       """
@@ -217,7 +217,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A decision that names nobody is refused
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "fields": {"source_lost": "fixture"}, "title": "Adopt tide gauges", "parent": "project/7", "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -228,7 +228,7 @@ Feature: Record a decision and link it to what it chose
   Scenario Outline: The owner or a session is no one to name, on create and on update
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "<name>"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "<name>"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -358,7 +358,7 @@ Feature: Record a decision and link it to what it chose
   Scenario: A label that names the target's kind or source is refused with the target's names and both fixes
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[assessment/32|observation]] and [[assessment/31|WBS]].\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Rests on [[assessment/32|observation]] and [[assessment/31|WBS]].\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -371,7 +371,7 @@ Feature: Record a decision and link it to what it chose
     And the refusal field "message" contains "use one of its names, or add 'WBS' to assessment/31's aliases"
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Rests on [[assessment/32|Gauges are cheap]].\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Rests on [[assessment/32|Gauges are cheap]].\n"}
       """
     Then the result field "ref" is "decision/1"
 
@@ -413,3 +413,83 @@ Feature: Record a decision and link it to what it chose
       """
       {"details": {"findings": [{"check": "duplicate_alias", "name": "ADR 0001", "existing": ["decision/1"]}]}}
       """
+
+  Scenario Outline: A judgement that names no record and does not say it is lost is refused, on every kind
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it", "parent": "project/7", "fields": {<own>}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "required_field", "field": "<first>"}]}}
+      """
+    And the refusal field "message" contains "source_lost"
+    And the refusal field "message" contains "feedback"
+
+    Examples:
+      | kind       | own                                          | first         |
+      | decision   | "decided_by": "person/robin"                 | derived_from  |
+      | question   | "kind": "blocking"                           | derived_from  |
+      | assessment | "confidence": "low"                          | evidence      |
+      | option     | "status": "proposed"                         | evidence      |
+
+  Scenario Outline: A judgement that cites its record, or says it is lost, is written
+    Given a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it", "parent": "project/7", "fields": {<own>, <record>}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "<kind>/"
+
+    Examples:
+      | kind       | own                          | record                                 |
+      | decision   | "decided_by": "person/robin" | "derived_from": ["source/tide-log"]    |
+      | decision   | "decided_by": "person/robin" | "source_lost": "said in a hallway"     |
+      | question   | "kind": "blocking"           | "derived_from": ["source/tide-log"]    |
+      | question   | "kind": "blocking"           | "source_lost": "asked in a hallway"    |
+      | assessment | "confidence": "low"          | "derived_from": ["source/tide-log"]    |
+      | assessment | "confidence": "low"          | "source_lost": "stated in a hallway"   |
+      | option     | "status": "proposed"         | "derived_from": ["source/tide-log"]    |
+      | option     | "status": "proposed"         | "source_lost": "raised in a hallway"   |
+
+  Scenario Outline: A judgement that cites a record and also says it is lost is refused, on every kind
+    Given a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it", "parent": "project/7", "fields": {<own>, "derived_from": ["source/tide-log"], "source_lost": "gone"}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_value", "field": "source_lost"}]}}
+      """
+
+    Examples:
+      | kind       | own                          |
+      | decision   | "decided_by": "person/robin" |
+      | question   | "kind": "blocking"           |
+      | assessment | "confidence": "low"          |
+      | option     | "status": "proposed"         |
+
+  Scenario: Evidence stands in for a record on an assessment and an option, not on a decision
+    Given an observation "Gauge 3 drifted" with:
+      """
+      {"id": "gauge-drift", "parent": "project/7", "fields": {"date": "2026-09-01", "source_lost": "fixture"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "assessment", "title": "Gauges drift", "parent": "project/7", "fields": {"evidence": ["observation/gauge-drift"]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "assessment/"
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Replace gauges", "parent": "project/7", "fields": {"decided_by": "person/robin", "evidence": ["assessment/31"]}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"

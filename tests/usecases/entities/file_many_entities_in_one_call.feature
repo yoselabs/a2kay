@@ -75,9 +75,9 @@ Feature: File many entities in one call
       {
         "defaults": {"parent": "project/7"},
         "items": [
-          {"type": "assessment", "title": "The quay needs raising", "fields": {"depends_on": ["$tide"]}, "body": "## Why\nThe tide rises.\n"},
-          {"type": "assessment", "title": "Spring tides are rising", "ref_as": "tide", "body": "## Why\nThe gauges say so.\n"},
-          {"type": "assessment", "title": "Cranes need moving", "fields": {"depends_on": ["$quay"]}, "body": "## Why\nThe quay moves.\n"}
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"source_lost": "fixture", "depends_on": ["$tide"]}, "body": "## Why\nThe tide rises.\n"},
+          {"type": "assessment", "fields": {"source_lost": "fixture"}, "title": "Spring tides are rising", "ref_as": "tide", "body": "## Why\nThe gauges say so.\n"},
+          {"type": "assessment", "title": "Cranes need moving", "fields": {"source_lost": "fixture", "depends_on": ["$quay"]}, "body": "## Why\nThe quay moves.\n"}
         ]
       }
       """
@@ -137,7 +137,7 @@ Feature: File many entities in one call
   Scenario: A batch that also names a single entity is refused before anything is written
     When the agent calls "create" with:
       """
-      {"type": "assessment", "title": "The quay needs raising", "items": [{"type": "assessment", "title": "Spring tides are rising"}]}
+      {"type": "assessment", "fields": {"source_lost": "fixture"}, "title": "The quay needs raising", "items": [{"type": "assessment", "title": "Spring tides are rising"}]}
       """
     Then the call is refused with "invalid_argument"
     And the refusal field "message" contains "items"

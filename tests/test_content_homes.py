@@ -97,12 +97,20 @@ def test_a_research_lists_its_assessments_with_status_in_one_call(tmp_path: Path
     research = run(c.entity_router.create(type_="research", title="Harness survey", body="Notes.\n"))
     run(
         c.entity_router.create(
-            type_="assessment", parent=research.ref, title="Small harnesses ship faster", fields={"status": "open"}, body="Notes.\n"
+            type_="assessment",
+            parent=research.ref,
+            title="Small harnesses ship faster",
+            fields={"source_lost": "fixture", "status": "open"},
+            body="Notes.\n",
         )
     )
     run(
         c.entity_router.create(
-            type_="assessment", parent=research.ref, title="Agents need lint", fields={"status": "supported"}, body="Notes.\n"
+            type_="assessment",
+            parent=research.ref,
+            title="Agents need lint",
+            fields={"source_lost": "fixture", "status": "supported"},
+            body="Notes.\n",
         )
     )
 

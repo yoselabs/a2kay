@@ -58,6 +58,9 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
 - **Files of entities** follow the kernel plugin's layout, `Projects/{id}/README.md`: an explicit id
   (`Projects/8/README.md`), or the slug of the title when none was given
   (`Projects/harbor-migration/README.md`).
+- **Fixture judgements.** A Given (or `the agent creates {n} {type} entities with:`) that makes a decision, question, assessment
+  or option naming no record gets `source_lost: "fixture"` (ADR 0065), so a scenario about something else need not
+  repeat it. A scenario about provenance sends its own `create`.
 - **Articles.** A pending phrase that starts `a {type}` also matches `an {type}` (`an option`).
   The implemented `a {type} "{title}" with id "{id}" and body:` matches `a` only.
 - **Generators.** `<filler N>` in a long body becomes N characters of filler words, no line

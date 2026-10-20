@@ -26,7 +26,7 @@ Feature: Track an assessment and its evidence
   Scenario: The agent states an assessment, then marks it supported by an observation
     When the agent calls "create" with:
       """
-      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"confidence": "medium"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"source_lost": "fixture", "confidence": "medium"}, "body": "Notes on Tide tables are wrong.\n"}
       """
     Then the entity "assessment/31" matches:
       """
@@ -142,7 +142,7 @@ Feature: Track an assessment and its evidence
   Scenario: A confidence outside low, medium and high is refused with the values allowed
     When the agent calls "create" with:
       """
-      {"type": "assessment", "title": "Tide tables are wrong", "parent": "project/7", "fields": {"confidence": "sure"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"type": "assessment", "title": "Tide tables are wrong", "parent": "project/7", "fields": {"source_lost": "fixture", "confidence": "sure"}, "body": "Notes on Tide tables are wrong.\n"}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:

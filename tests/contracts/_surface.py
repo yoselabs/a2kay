@@ -59,7 +59,7 @@ def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
             created = await call("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout", "fields": {"status": "active"}})
             ref = created["ref"]
             await call("create", {"type": "person", "title": "Ada Quill", "id": "ada-quill"})
-            decider = {"decided_by": "person/ada-quill"}
+            decider = {"decided_by": "person/ada-quill", "source_lost": "fixture"}
             await call(
                 "create",
                 {"type": "decision", "title": "Use DuckDB", "parent": ref, "fields": decider, "body": "Per [[" + ref + "|Acme]]."},

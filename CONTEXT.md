@@ -623,6 +623,13 @@ kernel constitution's `## nature`). `nature` is how it was got (said, observed, 
 simulated), never its force. Filed under the month it happened. A fact about an org is an observation
 `about` it. It can go stale but cannot be wrong about having happened (ADR 0055).
 
+### judgement's record
+**A decision, question, assessment or option names where it was decided, asked or stated** in `derived_from`
+(a conversation, source, doc, inbox item, journal or experiment), or says in `source_lost` why there is none; an
+assessment or option may instead stand on its `evidence`. Never both `derived_from` and `source_lost`. The kind
+declares it as `any_of` (at least one field has content) and `at_most_one` (ADR 0065); a write is refused and the
+doctor reports the same. When the rule does not fit what is being filed, the agent calls `feedback`.
+
 ### restates
 **An observation's link to the same point said earlier by another speaker.** Corroboration is how many
 restate it, never a stored count. The same speaker saying it again is no new observation: the earlier one

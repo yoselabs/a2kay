@@ -27,7 +27,7 @@ Feature: Triage the inbox
     Then the results are "inbox/2, inbox/1"
     When the agent calls "create" with:
       """
-      {"type": "option", "title": "Use tide gauges", "id": "9", "parent": "project/7", "body": "Notes on Use tide gauges.\n"}
+      {"type": "option", "fields": {"source_lost": "fixture"}, "title": "Use tide gauges", "id": "9", "parent": "project/7", "body": "Notes on Use tide gauges.\n"}
       """
     And the agent calls "update" with:
       """

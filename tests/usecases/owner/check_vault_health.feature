@@ -79,3 +79,26 @@ Feature: Check vault health
     And the output contains "source_lost"
     And the output contains "observation/gauge-high: source lost: Archive research fact"
     And the output contains "info"
+
+  Scenario: A decision that names no record and does not say it is lost is reported, as it is refused on write
+    When the owner puts the file "Projects/8/README.md" in the vault containing:
+      """
+      ---
+      title: Dock repair
+      type: project
+      id: "8"
+      ---
+      Fix the pier.
+      """
+    And the owner puts the file "Projects/8/decisions/0001-use-oak.md" in the vault containing:
+      """
+      ---
+      type: decision
+      title: Use oak
+      decided_by: person/robin
+      ---
+      Notes.
+      """
+    And the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "missing:one of derived_from or source_lost"

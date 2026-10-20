@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any
 
 from pytest_bdd import given, parsers, when
 
+from tests.usecases.steps.world import with_provenance
+
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
 
@@ -18,7 +20,7 @@ if TYPE_CHECKING:
 def _creates_many(agent: Agent, count: str, type_: str, docstring: str) -> None:
     for i in range(1, int(count) + 1):
         args: dict[str, Any] = {"type": type_, **json.loads(docstring.replace("{i}", str(i)))}
-        agent.ok("create", agent.prepare("create", args))
+        agent.ok("create", agent.prepare("create", with_provenance(args)))
 
 
 @when(parsers.parse('the agent runs the route "{ask}"'))

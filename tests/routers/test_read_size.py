@@ -273,8 +273,18 @@ def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None
     """A→Z by edge let `about` fill all twenty rows and hid every `depends_on` link."""
     router = vault.entity_router()
     projects = [_project(router, n) for n in range(1, 23)]
-    assessments = [run(router.create(type_="assessment", title=f"Premise {n}", body="Notes.\n")).ref for n in range(22)]
-    made = run(router.create(type_="assessment", title="The case", fields={"about": projects, "depends_on": assessments}, body="Notes.\n"))
+    assessments = [
+        run(router.create(type_="assessment", fields={"source_lost": "fixture"}, title=f"Premise {n}", body="Notes.\n")).ref
+        for n in range(22)
+    ]
+    made = run(
+        router.create(
+            type_="assessment",
+            title="The case",
+            fields={"source_lost": "fixture", "about": projects, "depends_on": assessments},
+            body="Notes.\n",
+        )
+    )
     out = run(router.read(ref=made.ref))
     edges = [r.edge for r in out.links]
     assert len(out.links) == 20

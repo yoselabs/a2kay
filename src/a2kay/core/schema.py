@@ -348,6 +348,30 @@ class ExactlyOne(_Spec):
         return written
 
 
+class AnyOf(_Spec):
+    """At least one of ``fields`` has content on every entity of the kind (ADR 0065): a judgement stands on
+    a record, its evidence, or a stated loss. ``hint`` says how to satisfy it, and is in the refusal."""
+
+    fields: tuple[str, ...]
+    hint: str = ""
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = prune_dict(handler(self))
+        return written
+
+
+class AtMostOne(_Spec):
+    """No more than one of ``fields`` has content (ADR 0065): a record cited, or its loss stated, not both."""
+
+    fields: tuple[str, ...]
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = prune_dict(handler(self))
+        return written
+
+
 class EntityType(_Spec):
     """Full in-memory shape of an ontology type — and the shape of its ``.yml`` file.
 
@@ -381,6 +405,10 @@ class EntityType(_Spec):
     conditions: tuple[Condition, ...] = ()
     #: Sets of fields of which exactly one must have content — see :class:`ExactlyOne`.
     exactly_one: tuple[ExactlyOne, ...] = ()
+    #: Sets of fields of which at least one must have content — see :class:`AnyOf`.
+    any_of: tuple[AnyOf, ...] = ()
+    #: Sets of fields of which no more than one may have content — see :class:`AtMostOne`.
+    at_most_one: tuple[AtMostOne, ...] = ()
     #: Fields no two entities of this kind may share a value of (a source's ``url``).
     unique: tuple[str, ...] = ()
     #: The ``datetime`` field(s) holding when it happened — the kind's domain time

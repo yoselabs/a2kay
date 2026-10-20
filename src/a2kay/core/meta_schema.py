@@ -137,6 +137,29 @@ META_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        # At least one of several fields has content (ADR 0065).
+        "any_of": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["fields"],
+                "additionalProperties": False,
+                "properties": {
+                    "fields": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+                    "hint": {"type": "string"},
+                },
+            },
+        },
+        # No more than one of several fields has content (ADR 0065).
+        "at_most_one": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["fields"],
+                "additionalProperties": False,
+                "properties": {"fields": {"type": "array", "items": {"type": "string"}, "minItems": 2}},
+            },
+        },
         # What is required while a field has a value (ontology-v2 D9).
         "conditions": {
             "type": "array",
@@ -191,6 +214,8 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_key_reasons(raw))
     reasons.extend(_condition_reasons(raw))
     reasons.extend(_exactly_one_reasons(raw))
+    reasons.extend(_field_set_rule_reasons(raw, "any_of"))
+    reasons.extend(_field_set_rule_reasons(raw, "at_most_one"))
     reasons.extend(_unique_reasons(raw))
     reasons.extend(_time_reasons(raw))
     reasons.extend(_summary_reasons(raw))
@@ -256,6 +281,20 @@ def _exactly_one_reasons(raw: dict[str, Any]) -> list[str]:
         listed = cast("dict[str, Any]", item).get("fields") if isinstance(item, dict) else None
         if isinstance(listed, list):
             reasons.extend(f"exactly_one.{i}:{n!r} is not a field of this kind" for n in cast("list[object]", listed) if n not in names)
+    return reasons
+
+
+def _field_set_rule_reasons(raw: dict[str, Any], key: str) -> list[str]:
+    """An ``any_of`` or ``at_most_one`` rule names only fields the kind declares."""
+    rules = raw.get(key)
+    if not isinstance(rules, list):
+        return []
+    names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
+    reasons: list[str] = []
+    for i, item in enumerate(cast("list[object]", rules)):
+        listed = cast("dict[str, Any]", item).get("fields") if isinstance(item, dict) else None
+        if isinstance(listed, list):
+            reasons.extend(f"{key}.{i}:{n!r} is not a field of this kind" for n in cast("list[object]", listed) if n not in names)
     return reasons
 
 

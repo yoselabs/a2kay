@@ -36,7 +36,9 @@ class _World:
 
     def assessment(self, title: str = _ASSESSMENT, **fields: Any) -> str:
         created = run(
-            self.c.entity_router.create(type_="assessment", parent="project/7", title=title, fields=fields or None, body="Notes.\n")
+            self.c.entity_router.create(
+                type_="assessment", parent="project/7", title=title, fields={"source_lost": "fixture", **fields}, body="Notes.\n"
+            )
         )
         return _URI + created.ref
 

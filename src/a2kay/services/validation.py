@@ -630,6 +630,28 @@ def _check_exactly_one(schema: EntityType, frontmatter: Mapping[str, Any]) -> li
     return out
 
 
+def _check_any_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
+    """An ``any_of`` rule: at least one of its fields has content (ADR 0065)."""
+    out: list[Finding] = []
+    for rule in schema.any_of:
+        if any(_has_content(frontmatter.get(name)) for name in rule.fields):
+            continue
+        hint = f" — {rule.hint}" if rule.hint else ""
+        out.append(Finding("required_field", f"missing:one of {' or '.join(rule.fields)}{hint}", field=rule.fields[0]))
+    return out
+
+
+def _check_at_most_one(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
+    """An ``at_most_one`` rule: not more than one of its fields has content (ADR 0065)."""
+    out: list[Finding] = []
+    for rule in schema.at_most_one:
+        held = [name for name in rule.fields if _has_content(frontmatter.get(name))]
+        if len(held) > 1:
+            reason = f"give one of {' or '.join(rule.fields)}, not both: if you have a record, cite it; if not, say it is lost"
+            out.append(Finding("invalid_value", reason, field=held[-1]))
+    return out
+
+
 def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
     """A field declaring ``one_of: <list field>`` holds one of that list's values."""
     findings: list[Finding] = []
@@ -986,6 +1008,8 @@ class ValidationService:
             *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins()),
             *_check_conditions(schema, frontmatter, body),
             *_check_exactly_one(schema, frontmatter),
+            *_check_any_of(schema, frontmatter),
+            *_check_at_most_one(schema, frontmatter),
             *(_check_item_fields(self._schemas.values(), frontmatter) if type_ == LIST_KIND else ()),
             *_check_id(schema, entity.id),
             *entity_findings(

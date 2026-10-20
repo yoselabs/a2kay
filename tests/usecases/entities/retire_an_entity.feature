@@ -23,7 +23,7 @@ Feature: Retire an entity cleanly
       {
         "id": "31",
         "parent": "project/7",
-        "fields": {"evidence": ["observation/gauge-drift"]},
+        "fields": {"evidence": ["observation/gauge-drift"], "source_lost": "fixture"},
         "body": "See [[observation/gauge-drift]] for the drift.\n"
       }
       """

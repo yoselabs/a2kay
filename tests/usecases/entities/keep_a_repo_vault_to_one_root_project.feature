@@ -21,7 +21,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "decision", "title": "Adopt tide gauges", "fields": {"status": "accepted", "date": "2026-10-13", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
+      {"type": "decision", "title": "Adopt tide gauges", "fields": {"source_lost": "fixture", "status": "accepted", "date": "2026-10-13", "decided_by": "person/robin"}, "body": "Notes on Adopt tide gauges.\n"}
       """
     Then the entity "decision/1" field "ancestors.-1.ref" is "project/harbor-migration"
 
@@ -32,7 +32,7 @@ Feature: Keep a repo vault to one root project
       """
     When the agent calls "create" with:
       """
-      {"type": "assessment", "title": "Gauges drift in winter", "id": "31", "body": "Notes on Gauges drift in winter.\n"}
+      {"type": "assessment", "fields": {"source_lost": "fixture"}, "title": "Gauges drift in winter", "id": "31", "body": "Notes on Gauges drift in winter.\n"}
       """
     Then the entity "assessment/31" field "ancestors" has 0 items
 

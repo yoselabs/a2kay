@@ -36,9 +36,21 @@ fields:
   - name: answered_by
     type: link[decision|experiment|observation]
     required: false
+  # The record it was decided, asked or stated in, or why none exists (ADR 0065); never both.
+  - name: derived_from
+    type: set[link[conversation|source|doc|inbox|journal|experiment]]
+    required: false
+  - name: source_lost
+    type: string
+    required: false
   - name: stage
     type: string
     required: false
+any_of:
+  - fields: [derived_from, source_lost]
+    hint: "cite the record it was asked in in derived_from, or say in source_lost why none exists; if this does not fit what you file, call feedback naming the rule"
+at_most_one:
+  - fields: [derived_from, source_lost]
 conditions:
   - when: {status: answered}
     require: [answered_by]

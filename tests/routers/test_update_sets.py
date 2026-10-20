@@ -37,10 +37,17 @@ def _statements(entity: EntityRouter) -> list[dict[str, Any]]:
 def _assessments(tmp_path: Path) -> tuple[EntityRouter, str]:
     """Three assessments, the third depending on the first two."""
     entity = build_vault(tmp_path).entity_router()
-    one = run(entity.create(type_="assessment", title="Small teams ship faster", body="Notes.\n")).ref
-    two = run(entity.create(type_="assessment", title="Agents need lint", body="Notes.\n")).ref
-    run(entity.create(type_="assessment", title="Harnesses matter", body="Notes.\n"))
-    made = run(entity.create(type_="assessment", title="Lint makes small teams faster", fields={"depends_on": [one, two]}, body="Notes.\n"))
+    one = run(entity.create(type_="assessment", fields={"source_lost": "fixture"}, title="Small teams ship faster", body="Notes.\n")).ref
+    two = run(entity.create(type_="assessment", fields={"source_lost": "fixture"}, title="Agents need lint", body="Notes.\n")).ref
+    run(entity.create(type_="assessment", fields={"source_lost": "fixture"}, title="Harnesses matter", body="Notes.\n"))
+    made = run(
+        entity.create(
+            type_="assessment",
+            title="Lint makes small teams faster",
+            fields={"source_lost": "fixture", "depends_on": [one, two]},
+            body="Notes.\n",
+        )
+    )
     return entity, made.ref
 
 

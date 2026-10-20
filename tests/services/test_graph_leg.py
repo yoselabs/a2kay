@@ -24,8 +24,20 @@ def c(tmp_path: Path) -> Components:
     run(comp.entity_router.create(type_="org", id_="1", title="Contoso"))
     run(comp.entity_router.create(type_="project", id_="1", title="Ledger", body="Run by [[person/1|Lev Arkhipov]] for [[org/1|Contoso]]."))
     run(comp.entity_router.create(type_="project", id_="2", title="Garden", body="Tomatoes."))
-    run(comp.entity_router.create(type_="assessment", title="Reconciliation takes two days", parent="project/1", body="Notes.\n"))
-    run(comp.entity_router.create(type_="assessment", title="Tomatoes need shade", parent="project/2", body="Notes.\n"))
+    run(
+        comp.entity_router.create(
+            type_="assessment",
+            fields={"source_lost": "fixture"},
+            title="Reconciliation takes two days",
+            parent="project/1",
+            body="Notes.\n",
+        )
+    )
+    run(
+        comp.entity_router.create(
+            type_="assessment", fields={"source_lost": "fixture"}, title="Tomatoes need shade", parent="project/2", body="Notes.\n"
+        )
+    )
     return comp
 
 

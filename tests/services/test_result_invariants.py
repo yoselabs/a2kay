@@ -128,7 +128,7 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
         run(
             e.create(
                 type_="decision",
-                fields={"decided_by": "person/1"},
+                fields={"decided_by": "person/1", "source_lost": "fixture"},
                 id_=str(i),
                 title=f"Pool limit {i}",
                 parent="project/1",
