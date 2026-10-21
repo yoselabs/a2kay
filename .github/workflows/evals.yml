@@ -15,6 +15,10 @@ on:
   # numerics) shows up within a week, at the cost of one run on the cache.
   schedule:
     - cron: "17 5 * * 1"
+  # TEMPORARY, dropped before merge: GitHub dispatches only a workflow it knows from the default
+  # branch, so this branch's push registers it for the proof runs (a2kay-3zs1.4).
+  push:
+    branches: [evals-pipeline-3zs1.4]
 
 permissions:
   contents: read
