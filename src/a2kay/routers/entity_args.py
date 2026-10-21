@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from lean_wire import is_empty
+from pydantic import BaseModel, ValidationError
 
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.field_patch import member_label, same_member
@@ -220,7 +221,17 @@ def attach_of(attach: Attach | Mapping[str, Any] | str | None) -> Attach | None:
     if isinstance(attach, str):
         return None if is_empty(attach) else Attach(local_file=attach)
     _refuse_sequence(attach, "attach", '{"local_file": "/path/a.pdf"}')
-    return Attach.model_validate(attach) if isinstance(attach, Mapping) else attach
+    return _validated(Attach, attach, "attach", '{"local_file": "/path/a.pdf"}') if isinstance(attach, Mapping) else attach
+
+
+def _validated[M: BaseModel](model: type[M], value: Mapping[str, Any], argument: str, example: str) -> M:
+    """``value`` as ``model``; a mapping the model refuses (a missing or unknown key) is a typed refusal, not a traceback."""
+    try:
+        return model.model_validate(value)
+    except ValidationError as exc:
+        found = "; ".join(f"{'.'.join(map(str, e['loc'])) or argument}: {e['msg']}" for e in exc.errors())
+        msg = f"invalid_argument: {argument} is not shaped as expected ({found})"
+        raise InvalidArgumentError(msg, hint=f"send {argument} like {example}", details={"argument": argument}) from exc
 
 
 def _refuse_sequence(value: object, argument: str, example: str) -> None:
@@ -237,7 +248,7 @@ def body_file_of(body_file: BodyFile | Mapping[str, Any] | str | None) -> BodyFi
     if isinstance(body_file, str):
         return None if is_empty(body_file) else BodyFile(local_file=body_file)
     _refuse_sequence(body_file, "body_file", '{"local_file": "/path/body.md"}')
-    return BodyFile.model_validate(body_file) if isinstance(body_file, Mapping) else body_file
+    return _validated(BodyFile, body_file, "body_file", '{"local_file": "/path/body.md"}') if isinstance(body_file, Mapping) else body_file
 
 
 def _edit_of(edit: BodyEdit | Mapping[str, Any]) -> BodyEdit:

@@ -99,3 +99,17 @@ def test_attach_given_a_list_is_refused_not_a_traceback(tmp_path: Path, capsys: 
     rc = main([*base, "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--attach", attach])
     assert rc == 2
     assert "one object, not a list" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [("--attach", '{"text": "hello"}'), ("--attach", '{"local_file": "a.txt", "colour": "red"}'), ("--body-file", '{"text": "hello"}')],
+)
+def test_a_malformed_attach_or_body_file_is_a_typed_refusal_not_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], flag: str, value: str
+) -> None:
+    rc = main([*_base(tmp_path), "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", flag, value])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "invalid_argument" in err
+    assert "Traceback" not in err
