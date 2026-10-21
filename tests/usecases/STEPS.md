@@ -198,6 +198,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the model hub {model_hub}` | implemented | replaces the one network call a pull makes: the fake hub writes the pinned fake bytes in four chunks, telling the progress, or fails with the reason; a server started from this process then runs its `models` stage |
 | `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
 | `the owner removes the test plugin "{plugin}"` | implemented | deletes the plugin's aspect files from the vault and has the server reload its ontology, as its file watcher does on that change |
+| `the search index is not built` | implemented | keeps the search index cold: a text `find` meets what a cold start shows. Without it the world builds the index before a text `find`, as serve's warm service has by the time an agent asks |
+| `the search index finishes building` | implemented | builds the cold index to the end (the build a refused text `find` began), as the warm service does in the background |
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |

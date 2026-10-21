@@ -45,6 +45,7 @@ CONSUMER = frozenset(
         "dependency_failed",
         "conflict",
         "unknown_argument",
+        "index_building",
         "internal_error",
         # entity-sensitivity: what an agent meets when it names withheld content.
         "private_withheld",
@@ -74,7 +75,7 @@ OPERATOR = frozenset(
 CATALOGUE = CONSUMER | OPERATOR
 
 #: What may be retried: the same call succeeds unchanged or after a re-read.
-RETRYABLE = frozenset({"version_conflict", "llm_failed", "git_failed"})
+RETRYABLE = frozenset({"version_conflict", "llm_failed", "git_failed", "index_building"})
 
 
 def test_every_code_is_in_the_catalogue_and_none_is_missing() -> None:
@@ -124,6 +125,7 @@ def test_the_consumer_subset_is_the_specs() -> None:
         "sensitivity_lower",
         "dependency_failed",
         "conflict",
+        "index_building",
     }
     assert owners | added == CONSUMER
 

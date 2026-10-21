@@ -273,7 +273,7 @@ class GraphRouter(verb.Router):
         texts = _phrasings(text)
         vectors: list[list[float] | None] = []
         if texts:
-            await self._retrieval.ensure_search(self._guard)
+            self._retrieval.require_built(self._guard)
             # Embed only a word text over embedded chunks, and off the loop: an id, date or
             # phrase is matched whole and never loads the model.
             for phrasing in texts:

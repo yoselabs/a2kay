@@ -98,6 +98,7 @@ _FROZEN_ERROR_TABLE = {
     "EntityUnreadableError": ("entity_unreadable", "infra"),
     "GitError": ("git_failed", "infra"),
     "IdExistsError": ("id_exists", "input"),
+    "IndexBuildingError": ("index_building", "infra"),
     "IdRequiredError": ("id_required", "input"),
     "InternalError": ("internal_error", "bug"),
     "InvalidArgumentError": ("invalid_argument", "input"),

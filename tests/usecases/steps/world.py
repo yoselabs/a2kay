@@ -39,6 +39,18 @@ def _fresh_with_plugin(agent: Agent, plugin: str) -> None:
     assert agent.ok("find", {})["total"] == 0
 
 
+@given("the search index is not built")
+def _index_cold(agent: Agent) -> None:
+    # The world builds the index before a text find, as serve's warm service has by the time an agent asks;
+    # this keeps it cold, so the find meets what a cold start shows.
+    agent.extra["cold_index"] = True
+
+
+@when("the search index finishes building")
+def _index_built(agent: Agent) -> None:
+    agent.warm_index()
+
+
 @given(parsers.parse('the owner removes the test plugin "{plugin}"'))
 @when(parsers.parse('the owner removes the test plugin "{plugin}"'))
 def _remove_plugin(agent: Agent, plugin: str) -> None:

@@ -27,7 +27,9 @@ file by accident.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -40,7 +42,7 @@ from partial_time import format_interval
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.sensitivity import PRIVATE, level_of, require_visible
-from a2kay.core.typed_errors import InvalidArgumentError, InvalidFilterError
+from a2kay.core.typed_errors import IndexBuildingError, InvalidArgumentError, InvalidFilterError
 from a2kay.core.uri import parse_anchor, resolution_key
 from a2kay.services import addressing
 from a2kay.services.addressing import ref_of
@@ -126,6 +128,9 @@ class Retrieval:
         # Needed only to build a cold search index on first use. `IndexSet` owns that
         # decision so there is not a third place that knows how to build one.
         self._indexes = indexes
+        #: The build running now, shared by whoever asks for the index meanwhile; and how far it is.
+        self._build: asyncio.Task[None] | None = None
+        self._progress: tuple[int, int] | None = None
 
     # --- paged node queries -----------------------------------------------
 
@@ -817,11 +822,63 @@ class Retrieval:
         touches no vault path, so there would be nothing to commit. The build runs on its
         own cursor in one transaction, so reads on the loop keep being served meanwhile.
         A warm index costs one marker read here. Call it before :meth:`search`.
+
+        Only a caller that may wait calls this: serve's startup stage and warm-up service, the
+        ``search`` verb. ``find`` does not: it asks :meth:`require_built`, which refuses.
         """
-        if self._search is None or self._indexes is None or self._search.is_built():
+        task = self._start_build(guard)
+        if task is not None:
+            await asyncio.shield(task)
+
+    def require_built(self, guard: WriteGuard) -> None:
+        """Refuse a text ``find`` while the search index is not built, at once (a2kay-6x01.32).
+
+        The build, minutes on a large vault, is started here if nothing has (stdio and a one-shot
+        process have no startup stage) and never waited for: an agent whose client times out would
+        queue its retry behind the same build. The refusal names how far the build is."""
+        if self._start_build(guard) is None:
             return
-        async with guard:
-            await to_thread_joined(self._indexes.ensure)
+        done, total = self._progress or (0, 0)
+        details: dict[str, Any] = {"stage": "indexing"}
+        progress = "starting"
+        if total:
+            details |= {"done": done, "total": total}
+            progress = f"{done} of {total} files"
+        msg = f"index_building: the text index is being built ({progress}); structured find works now (type, where, parent, backlinks_of)"
+        raise IndexBuildingError(msg, details=details)
+
+    def _start_build(self, guard: WriteGuard) -> asyncio.Task[None] | None:
+        """The build of a cold index, begun if no one has begun it; ``None`` when there is nothing to build."""
+        if self._search is None or self._indexes is None or self._search.is_built():
+            return None
+        if self._build is None or self._build.done():
+            self._build = asyncio.ensure_future(self._build_search(guard))
+            self._build.add_done_callback(self._built)
+        return self._build
+
+    async def _build_search(self, guard: WriteGuard) -> None:
+        assert self._search is not None  # noqa: S101 — `_start_build` checked
+        assert self._indexes is not None  # noqa: S101 — `_start_build` checked
+        previous = self._search.progress
+
+        def note(done: int, total: int) -> None:
+            self._progress = (done, total)
+            if previous is not None:
+                previous(done, total)
+
+        self._search.progress = note
+        try:
+            async with guard:
+                await to_thread_joined(self._indexes.ensure)
+        finally:
+            self._search.progress = previous
+            self._progress = None
+
+    @staticmethod
+    def _built(task: asyncio.Task[None]) -> None:
+        """A build nobody awaits (a refused ``find`` began it) must not fail unseen; the next ask starts another."""
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            logging.getLogger(__name__).error("building the search index failed", exc_info=exc)
 
     def text_ready(self) -> bool:
         """Whether :meth:`search` can be asked now without building anything: a configured, built index.

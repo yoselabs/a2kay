@@ -170,3 +170,47 @@ Feature: Find, then read
     Then the first result is "project/7"
     And the result field "items.0.match" is "text"
     And the result field "items.0.missing" is not set
+
+  @bug:a2kay-6x01.32
+  Scenario: A text find on an index still being built is refused at once, and structured finds keep working
+    Given the search index is not built
+    When the agent calls "find" with:
+      """
+      {"text": "tide"}
+      """
+    Then the call is refused with "index_building"
+    And the refusal field "message" contains "structured find works now"
+    And the refusal field "details.stage" is "indexing"
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then "project/7" is among the results
+    When the search index finishes building
+    And the agent finds "tide"
+    Then the first result is "project/7"
+
+  @bug:a2kay-6x01.32
+  Scenario: Every spelling of a text find is refused while the index builds
+    Given the search index is not built
+    When the agent calls "find" with:
+      """
+      {"text": ["tide tables", "tide lag"], "type": "project"}
+      """
+    Then the call is refused with "index_building"
+    When the agent calls "find" with:
+      """
+      {"text": "tide", "backlinks_of": "person/robin"}
+      """
+    Then the call is refused with "index_building"
+    When the agent calls "find" with:
+      """
+      {"parent": "/", "limit": 5}
+      """
+    Then "project/7" is among the results
+    When the search index finishes building
+    And the agent calls "find" with:
+      """
+      {"text": ["tide tables", "tide lag"], "type": "project"}
+      """
+    Then the first result is "project/7"

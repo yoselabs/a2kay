@@ -339,6 +339,17 @@ class UnknownArgumentError(A2KayError):
     code = "unknown_argument"
 
 
+class IndexBuildingError(A2KayError):
+    """A text ``find`` met a search index not built yet (a2kay-6x01.32): it is refused at once rather than
+    held for the build. ``details``: ``stage`` (``indexing``) and, once the build reports it, ``done`` and
+    ``total`` (files). A structured ``find`` (kind, ``where``, ``parent``, ``backlinks_of``) answers meanwhile."""
+
+    kind: ClassVar[ErrorKind] = "infra"
+    code = "index_building"
+    retryable = True
+    hint = "retry the text find in a few seconds; with no server running, `a2kay admin reindex` builds the index"
+
+
 class InternalError(A2KayError):
     """A typed invariant break — a defect, never the caller's. The MCP boundary logs it
     with a trace id and puts that id in ``details.trace_id``."""

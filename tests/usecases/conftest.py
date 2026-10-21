@@ -234,12 +234,19 @@ class Agent:
 
     # --- calls ----------------------------------------------------------------
 
+    def warm_index(self) -> None:
+        """The search index built, as serve's warm service has it by the time an agent asks."""
+        self.extra.pop("cold_index", None)
+        self.runner.run(self.c.retrieval.ensure_search(self.c.write_scope.guard))
+
     def call(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> Any:
         """Call `tool` as `actor`; the result, or the refusal, becomes the one steps see.
 
         The result is the structured value plus `notices`, the text blocks after the first.
         A `find` remembers its rows, a `read` its version, an `intro` its map.
         """
+        if tool == "find" and args.get("text") and not self.extra.get("cold_index"):
+            self.warm_index()
         out = self.mcp.call(tool, args, actor)
         self.last, self.error = self.mcp.last, self.mcp.error
         if out is None:

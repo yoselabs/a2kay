@@ -34,6 +34,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 from tests._shard import SHARD_ENV, parse, shard_of
@@ -52,6 +53,21 @@ DEFAULT_INSTANCE = "kay-test"
 
 #: The plugin 61 of 75 `install_bootstrap` calls already used.
 DEFAULT_PLUGIN = NUMBERED
+
+
+@pytest.fixture(autouse=True)
+def _a_text_find_meets_a_built_index(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A text ``find`` is refused while the search index is cold (a2kay-6x01.32); serve's warm service has
+    built it by the time an agent asks. A unit test of ``find`` builds it where the find would, as that
+    service has. The use cases drive the real refusal (``the search index is not built``)."""
+    if "usecases" in request.node.path.parts:
+        return
+
+    def built(self: Retrieval, guard: object) -> None:
+        if self._search is not None and self._indexes is not None and not self._search.is_built():
+            self._indexes.ensure()
+
+    monkeypatch.setattr(Retrieval, "require_built", built)
 
 
 @dataclass
