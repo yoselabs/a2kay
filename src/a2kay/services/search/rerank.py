@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import math
 import os
+import shutil
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,6 +69,36 @@ DEFAULT = "bge-reranker-v2-m3"
 THREADS = min(4, os.cpu_count() or 1)
 #: XLM-RoBERTa's padding token; `tokenizers` pads with id 0 (its `<s>`) unless told.
 _PAD = "<pad>"
+
+
+def beside(graph: Path, weights: Path, root: Path) -> Path:
+    """``graph``, in a folder of ``root`` that holds ``weights`` under their own name beside it.
+
+    onnxruntime (1.31 on) reads an ONNX graph's external weights only from the graph's real
+    folder. huggingface_hub's shared blob store puts every file in a folder of its own
+    (``blobs/<2-hex>/``), so a graph opened from the cache can never read its weights there
+    (a2kay-aqku). The pair is hard-linked into one folder per pair of blobs (no second copy of
+    gigabytes), copied where a link is refused (another volume), and an older pair's folder is
+    removed: a link keeps a blob's bytes alive after the hub cache drops it.
+    """
+    real_graph, real_weights = Path(os.path.realpath(graph)), Path(os.path.realpath(weights))
+    folder = root / f"{real_graph.name[:16]}-{real_weights.name[:16]}"
+    folder.mkdir(parents=True, exist_ok=True)
+    for real, name in ((real_graph, graph.name), (real_weights, weights.name)):
+        target = folder / name
+        if target.is_file() and (target.samefile(real) or target.stat().st_size == real.stat().st_size):
+            continue
+        partial = folder / f".{name}.{os.getpid()}"
+        partial.unlink(missing_ok=True)
+        try:
+            os.link(real, partial)
+        except OSError:
+            _ = shutil.copyfile(real, partial)
+        _ = partial.replace(target)
+    for other in root.iterdir():
+        if other != folder and other.is_dir():
+            shutil.rmtree(other, ignore_errors=True)
+    return folder / graph.name
 
 
 class LocalReranker:
@@ -111,8 +142,9 @@ class LocalReranker:
         def fetch(name: str) -> Path:
             return Path(hf_hub_download(m.repo, name, cache_dir=cache, local_files_only=self._offline))
 
-        graph = fetch(m.graph)
-        _ = fetch(m.weights)  # beside the graph, or refused here by its name rather than by onnxruntime
+        # The weights are refused here by their name rather than by onnxruntime, and the graph is
+        # opened from a folder that holds them under the name it reads (a2kay-aqku).
+        graph = beside(fetch(m.graph), fetch(m.weights), cache.parent / "a2kay-onnx" / m.repo.replace("/", "--"))
         tok: Any = Tokenizer.from_file(str(fetch(m.tokenizer)))
         # The pair as the model was trained on it: the passage is what gets cut. `longest_first`
         # cuts only the passage while the question is under half the budget (any question a
