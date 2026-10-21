@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # A branch's run on demand (`gh workflow run ci.yml --ref <branch>`): CI changes are measured before they land.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,6 +19,8 @@ jobs:
       UV_PYTHON_PREFERENCE: only-managed
       # `just guard`, `preset` and `blueprint` read the shelf clone (public repo).
       SHELF_HOME: ${{ github.workspace }}/../shelf
+      # uv's cache, kept between runs (the cache step below).
+      UV_CACHE_DIR: ${{ github.workspace }}/../uv-cache
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -35,6 +39,16 @@ jobs:
         with:
           install_args: --locked
 
+      # llama-cpp-python has no wheel for the runner: uv compiles it from source, ~4 of the ~5 minutes
+      # an uncached sync takes (a2kay-clhm). The cache holds that built wheel; `uv cache prune --ci` at the
+      # end drops what PyPI serves again quickly, so the saved cache stays small. A new uv.lock starts a
+      # new key and restores the closest older one.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock', '.python-version') }}
+          restore-keys: uv-${{ runner.os }}-
+
       - name: Sync
         run: uv sync --locked
 
@@ -50,3 +64,7 @@ jobs:
       # spell deps test at once; no real model loads in CI (ADR 0067). AGENTS.md section 1.
       - name: just check
         run: uv run just check
+
+      - name: Prune the uv cache
+        if: always()
+        run: uv cache prune --ci
