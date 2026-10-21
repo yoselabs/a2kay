@@ -1,9 +1,7 @@
 """`python -m evals.retrieval` — run the retrieval eval and write its report.
 
 `just eval retrieval` runs this warm (every chunk embedded, as a served index is once
-search-warm has drained). `--cold` skips the embedding model: keyword ranking only. `find` ships without its reranker
-(a2kay-6x01.34): `--rerank` runs the eval with it on, so one command measures both ways; the
-baseline is a run of one kind, and a run of the other prints "not comparable". The run
+search-warm has drained). `--cold` skips the embedding model: keyword ranking only. The run
 ends with its overall scores against `baseline.json`, the recorded run.
 """
 
@@ -26,21 +24,9 @@ def main(argv: list[str] | None = None) -> int:
         "--phrasings", nargs="*", default=None, metavar="CATEGORY", help="send alt_phrasings beside the query (only these categories)"
     )
     parser.add_argument("--set", nargs="*", default=[], metavar="KNOB=VALUE", help="related-tier knobs (fuzzy.Settings) for this run")
-    parser.add_argument(
-        "--rerank",
-        nargs="?",
-        const="default",
-        default=None,
-        metavar="MODEL",
-        help="run with the reranker on (the default model, or MODEL); without it the run has none, as find does by default",
-    )
     parser.add_argument("--embedder", default=None, help="an embedding candidate (embed.CANDIDATES) for this run")
     args = parser.parse_args(argv)
     _apply(args.set)
-    if args.rerank is not None:
-        from a2kay.services.search import fuzzy, rerank  # noqa: PLC0415 — after argument parsing
-
-        fuzzy.SETTINGS.rerank = rerank.DEFAULT if args.rerank == "default" else args.rerank
     if args.embedder:
         from evals.retrieval.embedders import select  # noqa: PLC0415 — after argument parsing
 

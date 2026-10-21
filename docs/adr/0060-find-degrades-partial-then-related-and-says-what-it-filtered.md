@@ -41,18 +41,12 @@ everything.
    (no chunk embedded) or `partial` while the meaning leg is not whole, and nothing once it is.
 5. **A miss lists no row only the meaning leg found.** On a page with `total` 0, a `related` row stays only
    when a keyword or the graph leg backs it (it holds a word of a wording, or the graph ties it to the
-   question); the nearest neighbours of a nonsense word are not listed. A row whose best passage is in another
-   script than the question (Russian asked of an English decision) stays: it can share no word, so only
-   meaning can back it (a2kay-6x01.36). `rows: compact` keeps `type`, `match`
+   question); the nearest neighbours of a nonsense word are not listed. `rows: compact` keeps `type`, `match`
    and `missing` on a text query. Question boilerplate ("decide", "choose") and Russian function words are
    dropped with the stopwords before terms are counted, so they are never `missing`.
 6. **Silent empties are refused with the fix.** A `@class` on a free-text field that other kinds give that class,
    a time-like name (`date`) no kind declares, and a blank `text` are `invalid_filter` / `invalid_argument`
    naming the kind, the field and what to write.
-
-7. **The reranker is off by default** (a2kay-6x01.34): `fuzzy.Settings.rerank` is `None`. On CPU it cost 20-70 s a
-   text find and ordered paraphrases worse than the fused order (review-find-real). `python -m evals.retrieval
-   --rerank` measures it on; the baseline is one kind of run and the other prints "not comparable".
 
 ## Rejected
 

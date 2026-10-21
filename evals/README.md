@@ -64,7 +64,7 @@ are not.
 | [models](models/) | the pinned pull, and a2kay's embedding model on its real weights: 768-d unit vectors, query and passage prompted apart, English–Russian, the long embedder, a clean exit. Pass or fail per check, with its time | every check passes (no file) |
 | [rerank](rerank/) | the reranker without torch: bge-reranker-v2-m3 as GGUF on llama.cpp and as ONNX fp32, int8 and uint8, and two small ONNX models, against today's torch fp32. It records `find`'s reranker calls, scores them in one venv per backend, and replays `find` with each backend's scores. Reports nDCG@10, agreement with torch, and latency and RSS per pair. The steps are in its `__main__`; run bare, it reports the score files present or says SKIPPED | [baseline.md](rerank/baseline.md), [baseline.json](rerank/baseline.json) |
 | [filing](filing/) | how well cold agents file fictional call, 1:1 and dictation material into a generated vault. Calls no model itself: a person or an agent runs the prompts, then `just eval-filing measure` counts; `just eval filing` alone says SKIPPED | none (compare runs) |
-| [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault; `--rerank` runs it with the reranker on (off by default), `--set` any other knob | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json) |
+| [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json) |
 
 ### models: checks, run by pytest
 

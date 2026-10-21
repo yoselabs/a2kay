@@ -298,14 +298,6 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rerank, "_warming", set())
 
 
-@pytest.fixture
-def reranker_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`find` ships without its reranker (a2kay-6x01.34): a test of what the reranker does switches it on."""
-    from a2kay.services.search import fuzzy, rerank  # noqa: PLC0415 — see `_no_reranker`
-
-    monkeypatch.setattr(fuzzy.SETTINGS, "rerank", rerank.DEFAULT)
-
-
 @pytest.fixture(autouse=True)
 def _no_embedder(_hermetic_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Nor does it load the embedding model or its vocabulary: with `A2KAY_FAKE_MODELS` set
