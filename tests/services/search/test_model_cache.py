@@ -1,21 +1,18 @@
 """The pinned model cache (services/search/model_cache.py): what counts as present, what a pull
 verifies, and which commit ``main`` names afterwards. The pull as an operator sees it, at serve
 start and as ``a2kay models pull``, is in ``tests/usecases/owner/check_vault_health.feature``;
-the real download from the Hub runs only in the ``model`` layer, below.
+the real download from the Hub is the ``models`` eval (``evals/models/``, ``just eval models``).
 """
 
 from __future__ import annotations
 
 import hashlib
-import os
-import subprocess
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services.search import embed, model_cache
+from a2kay.services.search import model_cache
 from a2kay.services.search.model_cache import ModelCache, ModelFile, repo_dir, snapshot_path
 
 if TYPE_CHECKING:
@@ -113,22 +110,3 @@ def test_the_cache_is_the_one_the_loaders_read(monkeypatch: pytest.MonkeyPatch, 
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     assert str(model_cache.hub_cache_dir()) == expected
-
-
-@pytest.mark.model
-def test_a_real_pull_leaves_both_models_loadable_offline_at_their_pins() -> None:
-    """Pulls into the Hugging Face cache the model layer reads (nothing, where the pins are
-    there), then loads both models in a child with the Hub off, as search loads them."""
-    cache = ModelCache.from_env()
-    cache.pull()
-    assert cache.missing() == []
-    probe = (
-        "from a2kay.services.search import embed, rerank\n"
-        "rerank.LocalReranker(rerank.MODELS[rerank.DEFAULT]).load()\n"
-        "print(embed._embedder.resolve())\n"
-    )
-    env = {**os.environ, "HF_HUB_OFFLINE": "1"}
-    env.pop(embed.FAKE_MODELS_ENV, None)
-    run = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=env, check=False, timeout=300)
-    assert run.returncode == 0, run.stderr
-    assert f"snapshots/{model_cache.EMBED_REVISION}/" in run.stdout

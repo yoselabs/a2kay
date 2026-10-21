@@ -260,12 +260,12 @@ pyrefly-includes-omitted = []
 # import-linter contracts (the layer DAG, spine isolation). No shelf equivalent: the
 # shelf's architectural rules are authored in Rego. `test-fast` is the inner loop: the gate's
 # suite without coverage, taking pytest arguments (a path, `-n0`); the shelf iterates with
-# `test-affected`. `test-model`/`test-slow` run the two layers the gate leaves out (AGENTS.md §2).
+# `test-affected`. `test-slow` runs the layer the gate leaves out (AGENTS.md §2).
 # `eval` runs the evals (evals/, ADR 0067: real model weights, scored against a recorded
 # baseline, outside the gate); the shelf has no model to score. `prune` proves unit tests redundant by mutation; `lineage` maps each
 # unit test to the function it aims at; `change-report` shows the shape of every function
 # changed against main, with its test count from the last `lineage`.
-recipes-extra = ["archlint", "app", "change-report", "clean", "dev", "eval", "fixture-vault", "lineage", "prune", "test-fast", "test-model", "test-slow"]
+recipes-extra = ["archlint", "app", "change-report", "clean", "dev", "eval", "fixture-vault", "lineage", "prune", "test-fast", "test-slow"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 # `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to
@@ -408,6 +408,8 @@ runtime-evaluated-decorators = [
 "src/a2kay_migrations/cli.py" = ["T201"]
 # An eval's entry point prints its scores and their delta from the baseline: that IS its output.
 "evals/*/__main__.py" = ["T201"]
+# The models eval's checks are pytest functions run on real weights: an assert is how a check fails.
+"evals/models/checks.py" = ["S101"]
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
@@ -431,12 +433,11 @@ addopts = "-ra --strict-markers"
 # substrate. The shelf's PROMOTE step requires that lane to travel WITH the promotion
 # (a skip-forbidden real-substrate gate, not a TODO), and a2kay could not express one.
 #
-# `addopts` carries no `-m`: a bare `pytest` runs everything. `just test` leaves out two layers
-# (owner decision 2026-10-11): `model` runs only as `just test-model`, never in `just check`
-# or CI (ADR 0067, 2026-10-21); `slow` runs only as `just test-slow`. Every other marker names a slice and carves
-# nothing out (AGENTS.md §1).
+# `addopts` carries no `-m`: a bare `pytest` runs everything. `just test` leaves out one layer
+# (owner decision 2026-10-11): `slow` runs only as `just test-slow`. No test loads a real model
+# (ADR 0067): those checks are evals (`evals/`, `just eval`). Every other marker names a slice and
+# carves nothing out (AGENTS.md §1).
 markers = [
-    "model: loads a real embedding model (~26s for the first); out of the gate and CI, run only by `just test-model` (ADR 0067)",
     "git: shells out to a real `git` binary — init, commit, a bare remote, push",
     "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
     "subprocess: starts a2kay or a job as a child process",

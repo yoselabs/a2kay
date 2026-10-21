@@ -18,9 +18,9 @@ other mode: the dev box, CI and a laptop run the same command the same way.
 While iterating, `just test-fast` runs the same suite without coverage and passes any pytest
 arguments on (`just test-fast tests/usecases`, `just test-fast -n0 <file>`). It is the inner loop,
 never the gate: Done is `just check`.
-The suite in the gate leaves out two layers (§2): `model` (real weights) runs only as
-`just test-model`, never in the gate or CI on any machine (ADR 0067), and `slow` runs only as
-`just test-slow`.
+The suite in the gate leaves out one layer (§2): `slow` runs only as `just test-slow`. No test
+loads real weights, on any machine (ADR 0067): what a real model embeds or ranks is an eval
+(`evals/`, `just eval models`, `just eval retrieval`).
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
 plus a2kay's own `archlint`. All of it must be green over all of `src/` and
@@ -69,14 +69,14 @@ deferral.
   and extend it. A new file needs a new goal or a new module. Never name a test file after a
   change, bead or fix. A new step phrase goes into `STEPS.md` with two uses.
 - **A test over 3.5 s is a defect** (owner, 2026-10-11). Measure with `--durations` in the
-  container. Fix its structure first, or fake what it waits on: models (always fake outside the
-  `model` layer, a child a2kay included — `A2KAY_FAKE_MODELS`, set by `tests/conftest.py`),
+  container. Fix its structure first, or fake what it waits on: models (always fake, a child
+  a2kay included — `A2KAY_FAKE_MODELS`, set by `tests/conftest.py`),
   child processes (a unit test starts no a2kay process: run the CLI in-process with
   `tests/_cli.py`; a process boundary under test is a use-case scenario), sleeps and timeouts
   (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
   fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `just test-slow`
-  runs those, outside the gate. Real models run only under `model` (`just test-model`) and in the
-  evals (`evals/`, `just eval`; see `evals/README.md`), never in `just check` or CI (ADR 0067).
+  runs those, outside the gate. Real models run only in the evals (`evals/`,
+  `just eval`; see `evals/README.md`), never in `just check` or CI (ADR 0067).
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
   and it covers the sibling paths: every verb that takes the broken input, not only the one
   that broke.

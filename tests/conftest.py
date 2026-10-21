@@ -207,7 +207,8 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
     built.close()
 
 
-#: The model cache, read before any test moves HOME: the `model` tests load real weights from it.
+#: The model cache, read before any test moves HOME. No test loads weights from it (ADR 0067):
+#: what a real model embeds is an eval (`evals/models/`, `just eval models`).
 _HF_HOME = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
 
 #: The identity every test git process commits as, a2kay's own included; the rest of the git
@@ -259,8 +260,7 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     alike, so the related tier keeps its fused order. A test that wants an order sets
     its own `rerank.score`; the retrieval eval (`python -m evals.retrieval`) does not
     load this file and runs the real model. A child a2kay gets the same from `A2KAY_FAKE_MODELS`
-    (`_no_embedder`); in this process the patch holds for `model` tests too, which embed for real
-    but have no reason to load a second model."""
+    (`_no_embedder`)."""
     from a2kay.services.search import rerank  # noqa: PLC0415 — keep the suite's import graph as it was
 
     def same(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
@@ -273,14 +273,13 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _no_embedder(_hermetic_env: None, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+def _no_embedder(_hermetic_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Nor does it load the embedding model or its vocabulary: with `A2KAY_FAKE_MODELS` set
     (`embed.FAKE_MODELS_ENV`), a vector is a hash of its text, so a search that embeds runs and
     ranks by its words, and every chunk counts as under the short limit. Set in the environment
-    rather than patched in, so an a2kay the test starts as a child loads no model either. A test
-    marked `model` embeds for real; a test that wants other vectors, or long chunks, sets its own."""
-    if request.node.get_closest_marker("model") is not None:
-        return
+    rather than patched in, so an a2kay the test starts as a child loads no model either. No test
+    embeds for real (ADR 0067: that is the `models` eval); a test that wants other vectors, or long
+    chunks, sets its own."""
     from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
 
     monkeypatch.setenv(embed.FAKE_MODELS_ENV, "1")

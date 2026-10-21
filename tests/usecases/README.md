@@ -18,9 +18,9 @@ as "an enum value outside the list is refused", is a unit test and does not belo
    folder; the rest record the other capabilities it crosses. A bug fix's scenario also
    carries `@bug:<bead id>`.
 4. **Actor tags**: `@agent` (MCP), `@owner` (CLI/menubar/daemon), `@scheduler` (jobs).
-   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@slow` (over 3.5 s, with the reason in the scenario; `just test-slow`, outside the gate), `@model` (a real ML model; `just test-model`), `@macos`. The cost tags decide
-   which gate a scenario runs in. Models stay fake by default, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
-   `tests/conftest.py`): tag `@model` only when the scenario is about what the model ranks.
+   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@slow` (over 3.5 s, with the reason in the scenario; `just test-slow`, outside the gate), `@macos`. The cost tags decide
+   which gate a scenario runs in. Models are always fake, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
+   `tests/conftest.py`): what a real model ranks is an eval (`evals/`, `just eval models`, ADR 0067), never a scenario.
 5. **Write from `STEPS.md` verbatim.** A step that is missing is proposed there, not coined
    inline.
 6. **Names are fictional** (`Harbor migration`, `Acme`, `the ops team`). Never copy an

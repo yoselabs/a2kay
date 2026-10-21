@@ -93,14 +93,12 @@ def probes() -> list[Probe]:
 
 
 def as_params(cases: list[Question] | list[Probe]) -> list[Any]:
-    """One `pytest.param` per case, with its ratchet and its cost marked."""
+    """One `pytest.param` per case, with its ratchet marked."""
     params: list[Any] = []
     for case in cases:
         marks: list[pytest.MarkDecorator] = []
         missing = case.needs - CAPABILITIES
         if missing:
             marks.append(pytest.mark.xfail(strict=True, reason=f"needs {sorted(missing)}"))
-        if case.call.tool == "find" and "text" in case.call.args:
-            marks.append(pytest.mark.model)  # text search builds the search index once
         params.append(pytest.param(case, id=case.id, marks=marks))
     return params

@@ -83,7 +83,6 @@ def test_an_ask_is_stored_under_asks(tmp_path: Path) -> None:
     assert entity._store.locate(entity_ref(ASK_KIND, id_)) == f"Asks/{int(id_):03}-what-is-scan-pdf.md"
 
 
-@pytest.mark.model
 def test_asks_are_not_knowledge(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)

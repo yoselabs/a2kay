@@ -33,7 +33,22 @@ are not.
 
 | eval | measures | baseline |
 |---|---|---|
+| [models](models/) | the pinned pull, and a2kay's embedding model on its real weights: 768-d unit vectors, query and passage prompted apart, English–Russian, the long embedder, a clean exit. Pass or fail per check, with its time | every check passes (no file) |
 | [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json) |
+
+### models: checks, run by pytest
+
+What a model embeds is sometimes a plain yes or no (is the vector unit length, does a query land
+near its own passage). Those are the `models` eval's checks: pytest functions in
+[`models/checks.py`](models/checks.py), the former `model` test layer. `python -m evals.models`
+runs pytest over that one file in its own process, with `A2KAY_FAKE_MODELS` unset, records each
+check's outcome and time (setup to teardown), writes `report.json` and `report.md`, and prints
+the checks that did not pass. It exits non-zero when any did. `-k EXPR` runs some of them.
+The first check pulls whatever the Hugging Face cache misses (the Hub, once); the rest load
+from the cache offline. `tests/conftest.py` is not loaded: nothing is faked.
+
+A check belongs here only when it needs the weights. A test that only needed a model on the way
+(it searches, and what it asserts is a2kay's behaviour) runs in the gate on the fake.
 
 ## Adding an eval
 

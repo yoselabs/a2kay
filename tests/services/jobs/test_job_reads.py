@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import pytest
-
 from a2kay.core.sensitivity import FULL
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.routers.graph import GraphRouter
@@ -157,7 +155,6 @@ def test_direct_ctx_searches_through_the_search_router() -> None:
     assert router.kwargs == {"query": "Acme", "kinds": ["statement"], "mode": "lex", "limit": 3}
 
 
-@pytest.mark.model
 def test_search_restricted_to_statements(tmp_path: Path) -> None:
     v = tmp_path / "vault"
     (v / "Projects" / "7-acme").mkdir(parents=True)

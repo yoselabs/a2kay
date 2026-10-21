@@ -9,21 +9,17 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The gate leaves two layers out: `model` (real weights, `just test-model`) and `slow` (over 3.5 s
-# for a stated reason, `just test-slow`). The models are fake everywhere else, a2kay children
-# included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`), so the gate needs no download.
-gate_marks := '-m "not model and not slow"'
-embed_model_dir := "models--ggml-org--embeddinggemma-300M-GGUF"
+# The gate leaves one layer out: `slow` (over 3.5 s for a stated reason, `just test-slow`). The
+# models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`),
+# so the gate needs no download; what a real model embeds is an eval (`just eval models`, ADR 0067).
+gate_marks := '-m "not slow"'
 # What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
 prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
-
-# The `model` tests read the Hugging Face cache, where it exists.
-hf_cache := if path_exists(env("HF_HOME", "/nonexistent")) == "true" { env("HF_HOME") } else if path_exists(home_directory() / ".cache/huggingface") == "true" { home_directory() / ".cache/huggingface" } else { "" }
 
 # Definition of Done -- the full gate across the whole codebase, no carve-outs.
 # The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`)
 # plus a2kay's own `archlint`, all at once on the host (`steps`). No real model loads here, on any
-# machine (ADR 0067): `just test-model` and the evals run on their own. One place, the same
+# machine (ADR 0067): the evals (`just eval`) run on their own. One place, the same
 # everywhere: the dev box, CI, a laptop.
 [group('gate')]
 check: (steps "beads-lint" "secrets" "scripts" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
@@ -123,20 +119,6 @@ test:
 test-fast *args:
     uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
 
-# The real-model layer: every `model` test, the cold-vault contracts' text questions
-# (`tests/contracts/_cases.py`) among them, on the embedding model in the Hugging Face cache.
-# Where that cache is missing (cloud, CI) it is skipped, and says so: a skip that prints nothing
-# reads as a pass.
-[group('gate')]
-test-model:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -n "{{ hf_cache }}" ] && [ -d "{{ hf_cache }}/hub/{{ embed_model_dir }}" ]; then
-        uv run pytest -n auto --dist loadgroup -q -p no:cov -m model
-    else
-        echo "test-model: SKIPPED -- {{ embed_model_dir }} is not in the Hugging Face cache; the real-model layer did not run"
-    fi
-
 # The long-running tests (`slow`): each says why it takes over 3.5 s. Outside the gate; run it
 # when you touch what they cover. An empty layer (pytest exit 5) is not a failure.
 test-slow:
@@ -200,7 +182,8 @@ archlint:
 # The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
 # `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,
 # `just eval retrieval` one. Never part of `check`: they load real models (minutes, gigabytes).
-# Reports: `.eval/<name>/`. The retrieval eval loads the embedding model (~1 min).
+# Reports: `.eval/<name>/`. The retrieval eval loads the embedding model (~1 min); the models eval
+# (`evals/models/`) pulls what the cache misses, then checks both models on their real weights.
 eval *names:
     #!/usr/bin/env bash
     set -euo pipefail

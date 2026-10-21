@@ -1,12 +1,12 @@
 """The cold vault, served once per session over the in-memory fastmcp Client.
 
 Session-scoped because building it costs: the boot graph index over ~900 files, and on
-the first text question the search index, which loads the embedding model. The search
-index is brought up warm (lexical build, then every embedding), as a server has it once
+the first text question the search index, embedded by the suite's fake (`A2KAY_FAKE_MODELS`). The
+search index is brought up warm (lexical build, then every embedding), as a server has it once
 its search-warm service has drained: a cold index runs hybrid as keyword-only, and the
 contracts measure the server agents meet, not its first seconds. Every module
 here carries `xdist_group("coldvault")` and the justfile runs `--dist loadgroup`, so one
-worker builds one vault and pays one model load, instead of every worker building its own.
+worker builds one vault and one index, instead of every worker building its own.
 """
 
 from __future__ import annotations

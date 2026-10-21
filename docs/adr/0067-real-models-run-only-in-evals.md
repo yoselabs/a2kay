@@ -16,7 +16,7 @@ updated: 2026-10-21
    with fake models only (`A2KAY_FAKE_MODELS`). A test that only *depends* on a model —
    an integration or use-case test that searches — fakes it: what it checks is a2kay's
    behaviour, not what the model ranks.
-2. **What needs a real model is an eval, not a test.** Model checks (the `model` layer today),
+2. **What needs a real model is an eval, not a test.** Model checks (the former `model` layer, now `evals/models/`, `just eval models`),
    the retrieval eval (`evals/retrieval/`, `just eval retrieval`; formerly `tests/retrieval_eval/`) and model comparisons
    such as a reranker swap live in `evals/`: a sub-project of this repository, one folder per
    eval, run by `just eval <name>` (and `just eval` for all), never collected by the gate's
@@ -46,7 +46,9 @@ updated: 2026-10-21
 
 - Supersedes the 2026-10-11 rule that `just check` runs `test-model` where the cache exists
   (AGENTS.md §1, `pyproject.toml` markers).
-- The `model` marker goes once its tests have moved to `evals/`.
+- The `model` marker and `just test-model` are gone: each `model` test either moved to
+  `evals/models/` (it checked what the model embeds, or the real pull) or runs on the fake in the
+  gate (it needed a model only on the way).
 
 ## History
 
@@ -54,3 +56,4 @@ updated: 2026-10-21
   separate pipeline; isolate every test that needs a real model; evaluations get their own
   sub-project and pipelines"). The layout (`evals/`, `just eval`, `evals.yml`) is the
   orchestrator's proposal, for the owner to confirm.
+- 2026-10-21: the `model` layer became the `models` eval (a2kay-3zs1.3); the marker is gone.

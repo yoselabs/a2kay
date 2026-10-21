@@ -33,7 +33,7 @@ Feature: Find, then read
     When the agent finds "volcano"
     Then nothing is found
 
-  @pending @model
+  @pending
   Scenario: A question in the agent's words, with another wording, leads to the decision and its evidence
     Given an assessment "Tide tables lag a week" with:
       """
@@ -56,7 +56,7 @@ Feature: Find, then read
     Then the section text contains "We cache the tide tables for one day."
     And the section text does not contain "Lookups are slow."
 
-  @pending @model @bug:a2kay-ge5f
+  @pending @bug:a2kay-ge5f
   Scenario: Rows only close in meaning are counted as related, never in the total
     Given a decision "Cache tide tables for a day" with:
       """

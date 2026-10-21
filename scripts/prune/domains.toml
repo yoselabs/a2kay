@@ -16,7 +16,7 @@ skip = [
     "tests/test_owner_login_item.py",
 ]
 
-# Marks that stay out of every mutation run: a real model, launchd or the menubar, and tests that
+# Marks that stay out of every mutation run: launchd or the menubar, and tests that
 # wait on real time (under a mutant they hang until the timeout). Leaving a test out is the safe
 # direction both ways: it is never deleted, and the kept set loses its kills, which can only make
 # a candidate look more unique. `git` stays in: git is cheap in the container, and without it the
@@ -24,7 +24,7 @@ skip = [
 # contexts run follows child processes (scripts/prune/coverage.toml) and a mutant reaches them
 # through the inherited MUTANT_UNDER_TEST and PYTHONPATH, so the scenarios that start a2kay as a
 # child count; a hang there is a timeout, which stage B counts as detected.
-exclude_marks = ["model", "macos", "slow"]
+exclude_marks = ["macos", "slow"]
 
 [domains.entities]
 modules = [

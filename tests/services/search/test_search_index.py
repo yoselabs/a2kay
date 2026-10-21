@@ -1,4 +1,7 @@
-"""Embedding + index + hybrid query (loads the bge model once for the module)."""
+"""Embedding + index + hybrid query, on the suite's fake embedder (`A2KAY_FAKE_MODELS`).
+
+What the real model embeds is the `models` eval (`evals/models/`, `just eval models`).
+"""
 
 from __future__ import annotations
 
@@ -16,8 +19,6 @@ from tests._helpers import assessment_uri, statements_field
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-pytestmark = pytest.mark.model
 
 
 def _schemas() -> dict[str, EntityType]:
@@ -60,17 +61,6 @@ def _count(store: SearchStore, sql: str) -> int:
     row = store._conn.execute(sql).fetchone()
     assert row is not None
     return int(row[0])
-
-
-def test_embed_shape_and_a_query_prompted_apart_from_a_passage() -> None:
-    docs = embed.embed_documents(["hello world", "another passage"])
-    assert len(docs) == 2
-    assert all(len(v) == embed.EMBED_DIM for v in docs)
-    # embeddinggemma prompts a query and a passage differently: the same text lands close, not equal
-    raw = embed.embed_documents(["token bucket"])[0]
-    q = embed.embed_query("token bucket")
-    assert len(q) == embed.EMBED_DIM
-    assert 0.5 < sum(a * b for a, b in zip(q, raw, strict=True)) < 0.9999
 
 
 def test_rrf_fuses_and_orders() -> None:

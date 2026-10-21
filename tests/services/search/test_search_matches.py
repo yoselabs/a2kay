@@ -21,9 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-# One worker for the module: its warm `store` embeds the corpus with the real model, and each
-# worker that took a test built its own (~16 s of setup per test, 2026-10-11).
-pytestmark = [pytest.mark.model, pytest.mark.xdist_group("search-matches")]
+# One worker for the module: its two stores are built once, not once per worker that took a test.
+pytestmark = pytest.mark.xdist_group("search-matches")
 
 _TYPES = ("research", "project", "conversation", "decision")
 

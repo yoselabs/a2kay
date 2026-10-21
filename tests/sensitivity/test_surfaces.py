@@ -100,7 +100,6 @@ def test_find_rows_name_no_withheld_neighbour_and_count_no_withheld_child(rig: R
     assert reply.leaked() == []
 
 
-@pytest.mark.model
 def test_text_search_never_ranks_a_withheld_entity(rig: Rig) -> None:
     reply = rig.call("find", {"text": "decided"})
     shown = _refs(reply.data["items"])
@@ -110,7 +109,6 @@ def test_text_search_never_ranks_a_withheld_entity(rig: Rig) -> None:
     assert reply.leaked() == []
 
 
-@pytest.mark.model
 def test_sensitive_chunks_do_not_crowd_out_normal_hits(tmp_path: Path) -> None:
     rig = build(tmp_path)
     e = rig.c.entity_router
@@ -324,7 +322,6 @@ def test_the_internal_spoke_sees_normal_only(rig: Rig) -> None:
     assert rig.refs["decision"] in rows
 
 
-@pytest.mark.model
 def test_a_passage_masks_a_link_to_a_withheld_entity(rig: Rig) -> None:
     reply = rig.call("find", {"text": "Checked"})
     (row,) = [r for r in reply.data["items"] if r["ref"] == rig.refs["note"]]

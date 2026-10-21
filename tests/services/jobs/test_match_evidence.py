@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import pytest
-
 from a2kay.bootstrap.jobs import match_evidence
 from a2kay.jobsdk.ctx import JobContext
 from tests._helpers import latest, run
@@ -18,6 +16,8 @@ from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from a2kay.app import Components
 
@@ -195,7 +195,6 @@ def test_open_asks_are_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert len(w.asks()) == 2, "an answer makes room for one more"
 
 
-@pytest.mark.model
 def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:
     w = _world(tmp_path)
     w.assessment("Robin signed the Zorptastic offer")
