@@ -100,9 +100,15 @@ def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.Monkey
         service = make_fs_watcher_service(components, debounce_ms=200)
         svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         try:
-            await asyncio.sleep(0.4)
-            await components.entity_router.create(type_="note", id_="mine", title="Mine")
-            await asyncio.sleep(1.5)  # well past the debounce
+            # watchfiles says nothing when its watch is armed, so a fixed warm-up raced it (a2kay-ylvb's
+            # faster writes lost that race): a2kay writes again until the watcher has seen one of its
+            # writes, and every one of them must be dropped as its own echo.
+            for n in range(20):
+                await components.entity_router.create(type_="note", id_=f"mine-{n}", title=f"Mine {n}")
+                await asyncio.sleep(0.5)  # past the 200 ms debounce
+                if bursts:
+                    break
+            await asyncio.sleep(0.5)  # any late echo of the last write
         finally:
             svc_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -111,7 +117,7 @@ def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.Monkey
     asyncio.run(scenario())
     assert bursts, "the watcher never saw the create's burst, so the filter was not exercised"
     assert calls == []
-    assert seen == ["created"], "the watcher published an echo of a2kay's own create"
+    assert seen and set(seen) == {"created"}, "the watcher published an echo of a2kay's own create"
 
 
 def test_hand_edit_reconciles_only_its_path(tmp_path: Path) -> None:
