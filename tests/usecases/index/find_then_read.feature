@@ -232,16 +232,6 @@ Feature: Find, then read
     Then the result field "semantic" is not set
 
   @bug:a2kay-6x01.32
-  Scenario: A miss is said without rows that are only close in meaning
-    When the search index embeds every chunk
-    And the agent finds "qqxzvk flarb"
-    Then nothing is found
-    And the result field "total" is "0"
-    And the result field "related" is not set
-    And the result field "filter.text" is "qqxzvk flarb"
-    And the result is under 400 bytes
-
-  @bug:a2kay-6x01.32
   Scenario: Compact rows of a text query keep the kind, how each row matched and the words it lacks
     Given a project "Quay repairs" with id "9" and body:
       """
@@ -343,3 +333,10 @@ Feature: Find, then read
       {"type": "project"}
       """
     Then "project/7" is among the results
+
+  @bug:a2kay-6x01.37
+  Scenario: A miss says nothing matched and lists what is nearest in meaning, marked related
+    When the search index embeds every chunk
+    And the agent finds "qqxzvk flarb"
+    Then the result field "total" is "0"
+    And the result field "items.0.match" is "related"

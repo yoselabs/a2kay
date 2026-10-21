@@ -39,9 +39,9 @@ everything.
    refused at once with `index_building` (the stage, how far it is, and that structured find works now); it
    starts the build if none runs and never holds the request for it. A text page carries `semantic: off`
    (no chunk embedded) or `partial` while the meaning leg is not whole, and nothing once it is.
-5. **A miss lists no row only the meaning leg found.** On a page with `total` 0, a `related` row stays only
-   when a keyword or the graph leg backs it (it holds a word of a wording, or the graph ties it to the
-   question); the nearest neighbours of a nonsense word are not listed. `rows: compact` keeps `type`, `match`
+5. **A miss says so and still lists what is nearest in meaning.** A page with `total` 0 lists its `related`
+   rows, each marked `related`: a paraphrase shares no word with its answer, so meaning is its only
+   evidence. `rows: compact` keeps `type`, `match`
    and `missing` on a text query. Question boilerplate ("decide", "choose") and Russian function words are
    dropped with the stopwords before terms are counted, so they are never `missing`.
 6. **Silent empties are refused with the fix.** A `@class` on a free-text field that other kinds give that class,
@@ -49,6 +49,11 @@ everything.
    naming the kind, the field and what to write.
 
 ## Rejected
+
+- Dropping a miss's meaning-only rows unless a word or the graph backs them, or below a reranker score:
+  measured on the real-model retrieval eval (2026-10-21), it cut paraphrase nDCG@10 0.83 -> 0.56 and recency
+  0.66 -> 0.54, and no score cutoff separates a nonsense query's rows (best 0.010-0.012) from real
+  paraphrase answers (as low as 0.009).
 
 - **Boosting partial matches inside the related ranking.** The reranker reorders the related pool
   by meaning and would put a partial match back behind a semantic one; a tier of its own says
