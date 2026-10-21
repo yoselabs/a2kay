@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 def test_the_checks_import_and_are_collected_by_name() -> None:
     names = [n for n in vars(checks) if n.startswith("test_")]
     assert "test_a_real_pull_leaves_both_models_loadable_offline_at_their_pins" in names
-    assert len(names) == 7
+    assert "test_the_reranker_puts_the_answering_passage_first_in_english_and_russian" in names
+    assert len(names) == 8
 
 
 def test_the_report_names_each_check_and_the_ones_that_did_not_pass(tmp_path: Path) -> None:
