@@ -15,7 +15,7 @@ from pytest_bdd import given, parsers, when
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
 from a2kay.menubar.state_view import menu_model
-from a2kay.owner.daemon import Health, OwnerDaemon
+from a2kay.owner.daemon import Health, OwnerDaemon, stage_health
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
@@ -45,6 +45,8 @@ class _Supervised:
     daemon: OwnerDaemon
     dies_on_start: bool
     answering: bool = True
+    #: The stage the server answers on /healthz before it is ready, while it has one.
+    stage: str | None = None
     children: list[_Child] = field(default_factory=list)
 
 
@@ -54,7 +56,7 @@ def _supervised(agent: Agent) -> _Supervised:
     return found
 
 
-@given(parsers.re(r"a supervised server that (?P<behaviour>comes up|dies on every start)"))
+@given(parsers.re(r"a supervised server that (?P<behaviour>comes up|dies on every start|pulls its models before it comes up)"))
 def _supervised_server(agent: Agent, behaviour: str) -> None:
     log = agent.root / "daemon.log"
     holder: dict[str, _Supervised] = {}
@@ -67,7 +69,12 @@ def _supervised_server(agent: Agent, behaviour: str) -> None:
         return child
 
     def probe() -> Health:
-        return Health("up", version="test") if holder["it"].answering else Health("down", reason="probe timed out")
+        sup = holder["it"]
+        if sup.stage is not None:
+            # What the real probe reads off /healthz while the server is in a stage short of ready.
+            progress = {"done": 120_000_000, "total": 2_288_800_000}
+            return stage_health({"ready": False, "stage": "models", "message": sup.stage, "progress": progress})
+        return Health("up", version="test") if sup.answering else Health("down", reason="probe timed out")
 
     def sleep(seconds: float) -> None:
         agent.clock.offset += timedelta(seconds=seconds)
@@ -80,7 +87,8 @@ def _supervised_server(agent: Agent, behaviour: str) -> None:
         sleep=sleep,
         clock=lambda: agent.clock.now().timestamp(),
     )
-    holder["it"] = _Supervised(daemon=daemon, dies_on_start=behaviour == "dies on every start")
+    pulling = "pulling 3 model file(s), 2288.8 MB" if behaviour.startswith("pulls") else None
+    holder["it"] = _Supervised(daemon=daemon, dies_on_start=behaviour == "dies on every start", stage=pulling)
     agent.extra["supervised"] = holder["it"]
     agent.extra["server start count"] = lambda: len(holder["it"].children)
     agent.extra["menu bar"] = lambda: dataclasses.asdict(menu_model(daemon.state, version=daemon.version, reason=daemon.reason))
@@ -101,6 +109,11 @@ def _conflict_message(agent: Agent) -> str:
         raise AssertionError(msg)
     finally:
         os.close(held)
+
+
+@when("the server finishes pulling its models")
+def _models_pulled(agent: Agent) -> None:
+    _supervised(agent).stage = None
 
 
 @when("the owner starts the server from the menu bar")

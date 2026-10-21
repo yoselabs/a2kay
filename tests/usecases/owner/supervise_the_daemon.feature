@@ -44,6 +44,20 @@ Feature: Supervise the daemon
     And the menu bar field "restart_enabled" is "true"
     And the server start count is "1"
 
+  @bug:a2kay-k2pq
+  Scenario: A server still pulling its models is waited for past the start timeout and never restarted
+    Given a supervised server that pulls its models before it comes up
+    When the owner starts the server from the menu bar
+    And the supervisor checks the server every second for 600 seconds
+    Then the menu bar field "status_line" contains "starting"
+    And the menu bar field "status_line" contains "models: pulling 3 model file(s)"
+    And the menu bar field "restart_enabled" is "true"
+    And the server start count is "1"
+    When the server finishes pulling its models
+    And the supervisor checks the server once
+    Then the menu bar field "status_line" contains "up"
+    And the server start count is "1"
+
   Scenario: Starting again never spawns over a live server
     Given a supervised server that comes up
     When the owner starts the server from the menu bar

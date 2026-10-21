@@ -9,10 +9,12 @@ the serve command pins the vault, and the menu's token and snippet read the layo
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, override
+
+import pytest
 
 from a2kay.core.layout import VaultLayout
-from a2kay.owner.daemon import DaemonState, Health, OwnerDaemon
+from a2kay.owner.daemon import DaemonState, Health, OwnerDaemon, stage_health
 from a2kay.transport.server_token import resolve_server_token
 
 if TYPE_CHECKING:
@@ -196,3 +198,66 @@ def test_supervise_leaves_version_skew_untouched() -> None:
     assert d.supervise() is DaemonState.skewed
     assert len(spawned) == 1  # never respawned — other sessions may be attached
     assert spawned[0].alive
+
+
+_PULLING = "pulling 3 model file(s), 2288.8 MB"
+_RECOVERING = "committing what the last run left"
+
+
+@pytest.mark.parametrize(
+    ("body", "health"),
+    [
+        (
+            {"ready": False, "stage": "models", "message": _PULLING, "progress": {"done": 120_000_000, "total": 2_288_800_000}},
+            Health("starting", version="1.0", reason=f"models: {_PULLING} (5%)"),
+        ),
+        (
+            {"ready": False, "stage": "recovering", "message": _RECOVERING},
+            Health("starting", version="1.0", reason=f"recovering: {_RECOVERING}"),
+        ),
+        (
+            {"ready": False, "stage": "refused", "message": "no vault at /vault"},
+            Health("down", version="1.0", reason="refused: no vault at /vault"),
+        ),
+        (
+            {"ready": True, "stage": "ready", "message": "ready"},
+            Health("down", version="1.0", reason="ready on /healthz but the agent surface does not answer"),
+        ),
+        ({"unexpected": 1}, Health("down", reason="/healthz answered without a stage")),
+    ],
+)
+def test_a_healthz_stage_short_of_ready_is_starting_with_what_it_waits_for(body: dict[str, object], health: Health) -> None:
+    """A server pulling models or recovering answers /healthz but not MCP: it is starting, not down (a2kay-k2pq)."""
+    assert stage_health({**body, "version": "1.0"} if "stage" in body else body) == health
+
+
+def test_the_probe_reads_the_stage_off_healthz_when_the_agent_surface_does_not_answer(tmp_path: Path) -> None:
+    """A real loopback server answering every path 503 with a stage, as serve does before it publishes MCP."""
+    import http.server  # noqa: PLC0415
+    import threading  # noqa: PLC0415
+
+    body = json.dumps({"ready": False, "stage": "models", "message": _PULLING, "version": "1.0"}).encode()
+
+    class _Stage(http.server.BaseHTTPRequestHandler):
+        def _answer(self) -> None:
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            _ = self.wfile.write(body)
+
+        do_GET = do_POST = _answer  # noqa: N815 — http.server's own spelling
+
+        @override
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Stage)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path / "config")
+        daemon = OwnerDaemon(port=server.server_address[1], layout=layout, spawn=FakeProc)
+        assert daemon._default_probe() == Health("starting", version="1.0", reason=f"models: {_PULLING}")
+    finally:
+        server.shutdown()
+        server.server_close()

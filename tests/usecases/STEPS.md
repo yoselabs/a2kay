@@ -228,6 +228,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
+| `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |
 | `a caller reaches the server with {credential}` | implemented | one MCP `initialize` to the HTTP server's URL with or without the agent token, and the `Host` header it names (the URL's own when it names none); the status is the `server status` |

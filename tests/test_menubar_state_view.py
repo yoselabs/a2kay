@@ -25,9 +25,8 @@ def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
     assert model.restart_enabled is True
 
 
-def test_idle_and_transitional_states_disable_restart() -> None:
+def test_idle_and_stopping_disable_restart() -> None:
     assert menu_model(DaemonState.idle).restart_enabled is False
-    assert menu_model(DaemonState.starting).restart_enabled is False
     assert menu_model(DaemonState.stopping).restart_enabled is False
 
 
@@ -142,3 +141,11 @@ def test_unresponsive_has_its_own_glyph_and_line_and_stays_restartable() -> None
     assert model.status_line.endswith("— not answering: probe timed out")
     assert model.restart_enabled is True  # the human's way out of a stuck server
     assert model.sync_enabled is False
+
+
+def test_starting_names_the_stage_it_waits_for_and_stays_restartable() -> None:
+    """A stage can last many minutes (a model pull on a slow link); one that is stuck is restarted by hand."""
+    model = menu_model(DaemonState.starting, reason="models: pulling 3 model file(s), 2288.8 MB (5%)")
+    assert model.title == "◐"
+    assert model.status_line.endswith(" — models: pulling 3 model file(s), 2288.8 MB (5%)")
+    assert model.restart_enabled

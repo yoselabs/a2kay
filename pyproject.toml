@@ -231,7 +231,7 @@ dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "package
 mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "mcp-clients-v0.1.0" }
 any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "any-frontmatter-v0.1.0" }
 event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "event-bus-v0.1.0" }
-any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "any-proc-v0.1.1" }
+any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "any-proc-v0.2.0" }
 # llama-cpp-python on Linux x86_64 comes from its project's CPU wheel index: PyPI has only the
 # sdist, a five-minute compile per image build. The wheel is portable (AVX2, no AVX-512, the
 # same as a GGML_NATIVE=OFF build) and bundles its OpenMP runtime. Elsewhere (macOS: Metal,

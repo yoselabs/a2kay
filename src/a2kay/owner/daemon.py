@@ -15,8 +15,11 @@ maps `state` → icon and clicks → these methods); everything testable lives h
 
 from __future__ import annotations
 
+import json
 import sys
 import time
+import urllib.error
+import urllib.request
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -25,7 +28,7 @@ from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
@@ -263,13 +266,55 @@ class OwnerDaemon:
 
         try:
             version = asyncio.run(_probe())
-        except Exception as exc:  # noqa: BLE001 — any connect/attach failure ⇒ the daemon is down
-            return Health("down", reason=f"unreachable ({type(exc).__name__})")
+        except Exception as exc:  # noqa: BLE001 — any connect/attach failure ⇒ ask /healthz what it waits for
+            body = self._healthz()
+            return stage_health(body) if body is not None else Health("down", reason=f"unreachable ({type(exc).__name__})")
         try:
             check_attach_version(build_identity(), version)
         except ServerVersionSkewError as exc:
             return Health("skewed", version=version, reason=str(exc))
         return Health("up", version=version)
 
+    def _healthz(self) -> Mapping[str, object] | None:
+        """The child's ``/healthz`` body, or None when nothing answers it."""
+        url = f"http://{self.host}:{self.port}/healthz"
+        # No proxy: the child listens on this host.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(url, timeout=2.0) as reply:
+                raw: bytes = reply.read()
+        except urllib.error.HTTPError as exc:
+            raw = exc.read()  # 503: the server answers, and waits for the stage it names
+        except OSError:
+            return None
+        try:
+            body: object = json.loads(raw)
+        except ValueError:
+            return None
+        return body if isinstance(body, dict) else None
 
-__all__ = ["DaemonState", "Health", "OwnerDaemon"]
+
+def stage_health(body: Mapping[str, object]) -> Health:
+    """The verdict a ``/healthz`` body gives while the agent surface does not answer (a2kay-k2pq).
+
+    A server pulling its models, cloning or recovering answers ``/healthz`` and nothing else:
+    it is ``starting``, named by its stage and progress, and the supervisor waits for it
+    however long the stage takes. A refused start is ``down`` (the child is about to exit).
+    """
+    version = body.get("version")
+    version = version if isinstance(version, str) else None
+    stage, message = body.get("stage"), body.get("message")
+    if not isinstance(stage, str):
+        return Health("down", version=version, reason="/healthz answered without a stage")
+    if stage == "ready":
+        return Health("down", version=version, reason="ready on /healthz but the agent surface does not answer")
+    reason = f"{stage}: {message}" if isinstance(message, str) and message else stage
+    progress = body.get("progress")
+    if isinstance(progress, dict):
+        done, total = progress.get("done"), progress.get("total")
+        if isinstance(done, int) and isinstance(total, int) and total > 0:
+            reason += f" ({done * 100 // total}%)"
+    return Health("down" if stage == "refused" else "starting", version=version, reason=reason)
+
+
+__all__ = ["DaemonState", "Health", "OwnerDaemon", "stage_health"]

@@ -120,7 +120,7 @@ requires-dist = [
     { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=any-file-v0.2.0" },
     { name = "any-frontmatter", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=any-frontmatter-v0.1.0" },
     { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.3.1" },
-    { name = "any-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.1.1" },
+    { name = "any-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.2.0" },
     { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.5.0" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.7.0" },
     { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=asgi-token-gate-v0.1.0" },
@@ -236,8 +236,8 @@ dependencies = [
 
 [[package]]
 name = "any-proc"
-version = "0.1.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.1.1#7118e15535b5c837f02bb1d6193a3bdb6b6049ac" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.2.0#2d24bf8c3b2564a6ca95cfabf4403dd76920a82a" }
 
 [[package]]
 name = "anyascii"

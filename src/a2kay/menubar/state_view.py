@@ -32,9 +32,12 @@ _GLYPHS = {
     DaemonState.stopping: "◌",
 }
 
-# Restart is offered only from a settled state, never mid-transition. `conflict` is
+# Restart is offered only from a settled state, never mid-transition. `starting` counts: a stage
+# can last many minutes (a model pull on a slow link), and a stuck one is restarted by hand. `conflict` is
 # restartable by hand (once the other owner is gone) even though the auto-loop won't.
-_RESTARTABLE = frozenset({DaemonState.up, DaemonState.unresponsive, DaemonState.down, DaemonState.skewed, DaemonState.conflict})
+_RESTARTABLE = frozenset(
+    {DaemonState.starting, DaemonState.up, DaemonState.unresponsive, DaemonState.down, DaemonState.skewed, DaemonState.conflict}
+)
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,8 @@ def menu_model(
     """Map a daemon snapshot to the shell's icon, info row, and Restart availability.
 
     The info row reads ``instance · state · version · :port``; a `down`/`conflict` state
-    appends its human reason so the failure is legible from the menu. A `skewed` state gets
+    appends its human reason so the failure is legible from the menu, and `starting` the stage
+    the server waits for. A `skewed` state gets
     its own line instead. Below it: the vault, the inbox, and one line per client.
     """
     line = " · ".join((instance, str(state), version or "—", f":{port}"))
@@ -76,6 +80,8 @@ def menu_model(
         line += f" — {reason}"
     if state is DaemonState.conflict:
         line += " — quit it, then Restart"
+    if reason and state is DaemonState.starting:
+        line += f" — {reason}"
     if state is DaemonState.unresponsive:
         line += " — not answering" + (f": {reason}" if reason else "")
     # The daemon glyph is not changed by any alert: the server is up, history needs a hand.
