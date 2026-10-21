@@ -37,6 +37,9 @@ After a pin bump: `uv run just tools`. Recipe: blueprint's `recipes/pre-commit-c
 ## CI
 
 CI runs `just check` and nothing else of its own. A CI step missing from `just check` is a gate gap: move it in.
+The one split: CI runs `just check` on three runners at once, each with `A2KAY_TEST_SHARD=i/3` (its third of
+the suite), and a last job runs `just coverage-floor` over the three shards' combined coverage. A shard
+skips only the floor, which a slice of the suite cannot judge.
 
 ## Adding a check
 

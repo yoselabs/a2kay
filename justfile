@@ -117,11 +117,19 @@ tools:
 # each `xdist_group` on one worker: the cold-vault contracts (`tests/contracts/`) then build one
 # vault and load the embedding model once, not once per worker. Coverage via
 # `coverage run -m pytest` (NOT the pytest-cov plugin: it breaks duckdb's lazy C-extension import).
+#
+# CI splits this step across runners (`A2KAY_TEST_SHARD=i/n`, `tests/_shard.py`, a2kay-clhm): a shard's
+# coverage is a slice of the whole, so a shard keeps its combined `.coverage` and leaves the floor to
+# `coverage-floor`, which CI runs once over every shard's data.
 [group('gate')]
 test:
     rm -f .coverage .coverage.*
     COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
     uv run coverage combine -q
+    [ -n "${A2KAY_TEST_SHARD:-}" ] || {{ just_executable() }} coverage-floor
+
+# The coverage floor over the combined `.coverage` (one run's, or every CI shard's after `coverage combine`).
+coverage-floor:
     uv run coverage report --fail-under=90
 
 # The inner loop: the gate's run without coverage (~13% faster), and any pytest arguments after it:
