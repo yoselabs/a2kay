@@ -433,9 +433,9 @@ runtime-evaluated-decorators = [
 # The filing eval's fixture is prose rows (names, notes, project blurbs), one record per line; its
 # tests spell the Cyrillic aliases the fixture carries. `mcp_tap.py` is a script the MCP client
 # starts as a child process, not a test: it spawns the server it taps.
-"tests/filing_eval/fixture.py" = ["E501"]
-"tests/filing_eval/test_fixture.py" = ["RUF001"]
-"tests/filing_eval/mcp_tap.py" = ["TID251"]
+"evals/filing/fixture.py" = ["E501"]
+"tests/evals/test_filing_fixture.py" = ["RUF001"]
+"evals/filing/mcp_tap.py" = ["TID251"]
 # The rumps menu-bar shell: callback signatures (`sender`) are framework-dictated.
 "src/a2kay/menubar/app.py" = ["ARG002"]
 

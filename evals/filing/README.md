@@ -3,10 +3,12 @@
 Cold agents file fictional call, 1:1 and dictation material into a generated ~345-entity vault; a script
 counts what they left. It replaces the scratch scripts of evals 1 and 2. Run by hand, **outside
 `just check`** (a run needs a model-driven agent; nothing here calls one). Only the log parsers, the
-fixture plan and the answer key's consistency are tested in the gate (`test_measure.py`, `test_fixture.py`).
+fixture plan and the answer key's consistency are tested in the gate (`tests/evals/test_filing_measure.py`, `test_filing_fixture.py`).
 
-It lives under `tests/` beside `tests/retrieval_eval/`, the repo's other by-hand eval, so it is linted,
-type-checked and covered by the same gate; `just eval-filing <subcommand>` is the entry point.
+It lives under `evals/` with the other evals (ADR 0067), so it is linted and type-checked with them; its
+parser and fixture tests are `tests/evals/test_filing_*.py`. It fits the convention loosely: it calls no
+model itself and has subcommands, not one `--out-dir` run, so `just eval filing` only reports SKIPPED and
+`just eval-filing <subcommand>` is the entry point.
 
 ## What is in it
 

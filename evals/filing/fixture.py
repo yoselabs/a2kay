@@ -44,7 +44,7 @@ _ORGS = (
 )  # fmt: skip
 
 #: The cast the four tasks name: (id, title, employer, aliases, note).
-_CAST = (
+_CAST: tuple[tuple[str, str, str, list[str], str], ...] = (
     (OWNER, "Robin Vale", "fabrikam", ["Robin", "R. Vale"], "The owner. Solution architect at Fabrikam, leads the phantom listings PoC."),
     ("alex-marlowe", "Alex Marlowe", "acme", ["Alex M."], "Acme VP, sponsor of the phantom listings audit."),
     ("kim-hartwell", "Kim Hartwell", "acme", ["Kim"], "Acme operations; attends the sponsor calls."),
@@ -486,7 +486,7 @@ def _chunks(items: list[Item]) -> list[list[Item]]:
         n = len(json.dumps(item, ensure_ascii=False))
         if cur and (size + n > _BATCH_BYTES or len(cur) >= 100):
             out.append(cur)
-            cur, size = [], 0
+            cur, size = list[Item](), 0
         cur.append(item)
         size += n
     if cur:

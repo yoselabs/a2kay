@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.filing_eval import mcp_tap
-from tests.filing_eval.measure import (
+from evals.filing import mcp_tap
+from evals.filing.__main__ import main
+from evals.filing.measure import (
     Call,
     Entity,
     classify_error,
@@ -28,7 +29,7 @@ from tests.filing_eval.measure import (
     refs_of,
     split_frontmatter,
 )
-from tests.filing_eval.runs import commit_housekeeping
+from evals.filing.runs import commit_housekeeping
 
 _OUT = """=== rc=0 args=intro
 {"map":{}}
@@ -281,3 +282,8 @@ def test_commit_housekeeping_leaves_a_clean_tree_and_commits_once(tmp_path: Path
     assert commit_housekeeping(tmp_path) is True
     assert subprocess.run(["git", "-C", str(tmp_path), "status", "--porcelain"], capture_output=True, text=True, check=True).stdout == ""
     assert commit_housekeeping(tmp_path) is False
+
+
+def test_a_bare_run_says_skipped(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--out-dir", ".eval/filing"]) == 0
+    assert "SKIPPED" in capsys.readouterr().out

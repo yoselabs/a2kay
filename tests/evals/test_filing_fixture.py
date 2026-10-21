@@ -7,8 +7,8 @@ import re
 
 import pytest
 
-from tests.filing_eval.fixture import TARGET, build_plan, entity_count, kinds_in, seed_vault
-from tests.filing_eval.runs import HERE, load_key
+from evals.filing.fixture import TARGET, build_plan, entity_count, kinds_in, seed_vault
+from evals.filing.runs import HERE, load_key
 
 _KINDS = {
     "ask",

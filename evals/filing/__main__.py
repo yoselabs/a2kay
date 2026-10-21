@@ -1,4 +1,4 @@
-"""`python -m tests.filing_eval` (or `just eval-filing`): vault | prepare | batch | measure. See README.md."""
+"""`python -m evals.filing` (or `just eval-filing`): vault | prepare | batch | measure. See README.md."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import json
 import sys
 from pathlib import Path
 
-from tests.filing_eval.measure import RunReport, group_table, measure_run, unit_table
-from tests.filing_eval.runs import COHORTS, INDEXES, REPO, build_template, load_key, prepare_run, run_command
+from evals.filing.measure import RunReport, group_table, measure_run, unit_table
+from evals.filing.runs import COHORTS, INDEXES, REPO, build_template, load_key, prepare_run, run_command
 
 
 def _vault(args: argparse.Namespace) -> int:
@@ -67,8 +67,9 @@ def _measure(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="python -m tests.filing_eval", description=__doc__)
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    parser = argparse.ArgumentParser(prog="python -m evals.filing", description=__doc__)
+    parser.add_argument("--out-dir", help="`just eval` passes this; a bare run has nothing to score, so it says SKIPPED")
+    sub = parser.add_subparsers(dest="cmd")
     v = sub.add_parser("vault", help="build the template vault (~345 fictional entities)")
     v.add_argument("--out", required=True)
     v.add_argument("--seed", type=int, default=7)
@@ -101,6 +102,9 @@ def main(argv: list[str]) -> int:
     m.add_argument("--show-pairs", action="store_true", help="show which entity each key unit was paired with")
     m.set_defaults(fn=_measure)
     args = parser.parse_args(argv)
+    if args.cmd is None:
+        print("SKIPPED: the filing eval needs a model-driven agent to do the filing; see evals/filing/README.md for the subcommands")
+        return 0
     code: int = args.fn(args)
     return code
 

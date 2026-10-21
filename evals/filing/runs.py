@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING, Any
 
 from ruamel.yaml import YAML
 
-from tests.filing_eval.fixture import build_plan, seed_vault
-from tests.filing_eval.measure import hash_tree, read_entities
+from evals.filing.fixture import build_plan, seed_vault
+from evals.filing.measure import hash_tree, read_entities
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
