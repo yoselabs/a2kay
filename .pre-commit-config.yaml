@@ -101,6 +101,27 @@ repos:
     language: system
     files: (^|/)[^/]*compose[^/]*\.ya?ml$
     stages: [pre-commit]
+  - id: yamlfmt
+    name: yamlfmt
+    # The staged compose files formatted (`yamlfmt <file>` rewrites one); `just images` checks every tracked one.
+    entry: yamlfmt -lint
+    language: system
+    files: (^|/)[^/]*compose[^/]*\.ya?ml$
+    stages: [pre-commit]
+  - id: compose-check
+    name: compose config and digest pins
+    # The staged compose files: Compose's schema check and every image pinned by digest; `just images` runs the same.
+    entry: uv run --frozen just compose-check
+    language: system
+    files: (^|/)[^/]*compose[^/]*\.ya?ml$
+    stages: [pre-commit]
+  - id: typos
+    name: typos
+    # The staged compose files spelled; `just spell` runs the same over every tracked one.
+    entry: typos
+    language: system
+    files: (^|/)[^/]*compose[^/]*\.ya?ml$
+    stages: [pre-commit]
 - repo: local
   hooks:
   - id: gate

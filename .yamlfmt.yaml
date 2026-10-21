@@ -1,0 +1,5 @@
+# yamlfmt (pinned in mise.toml) over the compose files: `just images` runs `yamlfmt -lint`, `yamlfmt <file>` rewrites.
+# The blueprint's compose formatter settings: a single blank line between blocks is kept.
+formatter:
+  type: basic
+  retain_line_breaks_single: true

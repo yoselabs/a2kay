@@ -11,19 +11,27 @@ before changing `compose.yml` or the `Dockerfile`.
 The `Dockerfile` is checked by `just images` (in `just check`): every image it pulls is pinned by
 digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns), hadolint passes it
 (`.hadolint.yaml` says why each ignored rule is ignored) and dockerfmt finds it formatted
-(`dockerfmt -w -n Dockerfile` rewrites it). The same step runs dclint over `compose.yml` with
-`--max-warnings 0` (`.dclintrc` holds any disabled rule with its reason; none is). prek hooks run
-hadolint, dockerfmt and dclint per commit. Dependabot (`.github/dependabot.yml`) proposes the
-base-image digest and action bumps. Docker's own schema check (`docker compose config`) is not set
-up: it needs the Docker CLI, which the dev box lacks; `just blueprint` lists the compose rows. For those, the workflow is the check: a broken file fails its build, smoke
-run or `compose publish`. How the build caches, and how to read it, is in
-[docs/shared-server.md](../shared-server.md), "Build speed".
+(`dockerfmt -w -n Dockerfile` rewrites it). The same step checks `compose.yml`:
+
+| role | tool (pinned in mise.toml) | fix |
+|---|---|---|
+| lint | dclint `--max-warnings 0` (`.dclintrc` holds any disabled rule with its reason; none is) | edit the file |
+| format | yamlfmt `-lint` (`.yamlfmt.yaml`) | `yamlfmt compose.yml` |
+| schema | `docker-compose config --no-interpolate -q` (`just compose-check`; the standalone Compose binary, no daemon) | edit the file |
+| pins | every `image:` is `name:tag@sha256:<64 hex>` (`just compose-check`), except a2kay's own image (rules below) | `crane digest <image:tag>` |
+| spelling | typos (`typos.toml`), in `just spell` | edit the word, or add it to `typos.toml` with its reason |
+
+prek hooks run hadolint, dockerfmt, dclint, yamlfmt, `compose-check` and typos per commit on the
+staged files. Dependabot (`.github/dependabot.yml`) proposes the base-image digest and action bumps.
+How the build caches, and how to read it, is in [docs/shared-server.md](../shared-server.md),
+"Build speed".
 
 ## Rules
 
 | rule | why |
 |---|---|
-| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The deploy sets the tag CI built, so the compose and the image come from one commit |
+| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The deploy sets the tag CI built, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `compose-check` exempts exactly this reference |
+| Any other image is `name:tag@sha256:<64 hex>` | A tag moves; a digest is the image that was tested |
 | A base image in the `Dockerfile` is pinned by tag and digest | A tag moves; a digest is the image the smoke run tested |
 | The dependency layer reads only the `lock` stage's export, never `pyproject.toml` or `src/` | Anything else it reads rebuilds every dependency when that changes; the workflow's cache check fails such a build |
 | A build arg that changes per commit (`A2KAY_BUILD_*`) is declared after the last layer | An `ARG` invalidates every step after its first use, on every commit |
