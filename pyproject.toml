@@ -38,6 +38,10 @@ dependencies = [
     # `[llamacpp]`: the embedder (`services/search/embed.py`) is embeddinggemma-300m as GGUF Q8_0 on
     # llama.cpp (Metal) — `anyembed.LlamaCppEmbedder`, with `anyembed.EmbeddingCache`.
     "anyembed[llamacpp]",
+    # Direct only so `[tool.uv.sources]` can name its index (uv reads sources for direct
+    # dependencies alone): on Linux x86_64 the project's prebuilt CPU wheel replaces a
+    # five-minute compile from the sdist, PyPI's only file (ADR 0066 decision 7).
+    "llama-cpp-python>=0.3.36,<0.4",
     # Direct: the related tier's cross-encoder (`services/search/rerank.py`) loads a
     # sequence classifier itself; `anyembed` only brings these in for its embedder.
     # The reranker seam is the `anyrerank` candidate (find-fuzzy-tier).
@@ -231,10 +235,20 @@ any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages
 # libraries the container (ADR 0066) and the dev box never use. macOS keeps PyPI's wheel
 # (Metal). `explicit`: only torch is read from that index, nothing else resolves there.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+# llama-cpp-python on Linux x86_64 comes from its project's CPU wheel index: PyPI has only the
+# sdist, a five-minute compile per image build. The wheel is portable (AVX2, no AVX-512, the
+# same as a GGML_NATIVE=OFF build) and bundles its OpenMP runtime. Elsewhere (macOS: Metal,
+# Linux arm64) the sdist builds as before.
+llama-cpp-python = [{ index = "llama-cpp-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "llama-cpp-cpu"
+url = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
 explicit = true
 
 # ── shelf preset — declared differences from the shared reference ─────────────
@@ -786,9 +800,10 @@ skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.
 ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls,ist,nd,fo,strat,unparseable,groth"
 check-filenames = ""
 
-# deptry is configured PER PACKAGE (it reads each package's own pyproject when run
-# from that dir) and invoked via `just deps` with `--known-first-party`. No root
-# [tool.deptry] block: it would never be read from the package working directory.
+# deptry runs from the root (`just deps`, with `--known-first-party`) and reads this block.
+[tool.deptry.per_rule_ignores]
+# Declared for its index alone (see the dependency's comment); `anyembed[llamacpp]` imports it.
+DEP002 = ["llama-cpp-python"]
 
 # ── coverage — measured on every `just test`; floor enforced (no silent rot) ───
 
