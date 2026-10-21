@@ -286,6 +286,16 @@ def _no_embedder(_hermetic_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(embed.FAKE_MODELS_ENV, "1")
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Models are fake from the session's first moment (ADR 0067), not only inside a test: a
+    module- or session-scoped fixture is set up before any function fixture, so `_no_embedder`
+    alone came too late for one that embeds — it then loaded the real model, which passed only
+    where the Hugging Face cache happened to hold it (the dev box) and failed in CI."""
+    from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
+
+    os.environ[embed.FAKE_MODELS_ENV] = "1"
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """With `A2KAY_TEST_SHARD=i/n` set (CI's test shards), keep shard `i`'s tests and deselect the rest."""
     spec = os.environ.get(SHARD_ENV, "")
