@@ -179,10 +179,15 @@ def _rename_kind_files(layout: VaultLayout, renames: KindRenames, tally: RenameT
                 dump(target, doc)
         tally.kind_files.append(f"{old} -> {new}")
     _drop_ledger_keys(layout, renames)
+    ledger = read_ledger(layout)
     for folder in (ontology, layout.aspects_dir):
         for path in sorted(folder.glob("*.yml")) if folder.is_dir() else ():
-            digest = kind_digest(path)
-            if path.parent == ontology and path.name in shipped and digest is not None and read_ledger(layout).get(path.name) == digest:
+            if (
+                path.parent == ontology
+                and path.name in shipped
+                and (digest := kind_digest(path)) is not None
+                and ledger.get(path.name) == digest
+            ):
                 continue  # unedited: the shipped-kind step refreshes it whole
             doc = load(path)
             if doc is not None and _retarget(doc, renames):

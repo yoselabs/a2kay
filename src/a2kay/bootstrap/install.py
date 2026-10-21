@@ -21,6 +21,7 @@ to refresh the plugin.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import io
 import json
@@ -272,7 +273,18 @@ def shipped_ontology(chain: Sequence[str]) -> dict[str, Path]:
 def kind_digest(path: Path) -> str | None:
     """A digest of a kind file's parsed YAML (comments, key order and flow style do not count); ``None`` if unreadable."""
     try:
-        doc = _yaml.load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except Exception:  # noqa: BLE001 — a file that cannot be read is an edit, not a crash
+        return None
+    return _text_digest(text)
+
+
+@functools.lru_cache(maxsize=1024)
+def _text_digest(text: str) -> str | None:
+    """`kind_digest` of a file's text, kept per text: one migration digests each shipped kind file
+    up to five times (the ledger, the rename and the refresh steps), and parsing is the whole cost."""
+    try:
+        doc = _yaml.load(text)
     except Exception:  # noqa: BLE001 — a file that does not parse is an edit, not a crash
         return None
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
