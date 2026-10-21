@@ -1,0 +1,213 @@
+{
+ "run": "2026-10-21, devbox (8 vCPU, shared; 1-min load 7-55 during the run), 4 threads per backend, CPU only",
+ "queries": {
+  "scored_by_all": 36,
+  "reach_reranker": 84,
+  "en": 24
+ },
+ "quality_on_subset": {
+  "fused (no reranker)": {
+   "ndcg10": 0.701
+  },
+  "torch-fp32": {
+   "ndcg10": 0.906,
+   "ndcg10_en": 0.873,
+   "ndcg10_ru": 0.974,
+   "mrr": 0.936,
+   "top1_agree": 1.0,
+   "top3_overlap": 1.0,
+   "top10_overlap": 1.0,
+   "pair_spearman": 1.0
+  },
+  "gguf-q8_0": {
+   "ndcg10": 0.907,
+   "ndcg10_en": 0.874,
+   "ndcg10_ru": 0.973,
+   "mrr": 0.936,
+   "top1_agree": 1.0,
+   "top3_overlap": 1.0,
+   "top10_overlap": 0.994,
+   "pair_spearman": 0.997
+  },
+  "gguf-q4_k_m": {
+   "ndcg10": 0.902,
+   "ndcg10_en": 0.867,
+   "ndcg10_ru": 0.972,
+   "mrr": 0.94,
+   "top1_agree": 0.944,
+   "top3_overlap": 0.889,
+   "top10_overlap": 0.892,
+   "pair_spearman": 0.947
+  },
+  "onnx-m3-int8": {
+   "ndcg10": 0.893,
+   "ndcg10_en": 0.86,
+   "ndcg10_ru": 0.958,
+   "mrr": 0.938,
+   "top1_agree": 0.889,
+   "top3_overlap": 0.926,
+   "top10_overlap": 0.944,
+   "pair_spearman": 0.971
+  },
+  "onnx-jina-turbo-int8": {
+   "ndcg10": 0.526,
+   "ndcg10_en": 0.611,
+   "ndcg10_ru": 0.356,
+   "mrr": 0.621,
+   "top1_agree": 0.528,
+   "top3_overlap": 0.472,
+   "top10_overlap": 0.472,
+   "pair_spearman": 0.299,
+   "ndcg10_all_108": 0.666
+  },
+  "onnx-bge-base-int8": {
+   "ndcg10": 0.751,
+   "ndcg10_en": 0.741,
+   "ndcg10_ru": 0.771,
+   "mrr": 0.804,
+   "top1_agree": 0.722,
+   "top3_overlap": 0.611,
+   "top10_overlap": 0.65,
+   "pair_spearman": 0.5,
+   "ndcg10_all_108": 0.793
+  }
+ },
+ "latency_long_run": {
+  "gguf-q4_k_m": {
+   "pairs": 1812,
+   "ms_per_pair": 63.0,
+   "cpu_ms_per_pair": 239.29,
+   "peak_rss_mb": 995,
+   "load_avg": 8.738,
+   "call_p50_ms": 3134.9,
+   "call_p95_ms": 3974.1
+  },
+  "gguf-q8_0": {
+   "pairs": 1812,
+   "ms_per_pair": 1185.58,
+   "cpu_ms_per_pair": 839.5,
+   "peak_rss_mb": 1050,
+   "load_avg": 9.317,
+   "call_p50_ms": 6173.7,
+   "call_p95_ms": 722666.9
+  },
+  "onnx-m3-int8": {
+   "pairs": 1812,
+   "ms_per_pair": 132.9,
+   "cpu_ms_per_pair": 229.02,
+   "peak_rss_mb": 1454,
+   "load_avg": 24.966,
+   "call_p50_ms": 2532.9,
+   "call_p95_ms": 33833.0
+  },
+  "torch-fp32": {
+   "pairs": 1812,
+   "ms_per_pair": 777.36,
+   "cpu_ms_per_pair": 867.16,
+   "peak_rss_mb": 2161,
+   "load_avg": 21.29,
+   "call_p50_ms": 13463.9,
+   "call_p95_ms": 164675.5
+  },
+  "onnx-bge-base-int8": {
+   "pairs": 4199,
+   "ms_per_pair": 286.39,
+   "cpu_ms_per_pair": 127.29,
+   "peak_rss_mb": 889,
+   "load_avg": 44.04,
+   "call_p50_ms": 13756.1,
+   "call_p95_ms": 25010.3
+  },
+  "onnx-jina-turbo-int8": {
+   "pairs": 4199,
+   "ms_per_pair": 62.06,
+   "cpu_ms_per_pair": 56.18,
+   "peak_rss_mb": 337,
+   "load_avg": 41.343,
+   "call_p50_ms": 2902.2,
+   "call_p95_ms": 6201.4
+  }
+ },
+ "latency_second_bench_8_calls": {
+  "gguf-q4_k_m": {
+   "pairs": 396,
+   "ms_per_pair": 710.5,
+   "cpu_ms_per_pair": 1224.3,
+   "peak_rss_mb": 995,
+   "load_avg": 14.205
+  },
+  "gguf-q8_0": {
+   "pairs": 396,
+   "ms_per_pair": 1061.06,
+   "cpu_ms_per_pair": 1698.95,
+   "peak_rss_mb": 1050,
+   "load_avg": 16.756
+  },
+  "onnx-bge-base-int8": {
+   "pairs": 396,
+   "ms_per_pair": 34.8,
+   "cpu_ms_per_pair": 85.69,
+   "peak_rss_mb": 882,
+   "load_avg": 13.35
+  },
+  "onnx-jina-turbo-int8": {
+   "pairs": 396,
+   "ms_per_pair": 17.6,
+   "cpu_ms_per_pair": 39.17,
+   "peak_rss_mb": 275,
+   "load_avg": 13.703
+  },
+  "onnx-m3-int8": {
+   "pairs": 396,
+   "ms_per_pair": 84.86,
+   "cpu_ms_per_pair": 227.45,
+   "peak_rss_mb": 1445,
+   "load_avg": 13.852
+  },
+  "torch-fp32": {
+   "pairs": 396,
+   "ms_per_pair": 594.03,
+   "cpu_ms_per_pair": 884.86,
+   "peak_rss_mb": 2132,
+   "load_avg": 4.525
+  }
+ },
+ "threads_bench_4_calls": {
+  "gguf-1": {
+   "pairs": 189,
+   "ms_per_pair": 371.08,
+   "cpu_ms_per_pair": 280.26,
+   "load_avg": 10.021
+  },
+  "gguf-2": {
+   "pairs": 189,
+   "ms_per_pair": 782.87,
+   "cpu_ms_per_pair": 609.83,
+   "load_avg": 11.024
+  },
+  "gguf-4": {
+   "pairs": 189,
+   "ms_per_pair": 245.27,
+   "cpu_ms_per_pair": 622.22,
+   "load_avg": 11.265
+  },
+  "onnx-1": {
+   "pairs": 189,
+   "ms_per_pair": 164.73,
+   "cpu_ms_per_pair": 121.82,
+   "load_avg": 11.717
+  },
+  "onnx-2": {
+   "pairs": 189,
+   "ms_per_pair": 95.74,
+   "cpu_ms_per_pair": 137.42,
+   "load_avg": 8.223
+  },
+  "onnx-4": {
+   "pairs": 189,
+   "ms_per_pair": 120.01,
+   "cpu_ms_per_pair": 241.16,
+   "load_avg": 16.182
+  }
+ }
+}
