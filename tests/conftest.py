@@ -13,6 +13,7 @@ packages' `testing` modules.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sqlite3
@@ -337,7 +338,10 @@ def _unflushed_sqlite(connect: Callable[..., sqlite3.Connection]) -> Callable[..
                 return super().execute("PRAGMA synchronous=OFF" if _SYNCHRONOUS.match(sql) else sql, *params)
 
         conn = connect(*args, factory=Unflushed, **kwargs)
-        conn.execute("PRAGMA synchronous=OFF")
+        # A file that is no database refuses even this; the store's own first statement then
+        # meets that refusal where it looks for it (`sqlite3.connect` itself reads nothing).
+        with contextlib.suppress(sqlite3.DatabaseError):
+            conn.execute("PRAGMA synchronous=OFF")
         return conn
 
     return connect_unflushed
