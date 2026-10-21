@@ -17,6 +17,7 @@ added here and nowhere else.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass
 
@@ -50,8 +51,12 @@ def _link(target: str, *, is_list: bool = False, is_set: bool = False) -> FieldT
     return FieldType(is_list=is_list, is_set=is_set, link_target=target)
 
 
+@functools.lru_cache(maxsize=1024)
 def parse(token: str) -> FieldType | None:
-    """The meaning of ``token``, or ``None`` when it is not in the grammar."""
+    """The meaning of ``token``, or ``None`` when it is not in the grammar.
+
+    Kept per token: a vault has a few dozen, and every field of every entity a write validates
+    or a read renders asks again. The answer is frozen, so one can be shared."""
     if token in SCALAR_TOKENS:
         return FieldType(scalar=token)
     if m := _LINK.match(token):
