@@ -8,7 +8,7 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-uv run just check    # beads-lint secrets scripts guard preset blueprint lint typecheck archlint spell deps test
+uv run just check    # beads-lint secrets scripts images guard preset blueprint lint typecheck archlint spell deps test
 ```
 
 `just check` runs every step at once on the host, the suite across every core, and prints one timing

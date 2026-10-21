@@ -1,0 +1,8 @@
+# hadolint (pinned in mise.toml) over every tracked Dockerfile: `just images`, and the prek hook per
+# commit. Any warning fails (the default threshold). Each ignored rule says why.
+ignored:
+  # Pin versions in apt-get install. Debian's archive keeps one version per package in a suite and
+  # drops it at the next security update, so an exact pin breaks the build within weeks. The base
+  # image is pinned by digest instead; Dependabot's digest bump rebuilds the apt layer, which then
+  # installs the suite's current packages.
+  - DL3008

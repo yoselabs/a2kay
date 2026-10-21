@@ -8,9 +8,14 @@ before changing `compose.yml` or the `Dockerfile`.
 
 ## Tools per role
 
-The shelf's compose and dockerfile roles (Docker's schema check, dclint, hadolint, digest pins,
-an updater) are not in `just check` yet: `just blueprint` lists each as not set up. Until they are,
-the workflow is the check: a broken file fails its build, smoke run or `compose publish`.
+The `Dockerfile` is checked by `just images` (in `just check`): every image it pulls is pinned by
+digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns) and hadolint passes it
+(`.hadolint.yaml` says why each ignored rule is ignored); a prek hook runs hadolint per commit.
+Dependabot (`.github/dependabot.yml`) proposes the base-image digest and action bumps. The compose
+roles (Docker's schema check, dclint) and the Dockerfile formatter are not set up yet: `just
+blueprint` lists each. For those, the workflow is the check: a broken file fails its build, smoke
+run or `compose publish`. How the build caches, and how to read it, is in
+[docs/shared-server.md](../shared-server.md), "Build speed".
 
 ## Rules
 
@@ -18,6 +23,8 @@ the workflow is the check: a broken file fails its build, smoke run or `compose 
 |---|---|
 | a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The deploy sets the tag CI built, so the compose and the image come from one commit |
 | A base image in the `Dockerfile` is pinned by tag and digest | A tag moves; a digest is the image the smoke run tested |
+| The dependency layer reads only the `lock` stage's export, never `pyproject.toml` or `src/` | Anything else it reads rebuilds every dependency when that changes; the workflow's cache check fails such a build |
+| A build arg that changes per commit (`A2KAY_BUILD_*`) is declared after the last layer | An `ARG` invalidates every step after its first use, on every commit |
 | Every deployment value is `${NAME:?<what breaks without it>}`; no value is written in the file | The file is published; `:?` fails the deploy when a value is missing |
 | No `build:`, no `ports:`, no bind mount | `compose publish` refuses `build:` and does not carry bind-mounted files; the homelab's overlay adds what names its fleet |
 | A volume is a named key (`vault`, `config`, `models`); the homelab names it `a2kay_<key>` | Renaming a key orphans the data in the old volume |

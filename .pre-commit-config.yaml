@@ -80,6 +80,13 @@ repos:
     language: system
     types: [python]
     stages: [pre-commit]
+  - id: hadolint
+    name: hadolint
+    # The staged Dockerfiles, with .hadolint.yaml; `just images` runs the same over every tracked one.
+    entry: hadolint
+    language: system
+    files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
+    stages: [pre-commit]
 - repo: local
   hooks:
   - id: gate

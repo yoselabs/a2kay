@@ -17,12 +17,12 @@ gate_marks := '-m "not slow"'
 prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
 # Definition of Done -- the full gate across the whole codebase, no carve-outs.
-# The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`)
+# The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`, plus `images`)
 # plus a2kay's own `archlint`, all at once on the host (`steps`). No real model loads here, on any
 # machine (ADR 0067): the evals (`just eval`) run on their own. One place, the same
 # everywhere: the dev box, CI, a laptop.
 [group('gate')]
-check: (steps "beads-lint" "secrets" "scripts" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
+check: (steps "beads-lint" "secrets" "scripts" "images" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria: criteria are what make a bead
 # ready (owner, 2026-10-10); claimed work is past that gate and a deferred idea may stay unfinished. Runs on the
@@ -59,6 +59,17 @@ scripts:
     set -euo pipefail
     command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
     git ls-files -z '*.sh' | xargs -0 -r shellcheck
+
+# Every tracked Dockerfile: each image it pulls is pinned by digest (tools/check_dockerfile_pins.py, a blueprint
+# recipe the repo owns), and hadolint (pinned in mise.toml) passes it at the default threshold, each ignored rule's
+# reason in .hadolint.yaml. Dependabot bumps the digests (.github/dependabot.yml).
+[group('gate')]
+images:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v hadolint >/dev/null || { echo "images: hadolint is not installed -- run just tools" >&2; exit 2; }
+    python3 -I tools/check_dockerfile_pins.py
+    git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r hadolint
 
 # Runs the gate's steps at once, each into its own log, then prints one timing line (a step over its budget is
 # marked) and the log of every step that failed. Each name is a recipe, so the gate graph still reads the edges.

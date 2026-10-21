@@ -46,7 +46,7 @@ jobs:
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/.insteadOf
           GIT_CONFIG_VALUE_0: ssh://git@github.com/
 
-      # The same gate as local: beads-lint secrets scripts guard preset blueprint lint typecheck archlint
+      # The same gate as local: beads-lint secrets scripts images guard preset blueprint lint typecheck archlint
       # spell deps test at once; no real model loads in CI (ADR 0067). AGENTS.md section 1.
       - name: just check
         run: uv run just check
