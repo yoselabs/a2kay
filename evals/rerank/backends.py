@@ -156,6 +156,8 @@ CANDIDATES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "gguf-q8_0": ("gguf", "gguf", ("gpustack/bge-reranker-v2-m3-GGUF", "bge-reranker-v2-m3-Q8_0.gguf")),
     "gguf-q4_k_m": ("gguf", "gguf", ("gpustack/bge-reranker-v2-m3-GGUF", "bge-reranker-v2-m3-Q4_K_M.gguf")),
     "onnx-m3-int8": ("onnx", "onnx", ("onnx-community/bge-reranker-v2-m3-ONNX",)),
+    "onnx-m3-fp32": ("onnx", "onnx", ("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model.onnx")),
+    "onnx-m3-uint8": ("onnx", "onnx", ("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_uint8.onnx")),
     "onnx-jina-turbo-int8": ("onnx", "onnx", ("jinaai/jina-reranker-v1-turbo-en",)),
     "onnx-bge-base-int8": ("onnx", "onnx", ("Xenova/bge-reranker-base",)),
 }
@@ -168,4 +170,4 @@ def build(name: str) -> Torch | Onnx | Gguf:
     if backend == "gguf":
         return Gguf(args[0], args[1])
     # bge-reranker-base has 512 positions; the others read the whole pair.
-    return Onnx(args[0], 512 if "bge-reranker-base" in args[0] else 2048)
+    return Onnx(args[0], 512 if "bge-reranker-base" in args[0] else 2048, *args[1:])
