@@ -1,19 +1,35 @@
-"""The retrieval eval stays runnable: its corpus, its judgments, and its runner on 5 queries.
+"""The retrieval eval stays runnable: its corpus, its judgments, its baseline, and its runner on 5 queries.
 
-The full run (`just eval-retrieval`) loads the embedding model and is not part of
-`just check`. This runs cold — keyword ranking, no model — so it costs seconds.
+The eval itself (`evals/retrieval/`, `just eval retrieval`) loads the embedding model and is
+never part of `just check` (ADR 0067). This runs cold — keyword ranking, no model — so it costs
+seconds.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from typing import TYPE_CHECKING
 
+import pytest
+
+from evals.retrieval import Corpus, build_eval_vault
+from evals.retrieval.filler import LAST_DAY, RESERVED
+from evals.retrieval.runner import (
+    BASELINE,
+    CATEGORIES,
+    Query,
+    Report,
+    Summary,
+    against_baseline,
+    evaluate,
+    load_queries,
+    ndcg_at,
+    recall_at,
+    reciprocal_rank,
+)
 from tests.coldvault import tree_hash
-from tests.retrieval_eval import Corpus, build_eval_vault
-from tests.retrieval_eval.filler import LAST_DAY, RESERVED
-from tests.retrieval_eval.runner import CATEGORIES, Query, evaluate, load_queries, ndcg_at, recall_at, reciprocal_rank
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -107,3 +123,35 @@ def test_runner_runs_five_queries_cold(tmp_path: Path) -> None:
     md = report.to_markdown(corpus)
     assert "cold (keyword only" in md
     assert "| **overall** | 5 |" in md
+
+
+def _report(n: int, *, warm: bool = True, ndcg10: float = 0.9) -> Report:
+    return Report({"warm": warm}, Summary(n, ndcg10, 0.95, 0.9, 1.0, 2.0), {}, [])
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (_report(108, ndcg10=0.9), "nDCG@10 0.880 -> 0.900 (+0.020)"),
+        (_report(108, ndcg10=0.85), "nDCG@10 0.880 -> 0.850 (-0.030)"),
+        (_report(5), None),  # a subset of the queries is another experiment
+        (_report(108, warm=False), None),  # so is a cold run against a warm baseline
+    ],
+)
+def test_a_run_is_compared_with_its_baseline(tmp_path: Path, report: Report, expected: str | None) -> None:
+    recorded = {"meta": {"warm": True, "git_sha": "abc1234"}, "overall": {"n": 108, "ndcg10": 0.88, "recall20": 0.95, "mrr": 0.9}}
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps(recorded), encoding="utf-8")
+    line = against_baseline(report, baseline)
+    if expected is None:
+        assert line is None
+    else:
+        assert line is not None
+        assert line.startswith("vs baseline (abc1234): ")
+        assert expected in line
+
+
+def test_the_recorded_baseline_is_a_full_warm_run() -> None:
+    recorded = json.loads(BASELINE.read_text(encoding="utf-8"))
+    assert recorded["meta"]["warm"] is True
+    assert recorded["overall"]["n"] == len(load_queries()), "a change to the queries re-records the baseline"

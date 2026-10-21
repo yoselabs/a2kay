@@ -32,7 +32,7 @@ owner, each measured or read:
   | file-local helpers in `test_*.py` | 616 | 3,964 | **the subject of §1** |
   | shared infrastructure (`conftest.py`, `tests/_*.py`, package `__init__`) | 53 | 747 | the fixtures helpers should collapse into |
   | the scenario layer (`tests/usecases/`: 68 step functions, world, hooks) | 103 | 1,038 | the scenario fragments' destination |
-  | eval and corpus tooling (`retrieval_eval/`, `coldvault/`) | 69 | 1,166 | out of scope: product-adjacent tools, not helpers |
+  | eval and corpus tooling (`retrieval_eval/`, now `evals/retrieval/`; `coldvault/`) | 69 | 1,166 | out of scope: product-adjacent tools, not helpers |
 
   Each local helper was classified by its body (what it constructs, what it calls, whether it seeds state),
   then sub-classified and spot-read: all of (b), the top 30 of (a) and (c), and a random 45 of (d). The

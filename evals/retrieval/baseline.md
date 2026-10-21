@@ -3,11 +3,11 @@
 The ranking-quality baseline of `find(text=...)` as find-fuzzy-tier ships it: the related tier
 fills the page, bge-m3 (GGUF Q8_0 on llama.cpp, Metal) embeds each chunk under its context
 header, a graph leg, and the bge-reranker-v2-m3 cross-encoder (MPS) on by default. Every later
-retrieval change re-runs `just eval-retrieval` and reports its delta against the tables below. A
+retrieval change re-runs `just eval retrieval` and reports its delta against the tables below. A
 change to the corpus or the judgments re-records this file. The previous baseline (main before
 the change, bge-small-en-v1.5, no reranker) is in git history (`20c15af`, re-recorded `b24c9cf`).
 
-- **What runs.** `tests/retrieval_eval/`: a seeded, fictional, bilingual vault — 98
+- **What runs.** `evals/retrieval/`: a seeded, fictional, bilingual vault — 98
   hand-written anchors and 280 filler entities; 108 queries in ten categories, each judged 0-3
   per entity (`queries.yml`). Each query is one call of the `find` verb in-process
   (`GraphRouter.query(text=..., limit=20)`), one text per call (no extra phrasings).
@@ -19,7 +19,7 @@ the change, bge-small-en-v1.5, no reranker) is in git history (`20c15af`, re-rec
   idle: the 1-minute load average was 5.9 at the start and 11.9 at the end (other apps and
   another agent's process). Quality numbers are deterministic; latency is not — an earlier run
   of the same code at load ~10 gave p50 447 / p95 582 ms.
-- **Full data.** `retrieval-eval-baseline.json` beside this file.
+- **Full data.** `baseline.json` beside this file.
 
 ## Before and after
 

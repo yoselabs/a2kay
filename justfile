@@ -173,20 +173,21 @@ lineage:
 change-report base="":
     uv run python scripts/lineage/check.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
 
-# scripts/ (prune, lineage, change-report) is linted and formatted with the code. It is not
+# evals/ is linted, formatted and typed like the code. scripts/ (prune, lineage, change-report) is
+# linted and formatted with the code too, but not
 # type-checked: the prune runner drives mutmut's untyped internals by design.
 [group('gate')]
 lint:
-    uv run ruff check src tests scripts
-    uv run ruff format --check src tests scripts
+    uv run ruff check src tests evals scripts
+    uv run ruff format --check src tests evals scripts
 
 format:
-    uv run ruff format src tests scripts
-    uv run ruff check --fix src tests scripts
+    uv run ruff format src tests evals scripts
+    uv run ruff check --fix src tests evals scripts
 
 [group('gate')]
 typecheck:
-    uv run pyrefly check src tests
+    uv run pyrefly check src tests evals
 
 # Architectural layering lint (import-linter). Enforces a2kay's own import layering
 # in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
@@ -196,13 +197,22 @@ typecheck:
 archlint:
     uv run lint-imports
 
-# Ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query
-# category over a fictional bilingual vault (`tests/retrieval_eval/`). Warm: it embeds
-# every chunk first, so it loads the embedding model (~1 min). Not part of `check` --
-# only its 5-query cold smoke test is. Report: `.eval/retrieval/report.{md,json}`;
-# the committed baseline is `docs/research/retrieval-eval-baseline.md`.
-eval-retrieval:
-    uv run python -m tests.retrieval_eval --out-dir .eval/retrieval
+# The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
+# `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,
+# `just eval retrieval` one. Never part of `check`: they load real models (minutes, gigabytes).
+# Reports: `.eval/<name>/`. The retrieval eval loads the embedding model (~1 min).
+eval *names:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    all=(); for d in evals/*/__main__.py; do d=${d%/__main__.py}; all+=("${d#evals/}"); done
+    picked=({{ names }}); [ "${#picked[@]}" -gt 0 ] || picked=("${all[@]}")
+    for n in "${picked[@]}"; do
+        [ -f "evals/$n/__main__.py" ] || { echo "eval: no eval named $n (evals: ${all[*]})" >&2; exit 2; }
+    done
+    for n in "${picked[@]}"; do
+        echo "--- eval $n" >&2
+        uv run python -m "evals.$n" --out-dir ".eval/$n"
+    done
 
 clean:
     rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build
@@ -256,7 +266,7 @@ guard:
 # purpose) is `[tool.codespell]`.
 [group('gate')]
 spell:
-    uv run codespell src tests docs README.md AGENTS.md CLAUDE.md CONTEXT.md justfile
+    uv run codespell src tests evals docs README.md AGENTS.md CLAUDE.md CONTEXT.md justfile
 
 # Dependency hygiene. First, uv.lock must match pyproject.toml: `uv run` and `uv sync --frozen`
 # never notice a stale lock. Then deptry: declared-but-unused, used-but-undeclared, and used-via-transitive. The shelf runs it

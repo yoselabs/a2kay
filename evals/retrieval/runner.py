@@ -33,8 +33,8 @@ from ruamel.yaml import YAML
 
 from a2kay.app import build_components
 from a2kay.services.search import embed, fuzzy
+from evals.retrieval import Corpus, build_eval_vault
 from tests._vault import init_plugin_vault
-from tests.retrieval_eval import Corpus, build_eval_vault
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 QUERIES = Path(__file__).with_name("queries.yml")
+#: The recorded run every change is compared with (`baseline.md` beside it says how it was made).
+BASELINE = Path(__file__).with_name("baseline.json")
 CATEGORIES = (
     "exact_id",
     "exact_phrase",
@@ -388,6 +390,24 @@ def _workdir(base: Path | None) -> Generator[Path]:
         yield Path(tmp)
 
 
+def against_baseline(report: Report, baseline: Path = BASELINE) -> str | None:
+    """This run's overall scores beside the recorded baseline's, with the delta.
+
+    ``None`` when the two are not the same experiment: a cold run against a warm baseline, or a
+    subset of the queries (``--only``, ``--lang``) against the full set.
+    """
+    if not baseline.is_file():
+        return None
+    recorded = json.loads(baseline.read_text(encoding="utf-8"))
+    then = recorded["overall"]
+    if recorded["meta"]["warm"] != report.meta["warm"] or then["n"] != report.overall.n:
+        return None
+    now = asdict(report.overall)
+    names = {"ndcg10": "nDCG@10", "recall20": "Recall@20", "mrr": "MRR"}
+    parts = [f"{label} {then[key]:.3f} -> {now[key]:.3f} ({now[key] - then[key]:+.3f})" for key, label in names.items()]
+    return f"vs baseline ({recorded['meta']['git_sha']}): " + " · ".join(parts)
+
+
 def write_report(report: Report, corpus: Corpus, out_dir: Path) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path, md_path = out_dir / "report.json", out_dir / "report.md"
@@ -397,10 +417,12 @@ def write_report(report: Report, corpus: Corpus, out_dir: Path) -> tuple[Path, P
 
 
 __all__ = [
+    "BASELINE",
     "CATEGORIES",
     "EvalVault",
     "Query",
     "Report",
+    "against_baseline",
     "evaluate",
     "load_queries",
     "ndcg_at",

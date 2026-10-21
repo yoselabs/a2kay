@@ -1,7 +1,8 @@
-"""`python -m tests.retrieval_eval` — run the retrieval eval and write its report.
+"""`python -m evals.retrieval` — run the retrieval eval and write its report.
 
-`just eval-retrieval` runs this warm (every chunk embedded, as a served index is once
-search-warm has drained). `--cold` skips the embedding model: keyword ranking only.
+`just eval retrieval` runs this warm (every chunk embedded, as a served index is once
+search-warm has drained). `--cold` skips the embedding model: keyword ranking only. The run
+ends with its overall scores against `baseline.json`, the recorded run.
 """
 
 from __future__ import annotations
@@ -10,11 +11,11 @@ import argparse
 from dataclasses import replace
 from pathlib import Path
 
-from tests.retrieval_eval.runner import evaluate, load_queries, write_report
+from evals.retrieval.runner import against_baseline, evaluate, load_queries, write_report
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m tests.retrieval_eval", description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m evals.retrieval", description=__doc__)
     parser.add_argument("--out-dir", type=Path, default=Path(".eval/retrieval"), help="where report.json and report.md go")
     parser.add_argument("--cold", action="store_true", help="no embeddings: keyword ranking only")
     parser.add_argument("--only", nargs="*", default=None, help="query ids or categories to run (default: all)")
@@ -27,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _apply(args.set)
     if args.embedder:
-        from tests.retrieval_eval.embedders import select  # noqa: PLC0415 — after argument parsing
+        from evals.retrieval.embedders import select  # noqa: PLC0415 — after argument parsing
 
         select(args.embedder)
     queries = load_queries()
@@ -45,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{s.n} queries ({'warm' if report.meta['warm'] else 'cold'}) · {scores} · p50 {s.p50_ms:.1f} ms · p95 {s.p95_ms:.1f} ms")
     for lang, ls in report.by_lang.items():
         print(f"  {lang}: n={ls.n} nDCG@10 {ls.ndcg10:.3f} · Recall@20 {ls.recall20:.3f} · MRR {ls.mrr:.3f}")
+    delta = against_baseline(report)
+    print(delta or "vs baseline: not comparable (a cold run or a subset of the queries)")
     print(f"report: {md_path}  {json_path}")
     return 0
 

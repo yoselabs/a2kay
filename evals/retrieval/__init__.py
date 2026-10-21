@@ -19,7 +19,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-from tests.retrieval_eval.filler import TOPICS, Filler, FillerEntity
+from evals.retrieval.filler import TOPICS, Filler, FillerEntity
 
 _ANCHORS = Path(__file__).with_name("anchors.yml")
 _STAMP = "2026-07-15T09:00:00Z"

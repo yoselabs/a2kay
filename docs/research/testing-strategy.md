@@ -132,7 +132,7 @@ Journeys with one test that drives them the way a client does:
 | feedback | none. Nothing calls `feedback` over MCP. |
 | file a transcript or large file | none |
 
-That is 2 of 13 covered. `tests/retrieval_eval` is the one use-case-shaped harness that exists.
+That is 2 of 13 covered. `evals/retrieval` (then `tests/retrieval_eval`) is the one use-case-shaped harness that exists.
 It runs graded queries through `find` on a seeded fictional vault, scored by nDCG/Recall/MRR. It
 covers one verb and enters one level below MCP.
 

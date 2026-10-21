@@ -261,11 +261,11 @@ pyrefly-includes-omitted = []
 # shelf's architectural rules are authored in Rego. `test-fast` is the inner loop: the gate's
 # suite without coverage, taking pytest arguments (a path, `-n0`); the shelf iterates with
 # `test-affected`. `test-model`/`test-slow` run the two layers the gate leaves out (AGENTS.md §2).
-# `eval-retrieval` scores a2kay's own search ranking (tests/retrieval_eval/); the shelf has
-# no search to score. `prune` proves unit tests redundant by mutation; `lineage` maps each
+# `eval` runs the evals (evals/, ADR 0067: real model weights, scored against a recorded
+# baseline, outside the gate); the shelf has no model to score. `prune` proves unit tests redundant by mutation; `lineage` maps each
 # unit test to the function it aims at; `change-report` shows the shape of every function
 # changed against main, with its test count from the last `lineage`.
-recipes-extra = ["archlint", "app", "change-report", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-fast", "test-model", "test-slow"]
+recipes-extra = ["archlint", "app", "change-report", "clean", "dev", "eval", "fixture-vault", "lineage", "prune", "test-fast", "test-model", "test-slow"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 # `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to
@@ -406,6 +406,8 @@ runtime-evaluated-decorators = [
 "src/a2kay/__main__.py" = ["T201"]
 "src/a2kay/cli/*.py" = ["T201"]
 "src/a2kay_migrations/cli.py" = ["T201"]
+# An eval's entry point prints its scores and their delta from the baseline: that IS its output.
+"evals/*/__main__.py" = ["T201"]
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
@@ -466,7 +468,7 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedE
 # TYPES; `all` is a style sweep (see the opt-ins below for what was worth taking
 # from it, and `[tool.pyrefly.errors]` for what was not).
 [tool.pyrefly]
-project-includes = ["src", "tests"]
+project-includes = ["src", "tests", "evals"]
 # `src` FIRST: with only the repo root on the path, `src/a2kay/x.py` is ALSO reachable as
 # `src.a2kay.x`, and pyrefly then holds two modules for one file — a `JobRunResult` that
 # is not assignable to itself. The root is here so `tests` is a package (the suite does
@@ -764,6 +766,14 @@ type = "forbidden"
 source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner"]
 forbidden_modules = ["a2kay.menubar"]
 
+[[tool.importlinter.contracts]]
+# The product ships without its harnesses: the evals (evals/, ADR 0067) and the suite import a2kay,
+# never the other way round.
+name = "the product never imports the evals or the tests"
+type = "forbidden"
+source_modules = ["a2kay", "a2kay_migrations"]
+forbidden_modules = ["evals", "tests"]
+
 [tool.codespell]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
 # The stopword list is data:
@@ -803,5 +813,14 @@ unannotated-return = false
 # `dict[str, Any]` — a JSON Schema's `["properties"]["x"]`, a frontmatter key — which is
 # the same dynamism `explicit-any` is deliberately not enforced for. The shelf probed
 # them over its own tests and found the same: 41 findings, none a defect.
+unknown-argument-type = false
+unknown-variable-type = false
+
+# The evals (evals/) keep src's annotation bar and drop only a2kay's two extra kinds, for the
+# reason tests do: they read YAML judgments and JSON reports, `dict[str, Any]` by nature.
+[[tool.pyrefly.sub-config]]
+matches = "evals/**"
+
+[tool.pyrefly.sub-config.errors]
 unknown-argument-type = false
 unknown-variable-type = false

@@ -1,6 +1,6 @@
 """Embedding candidates for the retrieval eval's embedder step (find-fuzzy-tier E4).
 
-``python -m tests.retrieval_eval --embedder NAME`` embeds with one of these instead of the
+``python -m evals.retrieval --embedder NAME`` embeds with one of these instead of the
 shipped model. ``anyembed`` pools the CLS token on the CPU only; a candidate here pools CLS
 or the last token (Qwen3-Embedding) and runs on the GPU when there is one, so a ladder run
 takes seconds of embedding, not minutes. The shipped model stays ``embed.MODEL_NAME``.
@@ -89,4 +89,4 @@ def select(name: str) -> None:
     """
     spec = CANDIDATES[name]
     embed.MODEL_NAME, embed.EMBED_DIM = spec.name, spec.dim
-    embed._embedder = _Candidate(spec)
+    embed._embedder = _Candidate(spec)  # noqa: SLF001 — the eval swaps the process's embedder on purpose

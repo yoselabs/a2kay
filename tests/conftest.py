@@ -257,7 +257,7 @@ def _attach_from_tmp(_hermetic_env: None, monkeypatch: pytest.MonkeyPatch, tmp_p
 def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     """The suite never loads the cross-encoder (find-fuzzy-tier, reranker-warmup): every passage scores
     alike, so the related tier keeps its fused order. A test that wants an order sets
-    its own `rerank.score`; the retrieval eval (`python -m tests.retrieval_eval`) does not
+    its own `rerank.score`; the retrieval eval (`python -m evals.retrieval`) does not
     load this file and runs the real model. A child a2kay gets the same from `A2KAY_FAKE_MODELS`
     (`_no_embedder`); in this process the patch holds for `model` tests too, which embed for real
     but have no reason to load a second model."""

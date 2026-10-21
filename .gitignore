@@ -30,7 +30,7 @@ scratchpad/
 .fixtures/
 .pyrefly_cache/
 
-# `just eval-retrieval` output; the baseline worth keeping lives under docs/research/.
+# `just eval` output (`.eval/<name>/`); the baseline worth keeping is `evals/<name>/baseline.*`.
 .eval/
 
 # `just prune` reports.

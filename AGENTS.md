@@ -76,7 +76,7 @@ deferral.
   (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
   fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `just test-slow`
   runs those, outside the gate. Real models run only under `model` (`just test-model`) and in the
-  evals, never in `just check` or CI (ADR 0067).
+  evals (`evals/`, `just eval`; see `evals/README.md`), never in `just check` or CI (ADR 0067).
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
   and it covers the sibling paths: every verb that takes the broken input, not only the one
   that broke.

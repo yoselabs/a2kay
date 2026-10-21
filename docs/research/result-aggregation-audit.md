@@ -296,7 +296,7 @@ relation.
 
 No. Both grade ranking, not the response an agent reads.
 
-- `tests/retrieval_eval/runner.py` (l.180–215): one `find(text=…)` per query; reads only
+- `evals/retrieval/runner.py` (then `tests/retrieval_eval/`; l.180–215): one `find(text=…)` per query; reads only
   `page.items` order → nDCG@10, recall@20, MRR. It never reads `total`, `next_cursor` or
   `facets`, and never follows a cursor. R1 scores well there: the related rows are often the
   right answers.

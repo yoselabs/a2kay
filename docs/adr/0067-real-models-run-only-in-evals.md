@@ -17,7 +17,7 @@ updated: 2026-10-21
    an integration or use-case test that searches — fakes it: what it checks is a2kay's
    behaviour, not what the model ranks.
 2. **What needs a real model is an eval, not a test.** Model checks (the `model` layer today),
-   the retrieval eval (`tests/retrieval_eval/`, `just eval-retrieval`) and model comparisons
+   the retrieval eval (`evals/retrieval/`, `just eval retrieval`; formerly `tests/retrieval_eval/`) and model comparisons
    such as a reranker swap live in `evals/`: a sub-project of this repository, one folder per
    eval, run by `just eval <name>` (and `just eval` for all), never collected by the gate's
    pytest (`testpaths = ["tests"]`).
