@@ -94,7 +94,7 @@ Feature: File a conversation and link the project it was about
       {
         "type": "conversation",
         "title": "Tide gauge quote",
-        "fields": {"medium": "email", "channel": "Gmail", "thread": "Tide gauge quote", "started_at": "2026-10-03T09:00:00Z", "records": [{"file": "quote.eml", "kind": "email", "stored": false}]},
+        "fields": {"medium": "email", "channel": "Gmail", "thread": "Tide gauge quote", "started_at": "2026-10-03T09:00:00Z", "ended_at": "2026-10-03T09:30:00Z", "records": [{"file": "quote.eml", "kind": "email", "stored": false}]},
         "body": "## Summary\nThe vendor quoted the gauges.\n"
       }
       """
@@ -233,7 +233,7 @@ Feature: File a conversation and link the project it was about
   Scenario: A chat or an email names its thread, and a call or meeting without one is told
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "channel": "Telegram", "started_at": "2026-10-01T08:15:00Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "channel": "Telegram", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T09:00:00Z", "minutes": "pending"}}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:
@@ -242,7 +242,7 @@ Feature: File a conversation and link the project it was about
       """
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Tide gauge quote", "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Tide gauge quote", "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "ended_at": "2026-10-03T09:30:00Z", "minutes": "pending"}}
       """
     Then the call is refused with "validation_failed"
     When the agent calls "create" with:
@@ -279,17 +279,17 @@ Feature: File a conversation and link the project it was about
     And the refusal field "hint" contains "update"
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Another crew", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Pier crew", "started_at": "2026-10-01T10:00:00Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Another crew", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Pier crew", "started_at": "2026-10-01T10:00:00Z", "ended_at": "2026-10-01T10:30:00Z", "minutes": "pending"}}
       """
     Then the result field "ref" is "conversation/2026-10-01_10-00-00Z"
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Same name, other app", "fields": {"medium": "chat", "channel": "Signal", "thread": "Harbor crew", "started_at": "2026-10-01T10:00:01Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Same name, other app", "fields": {"medium": "chat", "channel": "Signal", "thread": "Harbor crew", "started_at": "2026-10-01T10:00:01Z", "ended_at": "2026-10-01T10:30:00Z", "minutes": "pending"}}
       """
     Then the result field "ref" is "conversation/2026-10-01_10-00-01Z"
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Crane booking thread, next week", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-08T08:15:00Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Crane booking thread, next week", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-08T08:15:00Z", "ended_at": "2026-10-08T09:00:00Z", "minutes": "pending"}}
       """
     Then the result field "ref" is "conversation/2026-10-08_08-15-00Z"
 
@@ -321,7 +321,7 @@ Feature: File a conversation and link the project it was about
       """
     And the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Crane booking thread, later", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-05T08:15:00Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Crane booking thread, later", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-05T08:15:00Z", "ended_at": "2026-10-05T09:00:00Z", "minutes": "pending"}}
       """
     When the agent calls "update" with:
       """
@@ -511,3 +511,41 @@ Feature: File a conversation and link the project it was about
       {"details": {"findings": [{"check": "path_link", "field": "body"}]}}
       """
     And the refusal field "message" contains "[[type/id|label]]"
+
+  @bug:a2kay-6x01.9.7
+  Scenario Outline: The same chat filed again is a clash however its thread or channel is spelled
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Team chat", "fields": {"medium": "chat", "channel": "Telegram", "thread": "Team Alpha", "started_at": "2026-09-28T08:00:00Z", "ended_at": "2026-10-02T17:00:00Z", "minutes": "pending"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Team chat, exported again", "fields": {"medium": "<medium>", "channel": "<channel>", "thread": "<thread>", "started_at": "2026-10-01T08:00:00Z", "ended_at": "2026-10-03T17:00:00Z", "minutes": "pending"}}
+      """
+    Then the call is refused with "conflict"
+    And the refusal field "message" contains "conversation/2026-09-28_08-00-00Z"
+
+    Examples:
+      | medium | channel    | thread       |
+      | chat   | Telegram   | team alpha   |
+      | chat   | Telegram   | Team Alpha   |
+      | chat   | Telegram   | Team   Alpha |
+      | chat   |   telegram | TEAM ALPHA   |
+
+  @bug:a2kay-6x01.9.7
+  Scenario Outline: A chat or an email without an end is refused, so a later export is a real span
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Team chat, exported later", "fields": {"medium": "<medium>", "channel": "<channel>", "thread": "Team Alpha", "started_at": "2026-10-02T08:00:00Z", "minutes": "pending"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "required_field", "field": "ended_at"}]}}
+      """
+
+    Examples:
+      | medium | channel          |
+      | chat   | Telegram         |
+      | chat   | Telegram Desktop |
+      | email  | Gmail            |

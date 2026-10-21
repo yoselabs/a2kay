@@ -31,7 +31,7 @@ fields:
   - name: started_at
     type: datetime
     required: false
-  # A thread: when it was last heard from.
+  # A thread: when it was last heard from (required for a chat and an email).
   - name: ended_at
     type: datetime
     required: false
@@ -88,8 +88,9 @@ fields:
 conditions:
   - when: {minutes: pending}
     body: optional
-  # A chat or an email is told apart by its thread; a call or meeting is advised to name one.
+  # A chat or an email is told apart by its thread and bounded by its last message, so a later export is a real span;
+  # a call or meeting is advised to name a thread.
   - when: {medium: [chat, email]}
-    require: [thread]
+    require: [thread, ended_at]
   - when: {medium: [call, meeting]}
     warn: [thread]

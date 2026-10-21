@@ -74,7 +74,7 @@ Feature: Hand over a file from a remote session
       {
         "type": "conversation",
         "title": "Crane booking session",
-        "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-08T09:00:00Z", "minutes": "pending"},
+        "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-08T09:00:00Z", "ended_at": "2026-10-08T10:00:00Z", "minutes": "pending"},
         "transcript": "[09:00:12] owner: Book the cranes."
       }
       """

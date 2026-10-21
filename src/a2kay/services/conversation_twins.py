@@ -82,17 +82,19 @@ def refuse_overlap(fields: Mapping[str, Any], graph: GraphReads, *, visibility: 
     """Refuse a conversation of the same ``channel`` and ``thread`` whose span overlaps one on file (ADR 0065):
     the second is the first filed again, and a fuller version is an update of the first. ``own`` is the
     conversation being changed, which does not clash with itself."""
-    thread = _text(fields.get(_THREAD))
+    thread = _same(fields.get(_THREAD))
     mine = span_of(fields.get(_STARTED), fields.get(_ENDED))
-    if thread is None or mine is None:
+    if not thread or mine is None:
         return
-    channel = (_text(fields.get(_CHANNEL)) or "").casefold()
-    found = graph.match_uris(type_=_KIND, predicates=[Predicate(_THREAD, "=", "text", thread)], visibility=visibility)
+    channel = _same(fields.get(_CHANNEL))
+    # Every conversation that names a thread: the spelling is compared here, not by the index, because a
+    # display title differs by case and spacing between two exports of the same chat.
+    found = graph.match_uris(type_=_KIND, predicates=[Predicate(_THREAD, "=", "present", "prop")], visibility=visibility)
     for node in graph.nodes_at_uris(sorted(found), visibility=visibility):
         if node.anchor == own:
             continue
         props = graph.props_for(node.uri)
-        if (_text(_first(props.get(_CHANNEL))) or "").casefold() != channel:
+        if _same(_first(props.get(_THREAD))) != thread or _same(_first(props.get(_CHANNEL))) != channel:
             continue
         theirs = span_of(_first(props.get(_STARTED)), _first(props.get(_ENDED)))
         if theirs is not None and mine[0] <= theirs[1] and theirs[0] <= mine[1]:
@@ -123,6 +125,12 @@ def _instant(value: object) -> datetime | None:
             return None
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     return None
+
+
+def _same(value: object) -> str:
+    """``value`` as two spellings of one chat compare: casefolded, whitespace collapsed, stripped. No synonym
+    table: ``Telegram Desktop`` is not ``Telegram`` here, and the required ``ended_at`` is what catches a re-export."""
+    return " ".join(value.split()).casefold() if isinstance(value, str) else ""
 
 
 def _text(value: object) -> str | None:
