@@ -17,6 +17,7 @@ the file holds the reasons, the rejected options and the history.
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
+- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds**: intro returns the owner, the kinds by group (names only), a find-first line, the kernel brief and a pointer; counts, recents, stats and engine rules leave it; a kind declares its own routes as data.
 
 ## node-model
 
@@ -74,4 +75,4 @@ the file holds the reasons, the rejected options and the history.
 - [0046](0046-knowledge-folder-and-repo-vaults.md) **The knowledge folder, and vaults inside project repositories**: A knowledge folder holds the vault as a subfolder (MCP-only agents, self-emptying Import/); a vault in a project repo leaves history to git, allows direct edits, validates and has its own kinds.
 - [0058](0058-a-body-from-a-local-file.md) **A write takes its body from a local file under the attach guard and returns the body's hash**: create and update take body_file={local_file, strip_front_matter}, read under the attach guard (same host, vault and attach folders, UTF-8 up to 2 MiB); the result carries body_sha256.
 - [0059](0059-set-changes-need-no-version.md) **An update that only adds or removes set members needs no version**: update takes add/remove without version when they are its only arguments; they are commutative, so a conflict is impossible by construction.
-- [0061](0061-batch-create.md) **Many creates are one create call with items, defaults and $name back-references; one commit**: create takes items (up to 100) and defaults; ref_as names an item $name for the others; one write scope, so one commit; each item gets its result or its refusal.
+- [0061](0061-batch-create.md) **Many creates are one create call with items, shared top-level values and $name back-references; one commit**: create takes items (up to 100); the type, parent, fields and attach beside them default every item; ref_as names an item $name; one write scope, one commit; each item gets its result or refusal.

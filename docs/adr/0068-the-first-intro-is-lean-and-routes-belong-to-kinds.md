@@ -3,7 +3,7 @@ id: 0068
 title: The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds
 statement: intro returns the owner, the kinds by group (names only), a find-first line, the kernel brief and a pointer; counts, recents, stats and engine rules leave it; a kind declares its own routes as data.
 concerns: [mcp]
-status: proposed
+status: accepted
 decided_by: owner
 updated: 2026-10-21
 ---
@@ -88,3 +88,4 @@ in one spelling; none of 16 route-shaped calls ran as typed at a terminal.
 
 - 2026-10-21: proposed (`reports/grill/l0-decision.md`, `l0-challenge.md`; a2kay-6x01.23). Built on a branch for the
   eval that decides it; not in force until the owner says yes.
+- 2026-10-21: accepted by the owner; measured in filing eval 3 (usage errors 104 -> 11, calls per run roughly halved, kind agreement unchanged).
