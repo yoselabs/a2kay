@@ -105,8 +105,11 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
     `over HTTP from this process` runs the same HTTP server on a thread here, until it is ready
     (or refused, or held by a blocker such as the conflict lock); `, paused at its "<stage>"
     stage` holds it at that readiness stage's first progress, and `the server resumes` lets it
-    go on and waits until it has finished starting. `the server log` is that server's startup
-    log (its stdout). `with its job runtime` is the
+    go on and waits until it has finished starting; `, and it refuses to start` waits for the
+    refusal instead (the server stops, as the process would exit). A start again appends to the
+    same log. `the server log` is that server's startup log (its stdout). Its models are fake
+    and it runs no `models` stage, unless the scenario set `the model hub`: then the stage runs
+    over the scenario's model cache and that hub. `with its job runtime` is the
     in-process server with the spoke bound and one scheduler on the scenario's clock and no
     poll loop: `the scheduler ticks` is one tick. Jobs it starts are real child processes.
   - `the job "<name>" runs with:` runs the job's `run` in this process over the routers
@@ -134,7 +137,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{place}` | `vault`, `config home`, `home`, `inbox`, `attachment` (path `<ref>/<name>`) |
 | `{file_state}` | `deleted`, `corrupted`, `over the size cap`, `still being written`, `a git-lfs pointer` |
 | `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
-| `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `with its job runtime` |
+| `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `over HTTP from this process, and it refuses to start`, `with its job runtime` |
+| `{model_cache}` | `is empty`, `holds the pinned models` |
+| `{model_hub}` | `serves the pinned models`, `fails with "<reason>"` |
 | `{remote_state}` | `shared with another machine`, `removed`, `turned off`, `unreachable` |
 | `{inbox}` | `an`, `no` |
 | `{behaviour}` | `comes up`, `dies on every start` |
@@ -172,6 +177,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner works in another folder, with A2KAY_VAULT naming the vault` | implemented | sets `A2KAY_VAULT` to the vault; the owner's commands, and a server or client they start, run in a folder outside it (`docker exec a2kay a2kay ...`) |
 | `a vault with {jobs}` | implemented | a git vault made as `a2kay init` makes it, shipped with no bundled job or only the named one (`init_vault(jobs=...)`), committed |
 | `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the same HTTP server on a thread here (optionally held at a readiness stage), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
+| `the model cache {model_cache}` | implemented | points `HF_HOME` at a folder of the scenario's own, empty or holding the search models at their pinned commits; the pins keep the real repositories, commits and file names, with a few KB of fake bytes each |
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
 | `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |
 | `the vault's remote is {remote_state}` | implemented | a bare remote cloned by another machine; or the remote removed; or history sync off; or a remote that never answers |
@@ -186,6 +192,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 |---|---|---|
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
 | `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
+| `the model hub {model_hub}` | implemented | replaces the one network call a pull makes: the fake hub writes the pinned fake bytes in four chunks, telling the progress, or fails with the reason; a server started from this process then runs its `models` stage |
 | `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
 | `the owner removes the test plugin "{plugin}"` | implemented | deletes the plugin's aspect files from the vault and has the server reload its ontology, as its file watcher does on that change |
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |

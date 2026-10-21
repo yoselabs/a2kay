@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
+from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, SearchAssetMissingError, VaultFormatError
 
 if TYPE_CHECKING:
     from http.client import HTTPResponse
@@ -28,6 +28,7 @@ OWN_COMMANDS: dict[str, str] = {
     "snippet": "Print the .mcp.json entry that attaches a client to the shared server.",
     "status": "Report whether the shared server is up, its version, and the vault history's state.",
     "health": "Print what the shared server waits for (its /healthz); exit 0 only when it is ready.",
+    "models": "Pull the search models into the Hugging Face cache at their pinned revisions (`models pull`).",
     "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
@@ -104,9 +105,47 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     config_root = Path(args.config) if args.config else None
     try:
         serve(args.instance, transport=args.transport, host=args.host, port=args.port, vault_root=vault_root, config_root=config_root)
-    except (AuthModeError, NotAVaultError, OwnerConflictError, VaultFormatError) as exc:
+    except (AuthModeError, NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
+
+
+def _run_models(argv: list[str]) -> None:
+    """Pull the embedder and the reranker into the Hugging Face cache, ahead of serving (ADR 0066).
+
+    ``a2kay models pull`` fetches what is missing at the pinned revisions into ``HF_HOME`` (the
+    models volume of a container), verifies each file and says so; a file already there is not
+    fetched again. The HTTP server does the same at start when a file is missing; search itself
+    never downloads. Exit 1, with the reason, when a file fails to fetch or to verify.
+    """
+    parser = argparse.ArgumentParser(prog="a2kay models", description=OWN_COMMANDS["models"])
+    actions = parser.add_subparsers(dest="action", required=True, metavar="ACTION", help="what to do with the models")
+    _ = actions.add_parser(
+        "pull",
+        help="fetch the missing model files at their pinned revisions, then verify them",
+        description="Fetch the missing model files into the Hugging Face cache at their pinned revisions, then verify them.",
+    )
+    _ = parser.parse_args(_own_args(argv, "models"))
+    import time  # noqa: PLC0415
+
+    from a2kay.services.search.model_cache import ModelCache  # noqa: PLC0415 — only this command needs it
+    from a2kay.transport.stage_log import PROGRESS_INTERVAL  # noqa: PLC0415
+
+    last = {"at": 0.0, "done": -1}
+
+    def progress(done: int, total: int) -> None:
+        # A line at the server log's rate, and the last one: a 2 GB file must not print a line per chunk.
+        if done != last["done"] and (done == total or time.monotonic() - last["at"] >= PROGRESS_INTERVAL):
+            last["at"], last["done"] = time.monotonic(), done
+            print(f"{done / 1_000_000:.1f} of {total / 1_000_000:.1f} MB")
+
+    models = ModelCache.from_env()
+    try:
+        models.pull(progress=progress, say=print)
+    except SearchAssetMissingError as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    print(f"models: present at their pinned revisions in {models.cache}")
 
 
 def _run_token(argv: list[str]) -> None:
@@ -472,6 +511,7 @@ def main(argv: list[str] | None = None) -> None:
         "bridge": _run_bridge,
         "status": _run_status,
         "health": _run_health,
+        "models": _run_models,
         "snippet": _run_snippet,
         "owner-login-item": _run_owner_login_item,
     }

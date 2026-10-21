@@ -43,6 +43,9 @@ dependencies = [
     # The reranker seam is the `anyrerank` candidate (find-fuzzy-tier).
     "torch>=2.12,<3",
     "transformers>=5.9,<6",
+    # Direct: `a2kay models pull` and the serve `models` stage fetch both models into the Hugging
+    # Face cache at pinned commits (`services/search/model_cache.py`); search loads them offline.
+    "huggingface-hub>=1.0,<2",
     "git-porcelain",
     "atomic-io",
     "sqlite-sidecar",

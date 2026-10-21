@@ -3,7 +3,9 @@ Feature: Check vault health
   The owner lints every file with the rules a write applies and lists broken links, and
   asks the running server how it and its history are doing. A starting server says on
   /healthz, and in its log, which readiness stage it waits for (ADR 0066); `a2kay health`
-  prints that for a container's healthcheck.
+  prints that for a container's healthcheck. A server whose search models are missing from
+  the Hugging Face cache pulls them first, as the `models` stage; `a2kay models pull` does it
+  ahead of time.
 
   Background:
     Given an empty folder the owner works in
@@ -89,6 +91,63 @@ Feature: Check vault health
     And the output field "stage" is "conflict_lock"
     And the output field "message" contains "conflict lock on 1 file"
     And the output field "files" is "Projects/8/README.md"
+
+  @net
+  Scenario: A server whose models are missing pulls them as a stage, logging each file, then is ready
+    Given the model cache is empty
+    And the model hub serves the pinned models
+    And the vault is served over HTTP from this process, paused at its "models" stage
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "1"
+    And the output field "stage" is "models"
+    And the output field "message" contains "pulling 7 model file(s)"
+    And the output field "progress.total" is more than "1"
+    When the server resumes
+    And the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "stage" is "ready"
+    And the server log contains "a2kay: models: pulling ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585"
+    And the server log contains "a2kay: models: BAAI/bge-reranker-v2-m3/model.safetensors@953dc6f6f85a verified"
+    And the server log contains "a2kay: models: done in"
+    And the server log contains "a2kay: ready"
+
+  @net
+  Scenario: A server whose models are present downloads nothing and says they are present
+    Given the model cache holds the pinned models
+    And the model hub fails with "the hub is unreachable"
+    And the vault is served over HTTP from this process
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the server log contains "a2kay: models: present at their pinned revisions"
+    And the server log does not contain "pulling"
+
+  @net
+  Scenario: A failed model download refuses the start with its reason, and the next start pulls again
+    Given the model cache is empty
+    And the model hub fails with "connection reset by peer"
+    When the vault is served over HTTP from this process, and it refuses to start
+    Then the server log contains "a2kay: refused: pulling ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585 failed: connection reset by peer"
+    And the server log does not contain "a2kay: ready"
+    When the model hub serves the pinned models
+    And the vault is served over HTTP from this process
+    And the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the server log contains "a2kay: models: done in"
+    And the server log contains "a2kay: ready"
+
+  Scenario: The owner pulls the models ahead of time, and a second pull finds them present
+    Given the model cache is empty
+    And the model hub serves the pinned models
+    When the owner runs "a2kay models pull"
+    Then the exit code is "0"
+    And the output contains "pulling BAAI/bge-reranker-v2-m3/tokenizer.json@953dc6f6f85a"
+    And the output contains "ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585 verified"
+    And the output contains "models: present at their pinned revisions"
+    When the model hub fails with "the hub is unreachable"
+    And the owner runs "a2kay models pull"
+    Then the exit code is "0"
+    And the output does not contain "pulling"
+    And the output contains "models: present at their pinned revisions"
 
   Scenario: With no server health says nothing answers and fails
     When the owner runs "a2kay health --port $PORT"

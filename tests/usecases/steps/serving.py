@@ -3,6 +3,7 @@ process, sessions that connect to it by name, and the in-process server stopping
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shlex
 import subprocess
@@ -21,12 +22,17 @@ from pytest_bdd import given, parsers, when
 
 from a2kay.core.layout import VaultLayout
 from a2kay.serve import HttpServer
+from a2kay.services.search import model_cache
+from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from a2kay.transport.stage_log import log_stages
 from tests._children import kill_group, spawn
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from a2kay.services.search.model_cache import FileProgress
     from a2kay.transport.readiness import Event, Stage
     from tests.usecases.conftest import Agent
 
@@ -79,6 +85,12 @@ def _served_over_http(agent: Agent) -> None:
     agent.extra["connect"] = lambda actor: _http_client(agent, actor.replace(" ", "-"))
 
 
+_FROM_THIS_PROCESS = (
+    r"the vault is served over HTTP from this process"
+    r'(?:, paused at its "(?P<pause>[^"]+)" stage|(?P<refuses>, and it refuses to start))?$'
+)
+
+
 def _ready(agent: Agent) -> bool:
     """Whether the server on `$PORT` says on /healthz that it is ready."""
     try:
@@ -88,14 +100,16 @@ def _ready(agent: Agent) -> bool:
         return False  # not listening yet, or it answers 503 and waits for a stage
 
 
-@given(parsers.re(r'the vault is served over HTTP from this process(?:, paused at its "(?P<pause>[^"]+)" stage)?$'))
-def _served_from_this_process(agent: Agent, pause: str | None) -> None:
-    # What `a2kay serve --transport http` runs, on a thread; its startup log goes to serve.log.
+@given(parsers.re(_FROM_THIS_PROCESS))
+@when(parsers.re(_FROM_THIS_PROCESS))
+def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | None) -> None:
+    # What `a2kay serve --transport http` runs, on a thread; its startup log goes to serve.log
+    # (appended to: a scenario that starts it again reads both starts).
     assert agent.components is None, "this process already owns the vault"
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
 
     readiness = Readiness()
-    log = (agent.root / "serve.log").open("w", encoding="utf-8")
+    log = (agent.root / "serve.log").open("a", encoding="utf-8")
     undo_log = log_stages(readiness, log)
     settled, held, resume = threading.Event(), threading.Event(), threading.Event()
 
@@ -109,7 +123,10 @@ def _served_from_this_process(agent: Agent, pause: str | None) -> None:
             _ = resume.wait(_START_TIMEOUT)
 
     unsubscribe = readiness.subscribe(watch)
-    server = HttpServer(INSTANCE, readiness=readiness, port=agent.port, vault_root=agent.vault)
+    # Its models are fake, as a2kay's are under `A2KAY_FAKE_MODELS`, unless the scenario set up a
+    # model hub: then the models stage runs over that hub and the scenario's cache.
+    models = ModelCache.from_env() if "model hub" in agent.extra else None
+    server = HttpServer(INSTANCE, readiness=readiness, port=agent.port, vault_root=agent.vault, models=models)
     failed: list[BaseException] = []
 
     def run() -> None:
@@ -134,6 +151,10 @@ def _served_from_this_process(agent: Agent, pause: str | None) -> None:
     agent.cleanups.append(stop)
     reached = held if pause is not None else settled
     assert reached.wait(_START_TIMEOUT), f"the server did not reach {pause or 'ready'} within {_START_TIMEOUT}s"
+    if refuses is not None:
+        thread.join(_START_TIMEOUT)
+        assert failed, "the server started"
+        return
     assert not failed, f"the server did not start: {failed[0]!r}"
     agent.extra["resume"] = (resume, settled)
 
@@ -186,3 +207,58 @@ def _server_event(agent: Agent, event: str) -> None:
     else:
         assert agent.components is None, "the server is already running"
         agent.session()
+
+
+def _fake_content(file: ModelFile) -> bytes:
+    """What the fake hub holds for a pinned file: a few KB naming it, not gigabytes of weights."""
+    return f"{file.repo}/{file.name}@{file.revision}\n".encode() * 64
+
+
+def _fake_pins() -> tuple[ModelFile, ...]:
+    """The real pins' repositories, commits and names, pinned to the fake hub's bytes."""
+    out: list[ModelFile] = []
+    for real in model_cache.PINNED:
+        content = _fake_content(real)
+        out.append(ModelFile(real.repo, real.revision, real.name, len(content), hashlib.sha256(content).hexdigest()))
+    return tuple(out)
+
+
+class _FakeHub:
+    """The network seam: writes a file's fake bytes into the cache in four chunks, telling the
+    progress after each, or fails with ``reason`` as a download that cannot reach the hub."""
+
+    def __init__(self, reason: str | None = None) -> None:
+        self._reason = reason
+
+    def __call__(self, file: ModelFile, cache: Path, progress: FileProgress) -> Path:
+        if self._reason is not None:
+            raise OSError(self._reason)
+        content = _fake_content(file)
+        path = model_cache.snapshot_path(cache, file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        step = len(content) // 4 + 1
+        with path.open("wb") as out:
+            for at in range(0, len(content), step):
+                _ = out.write(content[at : at + step])
+                progress(min(at + step, len(content)))
+        return path
+
+
+@given(parsers.re(r"the model cache (?P<state>is empty|holds the pinned models)$"))
+def _model_cache(agent: Agent, state: str) -> None:
+    # `HF_HOME` is a folder of the scenario's own; the pins name the fake hub's bytes.
+    agent.monkeypatch.setenv("HF_HOME", str(agent.root / "hf"))
+    agent.monkeypatch.delenv("HF_HUB_CACHE", raising=False)
+    agent.monkeypatch.setattr(model_cache, "PINNED", _fake_pins())
+    if state == "holds the pinned models":
+        held = ModelCache.from_env()
+        ModelCache(held.cache, held.files, _FakeHub()).pull()
+
+
+@given(parsers.re(r'the model hub (?:(?P<serves>serves the pinned models)|fails with "(?P<reason>[^"]+)")$'))
+@when(parsers.re(r'the model hub (?:(?P<serves>serves the pinned models)|fails with "(?P<reason>[^"]+)")$'))
+def _model_hub(agent: Agent, serves: str | None, reason: str | None) -> None:
+    # The one network call a pull makes, faked; a server started from here runs its models stage.
+    assert serves is not None or reason is not None
+    agent.monkeypatch.setattr(model_cache, "fetch_from_hub", _FakeHub(reason))
+    agent.extra["model hub"] = True

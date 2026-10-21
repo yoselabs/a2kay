@@ -47,6 +47,8 @@ from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.history_sync import MergeLock, make_history_sync_service, record_format_refusal
 from a2kay.services.jobs.scheduler import make_job_trigger_service
+from a2kay.services.search.embed import models_faked
+from a2kay.services.search.model_cache import ModelCache
 from a2kay.services.search_warm import make_search_warm_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
@@ -346,6 +348,9 @@ class HttpServer:
     clone the vault or pull models answers ``/healthz`` throughout (ADR 0066 decision 5).
     Those stages go in :meth:`_boot` before ``opening``, each as a ``readiness.stage``.
     A boot that fails stops the server, and :meth:`run` raises what failed.
+
+    ``models`` is the model cache the ``models`` stage fills where a file is missing; ``None``
+    skips the stage (a process whose models are fake loads none).
     """
 
     def __init__(
@@ -357,6 +362,7 @@ class HttpServer:
         port: int = 8000,
         vault_root: Path | None = None,
         config_root: Path | None = None,
+        models: ModelCache | None = None,
     ) -> None:
         import uvicorn  # noqa: PLC0415 — heavy; only the http serve side pays for it
 
@@ -366,6 +372,7 @@ class HttpServer:
         # Read before the vault is touched: an unknown mode refuses the start (ADR 0066 decision 6).
         self._mode = auth_mode(os.environ)
         self._hosts = allowed_hosts(os.environ)
+        self._models = models
         self._version = build_identity()
         self.gate = ReadinessGate(readiness, self._boot, version=self._version, on_failure=lambda _exc: self.stop())
         # uvicorn's own log stays at warning: the access log of every probe is noise.
@@ -401,7 +408,24 @@ class HttpServer:
                 (await work).close()
             raise
 
+    async def _pull_models(self, models: ModelCache) -> None:
+        """The ``models`` stage: pull the files missing from the cache; skipped, and said so, when none is.
+
+        A failed pull raises, which refuses the start: the process exits non-zero and the
+        next start (the container's restart) pulls again, keeping what was verified."""
+        log = logging.getLogger(STARTUP_LOGGER)
+        missing = await asyncio.to_thread(models.missing)
+        if not missing:
+            await asyncio.to_thread(models.pin_main)
+            log.info("models: present at their pinned revisions in %s", models.cache)
+            return
+        size = sum(f.size for f in missing)
+        with self.readiness.stage("models", f"pulling {len(missing)} model file(s), {size / 1_000_000:.1f} MB, into {models.cache}"):
+            await asyncio.to_thread(models.pull, missing, progress=self.readiness.progress, say=lambda line: log.info("models: %s", line))
+
     async def _boot(self, publish: Callable[[ASGIApp], None]) -> None:
+        if self._models is not None:
+            await self._pull_models(self._models)
         with self.readiness.stage("opening", "opening the vault and its derived stores"):
             c = await self._open()
         remove_blocker = self.readiness.add_blocker(conflict_lock_blocker(MergeLock(c.layout.vault_root, c.layout.history_status_path)))
@@ -467,7 +491,9 @@ def serve(
     readiness = Readiness()
     undo = log_stages(readiness, sys.stdout)
     try:
-        HttpServer(instance, readiness=readiness, host=host, port=port, vault_root=vault_root, config_root=config_root).run()
+        # Missing models are pulled before the vault opens; a process whose models are fake loads none.
+        models = None if models_faked() else ModelCache.from_env()
+        HttpServer(instance, readiness=readiness, host=host, port=port, vault_root=vault_root, config_root=config_root, models=models).run()
     finally:
         undo()
 
