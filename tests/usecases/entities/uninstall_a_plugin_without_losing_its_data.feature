@@ -76,5 +76,5 @@ Feature: Uninstall a plugin without losing its data
       """
     And the owner removes the test plugin "crm"
     When the owner runs "a2kay doctor"
-    Then the exit code is "0"
+    Then the exit code is "1"
     And the output contains "crm: not installed; 2 entities keep its fields"

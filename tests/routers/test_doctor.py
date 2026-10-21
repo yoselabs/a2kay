@@ -11,13 +11,15 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import DEFAULT_SEVERITY, ValidationService
 from tests._cli import run_cli
 from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from tests.conftest import Vault
 
@@ -108,3 +110,27 @@ def test_a_text_citation_on_a_statement_is_clean(tmp_path: Path) -> None:
     _, router = _vault(tmp_path, {"Notes/acme.md": note})
 
     assert run(router.doctor()).schema_findings == []
+
+
+def test_the_doctor_takes_each_severity_from_the_one_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR 0052 parity: a check's tier is set once, so moving it moves a write and the doctor together."""
+    _, router = _vault(tmp_path, {"Projects/007-acme/README.md": "---\ntype: project\n---\nbody\n"})
+    assert _checks(run(router.doctor()))["required_field"][0].severity == "block"
+
+    monkeypatch.setitem(DEFAULT_SEVERITY, "required_field", "warn")
+    moved = _checks(run(router.doctor()))["required_field"][0].severity
+    monkeypatch.setitem(DEFAULT_SEVERITY, "required_field", "info")
+    info = _checks(run(router.doctor()))["required_field"][0].severity
+
+    assert (moved, info) == ("warn", "info")
+
+
+def test_a_removed_plugin_reports_at_the_severity_a_write_refuses_it(tmp_path: Path) -> None:
+    note = "---\ntype: org\ntitle: Acme\ncrm.stage: warm\n---\nA fictional supplier.\n"
+    v, router = _vault(tmp_path, {"Orgs/007-acme/README.md": note})
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+
+    rows = [f for f in run(router.doctor()).schema_findings if f.check == "plugin_not_installed"]
+
+    assert rows
+    assert {f.severity for f in rows} == {validation.severity_for("plugin_not_installed", "org")} == {"block"}

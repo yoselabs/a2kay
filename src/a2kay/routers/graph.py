@@ -314,7 +314,15 @@ class GraphRouter(verb.Router):
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
-        finding_rows = [SchemaFindingRow(type=f.type_, check=f.check, reason=f.reason, severity="warn") for f in findings]
+        finding_rows = [
+            SchemaFindingRow(
+                type=f.type_,
+                check=f.check,
+                reason=f.reason,
+                severity=self._validation.severity_for(f.check, f.type_),
+            )
+            for f in findings
+        ]
         # An id written twice (ADR 0036): the name carries it, so a frontmatter copy is
         # flagged for removal, agreeing or not. The name wins (ADR 0032).
         for node, fm_id, path_id in ids_written_twice(self._graph.all_nodes(visibility=FULL), self._validation.schema_for):
@@ -355,7 +363,12 @@ class GraphRouter(verb.Router):
         # the stored status stays what the author last said.
         today = datetime.now(UTC).date().isoformat()
         finding_rows.extend(
-            SchemaFindingRow(type=node.type, check="expired", reason=f"{node.uri}: expired on {expires[:10]}", severity="warn")
+            SchemaFindingRow(
+                type=node.type,
+                check="expired",
+                reason=f"{node.uri}: expired on {expires[:10]}",
+                severity=self._validation.severity_for("expired", node.type),
+            )
             for node in self._graph.all_nodes(visibility=FULL)
             for expires in self._graph.props_for(node.uri).get("expires", [])
             if expires[:10] < today
@@ -367,7 +380,7 @@ class GraphRouter(verb.Router):
                 type=parse_uri(e.source_uri).type,
                 check="waiting_link",
                 reason=f"{e.source_uri.removeprefix('kay://entity/')}: {e.edge_type} names {e.text!r}, which is no entity yet",
-                severity="warn",
+                severity=self._validation.severity_for("waiting_link", parse_uri(e.source_uri).type),
             )
             for e in self._graph.waiting_refs()
         )
@@ -382,7 +395,7 @@ class GraphRouter(verb.Router):
                         type="job",
                         check="job_kinds_missing",
                         reason=f"{record.path.name}: needs {', '.join(missing)}, not registered — the job is skipped",
-                        severity="info",
+                        severity=self._validation.severity_for("job_kinds_missing", "job"),
                     ),
                 )
         summary = {"broken_ref": len(broken)}
@@ -412,7 +425,12 @@ class GraphRouter(verb.Router):
             doc = read_document(self._vault, rel)
             if doc is None:
                 rows.append(
-                    SchemaFindingRow(type="file", check="frontmatter_parse", reason=f"{rel}: frontmatter does not parse", severity="block")
+                    SchemaFindingRow(
+                        type="file",
+                        check="frontmatter_parse",
+                        reason=f"{rel}: frontmatter does not parse",
+                        severity=self._validation.severity_for("frontmatter_parse", "file"),
+                    )
                 )
                 continue
             entity = entity_of(self._vault, rel, doc, schemas)
@@ -429,12 +447,13 @@ class GraphRouter(verb.Router):
                 held = missing.setdefault(entity.type, {})
                 held[lacking] = held.get(lacking, 0) + 1
             rows.extend(
-                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="warn")
-                for f in result.warnings
-            )
-            rows.extend(
-                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="block")
-                for f in result.errors
+                SchemaFindingRow(
+                    type=entity.type,
+                    check=f.check,
+                    reason=f"{entity.ref}: {f.reason}",
+                    severity=self._validation.severity_for(f.check, entity.type),
+                )
+                for f in (*result.warnings, *result.errors)
             )
         rows.extend(self._removed_plugin_notes(read))
         # The cross-entity content rules (content-homes D3, ADR 0052): over the same entities.
@@ -475,7 +494,7 @@ class GraphRouter(verb.Router):
                     f"{plugin}: not installed; {len(holders)} entit{'y' if len(holders) == 1 else 'ies'} keep its fields "
                     f"({', '.join(sorted(fields))}), hidden from a plain read and not writable until it is installed again"
                 ),
-                severity="info",
+                severity=self._validation.severity_for("plugin_not_installed", "plugin"),
             )
             for plugin, (fields, holders) in sorted(kept.items())
         ]

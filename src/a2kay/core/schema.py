@@ -111,6 +111,14 @@ CheckName = Literal[
     "thread_missing",
     # The reason the format 7 migration stamped on a judgement that predates provenance fields (ADR 0065): its own count. Info.
     "provenance_predates",
+    # Doctor and write findings made outside the content engines, declared so one table sets every tier (ADR 0052).
+    "expired",
+    "waiting_link",
+    "job_kinds_missing",
+    "unbound_link",
+    "novelty_unchecked",
+    "composition_unknown_type",
+    "pattern_cardinality_mismatch",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —

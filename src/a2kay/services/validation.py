@@ -153,6 +153,13 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "thread_missing": "warn",  # a conversation without the chat it was in (ADR 0065): advice for a call or meeting
     # The migration's stamp (ADR 0065 item 7): the judgements to work down, apart from the reasons written by hand. Info.
     "provenance_predates": "info",
+    "expired": "warn",  # a fact past its `expires` date: reported, never rewritten
+    "waiting_link": "warn",  # a link field naming no entity yet, listed by the doctor so a name that never binds is seen
+    "job_kinds_missing": "info",  # a job waits for a kind the vault does not register: the vault is valid
+    "unbound_link": "warn",  # the write's own word for a link kept waiting (ADR 0052 item 5)
+    "novelty_unchecked": "warn",  # the novelty check ran on title words only, the search index being cold
+    "composition_unknown_type": "warn",  # a schema composes a kind that is not registered (ADR 0027 D-5)
+    "pattern_cardinality_mismatch": "warn",  # a schema's file_pattern and cardinality disagree (ADR 0027 D-6)
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -280,7 +287,7 @@ class SchemaFinding:
     """
 
     type_: str
-    check: str
+    check: CheckName
     reason: str
 
 

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
-from typing import cast
+import ast
+from pathlib import Path
+from typing import cast, get_args
 
+import a2kay
 from a2kay.core.schema import CheckName, EntityType, FieldSpec, IdSpec, Severity
 from a2kay.services.validation import (
+    DEFAULT_SEVERITY,
     BrokenRef,
     Entity,
     Finding,
@@ -149,3 +153,38 @@ def test_broken_ref_dataclass_is_frozen() -> None:
     b = BrokenRef(source_uri="x", link_text="y", position=0, reason="not_found")
     assert b.reason == "not_found"
     assert b.suggested_targets == ()
+
+
+def _source_files() -> list[Path]:
+    return sorted(Path(a2kay.__file__).parent.rglob("*.py"))
+
+
+def _produced_check_codes() -> set[str]:
+    """Every check code the source produces: a ``Finding("x", ...)`` first argument or a ``check="x"`` keyword."""
+    produced: set[str] = set()
+    for path in _source_files():
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+            if name == "Finding" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                produced.add(node.args[0].value)
+            produced.update(
+                kw.value.value
+                for kw in node.keywords
+                if kw.arg == "check" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)
+            )
+    return produced
+
+
+# Codes made as the prefix of a message string, where no call names them (``"unbound_link: ..."``).
+_PREFIXED = ("unbound_link", "novelty_unchecked")
+
+
+def test_every_produced_check_code_is_declared_with_a_severity() -> None:
+    declared = set(get_args(CheckName))
+    source = "\n".join(p.read_text(encoding="utf-8") for p in _source_files())
+
+    assert all(f"{code}: " in source for code in _PREFIXED)
+    assert (_produced_check_codes() | set(_PREFIXED)) - declared == set()
+    assert declared == set(DEFAULT_SEVERITY)
