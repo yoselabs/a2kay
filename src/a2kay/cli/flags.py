@@ -12,9 +12,12 @@ from __future__ import annotations
 import json
 import types
 import typing
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from verb_cli import kwargs_of as _shelf_kwargs_of
+
+from a2kay.core.typed_errors import InvalidArgumentError
 
 if TYPE_CHECKING:
     import argparse
@@ -25,13 +28,58 @@ if TYPE_CHECKING:
 def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]:
     """The shelf's ``kwargs_of``, with a plain string taken for a JSON flag it does not parse as.
 
-    A model-typed flag (``model_validate``) stays strict: only JSON can be a model.
+    A model-typed flag (``model_validate``) stays strict: only JSON can be a model. So does an
+    object-typed one (``where``, ``fields``, ``add``…): a word, a number or a list for it is a typed
+    refusal here, not the traceback the verb would raise on a value it cannot index.
     """
     for spec in specs:
         value = getattr(ns, spec.dest, None)
         if spec.needs_json and isinstance(value, str) and not hasattr(spec.base, "model_validate") and not _parses(value):
             setattr(ns, spec.dest, json.dumps(value))
-    return _shelf_kwargs_of(ns, specs)
+    kwargs = _shelf_kwargs_of(ns, specs)
+    for spec in specs:
+        if spec.dest in kwargs and spec.needs_json:
+            _refuse_non_object(spec, kwargs[spec.dest])
+    return kwargs
+
+
+#: What an object-typed argument takes, as an example of the call, where one reads better than the generic.
+_EXAMPLES = {"where": '{"contained_in": "project/x"}'}
+
+
+def _is_object_type(base: Any) -> bool:
+    """Whether ``base`` is a mapping (``dict[str, Any]``), alone or optional — no member for a plain value."""
+    members = typing.get_args(base) if isinstance(base, types.UnionType) or typing.get_origin(base) is typing.Union else (base,)
+    members = tuple(m for m in members if m is not type(None))
+    return bool(members) and all(_origin(m) in (dict, Mapping) for m in members)
+
+
+def _is_object_list(base: Any) -> bool:
+    """Whether ``base`` is a list of mappings (``list[dict[str, Any]]``)."""
+    args = typing.get_args(base)
+    return typing.get_origin(base) is list and len(args) == 1 and _is_object_type(args[0])
+
+
+def _refuse_non_object(spec: FlagSpec, value: object) -> None:
+    """``value`` for an object-typed (or list-of-objects) argument must be one; anything else is refused with an example."""
+    name = spec.dest
+    if value is None:
+        return
+    if _is_object_type(spec.base):
+        if isinstance(value, dict):
+            return
+        wants, example = "an object of field → value", _EXAMPLES.get(name, '{"<field>": <value>}')
+    elif _is_object_list(spec.base):
+        if isinstance(value, list) and all(isinstance(v, dict) for v in value):
+            return
+        wants, example = "a list of objects", '[{"<field>": <value>}]'
+    else:
+        return
+    msg = f"invalid_argument: {name} takes {wants}, not {value!r}"
+    hint = f"write {name}={example}"
+    if name == "where" and isinstance(value, str):
+        hint += f'; to list what is under a parent, write parent={value} (or where={{"contained_in": "{value}"}})'
+    raise InvalidArgumentError(msg, hint=hint, details={"argument": name, "value": value})
 
 
 def _parses(text: str) -> bool:
@@ -138,3 +186,9 @@ def _first_argument(specs: list[FlagSpec]) -> FlagSpec | None:
         return None
     named = [by_flag[flag] for flag in _FIRST_ARGUMENT if flag in by_flag]
     return named[0] if len(named) == 1 else None
+
+
+def _origin(member: Any) -> Any:
+    """``dict`` for ``dict[str, Any]``; the member itself when it is not parametrized."""
+    origin: Any = typing.get_origin(member)
+    return member if origin is None else origin

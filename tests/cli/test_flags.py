@@ -9,6 +9,8 @@ from pydantic import Field
 from verb_cli import flags_of
 
 from a2kay.cli.flags import forgive
+from a2kay.cli.verbs import parse_verb
+from a2kay.core.typed_errors import InvalidArgumentError
 
 
 async def _find(
@@ -61,3 +63,40 @@ _CASES: list[tuple[str, list[Any], list[str], list[str]]] = [
 @pytest.mark.parametrize(("specs", "words", "flags"), [c[1:] for c in _CASES], ids=[c[0] for c in _CASES])
 def test_a_spelling_from_a_tool_call_becomes_the_flag_it_stands_for(specs: list[Any], words: list[str], flags: list[str]) -> None:
     assert forgive(words, specs) == flags
+
+
+# Every verb argument typed as an object, and the one typed as a list of objects: (command words, the argument refused).
+_OBJECT_ARGUMENTS: list[tuple[list[str], str]] = [
+    (["find", "where=project/x"], "where"),
+    (["entity", "create", "--title", "T", "--type", "project", "fields=project/x"], "fields"),
+    (["entity", "create", "items=project/x"], "items"),
+    (["entity", "update", "--ref", "project/x", "--version", "v", "fields=oops"], "fields"),
+    (["entity", "update", "--ref", "project/x", "--version", "v", "add=oops"], "add"),
+    (["entity", "update", "--ref", "project/x", "--version", "v", "remove=oops"], "remove"),
+    (["entity", "write_distilled", "--ref", "project/x", "--body", "b", "fields=oops"], "fields"),
+    (["ontology", "register", "definition=oops"], "definition"),
+    (["ontology", "update", "--type", "project", "patch=oops"], "patch"),
+    (["ontology", "validate_type", "--type", "project", "frontmatter=oops"], "frontmatter"),
+    (["admin", "profile_set", "--body", "b", "frontmatter=oops"], "frontmatter"),
+    (["admin", "run_job", "--name", "j", "args=oops"], "args"),
+    (["find", "where=42"], "where"),
+    (["find", 'where=["a"]'], "where"),
+]
+
+
+@pytest.mark.parametrize(("words", "argument"), _OBJECT_ARGUMENTS, ids=[" ".join(w) for w, _ in _OBJECT_ARGUMENTS])
+def test_a_non_object_for_an_object_argument_is_a_typed_refusal(words: list[str], argument: str) -> None:
+    with pytest.raises(InvalidArgumentError) as refused:
+        parse_verb(words)
+    assert refused.value.code == "invalid_argument"
+    assert refused.value.details["argument"] == argument
+    assert "object" in str(refused.value)
+    assert refused.value.hint is not None
+    assert f"{argument}=" in refused.value.hint
+
+
+def test_a_ref_for_where_points_at_parent() -> None:
+    with pytest.raises(InvalidArgumentError) as refused:
+        parse_verb(["find", "where=project/x"])
+    assert 'where={"contained_in": "project/x"}' in (refused.value.hint or "")
+    assert "parent=" in (refused.value.hint or "")

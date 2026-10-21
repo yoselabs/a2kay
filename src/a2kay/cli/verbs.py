@@ -185,7 +185,10 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     verb_table.add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)
 
-    verb, kwargs, specs = _parse(rest, own_commands)
+    try:
+        verb, kwargs, specs = _parse(rest, own_commands)
+    except AppError as exc:
+        return render_error(exc)  # an argument of the wrong shape, before any vault opens
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
     except (NotAVaultError, VaultFormatError) as exc:

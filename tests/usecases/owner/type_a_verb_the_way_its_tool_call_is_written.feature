@@ -75,3 +75,23 @@ Feature: Type a verb the way its tool call is written
       | search find --type project     | total        | 2            |
       | graph read project/p1          | ref          | project/p1   |
       | entity read project/p1         | ref          | project/p1   |
+
+  @bug:a2kay-wl94.28
+  Scenario Outline: A word for an argument that takes an object is refused, naming the argument
+    When the owner runs "a2kay <command>"
+    Then the exit code is not "0"
+    And the output contains "invalid_argument"
+    And the output contains "<argument> takes an object"
+    And the output contains "<hint>"
+    And the output does not contain "Traceback"
+
+    Examples:
+      | command                                                | argument | hint                |
+      | find where=project/p1                                  | where    | contained_in        |
+      | find where=project/p1                                  | where    | parent=project/p1   |
+      | graph query where=42                                   | where    | contained_in        |
+      | entity update --ref project/p1 --version v fields=oops | fields   | write fields=       |
+      | entity update --ref project/p1 --version v add=oops    | add      | write add=          |
+      | entity update --ref project/p1 --version v remove=oops | remove   | write remove=       |
+      | entity create --type project --title T fields=oops     | fields   | write fields=       |
+      | admin run_job --name nightly args=oops                 | args     | write args=         |
