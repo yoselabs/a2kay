@@ -47,6 +47,6 @@ jobs:
           GIT_CONFIG_VALUE_0: ssh://git@github.com/
 
       # The same gate as local: beads-lint secrets scripts guard preset blueprint lint typecheck archlint
-      # spell deps test at once, then test-model (SKIPPED without the model cache). AGENTS.md section 1.
+      # spell deps test at once; no real model loads in CI (ADR 0067). AGENTS.md section 1.
       - name: just check
         run: uv run just check

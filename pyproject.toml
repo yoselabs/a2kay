@@ -430,12 +430,11 @@ addopts = "-ra --strict-markers"
 # (a skip-forbidden real-substrate gate, not a TODO), and a2kay could not express one.
 #
 # `addopts` carries no `-m`: a bare `pytest` runs everything. `just test` leaves out two layers
-# (owner decision 2026-10-11), and `just check` still runs one of them: `model` runs as
-# `just test-model` after the suite where the model cache exists, and says SKIPPED where it
-# does not; `slow` runs only as `just test-slow`. Every other marker names a slice and carves
+# (owner decision 2026-10-11): `model` runs only as `just test-model`, never in `just check`
+# or CI (ADR 0067, 2026-10-21); `slow` runs only as `just test-slow`. Every other marker names a slice and carves
 # nothing out (AGENTS.md §1).
 markers = [
-    "model: loads a real embedding model (~26s for the first); out of `just test`, run by `just test-model` (in `just check` where the model cache exists)",
+    "model: loads a real embedding model (~26s for the first); out of the gate and CI, run only by `just test-model` (ADR 0067)",
     "git: shells out to a real `git` binary — init, commit, a bare remote, push",
     "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
     "subprocess: starts a2kay or a job as a child process",

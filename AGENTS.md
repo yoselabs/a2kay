@@ -18,9 +18,9 @@ other mode: the dev box, CI and a laptop run the same command the same way.
 While iterating, `just test-fast` runs the same suite without coverage and passes any pytest
 arguments on (`just test-fast tests/usecases`, `just test-fast -n0 <file>`). It is the inner loop,
 never the gate: Done is `just check`.
-The suite in the gate leaves out two layers (§2): `model` runs after it as `just test-model`
-where the model cache exists (SKIPPED, and said so, where it does not: cloud, CI), and `slow`
-runs only as `just test-slow`.
+The suite in the gate leaves out two layers (§2): `model` (real weights) runs only as
+`just test-model`, never in the gate or CI on any machine (ADR 0067), and `slow` runs only as
+`just test-slow`.
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
 plus a2kay's own `archlint`. All of it must be green over all of `src/` and
@@ -75,8 +75,8 @@ deferral.
   `tests/_cli.py`; a process boundary under test is a use-case scenario), sleeps and timeouts
   (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
   fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `just test-slow`
-  runs those, outside the gate. Real models run only under `model` (`just test-model`), which
-  `just check` runs where the model cache exists and reports as SKIPPED where it does not.
+  runs those, outside the gate. Real models run only under `model` (`just test-model`) and in the
+  evals, never in `just check` or CI (ADR 0067).
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
   and it covers the sibling paths: every verb that takes the broken input, not only the one
   that broke.

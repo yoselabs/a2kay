@@ -22,10 +22,11 @@ hf_cache := if path_exists(env("HF_HOME", "/nonexistent")) == "true" { env("HF_H
 
 # Definition of Done -- the full gate across the whole codebase, no carve-outs.
 # The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`)
-# plus a2kay's own `archlint`, all at once on the host (`steps`); then the real-model layer, alone:
-# it and `test` each take every core. One place, the same everywhere: the dev box, CI, a laptop.
+# plus a2kay's own `archlint`, all at once on the host (`steps`). No real model loads here, on any
+# machine (ADR 0067): `just test-model` and the evals run on their own. One place, the same
+# everywhere: the dev box, CI, a laptop.
 [group('gate')]
-check: (steps "beads-lint" "secrets" "scripts" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test") test-model
+check: (steps "beads-lint" "secrets" "scripts" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria: criteria are what make a bead
 # ready (owner, 2026-10-10); claimed work is past that gate and a deferred idea may stay unfinished. Runs on the

@@ -1,0 +1,56 @@
+---
+id: 0067
+title: Real models run only in evals — never in the gate or CI
+statement: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
+concerns: [tests]
+status: proposed
+decided_by: owner
+updated: 2026-10-21
+---
+
+# 0067 — Real models run only in evals
+
+## Decision
+
+1. **The gate never loads real weights.** `just check`, `just test`, `just test-fast` and CI run
+   with fake models only (`A2KAY_FAKE_MODELS`). A test that only *depends* on a model —
+   an integration or use-case test that searches — fakes it: what it checks is a2kay's
+   behaviour, not what the model ranks.
+2. **What needs a real model is an eval, not a test.** Model checks (the `model` layer today),
+   the retrieval eval (`tests/retrieval_eval/`, `just eval-retrieval`) and model comparisons
+   such as a reranker swap live in `evals/`: a sub-project of this repository, one folder per
+   eval, run by `just eval <name>` (and `just eval` for all), never collected by the gate's
+   pytest (`testpaths = ["tests"]`).
+3. **Evals have their own pipeline.** `.github/workflows/evals.yml`, dispatched by hand (and
+   optionally on a schedule), caches the model weights, runs the evals and uploads their reports;
+   a quality eval compares against its recorded baseline and says the delta. It never gates a
+   push or a deploy.
+4. **A result that matters is recorded.** An eval's baseline is a file in `evals/<name>/`,
+   re-recorded deliberately with the change that moves it.
+
+## Why
+
+- Real weights cost minutes and gigabytes, differ by machine (Metal, CPU) and are not what a
+  code change usually breaks; they made the gate slower and machine-dependent (SKIPPED in CI,
+  run on the Mac), so "green" meant different things in different places.
+- What a model ranks is a quality question with a number, not a pass/fail: it wants a report and
+  a baseline, which a test layer cannot give.
+
+## Rejected
+
+- **Keep `test-model` in `just check` where the cache exists** (the 2026-10-11 decision): the gate
+  then differs by machine, and a dev box with the cache pays minutes per check.
+- **A separate repository for evals**: they import a2kay's internals and must move with them.
+
+## Consequences
+
+- Supersedes the 2026-10-11 rule that `just check` runs `test-model` where the cache exists
+  (AGENTS.md §1, `pyproject.toml` markers).
+- The `model` marker goes once its tests have moved to `evals/`.
+
+## History
+
+- 2026-10-21: proposed (owner: "if we want to run pipelines with real models, that should be a
+  separate pipeline; isolate every test that needs a real model; evaluations get their own
+  sub-project and pipelines"). The layout (`evals/`, `just eval`, `evals.yml`) is the
+  orchestrator's proposal, for the owner to confirm.
