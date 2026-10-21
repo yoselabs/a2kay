@@ -42,3 +42,9 @@ def refuse_other_kind(kind: str, text: str | None, *, argument: str) -> None:
 def stored(text: str) -> bytes:
     """The bytes a transcript is kept as: its text, ending in a newline."""
     return f"{text.rstrip()}\n".encode()
+
+
+def size_of(text: str) -> str:
+    """``text``'s length as a refusal states it: lines and characters, ``3 lines (120 characters)``."""
+    lines = len(text.strip().splitlines())
+    return f"{lines} line{'' if lines == 1 else 's'} ({len(text)} character{'' if len(text) == 1 else 's'})"

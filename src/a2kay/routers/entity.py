@@ -534,7 +534,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
         version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
         `remove`s members needs no `version`: those changes commute.
-        `transcript` replaces a conversation's text; its span must contain the old.
+        `transcript` replaces a conversation's text, never a shorter one or a narrower span.
         """
         text = transcripts.text_of(transcript, argument="transcript")
         if version is None:
@@ -579,6 +579,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             )
             added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields, under=above, scope=address.anchor)
             self._refuse_span_clash(address, current, plan.sent, filed=text is not None, visibility=visibility)
+            if text is not None:
+                self._refuse_shorter_transcript(address, current, text)
             if change.edits is not None:
                 body = apply_edits(current.body, change.edits)
             if body is not None:
@@ -625,6 +627,22 @@ class EntityRouter(EntityHelpers, verb.Router):
         if not same:
             self._store.attach(address, data=data, name=name, role=transcripts.ROLE)
         return not same
+
+    def _refuse_shorter_transcript(self, address: EntityURI, current: Entity, text: str) -> None:
+        """Refuse a replacement transcript shorter than the one on file, naming both lengths: a fuller export is
+        longer, so a shorter text is a mistake. No argument excuses it: the tool list is at its byte budget."""
+        name = transcripts.name_of(address.id)
+        if not any(a.name == name for a in (current.meta.attachments if current.meta else [])):
+            return
+        held = self._store.read_attachment(address, name, limit=_MAX_ATTACHMENT_BYTES).data.decode("utf-8", errors="replace")
+        new = transcripts.stored(text).decode()
+        if len(new) >= len(held):
+            return
+        reason = (
+            f"the new transcript is shorter than the one on file: {transcripts.size_of(new)} against {transcripts.size_of(held)}; "
+            "a fuller export is longer, so send the whole text. If a shorter one is right, call feedback naming this case"
+        )
+        refuse_blocked(ValidationResult(severity="block", errors=(Finding("invalid_value", reason, field="transcript"),)))
 
     def _refuse_span_clash(
         self, address: EntityURI, current: Entity, sent: Mapping[str, Any], *, filed: bool, visibility: Visibility

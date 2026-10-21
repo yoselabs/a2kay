@@ -549,3 +549,44 @@ Feature: File a conversation and link the project it was about
       | chat   | Telegram         |
       | chat   | Telegram Desktop |
       | email  | Gmail            |
+
+  @bug:a2kay-6x01.9.8
+  Scenario: A replacement transcript shorter than the one on file is refused with both lengths, 
+    Given the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread",
+        "fields": {"medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T17:00:00Z", "minutes": "pending"},
+        "transcript": "[08:15:00] robin: Are the cranes booked?\n[12:00:00] sam: Booked for Friday.\n[17:00:00] robin: Thanks."
+      }
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "transcript": "x"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_value", "field": "transcript"}]}}
+      """
+    And the refusal field "message" contains "3 lines"
+    And the refusal field "message" contains "1 line"
+    And the refusal field "message" contains "feedback"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "fields": {"minutes": "pending"}, "transcript": "[08:15:00] robin: ok"}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent reads attachment "2026-10-01_08-15-00Z.transcript.md" of "conversation/2026-10-01_08-15-00Z" as text
+    Then the text is:
+      """
+      [08:15:00] robin: Are the cranes booked?
+      [12:00:00] sam: Booked for Friday.
+      [17:00:00] robin: Thanks.
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "transcript": "[08:15:00] robin: Are the cranes booked?\n[12:00:00] sam: Booked for Friday.\n[17:00:00] robin: Thanks.\n[17:05:00] sam: Welcome."}
+      """
+    Then the result field "changed" is "true"
