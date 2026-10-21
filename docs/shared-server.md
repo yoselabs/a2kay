@@ -195,8 +195,8 @@ model pull, index) has 15 minutes before a failing check counts.
 placement, so editing `version` there is the same rollback from the other side.
 
 **Build speed.** A push that changes only `src/` rebuilds three small layers (the project files,
-`src/`, its editable install); the dependency layer (torch, transformers, docling, llama.cpp, all
-wheels, ~1 GB) is rebuilt only when the runtime dependency set changes, which `uv export` in the
+`src/`, its editable install); the dependency layer (docling, onnxruntime, llama.cpp, all
+wheels, ~0.46 GB of site-packages since torch left it, a2kay-d7za) is rebuilt only when the runtime dependency set changes, which `uv export` in the
 Dockerfile's `lock` stage decides, so a `pyproject.toml` edit to linter settings or a dev-only lock
 change reuses it. Measured on the GitHub runner before this layout: an empty cache took 10m20s,
 8m30s of it the build (4m48s compiling llama-cpp-python, now a prebuilt wheel); a rebuild with

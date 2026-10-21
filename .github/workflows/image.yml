@@ -114,7 +114,8 @@ jobs:
         env:
           REF: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
         run: |
-          docker run --rm --entrypoint python "$REF" -c "import llama_cpp, onnxruntime, tokenizers, a2kay.serve"
+          # And torch is not in it (a2kay-d7za): nothing a2kay runs needs it.
+          docker run --rm --entrypoint python "$REF" -c "import importlib.util as u, llama_cpp, onnxruntime, tokenizers, a2kay.serve; assert u.find_spec('torch') is None, 'torch is in the image'"
           set +e
           timeout 120 docker run --name a2kay-smoke -e A2KAY_AUTH=network -v a2kay-smoke-vault:/data/vault "$REF" > /tmp/smoke.log 2>&1
           code=$?

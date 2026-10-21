@@ -4,6 +4,9 @@
 shipped model. ``anyembed`` pools the CLS token on the CPU only; a candidate here pools CLS
 or the last token (Qwen3-Embedding) and runs on the GPU when there is one, so a ladder run
 takes seconds of embedding, not minutes. The shipped model stays ``embed.MODEL_NAME``.
+
+A candidate runs on torch and transformers, which a2kay does not depend on (a2kay-d7za): add
+them for the run, ``uv run --with torch --with transformers python -m evals.retrieval --embedder NAME``.
 """
 
 from __future__ import annotations

@@ -30,6 +30,12 @@ only lossless option, and the one that runs steadily on a busy CPU is now ONNX f
 
 Recommendation and the owner's choice: §5.
 
+**Adopted (2026-10-21, owner: "Torch swap. Swap it"): option (1), the fp32 ONNX export on
+onnxruntime.** `rerank.LocalReranker` runs it, `model_cache.PINNED` pins its three files, and
+torch and transformers left a2kay's dependencies with anyembed 0.5.0 (a2kay-d7za): the
+runtime site-packages went from 1,245 MB to 460 MB. The rest of this note is the measurement as
+it stood before the swap.
+
 ## 1. What was measured
 
 - **The pairs are real.** `evals/rerank capture` runs the retrieval eval's 108 queries
@@ -149,8 +155,7 @@ not the image, ADR 0066) goes from 2.29 GB of reranker files to 0.59 GB (ONNX in
 
 ## 5. Recommendation
 
-This note recommends; it changes nothing. a2kay's default stays `bge-reranker-v2-m3` on
-transformers on main.
+This note recommended; the owner took (1) (the adopted line at the top).
 
 Updated after the follow-up run. The runtime is the same for both picks below: onnxruntime +
 tokenizers, the same repository, the same 60 lines of backend. The choice is which file to pin.
