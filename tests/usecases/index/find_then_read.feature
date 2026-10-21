@@ -241,6 +241,21 @@ Feature: Find, then read
     And the result field "filter.text" is "qqxzvk flarb"
     And the result is under 400 bytes
 
+  @bug:a2kay-6x01.36
+  Scenario: A question in another script than the text still lists the rows close in meaning
+    Given a decision "Cache tide tables for a day" with:
+      """
+      {"id": "1", "parent": "project/7", "body": "## Decision\nWe cache the tide tables for one day.\n", "fields": {"decided_by": "person/robin"}}
+      """
+    When the search index embeds every chunk
+    And the agent finds "кэшируем приливные таблицы на сутки"
+    Then "decision/1" is among the results
+    And the result field "total" is "0"
+    And the result field "items.0.match" is "related"
+    When the agent finds "qqxzvk flarb"
+    Then nothing is found
+    And the result field "related" is not set
+
   @bug:a2kay-6x01.32
   Scenario: Compact rows of a text query keep the kind, how each row matched and the words it lacks
     Given a project "Quay repairs" with id "9" and body:
