@@ -529,12 +529,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
         (see `intro(kind=…)`) is sent in `fields` only with `replace=["its name"]`, which swaps it whole; else `add` and `remove` change
         its members, shaped like `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object);
-        remove applies first; the result's members lists each set after. `parent` moves it (its ref and links stay).
+        remove applies first; the result's members lists each set after. `parent` moves it (ref and links stay).
         To change the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must occur
         once, or set `replace_all`; all apply or none. `body` or `body_file` replaces the whole body and needs a whole read: a
         version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
         `remove`s members needs no `version`: those changes commute.
-        `transcript` replaces a conversation's text, never a shorter one or a narrower span.
+        `transcript` replaces a conversation's text: never shorter or a narrower span.
         """
         text = transcripts.text_of(transcript, argument="transcript")
         if version is None:
