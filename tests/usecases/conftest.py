@@ -238,6 +238,8 @@ class Agent:
     def warm_index(self) -> None:
         """The search index built, as serve's warm service has it by the time an agent asks."""
         self.extra.pop("cold_index", None)
+        if (held := self.extra.pop("hold_build", None)) is not None:
+            held.set()
         self.runner.run(self.c.retrieval.ensure_search(self.c.write_scope.guard))
 
     def embed(self, chunks: int | None) -> None:

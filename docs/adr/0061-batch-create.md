@@ -1,7 +1,7 @@
 ---
 id: 0061
 title: Many creates are one create call with items, shared top-level values and $name back-references; one commit
-statement: create takes items (up to 100), and the type, parent, fields and attach beside them are every item's default; ref_as names an item $name for the others; one write scope, so one commit; each item gets its result or its refusal.
+statement: create takes items (up to 100); the type, parent, fields and attach beside them default every item; ref_as names an item $name; one write scope, one commit; each item gets its result or refusal.
 concerns: [mcp-surface, entity-crud]
 status: proposed
 decided_by: agent

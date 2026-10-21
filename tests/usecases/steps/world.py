@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 from typing import TYPE_CHECKING, Any
 
 from pytest_bdd import given, parsers, when
@@ -42,8 +43,20 @@ def _fresh_with_plugin(agent: Agent, plugin: str) -> None:
 @given("the search index is not built")
 def _index_cold(agent: Agent) -> None:
     # The world builds the index before a text find, as serve's warm service has by the time an agent asks;
-    # this keeps it cold, so the find meets what a cold start shows.
+    # this keeps it cold, so the find meets what a cold start shows. The first refused find starts the
+    # build; it is held until "finishes building", or a tiny vault is built before the next find asks.
+    indexes = agent.c.retrieval._indexes  # the world holds the build: the one place a test reaches it
+    assert indexes is not None
+    release, ensure = threading.Event(), indexes.ensure
+
+    def held() -> None:
+        release.wait(30)
+        ensure()
+
+    indexes.ensure = held
     agent.extra["cold_index"] = True
+    agent.extra["hold_build"] = release
+    agent.cleanups.append(release.set)
 
 
 @when("the search index finishes building")

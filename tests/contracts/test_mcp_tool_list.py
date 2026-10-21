@@ -85,7 +85,7 @@ def test_every_tool_has_a_description(tmp_path: Path) -> None:
 
 def test_find_says_what_a_degraded_or_compact_text_page_carries(tmp_path: Path) -> None:
     find = next(t for t in _tools(tmp_path) if t["name"] == "find")["description"]
-    for phrase in ("`semantic` off|partial", "type, match, missing"):
+    for phrase in ("semantic off|partial", "type, match, missing"):
         assert phrase in find, phrase
 
 

@@ -158,7 +158,7 @@ Feature: File many entities in one call
       | own                                    |
       | "title": "One more"                    |
       | "id": "one-more"                       |
-      | "body": "## Observed\nOne more.\n"     |
+      | "body": "One more."                    |
       | "transcript": "[09:00:12] owner: hi"   |
 
   Scenario: Each item carries its own attached file, and the call's top-level attach is the one an item without its own takes

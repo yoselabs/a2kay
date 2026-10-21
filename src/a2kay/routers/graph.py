@@ -262,7 +262,7 @@ class GraphRouter(verb.Router):
         null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
         Rows go by kind, id; `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
         their values to each row; `rows` "compact" is ref, title, status (a text row adds type, match, missing). A text
-        page may carry `semantic` off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
+        page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.
         """
