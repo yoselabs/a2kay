@@ -13,6 +13,10 @@ on:
         description: "Commit, tag or branch to build and deploy (default: the dispatched branch's head)"
         required: false
         default: ""
+      base:
+        description: "The image tag whose dependency layer this build must reuse when uv.lock and the Dockerfile match (default: main)"
+        required: false
+        default: "main"
 
 permissions:
   contents: read
@@ -49,6 +53,13 @@ jobs:
             # The two parts src/a2kay/transport/version.py reads from git in a checkout.
             echo "count=$(git rev-list --count HEAD -- src/a2kay)"
             echo "commit=$(git rev-list --abbrev-commit -1 HEAD -- src/a2kay)"
+            # main writes the shared build cache; a branch writes its own, so a branch with
+            # other dependencies never overwrites what main's next build reads.
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              echo "cache=buildcache"
+            else
+              echo "cache=buildcache-$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9_.-' '-')"
+            fi
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -59,8 +70,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # The registry cache keeps every stage (mode=max), the dependency stage included: a push
-      # that changes only src/ rebuilds only the project layer.
+      # The registry cache keeps every stage (mode=max): a push that changes only src/ rebuilds
+      # only the project layers. A branch reads main's cache, then its own.
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -71,11 +82,29 @@ jobs:
           build-args: |
             A2KAY_BUILD_COUNT=${{ steps.tag.outputs.count }}
             A2KAY_BUILD_COMMIT=${{ steps.tag.outputs.commit }}
-          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
-          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
+          cache-from: |
+            type=registry,ref=${{ env.IMAGE }}:buildcache
+            type=registry,ref=${{ env.IMAGE }}:${{ steps.tag.outputs.cache }}
+          cache-to: type=registry,ref=${{ env.IMAGE }}:${{ steps.tag.outputs.cache }},mode=max
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.tag.outputs.sha }}
+
+      # Every layer with its size and step, and the cache proof: when uv.lock and the Dockerfile
+      # are those of the image `main` names, the dependency layer must be that image's own blob;
+      # a rebuilt one fails the run (docs/shared-server.md, "Build speed"). A rollback to a
+      # commit older than the script skips it.
+      - name: Layers and the dependency cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          BASE: ${{ inputs.base || 'main' }}
+        run: |
+          if [ -f scripts/image_layers.py ]; then
+            python3 scripts/image_layers.py check "$TAG" "$BASE"
+          else
+            echo "::notice::scripts/image_layers.py is not in this commit: no cache check"
+          fi
 
       # The image's native libraries load, and its server boots as far as the vault: with an
       # empty vault volume and no remote it must refuse (ADR 0066 decision 3) — exit 1, the reason
