@@ -108,6 +108,10 @@ class Agent:
     services: tuple[Any, ...] = ()
     transport: tuple[str, str] = ("stdio", "127.0.0.1")
     enable_spoke: bool = False
+    #: Whether the in-process server opens its CLI endpoint: only when the scenario's owner may
+    #: run `a2kay` (`_runs_a2kay`). Building it composes every verb as a tool, the largest part of
+    #: a scenario that never uses it.
+    cli_endpoint: bool = True
     clock: Clock = field(default_factory=Clock)
     #: The MCP sessions, one per actor, and the last result or refusal (the shelf's `mcp-steps`).
     mcp: McpSessions = field(init=False)
@@ -193,7 +197,8 @@ class Agent:
             # The server answers the owner's CLI on its CLI endpoint (cli-through-the-server).
             # `serve` opens it with the spoke; a scenario without the spoke opens it as the
             # first service, also after boot recovery.
-            services = self.services if self.enable_spoke else (_cli_endpoint(self.c), *self.services)
+            own = (_cli_endpoint(self.c),) if self.cli_endpoint else ()
+            services = self.services if self.enable_spoke else (*own, *self.services)
             self.server = build_serve_server(self.c, transport=transport, host=host, services=services, enable_spoke=self.enable_spoke)
         return self.server
 
@@ -387,15 +392,26 @@ def outcome(agent: Agent) -> Agent:
     return agent
 
 
+def _runs_a2kay(request: pytest.FixtureRequest) -> bool:
+    """Whether a step of this scenario (its background included) may run `a2kay`: names it, or
+    takes it from an Examples row (a `<placeholder>`). True when the test is no scenario."""
+    scenario = getattr(request.node.function, "__scenario__", None)
+    if scenario is None:
+        return True
+    return any("a2kay" in step.name or "<" in step.name for step in scenario.steps)
+
+
 @pytest.fixture
-def agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Agent]:
+def agent(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Agent]:
     files, elsewhere, fakes = tmp_path / "desk", tmp_path / "elsewhere", tmp_path / "bin"
     for folder in (files, elsewhere, fakes):
         folder.mkdir()
     # `$BIN` comes first: a fake there wins over the hermetic env's refusing `launchctl`.
     monkeypatch.setenv("PATH", f"{fakes}{os.pathsep}{os.environ['PATH']}")
     with asyncio.Runner() as runner:
-        world = Agent(root=tmp_path, runner=runner, files=files, elsewhere=elsewhere, monkeypatch=monkeypatch)
+        world = Agent(
+            root=tmp_path, runner=runner, files=files, elsewhere=elsewhere, monkeypatch=monkeypatch, cli_endpoint=_runs_a2kay(request)
+        )
         try:
             yield world
         finally:
