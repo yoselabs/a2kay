@@ -1,0 +1,109 @@
+name: evals
+
+# The real-model evals (ADR 0067): dispatched by hand, and weekly. Never a required check, never a
+# deploy; nothing else in CI loads a model. The weights come from a cache keyed on the pins in
+# src/a2kay/services/search/model_cache.py, so only a pin change downloads them again.
+# How to dispatch it and read it: evals/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      evals:
+        description: "Evals to run, space-separated folder names under evals/ (empty: every eval)"
+        required: false
+        default: ""
+  # Weekly, Monday 05:17 UTC: a drift the pins cannot hold (a runner image, a dependency's
+  # numerics) shows up within a week, at the cost of one run on the cache.
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+      # One cache folder: `a2kay models pull` writes it, every eval reads it, actions/cache keeps it.
+      HF_HOME: ${{ github.workspace }}/../hf-home
+      EVALS: ${{ inputs.evals }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The pinned tools, uv included (mise.toml, mise.lock), as in ci.yml.
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+        with:
+          install_args: --locked
+
+      - name: Sync
+        run: uv sync --locked
+
+      # The key is a hash of the pins themselves (repo, commit, file, size, SHA-256), not of the
+      # file that holds them: an edit elsewhere in model_cache.py keeps the cache.
+      - name: Model pins
+        id: pins
+        run: |
+          hash=$(uv run python -c "from a2kay.services.search.model_cache import PINNED
+          print('\n'.join(f'{f.repo} {f.revision} {f.name} {f.size} {f.sha256}' for f in PINNED))" | sha256sum | cut -c1-16)
+          echo "key=hf-models-${hash}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the model cache
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.HF_HOME }}
+          key: ${{ steps.pins.outputs.key }}
+
+      # Downloads only what the cache misses (nothing, on a hit), and verifies each file's hash.
+      - name: Pull the models
+        run: uv run a2kay models pull
+
+      # Saved right after the pull, before the evals: a failing eval still leaves the cache.
+      - name: Save the model cache
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.HF_HOME }}
+          key: ${{ steps.pins.outputs.key }}
+
+      # Each eval runs on its own, so one that fails does not stop the next; the job fails at the
+      # end if any did. Each eval's output goes to .eval/<name>.log beside its report.
+      - name: just eval
+        run: |
+          read -ra picked <<< "$EVALS"
+          if [ "${#picked[@]}" -eq 0 ]; then
+            for d in evals/*/__main__.py; do d=${d%/__main__.py}; picked+=("${d#evals/}"); done
+          fi
+          mkdir -p .eval
+          failed=()
+          for n in "${picked[@]}"; do
+            start=$SECONDS
+            if uv run just eval "$n" 2>&1 | tee ".eval/$n.log"; then status=passed; else status=failed; failed+=("$n"); fi
+            {
+              echo "### $n: $status ($((SECONDS - start)) s)"
+              echo
+              echo '```'
+              grep -E '^(vs baseline|[0-9]+ queries|  (en|ru): )' ".eval/$n.log" || echo "(no delta line: see .eval/$n.log)"
+              echo '```'
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+          {
+            echo "Runner: ubuntu-latest, CPU only. Model cache: ${{ steps.restore.outputs.cache-hit == 'true' && 'restored' || 'downloaded' }}."
+            echo "A latency or a score recorded on another machine class (a baseline from a Mac with Metal) is not like for like."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "${#failed[@]}" -eq 0 ] || { echo "evals failed: ${failed[*]}" >&2; exit 1; }
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-reports
+          path: .eval/**
+          include-hidden-files: true
+          if-no-files-found: warn

@@ -29,6 +29,31 @@ Each writes its report to `.eval/<name>/` (git-ignored) and ends with its scores
 baseline. Run one eval at a time on a quiet machine: the scores are deterministic, the latencies
 are not.
 
+## The pipeline: evals.yml
+
+[`.github/workflows/evals.yml`](../.github/workflows/evals.yml) runs the evals on GitHub, on an
+`ubuntu-latest` runner (CPU only). It is never a required check and never deploys.
+
+- **Dispatch it** from the Actions tab, or `gh workflow run evals.yml --ref <branch>` (every
+  eval) or `gh workflow run evals.yml --ref <branch> -f evals="retrieval"` (some, by folder name,
+  space-separated). It also runs every Monday on `main`. `gh run watch` follows it.
+- **The result.** The run's summary page has one section per eval: passed or failed, its time, and
+  its lines against the baseline (`vs baseline ...`). Every eval runs even when one before it
+  fails; the job fails at the end if any did. The reports (`.eval/<name>/report.{json,md}`) and
+  each eval's full output (`.eval/<name>.log`) are the run's `eval-reports` artifact:
+  `gh run download <run-id> -n eval-reports`.
+- **The weights are cached.** `HF_HOME` is one folder that `actions/cache` restores, then
+  `a2kay models pull` fills what it misses and verifies (nothing, on a hit), then the cache is
+  saved, before any eval runs. Its key is a hash of the pins themselves: each `PINNED` file's
+  repository, commit, name, size and SHA-256 in `src/a2kay/services/search/model_cache.py`. A pin
+  change downloads the weights once more; nothing else does (not an edit elsewhere in that file,
+  not a dependency bump). A cache saved on a branch serves that branch's later runs; one saved on
+  `main` serves every branch. A model an eval loads outside `PINNED` (an `--embedder` candidate)
+  is not in the key: it downloads on every run.
+- **CPU numbers.** A baseline recorded on a Mac with Metal is not like for like with the runner:
+  a latency never is, and a score can move in the last digits. Compare a runner's result with
+  an earlier runner's, and re-record a baseline only on purpose (below).
+
 ## The evals
 
 | eval | measures | baseline |
