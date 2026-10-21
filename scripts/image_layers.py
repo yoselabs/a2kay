@@ -18,6 +18,7 @@ the token in `GH_TOKEN`.
 
 from __future__ import annotations
 
+import argparse
 import base64
 import json
 import os
@@ -145,20 +146,26 @@ def check(registry: Registry, new_ref: str, base_ref: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="image_layers.py",
+        description="The image's layers, and whether a build reused the dependency layer. Reads the registry with GH_TOKEN.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    report_command = commands.add_parser("report", help="print each layer's size and the step that made it")
+    report_command.add_argument("ref", help="the image tag, e.g. sha-1234567 or main")
+    check_command = commands.add_parser("check", help="report both images; exit 1 when the dependency layer was rebuilt needlessly")
+    check_command.add_argument("new", help="the tag just built")
+    check_command.add_argument("base", help="the tag whose dependency layer it must reuse, e.g. main")
+    args = parser.parse_args(argv)
     registry = Registry(os.environ["GH_TOKEN"])
-    match argv:
-        case ["report", ref]:
-            image = registry.image(ref)
-            if image is None:
-                print(f"::error::{ref} is not in the registry")
-                return 1
-            report(image)
-            return 0
-        case ["check", new_ref, base_ref]:
-            return check(registry, new_ref, base_ref)
-        case _:
-            print(__doc__)
-            return 2
+    if args.command == "check":
+        return check(registry, args.new, args.base)
+    image = registry.image(args.ref)
+    if image is None:
+        print(f"::error::{args.ref} is not in the registry")
+        return 1
+    report(image)
+    return 0
 
 
 if __name__ == "__main__":
