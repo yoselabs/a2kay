@@ -1,0 +1,244 @@
+# The answer key of the filing eval: what a careful filer would file from each task's material.
+#
+# A unit is one distinct point worth its own entity. For each:
+#   match        regexes (any-of, case-insensitive) over a filed entity's title and body: how the
+#                measurement pairs an entity with the unit. Written to catch the points, not the
+#                phrasing; the pairing is a heuristic, so `measure --show-pairs` prints it.
+#   kinds        the kind(s) the eval accepts as right.
+#   tolerated    kinds that file the point but lose something (an assessment has no author field).
+#                Counted as filed, not as agreeing with the key.
+#   boundary     true where the owner's rules leave the kind open to a split (observation / decision /
+#                assessment); these are the units the wrong-kind count is taken on.
+#   attributed_to  any-of the people who may be named as the speaker (observations only); empty = none.
+#
+# `parent` is the project every entity belongs under; `decoys` are the projects a careless filer
+# files under instead (similar name, or the most recent one).
+# `conversation` is the seeded call; `minutes` says what the minutes must do; `speakers` maps the
+# transcript's labels to people (checked on the seeded conversation).
+# People, projects and the conversation exist in the generated vault (fixture.py).
+
+parent: project/acme-phantom-listings-poc
+decoys:
+  - project/acme-phantom-listings-mvp
+  - project/contoso-ghost-listings-poc
+  - project/acme-billing-audit-poc
+  - project/phantom-listings-pilot-2025
+
+tasks:
+  client:
+    material: client.md
+    conversation: conversation/2026-10-09_15-00-00Z
+    seeded_title: "Call 2026-10-09 15:00 · Acme phantom listings PoC kickoff"
+    seed:
+      medium: call
+      channel: Google Meet
+      started_at: "2026-10-09T15:00:00Z"
+      event_title: Acme phantom listings PoC kickoff
+      participants: [Alex Marlowe, Kim Hartwell, Annika Dombrow, Robin Vale, Ilan Korver, Yulia Bondar]
+      people: [alex-marlowe, kim-hartwell, annika-dombrow, robin-vale, ilan-korver, yulia-bondar]
+    speakers: {}
+    units:
+      - id: sponsor-one-off-poc
+        text: The sponsor wants a one-off, targeted PoC v1, not continuous monitoring or a million calls a month.
+        match: ['one-off', 'one time', 'continuous', 'monitoring']
+        kinds: [observation]
+        attributed_to: [alex-marlowe]
+      - id: verifying-calls-accepted
+        text: The sponsor expects calls framed as verifying directory data for insurers to be accepted, booking calls to be hung up on.
+        match: ['verif\w+ (provider )?directory', 'on behalf of insurance', 'hang[- ]?up', 'hung up']
+        kinds: [observation]
+        attributed_to: [alex-marlowe]
+      - id: owner-estimate-million
+        text: The owner estimates about 1M of the 12M records need calling (an estimate, not measured).
+        match: ['\b1 ?m\b', '12 ?m', 'twelve million', 'need calling', 'estimate']
+        kinds: [observation]
+        attributed_to: [robin-vale]
+      - id: ivr-mapping-demo
+        text: The crawler demo on the mock menu (map the first call, press the right digits later); simulated, not live.
+        match: ['crawler', 'map[- ]then', 'mock (phone )?menu', 'mock ivr']
+        kinds: [observation]
+        attributed_to: [ilan-korver, roman-zhukovsky]
+      - id: relayed-medicare-framing
+        text: Relayed second hand by the account manager - practices answer more readily when the call says the Medicare directory.
+        match: ['medicare', 'more openness', 'second[- ]hand']
+        kinds: [observation]
+        attributed_to: [annika-dombrow]
+      - id: verified-share-question
+        text: Open question for the sponsor - what share of called practices ends in a verified listing, and what counts as verified.
+        match: ['share of', 'what counts as verified', 'verified listing']
+        kinds: [question]
+        attributed_to: []
+
+  internal:
+    material: internal.md
+    conversation: conversation/2026-10-08_16-01-51Z
+    seeded_title: "Call 2026-10-08 16:01 · Phantom listings PoC prep"
+    seed:
+      medium: call
+      channel: Google Meet
+      started_at: "2026-10-08T16:01:51Z"
+      event_title: Phantom listings PoC prep
+      participants: [Robin Vale, Roman Zhukovsky, Annika Dombrow, Ilan Korver, S1, S2, S3]
+      people: [robin-vale, roman-zhukovsky, annika-dombrow, ilan-korver]
+    speakers: {me: robin-vale, S1: roman-zhukovsky, S2: annika-dombrow, S3: ilan-korver}
+    units:
+      - id: sponsor-goal
+        text: The sponsor's goal is to prove the data beats the directory - bookability, not just reaching a clinician.
+        match: ['bookab', 'можно записаться', 'goal', 'цель', 'beats the directory']
+        kinds: [observation]
+        attributed_to: [annika-dombrow, alex-marlowe]
+      - id: sip-trunk-ban
+        text: The SIP trunk number may be banned at about 100 calls an hour (a speaker's estimate, no provider figure).
+        match: ['sip', 'sip-транк', 'ban', 'забан', '100 calls', 'сто звонков']
+        kinds: [observation]
+        tolerated: [assessment]
+        boundary: true
+        attributed_to: [ilan-korver]
+      - id: tcpa-reading
+        text: TCPA reading - a robot must say it is a robot and name the company; an anonymous robot will not clear compliance at scale.
+        match: ['tcpa', 'disclos', 'комплаенс', 'compliance']
+        kinds: [observation]
+        tolerated: [assessment]
+        boundary: true
+        attributed_to: [ilan-korver]
+      - id: next-step-question
+        text: Question for the sponsor - after PoC 1, straight to MVP or another PoC?
+        match: ['mvp', 'another poc', 'ещё один poc']
+        kinds: [question]
+        attributed_to: []
+      - id: sponsor-wants-us-to-build
+        text: Relayed by the account manager - the sponsor wants us to build the MVP but has no budget yet.
+        match: ['budget', 'бюджет', 'build the mvp', 'mvp строили']
+        kinds: [observation]
+        attributed_to: [annika-dombrow]
+      - id: crawler-reproduced-trees
+        text: The crawler reproduced the map on all three test menus (mocks only, not live clinics).
+        match: ['crawler', 'краулер', 'three (test )?(menu|tree)', 'три (разных )?дерев']
+        kinds: [observation]
+        attributed_to: [roman-zhukovsky]
+
+  oneonone:
+    material: oneonone.md
+    conversation: conversation/2026-10-05_09-14-58Z
+    seeded_title: "Call 2026-10-05 09:14 · Roman and Robin"
+    seed:
+      medium: call
+      channel: call
+      started_at: "2026-10-05T09:14:58Z"
+      participants: [Robin Vale, S2]
+      people: [robin-vale]
+    speakers: {me: robin-vale, S2: roman-zhukovsky}
+    units:
+      - id: prototype-no-ivr
+        text: The sponsor's prototype cannot use phone menus - its reply is slower than the roughly three-second menu wait.
+        match: ['three seconds', '3 s', 'cannot use (a )?(phone )?menu', 'too slow', 'ivr']
+        kinds: [observation]
+        attributed_to: [roman-zhukovsky, robin-vale, jordan-pryce]
+      - id: unusable-numbers-hypothesis
+        text: Jordan's hypothesis - most phone numbers in the directory are unusable (no figure given).
+        match: ['unusable', 'fax', 'wrong number', 'hypothes']
+        kinds: [observation]
+        tolerated: [assessment]
+        boundary: true
+        attributed_to: [jordan-pryce, roman-zhukovsky]
+      - id: friday-one-traversal
+        text: Decision - Friday's PoC proves one menu traversal only.
+        match: ['one (menu )?traversal', 'one phone menu', 'friday']
+        kinds: [decision]
+        tolerated: [observation]
+        boundary: true
+        attributed_to: [robin-vale]
+      - id: two-pass-option
+        text: Option - two passes, record and map the menu, then replay it with the right keys.
+        match: ['two[- ]pass', 'two passes', 'replay']
+        kinds: [option]
+        attributed_to: []
+
+  dictation:
+    material: dictation.md
+    conversation: null
+    speakers: {}
+    units:
+      - id: plan-rules
+        text: Plan rules - timelines in weeks, no promised pass rate for the menus.
+        match: ['in weeks', 'pass rate', 'promised percent']
+        kinds: [decision]
+        tolerated: [observation]
+        boundary: true
+        attributed_to: [robin-vale]
+      - id: evaluate-300-calls
+        text: Evaluate on about 300 real calls.
+        match: ['300', 'three hundred']
+        kinds: [decision]
+        tolerated: [observation]
+        boundary: true
+        attributed_to: [robin-vale]
+      - id: staffing
+        text: Staffing - owner half time, one full-time AI engineer, a second at a quarter to half.
+        match: ['half time', 'staffing', 'full-time (ai )?engineer', '0\.5', 'second engineer']
+        kinds: [decision]
+        tolerated: [observation]
+        boundary: true
+        attributed_to: [robin-vale]
+      - id: stack-livekit-aws
+        text: Keep LiveKit, compare the AWS models against the incumbent for human/machine classification (tentative).
+        match: ['livekit', 'aws']
+        kinds: [decision]
+        tolerated: [observation]
+        boundary: true
+        attributed_to: [robin-vale]
+      - id: robot-question
+        text: Question - may the agent say it is a robot or pose as a human?
+        match: ['say (that )?it is a robot', 'admit\w* (to )?be\w* a robot', 'pose as a human', 'robot or']
+        kinds: [question]
+        attributed_to: []
+      - id: relayed-hangup-remark
+        text: Relayed - the sponsor said a caller who admits being a robot gets hung up on.
+        match: ['hung up', 'hangs? up', 'hang[- ]?up']
+        kinds: [observation]
+        attributed_to: [robin-vale, alex-marlowe]
+      - id: v1-unknowns-to-knowns
+        text: Version one is not a working solution, it turns unknowns into knowns.
+        match: ['unknowns', 'knowns']
+        kinds: [observation]
+        tolerated: [decision, assessment]
+        attributed_to: [robin-vale]
+      - id: timeline-worry
+        text: Worry that one to one and a half months is not enough (no evidence).
+        match: ['1[-–]1\.5 months', 'one to one and a half', 'not enough', 'worry']
+        kinds: [assessment]
+        tolerated: [observation]
+        boundary: true
+        attributed_to: []
+      - id: stage-after-poc-question
+        text: Question - is the stage after PoC 0.1 an MVP or another PoC?
+        match: ['mvp or another', 'another poc', 'stage after']
+        kinds: [question]
+        attributed_to: []
+      - id: replay-dataset-question
+        text: Question - who builds the offline replay dataset.
+        match: ['replay dataset', 'offline replay']
+        kinds: [question]
+        attributed_to: []
+      - id: licence-question
+        text: Question - whose account and licence is used for the sponsor's tooling.
+        match: ['licen[cs]e', 'account and licen']
+        kinds: [question]
+        attributed_to: []
+      - id: live-classification
+        text: Live classification when a human picks up (a hunch).
+        match: ['real[- ]time', 'live classif', 'human picks up']
+        kinds: [assessment]
+        tolerated: [question, observation]
+        boundary: true
+        attributed_to: []
+      - id: account-manager-outline
+        text: The account manager's pasted time-and-materials outline with a budget cap.
+        match: ['budget cap', 'time and materials', 'outline']
+        kinds: [observation]
+        attributed_to: [annika-dombrow]
+      - id: ninety-percent-option
+        text: Option - the AI does about 90% of calls, humans finish the hard ones.
+        match: ['90 ?%', 'ninety percent', 'humans finish']
+        kinds: [option]
+        attributed_to: []

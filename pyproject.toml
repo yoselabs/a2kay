@@ -274,7 +274,7 @@ pyrefly-includes-omitted = []
 # floor `test` applies, on its own so CI judges it once over its three test shards' combined
 # coverage (a2kay-clhm); the shelf's suite runs in one job. `compose-check` is the compose schema and
 # digest-pin check `images` and the prek hook run per compose file; the shelf ships no compose file.
-recipes-extra = ["archlint", "app", "change-report", "clean", "compose-check", "coverage-floor", "dev", "eval", "fixture-vault", "lineage", "prune", "test-fast", "test-slow"]
+recipes-extra = ["archlint", "app", "change-report", "clean", "compose-check", "coverage-floor", "dev", "eval", "eval-filing", "fixture-vault", "lineage", "prune", "test-fast", "test-slow"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 # `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to
@@ -430,6 +430,12 @@ runtime-evaluated-decorators = [
 # Search fixtures are Russian, Greek and accented text on purpose: the cases ARE the
 # letters ruff's confusable check reads as Latin look-alikes.
 "tests/services/search/*.py" = ["RUF001", "RUF002", "RUF003"]
+# The filing eval's fixture is prose rows (names, notes, project blurbs), one record per line; its
+# tests spell the Cyrillic aliases the fixture carries. `mcp_tap.py` is a script the MCP client
+# starts as a child process, not a test: it spawns the server it taps.
+"tests/filing_eval/fixture.py" = ["E501"]
+"tests/filing_eval/test_fixture.py" = ["RUF001"]
+"tests/filing_eval/mcp_tap.py" = ["TID251"]
 # The rumps menu-bar shell: callback signatures (`sender`) are framework-dictated.
 "src/a2kay/menubar/app.py" = ["ARG002"]
 

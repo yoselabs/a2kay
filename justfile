@@ -256,6 +256,13 @@ eval *names:
         uv run python -m "evals.$n" --out-dir ".eval/$n"
     done
 
+# Filing eval (a2kay-wl94.20): cold agents file fictional call, 1:1 and dictation material into a
+# generated vault, one isolated folder per run. Subcommands: `vault` (template), `prepare` / `batch`
+# (run folders and the prompts), `measure` (the numbers table). A person or an orchestrating agent runs
+# the prompts; no model is called here and none of it is in `check`. See tests/filing_eval/README.md.
+eval-filing *args:
+    uv run python -m tests.filing_eval {{ args }}
+
 clean:
     rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build
     find . -type d -name __pycache__ -prune -exec rm -rf {} +
