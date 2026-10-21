@@ -87,6 +87,13 @@ repos:
     language: system
     files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
     stages: [pre-commit]
+  - id: dockerfmt
+    name: dockerfmt
+    # The staged Dockerfiles formatted (`dockerfmt -w -n <file>` rewrites one); `just images` checks every tracked one.
+    entry: dockerfmt --check -n
+    language: system
+    files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
+    stages: [pre-commit]
 - repo: local
   hooks:
   - id: gate

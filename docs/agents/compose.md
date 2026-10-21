@@ -9,11 +9,11 @@ before changing `compose.yml` or the `Dockerfile`.
 ## Tools per role
 
 The `Dockerfile` is checked by `just images` (in `just check`): every image it pulls is pinned by
-digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns) and hadolint passes it
-(`.hadolint.yaml` says why each ignored rule is ignored); a prek hook runs hadolint per commit.
+digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns), hadolint passes it
+(`.hadolint.yaml` says why each ignored rule is ignored) and dockerfmt finds it formatted
+(`dockerfmt -w -n Dockerfile` rewrites it); prek hooks run hadolint and dockerfmt per commit.
 Dependabot (`.github/dependabot.yml`) proposes the base-image digest and action bumps. The compose
-roles (Docker's schema check, dclint) and the Dockerfile formatter are not set up yet: `just
-blueprint` lists each. For those, the workflow is the check: a broken file fails its build, smoke
+roles (Docker's schema check, dclint) are not set up yet: `just blueprint` lists each. For those, the workflow is the check: a broken file fails its build, smoke
 run or `compose publish`. How the build caches, and how to read it, is in
 [docs/shared-server.md](../shared-server.md), "Build speed".
 
