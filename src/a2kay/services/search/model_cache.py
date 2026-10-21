@@ -39,8 +39,8 @@ type Fetch = Callable[["ModelFile", Path, FileProgress], Path]
 
 #: The commit of ``ggml-org/embeddinggemma-300M-GGUF`` a2kay serves (main on 2026-10-20).
 EMBED_REVISION = "0f741b5a6585bd53aeb15cd1372c56f2a0f65e12"
-#: The commit of ``BAAI/bge-reranker-v2-m3`` a2kay serves (main on 2026-10-20).
-RERANK_REVISION = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+#: The commit of ``onnx-community/bge-reranker-v2-m3-ONNX`` a2kay serves (main on 2026-10-21).
+RERANK_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b"
 _HASH_CHUNK = 1 << 20
 
 
@@ -58,32 +58,19 @@ class ModelFile:
         return f"{self.repo}/{self.name}@{self.revision[:12]}"
 
 
-_RERANK_REPO = rerank.MODELS[rerank.DEFAULT].name
+_RERANK = rerank.MODELS[rerank.DEFAULT]
 
-#: What search needs: the embedder's GGUF file, and the reranker's weights and tokenizer.
+#: What search needs: the embedder's GGUF file, and the reranker's ONNX graph, its weights and tokenizer.
 PINNED: tuple[ModelFile, ...] = (
     ModelFile(
         embed.GGUF_REPO, EMBED_REVISION, embed.GGUF_FILE, 333590944, "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63"
     ),
-    ModelFile(_RERANK_REPO, RERANK_REVISION, "config.json", 795, "13dcd6c31d9fec9d1d8e158702072f62d7fa7d312a64b9fe057bec9a08cfe41a"),
+    ModelFile(_RERANK.repo, RERANK_REVISION, _RERANK.graph, 656891, "faae32b124a9d54afb7e89b5e9896e03c18a9552d56d1d6b273a709a83012486"),
     ModelFile(
-        _RERANK_REPO, RERANK_REVISION, "model.safetensors", 2271071852, "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"
+        _RERANK.repo, RERANK_REVISION, _RERANK.weights, 2271088656, "f009aa6c6cf21986fd7e0021fa66b20ccce27abc6900a57c7109c8496811bcbe"
     ),
     ModelFile(
-        _RERANK_REPO,
-        RERANK_REVISION,
-        "sentencepiece.bpe.model",
-        5069051,
-        "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
-    ),
-    ModelFile(
-        _RERANK_REPO, RERANK_REVISION, "special_tokens_map.json", 964, "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"
-    ),
-    ModelFile(
-        _RERANK_REPO, RERANK_REVISION, "tokenizer.json", 17098273, "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15"
-    ),
-    ModelFile(
-        _RERANK_REPO, RERANK_REVISION, "tokenizer_config.json", 1173, "7e4c1cc848840aeccdd763458c18dd525eb0f795c992e00ebe9c28554e7db2d4"
+        _RERANK.repo, RERANK_REVISION, _RERANK.tokenizer, 17082900, "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"
     ),
 )
 

@@ -42,9 +42,14 @@ dependencies = [
     # dependencies alone): on Linux x86_64 the project's prebuilt CPU wheel replaces a
     # five-minute compile from the sdist, PyPI's only file (ADR 0066 decision 7).
     "llama-cpp-python>=0.3.36,<0.4",
-    # Direct: the related tier's cross-encoder (`services/search/rerank.py`) loads a
-    # sequence classifier itself; `anyembed` only brings these in for its embedder.
-    # The reranker seam is the `anyrerank` candidate (find-fuzzy-tier).
+    # The related tier's cross-encoder (`services/search/rerank.py`): bge-reranker-v2-m3 as its
+    # fp32 ONNX export, run by onnxruntime on numpy arrays, tokenized by `tokenizers` (a2kay-d7za,
+    # docs/research/2026-10-rerank-without-torch.md). The reranker seam is the `anyrerank` candidate.
+    "onnxruntime>=1.20,<2",
+    "tokenizers>=0.23,<1",
+    "numpy>=2,<3",
+    # Held for its index alone (see `[tool.uv.sources]`) while `anyembed` 0.4.0 still requires torch
+    # and transformers in its base dependencies; a2kay imports neither.
     "torch>=2.12,<3",
     "transformers>=5.9,<6",
     # Direct: `a2kay models pull` and the serve `models` stage fetch both models into the Hugging
@@ -806,7 +811,7 @@ check-filenames = ""
 # deptry runs from the root (`just deps`, with `--known-first-party`) and reads this block.
 [tool.deptry.per_rule_ignores]
 # Declared for its index alone (see the dependency's comment); `anyembed[llamacpp]` imports it.
-DEP002 = ["llama-cpp-python"]
+DEP002 = ["llama-cpp-python", "torch", "transformers"]
 
 # ── coverage — measured on every `just test`; floor enforced (no silent rot) ───
 

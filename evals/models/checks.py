@@ -1,8 +1,10 @@
-"""The real-model checks: the pinned pull, then a2kay's *choice* of embedding model on its weights.
+"""The real-model checks: the pinned pull, then a2kay's *choice* of models on their weights.
 
 The embedding backend's own contract (pooling, truncation, the lock, fail-loud) is tested in the
 shelf's ``anyembed``. These check a2kay's choice — embeddinggemma-300m Q8_0, mean pooling, 768-d,
-the model card's query and document prompts — and that a process which embedded exits cleanly.
+the model card's query and document prompts — and that a process which embedded exits cleanly;
+and that the reranker (bge-reranker-v2-m3, the fp32 ONNX export on onnxruntime) ranks the passage
+that answers a question first, in English and in Russian.
 
 Run by ``python -m evals.models`` (``just eval models``), which runs pytest over this file with
 ``A2KAY_FAKE_MODELS`` unset. The gate never collects it (``testpaths = ["tests"]``). The first
@@ -16,7 +18,7 @@ import os
 import subprocess
 import sys
 
-from a2kay.services.search import embed, model_cache
+from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache
 
 
@@ -95,3 +97,18 @@ def test_a_process_that_embedded_exits_cleanly() -> None:
     assert done.returncode == 0, done.stderr[-2000:]
     assert "GGML_ASSERT" not in done.stderr
     assert "Exception ignored" not in done.stderr
+
+
+def test_the_reranker_puts_the_answering_passage_first_in_english_and_russian() -> None:
+    """The ONNX export on onnxruntime, offline, as `find`'s related tier calls it."""
+    passages = [
+        "Robin Vale planted tomatoes along the south fence at Acme.",
+        "The token bucket refills at a fixed rate, so a burst may spend what has accumulated and no more.",
+        "Сметану и творог хранят в холодильнике не дольше недели.",
+    ]
+    en = rerank.score("how does a token bucket limit bursts?", passages)
+    ru = rerank.score("сколько хранить творог?", passages)
+    assert max(range(3), key=en.__getitem__) == 1
+    assert max(range(3), key=ru.__getitem__) == 2
+    assert all(0.0 < x < 1.0 for x in [*en, *ru])
+    assert en[1] > 0.5 > en[0]

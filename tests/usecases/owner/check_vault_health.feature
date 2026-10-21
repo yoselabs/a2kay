@@ -100,14 +100,14 @@ Feature: Check vault health
     When the owner runs "a2kay health --port $PORT"
     Then the exit code is "1"
     And the output field "stage" is "models"
-    And the output field "message" contains "pulling 7 model file(s)"
+    And the output field "message" contains "pulling 4 model file(s)"
     And the output field "progress.total" is more than "1"
     When the server resumes
     And the owner runs "a2kay health --port $PORT"
     Then the exit code is "0"
     And the output field "stage" is "ready"
     And the server log contains "a2kay: models: pulling ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585"
-    And the server log contains "a2kay: models: BAAI/bge-reranker-v2-m3/model.safetensors@953dc6f6f85a verified"
+    And the server log contains "a2kay: models: onnx-community/bge-reranker-v2-m3-ONNX/onnx/model.onnx_data@6f5ff6529851 verified"
     And the server log contains "a2kay: models: done in"
     And the server log contains "a2kay: ready"
 
@@ -140,7 +140,7 @@ Feature: Check vault health
     And the model hub serves the pinned models
     When the owner runs "a2kay models pull"
     Then the exit code is "0"
-    And the output contains "pulling BAAI/bge-reranker-v2-m3/tokenizer.json@953dc6f6f85a"
+    And the output contains "pulling onnx-community/bge-reranker-v2-m3-ONNX/tokenizer.json@6f5ff6529851"
     And the output contains "ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585 verified"
     And the output contains "models: present at their pinned revisions"
     When the model hub fails with "the hub is unreachable"

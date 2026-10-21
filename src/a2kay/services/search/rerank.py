@@ -4,11 +4,13 @@ A reranker reads the query and one passage together and says how well the passag
 answers it, which two independent rank lists (BM25, cosine) cannot. It is the same
 class of model as the embedder already in the engine: non-generative, local, no API.
 
-a2kay owns the model *choice* and its prompt recipe here; the mechanism (load once,
-lazily, offline; score pairs in batches on the fastest device) sits in
-:class:`LocalReranker`, shaped like ``anyembed.LocalEmbedder`` so it can move to the
-shelf as ``anyrerank`` when a second consumer appears. A missing model fails loud as
-``SearchAssetMissingError``, as the embedder does.
+a2kay owns the model *choice* here; the mechanism (load once, lazily, offline; score pairs in
+batches) sits in :class:`LocalReranker`: the fp32 ONNX export of bge-reranker-v2-m3 on
+onnxruntime, tokenized by ``tokenizers``, with no torch and no transformers. Its scores are the
+transformers model's to within 3.3e-6, so the ranking is the same
+(docs/research/2026-10-rerank-without-torch.md, a2kay-d7za). It can move to the shelf as
+``anyrerank`` (that note's §6). A missing model fails loud as ``SearchAssetMissingError``, as
+the embedder does.
 
 Under ``serve`` the search-warm service loads it ahead of the first ``find``
 (reranker-warmup): it claims the model with :func:`expect` when it starts and loads it with
@@ -28,6 +30,7 @@ import math
 import os
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.typed_errors import SearchAssetMissingError
@@ -39,71 +42,89 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class RerankModel:
-    """One reranker and the text recipe it was trained on."""
+    """One cross-encoder as an ONNX export: its repository and the files a load reads from it."""
 
-    name: str
-    #: Prompt around the pair, for a model trained as a judged chat turn; plain pair otherwise.
-    template: str | None = None
+    repo: str
+    #: The graph, and the weights onnxruntime reads by name from the graph's own folder.
+    graph: str
+    weights: str
+    tokenizer: str = "tokenizer.json"
     #: Question and passage together. At least the long embedder's limit, so the reranker
     #: reads every passage whole, as the embedder does.
     max_tokens: int = 2048
 
 
-#: Qwen3-Reranker as a sequence classifier (the yes/no head folded into one logit).
-_QWEN_TEMPLATE = (
-    "<|im_start|>system\nJudge whether the Document meets the requirements based on the Query and the Instruct "
-    'provided. Note that the answer can only be "yes" or "no".<|im_end|>\n<|im_start|>user\n'
-    "<Instruct>: Given a question, retrieve notes from a personal knowledge base that answer it\n"
-    "<Query>: {query}\n<Document>: {doc}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-)
-
 MODELS = {
-    "bge-reranker-v2-m3": RerankModel("BAAI/bge-reranker-v2-m3"),
-    "qwen3-reranker-0.6b": RerankModel("tomaarsen/Qwen3-Reranker-0.6B-seq-cls", template=_QWEN_TEMPLATE),
+    # The onnx-community export declares no licence on its card or in its tags (checked
+    # 2026-10-21). The model it converts, BAAI/bge-reranker-v2-m3, is Apache-2.0, which allows
+    # redistributing a converted copy, and a conversion carries the base model's licence.
+    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model.onnx", "onnx/model.onnx_data"),
 }
-#: The reranker a2kay ships. Apache-2.0, EN + RU.
+#: The reranker a2kay ships. Apache-2.0 (the base model), EN + RU.
 DEFAULT = "bge-reranker-v2-m3"
+
+#: onnxruntime's intra-op threads: the four the research measured, fewer on a smaller machine.
+#: More buys little on one ``find``'s ~50 pairs, and the CPU is shared with the embedder.
+THREADS = min(4, os.cpu_count() or 1)
+#: XLM-RoBERTa's padding token; `tokenizers` pads with id 0 (its `<s>`) unless told.
+_PAD = "<pad>"
 
 
 class LocalReranker:
-    """A local `transformers` cross-encoder: P(relevant) per (query, passage)."""
+    """A local ONNX cross-encoder on onnxruntime (CPU): P(relevant) per (query, passage)."""
 
     def __init__(self, model: RerankModel, *, batch: int = 16, offline: bool = True) -> None:
         self.model = model
         self._batch = batch
         self._offline = offline
         self._lock = threading.Lock()
-        #: Held while the model runs: two threads in one model at once is not supported.
+        #: Held while the model runs: one batch at a time through the one session.
         self._run = threading.Lock()
-        self._loaded: tuple[Any, Any, str] | None = None
+        self._loaded: tuple[Any, Any, frozenset[str]] | None = None
 
     def load(self) -> None:
         """Load the model now (blocking), if it is not loaded."""
-        self._ensure()
+        _ = self._ensure()
 
-    def _ensure(self) -> tuple[Any, Any, str]:
+    def _ensure(self) -> tuple[Any, Any, frozenset[str]]:
         with self._lock:
             if self._loaded is not None:
                 return self._loaded
             try:
-                if self._offline:
-                    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-                    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-                import torch  # noqa: PLC0415 — heavy, lazy
-                from transformers import AutoModelForSequenceClassification, AutoTokenizer  # noqa: PLC0415 — heavy, lazy
-
-                device = "mps" if torch.backends.mps.is_available() else "cpu"
-                dtype = torch.float16 if device == "mps" else torch.float32
-                tok: Any = AutoTokenizer.from_pretrained(self.model.name)
-                net: Any = AutoModelForSequenceClassification.from_pretrained(self.model.name, dtype=dtype).to(device)
-                if net.config.pad_token_id is None:
-                    net.config.pad_token_id = tok.pad_token_id
-                net.eval()
+                self._loaded = self._open()
             except Exception as exc:
-                msg = f"rerank model {self.model.name!r} could not be loaded (offline={self._offline}): {exc}"
+                msg = f"rerank model {self.model.repo!r} could not be loaded (offline={self._offline}): {exc}"
                 raise SearchAssetMissingError(msg, details={"asset": "rerank_model"}) from exc
-            self._loaded = (tok, net, device)
             return self._loaded
+
+    def _open(self) -> tuple[Any, Any, frozenset[str]]:
+        import onnxruntime as ort  # noqa: PLC0415 — heavy, lazy
+        from huggingface_hub import hf_hub_download  # noqa: PLC0415
+        from tokenizers import Tokenizer  # noqa: PLC0415
+
+        # Lazy: model_cache pins this module's model. Its cache dir is read now, not at import.
+        from a2kay.services.search.model_cache import hub_cache_dir  # noqa: PLC0415
+
+        cache = hub_cache_dir()
+        m = self.model
+
+        def fetch(name: str) -> Path:
+            return Path(hf_hub_download(m.repo, name, cache_dir=cache, local_files_only=self._offline))
+
+        graph = fetch(m.graph)
+        _ = fetch(m.weights)  # beside the graph, or refused here by its name rather than by onnxruntime
+        tok: Any = Tokenizer.from_file(str(fetch(m.tokenizer)))
+        # The pair as the model was trained on it: the passage is what gets cut. `longest_first`
+        # cuts only the passage while the question is under half the budget (any question a
+        # `find` asks); a longer question is cut too, where `only_second` would fail the call.
+        tok.enable_truncation(max_length=m.max_tokens, strategy="longest_first")
+        pad_id: int | None = tok.token_to_id(_PAD)
+        tok.enable_padding(pad_id=0 if pad_id is None else pad_id, pad_token=_PAD)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = THREADS
+        options.inter_op_num_threads = 1
+        session: Any = ort.InferenceSession(str(graph), options, providers=["CPUExecutionProvider"])
+        return tok, session, frozenset(i.name for i in session.get_inputs())
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
         """P(relevant) of each passage to ``query``, in the passages' order.
@@ -112,21 +133,23 @@ class LocalReranker:
         """
         if not passages:
             return []
-        import torch  # noqa: PLC0415 — heavy, lazy
+        import numpy as np  # noqa: PLC0415 — onnxruntime's own dependency, lazy with it
 
-        tok, net, device = self._ensure()
+        tok, session, inputs = self._ensure()
         out: list[float] = []
-        with self._run, torch.no_grad():
+        with self._run:
             for i in range(0, len(passages), self._batch):
                 chunk = list(passages[i : i + self._batch])
-                limits = {"padding": True, "max_length": self.model.max_tokens, "return_tensors": "pt"}
-                if self.model.template is not None:
-                    enc: Any = tok([self.model.template.format(query=query, doc=p) for p in chunk], truncation=True, **limits)
-                else:  # a plain pair: the passage is what gets cut, never the question
-                    enc = tok([query] * len(chunk), chunk, truncation="only_second", **limits)
-                logits: Any = net(**{k: v.to(device) for k, v in enc.items()}).logits
-                values: list[float] = logits.view(-1).float().cpu().tolist()
-                out.extend(_sigmoid(x) for x in values)
+                encs: list[Any] = tok.encode_batch([(query, p) for p in chunk])
+                feed = {
+                    "input_ids": np.array([e.ids for e in encs], dtype=np.int64),
+                    "attention_mask": np.array([e.attention_mask for e in encs], dtype=np.int64),
+                }
+                if "token_type_ids" in inputs:
+                    feed["token_type_ids"] = np.array([e.type_ids for e in encs], dtype=np.int64)
+                result: list[Any] = session.run(None, feed)
+                logits: Any = np.asarray(result[0]).reshape(len(chunk), -1)[:, 0]
+                out.extend(_sigmoid(float(x)) for x in logits)
         return out
 
 

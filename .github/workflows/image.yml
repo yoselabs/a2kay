@@ -114,7 +114,7 @@ jobs:
         env:
           REF: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
         run: |
-          docker run --rm --entrypoint python "$REF" -c "import llama_cpp, torch, transformers, a2kay.serve"
+          docker run --rm --entrypoint python "$REF" -c "import llama_cpp, onnxruntime, tokenizers, a2kay.serve"
           set +e
           timeout 120 docker run --name a2kay-smoke -e A2KAY_AUTH=network -v a2kay-smoke-vault:/data/vault "$REF" > /tmp/smoke.log 2>&1
           code=$?
