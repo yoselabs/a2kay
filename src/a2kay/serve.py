@@ -50,6 +50,7 @@ from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
 from a2kay.services.search_warm import make_search_warm_service
+from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, install_deploy_key, is_empty, refuse_empty
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
@@ -423,7 +424,27 @@ class HttpServer:
         with self.readiness.stage("models", f"pulling {len(missing)} model file(s), {size / 1_000_000:.1f} MB, into {models.cache}"):
             await asyncio.to_thread(models.pull, missing, progress=self.readiness.progress, say=lambda line: log.info("models: %s", line))
 
+    async def _fetch_vault(self) -> None:
+        """The deployment's vault (ADR 0066 decision 3): its deploy key put in place, an empty
+        folder cloned from ``A2KAY_VAULT_REMOTE`` (the ``cloning`` stage) or refused."""
+        source = VaultSource.from_env(os.environ)
+        layout = VaultLayout.resolve(self._instance, self._vault_root, self._config_root)
+        if source.ssh_key is not None:
+            # Into the process environment: git-porcelain builds every child's env from it and only
+            # defaults GIT_SSH_COMMAND, which beats core.sshCommand, so the clone, sync's fetch and
+            # push and their LFS halves all go over the key.
+            os.environ["GIT_SSH_COMMAND"] = install_deploy_key(source.ssh_key, layout.deploy_key_dir)
+            logging.getLogger(STARTUP_LOGGER).info("deploy key: %s, for every git fetch and push", layout.deploy_key_dir / "deploy_key")
+        if not is_empty(layout.vault_root):
+            return
+        if source.remote is None:
+            raise refuse_empty(layout.vault_root)
+        with self.readiness.stage("cloning", f"cloning the vault from {REMOTE_ENV}"):
+            await asyncio.to_thread(clone_vault, source.remote, layout.vault_root, progress=self.readiness.progress)
+
     async def _boot(self, publish: Callable[[ASGIApp], None]) -> None:
+        # The vault first: a deployment that cannot have one is refused before gigabytes of models.
+        await self._fetch_vault()
         if self._models is not None:
             await self._pull_models(self._models)
         with self.readiness.stage("opening", "opening the vault and its derived stores"):

@@ -14,10 +14,12 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+import git_porcelain.lfs as git_lfs
 from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 from watchfiles import Change
 
+from a2kay.app import init_vault
 from a2kay.routers import admin
 from a2kay.services import history_sync
 from a2kay.services.history import commit_external_edits
@@ -99,6 +101,31 @@ def _remote(agent: Agent, state: str) -> None:
     agent.serve(services=(_sync_service(agent),))
     agent.session()
     agent.runner.run(wait_until(lambda: gate.passes > 0))
+
+
+@given("A2KAY_VAULT_REMOTE names a remote another machine pushed a vault to")
+def _vault_remote(agent: Agent) -> None:
+    # The vault a deployment clones (ADR 0066): made and pushed by another machine, with one
+    # project and one binary attachment, which goes to the remote's LFS store.
+    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+
+    other, remote = agent.root / "first-machine", agent.root / "remote.git"
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    _ = init_vault(INSTANCE, vault_root=other, config_root=agent.root / "first-machine-config", jobs=())
+    project = other / "Projects" / "8"
+    (project / "attachments").mkdir(parents=True)
+    (project / "README.md").write_text('---\ntitle: Dock repair\ntype: project\nid: "8"\n---\nFix the pier.\n', encoding="utf-8")
+    (project / "attachments" / "pier.bin").write_bytes(b"pier survey bytes\n")
+    assert git_lfs.lfs_setup(other), "git-lfs is not installed"
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "the vault on the first machine")
+    git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(other, "remote", "add", "origin", str(remote))
+    git_lfs.lfs_push(other, "origin", "main")
+    git(other, "push", "-q", "origin", "main")
+    agent.extra["remote"] = remote
+    agent.monkeypatch.setenv("A2KAY_VAULT_REMOTE", str(remote))
 
 
 @given(parsers.re(r'another machine puts the file "(?P<path>[^"]+)" in the vault containing:'))

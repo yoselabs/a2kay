@@ -181,6 +181,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
 | `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |
 | `the vault's remote is {remote_state}` | implemented | a bare remote cloned by another machine; or the remote removed; or history sync off; or a remote that never answers |
+| `A2KAY_VAULT_REMOTE names a remote another machine pushed a vault to` | implemented | a vault (`a2kay init`, project `8`, a binary attachment through LFS) committed on another machine and pushed to a bare remote; `A2KAY_VAULT_REMOTE` names it, for a server to clone an empty vault folder from (ADR 0066) |
 | `{inbox} inbox folder is set` | implemented | sets, or unsets, the inbox folder the `adopt-inbox` job reads |
 | `a supervised server that {behaviour}` | implemented | the menu-bar supervisor over a fake child, a fake probe and the injected clock |
 | `a local file "{name}" outside the attach folders containing:` + docstring | implemented | a desk-side file in a folder the attach guard refuses |

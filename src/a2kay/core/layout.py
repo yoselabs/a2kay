@@ -272,6 +272,11 @@ class VaultLayout:
     def tokens_path(self) -> Path:
         return self.derived_root / "tokens"
 
+    @property
+    def deploy_key_dir(self) -> Path:
+        """A deployment's SSH deploy key and the pinned host it reaches (ADR 0066): machine-local, never in the vault."""
+        return self.derived_root / "ssh"
+
     # --- constructors -----------------------------------------------------
 
     @classmethod

@@ -1,0 +1,169 @@
+"""A deployment's vault, fetched from its remote: clone an empty folder, or refuse (ADR 0066 decision 3).
+
+A container starts with an empty vault volume. With ``A2KAY_VAULT_REMOTE`` set the server
+clones it, LFS objects included, before it opens it; the clone keeps its upstream, so history
+sync starts as on any vault. Without a remote an empty folder is refused: a server never
+initialises a vault. ``A2KAY_VAULT_SSH_KEY`` is the deploy key the clone and every later
+fetch and push go over; the deployment delivers it as an environment variable.
+
+The shelf's git-porcelain has no clone: :func:`clone_vault` is the one place that runs it.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shlex
+import subprocess
+from dataclasses import dataclass
+from typing import IO, TYPE_CHECKING
+
+import git_porcelain as git
+import git_porcelain.lfs as git_lfs
+
+from a2kay.core.typed_errors import GitError, NotAVaultError
+from a2kay.services.history import SERVER_COMMIT_CONFIG
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+#: The repository an empty vault folder is cloned from (any URL git takes).
+REMOTE_ENV = "A2KAY_VAULT_REMOTE"
+#: The private deploy key the clone, fetch and push go over: the key's text, not a path.
+SSH_KEY_ENV = "A2KAY_VAULT_SSH_KEY"
+
+#: github.com's ed25519 host key, as GitHub publishes it in "GitHub's SSH key fingerprints"
+#: (docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
+#: and in https://api.github.com/meta under ``ssh_keys``. Pinned, so the first connection is
+#: never trust-on-first-use; when GitHub rotates it, this line changes with it.
+GITHUB_KNOWN_HOSTS = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n"
+
+#: ``git clone --progress`` counts the objects it receives: ``Receiving objects:  45% (450/1000)``.
+_RECEIVING = re.compile(r"Receiving objects:\s+\d+% \((\d+)/(\d+)\)")
+#: Set by git for a hook; inherited, they would point the clone at another repository.
+_REDIRECTS = frozenset({"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"})
+
+
+@dataclass(frozen=True)
+class VaultSource:
+    """Where a deployment's vault comes from: its remote and the key to reach it, from the environment."""
+
+    remote: str | None
+    ssh_key: str | None
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str]) -> VaultSource:
+        return cls(remote=environ.get(REMOTE_ENV, "").strip() or None, ssh_key=environ.get(SSH_KEY_ENV, "").strip() or None)
+
+
+def is_empty(vault: Path) -> bool:
+    """True when ``vault`` is missing or an empty folder: nothing there to serve, so a clone may go in."""
+    return not vault.exists() or (vault.is_dir() and not any(vault.iterdir()))
+
+
+def install_deploy_key(key: str, folder: Path) -> str:
+    """Write ``key`` (0600) and github.com's known host into ``folder``; the ``GIT_SSH_COMMAND`` that uses them.
+
+    An env-only secret store often cannot hold newlines, so a key whose lines are joined by a
+    literal ``\\n`` is taken as well. Only this key is offered (``IdentitiesOnly``), only the
+    pinned host key is accepted, and nothing prompts (``BatchMode``)."""
+    text = key.strip().replace("\r\n", "\n")
+    if "\n" not in text:
+        text = text.replace("\\n", "\n")
+    folder.mkdir(parents=True, exist_ok=True)
+    key_path, hosts_path = folder / "deploy_key", folder / "known_hosts"
+    _write_private(key_path, text + "\n")
+    _ = hosts_path.write_text(GITHUB_KNOWN_HOSTS, encoding="utf-8")
+    return shlex.join(
+        [
+            "ssh",
+            "-i",
+            str(key_path),
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            f"UserKnownHostsFile={hosts_path}",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "BatchMode=yes",
+        ]
+    )
+
+
+def _write_private(path: Path, text: str) -> None:
+    # Created 0600, and set again when it already existed: ssh refuses a key others can read.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        os.fchmod(out.fileno(), 0o600)
+        _ = out.write(text)
+
+
+def refuse_empty(vault: Path) -> NotAVaultError:
+    """The refusal for an empty vault folder with no remote: a server never makes a vault."""
+    msg = f"the vault folder {vault} is empty and {REMOTE_ENV} is not set: there is nothing to clone, and a server never makes a vault"
+    return NotAVaultError(msg, hint=f"set {REMOTE_ENV} to the vault's repository, or run `a2kay init` there", details={"vault": str(vault)})
+
+
+def clone_vault(remote: str, vault: Path, *, progress: Callable[[int, int], None] | None = None) -> None:
+    """Clone ``remote`` into ``vault`` (missing or empty) with its LFS objects and its upstream.
+
+    The LFS objects are fetched after the checkout, as history sync does: configured in the
+    clone's own config, then downloaded and checked out, so no global ``git lfs install`` is
+    needed. ``progress`` hears the objects received, as git counts them."""
+    vault.parent.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in _REDIRECTS}
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"})
+    _ = env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    argv = ["git", "-c", "core.hooksPath=/dev/null", "clone", "--progress", "--origin", "origin", "--", remote, str(vault)]
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env) as proc:
+        tail = _read_progress(proc.stderr, progress)
+    if proc.returncode != 0:
+        msg = f"cloning the vault from {REMOTE_ENV} failed: {tail.strip() or f'git exited {proc.returncode}'}"
+        raise GitError(msg, details={"command": "git clone"})
+    if git.upstream(vault) is None:
+        msg = f"the repository {REMOTE_ENV} names has no branch to serve"
+        raise GitError(msg, hint="push the vault to it first", details={"command": "git clone"})
+    if git_lfs.lfs_setup(vault):
+        git_lfs.lfs_fetch(vault, "origin", "HEAD", config=SERVER_COMMIT_CONFIG)
+        git_lfs.lfs_checkout(vault)
+    else:
+        log.warning("git-lfs is not installed: attachments stay LFS pointers until it is")
+
+
+def _read_progress(stream: IO[bytes] | None, progress: Callable[[int, int], None] | None) -> str:
+    """Read git's stderr to its end, reporting the objects received; the last lines, for an error."""
+    if stream is None:
+        return ""
+    lines: list[str] = []
+    buffer = b""
+    # os.read returns what is there, so a progress line is heard as git redraws it.
+    while chunk := os.read(stream.fileno(), 4096):
+        buffer += chunk
+        # git redraws a progress line with \r and ends it with \n.
+        *done, buffer = re.split(rb"[\r\n]", buffer)
+        for raw in done:
+            line = raw.decode("utf-8", "replace").strip()
+            match = _RECEIVING.search(line)
+            if match is not None:
+                if progress is not None:
+                    progress(int(match[1]), int(match[2]))
+            elif line:
+                lines = [*lines[-9:], line]
+    return "\n".join([*lines, buffer.decode("utf-8", "replace").strip()])
+
+
+__all__ = [
+    "GITHUB_KNOWN_HOSTS",
+    "REMOTE_ENV",
+    "SSH_KEY_ENV",
+    "VaultSource",
+    "clone_vault",
+    "install_deploy_key",
+    "is_empty",
+    "refuse_empty",
+]

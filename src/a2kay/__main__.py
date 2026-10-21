@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, SearchAssetMissingError, VaultFormatError
+from a2kay.core.typed_errors import GitError, NotAVaultError, OwnerConflictError, SearchAssetMissingError, VaultFormatError
 
 if TYPE_CHECKING:
     from http.client import HTTPResponse
@@ -105,7 +105,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     config_root = Path(args.config) if args.config else None
     try:
         serve(args.instance, transport=args.transport, host=args.host, port=args.port, vault_root=vault_root, config_root=config_root)
-    except (AuthModeError, NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError) as exc:
+    except (AuthModeError, NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError, GitError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
