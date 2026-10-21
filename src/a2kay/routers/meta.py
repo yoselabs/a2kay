@@ -4,7 +4,7 @@ A cold agent calls ``intro`` first to learn the knowledge base's shape: who the 
 is, the kinds of entity by group (names only), and how to find the parent a write files
 under. ``intro`` assembles its manifest from existing sources only (no mutation) under
 progressive-disclosure tiers — L0 by default, L1 with ``detail=True``; what is empty or
-stock is left out, and nothing in it grows with the vault (ADR 0067). ``intro(kind=…)``
+stock is left out, and nothing in it grows with the vault (ADR 0068). ``intro(kind=…)``
 returns one kind's structure and routes instead.
 
 This is the 5th top-level router (≤6 cap from spike S5).
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 #: (``find_first`` and ``next``); ``ontology`` (the kinds with their triggers and counts) and ``stats`` are asked for.
 SECTIONS = ("copilot", "user", "groups", "guide", "constitution", "skills", "ontology", "stats", "asks")
 
-#: What the first screen holds (ADR 0067). ``copilot``, ``skills`` and ``asks`` are in it only when the vault has some.
+#: What the first screen holds (ADR 0068). ``copilot``, ``skills`` and ``asks`` are in it only when the vault has some.
 FIRST_SCREEN = ("copilot", "user", "groups", "guide", "constitution", "skills", "asks")
 
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays

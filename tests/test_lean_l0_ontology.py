@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 # MEASURED, not estimated, on the fixture `_loaded_intro` builds: 19 kinds, 6 projects, an owner profile of ~250
 # chars and a vault `## global` of ~350. The first intro was 6,484 there (a2kay-6x01.23): counts, recents, routes,
-# the admission ladder, scopes, stats and a stock copilot paragraph beside the kinds. ADR 0067 cut it to the owner,
+# the admission ladder, scopes, stats and a stock copilot paragraph beside the kinds. ADR 0068 cut it to the owner,
 # the kinds by group (names only), a find-first line, the kernel brief and a pointer. The ceiling is that size plus a
 # small margin (1,974 measured; about 1,300 of it is the engine's, the rest the owner's own profile and global);
 # the next growth must be paid for, not raised for. A rule that is only a kind's own rides in
@@ -132,7 +132,7 @@ def test_l0_manifest_fits_the_budget(tmp_path: Path) -> None:
 
 
 def test_l0_carries_no_count_recent_stat_scope_or_engine_rule(tmp_path: Path) -> None:
-    """What the evidence says no agent used: nothing in L0 grows with the vault (ADR 0067)."""
+    """What the evidence says no agent used: nothing in L0 grows with the vault (ADR 0068)."""
     wire = json.loads(_loaded_intro(tmp_path).model_dump_json())
     assert set(wire) <= {"user", "groups", "find_first", "constitution", "next", "copilot", "skills", "asks"}
     for gone in ("map", "ontology", "empty", "stats"):

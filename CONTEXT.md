@@ -88,7 +88,7 @@ internals.
 `type · id · parent · fields · body · meta`. `parent` is the address of the entity it is placed
 under, derived from where it is stored. `title` is a property over `fields`, never a second copy.
 
-**Writing rules** (each a [write rule](#write-rule); each refusal names its fix, and none is on the first screen: ADR 0067): a title is plain
+**Writing rules** (each a [write rule](#write-rule); each refusal names its fix, and none is on the first screen: ADR 0068): a title is plain
 text, no link markup (`title_markup`); link as `[[type/id|label]]`, never a file path (`path_link`); a
 label is one of the target's names — its title, an alias or its handle — never its kind (`|observation`),
 status (`|refused`) or evidence (`|WBS`), so a short name goes in the target's `aliases`
@@ -581,7 +581,7 @@ hides a name outside; the inner one wins, so it is never refused).
 The vault is an analyst's notebook: an observation is dated and attributed, even when hedged; an assessment
 is our judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
 A call is a `conversation`, a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
-`intro()` carries these sentences (the kind brief) after the kinds by group (ADR 0067).
+`intro()` carries these sentences (the kind brief) after the kinds by group (ADR 0068).
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:

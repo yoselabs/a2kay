@@ -13,7 +13,7 @@ and git versions.
 Two sources, sent in this order (ADR 0056): the rules the installed plugins ship
 (``plugin_rules``: the kernel's brief and scoped rules, read from the installed a2kay, never
 copied into a vault), then the vault's own file, which holds only its owner's rules. a2kay sends no rules of its
-own (ADR 0067): the admission ladder is in the ontology-editing verbs' help, and a refused write names its fix.
+own (ADR 0068): the admission ladder is in the ontology-editing verbs' help, and a refused write names its fix.
 
 Stateless: re-read per call (the files are small, edits rare); nothing is persisted or
 derived. Headings other than ``global`` are matched verbatim by consumers — the parser

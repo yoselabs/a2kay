@@ -142,7 +142,7 @@ def _is_stub(vault: Path, rel: str) -> bool:
 def copilot_section(layout: VaultLayout, *, detail: bool = False) -> CopilotSection:
     """The owner's own per-vault prompt (``.a2kay/prompt.md``); nothing when it is absent, empty or the stock stub.
 
-    The stub a fresh vault is seeded with says only "call intro", which the caller already did (ADR 0067)."""
+    The stub a fresh vault is seeded with says only "call intro", which the caller already did (ADR 0068)."""
     path = layout.prompt_path
     if not path.exists():
         return CopilotSection(text=None)
@@ -216,7 +216,7 @@ OPEN = "open"
 #: Where the first screen files a kind that names no group: no kind is hidden from it.
 OTHER_GROUP = "other"
 
-#: The first screen's pointer to the parent a write files under (ADR 0067): the evidence is that agents
+#: The first screen's pointer to the parent a write files under (ADR 0068): the evidence is that agents
 #: found the project by a name they were given and never by a search, until a recents list stood in for one.
 FIND_FIRST = (
     "Find the project, person or org you file under with find(type=…, text=…) before reading or creating under it; never guess a ref."
@@ -630,7 +630,7 @@ def profile_suggestion(
 
 
 def constitution_section(layout: VaultLayout, plugins: Collection[str], *, detail: bool = False) -> ConstitutionSection | None:
-    """The ``global`` rules `intro` sends, in the order an agent reads them (ADR 0056, 0067): the installed
+    """The ``global`` rules `intro` sends, in the order an agent reads them (ADR 0056, 0068): the installed
     ``plugins``' brief, shipped with a2kay, then the vault's own file. The scoped bodies are the write-time
     slice (`intro(kind=…)`), deliberately not inlined here. Nothing to send yields `None`.
     """

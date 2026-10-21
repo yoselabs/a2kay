@@ -1026,7 +1026,7 @@ class RecentEntity(BaseModel):
 
 
 class Route(BaseModel):
-    """An everyday question of a kind and the one call that answers it, spelled for the caller's surface (ADR 0067)."""
+    """An everyday question of a kind and the one call that answers it, spelled for the caller's surface (ADR 0068)."""
 
     ask: str
     call: str
@@ -1236,7 +1236,7 @@ class KindStructure(_Lean):
     inline_in: list[str] | None = None
     aspects: list[KindAspect] | None = None
     constitution: str | None = None
-    #: The calls that answer this kind's everyday questions, spelled for the caller's surface (ADR 0067).
+    #: The calls that answer this kind's everyday questions, spelled for the caller's surface (ADR 0068).
     routes: list[Route] | None = None
 
 
@@ -1265,7 +1265,7 @@ class AsksSection(BaseModel):
 class ConstitutionSection(BaseModel):
     """The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).
 
-    The scoped rules are the write-time slice of `intro(kind=…)`; a2kay sends none of its own (ADR 0067).
+    The scoped rules are the write-time slice of `intro(kind=…)`; a2kay sends none of its own (ADR 0068).
     """
 
     #: The installed plugins' rules (the kernel's brief), shipped with a2kay and always current.
@@ -1313,7 +1313,7 @@ class ProfileSuggestResult(BaseModel):
 
 
 class IntroResult(_Lean):
-    """The discovery manifest returned by ``intro`` (ADR 0015, 0067), or one kind's structure.
+    """The discovery manifest returned by ``intro`` (ADR 0015, 0068), or one kind's structure.
 
     The first screen is ``user``, ``groups``, ``find_first``, ``constitution`` and ``next``; ``copilot``, ``skills``
     and ``asks`` join it only when the vault has some. ``ontology`` and ``stats`` are asked for by ``sections``.

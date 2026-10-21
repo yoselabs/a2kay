@@ -1,4 +1,4 @@
-"""Every route a kind declares runs, in both spellings (ADR 0067, mcp-wire-v2 D12.5).
+"""Every route a kind declares runs, in both spellings (ADR 0068, mcp-wire-v2 D12.5).
 
 A kind's YAML may declare `routes: [{ask, verb, args}]`: the calls its owner vouches for. `intro(kind=…)`
 shows each in the caller's spelling, `find(type="inbox", …)` over MCP and `a2kay find --type inbox …` at a

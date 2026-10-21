@@ -99,9 +99,9 @@ META_SCHEMA: dict[str, Any] = {
         # How an entity of this kind is usually written; `describe` returns it
         # (kinds-without-templates).
         "guidance": {"type": "string"},
-        # The word that files the kind in `intro`'s first screen (ADR 0067); the plugin says what each group is for.
+        # The word that files the kind in `intro`'s first screen (ADR 0068); the plugin says what each group is for.
         "group": {"type": "string", "minLength": 1},
-        # The calls that answer the kind's everyday questions, shown by `intro(kind=…)` (ADR 0067): data, so each
+        # The calls that answer the kind's everyday questions, shown by `intro(kind=…)` (ADR 0068): data, so each
         # surface spells them. `_route_reasons` holds the count; the loader checks what a route names exists.
         "routes": {
             "type": "array",

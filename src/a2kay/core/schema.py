@@ -258,7 +258,7 @@ class NoveltySpec(_Spec):
 
 
 class RouteSpec(_Spec):
-    """A call the kind's owner vouches for (ADR 0067): the question it answers, the verb and its arguments.
+    """A call the kind's owner vouches for (ADR 0068): the question it answers, the verb and its arguments.
 
     Data, not a call string, so each surface spells it as it runs it (``find(type="project", …)`` over MCP,
     ``a2kay find --type project …`` at a terminal; see :mod:`a2kay.core.routes`). The loader checks the kinds,

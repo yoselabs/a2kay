@@ -1,4 +1,4 @@
-"""A route's two spellings (ADR 0067): the MCP call and the terminal command.
+"""A route's two spellings (ADR 0068): the MCP call and the terminal command.
 
 A kind declares a route as data (``ask``, ``verb``, ``args``). An agent over MCP is shown
 ``find(type="project", order="-when")``; the owner, or an agent at a terminal, is shown

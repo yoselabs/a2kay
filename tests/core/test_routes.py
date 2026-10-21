@@ -1,4 +1,4 @@
-"""A kind's route is data (ask, verb, args); each surface renders it in the spelling it can run (ADR 0067)."""
+"""A kind's route is data (ask, verb, args); each surface renders it in the spelling it can run (ADR 0068)."""
 
 from __future__ import annotations
 

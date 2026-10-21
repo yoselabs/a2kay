@@ -165,7 +165,7 @@ def _parse(rest: list[str], own_commands: Mapping[str, str] | None = None) -> tu
 
 def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, Any]]:
     """The verb a command line runs and the arguments it passes, without opening any vault: what a route's
-    terminal spelling is checked against (ADR 0067). A usage error exits 2, as it would at the terminal."""
+    terminal spelling is checked against (ADR 0068). A usage error exits 2, as it would at the terminal."""
     verb, kwargs, _specs = _parse(rest)
     return verb, kwargs
 

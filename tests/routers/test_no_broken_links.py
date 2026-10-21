@@ -56,7 +56,7 @@ def test_a_create_naming_nothing_is_refused_with_near_names(tmp_path: Path) -> N
     (finding,) = _findings(caught)
     assert finding["check"] == "link_not_found"
     assert finding["text"] == "Alpa"
-    # The refusal teaches the rule the first screen no longer states (ADR 0067): a body link binds now, a link field may wait.
+    # The refusal teaches the rule the first screen no longer states (ADR 0068): a body link binds now, a link field may wait.
     assert "a body link must name an entity that exists" in str(finding)
     assert "a link field may name one not yet created" in str(finding)
     assert [c["ref"] for c in finding["candidates"]] == ["project/1"]

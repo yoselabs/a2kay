@@ -107,7 +107,7 @@ def base_fields() -> tuple[FieldSpec, ...]:
 
 
 def _route_findings(schemas: dict[str, EntityType]) -> list[str]:
-    """A finding for each route of a kind that names a kind, field or class the ontology lacks (ADR 0067)."""
+    """A finding for each route of a kind that names a kind, field or class the ontology lacks (ADR 0068)."""
     from a2kay.services.query_filter import route_problem  # noqa: PLC0415 — query_filter reads this module's `require_type`
 
     return [

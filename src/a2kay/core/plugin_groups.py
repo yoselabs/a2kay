@@ -1,4 +1,4 @@
-"""What each kind group is for, from the plugins' manifests (ADR 0067).
+"""What each kind group is for, from the plugins' manifests (ADR 0068).
 
 A kind says its ``group:`` (``record``, ``work``); the plugin that ships kinds says in its ``plugin.yml`` what each
 group means, in the order ``intro``'s first screen lists them. Read from the installed a2kay, like the plugins'

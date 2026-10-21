@@ -1,5 +1,5 @@
 ---
-id: 0067
+id: 0068
 title: The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds
 statement: intro returns the owner, the kinds by group (names only), a find-first line, the kernel brief and a pointer; counts, recents, stats and engine rules leave it; a kind declares its own routes as data.
 concerns: [mcp]
@@ -8,7 +8,7 @@ decided_by: owner
 updated: 2026-10-21
 ---
 
-# 0067 — The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds
+# 0068 — The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds
 
 ## Context
 

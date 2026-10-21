@@ -261,7 +261,7 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
 
 
 def test_the_admission_ladder_is_taught_where_a_kind_is_added_not_in_every_agents_first_screen() -> None:
-    """Adding a kind is the owner's act at a terminal (ADR 0067): its help carries the ladder and the three gates."""
+    """Adding a kind is the owner's act at a terminal (ADR 0068): its help carries the ladder and the three gates."""
     doc = inspect.getdoc(OntologyRouter.register) or ""
     for taught in (
         "admission ladder",
