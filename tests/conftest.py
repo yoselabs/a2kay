@@ -14,9 +14,11 @@ packages' `testing` modules.
 from __future__ import annotations
 
 import os
+import re
+import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import pytest
 from anyllm.testing import hermetic_llm_env
@@ -37,7 +39,7 @@ from tests._shard import SHARD_ENV, parse, shard_of
 from tests._vault import NUMBERED, init_and_build, install_fixture_kinds, install_plugin
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from a2kay.app import Components
 
@@ -311,7 +313,34 @@ def _no_disk_flush() -> Iterator[None]:
     (a server, a job) still flushes."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(os, "fsync", lambda _fd: None)
+        patch.setattr(sqlite3, "connect", _unflushed_sqlite(sqlite3.connect))
         yield
+
+
+_SYNCHRONOUS = re.compile(r"\s*PRAGMA\s+synchronous\s*=", re.IGNORECASE)
+
+
+def _unflushed_sqlite(connect: Callable[..., sqlite3.Connection]) -> Callable[..., sqlite3.Connection]:
+    """`sqlite3.connect`, opening connections that never flush (`PRAGMA synchronous=OFF`, kept
+    when a store asks for another level).
+
+    SQLite flushes in C, past `os.fsync`: a new sidecar's switch to WAL alone flushes its journal,
+    its file and its folder, and every store opens three or four sidecars. That was ~40% of the
+    wall time of a module that builds a vault per test. WAL, locking and every read stay real."""
+
+    def connect_unflushed(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        base: type[sqlite3.Connection] = kwargs.pop("factory", sqlite3.Connection)
+
+        class Unflushed(base):
+            @override
+            def execute(self, sql: str, *params: Any) -> sqlite3.Cursor:
+                return super().execute("PRAGMA synchronous=OFF" if _SYNCHRONOUS.match(sql) else sql, *params)
+
+        conn = connect(*args, factory=Unflushed, **kwargs)
+        conn.execute("PRAGMA synchronous=OFF")
+        return conn
+
+    return connect_unflushed
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
