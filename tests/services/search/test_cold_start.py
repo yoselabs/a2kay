@@ -239,6 +239,7 @@ def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> Non
     run(_drive())
 
 
+@pytest.mark.usefixtures("reranker_on")
 def test_the_warm_service_loads_the_reranker_once_after_the_first_embed_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     events: list[str] = []
@@ -260,6 +261,7 @@ def test_the_warm_service_loads_the_reranker_once_after_the_first_embed_batch(tm
     assert not rerank.warming()
 
 
+@pytest.mark.usefixtures("reranker_on")
 def test_the_reranker_is_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path) -> None:
     c = _components(tmp_path)
     seen: list[bool] = []
@@ -275,6 +277,7 @@ def test_the_reranker_is_claimed_from_the_start_and_released_on_shutdown(tmp_pat
 
 
 @pytest.mark.usefixtures("fake_model")
+@pytest.mark.usefixtures("reranker_on")
 def test_a_missing_reranker_does_not_stop_the_warm_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from a2kay.core.typed_errors import SearchAssetMissingError  # noqa: PLC0415
 

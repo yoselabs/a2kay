@@ -393,14 +393,17 @@ def _workdir(base: Path | None) -> Generator[Path]:
 def against_baseline(report: Report, baseline: Path = BASELINE) -> str | None:
     """This run's overall scores beside the recorded baseline's, with the delta.
 
-    ``None`` when the two are not the same experiment: a cold run against a warm baseline, or a
-    subset of the queries (``--only``, ``--lang``) against the full set.
+    ``None`` when the two are not the same experiment: a cold run against a warm baseline, a
+    subset of the queries (``--only``, ``--lang``) against the full set, or another reranker setting.
     """
     if not baseline.is_file():
         return None
     recorded = json.loads(baseline.read_text(encoding="utf-8"))
     then = recorded["overall"]
     if recorded["meta"]["warm"] != report.meta["warm"] or then["n"] != report.overall.n:
+        return None
+    # The reranker on or off (or another one) is another experiment, whatever else matches.
+    if recorded["meta"].get("settings", {}).get("rerank") != report.meta.get("settings", {}).get("rerank"):
         return None
     now = asdict(report.overall)
     names = {"ndcg10": "nDCG@10", "recall20": "Recall@20", "mrr": "MRR"}

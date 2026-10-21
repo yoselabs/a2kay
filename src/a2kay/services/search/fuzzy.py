@@ -51,8 +51,10 @@ class Settings:
     #: Embed each chunk under its context header (kind · title · parent title · headings):
     #: what a chunk is part of, which its own text rarely says (find-fuzzy-tier D6).
     ctx_prefix: bool = True
-    #: The reranker (a key of ``rerank.MODELS``); ``None`` keeps the fused order.
-    rerank: str | None = "bge-reranker-v2-m3"
+    #: The reranker (a key of ``rerank.MODELS``); ``None`` keeps the fused order. Off by default:
+    #: it cost 20-70 s a text find on CPU and ordered paraphrases worse than the fused order
+    #: (a2kay-6x01.34). The retrieval eval switches it on to measure it (``--rerank``).
+    rerank: str | None = None
     #: Entities the reranker reads, from the top of the fused order.
     rerank_depth: int = 30
     #: Passages per entity the reranker reads (and a row shows).

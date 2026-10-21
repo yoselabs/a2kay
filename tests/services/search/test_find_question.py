@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.services.search import rerank
+from a2kay.services.search import fuzzy, rerank
 from tests._helpers import run, walk_pages
 from tests._vault import init_and_build
 
@@ -34,6 +34,7 @@ def _rows(page: Any) -> list[tuple[str, str | None]]:
 
 def _counting(monkeypatch: pytest.MonkeyPatch, prefer: str = "") -> list[int]:
     calls: list[int] = []
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank", rerank.DEFAULT)  # off by default (a2kay-6x01.34)
 
     def score(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
         calls.append(len(passages))

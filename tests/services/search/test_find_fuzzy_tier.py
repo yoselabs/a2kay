@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
-from a2kay.services.search import embed, rerank
+from a2kay.services.search import embed, fuzzy, rerank
 from tests._helpers import decider, run, walk_pages
 from tests._vault import init_and_build
 
@@ -87,6 +87,30 @@ def test_the_graph_answers_a_question_about_what_a_named_person_owns(c: Componen
     assert run(c.entity_router.read(ref=decisions[0])).title == "SQLite on the handset"
 
 
+def test_the_reranker_is_off_unless_asked_for(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _counting_reranker(monkeypatch)
+    run(c.entity_router.create(type_="inbox", id_="1", title="Stripes", body="Stripes on a shirt, stripes on a flag."))
+    run(c.entity_router.create(type_="inbox", id_="2", title="Savanna", body="A zebra has stripes."))
+    assert fuzzy.Settings().rerank is None
+    assert _rows(run(c.graph_router.query(text="animal stripes")))
+    assert calls == []
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank", rerank.DEFAULT)
+    run(c.graph_router.query(text="animal stripes"))
+    assert calls, "with the reranker switched on, find reads the passages with it"
+
+
+def _counting_reranker(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    calls: list[int] = []
+
+    def score(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
+        calls.append(len(passages))
+        return [0.5] * len(passages)
+
+    monkeypatch.setattr(rerank, "score", score)
+    return calls
+
+
+@pytest.mark.usefixtures("reranker_on")
 def test_the_reranker_orders_the_related_tier(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     def prefers_zebra(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
         return [1.0 if "zebra" in p else 0.1 for p in passages]
@@ -156,6 +180,7 @@ def test_a_one_word_lookup_that_matches_is_not_padded(c: Components) -> None:
     assert _rows(page) == [("inbox/1", "text")]
 
 
+@pytest.mark.usefixtures("reranker_on")
 def test_another_verb_completes_while_the_reranker_runs(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     started, release = threading.Event(), threading.Event()
 
@@ -198,6 +223,7 @@ def test_only_the_first_rows_name_their_linked_entities(c: Components) -> None:
     assert not any(row.related for row in rows[NEIGHBOUR_ROWS:])
 
 
+@pytest.mark.usefixtures("reranker_on")
 def test_a_find_while_the_reranker_warms_keeps_the_fused_order_rather_than_wait(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     def never(_question: str, _passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
         msg = "a find must not wait on a reranker the warm service is still loading"
@@ -211,6 +237,7 @@ def test_a_find_while_the_reranker_warms_keeps_the_fused_order_rather_than_wait(
     assert ("inbox/2", "related") in _rows(page)
 
 
+@pytest.mark.usefixtures("reranker_on")
 def test_once_warmed_the_reranker_orders_the_related_tier_again(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     def prefers_zebra(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
         return [1.0 if "zebra" in p else 0.1 for p in passages]

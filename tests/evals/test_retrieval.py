@@ -125,8 +125,8 @@ def test_runner_runs_five_queries_cold(tmp_path: Path) -> None:
     assert "| **overall** | 5 |" in md
 
 
-def _report(n: int, *, warm: bool = True, ndcg10: float = 0.9) -> Report:
-    return Report({"warm": warm}, Summary(n, ndcg10, 0.95, 0.9, 1.0, 2.0), {}, [])
+def _report(n: int, *, warm: bool = True, ndcg10: float = 0.9, rerank: str | None = "bge") -> Report:
+    return Report({"warm": warm, "settings": {"rerank": rerank}}, Summary(n, ndcg10, 0.95, 0.9, 1.0, 2.0), {}, [])
 
 
 @pytest.mark.parametrize(
@@ -136,10 +136,14 @@ def _report(n: int, *, warm: bool = True, ndcg10: float = 0.9) -> Report:
         (_report(108, ndcg10=0.85), "nDCG@10 0.880 -> 0.850 (-0.030)"),
         (_report(5), None),  # a subset of the queries is another experiment
         (_report(108, warm=False), None),  # so is a cold run against a warm baseline
+        (_report(108, rerank=None), None),  # and a run without the reranker against one with it
     ],
 )
 def test_a_run_is_compared_with_its_baseline(tmp_path: Path, report: Report, expected: str | None) -> None:
-    recorded = {"meta": {"warm": True, "git_sha": "abc1234"}, "overall": {"n": 108, "ndcg10": 0.88, "recall20": 0.95, "mrr": 0.9}}
+    recorded = {
+        "meta": {"warm": True, "git_sha": "abc1234", "settings": {"rerank": "bge"}},
+        "overall": {"n": 108, "ndcg10": 0.88, "recall20": 0.95, "mrr": 0.9},
+    }
     baseline = tmp_path / "baseline.json"
     baseline.write_text(json.dumps(recorded), encoding="utf-8")
     line = against_baseline(report, baseline)
