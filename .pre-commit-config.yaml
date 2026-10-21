@@ -94,6 +94,13 @@ repos:
     language: system
     files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
     stages: [pre-commit]
+  - id: dclint
+    name: dclint
+    # The staged compose files, with .dclintrc; `just images` runs the same over every tracked one.
+    entry: dclint --max-warnings 0
+    language: system
+    files: (^|/)[^/]*compose[^/]*\.ya?ml$
+    stages: [pre-commit]
 - repo: local
   hooks:
   - id: gate

@@ -70,17 +70,19 @@ scripts:
 # recipe the repo owns), hadolint (pinned in mise.toml) passes it at the default threshold, each ignored rule's
 # reason in .hadolint.yaml, and dockerfmt (pinned in mise.toml) finds it formatted: `dockerfmt -w -n <file>` rewrites
 # it. dockerfmt runs once per file: a file it cannot read stops the whole call. Dependabot bumps the digests
-# (.github/dependabot.yml).
+# (.github/dependabot.yml). Every tracked compose file: dclint (pinned in mise.toml) with --max-warnings 0 (its exit
+# code is 0 on warnings without it), each disabled rule's reason in .dclintrc.
 [group('gate')]
 images:
     #!/usr/bin/env bash
     set -euo pipefail
-    for t in hadolint dockerfmt; do
+    for t in hadolint dockerfmt dclint; do
         command -v "$t" >/dev/null || { echo "images: $t is not installed -- run just tools" >&2; exit 2; }
     done
     python3 -I tools/check_dockerfile_pins.py
     git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r hadolint
     git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r -n1 dockerfmt --check -n
+    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r dclint --max-warnings 0
 
 # Runs the gate's steps at once, each into its own log, then prints one timing line (a step over its budget is
 # marked) and the log of every step that failed. Each name is a recipe, so the gate graph still reads the edges.
