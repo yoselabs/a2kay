@@ -38,7 +38,7 @@ jobs:
       # `secrets` cannot be read in an `if:`; an env value can.
       HAS_DEPLOY_APP: ${{ secrets.HOMELAB_DEPLOY_APP_ID != '' && secrets.HOMELAB_DEPLOY_APP_KEY != '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
           # The whole history: the build identity counts the commits that touch src/a2kay.
