@@ -30,8 +30,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import unicodedata
-from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -471,10 +469,7 @@ class Retrieval:
         A question nothing answers still has nearest neighbours in meaning, and they come back
         however far off: a nonsense word lists ten rows that look like hits (a2kay-6x01.32). A row
         only close in meaning stays when another leg backs it: it holds a word of one of the
-        wordings (what a paraphrase of an entity shares with it), or the graph ties it to the question.
-        A question in another script than the row's text (Russian against an English decision) can
-        share no word with it, so the meaning leg is the only evidence it can have: it stays
-        (a2kay-6x01.36)."""
+        wordings (what a paraphrase of an entity shares with it), or the graph ties it to the question."""
         from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
@@ -485,17 +480,7 @@ class Retrieval:
         backed = {uri for uri, _ in owners.values()}
         if fuzzy.SETTINGS.graph > 0:
             backed |= set(graph_leg_rank(self._graph, texts[0], schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility).ranked)
-        asked = _script(" ".join(texts))
-        return tuple(m for m in head if m.tier != "related" or m.uri in backed or self._in_other_script(m, asked))
-
-    def _in_other_script(self, match: _Match, asked: str | None) -> bool:
-        """Whether ``match``'s best passage is written in another script than the question."""
-        assert self._search is not None  # noqa: S101 — `_text_page` checked
-        if asked is None or not match.cids:
-            return False
-        row = self._search.chunk(match.cids[0])
-        shown = None if row is None else _script(str(row["body"]))
-        return shown is not None and shown != asked
+        return tuple(m for m in head if m.tier != "related" or m.uri in backed)
 
     async def _head(
         self,
@@ -1019,12 +1004,6 @@ class Retrieval:
             for n in nodes
             if n.path and n.type not in _UNSEARCHED and (not kinds or n.type in kinds)
         ]
-
-
-def _script(text: str) -> str | None:
-    """The script most of ``text``'s letters are written in (``CYRILLIC``, ``LATIN``), or ``None``."""
-    counts = Counter(unicodedata.name(c, "?").split()[0] for c in text if c.isalpha())
-    return counts.most_common(1)[0][0] if counts else None
 
 
 def _edge_key(cursor: str | None) -> tuple[str, str] | None:
