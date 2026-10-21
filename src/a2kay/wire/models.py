@@ -1261,6 +1261,15 @@ class AsksSection(BaseModel):
     shown: int = 0
     total: int = 0
 
+    @model_serializer(mode="wrap")
+    def _drop_unlisted(self, handler: SerializerFunctionWrapHandler) -> Any:
+        """At L0 no ask is listed: `asks: []` and `shown: 0` say nothing, so only `total` is sent (ADR 0068)."""
+        data = handler(self)
+        if isinstance(data, dict) and not self.asks:
+            data.pop("asks", None)
+            data.pop("shown", None)
+        return data
+
 
 class ConstitutionSection(BaseModel):
     """The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).

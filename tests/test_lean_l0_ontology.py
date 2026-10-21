@@ -158,3 +158,14 @@ def test_every_kind_is_named_once_in_its_group(tmp_path: Path) -> None:
     assert sorted(named) == kinds
     assert [g.group for g in out.groups or []] == ["record", "reasoning", "work", "people", "system"]  # the product's kinds all declare one
     assert len(named) == len(set(named))
+
+
+def test_the_first_intro_counts_open_asks_without_a_shown_zero(tmp_path: Path) -> None:
+    """L0 lists no ask, so `shown: 0` is noise: the pending count alone prompts (ADR 0068, a2kay-wl94.30)."""
+    meta, entity = _setup(tmp_path)
+    assert "asks" not in json.loads(run(meta.intro()).model_dump_json())
+    run(entity.create(type_="ask", title="Does document 1 back the assessment?", fields={"asked_by": "test"}))
+    assert json.loads(run(meta.intro()).model_dump_json())["asks"] == {"total": 1}
+    listed = json.loads(run(meta.intro(sections=["asks"], detail=True)).model_dump_json())["asks"]
+    assert listed["shown"] == 1
+    assert listed["total"] == 1
