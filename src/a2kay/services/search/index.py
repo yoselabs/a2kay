@@ -39,7 +39,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import sqlite_sidecar
 import sqlite_vec
@@ -364,6 +364,15 @@ class SearchStore:
         if not self._table_exists():
             return False
         return self._row("SELECT EXISTS (SELECT 1 FROM search_chunks WHERE emb IS NOT NULL)") == (1,)
+
+    def semantic(self) -> Literal["off", "partial"] | None:
+        """How much of the index the dense leg can rank: ``off`` while no chunk is embedded, ``partial``
+        while some are not, ``None`` once every one is (and for an index of no chunks)."""
+        if not self._table_exists():
+            return None
+        if self._row("SELECT EXISTS (SELECT 1 FROM search_chunks WHERE emb IS NULL)") != (1,):
+            return None
+        return "partial" if self.has_embeddings() else "off"
 
     def build(self, vault: Path, schemas: dict[str, EntityType]) -> BuildStats:
         """Drop and rebuild the chunk index from the shared vault walk (idempotent).

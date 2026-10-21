@@ -260,7 +260,8 @@ class Retrieval:
                 "aspect": aspect,
             }
             echo = {k: v for k, v in echo.items() if v is not None}
-        return found.model_copy(update={"undeclared": undeclared or None, "filter": echo or None})
+        semantic = self._search.semantic() if text is not None and text.strip() and self._search is not None else None
+        return found.model_copy(update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic})
 
     def _list_page(
         self,

@@ -320,7 +320,9 @@ class FindPage(Page[EntityRow]):
     the private matches left out because the call did not opt in; restricted ones are never
     counted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in
     scope with entities that do not declare it, so none of theirs could match. ``filter``,
-    on a page that matched nothing (``total`` 0), says how each argument was read."""
+    on a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,
+    on a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some
+    not yet): the ranking is then mostly keywords. It is absent once every chunk is embedded."""
 
     total: int = 0
     related: int | None = None
@@ -328,10 +330,11 @@ class FindPage(Page[EntityRow]):
     withheld: int | None = None
     undeclared: dict[str, list[str]] | None = None
     filter: dict[str, Any] | None = None
+    semantic: Literal["off", "partial"] | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("next_cursor", "related", "counts", "withheld", "undeclared", "filter"))
+        return _drop_none(handler(self), ("next_cursor", "related", "counts", "withheld", "undeclared", "filter", "semantic"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword

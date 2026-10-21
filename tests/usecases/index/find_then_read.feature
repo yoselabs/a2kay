@@ -214,3 +214,19 @@ Feature: Find, then read
       {"text": ["tide tables", "tide lag"], "type": "project"}
       """
     Then the first result is "project/7"
+
+  @bug:a2kay-6x01.32
+  Scenario: A reply says when the semantic leg is off or partial, and says nothing once it is whole
+    When the agent finds "harbor"
+    Then the result field "semantic" is "off"
+    When the search index embeds one chunk
+    And the agent finds "harbor"
+    Then the result field "semantic" is "partial"
+    When the search index embeds every chunk
+    And the agent finds "harbor"
+    Then the result field "semantic" is not set
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "semantic" is not set

@@ -51,6 +51,11 @@ def _index_built(agent: Agent) -> None:
     agent.warm_index()
 
 
+@when(parsers.re(r"the search index embeds (?P<amount>one chunk|every chunk)"))
+def _index_embeds(agent: Agent, amount: str) -> None:
+    agent.embed(1 if amount == "one chunk" else None)
+
+
 @given(parsers.parse('the owner removes the test plugin "{plugin}"'))
 @when(parsers.parse('the owner removes the test plugin "{plugin}"'))
 def _remove_plugin(agent: Agent, plugin: str) -> None:

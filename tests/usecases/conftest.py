@@ -30,6 +30,7 @@ from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server, serve_cli_endpoint
+from a2kay.services.search_warm import embed_batch
 from tests._vault import init_and_build
 
 # The step modules register their steps as fixtures in their own namespace; importing
@@ -238,6 +239,12 @@ class Agent:
         """The search index built, as serve's warm service has it by the time an agent asks."""
         self.extra.pop("cold_index", None)
         self.runner.run(self.c.retrieval.ensure_search(self.c.write_scope.guard))
+
+    def embed(self, chunks: int | None) -> None:
+        """The warm service's embedding pass: ``chunks`` pending chunks, or every one."""
+        self.warm_index()
+        total = 1_000_000 if chunks is None else chunks
+        self.runner.run(embed_batch(self.c.search, self.c.write_scope, total))
 
     def call(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> Any:
         """Call `tool` as `actor`; the result, or the refusal, becomes the one steps see.
