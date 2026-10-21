@@ -65,7 +65,7 @@ def migrate_kinds(layout: VaultLayout, say: Callable[[str], None]) -> dict[str, 
     declared: list[str] = []
     ontology = layout.ontology_dir
     for path in sorted(ontology.glob("*.yml")) if ontology.is_dir() else ():
-        doc = _load(path)
+        doc = _load(path, needs=_may_change_kind)
         if doc is None or "name" not in doc or doc.get("storage") == "inline" or "file_pattern" not in doc:
             continue
         name, pattern = str(doc["name"]), str(doc["file_pattern"])
@@ -185,7 +185,7 @@ def _id_patterns(layout: VaultLayout) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     ontology = layout.ontology_dir
     for path in sorted(ontology.glob("*.yml")) if ontology.is_dir() else ():
-        doc = _load(path)
+        doc = _load(path, needs=_may_spell_id)
         if doc is None or "name" not in doc or doc.get("storage") == "inline":
             continue
         found = [str(doc[k]) for k in ("file_pattern", "root_pattern") if k in doc and "id" in placeholders(str(doc[k]))]
@@ -300,12 +300,33 @@ def _id_type(name: str, pattern: str) -> str:
     return "slug" if "slug" in slots else "given"
 
 
-def _load(path: Path) -> CommentedMap | None:
+def _load(path: Path, *, needs: Callable[[str], bool] | None = None) -> CommentedMap | None:
+    """``path`` as a round-trip map, or ``None``: unreadable, not a map, or its text fails ``needs``.
+
+    ``needs`` passes over a file a step can tell from its text alone that it leaves as it is: a
+    migration runs every step over every kind file, and the parse is nearly all of its time."""
     try:
-        raw = _YAML.load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        if needs is not None and not needs(text):
+            return None
+        raw = _YAML.load(text)
     except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
         return None
     return cast("CommentedMap", raw) if isinstance(raw, CommentedMap) else None
+
+
+#: A top-level ``id`` key written in block style, the way every kind file is.
+_DECLARES_ID = re.compile(r"^id\s*:", re.MULTILINE)
+
+
+def _may_change_kind(text: str) -> bool:
+    """False only for a kind file :func:`migrate_kinds` certainly leaves: it declares ``id`` and numbers nothing by position."""
+    return "{n" in text or not _DECLARES_ID.search(text)
+
+
+def _may_spell_id(text: str) -> bool:
+    """False only for a kind file none of whose patterns can have an ``{id}`` slot."""
+    return "{id" in text
 
 
 def _after_name(doc: CommentedMap) -> int:

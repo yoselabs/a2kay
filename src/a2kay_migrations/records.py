@@ -130,7 +130,7 @@ def _kind_files(layout: VaultLayout, tally: _Tally) -> None:
     if not ontology.is_dir():
         return
     for path in sorted(ontology.glob("*.yml")):
-        doc = _load(path)
+        doc = _load(path, mentions="projection")
         if doc is not None and "projection" in doc:
             del doc["projection"]
             _dump(path, doc)
@@ -422,9 +422,13 @@ def _text(value: object) -> str | None:
     return value.isoformat().replace("+00:00", "Z") if isinstance(value, (datetime, date)) else str(value)
 
 
-def _load(path: Path) -> CommentedMap | None:
+def _load(path: Path, *, mentions: str | None = None) -> CommentedMap | None:
+    """``path`` as a round-trip map, or ``None``: unreadable, not a map, or its text never says ``mentions``."""
     try:
-        raw = _YAML.load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        if mentions is not None and mentions not in text:
+            return None
+        raw = _YAML.load(text)
     except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
         return None
     return raw if isinstance(raw, CommentedMap) else None
