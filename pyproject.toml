@@ -227,6 +227,15 @@ mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packa
 any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "any-frontmatter-v0.1.0" }
 event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "event-bus-v0.1.0" }
 any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "any-proc-v0.1.1" }
+# torch on Linux comes from PyTorch's CPU index: PyPI's Linux wheel pulls ~3 GB of CUDA
+# libraries the container (ADR 0066) and the dev box never use. macOS keeps PyPI's wheel
+# (Metal). `explicit`: only torch is read from that index, nothing else resolves there.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 # ── shelf preset — declared differences from the shared reference ─────────────
 # The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `just lint`

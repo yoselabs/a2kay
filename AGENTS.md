@@ -351,6 +351,7 @@ Read a file below when its trigger applies, not before.
 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
 | [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
 | [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |
+| [docs/agents/compose.md](docs/agents/compose.md) | before writing or changing compose code |
 | [docs/agents/mcp.md](docs/agents/mcp.md) | before writing or changing mcp code |
 
 Run `/blueprint` to audit this repo's setup; it changes nothing until the owner says yes.

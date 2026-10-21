@@ -149,11 +149,62 @@ launchd-restarted old install shows another commit) and `a2kay status` must show
 a2kay reads. A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by
 it, so update first, then restart; a vault the new code finds in an older format needs `a2kay migrate` once.
 
+## Run it in a container
+
+One image serves one vault (ADR 0066): `ghcr.io/yoselabs/a2kay:sha-<short>`, built from
+`Dockerfile` on every push to `main` by `.github/workflows/image.yml`, which smoke-runs it,
+publishes `compose.yml` under the same tag (`ghcr.io/yoselabs/a2kay-compose:sha-<short>`) and
+deploys it on the homelab. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
+8000` under `tini`, as the non-root user `a2kay`; `docker stop` sends SIGTERM and the server shuts
+down gracefully (compose gives it 30 s).
+
+**Environment.** `compose.yml` requires the four deployment values; the rest are image defaults:
+
+| Variable | Meaning |
+|---|---|
+| `A2KAY_AUTH` | `token` (the default when unset: the agent-token gate) or `network` (no token; only behind a private network with a login in front) |
+| `A2KAY_ALLOWED_HOSTS` | comma-separated host names the server answers to besides loopback (Host/Origin protection) |
+| `A2KAY_VAULT_REMOTE` | the vault's git remote over SSH; an empty vault volume is cloned from it, never initialised |
+| `A2KAY_VAULT_SSH_KEY` | a deploy key with write access to that one repository; the clone and every sync use it |
+| `A2KAY_VAULT=/data/vault`, `A2KAY_CONFIG_HOME=/data/config`, `HF_HOME=/data/models` | the container's paths (image defaults) |
+| `A2KAY_HISTORY_REMOTE=auto` | sync pulls and pushes when the vault has an upstream (`off` keeps history local) |
+
+**Volumes.** `/data/vault` holds the vault, a git clone. `/data/models` holds the embedder and the
+reranker, pulled once per volume, never baked into the image. `/data/config` is the config home:
+the derived indexes (`a2kay/<instance>/`, rebuilt from the vault when missing), the agent token and
+the job-trust store. The indexes cannot sit in a volume of their own: they live under the config
+home's instance folder, so dropping `/data/config` costs a cold reindex and a new token.
+
+**Operator acts** need no flags, the paths being the image's defaults:
+
+```bash
+docker exec a2kay a2kay sync
+docker exec a2kay a2kay admin trust_vault
+docker exec a2kay a2kay token          # only in auth mode token
+```
+
+**Health.** The image's healthcheck runs `a2kay health --port 8000`, which prints `/healthz`:
+200 when ready, 503 with the stage it waits for (cloning, pulling models, indexing n of m, a
+conflict lock) otherwise. `docker inspect --format '{{json .State.Health}}' a2kay` shows the last
+answers; `docker logs a2kay` shows the same stages as they start and end. A cold start (clone,
+model pull, index) has 15 minutes before a failing check counts.
+
+**Rollback** is a deploy of an earlier build: dispatch the workflow on `main` with that commit
+(`gh workflow run image.yml --ref main -f ref=<earlier sha>`). The cached build tags it
+`sha-<that commit>` and the homelab deploys it; the homelab also records the version in its
+placement, so editing `version` there is the same rollback from the other side.
+
+**Owner prerequisites**, once: the repository secrets `HOMELAB_DEPLOY_APP_ID` and
+`HOMELAB_DEPLOY_APP_KEY` (homelab `docs/runbooks/onboard-app-repo.md`; until they exist the deploy
+job is skipped and the build stays green), and both packages (`a2kay`, `a2kay-compose`) made
+public after their first push, since the homelab pulls anonymously.
+
 ## Boundaries (v1)
 
 - **Local only.** The token + loopback bind + host/origin protection is the same same-uid
   boundary the old UDS had. Real remote exposure (TLS / tailnet, hosted clients) is the T1
-  remote-mode follow-on (see `serve-owner-bridge` deferred tasks).
+  remote-mode follow-on (see `serve-owner-bridge` deferred tasks). The container (above) is the
+  exception: a private network and the login in front of it are its boundary.
 - **You start it explicitly, but it can stay up on its own.** No auto-spawn from a session — an
   unsupervised orphan is exactly what this model avoids. Launching (or quitting) the menu-bar app
   is the explicit start/stop; opt into OS auto-start with **Start at login** / `a2kay

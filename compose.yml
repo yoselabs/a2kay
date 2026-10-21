@@ -1,0 +1,29 @@
+# The a2kay stack as the homelab deploys it (homelab docs/runbooks/onboard-app-repo.md, ADR 0066).
+# Published by .github/workflows/image.yml under the image's own tag, so the compose and the image
+# come from one commit. No build:, no ports, no bind mounts: the homelab's overlay adds what
+# describes its fleet (networks, the gateway), never this file.
+services:
+  a2kay:
+    image: ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?set by the deploy}
+    restart: unless-stopped
+    # SIGTERM, then this long for the server to close its sessions and its stores.
+    stop_grace_period: 30s
+    environment:
+      # `network` turns the agent-token gate off: only for a private network with a login in front.
+      A2KAY_AUTH: ${A2KAY_AUTH:?token or network; without it the server's auth mode is unstated}
+      # The names the server answers to besides loopback (Host/Origin protection), comma-separated.
+      A2KAY_ALLOWED_HOSTS: ${A2KAY_ALLOWED_HOSTS:?the host names clients reach the server by; others are refused}
+      # An empty vault volume is cloned from here; without it the server refuses to start on it.
+      A2KAY_VAULT_REMOTE: ${A2KAY_VAULT_REMOTE:?the vault's git remote (ssh); an empty volume cannot be cloned}
+      # The deploy key (private, OpenSSH format) with write access to that one repository.
+      A2KAY_VAULT_SSH_KEY: ${A2KAY_VAULT_SSH_KEY:?the vault's deploy key; the clone and sync cannot reach the remote}
+    volumes:
+      - vault:/data/vault
+      # The config home: the derived indexes, the agent token and the job-trust store.
+      - config:/data/config
+      - models:/data/models
+
+volumes:
+  vault:
+  config:
+  models:

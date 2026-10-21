@@ -1,0 +1,9 @@
+# The image is built from four things (Dockerfile); everything else stays out of the context,
+# so a docs or test commit does not change what is sent, and no local state can leak in.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+**/__pycache__
+**/*.pyc
