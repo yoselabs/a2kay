@@ -1207,6 +1207,7 @@ class KindStructure(_Lean):
         "placement",
         "body",
         "rules",
+        "must",
         "unique",
         "attach",
         "time",
@@ -1231,6 +1232,8 @@ class KindStructure(_Lean):
     body: KindBody | None = None
     #: What holds while a field has a value, beyond a required field (a body section, a value refused).
     rules: list[str] | None = None
+    #: What a write needs across fields, one line per rule: ``exactly one of a, b``, ``at least one of …``, ``at most one of …``.
+    must: list[str] | None = None
     #: Fields no two entities of the kind may share a value of.
     unique: list[str] | None = None
     #: How a file is attached on create or update.

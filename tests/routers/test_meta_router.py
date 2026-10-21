@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import inspect
 import re
+import typing
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic import BaseModel
 
-from a2kay.core.schema import FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
@@ -16,6 +18,7 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
+from a2kay.services.discovery import must_lines
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import IntroResult
@@ -387,3 +390,43 @@ def test_describe_and_intro_kind_read_one_contract(tmp_path: Path) -> None:
         assert intro.body is not None, kind
         assert intro.body.policy in {described.body or "optional", "derived"}, kind
         assert intro.constitution is None or intro.constitution in (described.constitution or ""), kind
+
+
+def _rule_types() -> list[str]:
+    """Every field of a kind that declares a rule over several fields: a tuple of specs that carry `fields`."""
+    named: list[str] = []
+    for name, info in EntityType.model_fields.items():
+        spec = next((a for a in typing.get_args(info.annotation) if isinstance(a, type) and issubclass(a, BaseModel)), None)
+        if spec is not None and "fields" in spec.model_fields and "name" not in spec.model_fields:
+            named.append(name)
+    return named
+
+
+def test_must_states_every_rule_type_a_kind_can_declare() -> None:
+    """`must` is one line per `exactly_one`, `any_of` and `at_most_one` rule; a rule type the kind model gains
+    and `must_lines` does not state fails here."""
+    declared = {
+        "exactly_one": [{"fields": ["a", "b"]}],
+        "any_of": [{"fields": ["c", "d", "e"]}],
+        "at_most_one": [{"fields": ["f", "g"]}],
+    }
+    assert sorted(_rule_types()) == sorted(declared)
+    schema = EntityType.model_validate(
+        {"name": "probe", "id": {"type": "number"}, "file_pattern": "{id}.md", "shape": "leaf", "fields": [], **declared}
+    )
+    assert must_lines(schema) == ["exactly one of a, b", "at least one of c, d, e", "at most one of f, g"]
+
+
+def test_intro_kind_states_what_provenance_needs(tmp_path: Path) -> None:
+    meta, _, _, ontology, _ = _setup(tmp_path)
+    for kind, schema in ontology.schemas.items():
+        out = run(meta.intro(kind=kind)).kind
+        assert out is not None
+        assert (out.must is None) == (not [*schema.exactly_one, *schema.any_of, *schema.at_most_one]), kind
+    observation = run(meta.intro(kind="observation")).kind
+    decision = run(meta.intro(kind="decision")).kind
+    assert observation is not None and observation.must == ["exactly one of derived_from, source_lost"]
+    assert decision is not None and decision.must == [
+        "at least one of derived_from, source_lost",
+        "at most one of derived_from, source_lost",
+    ]

@@ -338,6 +338,7 @@ def kind_structure(
         placement=placement_rule(schema),
         body=body_rule(schema),
         rules=condition_rules(schema) or None,
+        must=must_lines(schema) or None,
         unique=list(schema.unique) or None,
         attach=None if omit_base else ATTACH_RULE,
         time=list(schema.time_fields) or None,
@@ -405,6 +406,16 @@ def condition_rules(schema: EntityType) -> list[str]:
             out.append(f"when {when}: the body needs a `## {rule.require_section}` section")
         out.extend(f"when {when}: {name} may not be {', '.join(banned)}" for name, banned in rule.disallow.items())
     return out
+
+
+def must_lines(schema: EntityType) -> list[str]:
+    """What a write needs across several fields, one short line per rule (ADR 0062, 0065): the ``exactly_one``,
+    ``any_of`` and ``at_most_one`` rules of the kind, which no field's ``required`` can say."""
+    return [
+        *(f"exactly one of {', '.join(r.fields)}" for r in schema.exactly_one),
+        *(f"at least one of {', '.join(r.fields)}" for r in schema.any_of),
+        *(f"at most one of {', '.join(r.fields)}" for r in schema.at_most_one),
+    ]
 
 
 #: How a file is attached to an entity, and how a binary one is read: the same for every kind,
