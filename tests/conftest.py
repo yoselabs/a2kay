@@ -302,6 +302,18 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ[embed.FAKE_MODELS_ENV] = "1"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _no_disk_flush() -> Iterator[None]:
+    """`os.fsync` returns at once in this process. A flush is what makes a write survive a power
+    loss, and no test cuts the power: what an atomic write guarantees a reader (the old file or
+    the new, never half of one) is the rename's, not the flush's. On the dev box each flush waits
+    10-12 ms on the disk every other gate shares, and a scenario makes dozens. A child process
+    (a server, a job) still flushes."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(os, "fsync", lambda _fd: None)
+        yield
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """With `A2KAY_TEST_SHARD=i/n` set (CI's test shards), keep shard `i`'s tests and deselect the rest."""
     spec = os.environ.get(SHARD_ENV, "")
