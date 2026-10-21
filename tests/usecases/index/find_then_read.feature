@@ -240,3 +240,32 @@ Feature: Find, then read
     And the result field "related" is not set
     And the result field "filter.text" is "qqxzvk flarb"
     And the result is under 400 bytes
+
+  @bug:a2kay-6x01.32
+  Scenario: Compact rows of a text query keep the kind, how each row matched and the words it lacks
+    Given a project "Quay repairs" with id "9" and body:
+      """
+      ## Plan
+      Fix the budget for the quay.
+      """
+    When the agent calls "find" with:
+      """
+      {"text": "harbor tide budget", "rows": "compact"}
+      """
+    Then the result field "items.0.ref" is "project/7"
+    And the result field "items.0.type" is "project"
+    And the result field "items.0.match" is "partial"
+    And the result field "items.0.missing" is "budget"
+    And the result field "items.0.passages" is not set
+    When the agent calls "find" with:
+      """
+      {"text": "Harbor migration", "rows": "compact"}
+      """
+    Then the result field "items.0.match" is "name"
+    And the result field "items.0.type" is "project"
+    When the agent calls "find" with:
+      """
+      {"type": "project", "rows": "compact"}
+      """
+    Then the result field "items.0.match" is not set
+    And the result field "items.0.type" is not set

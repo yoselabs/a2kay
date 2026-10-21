@@ -344,7 +344,11 @@ class Retrieval:
                 last, value = window[-1]
                 next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
             nodes = [n for n, _ in window]
-            evidence = None if compact else self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text)
+            evidence = (
+                _how_matched(base.by_uri().values())
+                if compact
+                else self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text)
+            )
             items = self._rows(nodes, schemas, vis, evidence, columns=columns, compact=compact)
             return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld or None)
         question = _fills(base, found) if after is None else _filled(after)
@@ -369,7 +373,7 @@ class Retrieval:
         nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
         nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
         shown = (
-            None
+            _how_matched(win.matches)
             if compact
             else self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
         )
@@ -660,7 +664,7 @@ class Retrieval:
         compact: bool = False,
     ) -> list[EntityRow]:
         if compact:
-            return self._compact_rows(nodes, schemas, visibility, columns)
+            return self._compact_rows(nodes, schemas, visibility, columns, shown)
         summaries = self._summaries(nodes, schemas, visibility)
         handles = self._handles(nodes, schemas)
         chosen = self._columns_of(nodes, columns)
@@ -694,9 +698,17 @@ class Retrieval:
         return out
 
     def _compact_rows(
-        self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility, columns: Columns
+        self,
+        nodes: Sequence[Node],
+        schemas: Mapping[str, EntityType],
+        visibility: Visibility,
+        columns: Columns,
+        matched: Mapping[str, _Shown] | None = None,
     ) -> list[EntityRow]:
         """``find(rows="compact")``: ref, title and status (and the columns asked for), one query for the page's statuses.
+
+        A row of a text query also keeps its kind, how it matched and the words it lacks: without
+        them the page cannot tell a name hit from a partial or related row (a2kay-6x01.32).
 
         A kind's ``status`` declared above what the call may see is left out, as a column of it would be refused."""
         visible = {
@@ -715,6 +727,8 @@ class Retrieval:
                 title=node.title,
                 sensitivity=level_of(node.sensitivity_eff),
                 status=next(iter(held.get(node.uri, {}).get("status", [])), None),
+                match=cast("SearchMatch | None", (matched or {}).get(node.uri, _NOT_SHOWN).match),
+                missing=(matched or {}).get(node.uri, _NOT_SHOWN).missing,
                 fields=chosen.get(node.uri),
                 compact=True,
             )
@@ -1187,6 +1201,13 @@ class _Shown:
 
 
 _NOT_SHOWN = _Shown()
+
+
+def _how_matched(matches: Iterable[_Match]) -> dict[str, _Shown]:
+    """What a compact row of a text query keeps: how it matched, and the words a partial row lacks."""
+    return {m.uri: _Shown(m.tier, missing=list(m.missing) or None) for m in matches}
+
+
 #: Most linked entities a row names.
 _NEIGHBOURS = 3
 

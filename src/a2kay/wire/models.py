@@ -206,7 +206,8 @@ class EntityRow(_Lean):
 
     A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``, ``title`` and
     ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a stub:
-    ``type`` and ``id`` are in the ref, and are read back from it.
+    ``type`` and ``id`` are in the ref, and are read back from it. On a text query it also keeps
+    ``type``, ``match`` and ``missing``, so a name row is told from a related one (a2kay-6x01.32).
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
@@ -264,12 +265,14 @@ class EntityRow(_Lean):
     compact: bool = Field(default=False, exclude=True)
 
     _COMPACT: ClassVar[tuple[str, ...]] = ("ref", "title", "status", "sensitivity", "fields")
+    #: What a compact row of a text query keeps beside those: its kind, how it matched, what it lacks.
+    _COMPACT_TEXT: ClassVar[tuple[str, ...]] = ("type", "match", "missing")
 
     @model_validator(mode="before")
     @classmethod
     def _from_ref(cls, data: Any) -> Any:
         """A compact row read back (a job over the spoke): its ``type`` and ``id`` are in its ref."""
-        if isinstance(data, dict) and "type" not in data and isinstance(ref := data.get("ref"), str) and "/" in ref:
+        if isinstance(data, dict) and "id" not in data and isinstance(ref := data.get("ref"), str) and "/" in ref:
             type_, id_ = ref.split("/", 1)
             return {**data, "type": type_, "id": id_, "compact": True}
         return data
@@ -280,7 +283,8 @@ class EntityRow(_Lean):
         data = _drop_none(handler(self), self._OMIT)
         if self.compact and isinstance(data, dict):
             row: dict[str, Any] = data
-            return _stubbed({k: row[k] for k in self._COMPACT if k in row})
+            kept = (*self._COMPACT, *self._COMPACT_TEXT) if self.match is not None else self._COMPACT
+            return _stubbed({k: row[k] for k in kept if k in row})
         return data
 
 
