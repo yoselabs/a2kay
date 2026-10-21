@@ -22,7 +22,13 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 # machine (ADR 0067): the evals (`just eval`) run on their own. One place, the same
 # everywhere: the dev box, CI, a laptop.
 [group('gate')]
-check: (steps "beads-lint" "secrets" "scripts" "images" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
+check: gate-start (steps "beads-lint" "secrets" "scripts" "images" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
+    python3 -I tools/gate_state.py passed --gate check
+
+# Records the tree this gate run starts on; `check` marks it green only if every step passed on it (shelf-dof).
+[private]
+gate-start:
+    python3 -I tools/gate_state.py start
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria: criteria are what make a bead
 # ready (owner, 2026-10-10); claimed work is past that gate and a deferred idea may stay unfinished. Runs on the
@@ -81,6 +87,7 @@ steps +names:
     set -uo pipefail
     step_budget=${GATE_STEP_BUDGET:-60}; gate_budget=${GATE_BUDGET:-180}
     dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+    exec 3>&2; export GATE_NOTICE_FD=3
     SECONDS=0
     echo "gate: {{ names }} (in parallel)" >&2
     for n in {{ names }}; do
@@ -124,7 +131,7 @@ tools:
 [group('gate')]
 test:
     rm -f .coverage .coverage.*
-    COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
+    COVERAGE_CORE=sysmon python3 -I tools/gate_state.py lock -- uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
     uv run coverage combine -q
     [ -n "${A2KAY_TEST_SHARD:-}" ] || {{ just_executable() }} coverage-floor
 
@@ -136,14 +143,14 @@ coverage-floor:
 # `just test-fast tests/usecases`, `just test-fast --ignore=tests/usecases`, `just test-fast -n0 <file>`.
 # Iterate here; finish on `just check`.
 test-fast *args:
-    uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
+    python3 -I tools/gate_state.py lock -- uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
 
 # The long-running tests (`slow`): each says why it takes over 3.5 s. Outside the gate; run it
 # when you touch what they cover. An empty layer (pytest exit 5) is not a failure.
 test-slow:
     #!/usr/bin/env bash
     set -uo pipefail
-    uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
+    python3 -I tools/gate_state.py lock -- uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
     rc=$?
     if [ $rc -eq 5 ]; then echo "test-slow: no test is marked slow"; rc=0; fi
     exit $rc
