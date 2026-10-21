@@ -88,7 +88,7 @@ internals.
 `type · id · parent · fields · body · meta`. `parent` is the address of the entity it is placed
 under, derived from where it is stored. `title` is a property over `fields`, never a second copy.
 
-**Writing rules** (each a [write rule](#write-rule); also in the engine constitution): a title is plain
+**Writing rules** (each a [write rule](#write-rule); each refusal names its fix, and none is on the first screen: ADR 0067): a title is plain
 text, no link markup (`title_markup`); link as `[[type/id|label]]`, never a file path (`path_link`); a
 label is one of the target's names — its title, an alias or its handle — never its kind (`|observation`),
 status (`|refused`) or evidence (`|WBS`), so a short name goes in the target's `aliases`
@@ -552,7 +552,7 @@ that is a link absorbs it. _Avoid_: inbox file, dropped file.
 **A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
 `title` (the question), `about`, `options`, `answer`, `asked_by`. Open while it has no `answer`;
 answering is an ordinary update, limited to `options` when there are any. The asker (a job, or the
-engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks, and a tool
+engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks (only when there is one), and a tool
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
 
@@ -578,10 +578,10 @@ hides a name outside; the inner one wins, so it is never refused).
 
 ## Kinds (the kernel plugin, ontology-v2)
 
-The vault is an analyst's notebook: observations are logged as they happen, assessments are what we judge
-from them, and options, decisions, questions and experiments are what we do about it. Documents are
-ours (`doc`), theirs (`source`), a `conversation` or not yet sorted (`inbox`). `intro()` opens with
-this sentence (the kind brief) ahead of the kind list.
+The vault is an analyst's notebook: an observation is dated and attributed, even when hedged; an assessment
+is our judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
+A call is a `conversation`, a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
+`intro()` carries these sentences (the kind brief) after the kinds by group (ADR 0067).
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
@@ -812,7 +812,7 @@ one string, `status=active · horizon=bounded · part_of=project/12`, from the i
 
 ### lifecycle class
 An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find(where={"status":
-"@open"})` matches a class; `intro`'s map counts the `live` class.
+"@open"})` matches a class; a kind's `routes` (shown by `intro(kind=…)`) use it.
 
 ---
 
