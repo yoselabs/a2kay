@@ -1,4 +1,4 @@
-@owner @net @subprocess @spec:serve-single-owner @spec:optimistic-concurrency @spec:audit-log
+@owner @net @spec:serve-single-owner @spec:optimistic-concurrency @spec:audit-log
 Feature: Two sessions share one server
   Two clients talk to the one running server. Each call is attributed to its own
   session, a write based on a stale read is refused, and the owner's CLI runs through the server.
@@ -6,7 +6,7 @@ Feature: Two sessions share one server
   Background:
     Given an empty folder the owner works in
     And the owner runs "a2kay init"
-    And the vault is served over HTTP
+    And the vault is served over HTTP from this process
     And the agent connects as client "harbor-desk" through "http"
     And someone else connects as client "dock-desk" through "http"
     And a project "Harbor migration" with id "7" and body:

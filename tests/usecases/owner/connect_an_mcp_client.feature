@@ -8,7 +8,7 @@ Feature: Connect an MCP client to the running server
     And the owner runs "a2kay init"
 
   Scenario: A client started through the bridge works under its own name
-    Given the vault is served over HTTP
+    Given the vault is served over HTTP from this process
     When the owner runs "a2kay token --header-json"
     Then the output contains "X-A2kay-Token"
     When the owner runs "a2kay snippet --port $PORT"
@@ -25,7 +25,7 @@ Feature: Connect an MCP client to the running server
 
   @bug:a2kay-6x01.6 @spec:asks
   Scenario: Through the bridge the open asks are counted once, not on every call
-    Given the vault is served over HTTP
+    Given the vault is served over HTTP from this process
     And the agent connects as client "pier-desk" through "a2kay bridge --port $PORT"
     When the agent calls "create" with:
       """
@@ -46,7 +46,7 @@ Feature: Connect an MCP client to the running server
   Scenario Outline: In <mode> auth mode a caller without the token gets <no token>, and a host the server does not answer to is refused
     Given the owner sets "A2KAY_AUTH" to "<mode>" in the environment
     And the owner sets "A2KAY_ALLOWED_HOSTS" to "kay-box" in the environment
-    And the vault is served over HTTP
+    And the vault is served over HTTP from this process
     When a caller reaches the server with no token
     Then the server status is "<no token>"
     And the server log <says> "auth mode network"
@@ -95,7 +95,7 @@ Feature: Connect an MCP client to the running server
 
   Scenario: From another folder the owner's commands reach the server of the vault A2KAY_VAULT names
     Given the owner works in another folder, with A2KAY_VAULT naming the vault
-    And the vault is served over HTTP
+    And the vault is served over HTTP from this process
     When the owner runs "a2kay status --port $PORT"
     Then the exit code is "0"
     And the output contains "server up"
