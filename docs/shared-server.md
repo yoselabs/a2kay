@@ -194,6 +194,23 @@ model pull, index) has 15 minutes before a failing check counts.
 `sha-<that commit>` and the homelab deploys it; the homelab also records the version in its
 placement, so editing `version` there is the same rollback from the other side.
 
+**Build speed.** A push that changes only `src/` rebuilds three small layers (the project files,
+`src/`, its editable install); the dependency layer (torch, transformers, docling, llama.cpp, all
+wheels, ~1 GB) is rebuilt only when the runtime dependency set changes, which `uv export` in the
+Dockerfile's `lock` stage decides, so a `pyproject.toml` edit to linter settings or a dev-only lock
+change reuses it. Measured on the GitHub runner before this layout: an empty cache took 10m20s,
+8m30s of it the build (4m48s compiling llama-cpp-python, now a prebuilt wheel); a rebuild with
+nothing changed took 1m03s, of which 39 s is the smoke run pulling the image. To read a run:
+
+- `gh run view <id> --log` and look for `CACHED` next to each Dockerfile step in the build log;
+  `uv pip sync` CACHED means the dependency layer was reused.
+- The step **Layers and the dependency cache** prints every layer of the new image and of `main`
+  (size, digest, the step that made it) and fails the run when uv.lock and the Dockerfile are
+  `main`'s but the dependency layer is a different blob: a cache miss that would cost minutes per
+  push (`scripts/image_layers.py`). Dispatching with `-f base=<tag>` compares with another build.
+- A branch build reads `main`'s cache (`:buildcache`) and writes its own (`:buildcache-<branch>`),
+  so it never evicts what the next `main` build reads.
+
 **Owner prerequisites**, once: the repository secrets `HOMELAB_DEPLOY_APP_ID` and
 `HOMELAB_DEPLOY_APP_KEY` (homelab `docs/runbooks/onboard-app-repo.md`; until they exist the deploy
 job is skipped and the build stays green), and both packages (`a2kay`, `a2kay-compose`) made
