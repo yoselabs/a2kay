@@ -138,3 +138,46 @@ Feature: Retire an entity cleanly
       {"type": "observation", "title": "Gauge 5 drifted again", "id": "gauge-5-drifted", "parent": "project/7", "fields": {"date": "2026-09-05", "derived_from": ["source/tide-log"]}, "body": "Notes on Gauge 5 drifted again.\n"}
       """
     Then the call is refused with "id_exists"
+
+  @bug:a2kay-6x01.9.6
+  Scenario Outline: A forced delete that would strip a judgement's last basis is refused before anything is written
+    Given an assessment "Gauges are cheap" with:
+      """
+      {"id": "40", "parent": "project/7", "fields": {"evidence": ["observation/gauge-drift"]}}
+      """
+    And a person "Robin" with:
+      """
+      {"id": "robin"}
+      """
+    And a decision "Buy gauges" with:
+      """
+      {"id": "41", "parent": "project/7", "fields": {"decided_by": "person/robin", "derived_from": ["source/tide-log"]}}
+      """
+    When the agent calls "delete" with:
+      """
+      {"ref": "<target>", "force": true}
+      """
+    Then the call is refused with "referenced_required"
+    And the refusal field "details.reason" is "required_link"
+    And the refusal field "message" contains "<dependent>"
+    And the refusal field "hint" contains "source_lost"
+    And the entity "<target>" field "title" is set
+    And the entity "<dependent>" field "fields.<field>" is set
+
+    Examples:
+      | target                  | dependent       | field        |
+      | observation/gauge-drift | assessment/40   | evidence     |
+      | source/tide-log         | decision/41     | derived_from |
+
+  @bug:a2kay-6x01.9.6
+  Scenario: An update that removes a judgement's last basis is refused and writes nothing
+    Given an assessment "Gauges are cheap" with:
+      """
+      {"id": "40", "parent": "project/7", "fields": {"evidence": ["observation/gauge-drift"]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/40", "remove": {"evidence": ["observation/gauge-drift"]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the entity "assessment/40" field "fields.evidence" is set

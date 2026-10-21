@@ -80,7 +80,7 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
 from a2kay.services.novelty import candidates as near_matches
-from a2kay.services.validation import Finding, ValidationResult, ValidationService
+from a2kay.services.validation import Finding, ValidationResult, ValidationService, basis_findings
 from a2kay.wire.models import (
     Attach,
     AttachmentResult,
@@ -1025,13 +1025,27 @@ class EntityRouter(EntityHelpers, verb.Router):
             address = parse_uri(source)
             current = self._store.get(address)
             schema = self._schema(address.type)
-            gone = {name for name, value in _without_links(current.fields, keys).items() if value is None}
+            changed = _without_links(current.fields, keys)
+            gone = {name for name, value in changed.items() if value is None}
             emptied += [{"ref": address.anchor, "field": f.name} for f in schema.fields if f.required and f.name in gone]
+            # A rule over several fields (a record or evidence or a stated loss) is broken by the same cascade.
+            after = {k: v for k, v in {**current.fields, **changed}.items() if v is not None}
+            before = {f.reason for f in basis_findings(schema, current.fields)}
+            emptied += [
+                {"ref": address.anchor, "field": f.field or "", "rule": f.reason}
+                for f in basis_findings(schema, after)
+                if f.reason not in before
+            ]
         if emptied:
-            msg = f"required_link: deleting it would leave {len(emptied)} required field(s) empty"
+            names = ", ".join(dict.fromkeys(item["ref"] for item in emptied))
+            msg = f"required_link: deleting it would leave {names} without what its rules require"
             raise ReferencedRequiredError(
                 msg,
-                hint="point each field in details.emptied at another entity first",
+                hint=(
+                    f"for each of {names}: delete or retire it too; or give it another basis first (add the new evidence "
+                    "or derived_from, then remove the old); or edit the evidence in place (update the observation or "
+                    "record rather than delete it); or say why none exists in source_lost on it"
+                ),
                 details={"emptied": emptied, "reason": "required_link"},
             )
 

@@ -665,6 +665,12 @@ def _check_at_most_one(schema: EntityType, frontmatter: Mapping[str, Any]) -> li
     return out
 
 
+def basis_findings(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
+    """What the ``exactly_one``, ``any_of`` and ``at_most_one`` rules of ``schema`` find in ``frontmatter``:
+    the provenance rules, checked alone so a delete can ask what its cascade would break before it writes."""
+    return [*_check_exactly_one(schema, frontmatter), *_check_any_of(schema, frontmatter), *_check_at_most_one(schema, frontmatter)]
+
+
 def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
     """A field declaring ``one_of: <list field>`` holds one of that list's values."""
     findings: list[Finding] = []
