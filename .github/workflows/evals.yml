@@ -31,12 +31,23 @@ jobs:
       UV_PYTHON_PREFERENCE: only-managed
       EVALS: ${{ inputs.evals }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       # The pinned tools, uv included (mise.toml, mise.lock), as in ci.yml.
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
         with:
           install_args: --locked
+
+      # uv's cache, as in ci.yml (same folder and key, so either workflow's save serves the other):
+      # llama-cpp-python is built from source without it, most of an uncached sync.
+      - name: uv cache folder
+        run: echo "UV_CACHE_DIR=$RUNNER_TEMP/uv-cache" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock', '.python-version') }}
+          restore-keys: uv-${{ runner.os }}-
 
       - name: Sync
         run: uv sync --locked
@@ -109,3 +120,7 @@ jobs:
           path: .eval/**
           include-hidden-files: true
           if-no-files-found: warn
+
+      - name: Prune the uv cache
+        if: always()
+        run: uv cache prune --ci
