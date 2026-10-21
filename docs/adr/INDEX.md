@@ -64,6 +64,7 @@ the file holds the reasons, the rejected options and the history.
 
 - [0045](0045-domains-for-tests-and-code.md) **Seven domains, one set of names for tests and code**: Seven domains named by what the code is about (entities, index, attachments, jobs, history, owner, surface; kernel in code only) name both test folders and, over time, source packages.
 - [0047](0047-use-case-tests.md) **Use cases are tested as Gherkin goals through the real surface**: Use cases are Gherkin goals, one feature file per actor goal in a domain folder, driven through the real surface from one fixed step vocabulary; unit tests stay for pure logic and single-call rules.
+- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
 
 ## Proposed, not in force
 
@@ -74,4 +75,3 @@ the file holds the reasons, the rejected options and the history.
 - [0058](0058-a-body-from-a-local-file.md) **A write takes its body from a local file under the attach guard and returns the body's hash**: create and update take body_file={local_file, strip_front_matter}, read under the attach guard (same host, vault and attach folders, UTF-8 up to 2 MiB); the result carries body_sha256.
 - [0059](0059-set-changes-need-no-version.md) **An update that only adds or removes set members needs no version**: update takes add/remove without version when they are its only arguments; they are commutative, so a conflict is impossible by construction.
 - [0061](0061-batch-create.md) **Many creates are one create call with items, defaults and $name back-references; one commit**: create takes items (up to 100) and defaults; ref_as names an item $name for the others; one write scope, so one commit; each item gets its result or its refusal.
-- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.

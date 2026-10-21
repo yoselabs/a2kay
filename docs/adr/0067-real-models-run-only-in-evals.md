@@ -3,7 +3,7 @@ id: 0067
 title: Real models run only in evals — never in the gate or CI
 statement: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
 concerns: [tests]
-status: proposed
+status: accepted
 decided_by: owner
 updated: 2026-10-21
 ---
@@ -57,3 +57,4 @@ updated: 2026-10-21
   sub-project and pipelines"). The layout (`evals/`, `just eval`, `evals.yml`) is the
   orchestrator's proposal, for the owner to confirm.
 - 2026-10-21: the `model` layer became the `models` eval (a2kay-3zs1.3); the marker is gone.
+- 2026-10-21: accepted by the owner, with the layout as built: `evals/` (retrieval, models, rerank), `just eval`, `evals.yml` (by hand and weekly).
