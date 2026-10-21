@@ -358,7 +358,9 @@ class Retrieval:
             else:
                 head = self._restore_head(carried, base, vectors[0], allowed, vis)
             if not base.matches:
-                head = _partial_first(self._partial(text, allowed, vis), head)
+                head = _partial_first(
+                    self._partial(text, allowed, vis), self._holding_a_word(head, [text, *phrasings], schemas, allowed, vis)
+                )
             ranked = _blend(base, head)
             related = sum(1 for m in head if m.tier == "related")
             win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=[ref_of(m.uri) for m in head])
@@ -449,6 +451,32 @@ class Retrieval:
             if len(out) >= fuzzy.SETTINGS.rerank_depth:
                 break
         return tuple(out.values())
+
+    def _holding_a_word(
+        self,
+        head: Sequence[_Match],
+        texts: Sequence[str],
+        schemas: Mapping[str, EntityType],
+        allowed: set[str] | None,
+        visibility: Visibility,
+    ) -> tuple[_Match, ...]:
+        """``head`` for a page that matched nothing, without the `related` rows only the meaning leg found.
+
+        A question nothing answers still has nearest neighbours in meaning, and they come back
+        however far off: a nonsense word lists ten rows that look like hits (a2kay-6x01.32). A row
+        only close in meaning stays when another leg backs it: it holds a word of one of the
+        wordings (what a paraphrase of an entity shares with it), or the graph ties it to the question."""
+        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        if not any(m.tier == "related" for m in head):
+            return tuple(head)
+        cids = [cid for t in texts for cid, _ in self._search.lex(t, fuzzy.POOL, visibility=visibility, within=allowed)]
+        owners = self._owners(sorted(set(self._search.keys_of(cids).values())), visibility)
+        backed = {uri for uri, _ in owners.values()}
+        if fuzzy.SETTINGS.graph > 0:
+            backed |= set(graph_leg_rank(self._graph, texts[0], schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility).ranked)
+        return tuple(m for m in head if m.tier != "related" or m.uri in backed)
 
     async def _head(
         self,

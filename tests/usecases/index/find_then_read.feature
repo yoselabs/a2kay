@@ -230,3 +230,13 @@ Feature: Find, then read
       {"type": "project"}
       """
     Then the result field "semantic" is not set
+
+  @bug:a2kay-6x01.32
+  Scenario: A miss is said without rows that are only close in meaning
+    When the search index embeds every chunk
+    And the agent finds "qqxzvk flarb"
+    Then nothing is found
+    And the result field "total" is "0"
+    And the result field "related" is not set
+    And the result field "filter.text" is "qqxzvk flarb"
+    And the result is under 400 bytes
