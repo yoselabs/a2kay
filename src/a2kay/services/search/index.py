@@ -241,9 +241,13 @@ _PARTIAL_MIN_TERMS = 3
 
 @cache
 def _stopwords() -> frozenset[str]:
-    """The English stopword list a query drops (the one DuckDB's FTS shipped with)."""
-    text = resources.files("a2kay.services.search").joinpath("stopwords_en.txt").read_text(encoding="utf-8")
-    return frozenset(w for w in text.split() if w)
+    """The words a query drops before it counts terms: English stopwords (the list DuckDB's FTS
+    shipped with), Russian ones, and the verbs a question wraps its topic in ("what did we decide
+    about": ``stopwords_question.txt``, the Russian verbs in ``stopwords_ru.txt``). The index keeps
+    them all: a phrase matches as written."""
+    folder = resources.files("a2kay.services.search")
+    names = ("stopwords_en.txt", "stopwords_ru.txt", "stopwords_question.txt")
+    return frozenset(w for name in names for w in folder.joinpath(name).read_text(encoding="utf-8").split() if w)
 
 
 def _connect(target: str) -> sqlite3.Connection:

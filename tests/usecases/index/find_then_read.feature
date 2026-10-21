@@ -269,3 +269,23 @@ Feature: Find, then read
       """
     Then the result field "items.0.match" is not set
     And the result field "items.0.type" is not set
+
+  @bug:a2kay-6x01.32
+  Scenario: Question boilerplate and common words are not terms the entity must hold or lack
+    Given a project "Причал" with id "10" and body:
+      """
+      ## Заметки
+      Ремонт причал завершен.
+      """
+    When the agent finds "what did we decide about harbor tide"
+    Then the first result is "project/7"
+    And the result field "items.0.match" is "text"
+    And the result field "items.0.missing" is not set
+    And the result field "total" is "1"
+    When the agent finds "which tide tables should we choose for the harbor"
+    Then the first result is "project/7"
+    And the result field "items.0.match" is "text"
+    When the agent finds "что мы решили про причал"
+    Then the first result is "project/10"
+    And the result field "items.0.match" is "text"
+    And the result field "items.0.missing" is not set
