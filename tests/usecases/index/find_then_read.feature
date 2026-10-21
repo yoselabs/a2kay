@@ -289,3 +289,50 @@ Feature: Find, then read
     Then the first result is "project/10"
     And the result field "items.0.match" is "text"
     And the result field "items.0.missing" is not set
+
+  @bug:a2kay-6x01.32
+  Scenario: A filter that would silently match nothing is refused with the fix
+    When the agent calls "find" with:
+      """
+      {"type": "project", "where": {"status": "@live"}}
+      """
+    Then the call is refused with "invalid_filter"
+    And the refusal field "message" contains "project"
+    And the refusal field "message" contains "no lifecycle classes"
+    When the agent calls "find" with:
+      """
+      {"where": {"status": "@live"}}
+      """
+    Then the call is refused with "invalid_filter"
+    And the refusal field "message" contains "no lifecycle classes"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"date>=": "2026-09"}}
+      """
+    Then the call is refused with "invalid_filter"
+    And the refusal field "message" contains "started_at"
+    And the refusal field "message" contains "when"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"status": "@live"}}
+      """
+    Then nothing is found
+
+  @bug:a2kay-6x01.32
+  Scenario: A blank text is refused instead of paging the whole vault
+    When the agent calls "find" with:
+      """
+      {"text": "   "}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "text"
+    When the agent calls "find" with:
+      """
+      {"text": ["", " "], "type": "project"}
+      """
+    Then the call is refused with "invalid_argument"
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then "project/7" is among the results

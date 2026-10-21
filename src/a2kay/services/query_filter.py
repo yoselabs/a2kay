@@ -45,6 +45,8 @@ if TYPE_CHECKING:
 
 _KEY = re.compile(r"^(?P<field>[A-Za-z_][A-Za-z0-9_.]*?)(?P<op>>=|<=|!=|>|<)?$")
 _STAMPS = ("created", "updated")
+#: Names an agent writes for a time that no kind need declare: they are `when`.
+_TIME_NAMES = frozenset({"date", "time", "day", "datetime", "timestamp"})
 #: Node columns ``order`` may name beside the ontology's fields. Without an ``order`` the
 #: page is in ``uri`` order — by ref — which no caller names.
 _ORDER_COLUMNS = ("id", "title", "type")
@@ -88,6 +90,26 @@ def _kind_of(spec: FieldSpec) -> _Field | None:
     )
 
 
+def _class_kinds(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], list[str]]:
+    """Each ``(field, class)`` the ontology declares, with the kinds that declare it."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for kind, schema in schemas.items():
+        for spec in schema.fields:
+            for cls in spec.classes or ():
+                out.setdefault((spec.name, cls), []).append(kind)
+    return out
+
+
+def _plain_kinds(by_kind: Mapping[str, Sequence[FieldSpec]]) -> dict[str, list[str]]:
+    """Each field, with the kinds that declare it as plain text: no enum, no link."""
+    out: dict[str, list[str]] = {}
+    for kind, fields in by_kind.items():
+        for spec in fields:
+            if spec.enum is None and spec.enum_order is None and _kind_of(spec) is not None and not spec.link_target:
+                out.setdefault(spec.name, []).append(kind)
+    return out
+
+
 class QueryShape:
     """The filterable fields of the kinds a query ranges over: some kinds, or all of them."""
 
@@ -104,6 +126,13 @@ class QueryShape:
         kinds = list(by_kind.values())
         #: Each kind in scope and the fields it declares: what :meth:`lacking` reads.
         self._declared = {kind: {spec.name for spec in fields} for kind, fields in by_kind.items()}
+        #: The lifecycle classes the ontology names, by field and class, with the kinds that declare them: what a
+        #: `@class` on a field that has none is told (a2kay-6x01.32).
+        self._classes = _class_kinds(schemas)
+        #: Per field, the kinds in scope that declare it as plain text (no enum, so no classes).
+        self._plain = _plain_kinds(by_kind)
+        #: Each kind in scope and the fields holding its domain time (`when` reads the first filled).
+        self._times = {kind: schemas[kind].time_fields for kind in by_kind if kind in schemas and schemas[kind].time_fields}
         self._fields: dict[str, list[_Field]] = {}
         self._opaque: set[str] = set()
         #: Each field's declared sensitivity rank, the highest among the kinds in scope.
@@ -146,6 +175,27 @@ class QueryShape:
             classes=found[0].classes if len(classes) == 1 else None,
             is_link=all(f.is_link for f in found),
         )
+
+    def class_missing(self, name: str, value: str) -> str | None:
+        """Why ``value`` (``@live``) names no class of ``name`` for the kinds in scope that declare it as
+        plain text, or ``None``. Only a class the ontology gives some kind's field of that name is told:
+        a free value that starts with ``@`` (a handle) is a value, not a class."""
+        cls = value.removeprefix(CLASS_PREFIX)
+        plain = self._plain.get(name)
+        if not value.startswith(CLASS_PREFIX) or not plain or (name, cls) not in self._classes:
+            return None
+        has = ", ".join(sorted(self._classes[(name, cls)]))
+        return (
+            f"{value} is a lifecycle class, but {name} of {', '.join(sorted(plain))} is free text and declares no lifecycle classes, "
+            f"so it would match nothing; filter on its values, or use {value} on {has}"
+        )
+
+    def time_hint(self, name: str) -> str | None:
+        """For a time-like name no kind declares (``date``), the field that holds the time of the kinds in scope."""
+        if name not in _TIME_NAMES or not self._times:
+            return None
+        held = "; ".join(f"{kind}: {' or '.join(fields)}" for kind, fields in sorted(self._times.items()))
+        return f"the time of an entity is `{VIRTUAL_TIME_FIELD}` (every kind's domain time), or the kind's own field ({held})"
 
     def lacking(self, name: str) -> list[str]:
         """The kinds in scope that do not declare the field ``name``: none of their entities
@@ -270,9 +320,9 @@ def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Pr
             continue
         field = shape.field(name)
         if field is None:
-            findings.append(
-                _finding("undeclared_field", name, f"{name} is not a field of {shape.type_ or 'any kind'}", allowed=shape.names())
-            )
+            hint = shape.time_hint(name)
+            reason = f"{name} is not a field of {shape.type_ or 'any kind'}" + (f"; {hint}" if hint else "")
+            findings.append(_finding("undeclared_field", name, reason, allowed=shape.names()))
             continue
         if raw is None:
             if op not in {"=", "!="}:
@@ -284,6 +334,9 @@ def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Pr
         value = _as_text(raw)
         if value is None:
             findings.append(_finding("type_coerce", name, f"{raw!r} is not a value: give text, a number, true/false or null"))
+            continue
+        if (told := shape.class_missing(name, value)) is not None:
+            findings.append(_finding("invalid_value", name, told, value=value))
             continue
         typed = _typed_value(name, op, value, field)
         if isinstance(typed, dict):

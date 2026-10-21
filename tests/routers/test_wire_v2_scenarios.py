@@ -232,6 +232,22 @@ def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
     assert caught.value.details["findings"][0]["allowed"] == ["@open", "@done"]
 
 
+@pytest.mark.parametrize(
+    ("value", "refused"),
+    [("@live", True), ("@robin", False)],
+    ids=["a class some other kind declares", "a free value that starts with an at sign"],
+)
+def test_an_at_value_on_a_free_text_field_is_refused_only_when_it_names_a_class_it_lacks(c: Components, value: str, refused: bool) -> None:
+    run(c.entity_router.create(type_="project", id_="1", title="Acme", fields={"status": "scoping"}, body="Notes.\n"))
+    if not refused:
+        assert run(c.graph_router.query(type_="project", where={"status": value})).total == 0
+        return
+    with pytest.raises(InvalidFilterError) as caught:
+        run(c.graph_router.query(type_="project", where={"status": value}))
+    assert caught.value.details["findings"][0]["check"] == "invalid_value"
+    assert "free text" in caught.value.details["findings"][0]["reason"]
+
+
 def test_path_is_not_a_filter_nor_an_order(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="136", title="Acme", body="Notes.\n"))
     path = c.entity_store.locate(entity_ref("project", "136"))

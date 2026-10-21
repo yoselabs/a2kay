@@ -498,8 +498,14 @@ __all__ = ["GraphRouter"]
 
 
 def _phrasings(text: str | list[str] | None) -> list[str]:
-    """``text`` as its phrasings, the question first: stripped, blanks and repeats dropped."""
+    """``text`` as its phrasings, the question first: stripped, blanks and repeats dropped.
+
+    A ``text`` that is only blank is refused: it would page the whole vault as if no text were asked."""
     if text is None:
         return []
     raw = [text] if isinstance(text, str) else text
-    return list(dict.fromkeys(t.strip() for t in raw if t.strip()))
+    out = list(dict.fromkeys(t.strip() for t in raw if t.strip()))
+    if raw and not out:
+        msg = "invalid_argument: text is blank; give words to look for, or leave text out to list by kind, where or links"
+        raise InvalidArgumentError(msg, details={"argument": "text"})
+    return out
