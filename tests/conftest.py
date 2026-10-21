@@ -237,15 +237,21 @@ def _hermetic_env(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.Temp
     machine, and no real `launchctl`.
 
     A test that sets one of these itself wins: its own `monkeypatch` runs after this one."""
+    hermetic_env(monkeypatch, tmp_path_factory.mktemp("home"), _refusing_bin)
+
+
+def hermetic_env(monkeypatch: pytest.MonkeyPatch, home: Path, refusing_bin: Path) -> None:
+    """What `_hermetic_env` sets, for a fixture wider than one test: a module-scoped fixture is
+    set up before any test's own fixtures, so it applies this itself, under a
+    `pytest.MonkeyPatch.context()` it holds for its lifetime."""
     for name in [n for n in os.environ if n.startswith("A2KAY_") and n not in _KEPT_FROM_THE_SHELL]:
         monkeypatch.delenv(name)
-    home = tmp_path_factory.mktemp("home")
     apply_hermetic_env(monkeypatch, identity=_GIT_IDENTITY, home=home)
     hermetic_llm_env(monkeypatch)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("A2KAY_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("HF_HOME", _HF_HOME)
-    monkeypatch.setenv("PATH", f"{_refusing_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("PATH", f"{refusing_bin}{os.pathsep}{os.environ.get('PATH', '')}")
 
 
 @pytest.fixture(autouse=True)

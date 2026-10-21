@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,18 +25,22 @@ from a2kay.cli import fast, through_server, verbs
 from a2kay.core.layout import VaultLayout
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
+from a2kay.services.search import embed
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from tests._children import kill_group, spawn
 from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
+from tests.conftest import hermetic_env
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-pytestmark = pytest.mark.net
+#: One `a2kay serve` for the module (a child costs seconds to start): its tests run on one worker,
+#: and none of them depends on what another did. Only `project/8` is ever created, by one test.
+pytestmark = [pytest.mark.net, pytest.mark.xdist_group("cli-through-server")]
 
 
 def _audit(config: Path, verb: str) -> list[dict[str, object]]:
@@ -44,22 +49,41 @@ def _audit(config: Path, verb: str) -> list[dict[str, object]]:
     return [row for row in rows if row["verb"] == verb]
 
 
-@pytest.fixture
-def served(tmp_path: Path) -> Iterator[list[str]]:
-    """A vault holding project "Acme Rollout" (project/7), owned by a running `a2kay serve`;
-    yields the CLI's global flags."""
-    vault, config = tmp_path / "vault", tmp_path / "config"
-    c = init_and_build("default", vault_root=vault, config_root=config)
-    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
-    c.close()
-    commit = ["-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap"]
-    for args in (["init", "-q", "-b", "main"], ["add", "-A"], commit):
-        subprocess.run(["git", "-C", str(vault), *args], check=True, capture_output=True)
-    env = {**os.environ, "A2KAY_CONFIG_HOME": str(config), "A2KAY_HISTORY_REMOTE": "off"}
-    server = spawn(
+@dataclass(frozen=True)
+class Served:
+    """The served vault's folders."""
+
+    vault: Path
+    config: Path
+
+    @property
+    def flags(self) -> list[str]:
+        """The CLI's global flags that name this vault."""
+        return ["--vault", str(self.vault), "--config", str(self.config)]
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Iterator[Served]:
+    """A vault holding project "Acme Rollout" (project/7), owned by a running `a2kay serve`.
+
+    Module-scoped, so it sets the suite's hermetic environment itself (`hermetic_env`): no test's
+    own fixtures have run yet when it starts the child."""
+    root = tmp_path_factory.mktemp("served")
+    vault, config = root / "vault", root / "config"
+    with pytest.MonkeyPatch.context() as env:
+        hermetic_env(env, root / "home", _refusing_bin)
+        env.setenv(embed.FAKE_MODELS_ENV, "1")
+        c = init_and_build("default", vault_root=vault, config_root=config)
+        run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
+        c.close()
+        commit = ["-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap"]
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], commit):
+            subprocess.run(["git", "-C", str(vault), *args], check=True, capture_output=True)
+        child_env = {**os.environ, "A2KAY_CONFIG_HOME": str(config), "A2KAY_HISTORY_REMOTE": "off"}
+    child = spawn(
         [sys.executable, "-m", "a2kay", "serve"],
         cwd=vault,
-        env=env,
+        env=child_env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -68,28 +92,35 @@ def served(tmp_path: Path) -> Iterator[list[str]]:
     try:
         deadline = time.monotonic() + 60
         while not url.exists():
-            assert server.poll() is None, "the server exited"
+            assert child.poll() is None, "the server exited"
             assert time.monotonic() < deadline, "the server never opened its CLI endpoint"
             time.sleep(0.1)
-        yield ["--vault", str(vault), "--config", str(config)]
+        yield Served(vault, config)
     finally:
-        assert server.stdin is not None
-        server.stdin.close()
+        assert child.stdin is not None
+        child.stdin.close()
         try:
-            server.wait(timeout=30)
+            child.wait(timeout=30)
         finally:
-            kill_group(server)
+            kill_group(child)
     assert not url.exists(), "a stopped server leaves no cli.url"
 
 
-def test_a_cli_write_goes_through_the_server(served: list[str], tmp_path: Path) -> None:
+@pytest.fixture
+def served(server: Served) -> list[str]:
+    """The CLI's global flags for the served vault."""
+    return server.flags
+
+
+def test_a_cli_write_goes_through_the_server(server: Served) -> None:
     """serve-single-owner "A CLI write goes through the server"."""
-    assert verbs.main([*served, "entity", "create", "--type", "project", "--id", "8", "--title", "Zephyr Pilot", "--body", "Notes."]) == 0
-    assert any("Zephyr Pilot" in f.read_text(encoding="utf-8") for f in (tmp_path / "vault").rglob("*.md"))
-    log = subprocess.run(["git", "log", "--format=%B"], cwd=tmp_path / "vault", capture_output=True, text=True, check=True).stdout
+    flags = server.flags
+    assert verbs.main([*flags, "entity", "create", "--type", "project", "--id", "8", "--title", "Zephyr Pilot", "--body", "Notes."]) == 0
+    assert any("Zephyr Pilot" in f.read_text(encoding="utf-8") for f in server.vault.rglob("*.md"))
+    log = subprocess.run(["git", "log", "--format=%B"], cwd=server.vault, capture_output=True, text=True, check=True).stdout
     assert "A2kay-Entity: kay://entity/project/8" in log
     # The first line is the fixture's own create of project/7, made in process.
-    assert [row["principal"] for row in _audit(tmp_path / "config", "entity.create")] == ["cli", "cli"]
+    assert [row["principal"] for row in _audit(server.config, "entity.create")] == ["cli", "cli"]
 
 
 def test_doctor_and_locate_read_the_graph_while_a_server_runs(served: list[str], capsys: pytest.CaptureFixture[str]) -> None:
@@ -101,10 +132,11 @@ def test_doctor_and_locate_read_the_graph_while_a_server_runs(served: list[str],
     assert "Projects/" in capsys.readouterr().out
 
 
-def test_a_read_beside_a_server_leaves_no_line(served: list[str], tmp_path: Path) -> None:
+def test_a_read_beside_a_server_leaves_no_line(server: Served) -> None:
     """audit-log "A read beside a server leaves no line": one line, by the server, as `cli`."""
-    assert verbs.main([*served, "admin", "locate", "--ref", "project/7"]) == 0
-    assert [row["principal"] for row in _audit(tmp_path / "config", "admin.locate")] == ["cli"]
+    before = len(_audit(server.config, "admin.locate"))
+    assert verbs.main([*server.flags, "admin", "locate", "--ref", "project/7"]) == 0
+    assert [row["principal"] for row in _audit(server.config, "admin.locate")[before:]] == ["cli"]
 
 
 def test_a_failed_verb_exits_as_it_would_run_here(served: list[str], capsys: pytest.CaptureFixture[str]) -> None:
