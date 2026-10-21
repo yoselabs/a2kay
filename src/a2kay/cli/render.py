@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
 
+from a2kay.core.lean_reply import wire_json
+
 if TYPE_CHECKING:
     from a2effect import AppError
 
@@ -33,8 +35,8 @@ _SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
 
 
 def render(payload: Any) -> str:
-    """Compact JSON of a verb result."""
-    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
+    """Compact JSON of a verb result, its empty values left out (a2kay-wl94.22)."""
+    return wire_json(payload)
 
 
 def render_error(exc: AppError) -> int:

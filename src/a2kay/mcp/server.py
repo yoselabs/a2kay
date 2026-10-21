@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import json
 import logging
 from typing import TYPE_CHECKING, Any, cast, override
 
@@ -28,6 +29,7 @@ from mcp.types import TextContent, ToolAnnotations
 from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 
 from a2kay.core.call_context import trace_of, via_cli_endpoint
+from a2kay.core.lean_reply import lean, wire_json
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices
 from a2kay.services.audit_middleware import bridged_session
@@ -118,6 +120,35 @@ class CliEndpointMiddleware(Middleware):
     ) -> ToolResult:
         with via_cli_endpoint():
             return await call_next(context)
+
+
+class LeanReplyMiddleware(Middleware):
+    """Leave every empty value out of a successful result (a2kay-wl94.22): an absent key means empty.
+
+    The one place a reply is pruned, for the structured content and for the text a client
+    reads (JSON, the same pruned data). Outermost, so the renderer and the ask notice see the
+    reply whole; the notice's own block, after the first, is left alone. An error is left as
+    the error wire built it.
+    """
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        if result.is_error:
+            return result
+        if result.structured_content is not None:
+            result.structured_content = lean(result.structured_content)
+        first = result.content[0] if result.content else None
+        if isinstance(first, TextContent):
+            try:
+                data = json.loads(first.text)
+            except json.JSONDecodeError:
+                return result
+            text = wire_json(data)
+            result.content = [TextContent(type="text", text=text), *result.content[1:]]
+        return result
 
 
 class AskNoticeMiddleware(Middleware):
@@ -222,6 +253,7 @@ def fastmcp_server_from_components(
             wrapped, name=desc.mcp_name, description=_one_line(desc.fn), annotations=annotations, output_schema=None
         )
         server.add_tool(tool.model_copy(update={"parameters": _without_null_defaults(tool.parameters)}))
+    server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     if renderer is not None:
@@ -316,6 +348,7 @@ def build_cli_server(c: Components) -> FastMCP:
     for router in c.routers:
         for desc in derive_descriptors(router):
             server.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name, output_schema=None))
+    server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(CliEndpointMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     return server

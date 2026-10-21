@@ -21,6 +21,7 @@ from a2kay.core import sections
 from a2kay.core.aspects import aspect_fields, removed_keys
 from a2kay.core.coerce import opt_str
 from a2kay.core.entity import format_timestamp
+from a2kay.core.lean_reply import wire_json
 from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import level_of, rank, require_visible
 from a2kay.core.typed_errors import UnknownSectionError
@@ -53,6 +54,8 @@ WAITING = "waiting"
 _ENTITY = "kay://entity/"
 #: What a cut view adds besides its lead and rows: ``,"outline":[]`` and ``,"truncated":true``.
 _CUT_BYTES = 30
+#: The `,"body":` a reply gains when its body is filled in: the envelope is measured without one, an empty body being left out.
+_BODY_KEY_BYTES = 10
 
 
 def entity_level(entity: Entity, schema: EntityType | None, graph: GraphReads) -> int:
@@ -146,7 +149,7 @@ def entity_view(
     )
     if section == sections.ALL:
         return envelope.model_copy(update={"body": mask_withheld_links(graph, uri, entity.body, visibility)})
-    room = sections.READ_BYTES - _wire_bytes(envelope)
+    room = sections.READ_BYTES - _wire_bytes(envelope) - _BODY_KEY_BYTES
     return _with_body(envelope, sections.budgeted(entity.body, budget=room, room=room - _CUT_BYTES), graph, uri, visibility)
 
 
@@ -206,7 +209,7 @@ def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, v
         # One section is never the whole body: its version cannot carry a body write.
         meta=EntityMeta(version=partial(meta_of(entity).version)),
     )
-    room = sections.READ_BYTES - _wire_bytes(header)
+    room = sections.READ_BYTES - _wire_bytes(header) - _BODY_KEY_BYTES
     view = sections.budgeted_section(entity.body, section, budget=room, room=room - _CUT_BYTES)
     if view is None:
         msg = f"unknown_section: {section!r} — pick an id from the read's outline"
@@ -228,7 +231,7 @@ def _with_body(read: EntityRead, view: sections.View, graph: GraphReads, uri: st
 
 def _wire_bytes(read: EntityRead) -> int:
     """What ``read`` costs on the wire: its compact JSON, UTF-8, as the MCP client receives it."""
-    return len(read.model_dump_json().encode())
+    return len(wire_json(read.model_dump(mode="json")).encode())
 
 
 def meta_of(entity: Entity) -> EntityMeta:

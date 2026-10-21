@@ -68,17 +68,26 @@ def _subject(agent: Agent, subject: str, path: str | None) -> tuple[Any, str | N
     return (dig(value, path) if path else value), ref
 
 
+def _absent_is_empty(op: str, expected: str) -> bool:
+    """Whether an absent field satisfies ``<op> "<expected>"``: it is not, and does not contain,
+    anything, and it is the empty text."""
+    return op in {"is not", "does not contain"} or (op == "is" and expected == "")
+
+
 @then(parsers.re(_SUBJECT + " " + _OP + r' "(?P<value>[^"]*)"'))
 def _compare(agent: Agent, subject: str, path: str | None, op: str, value: str) -> None:
     actual, ref = _subject(agent, subject, path)
-    assert actual is not MISSING, f"the {subject} has no {path!r}"
     expected = agent.substitute(value, ref)
+    if actual is MISSING and _absent_is_empty(op, expected):
+        return  # a reply leaves out what is empty (a2kay-wl94.22): an absent field is an empty one
+    assert actual is not MISSING, f"the {subject} has no {path!r}"
     assert compare(actual, op, expected), f"the {subject} {path or ''}: {as_text(actual)!r} {op} {expected!r} is false"
 
 
 @then(parsers.re(_SUBJECT + r" has (?P<count>\d+) items?"))
 def _has_items(agent: Agent, subject: str, path: str | None, count: str) -> None:
     actual, _ = _subject(agent, subject, path)
+    actual = [] if actual is MISSING else actual  # a reply leaves out an empty list
     assert isinstance(actual, list), f"the {subject} {path or ''} is not a list: {actual!r}"
     assert len(actual) == int(count), f"{len(actual)} items, not {count}: {actual!r}"
 
@@ -134,13 +143,13 @@ def _nothing(agent: Agent) -> None:
 @then(parsers.parse('the section text contains "{text}"'))
 def _section_has(agent: Agent, text: str) -> None:
     assert agent.last is not None, f"the read was refused: {agent.error}"
-    assert text in agent.last["body"]
+    assert text in agent.last.get("body", "")
 
 
 @then(parsers.parse('the section text does not contain "{text}"'))
 def _section_lacks(agent: Agent, text: str) -> None:
     assert agent.last is not None, f"the read was refused: {agent.error}"
-    assert text not in agent.last["body"]
+    assert text not in agent.last.get("body", "")
 
 
 @then(parsers.parse('the refusal allows "{allowed}"'))
@@ -176,14 +185,14 @@ def _gone(agent: Agent, ref: str) -> None:
 
 @then(parsers.parse('"{ref}" has attachment "{name}" of type "{media_type}"'))
 def _has_attachment(agent: Agent, ref: str, name: str, media_type: str) -> None:
-    atts = {a["name"]: a for a in agent.entity(ref)["meta"]["attachments"]}
+    atts = {a["name"]: a for a in agent.entity(ref)["meta"].get("attachments", [])}
     assert name in atts, f"{ref} has no {name}: {list(atts)}"
     assert atts[name]["media_type"] == media_type
 
 
 @then(parsers.re(r'"(?P<ref>[^"]+)" has (?P<count>\d+) attachments?'))
 def _attachment_count(agent: Agent, ref: str, count: str) -> None:
-    assert len(agent.entity(ref)["meta"]["attachments"]) == int(count)
+    assert len(agent.entity(ref)["meta"].get("attachments", [])) == int(count)
 
 
 @then("the text is:")

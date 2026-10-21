@@ -55,7 +55,7 @@ def test_re_marking_a_container_re_derives_its_subtree(rig: Rig) -> None:
     assert node is not None
     assert node.sensitivity == "private"
     reply = rig.call("find", {"type": "decision"})
-    assert rig.refs["decision"] not in _refs(reply.data["items"])
+    assert rig.refs["decision"] not in _refs(reply.data.get("items", []))
 
 
 def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
@@ -74,14 +74,14 @@ def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
 def test_listing_registers_leaves_the_restricted_ones_out(rig: Rig) -> None:
     reply = rig.call("find", {"type": "list"})
     assert not reply.error, reply.raw
-    assert _refs(reply.data["items"]) == {rig.refs["normal_register"]}
+    assert _refs(reply.data.get("items", [])) == {rig.refs["normal_register"]}
     assert "withheld" not in reply.data  # restricted is never counted
     assert reply.data["total"] == 1
 
 
 def test_a_private_match_is_counted_not_shown(rig: Rig) -> None:
     reply = rig.call("find", {"type": "decision"})
-    shown = _refs(reply.data["items"])
+    shown = _refs(reply.data.get("items", []))
     assert rig.refs["private_child"] not in shown
     assert rig.refs["restricted_child"] not in shown
     assert reply.data["withheld"] == 1
@@ -95,14 +95,14 @@ def test_naming_a_withheld_parent_is_refused(rig: Rig) -> None:
 
 def test_find_rows_name_no_withheld_neighbour_and_count_no_withheld_child(rig: Rig) -> None:
     reply = rig.call("find", {"type": "project"})
-    assert _refs(reply.data["items"]) == {rig.refs["normal"]}
+    assert _refs(reply.data.get("items", [])) == {rig.refs["normal"]}
     assert reply.data["withheld"] == 1
     assert reply.leaked() == []
 
 
 def test_text_search_never_ranks_a_withheld_entity(rig: Rig) -> None:
     reply = rig.call("find", {"text": "decided"})
-    shown = _refs(reply.data["items"])
+    shown = _refs(reply.data.get("items", []))
     assert rig.refs["restricted_child"] not in shown
     assert rig.refs["private_child"] not in shown
     assert reply.data.get("withheld") == 1  # the private decision; the restricted one is not counted
@@ -166,7 +166,7 @@ def test_ancestors_of_a_visible_child_of_nothing_withheld_keep_their_titles(rig:
 
 def test_a_sensitive_field_is_withheld_from_a_visible_entity(rig: Rig) -> None:
     reply = rig.call("read", {"ref": rig.refs["person"]})
-    assert "relationship" not in reply.data["fields"]
+    assert "relationship" not in reply.data.get("fields", {})
     assert reply.data["withheld_fields"] == ["relationship"]
     assert reply.leaked() == []
     opted = rig.call("read", {"ref": rig.refs["person"], "sensitive": {"level": "private", "reason": "the user asked"}})
@@ -362,7 +362,7 @@ def test_a_sensitive_field_is_no_filter_facet_order_or_summary(rig: Rig) -> None
 def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
     _with_sensitive_fields(rig)
     reply = rig.call("find", {"type": "statement"})
-    assert reply.data["items"] == []
+    assert "items" not in reply.data  # an empty list is left out
     assert reply.leaked() == []
     assert rig.call("find", {"type": "statement"}, answer=None).data.get("withheld") == 1
     full = asyncio.run(rig.c.graph_router.query(type_="statement"))

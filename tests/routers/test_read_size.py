@@ -11,6 +11,7 @@ import pytest
 from fastmcp import Client
 from mcp.types import TextContent
 
+from a2kay.core.lean_reply import wire_json
 from a2kay.core.sections import LEAD_BYTES, READ_BYTES, wire_len
 from a2kay.core.typed_errors import A2KayError
 from a2kay.mcp.server import fastmcp_server_from_components
@@ -32,7 +33,7 @@ def _project(router: EntityRouter, n: int, body: str = "Notes.\n") -> str:
 
 def _bytes(read: EntityRead) -> int:
     """What the client receives for ``read``: compact JSON, UTF-8 (pinned by the wire test below)."""
-    return len(read.model_dump_json().encode())
+    return len(wire_json(read.model_dump(mode="json")).encode())
 
 
 def _refs(rows: list[LinkRow], dir_: str) -> list[str | None]:

@@ -78,10 +78,10 @@ class MetaRouter(verb.Router):
         sections: list[str] | None = None,
         detail: bool = False,
     ) -> IntroResult:
-        """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for
+        """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the call for
         common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a
-        kind's first create. A list sends a rule shared by kinds once; `omit_base` also drops the shared fields. `sections` picks
-        parts; `detail` says more.
+        kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields. `sections` picks
+        parts; `detail` says more. An absent key is empty.
         """
         named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
         if named:

@@ -15,6 +15,7 @@
 #   one_row_per_ref  no ref appears twice (one hit per entity, not one per chunk)
 #   refs_include the response's distinct refs include these (anywhere)
 #   contains    each string occurs verbatim in the response
+#   lacks       no string occurs in the response (a key left out because it is empty)
 #   total_of    the response's `total` is the number of manifest entities of `type`
 #               whose other keys hold one of the listed values
 
@@ -148,7 +149,7 @@ questions:
     review: "An entity's attachments"
     ask: "What is attached to research 126?"
     call: {tool: read, args: {ref: "research/126"}}
-    expect: {refs_first: ["$r189_target"], contains: ['"attachments":[]']}
+    expect: {refs_first: ["$r189_target"], lacks: ['"attachments"']}
     max_bytes: 1500
     needs: []
 
@@ -156,7 +157,7 @@ questions:
     review: "An entity page: what links here, with titles, and where it sits"
     ask: "Where does the flat-layout assessment sit?"
     call: {tool: read, args: {ref: "assessment/211"}}
-    expect: {contains: ['"ancestors":[{"ref":"research/126","title":"Agent skills packaging","children":14}]', '"links":[]']}
+    expect: {contains: ['"ancestors":[{"ref":"research/126","title":"Agent skills packaging","children":14}]'], lacks: ['"links"']}
     max_bytes: 1000
     needs: []
 

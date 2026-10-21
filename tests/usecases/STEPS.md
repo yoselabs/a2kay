@@ -28,6 +28,8 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
   - `attach` or `body_file` as a bare name, or its `local_file` holding one (also in a batch's `defaults` and `items`),
     means the desk file of that name;
   - a `$` placeholder is replaced (see below).
+- **Absent means empty.** A reply leaves out every empty value (`null`, `""`, `[]`, `{}`; `0` and `false`
+  stay). A field a Then names that is absent satisfies `is not`, `does not contain`, `is ""` and `has 0 items`.
   A call may be refused; the refusal is remembered, never raised.
 - **Placeholders**, in any JSON docstring or quoted value:
   - `$version_read`: the version of the agent's last read of the call's `ref` (`the agent has

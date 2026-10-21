@@ -45,6 +45,8 @@ def test_one_call_answers(q: Question, cold: ColdServer) -> None:
         assert set(m.resolve(expect["refs_include"])) <= set(refs)
     for text in expect.get("contains", ()):
         assert text in answer.raw, f"{q.id}: {text!r} not in the answer"
+    for text in expect.get("lacks", ()):
+        assert text not in answer.raw, f"{q.id}: {text!r} is in the answer"
     if "total_of" in expect:
         spec = dict(expect["total_of"])
         type_ = spec.pop("type")
