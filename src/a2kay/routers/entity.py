@@ -274,17 +274,17 @@ class EntityRouter(EntityHelpers, verb.Router):
         items: list[dict[str, Any]] | None = None,
         candidates: bool = True,
     ) -> CreateResult | CreateBatchResult:
-        """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
-        a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that expects a body
-        is refused without one. `body_file` reads it from a text file in the vault or an attach folder
+        """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take
+        `type/id`, a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that
+        expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder
         (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
-        is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write
-        earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in
-        one commit: `items` (up to 100 creates), and `type`, `parent`, `fields`, `attach` beside them are every item's default (an
-        item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the
-        nearest; `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
-        result or refusal, in order. A conversation takes `transcript` text; one overlapping another of its channel
-        and thread is a conflict: update that.
+        is the target's title, alias or handle, never its kind, status or source. Safe to retry after a timeout: an
+        identical create within 15 minutes returns the first entity. Many in one commit: `items` (up to 100 creates),
+        and `type`, `parent`, `fields`, `attach` beside them are every item's default (an item's own win). A
+        repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest;
+        `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns
+        each item's result or refusal, in order. A conversation takes `transcript` text; one overlapping another of its
+        channel and thread is a conflict: update that.
         """
         if items is not None:
             shared = {"type": type_, "parent": parent, "fields": fields, "attach": attach}

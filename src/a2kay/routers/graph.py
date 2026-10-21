@@ -252,19 +252,19 @@ class GraphRouter(verb.Router):
         sensitive: Sensitive | None = None,
         rows: Literal["full", "compact"] = "full",
     ) -> FindPage:
-        """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning,
-        names first; ids, dates, "quoted phrases" and one word are looked up whole. A row's match is name, text (every
-        word), partial (most words; missing names the rest) or related (close in meaning); total counts
-        name and text. `text` may be a list: the question, then wider wordings. limit: 10
-        with text, else 20. A text row carries passages (the `section` `read` opens) and related entities (`edge`, dir
-        in|out). `parent`, `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/": the roots); `edge`
-        picks one link field. `where`: {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<":
-        "2026-09"}}; "@live" matches a status class; {"due": null} a missing field, {"due!=":
-        null} a present one; undeclared names kinds lacking a field. `aspect` filters.
-        Rows go by kind, id; `order` "-when": newest first. `counts` (["status"]) counts by each field;
-        `fields` adds their values to each row; `rows` "compact" is ref, title, status only. An unknown kind, field or
-        value is refused with valid ones; total 0 adds filter, the call as read. Private and restricted
-        are left out (withheld counts); `sensitive` opts in.
+        """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
+        first; ids, dates, "quoted phrases" and one word are looked up whole. A row's match is name, text (every word),
+        partial (most words; missing names the rest) or related (close in meaning); total counts name and text. `text`
+        may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the
+        `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take
+        `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
+        "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; "@live" matches a status class; {"due":
+        null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
+        Rows go by kind, id; `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
+        their values to each row; `rows` "compact" is ref, title, status (a text row adds type, match, missing). A text
+        page may carry `semantic` off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
+        with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
+        `sensitive` opts in.
         """
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"

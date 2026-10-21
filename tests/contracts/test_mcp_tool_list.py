@@ -83,6 +83,12 @@ def test_every_tool_has_a_description(tmp_path: Path) -> None:
     assert [t["name"] for t in _tools(tmp_path) if not (t.get("description") or "").strip()] == []
 
 
+def test_find_says_what_a_degraded_or_compact_text_page_carries(tmp_path: Path) -> None:
+    find = next(t for t in _tools(tmp_path) if t["name"] == "find")["description"]
+    for phrase in ("`semantic` off|partial", "type, match, missing"):
+        assert phrase in find, phrase
+
+
 def test_the_tool_list_fits_the_budget(tmp_path: Path) -> None:
     size = len(compact(_tools(tmp_path)).encode())
     assert size <= BUDGET, f"list_tools() is {size} B, over the {BUDGET} B budget"
