@@ -239,15 +239,29 @@ def _grouped(key: str, per_constraint: Sequence[dict[str, dict[int, float]]]) ->
 _PARTIAL_MIN_TERMS = 3
 
 
-@cache
-def _stopwords() -> frozenset[str]:
-    """The words a query drops before it counts terms: English stopwords (the list DuckDB's FTS
-    shipped with), Russian ones, and the verbs a question wraps its topic in ("what did we decide
-    about": ``stopwords_question.txt``, the Russian verbs in ``stopwords_ru.txt``). The index keeps
-    them all: a phrase matches as written."""
+def _words(*names: str) -> frozenset[str]:
     folder = resources.files("a2kay.services.search")
-    names = ("stopwords_en.txt", "stopwords_ru.txt", "stopwords_question.txt")
     return frozenset(w for name in names for w in folder.joinpath(name).read_text(encoding="utf-8").split() if w)
+
+
+@cache
+def _function_words() -> frozenset[str]:
+    """The English stopwords (the list DuckDB's FTS shipped with) and the Russian ones."""
+    return _words("stopwords_en.txt", "stopwords_ru.txt")
+
+
+@cache
+def _question_words() -> frozenset[str]:
+    """The verbs a question wraps its topic in ("what did we decide about", "что мы решили про")."""
+    return _words("stopwords_question.txt")
+
+
+def _stopwords(*texts: str) -> frozenset[str]:
+    """The words a query drops before it counts terms: the function words and, when ``texts`` hold a
+    word besides them, the question verbs. A lone "decided" is a word to look for, not boilerplate.
+    The index keeps them all: a phrase matches as written."""
+    every = _function_words() | _question_words()
+    return every if any(fts_terms(t, every) for t in texts) else _function_words()
 
 
 def _connect(target: str) -> sqlite3.Connection:
@@ -596,7 +610,7 @@ class SearchStore:
         Every term when there are at most :data:`LEX_TERMS`; otherwise the
         :data:`LEX_TERMS` held by the fewest chunks (by stem), and none the index lacks.
         """
-        terms = _unique(fts_terms(query, _stopwords()))
+        terms = _unique(fts_terms(query, _stopwords(query)))
         if len(terms) <= LEX_TERMS or not self._table_exists("search_fts"):
             return terms
         if self._stemmer is None:
@@ -634,7 +648,7 @@ class SearchStore:
     def lex_all(self, query: str, n: int, *, visibility: Visibility, within: Collection[str] | None = None) -> list[tuple[int, float]]:
         """Top-``n`` BM25 hits on chunks that hold every word of ``query`` — one passage, not
         one entity: a long document that holds the words in different sections is not here."""
-        terms = _unique(fts_terms(query, _stopwords()))
+        terms = _unique(fts_terms(query, _stopwords(query)))
         if not terms or not self._table_exists():
             return []
         where, params = _filter(None, visibility, within)
@@ -690,7 +704,7 @@ class SearchStore:
         """Each term of a text that constrains anything, with its matching chunks by group key."""
         if not self._table_exists():
             return []
-        stop = _stopwords()
+        stop = _stopwords(*words)
         out: list[tuple[str, dict[str, dict[int, float]]]] = []
         for term in words:
             terms = fts_terms(term, stop)

@@ -5,7 +5,7 @@ statement: find ranks entities holding most of a question's terms before meaning
 concerns: [server]
 status: accepted
 decided_by: agent
-updated: 2026-10-18
+updated: 2026-10-21
 ---
 
 # 0060 — find degrades through partial matches before meaning, and says what its filter left out
@@ -35,6 +35,19 @@ everything.
    each `where` entry with a lifecycle class as its values, a date as the bound the comparison uses
    and a link as the entity it named.
 
+4. **Readiness is said, never waited for** (a2kay-6x01.32). A text find on a search index not yet built is
+   refused at once with `index_building` (the stage, how far it is, and that structured find works now); it
+   starts the build if none runs and never holds the request for it. A text page carries `semantic: off`
+   (no chunk embedded) or `partial` while the meaning leg is not whole, and nothing once it is.
+5. **A miss lists no row only the meaning leg found.** On a page with `total` 0, a `related` row stays only
+   when a keyword or the graph leg backs it (it holds a word of a wording, or the graph ties it to the
+   question); the nearest neighbours of a nonsense word are not listed. `rows: compact` keeps `type`, `match`
+   and `missing` on a text query. Question boilerplate ("decide", "choose") and Russian function words are
+   dropped with the stopwords before terms are counted, so they are never `missing`.
+6. **Silent empties are refused with the fix.** A `@class` on a free-text field that other kinds give that class,
+   a time-like name (`date`) no kind declares, and a blank `text` are `invalid_filter` / `invalid_argument`
+   naming the kind, the field and what to write.
+
 ## Rejected
 
 - **Boosting partial matches inside the related ranking.** The reranker reorders the related pool
@@ -49,4 +62,6 @@ everything.
 
 ## History
 
+- 2026-10-21: clauses 4 to 6 added for a2kay-6x01.32 (review-find): the cold index, the semantic flag, the miss shape,
+  compact text rows, question stopwords, the three silent empties.
 - 2026-10-18: accepted by the agent implementing a2kay-6x01.8, for the owner to review.

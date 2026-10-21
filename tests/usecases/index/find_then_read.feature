@@ -289,6 +289,13 @@ Feature: Find, then read
     Then the first result is "project/10"
     And the result field "items.0.match" is "text"
     And the result field "items.0.missing" is not set
+    Given a project "Pier plan" with id "11" and body:
+      """
+      ## Plan
+      We decide on Friday.
+      """
+    When the agent finds "decide"
+    Then the first result is "project/11"
 
   @bug:a2kay-6x01.32
   Scenario: A filter that would silently match nothing is refused with the fix
