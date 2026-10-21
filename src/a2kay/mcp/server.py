@@ -263,13 +263,13 @@ def fastmcp_server_from_components(
 
 
 def _without_nested_local_paths(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """``fn`` refusing an ``attach`` inside a batch's ``items`` or ``defaults``: those are free-form
+    """``fn`` refusing an ``attach`` inside a batch's ``items``: those are free-form
     objects, so dropping the top-level parameter from the schema does not keep them off-host, and
     silently dropping the file would file the entity without it."""
 
     @functools.wraps(fn)
     async def _checked(**kwargs: Any) -> Any:
-        sent = [("defaults", kwargs.get("defaults"))] + [(f"items.{i}", item) for i, item in enumerate(kwargs.get("items") or [])]
+        sent = [(f"items.{i}", item) for i, item in enumerate(kwargs.get("items") or [])]
         for where, value in sent:
             if isinstance(value, dict) and not is_empty(cast("dict[str, Any]", value).get("attach")):
                 argument = f"{where}.attach"

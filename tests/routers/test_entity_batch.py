@@ -23,10 +23,9 @@ def _declared(kind: str) -> frozenset[str] | None:
         ([{"type": "source", "title": f"S{i}"} for i in range(MAX_ITEMS + 1)], None, "items"),
         ([{"type": "source", "title": "A", "ref_as": "s"}, {"type": "source", "title": "B", "ref_as": "s"}], None, "items[1].ref_as"),
         ([{"type": "source", "title": "A", "ref_as": "1st"}], None, "items[0].ref_as"),
-        ([{"type": "source", "title": "A"}], {"fields": {"attributed_to": ["person/robin"]}}, "defaults.fields"),
-        ([{"type": "source", "title": "A"}], {"body_file": "x.md"}, "defaults.body_file"),
+        ([{"type": "source", "title": "A"}], {"fields": {"attributed_to": ["person/robin"]}}, "fields"),
     ],
-    ids=["no items", "too many", "a name twice", "not a name", "a default no kind takes", "an unknown default"],
+    ids=["no items", "too many", "a name twice", "not a name", "a shared field no kind takes"],
 )
 def test_a_call_wide_fault_refuses_the_whole_call(items: list[Any], defaults: dict[str, Any] | None, argument: str) -> None:
     with pytest.raises(InvalidArgumentError) as refused:

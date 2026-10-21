@@ -1,4 +1,4 @@
-"""A batch create, planned (ADR 0061): defaults merged into each item, ``$name`` back-references
+"""A batch create, planned (ADR 0061): the call's own type, parent, fields and attach merged into each item, ``$name`` back-references
 found, an order in which every item comes after the items it names.
 
 Nothing here reads the vault: :func:`plan` turns what an agent sent into one :class:`Step` per
@@ -140,7 +140,7 @@ def _defaults(defaults: Mapping[str, Any] | None) -> _Defaults:
     try:
         return _Defaults.model_validate(defaults or {})
     except ValidationError as exc:
-        refusal = _invalid("defaults", exc)
+        refusal = _invalid("create", exc)
         raise refusal from exc
 
 
@@ -169,7 +169,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
         return Step(index=index, refusal=_invalid(f"items[{index}]", exc))
     kind = item.type_ or shared.type_
     if kind is None:
-        msg = f"invalid_argument: items[{index}] has no type, and defaults names none"
+        msg = f"invalid_argument: items[{index}] has no type, and the call names none"
         return Step(index=index, ref_as=item.ref_as, refusal=InvalidArgumentError(msg, details={"argument": f"items[{index}].type"}))
     takes = declared(kind) or frozenset()
     # A default that names the item itself is for the others: a parent's children, a source's claims.
@@ -214,9 +214,9 @@ def _refuse_unused_defaults(shared: _Defaults, steps: Sequence[Step], declared: 
     taken = frozenset[str]().union(*(t for t in takes if t is not None))
     unused = sorted(set(shared.fields or {}) - taken)
     if unused:
-        msg = f"invalid_argument: no item's kind takes the default field(s) {', '.join(unused)}"
+        msg = f"invalid_argument: no item's kind takes the shared field(s) {', '.join(unused)}"
         hint = "see intro(kind=…) for each kind's fields"
-        raise InvalidArgumentError(msg, hint=hint, details={"argument": "defaults.fields", "value": unused})
+        raise InvalidArgumentError(msg, hint=hint, details={"argument": "fields", "value": unused})
 
 
 def _invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:

@@ -1,14 +1,14 @@
 ---
 id: 0061
-title: Many creates are one create call with items, defaults and $name back-references; one commit
-statement: create takes items (up to 100) and defaults; ref_as names an item $name for the others; one write scope, so one commit; each item gets its result or its refusal.
+title: Many creates are one create call with items, shared top-level values and $name back-references; one commit
+statement: create takes items (up to 100), and the type, parent, fields and attach beside them are every item's default; ref_as names an item $name for the others; one write scope, so one commit; each item gets its result or its refusal.
 concerns: [mcp-surface, entity-crud]
 status: proposed
 decided_by: agent
 updated: 2026-10-18
 ---
 
-# 0061 — Many creates are one create call with items, defaults and $name back-references; one commit
+# 0061 — Many creates are one create call with items, shared top-level values and $name back-references; one commit
 
 ## Context
 
@@ -18,13 +18,13 @@ that call's ref. Each create was also its own commit.
 
 ## Decision
 
-1. **`create` takes `items` and `defaults`**, in place of `type`/`title` (both at once is `invalid_argument`). The tool
+1. **`create` takes `items`**, in place of `title` (an entity's own `title`, `id`, `body`, `body_file` or `transcript` beside `items` is `invalid_argument`). The tool
    list stays eight tools. An item takes a single create's arguments but `attach` (the attach guard drops `attach` off
    a remote binding's schema; an item would walk around it), plus `ref_as`. Up to 100 items: the batch holds the write
    lock while it runs.
-2. **`defaults`** holds `type`, `parent` and `fields`. An item's own value wins; an item's `null` drops a default (a
+2. **The call's own `type`, `parent`, `fields` and `attach`, beside `items`, are the defaults of every item** (a separate `defaults` parameter was the first shape and went: every batch run wrote them at the top level first, a2kay-wl94.23). An item's own value wins; an item's `null` drops a default (a
    field, or the parent). A default field applies only to the kinds that have it, so one batch can file a source and
-   its observations; a default field no item's kind has refuses the call (a typo would otherwise vanish). A default
+   its observations; a shared field no item's kind has refuses the call (a typo would otherwise vanish). A default
    that names the item itself is left off it (`derived_from: ["$survey"]` is for the survey's observations).
 3. **`ref_as: "x"` makes an item `$x`** in the other items' `parent`, fields and body: a whole string `"$x"`, or a link
    `[[$x]]` / `[[$x|label]]`. `$` inside other text is text. A `$name` no item is given refuses that item.
@@ -64,3 +64,4 @@ that call's ref. Each create was also its own commit.
 ## History
 
 - 2026-10-18: proposed with a2kay-6x01.2 (batch writes).
+- 2026-10-21: `defaults` removed; the top-level type, parent, fields and attach are the defaults (a2kay-wl94.23).

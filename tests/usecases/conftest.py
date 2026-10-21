@@ -326,9 +326,6 @@ class Agent:
             if "meta" in current:
                 out["version"] = current["meta"]["version"]
         self._desk_files(out)
-        defaults = out.get("defaults")
-        if isinstance(defaults, dict):
-            self._desk_files(defaults)
         for item in out.get("items") or []:
             if isinstance(item, dict):
                 self._desk_files(item)

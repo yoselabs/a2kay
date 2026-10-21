@@ -248,7 +248,14 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> CreateResult: ...
     @overload
     async def create(
-        self, *, items: list[dict[str, Any]], defaults: dict[str, Any] | None = None, candidates: bool = True
+        self,
+        *,
+        items: list[dict[str, Any]],
+        type_: str | None = None,
+        parent: str | None = None,
+        fields: dict[str, Any] | None = None,
+        attach: Attach | str | None = None,
+        candidates: bool = True,
     ) -> CreateBatchResult: ...
     @verb.write(hints=verb.ADDS)
     @audited("entity.create")
@@ -265,7 +272,6 @@ class EntityRouter(EntityHelpers, verb.Router):
         body_file: BodyFile | str | None = None,
         transcript: str | None = None,
         items: list[dict[str, Any]] | None = None,
-        defaults: dict[str, Any] | None = None,
         candidates: bool = True,
     ) -> CreateResult | CreateBatchResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`,
@@ -274,15 +280,19 @@ class EntityRouter(EntityHelpers, verb.Router):
         (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
         is the target's title, alias or handle, never its kind, status or source. Its warnings are advice the write
         earned. Safe to retry after a timeout: an identical create within 15 minutes returns the first entity. Many in
-        one commit: `items` (up to 100 creates), and `defaults` (their shared type, parent, fields, attach; an
+        one commit: `items` (up to 100 creates), and `type`, `parent`, `fields`, `attach` beside them are every item's default (an
         item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the
         nearest; `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns each item's
         result or refusal, in order. A conversation takes `transcript` text; one overlapping another of its channel
         and thread is a conflict: update that.
         """
-        if items is not None or defaults is not None:
+        if items is not None:
+            shared = {"type": type_, "parent": parent, "fields": fields, "attach": attach}
             return await self._create_batch(
-                items, defaults, single=(type_, title, id_, parent, fields, body, attach, body_file, transcript), candidates=candidates
+                items,
+                {k: v for k, v in shared.items() if not is_empty(v)},
+                single=(title, id_, body, body_file, transcript),
+                candidates=candidates,
             )
         if type_ is None or title is None:
             msg = "invalid_argument: create takes `type` and `title`, or `items`"
@@ -339,14 +349,17 @@ class EntityRouter(EntityHelpers, verb.Router):
         )
 
     async def _create_batch(
-        self, items: Sequence[object] | None, defaults: Mapping[str, Any] | None, *, single: Sequence[object], candidates: bool
+        self, items: Sequence[object], defaults: Mapping[str, Any], *, single: Sequence[object], candidates: bool
     ) -> CreateBatchResult:
         """``create(items=…)``: each item a create of its own, in an order where it follows the items
         it names, all inside one write scope, so the batch is one commit (ADR 0061). A refused item
         refuses the items that name it and nothing else."""
-        if items is None or any(not is_empty(a) for a in single):
-            msg = "invalid_argument: send `items` or one entity's `type` and `title`, not both"
-            hint = 'many: items=[{"type":"note","title":"A"}], defaults={...}; one: type="note", title="A"'
+        if any(not is_empty(a) for a in single):
+            msg = (
+                "invalid_argument: beside `items`, send only `type`, `parent`, `fields`, `attach` (every item's default), "
+                "not one entity's title, id, body or transcript"
+            )
+            hint = 'many: type="note", items=[{"title":"A"}]; one: type="note", title="A"'
             raise InvalidArgumentError(msg, hint=hint, details={"argument": "items"})
         steps = entity_batch.plan(items, defaults, self._field_names)
         sequence, looped = entity_batch.order(steps)

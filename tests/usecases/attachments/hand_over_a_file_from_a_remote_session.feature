@@ -64,7 +64,7 @@ Feature: Hand over a file from a remote session
     Examples:
       | shape                                                                                           | argument            |
       | "items": [{"title": "Pier survey", "id": "pier-survey", "attach": "survey.txt"}]               | items.0.attach      |
-      | "defaults": {"attach": "survey.txt"}, "items": [{"type": "source", "title": "Pier survey"}]     | defaults.attach     |
+      | "attach": "survey.txt", "items": [{"type": "source", "title": "Pier survey"}]                   | attach              |
 
   Scenario: A transcript sent as text is offered to a remote session, since it names no file on the server
     Then the tool list field "create.transcript" is set

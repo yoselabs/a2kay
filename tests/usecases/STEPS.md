@@ -25,7 +25,7 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
   so one step covers every argument a tool takes. Before sending:
   - an `update` or `delete` without `version` gets the entity's current version, except an `update` whose
     arguments are only `ref`, `add` and `remove` (it needs none);
-  - `attach` or `body_file` as a bare name, or its `local_file` holding one (also in a batch's `defaults` and `items`),
+  - `attach` or `body_file` as a bare name, or its `local_file` holding one (also in a batch's `items`),
     means the desk file of that name;
   - a `$` placeholder is replaced (see below).
 - **Absent means empty.** A reply leaves out every empty value (`null`, `""`, `[]`, `{}`; `0` and `false`

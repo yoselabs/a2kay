@@ -1,7 +1,7 @@
 @agent @spec:entity-crud @spec:vault-history @spec:id-links
 Feature: File many entities in one call
   An agent filing a whole meeting or project sends its entities as one batch: what they share is
-  said once in `defaults`, an item names another by the `$name` it was given in `ref_as`, and each
+  said once at the top of the call, beside `items`, an item names another by the `$name` it was given in `ref_as`, and each
   item gets its own ref or its own refusal. The batch lands as one commit.
 
   Background:
@@ -20,7 +20,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "derived_from": ["$survey"]}},
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "derived_from": ["$survey"]},
         "items": [
           {"type": "source", "title": "Quay survey", "ref_as": "survey", "parent": null},
           {"title": "Robin: gauge 3 reads 40 cm high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
@@ -52,7 +52,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]}},
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]},
         "items": [
           {"title": "Robin: gauge 3 reads 40 cm high", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
           {"title": "Robin: the berth floods", "ref_as": "berth", "fields": {"derived_from": null}, "body": "## Observed\nBerth 2 flooded.\n"},
@@ -73,7 +73,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"parent": "project/7"},
+        "parent": "project/7",
         "items": [
           {"type": "assessment", "title": "The quay needs raising", "fields": {"source_lost": "fixture", "depends_on": ["$tide"]}, "body": "## Why\nThe tide rises.\n"},
           {"type": "assessment", "fields": {"source_lost": "fixture"}, "title": "Spring tides are rising", "ref_as": "tide", "body": "## Why\nThe gauges say so.\n"},
@@ -94,7 +94,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "assessment", "parent": "project/7"},
+        "type": "assessment", "parent": "project/7",
         "items": [
           {"title": "The quay needs raising", "ref_as": "quay", "fields": {"contradicts": ["$keep"]}, "body": "## Why\nIt floods.\n"},
           {"title": "The quay can stay", "ref_as": "keep", "fields": {"contradicts": ["$quay"]}, "body": "## Why\nIt drains.\n"}
@@ -113,7 +113,7 @@ Feature: File many entities in one call
     And the agent calls "create" with:
       """
       {
-        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]}},
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]},
         "items": [
           {"title": "Robin: gauge 3 reads 40 cm high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
           {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$gauge"]}, "body": "## Why\nIt floods.\n"}
@@ -123,7 +123,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]}},
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/quay-survey"]},
         "items": [
           {"title": "Robin: gauge 3 reads 40 cm high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
           {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$gauge"]}, "body": "## Why\nIt floods.\n"}
@@ -144,7 +144,24 @@ Feature: File many entities in one call
     And the refusal field "hint" contains "one: type="
     And "assessment/1" does not exist
 
-  Scenario: Each item carries its own attached file, and defaults.attach is the one an item without its own takes
+  @bug:a2kay-wl94.23
+  Scenario Outline: What belongs to one entity is refused beside items, whichever it is
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "parent": "project/7", <own>, "items": [{"title": "Robin: gauge 3 reads 40 cm high"}]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "items"
+    And "observation/robin-gauge-3-reads-40-cm-high" does not exist
+
+    Examples:
+      | own                                    |
+      | "title": "One more"                    |
+      | "id": "one-more"                       |
+      | "body": "## Observed\nOne more.\n"     |
+      | "transcript": "[09:00:12] owner: hi"   |
+
+  Scenario: Each item carries its own attached file, and the call's top-level attach is the one an item without its own takes
     Given a local file "survey-a.txt" containing:
       """
       Berth 4 needs new fenders.
@@ -160,7 +177,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "source", "attach": "cover.txt"},
+        "type": "source", "attach": "cover.txt",
         "items": [
           {"title": "Berth 4 survey", "id": "berth-4", "attach": {"local_file": "survey-a.txt", "role": "transcript"}},
           {"title": "Berth 7 survey", "id": "berth-7", "attach": "survey-b.txt"},
@@ -188,7 +205,7 @@ Feature: File many entities in one call
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "source"},
+        "type": "source",
         "items": [
           {"title": "Berth 4 survey", "id": "berth-4", "attach": "survey-a.txt"},
           {"title": "Host notes", "id": "host-notes", "attach": "host-keys.txt"}

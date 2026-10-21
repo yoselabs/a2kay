@@ -15,8 +15,9 @@ of ``list_tools()`` with unset members left out:
 - kernel kinds renamed (ADR 0053): update's example names an ``observation``, five bytes more;
 - a body from a local file (a2kay-6x01.1): ``body_file`` on create and update, paid for by leaving
   ``"default": null`` out of every schema (600 B) and descriptions on one line, 12,006 B;
-- batch writes (ADR 0061): ``create`` takes ``items`` and ``defaults`` (``SNAPSHOT``); the budget moves up, the
-  first raise: one call instead of hundreds pays for itself in the first filing job.
+- batch writes (ADR 0061): ``create`` takes ``items``, the call's own type, parent, fields and attach being their
+  defaults (``SNAPSHOT``); the budget moves up, the first raise:
+  one call instead of hundreds pays for itself in the first filing job.
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.

@@ -176,7 +176,7 @@ Feature: Log an observation
     When the agent calls "create" with:
       """
       {
-        "defaults": {"type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}},
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]},
         "items": [
           {"title": "Robin: crane stalled at dawn", "body": "## Observed\ncrane stalled at dawn.\n"},
           {"title": "Robin: pump three failed", "body": "## Observed\npump three failed.\n"},
