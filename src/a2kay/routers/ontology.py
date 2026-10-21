@@ -150,6 +150,19 @@ class OntologyRouter(verb.Router):
         ``definition``, not ``schema`` — the CLI reserves ``--schema``.)
         file_pattern collisions raise; cardinality
         fields are passed through unchanged.
+
+        Before adding a kind, climb the admission ladder: a new idea lands on the lowest rung that holds it.
+
+        1. A field value or tag: a state, a role, a purpose.
+        2. A list that declares its item fields: groceries, bicycles.
+        3. An aspect of an existing kind: the plugin's own prefixed fields on that kind's entity.
+        4. A kind.
+
+        A kind must pass three gates: it stays for the instance's whole life; a question an agent must answer
+        needs it; it differs from its nearest kind by what it is, not by purpose or owner. And it needs one
+        reason: another kind links to it as itself; the engine enforces something only it has; agents would
+        misfile it otherwise. Name the kind's ``group`` (the plugin says what each group is for) and, if agents
+        ask it the same question often, up to three ``routes``: ``{ask, verb, args}`` calls the contract test runs.
         """
         self._guard_meta_schema(definition)
         new_schema = EntityType.model_validate(definition)
@@ -159,7 +172,10 @@ class OntologyRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("ontology.update")
     async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
-        """Patch fields on an existing type. Full body replaces; missing keys preserved."""
+        """Patch fields on an existing type. Full body replaces; missing keys preserved.
+
+        A patch that makes a new kind climbs the admission ladder first: see ``register``.
+        """
         existing = self._store.get(type_)
         # The merge base is the type's WRITTEN form — the same dict the `.yml` holds —
         # so a patch keys against what `describe` showed and what a human would edit.

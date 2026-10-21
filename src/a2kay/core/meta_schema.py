@@ -99,6 +99,23 @@ META_SCHEMA: dict[str, Any] = {
         # How an entity of this kind is usually written; `describe` returns it
         # (kinds-without-templates).
         "guidance": {"type": "string"},
+        # The word that files the kind in `intro`'s first screen (ADR 0067); the plugin says what each group is for.
+        "group": {"type": "string", "minLength": 1},
+        # The calls that answer the kind's everyday questions, shown by `intro(kind=…)` (ADR 0067): data, so each
+        # surface spells them. `_route_reasons` holds the count; the loader checks what a route names exists.
+        "routes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["ask", "verb"],
+                "additionalProperties": False,
+                "properties": {
+                    "ask": {"type": "string", "minLength": 1},
+                    "verb": {"type": "string", "minLength": 1},
+                    "args": {"type": "object"},
+                },
+            },
+        },
         # The declared file shape (shape-and-convert); required on a file kind.
         "shape": {"enum": ["leaf", "container"]},
         "storage": {"enum": ["inline"]},
@@ -222,7 +239,19 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_unique_reasons(raw))
     reasons.extend(_time_reasons(raw))
     reasons.extend(_summary_reasons(raw))
+    reasons.extend(_route_reasons(raw))
     return reasons
+
+
+#: Most routes a kind declares: they ride in every `intro(kind=…)` of it.
+ROUTES_MAX = 3
+
+
+def _route_reasons(raw: dict[str, Any]) -> list[str]:
+    """A kind declares at most :data:`ROUTES_MAX` routes."""
+    routes = raw.get("routes")
+    count = len(cast("list[object]", routes)) if isinstance(routes, list) else 0
+    return [f"routes:{count} routes — a kind declares at most {ROUTES_MAX}"] if count > ROUTES_MAX else []
 
 
 #: Most fields a kind's `summary` may name: a row stays one short string.

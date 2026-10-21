@@ -218,7 +218,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent attaches "{name}" to "{ref}" with the version it read` | implemented | the same, using the remembered version (may be refused) |
 | `the agent reads attachment "{name}" of "{ref}" as text` | implemented | `attachment` with `format: text` |
 | `the local file "{name}" now contains:` + docstring | implemented | rewrites a desk file |
-| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro` map |
+| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro(kind=…)` result (an MCP spelling: `find(…)`) |
 | `the agent reads "{ref}"` | implemented | `read` of `ref` (may be refused); remembers its version |
 | `the agent reads resource "{uri}"` | implemented | MCP `resources/read`; the result is `{"text": ...}`, a failure is the refusal |
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |

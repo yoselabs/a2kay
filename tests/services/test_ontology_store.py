@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec, IdSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec, RouteSpec
 from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.services.ontology_store import OntologyStore
 
@@ -384,3 +384,34 @@ def test_registering_a_kind_whose_field_clashes_is_refused_and_writes_nothing(tm
         store.upsert(_kind_with("requirement", "decided_by", "string"))
 
     assert not (tmp_path / "requirement.yml").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "verb", "problem"),
+    [
+        ({"type": "project", "where": {"status": "@live"}}, "find", None),
+        ({"type": "project", "where": {"status!=": "done"}}, "find", None),
+        ({"type": "ghost"}, "find", "ghost"),
+        ({"type": "project", "where": {"phase": "x"}}, "find", "phase"),
+        ({"type": "project", "where": {"status": "@open"}}, "find", "@open"),
+        ({"type": "project"}, "create", "not a read verb"),
+    ],
+)
+def test_a_route_naming_what_the_ontology_lacks_is_a_load_finding(
+    tmp_path: Path, args: dict[str, object], verb: str, problem: str | None
+) -> None:
+    """The closed world: a route naming a kind, field or class that is not there is a finding, not a silent miss."""
+    status = FieldSpec(name="status", enum=("scoping", "done"), classes={"live": ("scoping",)})
+    routed = _project().model_copy(
+        update={"when_to_use": "x", "fields": (*_project().fields, status), "routes": (RouteSpec(ask="Live", verb=verb, args=args),)}
+    )
+    OntologyStore(dir_=tmp_path).upsert(routed)
+
+    fresh = OntologyStore(dir_=tmp_path)
+    fresh.load()
+
+    findings = [f for f in fresh.load_findings() if f.startswith("project:route")]
+    if problem is None:
+        assert findings == []
+    else:
+        assert len(findings) == 1 and problem in findings[0], findings

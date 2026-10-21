@@ -252,7 +252,7 @@ class Agent:
         """Call `tool` as `actor`; the result, or the refusal, becomes the one steps see.
 
         The result is the structured value plus `notices`, the text blocks after the first.
-        A `find` remembers its rows, a `read` its version, an `intro` its map.
+        A `find` remembers its rows, a `read` its version, an `intro(kind=…)` its routes.
         """
         if tool == "find" and args.get("text") and not self.extra.get("cold_index"):
             self.warm_index()
@@ -271,7 +271,7 @@ class Agent:
             version = str(out["meta"]["version"])
             self.read_versions[str(args["ref"])] = self.read_versions[str(out["ref"])] = version
             self.last_read_version = version
-        elif tool == "intro" and "map" in out:
+        elif tool == "intro" and ("kind" in out or "kinds" in out):
             self.intro = out
         elif tool == "attachment" and "lines" in out:
             self.attachment_reads.append(out)

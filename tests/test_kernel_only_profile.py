@@ -26,7 +26,8 @@ def test_intro_works_on_kernel_only_vault_with_handwritten_profile(tmp_path: Pat
     out = run(c.meta_router.intro())
     # intro assembles from the kernel; a kernel-plugin vault still has one.
     assert out is not None
-    assert out.ontology is not None  # kernel kinds are advertised
+    assert out.groups is not None  # kernel kinds are advertised
+    assert out.user is not None and out.user.name
 
 
 def test_reconcile_does_not_flag_handwritten_profile(tmp_path: Path) -> None:

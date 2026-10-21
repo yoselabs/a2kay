@@ -1,4 +1,5 @@
 name: observation
+group: record
 id: {type: slug}
 # Filed under the month it happened, read from `date` when it is created (ADR 0055); a later
 # change of `date` does not move the file.

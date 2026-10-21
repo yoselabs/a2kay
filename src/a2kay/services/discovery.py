@@ -15,44 +15,40 @@ L0 manifest still tells the agent more exists.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-
-from partial_time import format_interval
 
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
 from a2kay.core.coerce import str_seq
+from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.link import Link
+from a2kay.core.plugin_groups import plugin_groups
+from a2kay.core.routes import cli_call, mcp_call
 from a2kay.core.schema import children_of
 from a2kay.core.sensitivity import FULL, level_of
 from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
-from a2kay.services.addressing import ref_of
 from a2kay.services.asks import open_asks
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_fields
-from a2kay.services.graph_store import Predicate, Sort
 from a2kay.services.ontology_store import require_type
 from a2kay.wire.models import (
     AskLine,
     AsksSection,
     ConstitutionSection,
     CopilotSection,
+    GroupLine,
     InlineCount,
     KindAspect,
     KindBody,
     KindField,
     KindLink,
     KindStructure,
-    MapKind,
-    MapSection,
     ProfileBacklink,
     ProfileStaleness,
     ProfileSuggestResult,
     RecentEntity,
-    RecentRow,
     RefTitle,
     Route,
     SkillLine,
@@ -65,7 +61,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection
     from pathlib import Path
 
     from a2kay.core.constitution import Constitution
@@ -73,7 +69,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphReads, Node
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 _L0_PROSE_CHARS = 600
@@ -144,10 +140,16 @@ def _is_stub(vault: Path, rel: str) -> bool:
 
 
 def copilot_section(layout: VaultLayout, *, detail: bool = False) -> CopilotSection:
+    """The owner's own per-vault prompt (``.a2kay/prompt.md``); nothing when it is absent, empty or the stock stub.
+
+    The stub a fresh vault is seeded with says only "call intro", which the caller already did (ADR 0067)."""
     path = layout.prompt_path
     if not path.exists():
         return CopilotSection(text=None)
-    return CopilotSection(text=_truncate(constitution_svc.without_comments(path.read_text(encoding="utf-8")).strip(), detail=detail))
+    text = constitution_svc.without_comments(path.read_text(encoding="utf-8")).strip()
+    if not text or text == constitution_svc.without_comments(PROMPT_STUB).strip():
+        return CopilotSection(text=None)
+    return CopilotSection(text=_truncate(text, detail=detail))
 
 
 _FIX_MISSING = (
@@ -206,91 +208,37 @@ def _self_person(graph: GraphReads, visibility: Visibility) -> RefTitle | None:
     return RefTitle(ref=f"{found[0].type}/{found[0].id}", title=found[0].title)
 
 
-#: Kinds the map lists at L0; L1 lists every kind with an entity.
-MAP_KINDS_L0 = 6
-#: Recent entities per kind on the map, at L0 and at L1.
-MAP_RECENT = (2, 5)
 #: The class of a status enum whose values are "live" (mcp-wire-v2 D17).
 LIVE = "live"
 #: The class of a status enum whose values are still to be handled — the inbox.
 OPEN = "open"
 
+#: Where the first screen files a kind that names no group: no kind is hidden from it.
+OTHER_GROUP = "other"
 
-def _lifecycle_field(schema: EntityType | None, class_name: str) -> FieldSpec | None:
-    """The kind's field whose lifecycle classes include ``class_name``: ``status`` first."""
-    if schema is None:
-        return None
-    fields = sorted(schema.fields, key=lambda f: f.name != "status")
-    return next((f for f in fields if f.classes and class_name in f.classes), None)
-
-
-def map_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False, visibility: Visibility) -> MapSection:
-    """The vault's shape from the graph, on each call: kinds by count, live and recent, and
-    the one call for each everyday question this vault can answer (no LLM, no job, no state).
-    Counted and listed over what ``visibility`` admits only."""
-    counts: dict[str, int] = {}
-    for n in graph.all_nodes(visibility=visibility):
-        if n.derived_from is None and n.type in ontology.schemas:
-            counts[n.type] = counts.get(n.type, 0) + 1
-    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    shown = ranked if detail else ranked[:MAP_KINDS_L0]
-    recent_n = MAP_RECENT[1] if detail else MAP_RECENT[0]
-    kinds: list[MapKind] = []
-    for kind, count in shown:
-        schema = ontology.schemas.get(kind)
-        live_field = _lifecycle_field(schema, LIVE)
-        live = None
-        if live_field is not None and live_field.classes is not None:
-            members = tuple(live_field.classes[LIVE])
-            live = len(graph.match_uris(type_=kind, predicates=[Predicate(live_field.name, "=", "any", members)], visibility=visibility))
-        rows, _total = graph.query_page(type_=kind, sort=Sort("when", "when", descending=True), limit=recent_n, visibility=visibility)
-        recent = [RecentRow(ref=ref_of(n.uri), title=n.title, when=_when(n)) for n, _ in rows]
-        kinds.append(MapKind(kind=kind, count=count, live=live, recent=recent))
-    return MapSection(kinds=kinds, routes=routes(ontology, [k for k, _ in ranked]))
+#: The first screen's pointer to the parent a write files under (ADR 0067): the evidence is that agents
+#: found the project by a name they were given and never by a search, until a recents list stood in for one.
+FIND_FIRST = (
+    "Find the project, person or org you file under with find(type=…, text=…) before reading or creating under it; never guess a ref."
+)
+#: And to what a first create of a kind needs.
+NEXT = "Before a first create of a kind, intro(kind=[a,b]); a refused write names its fix."
 
 
-def _when(node: Node) -> str | None:
-    return format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None
+def groups_section(ontology: OntologyStore) -> list[GroupLine]:
+    """The kinds by group, names only: the plugins' groups in their order, then any group a kind names alone, then ``other``.
 
-
-def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route]:
-    """One route per everyday question this vault can answer, each a call written out.
-
-    A route is rendered only when every kind, field and lifecycle class it names exists
-    here; a contract test runs every rendered call (mcp-surface).
-    """
-    schemas = ontology.schemas
-    out = [
-        Route(ask="Who is the owner?", call='intro(sections=["user"])'),
-        Route(ask="What is new lately?", call='find(order="-when", limit=10)'),
-    ]
-    live_kind = next((k for k in kinds_by_count if _lifecycle_field(schemas.get(k), LIVE) is not None), None)
-    if live_kind is not None:
-        field = _lifecycle_field(schemas.get(live_kind), LIVE)
-        assert field is not None  # noqa: S101 — found just above
-        out.append(Route(ask="What is live now?", call=f'find(type="{live_kind}", where={{"{field.name}": "@{LIVE}"}}, order="-when")'))
-    inbox = _lifecycle_field(schemas.get("inbox"), OPEN)
-    if inbox is not None:
-        out.append(Route(ask="What is in the inbox?", call=f'find(type="inbox", where={{"{inbox.name}": "@{OPEN}"}}, order="when")'))
-    latest = next((k for k in ("journal", "conversation") if k in schemas), None)
-    if latest is not None:
-        out.append(Route(ask=f"The latest {latest}", call=f'find(type="{latest}", order="-when", limit=1)'))
-    out.append(
-        Route(
-            ask="Open an old code (R189, P160) or a name; a code is an alias, not an id: research/189 is another entity",
-            call='find(text="R189")',
-        )
-    )
-    out.append(
-        Route(
-            ask="A question in your words, and other wordings of it; rows show passages (read(ref, section) opens one) and links",
-            call='find(text=["what did we decide about caching", "cache TTL decision"])',
-        )
-    )
-    top = next(iter(kinds_by_count), None) or next(iter(sorted(schemas)), None)
-    if top is not None:
-        out.append(Route(ask=f"What fields does a {top} have?", call=f'intro(kind="{top}")'))
-    return out
+    A kind says its ``group``; the plugin says what the group is for. Every kind is named once, so a kind
+    whose file declares none is still on the first screen, in ``other``. What a kind is for is
+    ``intro(kind=…)``'s to say, and an agent reads that before a first create anyway."""
+    about = plugin_groups(ontology.installed_plugins())
+    members: dict[str, list[str]] = {}
+    for name in sorted(ontology.schemas):
+        members.setdefault(ontology.schemas[name].group or OTHER_GROUP, []).append(name)
+    order = [g for g in about if g in members]
+    order += sorted(g for g in members if g not in about and g != OTHER_GROUP)
+    order += [OTHER_GROUP] if OTHER_GROUP in members else []
+    return [GroupLine(group=g, about=about.get(g), kinds=" ".join(members[g])) for g in order]
 
 
 def kind_structure(
@@ -300,6 +248,7 @@ def kind_structure(
     constitution: Constitution | None = None,
     omit_base: bool = False,
     sent: set[str] | None = None,
+    cli: bool = False,
 ) -> KindStructure:
     """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
 
@@ -314,6 +263,8 @@ def kind_structure(
 
     ``sent`` holds the constitution sections an earlier kind of the same call already carried: a section
     in it is left out here, and the ones this kind adds are put in it (a2kay-wl94.4).
+
+    ``routes`` are the calls the kind declares, spelled for the caller: a terminal reads ``cli``.
     """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
@@ -356,6 +307,7 @@ def kind_structure(
         ]
         or None,
         constitution="\n\n".join(scoped) or None,
+        routes=[Route(ask=r.ask, call=cli_call(r) if cli else mcp_call(r)) for r in schema.routes] or None,
     )
 
 
@@ -535,22 +487,12 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
     return lines
 
 
-@dataclass(frozen=True)
-class Catalogue:
-    """The menu joined to the counts: one row per file kind, and the kinds with nothing yet."""
-
-    ontology: list[TypeLine]
-    empty: list[str]
-
-
-def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False, visibility: Visibility) -> Catalogue:
-    """:func:`ontology_section` with each row's entity count, inline items under their owner.
+def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False, visibility: Visibility) -> list[TypeLine]:
+    """:func:`ontology_section` with each row's entity count, inline items under their owner (``sections=["ontology"]``).
 
     One enumeration for the menu and the counts (06-orientation §4.3), so a kind cannot
     have a row and no count, or a count and no row: an inline kind is
-    counted under the field that holds it, never as a row. Every registered kind keeps
-    its row — a fresh vault routes by them — and the ones with no entity are also named
-    in ``empty``.
+    counted under the field that holds it, never as a row. Every registered kind keeps its row.
     """
     counts: dict[str, int] = {}
     for n in graph.all_nodes(visibility=visibility):
@@ -565,16 +507,19 @@ def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: boo
             if counts.get(str(f.node_kind), 0)
         ]
         line.items = items or None
-    return Catalogue(ontology=lines, empty=sorted(line.name for line in lines if not line.count))
+    return lines
 
 
-def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = False) -> AsksSection:
-    """Questions the system is waiting on the owner for (asks).
+def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = False) -> AsksSection | None:
+    """Questions the system is waiting on the owner for (asks); ``None`` when there are none.
 
+    An unanswered ask is the one thing the first screen must not hide, and an empty list is noise.
     L0 reports the count, which is enough to prompt; L1 (``detail=True``) lists them,
     oldest first, capped like the other list sections.
     """
     asks = open_asks(graph)
+    if not asks:
+        return None
     if not detail:
         return AsksSection(total=len(asks))
     lines = [AskLine(id=a.id, question=a.question, about=a.about, asked_by=a.asked_by) for a in asks[:max_entities]]
@@ -685,38 +630,30 @@ def profile_suggestion(
 
 
 def constitution_section(layout: VaultLayout, plugins: Collection[str], *, detail: bool = False) -> ConstitutionSection | None:
-    """The ingestion-constitution spine for `intro` (ingestion-constitution, ADR 0056).
-
-    Returns the `global` rules in the order an agent reads them (a2kay's own, then the installed
-    ``plugins``' from the shipped code, then the vault's own file) + the non-`global` scope headings of
-    the plugins and the vault. The scoped bodies are the write-time slice (`intro(kind=…)`), deliberately
-    not inlined here. Nothing to send yields `None` (a missing constitution file is not an error).
+    """The ``global`` rules `intro` sends, in the order an agent reads them (ADR 0056, 0067): the installed
+    ``plugins``' brief, shipped with a2kay, then the vault's own file. The scoped bodies are the write-time
+    slice (`intro(kind=…)`), deliberately not inlined here. Nothing to send yields `None`.
     """
     shipped = constitution_svc.plugin_rules(plugins)
     own = constitution_svc.read(layout.constitution_path)
-    engine_rules = constitution_svc.ENGINE_RULES.strip() if constitution_svc.engine_enabled(layout.vault_root) else None
-    if shipped.is_empty and own.is_empty and engine_rules is None:
+    if shipped.global_body is None and own.global_body is None:
         return None
     return ConstitutionSection(
-        engine_rules=engine_rules,
         plugin_rules=_truncate(shipped.global_body, detail=detail) if shipped.global_body is not None else None,
         vault_rules=_truncate(own.global_body, detail=detail) if own.global_body is not None else None,
-        scopes=sorted({*shipped.sections, *own.sections}),
     )
 
 
 __all__ = [
-    "Catalogue",
     "catalogue_section",
     "connect_pitch",
     "constitution_section",
     "copilot_section",
     "field_definition",
+    "groups_section",
     "kind_structure",
-    "map_section",
     "ontology_section",
     "profile_suggestion",
-    "routes",
     "skills_section",
     "stats_section",
     "unindexed_files",

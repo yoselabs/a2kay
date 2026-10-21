@@ -1,4 +1,5 @@
 name: research
+group: work
 id: {type: number}
 file_pattern: Researches/{id:03}-{slug}/readme.md
 when_to_use: "An inquiry into a question. An undertaking is a project."
@@ -34,3 +35,10 @@ fields:
   - name: stages
     type: list[string]
     required: false
+routes:
+  - ask: The latest research
+    verb: find
+    args: {type: research, order: -when, limit: 5, rows: compact}
+  - ask: Which research is open
+    verb: find
+    args: {type: research, where: {status: "@open"}, order: -when, rows: compact}

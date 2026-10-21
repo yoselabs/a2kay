@@ -12,7 +12,8 @@ and git versions.
 
 Two sources, sent in this order (ADR 0056): the rules the installed plugins ship
 (``plugin_rules``: the kernel's brief and scoped rules, read from the installed a2kay, never
-copied into a vault), then the vault's own file, which holds only its owner's rules.
+copied into a vault), then the vault's own file, which holds only its owner's rules. a2kay sends no rules of its
+own (ADR 0067): the admission ladder is in the ontology-editing verbs' help, and a refused write names its fix.
 
 Stateless: re-read per call (the files are small, edits rare); nothing is persisted or
 derived. Headings other than ``global`` are matched verbatim by consumers — the parser
@@ -29,49 +30,12 @@ from typing import TYPE_CHECKING
 
 from any_markdown import Markdown
 
-from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.vault_config import read_vault_config
-
 if TYPE_CHECKING:
     from collections.abc import Collection
 
 GLOBAL_SCOPE = "global"
 #: The plugin every other builds on: its rules come first.
 KERNEL_PLUGIN = "kernel"
-
-#: a2kay's own constitution (ADR 0042 item 12): what the engine tells every agent before the
-#: plugins' and the vault's rules. A vault switches it off with ``engine_constitution: false`` in its config.
-ENGINE_RULES = """\
-## The admission ladder
-
-A new idea lands on the lowest rung that holds it:
-
-1. A field value or tag: a state, a role, a purpose.
-2. A list that declares its item fields: groceries, bicycles.
-3. An aspect of an existing kind: the plugin's own prefixed fields on that kind's entity.
-4. A kind.
-
-A kind must pass three gates:
-
-- It stays for the instance's whole life.
-- A question an agent must answer needs it.
-- It differs from its nearest kind by what it is, not by purpose or owner.
-
-And it needs one reason: another kind links to it as itself; the engine enforces something only it has; agents would misfile it otherwise.
-
-## Writing entities
-
-Each rule is checked before a write lands; `intro(kind=…)` has a kind's own.
-
-- Title: plain text, no link markup.
-- Links store `[[type/id|label]]`, never a path; write `type/id`, a name or handle (`[[ADR 0007]]`).
-- A label is the target's title, alias or handle, not its kind (`|observation`), status (`|refused`)
-  or evidence (`|WBS`); to cite briefly, alias the target.
-- A link field may name what is not created yet: it binds when it appears. A body `[[link]]` must bind now.
-- A kind that expects a body is refused without one.
-- One title per kind, one alias or handle, under a parent: `find` before creating.
-- A field's value goes in that field, not `extra`.
-"""
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
@@ -160,15 +124,6 @@ def plugin_rules(plugins: Collection[str]) -> Constitution:
         if (p := _plugin_constitution(name)).is_file()
     ]
     return parse("\n\n".join(texts))
-
-
-def engine_enabled(vault_root: Path) -> bool:
-    """Whether the vault leaves a2kay's own constitution in (``engine_constitution`` in its config).
-    A malformed config leaves it on: intro must still orient an agent in a vault with a broken file."""
-    try:
-        return read_vault_config(vault_root).engine_constitution
-    except InvalidArgumentError:
-        return True
 
 
 def read(path: Path) -> Constitution:

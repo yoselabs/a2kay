@@ -1,4 +1,5 @@
 name: journal
+group: record
 id: {type: date}
 root_pattern: "Journals/{yyyy}/{mm}/{id}.md"
 file_pattern: "{parent_path}/journal/{yyyy}/{mm}/{id}.md"

@@ -1,4 +1,5 @@
 name: org
+group: people
 id: {type: number}
 file_pattern: Orgs/{id:03}-{slug}/README.md
 when_to_use: An organization you work with (client, vendor, partner).

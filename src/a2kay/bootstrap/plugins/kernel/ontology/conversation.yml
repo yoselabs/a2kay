@@ -1,4 +1,5 @@
 name: conversation
+group: record
 id: {type: instant}
 file_pattern: "Conversations/{yyyy}/{mm}/{id}.md"
 when_to_use: >-
@@ -94,3 +95,10 @@ conditions:
     require: [thread, ended_at]
   - when: {medium: [call, meeting]}
     warn: [thread]
+routes:
+  - ask: The latest calls and meetings
+    verb: find
+    args: {type: conversation, order: -when, limit: 5, rows: compact}
+  - ask: Which conversations still need their minutes
+    verb: find
+    args: {type: conversation, where: {minutes: pending}, order: -when, rows: compact}

@@ -1,4 +1,5 @@
 name: list
+group: work
 id: {type: slug}
 root_pattern: "Lists/{slug}/README.md"
 file_pattern: "{parent_path}/lists/{slug}/README.md"

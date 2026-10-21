@@ -1,13 +1,12 @@
 ## global
 
-This is an analyst's notebook: observations are logged as they happen, assessments are what we
-judge from them, and options, decisions, questions and experiments are what we do about it.
-Documents are ours (`doc`), theirs (`source`), a `conversation` or not yet sorted (`inbox`).
-What a person said is an observation `attributed_to` them, never an assessment.
+An observation is dated and attributed, what someone said or did, even when hedged: a person's claim is an observation `attributed_to` them, never an assessment.
+An assessment is our own judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
+A call is a `conversation` (write its minutes), a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
 A rule that does not fit what you file: call `feedback`; never invent a value.
 
 <!-- The kernel plugin's rules. a2kay sends them from this file, as installed, to every vault
-     with the kernel: after a2kay's own rules (the admission ladder, how to write entities),
+     with the kernel: first on the first screen,
      before the vault's own `.a2kay/constitution.md`. Never copied into a vault (ADR 0056), so a
      rule changed here reaches every vault on the next release. A comment like this one is
      never sent to an agent. -->

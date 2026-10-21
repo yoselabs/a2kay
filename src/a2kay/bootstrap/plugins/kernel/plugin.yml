@@ -3,6 +3,14 @@ description: >-
   Neutral, universal starter ontology installed by default. Soft ids, sensible
   folders — a fresh vault feels like a real knowledge base out of the box with
   no strings attached to any particular user's conventions.
+# What each `group:` a kind names is for: `intro`'s first screen files the kinds under these words, in this order
+# (ADR 0067). A kind that names none falls in `other`.
+groups:
+  record: what happened, arrived or was written
+  reasoning: what we judge, and what we do about it
+  work: what we are doing
+  people: who
+  system: the owner, and the system's questions to them
 kinds:
   - person
   - project

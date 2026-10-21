@@ -312,7 +312,10 @@ class _Run:
             self._refuse("body", anchor, reason, self._views(u for u, _ in several))
             return
         near = closest(anchor, {n.uri: n.title for n in self._visible() if n.title})
-        reason = f"body: [[{anchor}]] names no entity — create it first, link one that exists, or drop the brackets"
+        reason = (
+            f"body: [[{anchor}]] names no entity — a body link must name an entity that exists (a link field may name one not yet "
+            "created): create it first, link one that exists, or drop the brackets"
+        )
         self._refuse("body", anchor, reason, self._views(u for u, _ in near))
 
     def _wait(self, link: Link, spec: FieldSpec, where: str) -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from typing import TYPE_CHECKING
 
 import pytest
@@ -257,3 +258,16 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
     )
     assert out.severity == "warn"
     assert any(w.check == "type_coerce" for w in out.warnings)
+
+
+def test_the_admission_ladder_is_taught_where_a_kind_is_added_not_in_every_agents_first_screen() -> None:
+    """Adding a kind is the owner's act at a terminal (ADR 0067): its help carries the ladder and the three gates."""
+    doc = inspect.getdoc(OntologyRouter.register) or ""
+    for taught in (
+        "admission ladder",
+        "lowest rung that holds it",
+        "A kind must pass three gates",
+        "differs from its nearest kind by what it is",
+    ):
+        assert taught in doc, taught
+    assert "admission ladder" in (inspect.getdoc(OntologyRouter.update) or "")

@@ -1,8 +1,8 @@
 """Every name an agent is told resolves to something it can use (mcp-wire-v2 D12.4).
 
 mcp-surface: "A tool description names only tools an agent can call". Scanned: the tool
-descriptions, the connect-time instructions, ``intro().user.fix``, every rendered
-``intro().map.routes[].call``, and every catalogue hint — the class hints of the error
+descriptions, the connect-time instructions, ``intro().user.fix``, the first screen's ``find_first`` and ``next``,
+every kind's rendered ``routes[].call``, and every catalogue hint — the class hints of the error
 catalogue and every literal ``hint=`` in the source. In each, an identifier in backticks or
 followed by ``(`` must be one of the eight tools, a parameter of one, or a registered kind
 or field (a field includes the names every kind answers to in a filter: ``when``, ``id``,
@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.routes import mcp_call
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.discovery import connect_pitch
@@ -122,10 +123,12 @@ def _strings(c: Components) -> Iterator[tuple[str, str]]:
     yield "instructions", connect_pitch(c.entity_store, c.graph, visibility=FULL)
     intro = asyncio.run(c.meta_router.intro())
     assert intro.user is not None
-    assert intro.map is not None
     yield "intro.user.fix", intro.user.fix or ""
-    for route in intro.map.routes:
-        yield f"route {route.ask!r}", route.call
+    yield "intro.find_first", intro.find_first or ""
+    yield "intro.next", intro.next or ""
+    for kind, schema in sorted(c.ontology.schemas.items()):
+        for route in schema.routes:
+            yield f"route {kind}: {route.ask!r}", mcp_call(route)
     yield from (("hint " + where, text) for where, text in _class_hints())
     yield from (("hint " + where, text) for where, text in _literal_hints())
 

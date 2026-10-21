@@ -8,8 +8,6 @@ is left alone, so a newer vault opens in an older a2kay.
 repo vault in the sense that matters for placement: it holds exactly one project, the root,
 which carries the description and the one-off facts, and the kinds that live under a project
 nest under it.
-
-``engine_constitution: false`` leaves a2kay's own constitution out of ``intro`` (ADR 0042 item 12).
 """
 
 from __future__ import annotations
@@ -40,7 +38,6 @@ class VaultConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     root: str | None = None
-    engine_constitution: bool = True
 
     @field_validator("root")
     @classmethod

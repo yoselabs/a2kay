@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
@@ -17,11 +16,14 @@ if TYPE_CHECKING:
 # --- copilot ----------------------------------------------------------------
 
 
-def test_copilot_reads_prompt_stub(vault: Vault) -> None:
+def test_copilot_is_not_the_stock_stub_but_is_the_owners_text(vault: Vault) -> None:
     layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    section = discovery.copilot_section(layout)
-    assert section.text is not None
-    assert "intro" in section.text
+    assert layout.prompt_path.exists()  # a fresh vault is seeded with the stock text, which says only "call intro"
+    assert discovery.copilot_section(layout).text is None
+    layout.prompt_path.write_text("", encoding="utf-8")
+    assert discovery.copilot_section(layout).text is None
+    layout.prompt_path.write_text("<!-- note to self -->\n# Conventions\n\nThe berth comes first.\n", encoding="utf-8")
+    assert discovery.copilot_section(layout).text == "# Conventions\n\nThe berth comes first."
 
 
 def test_copilot_none_when_prompt_absent(vault: Vault) -> None:
@@ -96,21 +98,6 @@ def test_user_stub_distilled_falls_back_to_kernel(vault: Vault) -> None:
     (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\ntype: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
     section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.text == "kernel body"
-
-
-# --- map --------------------------------------------------------------------
-
-
-def test_map_recency_ignores_file_mtime(vault: Vault) -> None:
-    """A checkout resets every mtime; `recent` reads the graph's domain time (`when`)."""
-    layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    run(entity.create(type_="inbox", id_="1", title="Older", fields={"arrived_at": "2026-01-01T09:00:00Z"}))
-    run(entity.create(type_="inbox", id_="2", title="Newer", fields={"arrived_at": "2026-02-01T09:00:00Z"}))
-    older = next(n for n in graph.all_nodes(visibility=FULL) if n.id == "1" and n.path)
-    assert older.path is not None
-    os.utime(layout.vault_root / older.path, (9_999_999_999, 9_999_999_999))  # newest file on disk
-    section = discovery.map_section(ontology, graph, visibility=FULL)
-    assert [r.ref for r in section.kinds[0].recent] == ["inbox/2", "inbox/1"]
 
 
 # --- skills -----------------------------------------------------------------

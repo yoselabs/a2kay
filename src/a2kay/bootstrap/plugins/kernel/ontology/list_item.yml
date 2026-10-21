@@ -1,4 +1,5 @@
 name: list_item
+group: work
 id: {type: number}
 handle: {format: "{n}", scope: parent}
 file_pattern: "{parent_path}/{id:04}-{slug}.md"

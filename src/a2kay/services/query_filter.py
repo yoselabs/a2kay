@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime, time
 from typing import TYPE_CHECKING, Any, cast
 
+from a2effect import AppError
 from partial_time import interval
 
 from a2kay.core.field_schema import TIME_FORMS
@@ -41,7 +42,7 @@ from a2kay.services.ontology_store import require_type
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
-    from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.core.schema import EntityType, FieldSpec, RouteSpec
 
 _KEY = re.compile(r"^(?P<field>[A-Za-z_][A-Za-z0-9_.]*?)(?P<op>>=|<=|!=|>|<)?$")
 _STAMPS = ("created", "updated")
@@ -397,6 +398,30 @@ def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> In
     )
 
 
+#: The verbs a kind's route may name: reading, never a write.
+ROUTE_VERBS = frozenset({"find", "intro", "read"})
+
+
+def route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
+    """Why a kind's ``route`` would not run on these kinds, or ``None``: the closed world, applied to a
+    declaration. A ``find`` route's ``type``, ``where`` and ``order`` go through the checks a ``find`` applies
+    (a kind, field or ``@class`` that is not there is refused); an ``intro`` route's kinds must exist."""
+    if route.verb not in ROUTE_VERBS:
+        return f"{route.verb!r} is not a read verb ({', '.join(sorted(ROUTE_VERBS))})"
+    try:
+        if route.verb == "find":
+            shape = QueryShape(schemas, route.args.get("type"))
+            compile_where(shape, route.args.get("where"))
+            compile_order(shape, route.args.get("order"))
+        elif route.verb == "intro":
+            named = route.args.get("kind")
+            for kind in [named] if isinstance(named, str) else named or []:
+                require_type(dict(schemas), kind)
+    except AppError as exc:
+        return str(exc)
+    return None
+
+
 def aspect_predicate(aspect: str, known: Collection[str], type_: str | None = None) -> Predicate:
     """The condition ``find(aspect=…)`` means: the entity has that aspect attached (``aspects`` lists it).
 
@@ -435,10 +460,12 @@ def compile_order(shape: QueryShape, order: str | None) -> Sort:
 __all__ = [
     "CLASS_PREFIX",
     "FILTER_COLUMNS",
+    "ROUTE_VERBS",
     "QueryShape",
     "aspect_predicate",
     "compile_order",
     "compile_where",
     "echo_where",
     "filtered_fields",
+    "route_problem",
 ]

@@ -32,11 +32,10 @@ Feature: List what is live, new or due
       """
 
   Scenario: The agent lists what is live, then narrows to a month and counts by status
-    When the agent calls "intro" with:
+    When the agent calls "find" with:
       """
-      {}
+      {"type": "decision", "where": {"status": "@live"}, "order": "-when"}
       """
-    And the agent runs the route "What is live now?"
     Then the results are "decision/4, decision/3, decision/2"
     When the agent calls "find" with:
       """

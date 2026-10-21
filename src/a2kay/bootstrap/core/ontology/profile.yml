@@ -1,4 +1,5 @@
 name: profile
+group: system
 id: {type: given}
 file_pattern: Profile/me.md
 when_to_use: Who the user is (identity kernel).

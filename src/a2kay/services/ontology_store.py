@@ -106,6 +106,18 @@ def base_fields() -> tuple[FieldSpec, ...]:
     return tuple(FieldSpec.model_validate(f) for f in raw.get("fields") or ())
 
 
+def _route_findings(schemas: dict[str, EntityType]) -> list[str]:
+    """A finding for each route of a kind that names a kind, field or class the ontology lacks (ADR 0067)."""
+    from a2kay.services.query_filter import route_problem  # noqa: PLC0415 — query_filter reads this module's `require_type`
+
+    return [
+        f"{name}:route:{route.ask!r}: {problem}"
+        for name, schema in schemas.items()
+        for route in schema.routes
+        if (problem := route_problem(schemas, route))
+    ]
+
+
 @functools.lru_cache(maxsize=1024)
 def _parse_kind(stem: str, data: bytes) -> tuple[EntityType | InlineKind | None, tuple[str, ...]]:
     """One ontology file's kind and its findings, from the file's name and bytes.
@@ -240,6 +252,7 @@ class OntologyStore:
             if not any(n == target or n.endswith(f".{target}") for n in schemas)
         )
         _refuse_field_clashes(schemas.values())
+        findings.extend(_route_findings(schemas))
         self._schemas, self._inline, self._aspects, self._load_findings = schemas, inline, aspects, findings
         self._installed = frozenset({*self._marker_plugins(), *(a.plugin for a in aspects.values())})
 

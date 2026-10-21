@@ -27,24 +27,29 @@ Feature: Get oriented in a vault I have never seen
       {"id": "3", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-08-03", "decided_by": "person/robin"}}
       """
 
-  Scenario: The agent reads the map and runs the route for its question
+  Scenario: The first screen names the kinds by group and says how to find what is filed under; a kind's route answers a question
     When the agent calls "intro" with:
       """
       {}
       """
-    Then the result matches:
+    Then the result field "groups.*.group" is "record, reasoning, work, people, system, other"
+    And the result field "groups.2.kinds" contains "project"
+    And the result field "find_first" contains "find(type="
+    And the result field "next" contains "intro(kind=["
+    And the result field "map" is not set
+    And the result field "ontology" is not set
+    When the agent calls "intro" with:
       """
-      {"map": {"kinds": [{"kind": "decision", "count": 3, "live": 2}]}}
+      {"kind": "project"}
       """
-    When the agent runs the route "What is live now?"
-    Then the results are "decision/3, decision/2"
+    And the agent runs the route "Which projects are live"
+    Then the results are "project/7"
 
   Scenario: Before writing, the agent learns one kind's fields and where it nests
     When the agent calls "intro" with:
       """
-      {}
+      {"kind": "decision"}
       """
-    And the agent runs the route "What fields does a decision have?"
     Then the result matches:
       """
       {"kind": {"kind": "decision", "fields": [{"name": "status", "enum": ["tentative", "accepted", "superseded", "reversed"]}]}}
@@ -109,22 +114,23 @@ Feature: Get oriented in a vault I have never seen
       {"user": {"status": "ok", "name": "Dana Reyes"}}
       """
 
-  Scenario: A kernel vault's rules open with the analyst's-notebook brief, and no note to the file's author is sent
+  Scenario: A kernel vault's first screen carries the kernel brief, and no note to the file's author is sent
     When the agent calls "intro" with:
       """
-      {"sections": ["copilot", "constitution"]}
+      {}
       """
-    Then the result field "constitution.plugin_rules" starts with "This is an analyst's notebook: observations are logged"
-    And the result field "constitution.plugin_rules" contains "Documents are ours (`doc`), theirs (`source`)"
+    Then the result field "constitution.plugin_rules" starts with "An observation is dated and attributed"
+    And the result field "constitution.plugin_rules" contains "a document is ours (`doc`) or theirs (`source`)"
     And the result field "constitution.plugin_rules" contains "is an observation `attributed_to` them, never an assessment"
+    And the result field "constitution.plugin_rules" contains "A call is a `conversation` (write its minutes), a dictation an `inbox` item"
     And the result field "constitution.plugin_rules" does not contain "<!--"
     And the result field "constitution.vault_rules" is not set
-    And the result field "copilot.text" does not contain "<!--"
+    And the result field "copilot" is not set
 
   Scenario: The kernel's rules tell the agent to report a rule that does not fit instead of inventing a value
     When the agent calls "intro" with:
       """
-      {"sections": ["constitution"]}
+      {}
       """
     Then the result field "constitution.plugin_rules" contains "call `feedback`"
     And the result field "constitution.plugin_rules" contains "never invent a value"
@@ -144,10 +150,9 @@ Feature: Get oriented in a vault I have never seen
       """
       {"sections": ["constitution"]}
       """
-    Then the result field "constitution.plugin_rules" starts with "This is an analyst's notebook"
+    Then the result field "constitution.plugin_rules" starts with "An observation is dated and attributed"
     And the result field "constitution.vault_rules" is "Harbor notes name the berth first."
-    And the result field "constitution.scopes" contains "nature"
-    And the result field "constitution.scopes" contains "strength"
+    And the result field "constitution.scopes" is not set
     When the agent calls "intro" with:
       """
       {"kind": "observation"}
@@ -171,7 +176,7 @@ Feature: Get oriented in a vault I have never seen
     Then the result field "kind.constitution" contains "**`source` is shared; `doc` is owned.**"
     And the result field "kind.constitution" does not contain "five tests"
 
-  Scenario: The rules the engine ships come before the vault's own, and a vault may switch them off
+  Scenario: The first screen sends the kernel's brief, then the vault's own rules, and none of the engine's ladder or writing bullets
     Given the owner puts the file ".a2kay/constitution.md" in the vault containing:
       """
       ## global
@@ -180,21 +185,10 @@ Feature: Get oriented in a vault I have never seen
       """
     When the agent calls "intro" with:
       """
-      {"sections": ["constitution"]}
-      """
-    Then the result field "constitution.engine_rules" contains "admission ladder"
-    And the result field "constitution.engine_rules" contains "three gates"
-    And the result field "constitution.engine_rules" contains "Writing entities"
-    And the result field "constitution.vault_rules" contains "name the berth first"
-    Given the owner puts the file ".a2kay/config.yml" in the vault containing:
-      """
-      engine_constitution: false
-      """
-    When the agent calls "intro" with:
-      """
-      {"sections": ["constitution"]}
+      {}
       """
     Then the result field "constitution.engine_rules" is not set
+    And the result field "constitution.plugin_rules" starts with "An observation is dated and attributed"
     And the result field "constitution.vault_rules" contains "name the berth first"
 
   @bug:a2kay-a7sw
@@ -213,7 +207,7 @@ Feature: Get oriented in a vault I have never seen
       {"sections": ["memory"]}
       """
     Then the call is refused with "invalid_argument"
-    And the refusal allows "copilot, user, map, skills, ontology, empty, stats, constitution, asks"
+    And the refusal allows "copilot, user, groups, guide, constitution, skills, ontology, stats, asks"
 
   Scenario: A kind that does not exist is refused
     When the agent calls "intro" with:

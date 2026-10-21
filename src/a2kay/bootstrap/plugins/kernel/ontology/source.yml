@@ -1,4 +1,5 @@
 name: source
+group: record
 id: {type: slug}
 file_pattern: Sources/{slug}.md
 when_to_use: "A document someone else wrote that we read; one per URL. Ours is a doc."

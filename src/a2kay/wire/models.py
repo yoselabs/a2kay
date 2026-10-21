@@ -1025,39 +1025,21 @@ class RecentEntity(BaseModel):
     updated: str | None = None
 
 
-class RecentRow(_Lean):
-    """One entity of a kind, latest by domain time."""
-
-    _OMIT: ClassVar[tuple[str, ...]] = ("title", "when")
-
-    ref: str
-    title: str | None = None
-    when: str | None = None
-
-
-class MapKind(_Lean):
-    """One kind on the map: how many, how many live, and the latest few by ``when``."""
-
-    _OMIT: ClassVar[tuple[str, ...]] = ("live",)
-
-    kind: str
-    count: int
-    live: int | None = None
-    recent: list[RecentRow] = []
-
-
 class Route(BaseModel):
-    """An everyday question and the one call that answers it in this vault."""
+    """An everyday question of a kind and the one call that answers it, spelled for the caller's surface (ADR 0067)."""
 
     ask: str
     call: str
 
 
-class MapSection(BaseModel):
-    """The vault's shape from the graph: kinds by count, and the call per common question."""
+class GroupLine(_Lean):
+    """One group of kinds on the first screen: its word, what it is for, and the kinds' names (space-separated, no more)."""
 
-    kinds: list[MapKind] = []
-    routes: list[Route] = []
+    _OMIT: ClassVar[tuple[str, ...]] = ("about",)
+
+    group: str
+    about: str | None = None
+    kinds: str
 
 
 class SkillLine(BaseModel):
@@ -1224,6 +1206,7 @@ class KindStructure(_Lean):
         "inline_in",
         "aspects",
         "constitution",
+        "routes",
     )
 
     kind: str
@@ -1253,6 +1236,8 @@ class KindStructure(_Lean):
     inline_in: list[str] | None = None
     aspects: list[KindAspect] | None = None
     constitution: str | None = None
+    #: The calls that answer this kind's everyday questions, spelled for the caller's surface (ADR 0067).
+    routes: list[Route] | None = None
 
 
 class AskLine(BaseModel):
@@ -1278,24 +1263,19 @@ class AsksSection(BaseModel):
 
 
 class ConstitutionSection(BaseModel):
-    """Ingestion-constitution spine for `intro` (ingestion-constitution).
+    """The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).
 
-    Connect-time view: the `global` rules that bind every entity, in the order they are read
-    (a2kay's, its plugins', the vault's own: ADR 0056), plus the list of non-`global` scope
-    headings (the domains) from both the plugins and the vault.
+    The scoped rules are the write-time slice of `intro(kind=…)`; a2kay sends none of its own (ADR 0067).
     """
 
-    #: a2kay's own rules, read first; absent when the vault switched them off.
-    engine_rules: str | None = None
     #: The installed plugins' rules (the kernel's brief), shipped with a2kay and always current.
     plugin_rules: str | None = None
     #: The vault's own rules (``.a2kay/constitution.md``), the owner's, read last.
     vault_rules: str | None = None
-    scopes: list[str] = []
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("engine_rules", "plugin_rules", "vault_rules"))
+        return _drop_none(handler(self), ("plugin_rules", "vault_rules"))
 
 
 class ProfileBacklink(BaseModel):
@@ -1333,21 +1313,24 @@ class ProfileSuggestResult(BaseModel):
 
 
 class IntroResult(_Lean):
-    """The discovery manifest returned by ``intro`` (ADR 0015), or one kind's structure.
+    """The discovery manifest returned by ``intro`` (ADR 0015, 0067), or one kind's structure.
 
-    Every section is optional so the ``sections=`` filter and graceful degradation can
-    omit what is absent or unrequested; an absent section is left out of the wire.
+    The first screen is ``user``, ``groups``, ``find_first``, ``constitution`` and ``next``; ``copilot``, ``skills``
+    and ``asks`` join it only when the vault has some. ``ontology`` and ``stats`` are asked for by ``sections``.
+    Every member is optional so the filter and graceful degradation can omit what is absent or unrequested; an
+    absent member is left out of the wire.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
         "copilot",
         "user",
-        "map",
+        "groups",
+        "find_first",
+        "constitution",
+        "next",
         "skills",
         "ontology",
-        "empty",
         "stats",
-        "constitution",
         "asks",
         "kind",
         "kinds",
@@ -1355,13 +1338,16 @@ class IntroResult(_Lean):
 
     copilot: CopilotSection | None = None
     user: UserSection | None = None
-    map: MapSection | None = None
+    #: The kinds by group, names only: choosing one is ``intro(kind=…)``'s to explain.
+    groups: list[GroupLine] | None = None
+    #: How to reach the parent a write files under: ``find`` it, never guess its ref.
+    find_first: str | None = None
+    constitution: ConstitutionSection | None = None
+    #: What to do before a first create.
+    next: str | None = None
     skills: SkillsSection | None = None
     ontology: list[TypeLine] | None = None
-    # Registered kinds with no entity yet — a missing `profile` is visible, not silent.
-    empty: list[str] | None = None
     stats: StatsSection | None = None
-    constitution: ConstitutionSection | None = None
     asks: AsksSection | None = None
     kind: KindStructure | None = None
     #: Several kinds' structures, in the order ``intro(kinds=[…])`` named them.
@@ -1399,6 +1385,7 @@ __all__ = [
     "Facets",
     "FeedbackResult",
     "FindPage",
+    "GroupLine",
     "HealthResult",
     "HistoryReport",
     "HistoryStatusResult",
@@ -1416,8 +1403,6 @@ __all__ = [
     "LinkRead",
     "LinkRow",
     "LocateResult",
-    "MapKind",
-    "MapSection",
     "MentionClusterRow",
     "OutlineEntry",
     "PendingPaths",
@@ -1428,7 +1413,6 @@ __all__ = [
     "ProfileSuggestResult",
     "ProjectionInfo",
     "RecentEntity",
-    "RecentRow",
     "ReconcileResult",
     "RefTitle",
     "ReindexResult",

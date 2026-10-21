@@ -1,4 +1,5 @@
 name: ask
+group: system
 id: {type: number}
 file_pattern: Asks/{id:03}-{slug}.md
 when_to_use: >-

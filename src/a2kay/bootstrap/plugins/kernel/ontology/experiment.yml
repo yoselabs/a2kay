@@ -1,4 +1,5 @@
 name: experiment
+group: reasoning
 id: {type: number}
 file_pattern: "{parent_path}/experiments/{id}-{slug}.md"
 when_to_use: "A test of assessments with outcomes written before it runs (spike, trial, benchmark)."

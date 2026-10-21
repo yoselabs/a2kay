@@ -536,7 +536,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the call for common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields. `sections` picks parts; `detail` says more. An absent key is empty.",
+  "description": "Call this first. Who the owner is, the kinds by group, and how to find the parent to write under. `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read it before a kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields. `sections` picks parts; `detail` says more. An absent key is empty.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

@@ -241,10 +241,13 @@ def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
     assert _registered(mcp).get("kay://intro") == "text/markdown"
     out = _read(mcp, "kay://intro")
     intro = asyncio.run(c.meta_router.intro())
-    assert intro.map is not None
-    assert "- project: 2" in out
-    for route in intro.map.routes:
-        assert route.call in out
+    assert intro.groups is not None and intro.find_first is not None and intro.next is not None
+    for group in intro.groups:
+        assert f"- {group.group}" in out
+        assert group.kinds in out
+    assert intro.find_first in out
+    assert intro.next in out
+    assert "Project" not in out  # nothing in the first screen grows with the vault
 
 
 def test_the_intro_tool_stays(tmp_path: Path) -> None:

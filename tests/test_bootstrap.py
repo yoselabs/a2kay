@@ -179,7 +179,7 @@ def test_bootstrap_writes_the_owners_constitution_stub_and_copies_no_kernel_rule
     shipped = constitution.plugin_rules(["kernel"])
     assert set(shipped.sections) == {"strength", "evidence", "doc_type", "source_type", "absorbed_into", "nature"}
     assert "felt < asserted < reported < documented < measured" in shipped.sections["strength"]
-    assert (shipped.global_body or "").startswith("This is an analyst's notebook")
+    assert (shipped.global_body or "").startswith("An observation is dated and attributed")
 
 
 @pytest.mark.parametrize("force", [False, True])

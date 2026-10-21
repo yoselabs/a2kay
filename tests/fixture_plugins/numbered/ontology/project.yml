@@ -1,4 +1,5 @@
 name: project
+group: work
 id: {type: number}
 file_pattern: Projects/{id:03}-{slug}/README.md
 when_to_use: "An undertaking: bounded (ends) or ongoing (career, home). An inquiry is a research."
@@ -52,3 +53,10 @@ fields:
 conditions:
   - when: {horizon: ongoing}
     disallow: {status: [done]}
+routes:
+  - ask: The latest projects
+    verb: find
+    args: {type: project, order: -when, limit: 5, rows: compact}
+  - ask: Which projects are live
+    verb: find
+    args: {type: project, where: {status!=: done}, order: -when, rows: compact}

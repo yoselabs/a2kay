@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
-from tests._helpers import decider, run
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from a2kay.routers.entity import EntityRouter
@@ -81,71 +81,24 @@ def test_user_section_leaves_absent_values_out_and_names_no_file(vault: Vault) -
     assert ".md" not in str(wire)
 
 
-# --- map ---------------------------------------------------------------------------
-
-
-def test_map_recent_follows_domain_time_not_the_updated_stamp(vault: Vault) -> None:
-    """`recent` is ordered by `when`, which a migration or reindex does not move."""
-    v, entity = vault, vault.entity_router()
-    arrivals = {"a": "2026-03-01T09:00:00Z", "b": "2026-09-01T09:00:00Z", "c": "2026-06-01T09:00:00Z"}
-    refs = {}
-    for name, arrived in arrivals.items():
-        refs[name] = run(entity.create(type_="inbox", title=f"Note {name}", fields={"arrived_at": arrived})).ref
-    # The server's `updated` stamp says the opposite order; the map must not follow it.
-    for name, stamp in {"a": "2026-12-01T00:00:00Z", "b": "2026-01-01T00:00:00Z", "c": "2026-02-01T00:00:00Z"}.items():
-        v.graph.set_prop(f"kay://entity/{refs[name]}", "updated", stamp)
-    rows = {k.kind: k for k in discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL).kinds}
-    assert [r.ref for r in rows["inbox"].recent] == [refs["b"], refs["c"], refs["a"]]
-    assert all(r.when for r in rows["inbox"].recent)
-
-
-def test_map_lists_no_inline_kind(vault: Vault) -> None:
-    """An inline item (`employment` on a person) is never a kind of its own on the map."""
-    v, entity = vault, vault.entity_router()
-    _robin_at_acme(entity)
-    assert any(n.derived_from is not None for n in v.graph.all_nodes(visibility=FULL)), "the fixture must make an inline item node"
-    kinds = {k.kind: k.count for k in discovery.map_section(v.ontology, v.graph, visibility=FULL).kinds}
-    assert kinds == {"org": 1, "person": 1}
-
-
-def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(vault: Vault) -> None:
-    v, entity = vault, vault.entity_router()
-    for i in range(6):
-        run(entity.create(type_="inbox", title=f"Inbox {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
-    project = run(entity.create(type_="project", title="Zephyr rollout", body="Notes.\n")).ref
-    run(entity.create(type_="decision", fields=decider(entity), title="Ship Zephyr in May", parent=project, body="Notes.\n"))
-    for kind in ("org", "person", "source", "research"):
-        run(entity.create(type_=kind, title=f"One {kind}", body="Notes.\n"))
-    l0 = discovery.map_section(v.ontology, v.graph, visibility=FULL)
-    l1 = discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL)
-    assert len(l0.kinds) == discovery.MAP_KINDS_L0
-    assert len(l1.kinds) > len(l0.kinds)
-    assert l0.kinds[0].kind == "inbox"
-    assert len(l0.kinds[0].recent) == 2
-    assert len(l1.kinds[0].recent) == 5
-    # most entities first, ties by name
-    keys = [(-k.count, k.kind) for k in l1.kinds]
-    assert keys == sorted(keys)
-
-
 # --- the menu joined to the counts ---------------------------------------------------
 
 
-def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(vault: Vault) -> None:
+def test_menu_rows_carry_counts_and_inline_items_under_their_owner(vault: Vault) -> None:
     v, entity = vault, vault.entity_router()
     run(entity.create(type_="project", id_="1", title="P", body="Notes.\n"))
     _robin_at_acme(entity)
+    assert any(n.derived_from is not None for n in v.graph.all_nodes(visibility=FULL)), "the fixture must make an inline item node"
     menu = discovery.catalogue_section(v.ontology, v.graph, visibility=FULL)
-    rows = {line.name: line for line in menu.ontology}
+    rows = {line.name: line for line in menu}
     assert rows["project"].count == 1
     assert rows["person"].count == 1
+    assert rows["profile"].count == 0
     assert "employment" not in rows  # an inline kind is not a top-level row
     assert rows["person"].items is not None
     assert [(i.field, i.kind, i.count) for i in rows["person"].items] == [("employment", "employment", 1)]
-    assert "profile" in menu.empty
-    assert "project" not in menu.empty
     # every registered file kind is a row (routing on a fresh vault needs them), and
     # every node is counted exactly once, on its row or under its owner
     assert set(rows) == set(v.ontology.schemas)
-    counted = sum(line.count for line in menu.ontology) + sum(i.count for line in menu.ontology for i in line.items or [])
+    counted = sum(line.count for line in menu) + sum(i.count for line in menu for i in line.items or [])
     assert counted == len(v.graph.all_nodes(visibility=FULL))

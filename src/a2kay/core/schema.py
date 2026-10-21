@@ -257,6 +257,19 @@ class NoveltySpec(_Spec):
     seen: str | None = None
 
 
+class RouteSpec(_Spec):
+    """A call the kind's owner vouches for (ADR 0067): the question it answers, the verb and its arguments.
+
+    Data, not a call string, so each surface spells it as it runs it (``find(type="project", …)`` over MCP,
+    ``a2kay find --type project …`` at a terminal; see :mod:`a2kay.core.routes`). The loader checks the kinds,
+    fields and lifecycle classes it names exist; a contract test runs every one.
+    """
+
+    ask: str
+    verb: str
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
 class HandleSpec(_Spec):
     """How people number a kind's entities inside their parent (ADR 0050): ``ADR 0007``.
 
@@ -449,6 +462,11 @@ class EntityType(_Spec):
     #: project's sections (kinds-without-templates). Returned by ``ontology.describe``,
     #: never written into an entity.
     guidance: str = ""
+    #: The word that files this kind in ``intro``'s first screen (``record``, ``work``); the plugin's
+    #: ``groups`` say what each group is. A kind that says none falls in ``other`` — no kind is hidden.
+    group: str = ""
+    #: The calls that answer this kind's everyday questions (at most 3), shown by ``intro(kind=…)``.
+    routes: tuple[RouteSpec, ...] = ()
 
     def companion_kinds(self) -> list[str]:
         """Kinds created alongside a new entity of this kind (depth 1, ADR 0012 / 0027): ``on_create_emit``."""

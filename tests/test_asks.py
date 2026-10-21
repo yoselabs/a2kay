@@ -125,13 +125,10 @@ def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> No
     assert l1.asks[0].asked_by == "test"
 
 
-def test_intro_reports_zero_when_nothing_is_asked(tmp_path: Path) -> None:
+def test_intro_says_nothing_when_nothing_is_asked(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
 
-    section = run(_meta(v).intro(sections=["asks"])).asks
-
-    assert section is not None
-    assert section.total == 0
+    assert run(_meta(v).intro(sections=["asks"])).asks is None  # nothing waiting is left out, not reported as zero
 
 
 # --- notices -------------------------------------------------------------------

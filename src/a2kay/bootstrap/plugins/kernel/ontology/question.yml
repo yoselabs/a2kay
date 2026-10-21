@@ -1,4 +1,5 @@
 name: question
+group: reasoning
 id: {type: number}
 root_pattern: "Questions/{id}-{slug}.md"
 file_pattern: "{parent_path}/questions/{id}-{slug}.md"

@@ -1,4 +1,5 @@
 name: option
+group: reasoning
 id: {type: number}
 file_pattern: "{parent_path}/options/{id}-{slug}.md"
 when_to_use: "Something we could build or do, backed or undermined by assessments."

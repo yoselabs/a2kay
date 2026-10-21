@@ -356,3 +356,25 @@ def test_an_id_type_needs_its_slot_in_the_pattern(id_type: str, pattern: str, na
 
 def test_an_id_is_not_scoped() -> None:
     assert validate_type_definition({**_KIND, "id": {"type": "number", "scope": "parent"}})
+
+
+_ROUTE = {"ask": "The latest", "verb": "find", "args": {"order": "-when", "limit": 5}}
+
+
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        ({"group": "work", "routes": [_ROUTE]}, None),
+        ({"group": ""}, "group"),
+        ({"routes": [{"ask": "The latest"}]}, "verb"),
+        ({"routes": [{"verb": "find"}]}, "ask"),
+        ({"routes": [_ROUTE, _ROUTE, _ROUTE, _ROUTE]}, "at most 3"),
+        ({"routes": [{**_ROUTE, "args": ["order"]}]}, "args"),
+    ],
+)
+def test_a_kinds_group_and_routes_are_checked(extra: dict[str, object], reason: str | None) -> None:
+    reasons = validate_type_definition({**_DOC, **extra})
+    if reason is None:
+        assert reasons == []
+    else:
+        assert any(reason in r for r in reasons), reasons

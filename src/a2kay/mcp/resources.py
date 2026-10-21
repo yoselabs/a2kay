@@ -107,7 +107,7 @@ def _shown(value: Any) -> str:
 
 
 def render_intro(intro: IntroResult) -> str:
-    """The L0 manifest as markdown: the owner, the map and its routes, the menu, the rules."""
+    """The first screen as markdown: the owner, the kinds by group, how to find a parent, the rules, the pointer."""
     lines = ["# a2kay knowledge base", ""]
     user = intro.user
     if user is not None:
@@ -116,23 +116,18 @@ def render_intro(intro: IntroResult) -> str:
         if user.fix:
             lines.append(f"Fix: {user.fix}")
         lines.append("")
-    if intro.map is not None:
+    if intro.groups is not None:
         lines.extend(["## Kinds", ""])
-        for k in intro.map.kinds:
-            live = f", {k.live} live" if k.live is not None else ""
-            latest = "; latest: " + ", ".join(f"{r.ref} {r.title or ''}".rstrip() for r in k.recent) if k.recent else ""
-            lines.append(f"- {k.kind}: {k.count}{live}{latest}")
-        lines.extend(["", "## Routes", ""])
-        lines.extend(f"- {r.ask} → `{r.call}`" for r in intro.map.routes)
+        lines.extend(f"- {g.group}{f' ({g.about})' if g.about else ''}: {g.kinds}" for g in intro.groups)
         lines.append("")
-    if intro.ontology is not None:
-        lines.extend(["## Menu", ""])
-        lines.extend(f"- {t.name} ({t.count}): {t.when_to_use}" for t in intro.ontology)
-        lines.append("")
+    if intro.find_first is not None:
+        lines.extend([intro.find_first, ""])
     if intro.constitution is not None:
-        for rules in (intro.constitution.engine_rules, intro.constitution.plugin_rules, intro.constitution.vault_rules):
+        for rules in (intro.constitution.plugin_rules, intro.constitution.vault_rules):
             if rules:
                 lines.extend(["## Rules", "", rules.strip(), ""])
+    if intro.next is not None:
+        lines.extend([intro.next, ""])
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

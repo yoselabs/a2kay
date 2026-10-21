@@ -1,4 +1,5 @@
 name: assessment
+group: reasoning
 id: {type: number}
 root_pattern: "Assessments/{id}-{slug}.md"
 file_pattern: "{parent_path}/assessments/{id}-{slug}.md"

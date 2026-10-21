@@ -1,10 +1,11 @@
 """MetaRouter — the discovery handshake (ADR 0015) and the friction report.
 
 A cold agent calls ``intro`` first to learn the knowledge base's shape: who the owner
-is, the kinds of entity with their counts, what is live and new, and the one call for
-each everyday question (``map``). ``intro`` assembles its manifest from existing sources
-only (no mutation) under progressive-disclosure tiers — L0 by default, L1 with
-``detail=True``. ``intro(kind=…)`` returns one kind's structure instead.
+is, the kinds of entity by group (names only), and how to find the parent a write files
+under. ``intro`` assembles its manifest from existing sources only (no mutation) under
+progressive-disclosure tiers — L0 by default, L1 with ``detail=True``; what is empty or
+stock is left out, and nothing in it grows with the vault (ADR 0067). ``intro(kind=…)``
+returns one kind's structure and routes instead.
 
 This is the 5th top-level router (≤6 cap from spike S5).
 """
@@ -16,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import a2kay
 from a2kay.core import constitution
-from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -30,8 +31,12 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-#: Every section ``intro`` assembles, in the order the manifest carries them.
-SECTIONS = ("copilot", "user", "map", "skills", "ontology", "empty", "stats", "constitution", "asks")
+#: Every section ``intro`` assembles, in the order the manifest carries them. ``guide`` is the two pointers
+#: (``find_first`` and ``next``); ``ontology`` (the kinds with their triggers and counts) and ``stats`` are asked for.
+SECTIONS = ("copilot", "user", "groups", "guide", "constitution", "skills", "ontology", "stats", "asks")
+
+#: What the first screen holds (ADR 0067). ``copilot``, ``skills`` and ``asks`` are in it only when the vault has some.
+FIRST_SCREEN = ("copilot", "user", "groups", "guide", "constitution", "skills", "asks")
 
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
 # off the agent MCP surface.
@@ -78,23 +83,28 @@ class MetaRouter(verb.Router):
         sections: list[str] | None = None,
         detail: bool = False,
     ) -> IntroResult:
-        """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the call for
-        common questions (map.routes). `intro(kind=…)` returns every rule a write of that kind applies; read it before a
-        kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields. `sections` picks
-        parts; `detail` says more. An absent key is empty.
+        """Call this first. Who the owner is, the kinds by group, and how to find the parent to write under.
+        `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read it before
+        a kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields.
+        `sections` picks parts; `detail` says more. An absent key is empty.
         """
         named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
         if named:
             rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))
             sent: set[str] = set()  # a rule shared by several kinds rides with the first of them only
-            found = [discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base, sent=sent) for k in named]
+            call = current_call()
+            cli = call is None or call.principal == CLI_PRINCIPAL  # a terminal reads a route as a command, an agent as a call
+            found = [
+                discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base, sent=sent, cli=cli) for k in named
+            ]
             # One kind named as a string is `kind`; a list, even of one, is `kinds` in its order.
             return IntroResult(kinds=found) if isinstance(kind, list) else IntroResult(kind=found[0])
         unknown = sorted(set(sections or ()) - set(SECTIONS))
         if unknown:
             msg = f"invalid_argument: no intro section {unknown[0]!r}"
             raise InvalidArgumentError(msg, details={"argument": "sections", "value": unknown, "allowed": list(SECTIONS)})
-        return self._manifest(set(sections) if sections is not None else set(SECTIONS), detail=detail, cap=_SECTION_ROWS)
+        wanted = set(sections) if sections is not None else set(SECTIONS if detail else FIRST_SCREEN)
+        return self._manifest(wanted, detail=detail, cap=_SECTION_ROWS)
 
     def _manifest(self, wanted: set[str], *, detail: bool, cap: int) -> IntroResult:
         """The sections in ``wanted``, assembled from existing sources only. Intro takes no
@@ -102,23 +112,23 @@ class MetaRouter(verb.Router):
         visibility = base_visibility(current_call())
         result = IntroResult()
         if "copilot" in wanted:
-            result.copilot = discovery.copilot_section(self._layout, detail=detail)
+            copilot = discovery.copilot_section(self._layout, detail=detail)
+            result.copilot = copilot if copilot.text is not None else None
         if "user" in wanted:
             result.user = discovery.user_section(self._layout, self._ontology.schemas, self._graph, detail=detail, visibility=visibility)
-        if "map" in wanted:
-            result.map = discovery.map_section(self._ontology, self._graph, detail=detail, visibility=visibility)
-        if "skills" in wanted:
-            result.skills = discovery.skills_section(self._layout, max_entities=cap)
-        if wanted & {"ontology", "empty"}:
-            catalogue = discovery.catalogue_section(self._ontology, self._graph, detail=detail, visibility=visibility)
-            if "ontology" in wanted:
-                result.ontology = catalogue.ontology
-            if "empty" in wanted:
-                result.empty = catalogue.empty
-        if "stats" in wanted:
-            result.stats = discovery.stats_section(self._layout, self._graph, visibility=visibility)
+        if "groups" in wanted:
+            result.groups = discovery.groups_section(self._ontology)
+        if "guide" in wanted:
+            result.find_first, result.next = discovery.FIND_FIRST, discovery.NEXT
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, self._ontology.installed_plugins(), detail=detail)
+        if "skills" in wanted:
+            skills = discovery.skills_section(self._layout, max_entities=cap)
+            result.skills = skills if skills.skills else None
+        if "ontology" in wanted:
+            result.ontology = discovery.catalogue_section(self._ontology, self._graph, detail=detail, visibility=visibility)
+        if "stats" in wanted:
+            result.stats = discovery.stats_section(self._layout, self._graph, visibility=visibility)
         if "asks" in wanted:
             result.asks = discovery.asks_section(self._graph, max_entities=cap, detail=detail)
         return result

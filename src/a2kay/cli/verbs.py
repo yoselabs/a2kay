@@ -145,6 +145,31 @@ def _spoke_for_run(components: Any) -> Any:
     return serve_internal_spoke(components)
 
 
+def _parse(rest: list[str], own_commands: Mapping[str, str] | None = None) -> tuple[tuple[str, str], dict[str, Any], list[FlagSpec]]:
+    """``rest`` (a command without its global options) as the verb it runs, its keyword arguments and its flag specs."""
+    parser, dispatch = _build_parser(own_commands)
+    aliases = derive_cli_aliases(ROUTER_TYPES)
+    if rest and (pair := aliases.get(rest[0])) is not None:
+        rest = [*pair, *rest[1:]]  # `intro` writes routes as MCP calls: `find` is `graph query`
+    elif len(rest) > 1 and (rest[0], rest[1]) not in dispatch and rest[0] in {r.slug for r in ROUTER_TYPES} and rest[1] in aliases:
+        rest = [*aliases[rest[1]], *rest[2:]]  # `graph find`, `search find`: the MCP name under any router
+    if len(rest) > 1 and (rest[0], rest[1]) in dispatch:
+        rest = [*rest[:2], *forgive(rest[2:], dispatch[rest[0], rest[1]])]
+    ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
+    # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
+    # collide with them — not another object's private.
+    verb = (ns._slug, ns._leaf)  # noqa: SLF001
+    specs = dispatch[verb]
+    return verb, _collect_kwargs(ns, specs), specs
+
+
+def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, Any]]:
+    """The verb a command line runs and the arguments it passes, without opening any vault: what a route's
+    terminal spelling is checked against (ADR 0067). A usage error exits 2, as it would at the terminal."""
+    verb, kwargs, _specs = _parse(rest)
+    return verb, kwargs
+
+
 def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
@@ -160,20 +185,7 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     verb_table.add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)
 
-    parser, dispatch = _build_parser(own_commands)
-    aliases = derive_cli_aliases(ROUTER_TYPES)
-    if rest and (pair := aliases.get(rest[0])) is not None:
-        rest = [*pair, *rest[1:]]  # `intro` writes routes as MCP calls: `find` is `graph query`
-    elif len(rest) > 1 and (rest[0], rest[1]) not in dispatch and rest[0] in {r.slug for r in ROUTER_TYPES} and rest[1] in aliases:
-        rest = [*aliases[rest[1]], *rest[2:]]  # `graph find`, `search find`: the MCP name under any router
-    if len(rest) > 1 and (rest[0], rest[1]) in dispatch:
-        rest = [*rest[:2], *forgive(rest[2:], dispatch[rest[0], rest[1]])]
-    ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
-    # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
-    # collide with them — not another object's private.
-    verb = (ns._slug, ns._leaf)  # noqa: SLF001
-    specs = dispatch[verb]
-    kwargs = _collect_kwargs(ns, specs)
+    verb, kwargs, specs = _parse(rest, own_commands)
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
     except (NotAVaultError, VaultFormatError) as exc:

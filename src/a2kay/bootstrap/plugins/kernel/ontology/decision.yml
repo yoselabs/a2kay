@@ -1,4 +1,5 @@
 name: decision
+group: reasoning
 id: {type: number}
 handle: {format: "ADR {n:04}", scope: parent}
 file_pattern: "{parent_path}/decisions/{id:04}-{slug}.md"
