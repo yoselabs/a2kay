@@ -33,8 +33,6 @@ jobs:
     timeout-minutes: 120
     env:
       UV_PYTHON_PREFERENCE: only-managed
-      # One cache folder: `a2kay models pull` writes it, every eval reads it, actions/cache keeps it.
-      HF_HOME: ${{ github.workspace }}/../hf-home
       EVALS: ${{ inputs.evals }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -49,9 +47,13 @@ jobs:
 
       # The key is a hash of the pins themselves (repo, commit, file, size, SHA-256), not of the
       # file that holds them: an edit elsewhere in model_cache.py keeps the cache.
+      # HF_HOME is one cache folder: `a2kay models pull` writes it, every eval reads it,
+      # actions/cache keeps it. Outside the checkout, by an absolute path with no `..` in it
+      # (actions/cache refuses one and skips the save with only a warning).
       - name: Model pins
         id: pins
         run: |
+          echo "HF_HOME=$RUNNER_TEMP/hf-home" >> "$GITHUB_ENV"
           hash=$(uv run python -c "from a2kay.services.search.model_cache import PINNED
           print('\n'.join(f'{f.repo} {f.revision} {f.name} {f.size} {f.sha256}' for f in PINNED))" | sha256sum | cut -c1-16)
           echo "key=hf-models-${hash}" >> "$GITHUB_OUTPUT"
