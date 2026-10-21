@@ -51,9 +51,10 @@ are not.
   `main` serves every branch. A model an eval loads outside `PINNED` (an `--embedder` candidate)
   is not in the key: it downloads on every run.
 - **CPU numbers.** A baseline recorded on a Mac with Metal is not like for like with the runner:
-  a latency never is, and a score can move in the last digits. A full run takes about an hour,
-  nearly all of it the retrieval eval: the reranker on the runner's CPU is tens of seconds a
-  query (p50 32 s on the first run, 2026-10-21), against well under one on Metal. Compare a runner's result with
+  a latency never is, and a score can move in the last digits. A full run takes 30 to 70 minutes,
+  nearly all of it the retrieval eval: on the runner's CPU a query takes 14 to 37 s at p50
+  (the first runs, 2026-10-21; runners vary), against well under one on Metal. `uv sync` is
+  another 5 minutes: the dependencies are not cached. Compare a runner's result with
   an earlier runner's, and re-record a baseline only on purpose (below).
 
 ## The evals
