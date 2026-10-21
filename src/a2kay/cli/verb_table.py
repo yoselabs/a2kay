@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from atomic_io import atomic_write_text
 from verb_cli import FlagSpec
 
+from a2kay.cli.flags import takes_words
 from a2kay.transport.version import build_identity
 
 if TYPE_CHECKING:
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 
 _BASES: dict[str, Any] = {"int": int, "float": float, "path": Path, "bool": bool, "str": str, "json": object}
 _NAMES = {v: k for k, v in _BASES.items() if k != "json"}
-_FORMAT = 2
+_FORMAT = 3
 
 
 def add_global_options(parser: argparse.ArgumentParser) -> None:
@@ -91,7 +92,7 @@ def specs_for(slug: str, leaf: str) -> list[FlagSpec] | None:
         FlagSpec(
             dest=row["dest"],
             flag=row["flag"],
-            base=_BASES[row["base"]],
+            base=list[str] if row.get("words") else _BASES[row["base"]],
             needs_json=_is_json(row),
             required=row["required"],
             default=row["default"],
@@ -125,7 +126,15 @@ def _json_value(value: Any) -> Any:
 
 def _spec_row(spec: FlagSpec) -> dict[str, Any]:
     base = "json" if spec.needs_json else _NAMES.get(spec.base, "str")
-    return {"dest": spec.dest, "flag": spec.flag, "base": base, "required": spec.required, "default": spec.default, "help": spec.help}
+    return {
+        "dest": spec.dest,
+        "flag": spec.flag,
+        "base": base,
+        "words": takes_words(spec),
+        "required": spec.required,
+        "default": spec.default,
+        "help": spec.help,
+    }
 
 
 def _key() -> str:

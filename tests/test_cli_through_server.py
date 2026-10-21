@@ -241,3 +241,18 @@ def test_a_cli_url_left_by_a_stopped_server_runs_the_verb_here(tmp_path: Path) -
     layout.cli_url_path.write_text("http://127.0.0.1:9/mcp/", encoding="utf-8")
     ran = run_cli("--vault", str(layout.vault_root), "--config", str(tmp_path / "config"), "admin", "locate", "--ref", "project/7")
     assert (ran.returncode, "Projects/" in ran.stdout) == (0, True)
+
+
+@pytest.mark.usefixtures("table")
+@pytest.mark.parametrize(
+    "words",
+    [
+        ["find", "type=project", "limit=1"],
+        ["graph", "find", "--type", "project,research", "--limit=1"],
+        ["intro", "kind=project", "omit_base=true"],
+        ["entity", "create", "--type", "project", "--title", "Dock", "--body", "Pier.", "candidates=false"],
+    ],
+)
+def test_the_fast_path_reads_the_spellings_a_tool_call_is_written_in(served: list[str], words: list[str]) -> None:
+    ran = run_cli(*served, *words)
+    assert ran.returncode == 0, ran.stderr

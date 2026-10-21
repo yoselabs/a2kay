@@ -30,7 +30,7 @@ from verb_cli import FlagJsonError, FlagSpec, flags_of, to_argparse
 
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
-from a2kay.cli.flags import kwargs_of, ref_flag_first
+from a2kay.cli.flags import forgive, kwargs_of
 from a2kay.cli.render import exit_for, print_server_result, render, render_error
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
@@ -161,10 +161,13 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     gopts, rest = globals_parser.parse_known_args(argv)
 
     parser, dispatch = _build_parser(own_commands)
-    if rest and (pair := derive_cli_aliases(ROUTER_TYPES).get(rest[0])) is not None:
+    aliases = derive_cli_aliases(ROUTER_TYPES)
+    if rest and (pair := aliases.get(rest[0])) is not None:
         rest = [*pair, *rest[1:]]  # `intro` writes routes as MCP calls: `find` is `graph query`
-    if len(rest) > 2 and (rest[0], rest[1]) in dispatch:
-        rest = [*rest[:2], *ref_flag_first(rest[2:], dispatch[rest[0], rest[1]])]
+    elif len(rest) > 1 and (rest[0], rest[1]) not in dispatch and rest[0] in {r.slug for r in ROUTER_TYPES} and rest[1] in aliases:
+        rest = [*aliases[rest[1]], *rest[2:]]  # `graph find`, `search find`: the MCP name under any router
+    if len(rest) > 1 and (rest[0], rest[1]) in dispatch:
+        rest = [*rest[:2], *forgive(rest[2:], dispatch[rest[0], rest[1]])]
     ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
     # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
     # collide with them — not another object's private.
