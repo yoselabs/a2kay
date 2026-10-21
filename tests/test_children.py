@@ -46,7 +46,10 @@ def test_a_killed_test_process_leaves_no_child_or_grandchild() -> None:
     )
     assert runner.stdout is not None
     child = int(runner.stdout.readline())
-    time.sleep(0.5)  # the grandchild starts
+    # The grandchild starts: waited for, not slept on, so a loaded box only makes it slower (a2kay-lzv3).
+    deadline = time.monotonic() + 30
+    while len(_group_pids(child)) < 2 and time.monotonic() < deadline:
+        time.sleep(0.05)
     assert len(_group_pids(child)) >= 2
     runner.send_signal(signal.SIGKILL)  # no finalizer runs
     runner.wait()
