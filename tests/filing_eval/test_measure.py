@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -15,15 +16,19 @@ from tests.filing_eval.measure import (
     Entity,
     classify_error,
     classify_find,
+    hash_tree,
     load_calls,
+    measure_run,
     normalize_verb,
     pair_units,
     parse_calls_log,
     parse_out_log,
+    read_entities,
     recoveries,
     refs_of,
     split_frontmatter,
 )
+from tests.filing_eval.runs import commit_housekeeping
 
 _OUT = """=== rc=0 args=intro
 {"map":{}}
@@ -54,7 +59,7 @@ def test_parse_out_log_splits_blocks_and_keeps_multiline_output() -> None:
 
 
 def test_load_calls_takes_exact_arguments_from_calls_log_when_counts_agree() -> None:
-    out = "=== rc=0 args=entity create --body a\\nb\nok\n"
+    out = "=== rc=0 args=entity create --body a\nb\nok\n"
     calls = load_calls(out, "entity\0create\0--body\0a\nb\0\n")
     assert calls[0].args == ["entity", "create", "--body", "a\nb"]
     assert load_calls(out, "")[0].args[0] == "entity"  # logs disagree: keep what out.log has
@@ -218,3 +223,61 @@ def test_tap_forwards_a_stdio_session_and_logs_only_tool_calls(tmp_path: Path) -
     )
     assert [json.loads(line)["id"] for line in done.stdout.splitlines()] == [1, 2]
     assert [c.args for c in load_calls(out.read_text(), calls.read_text())] == [["intro", "{}"]]
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+_KEY = {
+    "parent": "project/p",
+    "decoys": [],
+    "tasks": {
+        "t": {
+            "conversation": "conversation/2026-10-09_15-00-00Z",
+            "units": [
+                {"id": "scope", "match": ["one-off"], "kinds": ["decision"]},
+                {"id": "verified", "match": ["verified"], "kinds": ["question"]},
+            ],
+        }
+    },
+}
+
+
+def _run_folder(tmp_path: Path) -> Path:
+    """A baseline vault holding a pending conversation and one numbered decision; then the agent's work on top."""
+    run = tmp_path / "run"
+    vault = run / "vault"
+    conv = vault / "Conversations/2026/10/2026-10-09_15-00-00Z.md"
+    _write(conv, "---\ntitle: Call\nminutes: pending\ntype: conversation\n---\n")
+    _write(vault / "Projects/p/decisions/0020-old.md", "---\ntitle: Old\ntype: decision\n---\nold\n")
+    run.joinpath("run.json").write_text(json.dumps({"task": "t", "cohort": "cli", "index": "built", "base_head": None}))
+    run.joinpath("baseline.json").write_text(json.dumps(hash_tree(vault)))
+    # what the agent did: numbered kinds carry no `id`, the number leads the file name; minutes written, pending cleared
+    _write(vault / "Projects/p/decisions/0021-one-off-poc.md", "---\ntitle: One-off PoC\ntype: decision\n---\nOne-off.\n")
+    _write(vault / "Projects/p/questions/22-verified.md", "---\ntitle: What is verified\ntype: question\n---\nverified?\n")
+    _write(conv, "---\ntitle: Call\ntype: conversation\n---\n## Summary\nDone.\n")
+    return run
+
+
+def test_entities_without_an_id_field_take_the_id_their_file_name_carries(tmp_path: Path) -> None:
+    run = _run_folder(tmp_path)
+    refs = {e.ref for e in read_entities(run / "vault").values()}
+    assert {"decision/21", "question/22", "decision/20", "conversation/2026-10-09_15-00-00Z"} <= refs
+
+
+def test_measure_run_counts_numbered_kinds_pairs_them_and_sees_the_minutes(tmp_path: Path) -> None:
+    report = measure_run(_run_folder(tmp_path), _KEY)
+    assert report.new_by_kind == Counter({"decision": 1, "question": 1})
+    assert [(u.unit, u.entity) for u in report.units] == [("scope", "decision/21"), ("verified", "question/22")]
+    assert report.minutes_written is True
+
+
+def test_commit_housekeeping_leaves_a_clean_tree_and_commits_once(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    _write(tmp_path / ".gitignore", "x\n")
+    _write(tmp_path / ".a2kay/plugin.yml", "a: 1\n")
+    assert commit_housekeeping(tmp_path) is True
+    assert subprocess.run(["git", "-C", str(tmp_path), "status", "--porcelain"], capture_output=True, text=True, check=True).stdout == ""
+    assert commit_housekeeping(tmp_path) is False

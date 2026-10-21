@@ -83,7 +83,23 @@ def build_template(out: Path, *, seed: int = 7, repo: Path = REPO) -> int:
     with tempfile.TemporaryDirectory() as cfg:
         env = _env(Path(cfg))
         subprocess.run([*_cli(repo, out), "init"], env=env, check=True, capture_output=True)
-        return seed_vault(_cli(repo, out), build_plan(seed), run=partial(subprocess.run, env=env))
+        count = seed_vault(_cli(repo, out), build_plan(seed), run=partial(subprocess.run, env=env))
+    commit_housekeeping(out)
+    return count
+
+
+def commit_housekeeping(vault: Path) -> bool:
+    """Commit what `init` leaves untracked (`.a2kay/`, `.gitignore`, `.gitattributes`), so a run's baseline is clean.
+
+    Returns whether a commit was made. Without it the agent's first commit sweeps these files in and
+    the vault's history shows them as the agent's work.
+    """
+    git = ["git", "-C", str(vault), "-c", "user.name=eval", "-c", "user.email=eval@a2kay.invalid"]
+    subprocess.run([*git, "add", "-A"], check=True, capture_output=True)
+    if subprocess.run([*git, "diff", "--cached", "--quiet"], check=False).returncode == 0:
+        return False
+    subprocess.run([*git, "commit", "-q", "-m", "eval: vault housekeeping files from init"], check=True, capture_output=True)
+    return True
 
 
 def _seed_conversation(

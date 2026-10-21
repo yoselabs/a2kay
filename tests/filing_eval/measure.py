@@ -210,17 +210,30 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str] | None:
     return (fm, body.lstrip("\n")) if isinstance(fm, dict) else None
 
 
+def entity_id(fm: dict[str, Any], stem: str) -> str:
+    """The id an entity answers to: its `id` field, else what its file name says.
+
+    Numeric kinds (decision, question, assessment, ...) keep no `id` in the file; the number leads the
+    name (`0021-version-one....md` is `decision/21`). A conversation's id is the file stem, date and all
+    (`2026-10-09_15-00-00Z`).
+    """
+    if fm.get("id") not in (None, ""):
+        return str(fm["id"])
+    number = None if fm.get("type") == "conversation" else re.match(r"(\d+)-(?!\d)", stem)
+    return str(int(number.group(1))) if number else stem
+
+
 def read_entities(vault: Path) -> dict[str, Entity]:
-    """Every entity file of the vault by relative path (any markdown file with a `type` and an `id` in its front matter)."""
+    """Every entity file of the vault by relative path (any markdown file with a `type` in its front matter)."""
     found: dict[str, Entity] = {}
     for path in sorted(vault.rglob("*.md")):
         rel = path.relative_to(vault).as_posix()
         if rel.startswith((".a2kay/", ".git/")):
             continue
         parsed = split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
-        if parsed and "type" in parsed[0] and "id" in parsed[0]:
+        if parsed and "type" in parsed[0]:
             fm, body = parsed
-            found[rel] = Entity(rel, str(fm["type"]), str(fm["id"]), str(fm.get("title", "")), fm, body)
+            found[rel] = Entity(rel, str(fm["type"]), entity_id(fm, path.stem), str(fm.get("title", "")), fm, body)
     return found
 
 
