@@ -59,6 +59,14 @@ def _index_cold(agent: Agent) -> None:
     agent.cleanups.append(release.set)
 
 
+@when("the server stops while the search index builds")
+def _stop_mid_build(agent: Agent) -> None:
+    # The held build is let go just after the shutdown begins, so the stores close while it runs.
+    held = agent.extra.pop("hold_build")
+    threading.Timer(0.2, held.set).start()
+    agent.stop()
+
+
 @when("the search index finishes building")
 def _index_built(agent: Agent) -> None:
     agent.warm_index()

@@ -208,6 +208,22 @@ Feature: Find, then read
       {"parent": "/", "limit": 5}
       """
     Then "project/7" is among the results
+
+  @bug:a2kay-6x01.38
+  Scenario: A server stopped while the index builds closes its stores only once the build is done
+    Given the search index is not built
+    When the agent calls "find" with:
+      """
+      {"text": "tide"}
+      """
+    Then the call is refused with "index_building"
+    When the server stops while the search index builds
+    And the server starts
+    And the agent calls "find" with:
+      """
+      {"text": "tide"}
+      """
+    Then the first result is "project/7"
     When the search index finishes building
     And the agent calls "find" with:
       """

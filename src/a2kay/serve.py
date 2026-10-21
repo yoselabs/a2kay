@@ -285,7 +285,9 @@ def build_serve_server(
             for svc in services:
                 scope.spawn(svc(ctx))
             yield
-        # Invariant D: services + spoke are down; only now release the store handles.
+        # Invariant D: services + spoke are down, and no index build is left running; only now
+        # release the store handles.
+        await c.retrieval.settle()
         c.graph.close()
         c.audit.close()
         c.search.close()

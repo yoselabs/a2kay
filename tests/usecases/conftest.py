@@ -221,7 +221,9 @@ class Agent:
 
     def stop(self) -> None:
         """Close every session (the server's lifespan ends with the last), then the stores
-        and the owner lock."""
+        and the owner lock. A build the world still holds is let go first: the server waits for it."""
+        if (held := self.extra.pop("hold_build", None)) is not None:
+            held.set()
         self.mcp.close()
         self.server = None
         if self.components is not None:

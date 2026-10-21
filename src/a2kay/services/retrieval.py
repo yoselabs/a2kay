@@ -889,6 +889,14 @@ class Retrieval:
             self._search.progress = previous
             self._progress = None
 
+    async def settle(self) -> None:
+        """The running build, stopped before the stores close (a2kay-6x01.38): cancelled while it waits for the
+        write guard, waited for once its thread runs. Python cannot stop a thread, and closing the store under
+        one crashes the process. A refused ``find`` and serve's warm stage leave a build no one else awaits."""
+        if self._build is not None and not self._build.done():
+            _ = self._build.cancel()
+            _ = await asyncio.wait([self._build])
+
     @staticmethod
     def _built(task: asyncio.Task[None]) -> None:
         """A build nobody awaits (a refused ``find`` began it) must not fail unseen; the next ask starts another."""

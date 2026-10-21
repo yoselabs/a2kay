@@ -200,6 +200,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner removes the test plugin "{plugin}"` | implemented | deletes the plugin's aspect files from the vault and has the server reload its ontology, as its file watcher does on that change |
 | `the search index is not built` | implemented | keeps the search index cold: a text `find` meets what a cold start shows. Without it the world builds the index before a text `find`, as serve's warm service has by the time an agent asks |
 | `the search index finishes building` | implemented | builds the cold index to the end (the build a refused text `find` began), as the warm service does in the background |
+| `the server stops while the search index builds` | implemented | stops the server (as `the server stops`) while the build a refused text `find` began still runs: the held build is let go just after the shutdown begins |
 | `the search index embeds {amount}` | implemented | the warm service's embedding pass over `one chunk` or `every chunk` of the built index (fake models) |
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
