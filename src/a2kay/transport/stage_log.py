@@ -59,11 +59,14 @@ def log_stages(readiness: Readiness, stream: TextIO) -> Callable[[], None]:
     handler.setFormatter(logging.Formatter("a2kay: %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
+    # This handler is the one voice: a root handler (a library's basicConfig) would write each line again.
+    was_propagating, logger.propagate = logger.propagate, False
     unsubscribe = readiness.subscribe(StageLog(logger))
 
     def undo() -> None:
         unsubscribe()
         logger.removeHandler(handler)
+        logger.propagate = was_propagating
 
     return undo
 

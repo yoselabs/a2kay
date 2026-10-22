@@ -58,6 +58,9 @@ class RerankModel:
     #: grow with the square of this: at 2048 a batch of 16 long pairs took 66 s and 9.5 GiB on
     #: 4 threads, at 512 10 s and 2.4 GiB (a2kay-6x01.34).
     max_tokens: int = 512
+    #: How many pairs a ``find`` hands this model (the first stage reads every candidate, bge the best
+    #: few): the warm-up's throwaway call scores this many, so the batches it sizes are a find's.
+    warm_pairs: int = 16
 
     def graph_file(self, machine: str | None = None) -> str:
         """The graph's file in the repository, for ``machine`` (default: this one)."""
@@ -82,10 +85,12 @@ MODELS = {
     # Read to 384 tokens, not the 512 it is trained at: the eval's passages are short (blind to
     # this) and the realistic bench (60 pairs of 600-1100 characters) took 9.4 s at 384, 7.8 s at
     # 256, 10 s at 512; only the best dozen reach it (a2kay-6x01.34).
-    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_int8.onnx", max_tokens=384),
+    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_int8.onnx", max_tokens=384, warm_pairs=12),
     # The first stage: Apache-2.0 (card), 118M, mMARCO-trained (RU included); the 113 MiB int8 graph
     # of the CPU family. The repository's arm64, avx512 and avx512_vnni files are the same bytes.
-    "mmarco-mminilm": RerankModel("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "onnx/model_qint8_{arch}.onnx", max_tokens=256),
+    "mmarco-mminilm": RerankModel(
+        "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "onnx/model_qint8_{arch}.onnx", max_tokens=256, warm_pairs=30
+    ),
 }
 #: The main reranker a2kay ships. Apache-2.0 (the base model), EN + RU.
 DEFAULT = "bge-reranker-v2-m3"
@@ -245,12 +250,24 @@ def warming(model: str = DEFAULT) -> bool:
     return model in _warming
 
 
+#: The throwaway pair a warm-up scores: fictional and fixed, repeated to run past any model's token
+#: limit so each pair fills the model's whole width, as a real chunk of ~1,100 characters does.
+_WARM_QUERY = "what did Robin Vale decide about the Acme renewal"
+_WARM_PASSAGE = "Robin Vale and the Acme team met at Zephyr House to settle the renewal, the budget and who owns the next review. " * 12
+
+
 def warm(model: str = DEFAULT) -> None:
-    """Load ``model`` for a warm-up, then drop its claim whether the load succeeded or not.
+    """Load ``model`` for a warm-up and run it once at a ``find``'s shape, then drop its claim
+    whether that succeeded or not.
+
+    Opening a session is not the whole first-call cost: the first run pages the weights in and
+    sizes the runtime's buffers (13.9 s against 3.7 s warm on the Mac). One throwaway
+    :func:`score` over ``warm_pairs`` full-width pairs pays it here, off any ``find``.
 
     The outcome is kept for :func:`status`: a failed load leaves the model ``failed`` there."""
     try:
         load(model)
+        _ = score(_WARM_QUERY, [_WARM_PASSAGE] * MODELS[model].warm_pairs, model)
         _failed.discard(model)
         _warmed.add(model)
     except BaseException:

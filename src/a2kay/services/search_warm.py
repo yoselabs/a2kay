@@ -6,12 +6,16 @@ pays both instead, off the event loop and never before the MCP handshake:
 
 1. ensure the lexical index — the same guarded, threaded build a cold ``search`` runs, so
    whichever arrives first builds it and the other finds it built;
-2. after ``settle`` seconds, embed the chunks that have none, ``EMBED_BATCH`` at a time:
-   select on the loop, embed in a thread holding nothing, store under the write guard;
-3. once the first embedding batch has run (the embedder is up), load the rerankers (the first
-   stage, then the main one), once, so the first ``find(text=…)`` does not pay their cold load;
-   the service claims both loads from its start, and a ``find`` that lands before either
-   finishes keeps the fused order rather than wait (reranker-warmup);
+2. at once, load the rerankers (the first stage, then the main one) and run each once at a
+   ``find``'s shape (``rerank.warm``), so the first ``find(text=…)`` pays neither the open nor the
+   first run. They are onnxruntime sessions that open in seconds, not the embedder's long
+   import, so they do not wait for ``settle``; the service claims both from its start, and a
+   ``find`` that lands before either finishes keeps the fused order rather than wait
+   (reranker-warmup). ``/healthz`` says ``ready`` for them when both are usable;
+3. after ``settle`` seconds, embed the chunks that have none, ``EMBED_BATCH`` at a time:
+   select on the loop, embed in a thread holding nothing, store under the write guard. With
+   nothing pending the embedder is still loaded, by one throwaway query, so the first
+   ``find`` does not load it;
 4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
    embedding, and this is the only thing that fills them outside ``admin.reindex``.
 
@@ -28,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from async_scope import to_thread_joined
 
-from a2kay.services.search import rerank
+from a2kay.services.search import embed, rerank
 from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.index import EMBED_BATCH
 
@@ -43,6 +47,9 @@ if TYPE_CHECKING:
     from a2kay.services.search.index import SearchStore
 
 log = logging.getLogger(_STARTUP)
+
+#: The query the warm-up embeds when no chunk is pending: fictional and fixed.
+_WARM_QUERY = "what did Robin Vale decide about the Acme renewal"
 
 SETTLE = 30.0
 TICK = 5.0
@@ -104,11 +111,16 @@ class _EmbedderLog:
     async def pass_(self, components: _WarmComponents) -> int:
         """Embed one batch; returns how many were pending (0 on a failure)."""
         started = time.monotonic()
-        if not (self.up or self.announced) and components.search.pending(1):
+        if not (self.up or self.announced):
             self.announced = True
             log.info("warm-up: embedder loading")
         try:
             done = await embed_batch(components.search, components.write_scope)
+            if not (done or self.up):
+                # Nothing to embed, so no batch loaded the model: one throwaway query does, off the loop.
+                _ = await to_thread_joined(lambda: embed.embed_query(_WARM_QUERY))
+                self.up = True
+                log.info("warm-up: embedder ready in %.1fs", time.monotonic() - started)
         except Exception:
             # A missing model fails the same way every tick: say so once per streak.
             if not self.failing:
@@ -145,13 +157,13 @@ def make_search_warm_service(
         except Exception:
             # The first `search` retries the build; a failed warm-up must not end serve.
             log.exception("search warm-up: building the index failed")
+        for model in models:
+            await warm_reranker(model)
+        log.info("warm-up: embedder starts in %.0fs", SETTLE if settle is None else settle)
         await asyncio.sleep(SETTLE if settle is None else settle)
-        pending = list(models)
         embedder = _EmbedderLog()
         while True:
             done = await embedder.pass_(components)
-            while pending:
-                await warm_reranker(pending.pop(0))
             if not done:
                 await asyncio.sleep(TICK if tick is None else tick)
 

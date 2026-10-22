@@ -239,7 +239,7 @@ def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> Non
     run(_drive())
 
 
-def test_the_warm_service_loads_both_rerankers_once_after_the_first_embed_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_warm_service_loads_both_rerankers_once_before_the_embedder_settles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     events: list[str] = []
 
@@ -257,21 +257,51 @@ def test_the_warm_service_loads_both_rerankers_once_after_the_first_embed_batch(
     _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: rerank.DEFAULT in events and not c.search.pending(1))
 
     assert [e for e in events if e != "embed"] == ["mmarco-mminilm", rerank.DEFAULT]  # the cheap one first, each once
-    assert events.index("mmarco-mminilm") > events.index("embed")
+    assert events.index("mmarco-mminilm") < events.index("embed")  # the rerankers do not wait out the settle
     assert not rerank.warming()
     assert not rerank.warming("mmarco-mminilm")
 
 
-def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path) -> None:
+def test_warm_up_scores_once_per_reranker_at_a_finds_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, int]] = []
+
+    def scored(query: str, passages: list[str], model: str = rerank.DEFAULT) -> list[float]:
+        assert query
+        calls.append((model, len(passages)))
+        return [0.5] * len(passages)
+
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
+    monkeypatch.setattr(rerank, "score", scored)
+    for model in ("mmarco-mminilm", rerank.DEFAULT):
+        rerank.warm(model)
+    assert calls == [("mmarco-mminilm", 30), (rerank.DEFAULT, 12)]
+    assert rerank.status(["mmarco-mminilm", rerank.DEFAULT])["state"] == "ready"  # usable, not just opened
+
+
+def test_the_warm_service_loads_the_embedder_even_when_nothing_is_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    queries: list[str] = []
+    monkeypatch.setattr(c.search, "pending", lambda _limit: [])  # a vault whose chunks all carry vectors already
+    monkeypatch.setattr(embed, "embed_query", lambda text: queries.append(text) or [0.0])
+    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: bool(queries))
+    assert len(queries) == 1
+
+
+def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     seen: list[tuple[bool, bool]] = []
+    release = threading.Event()
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: release.wait(10))
 
-    # A find that lands in the settle window, before any model has loaded, does not pay for either reranker.
+    # A find that lands while the first model loads does not pay for either reranker.
     def look() -> bool:
         seen.append((rerank.warming(), rerank.warming("mmarco-mminilm")))
         return len(seen) > 5
 
-    _drive_until(make_search_warm_service(c, settle=60.0), look)
+    try:
+        _drive_until(make_search_warm_service(c, settle=60.0), look)
+    finally:
+        release.set()
     assert all(both == (True, True) for both in seen[1:])  # the first look is before the service has run
     assert not rerank.warming()
     assert not rerank.warming("mmarco-mminilm")

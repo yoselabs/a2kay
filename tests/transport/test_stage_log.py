@@ -52,3 +52,20 @@ def test_log_stages_writes_the_startup_to_its_stream_until_undone() -> None:
     undo()
     readiness.ready()
     assert stream.getvalue() == "a2kay: refused: the vault is in format 99\n"
+
+
+def test_a_root_handler_does_not_write_each_startup_line_a_second_time() -> None:
+    root_lines = io.StringIO()
+    root = logging.getLogger()
+    root_handler = logging.StreamHandler(root_lines)
+    root.addHandler(root_handler)  # what a library's basicConfig leaves behind
+    stream = io.StringIO()
+    undo = log_stages(Readiness(), stream)
+    try:
+        logging.getLogger("a2kay.startup").info("warm-up: embedder loading")
+        assert stream.getvalue() == "a2kay: warm-up: embedder loading\n"
+        assert root_lines.getvalue() == ""
+    finally:
+        undo()
+        root.removeHandler(root_handler)
+    assert logging.getLogger("a2kay.startup").propagate is True  # undone, so caplog sees it again
