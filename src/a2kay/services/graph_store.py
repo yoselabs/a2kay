@@ -513,6 +513,18 @@ class GraphStore:
         # bind that follows it.
         self._changed_nodes: set[str] = set()
         self._changed_keys: set[str] = set()
+        # What the next bind and derive may have to look at beyond those: the nodes upserted,
+        # the sources whose references were written or unbound, and the nodes whose
+        # container may have changed. Cost scales with the change, not the graph
+        # (a2kay-1mdi). A step's first run in a process, and a run under other inputs than
+        # its last (the ontology moved), look at everything.
+        self._upserted: set[str] = set()
+        self._written: set[str] = set()
+        self._moved: set[str] = set()
+        self._bound_under: object = None
+        self._derived_under: object = None
+        self._contained_under: object = None
+        self._asked_under: object = None
         # Effective levels that moved since the search index last took them (D4).
         self._level_changes: dict[str, int] = {}
         #: The file this store lives in; ``None`` in memory. What a damaged store is
@@ -570,6 +582,7 @@ class GraphStore:
     # --- nodes -------------------------------------------------------------
 
     def upsert_node(self, node: Node) -> None:
+        self._upserted.add(node.uri)
         self._exec(
             f"""
             INSERT INTO node ({_NODE_COLUMNS})
@@ -652,19 +665,33 @@ class GraphStore:
     def _keys_of(self, uri: str) -> frozenset[str]:
         return frozenset(r[0] for r in self._all("SELECT key FROM node_key WHERE node_uri = ?", [uri]))
 
-    def _unbind(self, *, targets: Collection[str], keys: Collection[str]) -> None:
-        """Clear the target of every written reference bound to one of ``targets`` or
-        naming one of ``keys``. They wait again, and :meth:`bind_all_pending` decides."""
+    def _unbind(self, *, targets: Collection[str], keys: Collection[str], sources: Collection[str] = ()) -> None:
+        """Clear the target of every written reference bound to one of ``targets``, naming
+        one of ``keys`` or written by one of ``sources``. They wait again, and
+        :meth:`bind_all_pending` decides."""
+        if sources:
+            # A statement of its own: with the OR below the planner stops using the source index.
+            moved = self._all(
+                f"""
+                UPDATE edge SET target_uri = NULL
+                WHERE source_uri IN {_JSON_LIST} AND origin IN {_AUTHORED_SQL} AND target_uri IS NOT NULL
+                RETURNING source_uri
+                """,  # noqa: S608 — constants only; every value binds
+                [_json(sorted(sources))],
+            )
+            self._written.update(str(r[0]) for r in moved)
         if not targets and not keys:
             return
-        self._exec(
+        rows = self._all(
             f"""
             UPDATE edge SET target_uri = NULL
             WHERE origin IN {_AUTHORED_SQL} AND target_uri IS NOT NULL
               AND (target_uri IN {_JSON_LIST} OR key IN {_JSON_LIST})
+            RETURNING source_uri
             """,  # noqa: S608 — constants only; every value binds
             [_json(targets), _json(keys)],
         )
+        self._written.update(str(r[0]) for r in rows)  # each waits again: the next bind tries it
 
     def delete_node(self, uri: str) -> None:
         """Delete a node, and leave nothing pointing at it (edge-lifecycle).
@@ -673,7 +700,13 @@ class GraphStore:
         the only match); a structural edge to it — a child's ``contained_in``, which a
         new parent re-derives from the path — is dropped.
         """
-        self._unbind(targets=[uri], keys=self._keys_of(uri))
+        keys = self._keys_of(uri)
+        self._unbind(targets=[uri], keys=keys)
+        self._changed_keys |= keys  # a reference it made ambiguous may bind now
+        # What it contained loses its container: their scope and level are settled again.
+        self._moved.update(
+            str(r[0]) for r in self._all("SELECT source_uri FROM edge WHERE target_uri = ? AND edge_type = 'contained_in'", [uri])
+        )
         self._exec("DELETE FROM edge WHERE target_uri = ?", [uri])
         self._exec("DELETE FROM node WHERE uri = ?", [uri])
         self._exec("DELETE FROM node_key WHERE node_uri = ?", [uri])
@@ -708,18 +741,38 @@ class GraphStore:
 
     # --- sensitivity (entity-sensitivity D3) ----------------------------------
 
-    def derive_sensitivity(self, kind_levels: Mapping[str, int]) -> dict[str, int]:
-        """Re-derive every node's effective level; return the ones that changed.
+    def derive_sensitivity(self, kind_levels: Mapping[str, int], *, everything: bool = False) -> dict[str, int]:
+        """Re-derive the effective levels this pass could have moved; return the ones that changed.
 
         Effective = max(own, its kind's default in ``kind_levels``, parent's effective,
         owner's effective): containment passes a level down, an inline item takes its
         owner's, a link passes nothing. The kind default is read here, not stored, so an
-        ontology edit takes effect on the next pass without re-indexing a file. One read of the
-        nodes and the bound ``contained_in`` edges, then an update of the rows that moved —
-        a few milliseconds for a vault of thousands, so every index pass runs it and a
-        re-mark or a re-parent needs no cascade of its own. The changes accumulate until
+        ontology edit takes effect on the next pass without re-indexing a file.
+
+        A level depends on the node's own mark and kind, and on its container and owner, so
+        only the nodes upserted or re-parented since the last derive are recomputed, and a
+        level is passed down only where it moved (a2kay-1mdi): reading every node on every
+        write made a write cost the vault. ``everything`` (a whole-vault walk), the first
+        derive in a process and a change of ``kind_levels`` recompute every node. A re-mark
+        or a re-parent needs no cascade of its own. The changes accumulate until
         :meth:`take_level_changes`.
         """
+        under = tuple(sorted(kind_levels.items()))
+        if everything or under != self._derived_under:
+            changed = self._derive_all(kind_levels)
+        else:
+            changed = self._derive_from(kind_levels, self._upserted, self._upserted | self._moved)
+        if changed:
+            self._conn.executemany("UPDATE node SET sensitivity_eff = ? WHERE uri = ?", [(level, uri) for uri, level in changed.items()])
+            self._level_changes.update(changed)
+        self._derived_under = under
+        self._contained_under = self._asked_under
+        self._upserted = set()
+        self._moved = set()
+        return changed
+
+    def _derive_all(self, kind_levels: Mapping[str, int]) -> dict[str, int]:
+        """Every node's level: one read of the nodes and the bound ``contained_in`` edges."""
         own: dict[str, int] = {}
         stored: dict[str, int] = {}
         up: dict[str, list[str]] = {}
@@ -746,11 +799,70 @@ class GraphStore:
             derived[uri] = level
             return level
 
-        changed = {uri: eff(uri) for uri in own if eff(uri) != stored[uri]}
-        if changed:
-            self._conn.executemany("UPDATE node SET sensitivity_eff = ? WHERE uri = ?", [(level, uri) for uri, level in changed.items()])
-            self._level_changes.update(changed)
+        return {uri: eff(uri) for uri in own if eff(uri) != stored[uri]}
+
+    def _derive_from(self, kind_levels: Mapping[str, int], upserted: Collection[str], seeds: Collection[str]) -> dict[str, int]:
+        """The levels of ``seeds``, then of what they pass a level to while a level moves.
+
+        A level depends on the node's own mark, its container and its owner, so a seed is
+        recomputed from those and its children are recomputed in turn: after every
+        ``upserted`` node (an upsert already raised the stored level to the node's own
+        mark, so comparing with it would hide a mark the children never saw), and after any
+        other node whose level moved. One round reads a whole frontier in one query.
+        """
+        levels: dict[str, int] = {}  # this pass's answers, ahead of the stored column
+        changed: dict[str, int] = {}
+        frontier, always = set(seeds), set(upserted)
+        for _round in range(_MAX_CONTAINMENT_DEPTH * 2):
+            if not frontier:
+                break
+            rows = self._all(
+                f"""
+                SELECT n.uri, n.type, n.sensitivity_own, n.sensitivity_eff, n.derived_from, e.target_uri
+                FROM node n LEFT JOIN edge e
+                  ON e.source_uri = n.uri AND e.edge_type = 'contained_in' AND e.target_uri IS NOT NULL
+                WHERE n.uri IN {_JSON_LIST}
+                """,  # noqa: S608 — constants only; the uris bind
+                [_json(sorted(frontier))],
+            )
+            above = {str(p) for r in rows for p in (r[4], r[5]) if p is not None} - levels.keys()
+            stored_above: dict[str, int] = {}
+            if above:
+                lookup = f"SELECT uri, sensitivity_eff FROM node WHERE uri IN {_JSON_LIST}"  # noqa: S608 — constants only
+                stored_above = {str(u): int(e) for u, e in self._all(lookup, [_json(sorted(above))])}
+            fresh: dict[str, int] = {}
+            stored: dict[str, int] = {}
+            for uri, type_, own_rank, eff_rank, owner, parent in rows:
+                level = max(fresh.get(uri, 0), int(own_rank), kind_levels.get(type_, 0))
+                for up in (owner, parent):
+                    if up is not None and up != uri:
+                        level = max(level, levels.get(up, stored_above.get(up, 0)))
+                fresh[uri], stored[uri] = level, int(eff_rank)
+            moved: list[str] = []  # whose level moved: what they pass it to is next
+            for uri, level in fresh.items():
+                if level != stored[uri]:
+                    changed[uri] = level
+                elif uri in changed:  # recomputed back to what is stored
+                    del changed[uri]
+                if level != levels.get(uri, stored[uri]) or uri in always:
+                    moved.append(uri)
+                levels[uri] = level
+            frontier = self._passes_level_to(moved)
+            always = set()
         return changed
+
+    def _passes_level_to(self, uris: Sequence[str]) -> set[str]:
+        """What ``uris`` pass a level down to: the nodes contained in them and their inline items."""
+        if not uris:
+            return set()
+        rows = self._all(
+            f"""
+            SELECT source_uri FROM edge WHERE edge_type = 'contained_in' AND target_uri IN {_JSON_LIST}
+            UNION SELECT uri FROM node WHERE derived_from IN {_JSON_LIST}
+            """,  # noqa: S608 — constants only; the uris bind
+            [_json(uris), _json(uris)],
+        )
+        return {str(r[0]) for r in rows}
 
     def take_level_changes(self) -> dict[str, int]:
         """The effective levels that moved since the last call, by uri; clears them."""
@@ -1266,6 +1378,9 @@ class GraphStore:
             """,  # noqa: S608 — a fixed column list; every value binds
             [edge.source_uri, edge.edge_type, edge.key, edge.text, edge.origin, edge.target_uri, edge.source_span],
         )
+        self._written.add(edge.source_uri)
+        if edge.edge_type == CONTAINED_IN:
+            self._moved.add(edge.source_uri)
 
     def edge_count(self) -> int:
         """How many edges the graph holds."""
@@ -1275,6 +1390,8 @@ class GraphStore:
     def delete_edges_from(self, source_uri: str) -> None:
         """Remove every edge originating from ``source_uri`` — used before
         re-indexing a single entity to drop stale links."""
+        if self._one("SELECT 1 FROM edge WHERE source_uri = ? AND edge_type = 'contained_in'", [source_uri]):
+            self._moved.add(source_uri)
         self._exec("DELETE FROM edge WHERE source_uri = ?", [source_uri])
 
     def _edges(self, where: str, params: Sequence[object] = ()) -> list[Edge]:
@@ -1481,7 +1598,7 @@ class GraphStore:
         )
         return str(rows[0][0]) if rows else None
 
-    def bind_all_pending(self, scopes: Mapping[tuple[str, str], Collection[str]] | None = None) -> int:
+    def bind_all_pending(self, scopes: Mapping[tuple[str, str], Collection[str]] | None = None, *, everything: bool = False) -> int:
         """Bind every waiting reference that now has exactly one match. Returns the count.
 
         The whole resolution step, owned by the store. Extraction emits rows keyed on the
@@ -1493,17 +1610,41 @@ class GraphStore:
         scope (a body mention, an undeclared field, ``link[any]``) looks in every kind.
         A name is read from where it is written (:meth:`resolve`), so a waiting reference is
         resolved per source entity; the entities that answer to a key are looked up once.
+
+        Only the references whose answer this pass could have changed are tried (a2kay-1mdi).
+        A reference is answered from its text, its writer's place in the containment tree and
+        the entities that answer to that text, so the ones tried are those written or
+        unbound this pass, those naming a key that a node gained or lost, and those whose
+        writer or candidates sit under a container that moved. A reference to a page nobody
+        wrote waits forever, and trying every one on every write made a write cost the
+        vault. ``everything`` (a whole-vault walk), the first bind in a process and a change
+        of ``scopes`` try every waiting reference.
         """
-        self._unbind(targets=sorted(self._changed_nodes), keys=sorted(self._changed_keys))
-        self._changed_nodes.clear()
-        self._changed_keys.clear()
-        groups = self._all(
-            f"""
+        under = tuple(sorted((pair, tuple(sorted(kinds))) for pair, kinds in (scopes or {}).items()))
+        whole = everything or under != self._bound_under
+        # A name is read from where it is written, so a node that changed container is seen
+        # from elsewhere than before, and reads from elsewhere: a reference bound to it, or
+        # past it to a namesake that was out of sight, and the ones it writes, bind differently
+        # now. Its subtree moved with it.
+        below = self._below(self._moved)
+        self._unbind(targets=sorted(self._changed_nodes), keys=sorted(self._changed_keys | self._keys_of_many(below)), sources=below)
+        waiting = f"""
             SELECT DISTINCT e.source_uri, n.type, e.edge_type, e.key
-            FROM edge e JOIN node n ON n.uri = e.source_uri
+            FROM {{rows}} JOIN node n ON n.uri = e.source_uri
             WHERE e.target_uri IS NULL AND e.origin IN {_AUTHORED_SQL}
-            """,  # noqa: S608 — a constant predicate only
-        )
+            """  # noqa: S608 — a constant predicate only
+        if whole:
+            groups = self._all(waiting.format(rows="edge e"))
+        else:
+            keys = self._changed_keys | self._keys_of_many(below)
+            # Driven from the lists (CROSS JOIN fixes the order): left to itself the planner
+            # reads every waiting row and filters, which is the cost this removes.
+            groups = self._all(
+                waiting.format(rows="json_each(?) j CROSS JOIN edge e ON e.source_uri = j.value")
+                + " UNION "
+                + waiting.format(rows="json_each(?) j CROSS JOIN edge e ON e.key = j.value"),
+                [_json(sorted(self._written | below)), _json(sorted(keys))],
+            )
         bindings: list[tuple[str, str, str, str]] = []
         found: dict[tuple[str, tuple[str, ...]], list[str]] = {}
         parents: dict[str, str] = {}
@@ -1513,35 +1654,91 @@ class GraphStore:
             uri, _several = self._choose(key, candidates, anchor_of(source_uri), parents)
             if uri:
                 bindings.append((source_uri, edge_type, key, uri))
-        return self._bind(bindings)
+        bound = self._bind(bindings)
+        # Only now is what this pass touched settled: a pass that raised above leaves it owed to the next.
+        self._changed_nodes.clear()
+        self._changed_keys.clear()
+        self._written.clear()
+        self._bound_under = under
+        return bound
 
-    def nodes_missing_containment(self, nestable_types: Collection[str]) -> list[tuple[str, str, str]]:
-        """``(uri, type, path)`` for every file-backed node of a NESTABLE type with no
-        ``contained_in`` edge.
+    def _keys_of_many(self, uris: Collection[str]) -> set[str]:
+        if not uris:
+            return set()
+        return {str(r[0]) for r in self._all(f"SELECT key FROM node_key WHERE node_uri IN {_JSON_LIST}", [_json(uris)])}  # noqa: S608 — constants only
+
+    def _below(self, uris: Collection[str]) -> set[str]:
+        """``uris`` and everything contained in them, at any depth (bounded like every descent)."""
+        if not uris:
+            return set()
+        rows = self._all(
+            f"""
+            WITH RECURSIVE below(uri, depth) AS (
+                SELECT value, 0 FROM json_each(?)
+                UNION
+                SELECT e.source_uri, b.depth + 1 FROM edge e JOIN below b ON e.target_uri = b.uri
+                WHERE e.edge_type = 'contained_in' AND b.depth < {_MAX_CONTAINMENT_DEPTH}
+            )
+            SELECT DISTINCT uri FROM below
+            """,  # noqa: S608 — a constant depth only; the uris bind
+            [_json(sorted(uris))],
+        )
+        return {str(r[0]) for r in rows}
+
+    def nodes_missing_containment(
+        self, nestable_types: Collection[str], container_types: Collection[str] = (), *, everything: bool = False
+    ) -> list[tuple[str, str, str]]:
+        """``(uri, type, path)`` for each file-backed node of a NESTABLE type with no
+        ``contained_in`` edge that this pass may have given one.
 
         A child is indexed once and then skipped forever by the content-hash check, so
         the moment its parent appears is a moment the child is NOT being walked. The
-        walk alone can therefore never bind it. This is asked after every walk instead.
+        walk alone can therefore never bind it, which is why this asks beyond the walk:
+        the nodes upserted since the last bind, and the nodes in the folder of each
+        container upserted since — the only two ways a node gains a container
+        (a2kay-1mdi: asking every node cost the vault on every write). ``everything``
+        (a whole-vault walk), the first ask in a process and a change of the types ask every node.
 
         ``nestable_types`` are the types whose ``file_pattern`` carries a
         ``{parent_path}`` — without that filter a flat vault returns EVERY node on
-        every write, since a top-level entity has no container and never will, and the
-        per-write cost grows with the vault again. With it the answer is normally
-        empty: a nestable node binds on its first index and drops out.
+        every write, since a top-level entity has no container and never will.
         """
         if not nestable_types:
             return []
         placeholders = ", ".join("?" for _ in nestable_types)
-        rows = self._all(
-            f"""
-            SELECT n.uri, n.type, n.path FROM node n
+        missing = f"""
+            SELECT n.uri, n.type, n.path FROM {{rows}}
             WHERE n.path IS NOT NULL AND n.derived_from IS NULL
-              AND n.type IN ({placeholders})
+              AND +n.type IN ({placeholders}) AND {{within}}
               AND NOT EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.edge_type = 'contained_in')
-            """,  # noqa: S608 — placeholders only; every value binds
-            list(nestable_types),
+            """  # noqa: S608 — placeholders only; every value binds
+        under = (tuple(sorted(nestable_types)), tuple(sorted(container_types)))
+        whole = everything or under != self._contained_under
+        self._asked_under = under  # taken as asked once the pass derives, not before it has bound anything
+        if whole:
+            rows = self._all(missing.format(rows="node n", within="1"), list(nestable_types))
+            return [(r[0], r[1], r[2]) for r in rows]
+        found: dict[str, tuple[str, str, str]] = {}
+        # `+n.type` keeps the planner off the type index, which reads every node of the kind.
+        for r in self._all(
+            missing.format(rows="json_each(?) j CROSS JOIN node n ON n.uri = j.value", within="1"),
+            [_json(sorted(self._upserted)), *nestable_types],
+        ):
+            found[r[0]] = (r[0], r[1], r[2])
+        paths: list[tuple[Any, ...]] = (
+            self._all(
+                f"SELECT path FROM node WHERE uri IN {_JSON_LIST} AND path IS NOT NULL AND type IN ({', '.join('?' for _ in container_types)})",  # noqa: S608, E501 — constants and placeholders only
+                [_json(sorted(self._upserted)), *container_types],
+            )
+            if container_types
+            else []
         )
-        return [(r[0], r[1], r[2]) for r in rows]
+        for row in paths:
+            folder = str(row[0]).rpartition("/")[0]
+            low, high = (f"{folder}/", f"{folder}0") if folder else ("", "\U0010ffff")  # "0" is the character after "/"
+            for r in self._all(missing.format(rows="node n", within="n.path >= ? AND n.path < ?"), [*nestable_types, low, high]):
+                found[r[0]] = (r[0], r[1], r[2])
+        return list(found.values())
 
     def bind_containment(self, pairs: Iterable[tuple[str, str]], container_types: Collection[str]) -> int:
         """Emit a ``contained_in`` edge for each ``(child_uri, parent_path)``. Returns the count.
@@ -1579,20 +1776,16 @@ class GraphStore:
         statement. Only ``target_uri`` changes; how the reference was written stays."""
         if not bindings:
             return 0
-        cursor = self._exec(
+        # One keyed update per binding, on the edge's key: a join against the list let the
+        # planner read every waiting row to find them (a2kay-1mdi).
+        cursor = self._conn.executemany(
             f"""
-            UPDATE edge SET target_uri = v.uri
-            FROM (
-                SELECT value ->> 0 AS source_uri, value ->> 1 AS edge_type, value ->> 2 AS key, value ->> 3 AS uri
-                FROM json_each(?)
-            ) AS v
-            WHERE edge.target_uri IS NULL AND edge.origin IN {_AUTHORED_SQL}
-              AND edge.source_uri = v.source_uri
-              AND edge.edge_type = v.edge_type AND edge.key = v.key
-            """,  # noqa: S608 — constants only; the bindings bind as one JSON array
-            [json.dumps([list(b) for b in bindings])],
+            UPDATE edge SET target_uri = ?
+            WHERE source_uri = ? AND edge_type = ? AND key = ? AND target_uri IS NULL AND origin IN {_AUTHORED_SQL}
+            """,  # noqa: S608 — constants only; every value binds
+            [(uri, source, edge_type, key) for source, edge_type, key, uri in bindings],
         )
-        return cursor.rowcount  # an UPDATE first, so sqlite3 counts it (a WITH first reads -1)
+        return cursor.rowcount
 
 
 #: The node columns that hold a time, as text in the file and a ``datetime`` on a Node.

@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 
 #: Bump on any change to the tables below: an open at another version empties the file.
 #: 20 is the first SQLite schema (19 was DuckDB's last); 21 adds the sensitivity levels; 22 the body digest;
-#: 23 the projection queue per attachment (ADR 0054); 24 each attachment's sha256 as a property.
-SCHEMA_VERSION = 24
+#: 23 the projection queue per attachment (ADR 0054); 24 each attachment's sha256 as a property; 25 indexes the edge key (a2kay-1mdi).
+SCHEMA_VERSION = 25
 
 # The ``node`` columns that MIRROR a frontmatter key — declared once, because three
 # things need the same answer and used to spell it out separately: this DDL, what
@@ -74,6 +74,8 @@ _EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
 
 CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
 CREATE INDEX IF NOT EXISTS edge_by_type ON edge(edge_type, target_uri);
+-- What a node that gains or loses a name looks up: the references naming it (a2kay-1mdi).
+CREATE INDEX IF NOT EXISTS edge_by_key ON edge(key);
 """
 
 _SCHEMA_SQL = f"""

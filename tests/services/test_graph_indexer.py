@@ -850,3 +850,41 @@ def test_a_malformed_file_is_skipped_and_the_rest_of_the_vault_indexes(tmp_path:
     uris = [r[0] for r in v.graph._conn.execute("SELECT uri FROM node WHERE uri LIKE '%note/%'").fetchall()]
     assert any(u.endswith("note/good") for u in uris)
     assert not any("bad-yaml" in u or "tabbed" in u or "binary" in u for u in uris)
+
+
+def _work_of_one_write(tmp_path: Path, notes: int) -> int:
+    """The database work (SQLite VM steps, in tens) of editing one note and creating another.
+
+    The vault holds ``notes`` notes that each name a page nobody wrote, and as many decisions
+    nested in one container. The files are read outside SQLite, so the count is the work the
+    index steps after the walk do, and it does not move with the machine.
+    """
+    vault = tmp_path / f"v{notes}"
+    _write(vault / "Projects" / "1-alpha" / "README.md", "id: '1'\nkind: project\ntitle: alpha")
+    for i in range(notes):
+        _write(vault / "Notes" / f"n{i}.md", f"id: n{i}\nkind: note\ntitle: n{i}", f"[[ghost{i}]] [[alpha]]")
+        _write(vault / "Projects" / "1-alpha" / "decisions" / f"{i + 1:04}-d.md", f"id: '{i + 1}'\nkind: decision")
+    steps = 0
+
+    def tick() -> int:
+        nonlocal steps
+        steps += 1
+        return 0
+
+    with GraphStore.open(":memory:") as store:
+        index_vault(vault, _schemas(), store)
+        store.connection().set_progress_handler(tick, 10)
+        _write(vault / "Notes" / "n3.md", "id: n3\nkind: note\ntitle: n3", "[[ghost3]] [[alpha]] edited")
+        _write(vault / "Notes" / "fresh.md", "id: fresh\nkind: note\ntitle: fresh", "[[ghostfresh]]")
+        index_vault(vault, _schemas(), store, changed_only=True, paths=["Notes/n3.md", "Notes/fresh.md"])
+    return steps
+
+
+def test_a_write_costs_the_change_not_the_vault(tmp_path: Path) -> None:
+    """Binding and deriving levels after the walk look at what the write moved (a2kay-1mdi).
+
+    Four times the vault, the same write: it did the database work of every waiting
+    reference, every node and every nested node, and grew with each.
+    """
+    small, large = _work_of_one_write(tmp_path, 25), _work_of_one_write(tmp_path, 100)
+    assert large <= small * 1.2, f"a write in a vault 4x the size did {large / small:.1f}x the database work ({small} -> {large})"

@@ -75,7 +75,6 @@ log = logging.getLogger(__name__)
 class IndexStats:
     nodes_upserted: int
     edges_upserted: int
-    pending_edges: int
 
 
 def ids_written_twice(
@@ -362,12 +361,17 @@ def index_vault(
     # (~2.6 s median at 2,500 notes, both before and after). Those scans ran over a few
     # hundred pending rows, which is nothing beside reading 2,500 files — the walk is
     # the cost, and `a2kay-bwn` is the issue about the walk.
-    edges_upserted += _bind_containment(store, schemas)
-    store.bind_all_pending(link_scopes(schemas))
+    #
+    # Each step costs what this pass changed, not the graph (a2kay-1mdi): the store records
+    # which inputs moved. A walk of the whole vault re-derives everything anyway, and has
+    # them look at everything.
+    everything = paths is None
+    edges_upserted += _bind_containment(store, schemas, everything=everything)
+    store.bind_all_pending(link_scopes(schemas), everything=everything)
     # Containment is bound: every effective level can be derived (entity-sensitivity D3).
-    store.derive_sensitivity(kind_levels(schemas))
+    store.derive_sensitivity(kind_levels(schemas), everything=everything)
 
-    return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=len(store.pending_edges()))
+    return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted)
 
 
 def kind_levels(schemas: Mapping[str, EntityType]) -> dict[str, int]:
@@ -394,11 +398,11 @@ def link_scopes(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], froz
     return scopes
 
 
-def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
-    """Bind ``contained_in`` for every node that still lacks it.
+def _bind_containment(store: GraphStore, schemas: dict[str, EntityType], *, everything: bool) -> int:
+    """Bind ``contained_in`` for every node that still lacks it and could now have it.
 
-    Asked of the whole graph rather than of the entities just walked, and that is the
-    fix rather than a convenience: a child is indexed once and then skipped by the
+    Asked beyond the entities just walked (the store adds the folder of each container
+    just upserted), and that is the fix rather than a convenience: a child is indexed once and then skipped by the
     content-hash check, so the moment its parent appears is precisely a moment the
     child is not being walked. Driving this off the walk left the child unbound
     forever, and a full rebuild disagreed with an incremental one.
@@ -412,7 +416,7 @@ def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
     if not container_types or not nestable_types:
         return 0
     pairs: list[tuple[str, str]] = []
-    for uri, type_, rel in store.nodes_missing_containment(nestable_types):
+    for uri, type_, rel in store.nodes_missing_containment(nestable_types, container_types, everything=everything):
         schema = schemas.get(type_)
         if schema is None:
             continue
