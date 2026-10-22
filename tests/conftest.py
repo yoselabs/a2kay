@@ -296,6 +296,8 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     # Nor does the warm service load it; and no test inherits another's warm-up claim.
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     monkeypatch.setattr(rerank, "_warming", set())
+    monkeypatch.setattr(rerank, "_warmed", set())
+    monkeypatch.setattr(rerank, "_failed", set())
 
 
 @pytest.fixture(autouse=True)

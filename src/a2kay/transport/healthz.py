@@ -35,18 +35,31 @@ if TYPE_CHECKING:
 HEALTHZ_PATH = "/healthz"
 
 
-def healthz_body(readiness: Readiness, version: str) -> tuple[int, dict[str, object]]:
-    """The status and JSON ``/healthz`` answers: 200 when ready, else 503 naming the stage."""
+def healthz_body(
+    readiness: Readiness, version: str, details: Callable[[], dict[str, object]] | None = None
+) -> tuple[int, dict[str, object]]:
+    """The status and JSON ``/healthz`` answers: 200 when ready, else 503 naming the stage.
+
+    ``details`` adds what the host knows and the gate does not (the rerank warm-up, which runs after ready)."""
     stage = readiness.current()
     ready = stage.name == "ready"
-    return (200 if ready else 503), {"ready": ready, **stage.to_json(), "version": version}
+    return (200 if ready else 503), {"ready": ready, **stage.to_json(), **(details() if details else {}), "version": version}
 
 
 class ReadinessGate:
     """ASGI app: ``/healthz`` always, the published app once there is one, ``503`` before."""
 
-    def __init__(self, readiness: Readiness, boot: Boot, *, version: str, on_failure: Callable[[BaseException], None]) -> None:
+    def __init__(
+        self,
+        readiness: Readiness,
+        boot: Boot,
+        *,
+        version: str,
+        on_failure: Callable[[BaseException], None],
+        details: Callable[[], dict[str, object]] | None = None,
+    ) -> None:
         self._readiness = readiness
+        self._details = details
         self._boot = boot
         self._version = version
         self._on_failure = on_failure
@@ -59,11 +72,11 @@ class ReadinessGate:
         if scope["type"] == "lifespan":
             await self._lifespan(receive, send)
         elif scope["type"] == "http" and scope["path"] == HEALTHZ_PATH:
-            await self._answer(send, *healthz_body(self._readiness, self._version))
+            await self._answer(send, *healthz_body(self._readiness, self._version, self._details))
         elif self._app is not None:
             await self._app(scope, receive, send)
         elif scope["type"] == "http":
-            await self._answer(send, *healthz_body(self._readiness, self._version))
+            await self._answer(send, *healthz_body(self._readiness, self._version, self._details))
         else:
             await send({"type": "websocket.close", "code": 1013})  # try again later
 

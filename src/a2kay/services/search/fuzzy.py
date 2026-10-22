@@ -152,6 +152,15 @@ def rrf[K: Hashable](legs: Sequence[tuple[Sequence[K], float]]) -> list[tuple[K,
     return sorted(fused.items(), key=lambda x: -x[1])  # stable: ties keep leg order
 
 
+def rerank_warming() -> bool:
+    """Whether a ``find`` keeps the fused order because a rerank model is still loading in serve's warm-up."""
+    if SETTINGS.rerank is None:
+        return False
+    from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
+
+    return any(model_.warming(m) for m in (SETTINGS.rerank, SETTINGS.rerank_first) if m is not None)
+
+
 async def rerank(store: SearchStore, question: str, found: list[Related], answers: Sequence[str] = ()) -> list[Related]:
     """The top :attr:`Settings.rerank_depth` entities reordered by the reranker; the rest after.
 
@@ -166,11 +175,7 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
     :attr:`Settings.rerank_keep` go to the main one; the cut ones follow in the first stage's
     order, ahead of the entities past the depth.
     """
-    if SETTINGS.rerank is None or not found:
-        return found
-    from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
-
-    if any(model_.warming(m) for m in (SETTINGS.rerank, SETTINGS.rerank_first) if m is not None):
+    if SETTINGS.rerank is None or not found or rerank_warming():
         return found
 
     head, tail = found[: SETTINGS.rerank_depth], found[SETTINGS.rerank_depth :]

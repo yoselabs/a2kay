@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, Any, Protocol
 
 from async_scope import to_thread_joined
@@ -31,6 +32,9 @@ from a2kay.services.search import rerank
 from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.index import EMBED_BATCH
 
+#: The logger the startup speaks through (``a2kay.transport.stage_log.STARTUP_LOGGER``): serve gives it a handler.
+_STARTUP = "a2kay.startup"
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
@@ -38,7 +42,7 @@ if TYPE_CHECKING:
     from a2kay.services.retrieval import Retrieval
     from a2kay.services.search.index import SearchStore
 
-log = logging.getLogger(__name__)
+log = logging.getLogger(_STARTUP)
 
 SETTLE = 30.0
 TICK = 5.0
@@ -73,27 +77,60 @@ async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = EMBED_
 
 async def warm_reranker(model: str) -> None:
     """Load a reranker off the loop; a failure is logged and the load handed back to ``find``."""
+    log.info("warm-up: reranker %s loading", model)
+    started = time.monotonic()
     try:
         await to_thread_joined(lambda: rerank.warm(model))
     except Exception:
         # A missing model must not end serve; the next `find` loads it and fails loud there.
-        log.exception("search warm-up: loading the reranker failed; find loads it on demand")
+        log.exception("warm-up: reranker %s failed after %.1fs; find loads it on demand", model, time.monotonic() - started)
+    else:
+        log.info("warm-up: reranker %s ready in %.1fs", model, time.monotonic() - started)
 
 
-def _rerankers() -> list[str]:
+def rerank_models() -> list[str]:
     """The models a ``find`` reads, in the order they load: the first stage, then the main one."""
     if SETTINGS.rerank is None:
         return []
     return [m for m in (SETTINGS.rerank_first, SETTINGS.rerank) if m is not None]
 
 
+class _EmbedderLog:
+    """One embedding pass at a time, telling the startup log when the embedder loads, is up, or fails."""
+
+    def __init__(self) -> None:
+        self.up = self.announced = self.failing = False
+
+    async def pass_(self, components: _WarmComponents) -> int:
+        """Embed one batch; returns how many were pending (0 on a failure)."""
+        started = time.monotonic()
+        if not (self.up or self.announced) and components.search.pending(1):
+            self.announced = True
+            log.info("warm-up: embedder loading")
+        try:
+            done = await embed_batch(components.search, components.write_scope)
+        except Exception:
+            # A missing model fails the same way every tick: say so once per streak.
+            if not self.failing:
+                log.exception(
+                    "warm-up: embedder failed after %.1fs; hybrid search stays keyword-only until it succeeds", time.monotonic() - started
+                )
+            self.failing = True
+            return 0
+        self.failing = False
+        if done and not self.up:
+            self.up = True
+            log.info("warm-up: embedder ready in %.1fs", time.monotonic() - started)
+        return done
+
+
 def make_search_warm_service(
-    components: _WarmComponents, *, settle: float = SETTLE, tick: float = TICK
+    components: _WarmComponents, *, settle: float | None = None, tick: float | None = None
 ) -> Callable[[Any], Coroutine[Any, Any, None]]:
     """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
 
     async def service(_ctx: Any) -> None:
-        models = _rerankers()
+        models = rerank_models()
         for model in models:
             rerank.expect(model)
         try:
@@ -108,25 +145,17 @@ def make_search_warm_service(
         except Exception:
             # The first `search` retries the build; a failed warm-up must not end serve.
             log.exception("search warm-up: building the index failed")
-        await asyncio.sleep(settle)
+        await asyncio.sleep(SETTLE if settle is None else settle)
         pending = list(models)
-        failing = False
+        embedder = _EmbedderLog()
         while True:
-            try:
-                done = await embed_batch(components.search, components.write_scope)
-                failing = False
-            except Exception:
-                # A missing model fails the same way every tick: say so once per streak.
-                if not failing:
-                    log.exception("search warm-up: embedding failed; hybrid search stays keyword-only until it succeeds")
-                failing = True
-                done = 0
+            done = await embedder.pass_(components)
             while pending:
                 await warm_reranker(pending.pop(0))
             if not done:
-                await asyncio.sleep(tick)
+                await asyncio.sleep(TICK if tick is None else tick)
 
     return service
 
 
-__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service", "warm_reranker"]
+__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service", "rerank_models", "warm_reranker"]

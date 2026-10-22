@@ -21,8 +21,10 @@ from mcp.types import Implementation
 from pytest_bdd import given, parsers, when
 
 from a2kay.core.layout import VaultLayout
+from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.serve import HttpServer
-from a2kay.services.search import model_cache
+from a2kay.services import search_warm
+from a2kay.services.search import model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
@@ -157,6 +159,35 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
         return
     assert not failed, f"the server did not start: {failed[0]!r}"
     agent.extra["resume"] = (resume, settled)
+
+
+@given(parsers.re(r"the search warm-up runs at once, and its rerankers (?P<behaviour>wait until released|fail to load)$"))
+def _warm_up_rerankers(agent: Agent, behaviour: str) -> None:
+    # The settle window and the tick are cut to nothing; a reranker load (fake models load nothing)
+    # waits on an event the scenario sets, or fails as a missing model does.
+    release = threading.Event()
+    agent.extra["rerank release"] = release
+    agent.monkeypatch.setattr(search_warm, "SETTLE", 0.0)
+    agent.monkeypatch.setattr(search_warm, "TICK", 0.01)
+
+    def load(model: str = rerank.DEFAULT) -> None:
+        if behaviour == "fail to load":
+            msg = f"no reranker {model}"
+            raise SearchAssetMissingError(msg, details={"asset": "rerank_model"})
+        assert release.wait(_START_TIMEOUT), f"{model} was never let go"
+
+    agent.monkeypatch.setattr(rerank, "load", load)
+
+
+@when("the rerank warm-up finishes")
+def _rerank_warm_up_finishes(agent: Agent) -> None:
+    # Lets a held load go, then waits until the warm-up says it is over: loaded or failed.
+    agent.extra["rerank release"].set()
+    models = search_warm.rerank_models()
+    deadline = time.monotonic() + _START_TIMEOUT
+    while rerank.status(models)["state"] == "warming":
+        assert time.monotonic() < deadline, "the rerank warm-up did not finish"
+        time.sleep(0.01)
 
 
 @when("the server resumes")

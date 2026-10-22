@@ -209,6 +209,9 @@ def test_a_find_while_the_reranker_warms_keeps_the_fused_order_rather_than_wait(
     rerank.expect()
     page = run(c.graph_router.query(text="connection pool"))
     assert ("inbox/2", "related") in _rows(page)
+    assert page.rerank == "warming"  # the agent is told the order is the fused one, not left to guess
+    assert page.model_dump()["rerank"] == "warming"
+    assert run(c.graph_router.query(type_="inbox")).model_dump().get("rerank") is None  # a structured find reranks nothing
 
 
 def test_once_warmed_the_reranker_orders_the_related_tier_again(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -220,8 +223,10 @@ def test_once_warmed_the_reranker_orders_the_related_tier_again(c: Components, m
     run(c.entity_router.create(type_="inbox", id_="2", title="Savanna", body="A zebra has stripes."))
     rerank.expect()
     rerank.warm()
-    related = [r for r, m in _rows(run(c.graph_router.query(text="animal stripes"))) if m == "related"]
+    page = run(c.graph_router.query(text="animal stripes"))
+    related = [r for r, m in _rows(page) if m == "related"]
     assert related[0] == "inbox/2"
+    assert "rerank" not in page.model_dump()  # lean wire: nothing to say once the order is the reranked one
 
 
 def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -236,6 +241,25 @@ def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.Monkey
     with pytest.raises(SearchAssetMissingError):
         rerank.warm()
     assert not rerank.warming()
+
+
+def test_the_warm_up_state_is_off_warming_ready_or_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    both = ["mmarco-mminilm", rerank.DEFAULT]
+    assert rerank.status([]) == {"state": "off", "models": []}
+    assert rerank.status(both) == {"state": "warming", "models": both}  # nothing loaded yet
+    rerank.warm("mmarco-mminilm")
+    assert rerank.status(both)["state"] == "warming"  # one of two
+    rerank.warm(rerank.DEFAULT)
+    assert rerank.status(both)["state"] == "ready"
+
+    def missing(_model: str = rerank.DEFAULT) -> None:
+        msg = "no reranker"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(rerank, "load", missing)
+    with pytest.raises(RuntimeError):
+        rerank.warm(rerank.DEFAULT)
+    assert rerank.status(both)["state"] == "failed"
 
 
 def test_the_reranker_reads_a_passage_at_the_length_the_cascade_can_afford() -> None:

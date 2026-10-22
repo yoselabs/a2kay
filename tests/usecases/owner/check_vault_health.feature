@@ -57,6 +57,36 @@ Feature: Check vault health
     And the output field "stage" is "ready"
     And the server log contains "a2kay: indexing: building the search index"
 
+  @net @bug:a2kay-6x01.43
+  Scenario: Health says the rerankers are warming after ready, and the log tells each model's load
+    Given the search warm-up runs at once, and its rerankers wait until released
+    And the vault is served over HTTP from this process
+    When the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "stage" is "ready"
+    And the output field "rerank.state" is "warming"
+    And the output field "rerank.models" contains "mmarco-mminilm"
+    And the output field "rerank.models" contains "bge-reranker-v2-m3"
+    When the rerank warm-up finishes
+    And the owner runs "a2kay health --port $PORT"
+    Then the output field "rerank.state" is "ready"
+    And the server log contains "a2kay: warm-up: embedder loading"
+    And the server log contains "a2kay: warm-up: embedder ready in"
+    And the server log contains "a2kay: warm-up: reranker mmarco-mminilm loading"
+    And the server log contains "a2kay: warm-up: reranker mmarco-mminilm ready in"
+    And the server log contains "a2kay: warm-up: reranker bge-reranker-v2-m3 ready in"
+
+  @net @bug:a2kay-6x01.43
+  Scenario: A reranker that cannot load is logged and health says the rerank failed
+    Given the search warm-up runs at once, and its rerankers fail to load
+    And the vault is served over HTTP from this process
+    When the rerank warm-up finishes
+    And the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "rerank.state" is "failed"
+    And the server log contains "a2kay: warm-up: reranker mmarco-mminilm failed after"
+    And the server log contains "a2kay: warm-up: reranker bge-reranker-v2-m3 failed after"
+
   @net
   Scenario: Under a conflict lock health names the lock and the files it is on
     Given the owner runs "git init -q -b main"

@@ -47,9 +47,10 @@ from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.history_sync import MergeLock, make_history_sync_service, record_format_refusal
 from a2kay.services.jobs.scheduler import make_job_trigger_service
+from a2kay.services.search import rerank
 from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
-from a2kay.services.search_warm import make_search_warm_service
+from a2kay.services.search_warm import make_search_warm_service, rerank_models
 from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, install_deploy_key, is_empty, refuse_empty
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
@@ -344,6 +345,11 @@ def conflict_lock_blocker(lock: MergeLock) -> Blocker:
     return held
 
 
+def _rerank_details() -> dict[str, object]:
+    """What ``/healthz`` adds: the rerank warm-up, which runs after ready (a find is fused until it is ``ready``)."""
+    return {"rerank": rerank.status(rerank_models())}
+
+
 class HttpServer:
     """The shared server over HTTP: ``/healthz`` from its first second, the vault behind it.
 
@@ -377,7 +383,9 @@ class HttpServer:
         self._hosts = allowed_hosts(os.environ)
         self._models = models
         self._version = build_identity()
-        self.gate = ReadinessGate(readiness, self._boot, version=self._version, on_failure=lambda _exc: self.stop())
+        self.gate = ReadinessGate(
+            readiness, self._boot, version=self._version, on_failure=lambda _exc: self.stop(), details=_rerank_details
+        )
         # uvicorn's own log stays at warning: the access log of every probe is noise.
         self.server: uvicorn.Server = uvicorn.Server(uvicorn.Config(self.gate, host=host, port=port, log_level="warning", lifespan="on"))
 

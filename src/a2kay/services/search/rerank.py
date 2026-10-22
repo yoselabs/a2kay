@@ -204,6 +204,9 @@ def _sigmoid(x: float) -> float:
 _rerankers: dict[str, LocalReranker] = {}
 #: Models a warm-up has claimed and not yet finished loading.
 _warming: set[str] = set()
+#: Models a warm-up has loaded, and those whose warm-up load failed (find loads them on demand).
+_warmed: set[str] = set()
+_failed: set[str] = set()
 
 
 def _reranker(model: str) -> LocalReranker:
@@ -243,8 +246,30 @@ def warming(model: str = DEFAULT) -> bool:
 
 
 def warm(model: str = DEFAULT) -> None:
-    """Load ``model`` for a warm-up, then drop its claim whether the load succeeded or not."""
+    """Load ``model`` for a warm-up, then drop its claim whether the load succeeded or not.
+
+    The outcome is kept for :func:`status`: a failed load leaves the model ``failed`` there."""
     try:
         load(model)
+        _failed.discard(model)
+        _warmed.add(model)
+    except BaseException:
+        _failed.add(model)
+        raise
     finally:
         release(model)
+
+
+def status(models: Sequence[str]) -> dict[str, object]:
+    """Where the warm-up of ``models`` stands, for ``/healthz``: ``off`` (no models), ``failed``
+    (a load failed; ``find`` loads it on demand and fails loud there), ``ready`` (all loaded), else
+    ``warming``. ``models`` are named as they load, the first stage first."""
+    if not models:
+        return {"state": "off", "models": []}
+    if any(m in _failed for m in models):
+        state = "failed"
+    elif all(m in _warmed for m in models):
+        state = "ready"
+    else:
+        state = "warming"
+    return {"state": state, "models": list(models)}

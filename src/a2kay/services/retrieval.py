@@ -261,7 +261,12 @@ class Retrieval:
             }
             echo = {k: v for k, v in echo.items() if v is not None}
         semantic = self._search.semantic() if text is not None and text.strip() and self._search is not None else None
-        return found.model_copy(update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic})
+        warming = None
+        if text is not None and text.strip():
+            from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+
+            warming = "warming" if fuzzy.rerank_warming() else None
+        return found.model_copy(update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic, "rerank": warming})
 
     def _list_page(
         self,
