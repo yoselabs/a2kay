@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, TextIO
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, TextIO, override
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -21,6 +22,17 @@ if TYPE_CHECKING:
 STARTUP_LOGGER = "a2kay.startup"
 #: Seconds between two progress lines of one stage.
 PROGRESS_INTERVAL = 5.0
+
+
+class _Stamped(logging.Formatter):
+    """``<ISO time with offset> a2kay: <message>``: the one place a line gets its timestamp."""
+
+    def __init__(self) -> None:
+        super().__init__("%(asctime)s a2kay: %(message)s")
+
+    @override
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        return datetime.fromtimestamp(record.created, UTC).astimezone().isoformat(timespec="milliseconds")
 
 
 class StageLog:
@@ -56,7 +68,7 @@ def log_stages(readiness: Readiness, stream: TextIO) -> Callable[[], None]:
     :class:`StageLog` on ``readiness``. The returned callable undoes both."""
     logger = logging.getLogger(STARTUP_LOGGER)
     handler = logging.StreamHandler(stream)
-    handler.setFormatter(logging.Formatter("a2kay: %(message)s"))
+    handler.setFormatter(_Stamped())
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
     # This handler is the one voice: a root handler (a library's basicConfig) would write each line again.

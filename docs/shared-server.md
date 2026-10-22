@@ -163,6 +163,7 @@ down gracefully (compose gives it 30 s).
 | Variable | Meaning |
 |---|---|
 | `A2KAY_AUTH` | `token` (the default when unset: the agent-token gate) or `network` (no token; only behind a private network with a login in front) |
+| `A2KAY_LOOP_LAG_THRESHOLD` | seconds the event loop may be late before the server logs a stall with the stage and each thread's top frames (default `0.5`) |
 | `A2KAY_ALLOWED_HOSTS` | comma-separated host names the server answers to besides loopback (Host/Origin protection) |
 | `A2KAY_VAULT_REMOTE` | the vault's git remote over SSH; an empty vault volume is cloned from it, never initialised |
 | `A2KAY_VAULT_SSH_KEY` | a deploy key with write access to that one repository; the clone and every sync use it |

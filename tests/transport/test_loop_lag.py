@@ -1,0 +1,128 @@
+"""The loop-lag watchdog: a stalled event loop is reported while it is stalled, with what ran (a2kay-6x01.48)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+import threading
+import time
+from typing import TYPE_CHECKING, override
+
+import pytest
+
+from a2kay.transport.loop_lag import DEFAULT_THRESHOLD, LoopLagWatchdog, lag_threshold
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+class _Lines(logging.Handler):
+    """Collects (monotonic time, level, message) of what the watchdog logs."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.records: list[tuple[float, int, str]] = []
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append((time.monotonic(), record.levelno, record.getMessage()))
+
+    def messages(self) -> list[str]:
+        return [m for _, _, m in self.records]
+
+
+def _watch(body: Callable[[], object], *, threshold: float = 0.15, stage: str = "tokenizers") -> _Lines:
+    lines = _Lines()
+    logger = logging.getLogger("tests.loop_lag")
+    logger.addHandler(lines)
+    logger.setLevel(logging.INFO)
+    dog = LoopLagWatchdog(logger, stage=lambda: stage, threshold=threshold, interval=0.02)
+
+    async def scenario() -> None:
+        async with dog.watching():
+            await asyncio.sleep(0.05)  # a few heartbeats before the body
+            result = body()
+            if asyncio.iscoroutine(result):
+                await result
+            await asyncio.sleep(0.1)  # the loop is back: the end line
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        logger.removeHandler(lines)
+    return lines
+
+
+def _block_loop(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def test_a_blocked_loop_is_reported_while_it_is_still_blocked_with_stage_and_frames() -> None:
+    blocked_until: list[float] = []
+
+    def stall() -> None:
+        _block_loop(0.5)
+        blocked_until.append(time.monotonic())
+
+    lines = _watch(stall)
+
+    warnings = [(at, m) for at, level, m in lines.records if level == logging.WARNING]
+    assert len(warnings) == 1  # one line for the whole stall, not one per poll
+    at, message = warnings[0]
+    assert at < blocked_until[0]  # logged by the watcher thread during the stall, not after
+    assert message.startswith("loop stalled ")
+    assert "(stage: tokenizers)" in message
+    assert "_block_loop@test_loop_lag.py" in message  # the loop thread's hottest frame
+    assert any(m.startswith("loop stall over after ") for m in lines.messages())  # the end, from the loop itself
+
+
+def test_a_thread_holding_the_gil_is_named_in_the_report() -> None:
+    done = threading.Event()
+
+    def _busy_python() -> None:
+        end = time.monotonic() + 0.8
+        while time.monotonic() < end:
+            pass
+        done.set()
+
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(0.25)  # the holder keeps the GIL long enough to starve the loop, as a C call does
+    try:
+
+        def stall() -> None:
+            worker = threading.Thread(target=_busy_python, name="vault-scan")
+            worker.start()
+            time.sleep(0.01)  # hand it the GIL
+
+        lines = _watch(stall, threshold=0.2)
+        assert done.wait(2)
+    finally:
+        sys.setswitchinterval(old)
+
+    stalls = [m for m in lines.messages() if m.startswith("loop stalled ")]
+    # The loop wins the GIL now and then, so one hold may read as two stalls; each names the holder.
+    assert stalls
+    assert all("vault-scan: _busy_python@test_loop_lag.py" in m for m in stalls)
+
+
+def test_an_idle_loop_reports_nothing() -> None:
+    async def idle() -> None:
+        await asyncio.sleep(0.4)
+
+    lines = _watch(idle)
+    assert lines.messages() == []
+
+
+@pytest.mark.parametrize(
+    ("env", "threshold"),
+    [({}, DEFAULT_THRESHOLD), ({"A2KAY_LOOP_LAG_THRESHOLD": " "}, DEFAULT_THRESHOLD), ({"A2KAY_LOOP_LAG_THRESHOLD": "1.5"}, 1.5)],
+)
+def test_the_threshold_comes_from_the_environment(env: dict[str, str], threshold: float) -> None:
+    assert lag_threshold(env) == threshold
+
+
+@pytest.mark.parametrize("bad", ["fast", "0", "-1"])
+def test_a_threshold_that_is_not_positive_seconds_is_refused(bad: str) -> None:
+    with pytest.raises(ValueError, match="A2KAY_LOOP_LAG_THRESHOLD"):
+        lag_threshold({"A2KAY_LOOP_LAG_THRESHOLD": bad})

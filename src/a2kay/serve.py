@@ -56,6 +56,7 @@ from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, ins
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
+from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
 from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.server_token import (
@@ -383,6 +384,7 @@ class HttpServer:
         # Read before the vault is touched: an unknown mode refuses the start (ADR 0066 decision 6).
         self._mode = auth_mode(os.environ)
         self._hosts = allowed_hosts(os.environ)
+        self._lag_threshold = lag_threshold(os.environ)
         self._models = models
         self._version = build_identity()
         self.gate = ReadinessGate(
@@ -469,7 +471,19 @@ class HttpServer:
         with self.readiness.stage("cloning", f"cloning the vault from {REMOTE_ENV}"):
             await asyncio.to_thread(clone_vault, source.remote, layout.vault_root, progress=self.readiness.progress)
 
+    def _where(self) -> str:
+        """Where the server stands, for a stall report: the readiness stage and the model warm-up."""
+        details = _rerank_details()
+        rerank_state, search_state = (cast("dict[str, object]", details[k])["state"] for k in ("rerank", "search"))
+        return f"{self.readiness.current().name}; rerank {rerank_state}, search {search_state}"
+
     async def _boot(self, publish: Callable[[ASGIApp], None]) -> None:
+        # The loop watches itself for stalls from the first second (a2kay-6x01.48).
+        watchdog = LoopLagWatchdog(logging.getLogger(STARTUP_LOGGER), stage=self._where, threshold=self._lag_threshold)
+        async with watchdog.watching():
+            await self._boot_stages(publish)
+
+    async def _boot_stages(self, publish: Callable[[ASGIApp], None]) -> None:
         # The vault first: a deployment that cannot have one is refused before gigabytes of models.
         await self._fetch_vault()
         if self._models is not None:

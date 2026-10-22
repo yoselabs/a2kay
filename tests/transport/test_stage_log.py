@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import io
 import logging
+import re
+from datetime import datetime
 
 import pytest
 
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.stage_log import StageLog, log_stages
+
+
+def _untimed(text: str) -> str:
+    return re.sub(r"^\S+ ", "", text, flags=re.MULTILINE)
 
 
 @pytest.mark.parametrize(
@@ -51,7 +57,7 @@ def test_log_stages_writes_the_startup_to_its_stream_until_undone() -> None:
     readiness.refuse("the vault is in format 99")
     undo()
     readiness.ready()
-    assert stream.getvalue() == "a2kay: refused: the vault is in format 99\n"
+    assert _untimed(stream.getvalue()) == "a2kay: refused: the vault is in format 99\n"
 
 
 def test_a_root_handler_does_not_write_each_startup_line_a_second_time() -> None:
@@ -63,9 +69,21 @@ def test_a_root_handler_does_not_write_each_startup_line_a_second_time() -> None
     undo = log_stages(Readiness(), stream)
     try:
         logging.getLogger("a2kay.startup").info("warm-up: embedder loading")
-        assert stream.getvalue() == "a2kay: warm-up: embedder loading\n"
+        assert _untimed(stream.getvalue()) == "a2kay: warm-up: embedder loading\n"
         assert root_lines.getvalue() == ""
     finally:
         undo()
         root.removeHandler(root_handler)
     assert logging.getLogger("a2kay.startup").propagate is True  # undone, so caplog sees it again
+
+
+def test_every_line_carries_an_iso_timestamp_in_front_of_the_prefix() -> None:
+    stream = io.StringIO()
+    undo = log_stages(Readiness(), stream)
+    try:
+        logging.getLogger("a2kay.startup").info("warm-up: embedder loading")
+    finally:
+        undo()
+    stamp, _, rest = stream.getvalue().partition(" ")
+    assert rest == "a2kay: warm-up: embedder loading\n"
+    assert datetime.fromisoformat(stamp).utcoffset() is not None  # ISO 8601 with its offset

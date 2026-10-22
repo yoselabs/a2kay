@@ -9,12 +9,14 @@ the serve command pins the vault, and the menu's token and snippet read the layo
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, override
 
 import pytest
 
 from a2kay.core.layout import VaultLayout
-from a2kay.owner.daemon import DaemonState, Health, OwnerDaemon, stage_health
+from a2kay.owner.daemon import LOG_MAX_BYTES, DaemonState, Health, OwnerDaemon, stage_health
 from a2kay.transport.server_token import resolve_server_token
 
 if TYPE_CHECKING:
@@ -261,3 +263,48 @@ def test_the_probe_reads_the_stage_off_healthz_when_the_agent_surface_does_not_a
     finally:
         server.shutdown()
         server.server_close()
+
+
+def _spawn_with_fake_popen(d: OwnerDaemon, monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Popen:
+        def __init__(self, *_a: object, **kw: object) -> None:
+            self.pid = 1
+
+        def poll(self) -> int | None:
+            return None
+
+    monkeypatch.setattr("subprocess.Popen", _Popen)
+    d._default_spawn()
+
+
+def test_the_log_is_appended_across_starts_and_each_start_is_stamped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    log = tmp_path / "daemon.log"
+    log.write_text("2026-10-22T09:00:00+00:00 a2kay: ready\n")  # what the first run left
+    d = OwnerDaemon(vault_root=vault, log_path=log)
+    _spawn_with_fake_popen(d, monkeypatch)
+    _spawn_with_fake_popen(d, monkeypatch)
+    lines = log.read_text().splitlines()
+    assert lines[0] == "2026-10-22T09:00:00+00:00 a2kay: ready"  # never truncated
+    starts = [line for line in lines if line.startswith("=== a2kay daemon start ")]
+    assert len(starts) == 2
+    for line in starts:
+        found = re.match(r"=== a2kay daemon start (\S+): vault=", line)
+        assert found is not None
+        assert datetime.fromisoformat(found.group(1)).utcoffset() is not None
+    assert not log.with_name("daemon.log.1").exists()  # small: no roll
+
+
+def test_a_log_over_the_size_cap_rolls_at_start_and_keeps_three_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    log = tmp_path / "daemon.log"
+    d = OwnerDaemon(vault_root=vault, log_path=log)
+    for generation in ("one", "two", "three"):
+        log.write_text(generation.ljust(LOG_MAX_BYTES + 1, "."))
+        _spawn_with_fake_popen(d, monkeypatch)
+    assert log.read_text().startswith("=== a2kay daemon start ")  # the new run's log is fresh
+    assert log.with_name("daemon.log.1").read_text().startswith("three")
+    assert log.with_name("daemon.log.2").read_text().startswith("two")
+    assert not log.with_name("daemon.log.3").exists()  # "one" fell off: three files in all

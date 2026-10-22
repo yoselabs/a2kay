@@ -35,6 +35,9 @@ if TYPE_CHECKING:
 
 # How much of the child's log tail to scan when explaining an early exit.
 _LOG_TAIL_BYTES = 4096
+#: daemon.log rolls at the next start once it holds this much (5 MB): three files in all, daemon.log, .1 and .2.
+LOG_MAX_BYTES = 5_000_000
+LOG_KEEP = 2
 
 
 class DaemonState(StrEnum):
@@ -241,8 +244,9 @@ class OwnerDaemon:
             self._log_path = self._layout().derived_root / "daemon.log"
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         cwd = self._layout().vault_root
-        rotate_log(self._log_path)  # each launch starts a clean log; the prior run rolls to .1/.2
-        log = self._log_path.open("w", encoding="utf-8")
+        if self._log_path.exists() and self._log_path.stat().st_size >= LOG_MAX_BYTES:
+            rotate_log(self._log_path, keep=LOG_KEEP)  # over the cap: daemon.log -> .1 -> .2, the oldest dropped
+        log = self._log_path.open("a", encoding="utf-8")  # a restart never erases the run before it (a2kay-v80b)
         stamp = datetime.now().astimezone().isoformat(timespec="seconds")
         log.write(f"=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
         log.flush()
