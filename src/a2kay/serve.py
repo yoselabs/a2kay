@@ -51,6 +51,7 @@ from a2kay.services.search import rerank
 from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
 from a2kay.services.search_warm import make_search_warm_service, rerank_models
+from a2kay.services.search_warm import status as search_status
 from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, install_deploy_key, is_empty, refuse_empty
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
@@ -346,8 +347,9 @@ def conflict_lock_blocker(lock: MergeLock) -> Blocker:
 
 
 def _rerank_details() -> dict[str, object]:
-    """What ``/healthz`` adds: the rerank warm-up, which runs after ready (a find is fused until it is ``ready``)."""
-    return {"rerank": rerank.status(rerank_models())}
+    """What ``/healthz`` adds after ready: ``rerank`` (a find is fused until ``ready``) and ``search`` (every model, embedder too)."""
+    models = rerank_models()
+    return {"rerank": rerank.status(models), "search": search_status(models)}
 
 
 class HttpServer:

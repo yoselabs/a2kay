@@ -12,15 +12,18 @@ pays both instead, off the event loop and never before the MCP handshake:
    import, so they do not wait for ``settle``; the service claims both from its start, and a
    ``find`` that lands before either finishes keeps the fused order rather than wait
    (reranker-warmup). ``/healthz`` says ``ready`` for them when both are usable;
-3. after ``settle`` seconds, embed the chunks that have none, ``EMBED_BATCH`` at a time:
-   select on the loop, embed in a thread holding nothing, store under the write guard. With
-   nothing pending the embedder is still loaded, by one throwaway query, so the first
-   ``find`` does not load it;
+3. embed the chunks that have none, ``EMBED_BATCH`` at a time: select on the loop, embed in a
+   thread holding nothing, store under the write guard. With nothing pending the embedder is
+   loaded at once, by one throwaway query, so the first ``find`` does not load it. Only when
+   chunks are pending does the pass wait ``settle`` seconds first;
 4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
    embedding, and this is the only thing that fills them outside ``admin.reindex``.
 
-``settle`` exists because the model import holds the GIL for much of its 12-40 s: starting
-it the instant serve comes up would slow the very calls the handshake budget protects.
+``settle`` exists for the bulk pass: the model import and a long run of batches hold the GIL, and
+starting them the instant serve comes up would slow the very calls the handshake budget protects
+(bbe815c). Loading the embedder alone, with nothing to embed, is the rerankers' kind of load (0.3 s
+with the model cached), so it waits for nothing. ``/healthz`` says ``search.state`` ``ready`` once the
+rerankers and the embedder are all usable (a2kay-6x01.47).
 """
 
 from __future__ import annotations
@@ -53,6 +56,9 @@ _WARM_QUERY = "what did Robin Vale decide about the Acme renewal"
 
 SETTLE = 30.0
 TICK = 5.0
+
+#: Where the embedder's warm-up stands, for :func:`status`: ``warming`` until the model is usable.
+_embedder_state = "warming"
 
 
 class _WarmComponents(Protocol):
@@ -102,6 +108,14 @@ def rerank_models() -> list[str]:
     return [m for m in (SETTINGS.rerank_first, SETTINGS.rerank) if m is not None]
 
 
+def status(models: list[str]) -> dict[str, object]:
+    """Whether search is fully warm, for ``/healthz``: ``failed`` if a model failed to load, ``ready`` when the
+    rerankers (or none) and the embedder are all usable, else ``warming``. ``embedder`` is its own part of it."""
+    parts = [str(rerank.status(models)["state"]) if models else "ready", _embedder_state]
+    state = "failed" if "failed" in parts else "warming" if "warming" in parts else "ready"
+    return {"state": state, "embedder": _embedder_state}
+
+
 class _EmbedderLog:
     """One embedding pass at a time, telling the startup log when the embedder loads, is up, or fails."""
 
@@ -110,6 +124,7 @@ class _EmbedderLog:
 
     async def pass_(self, components: _WarmComponents) -> int:
         """Embed one batch; returns how many were pending (0 on a failure)."""
+        global _embedder_state  # noqa: PLW0603 — one warm-up per process, read by /healthz
         started = time.monotonic()
         if not (self.up or self.announced):
             self.announced = True
@@ -120,6 +135,7 @@ class _EmbedderLog:
                 # Nothing to embed, so no batch loaded the model: one throwaway query does, off the loop.
                 _ = await to_thread_joined(lambda: embed.embed_query(_WARM_QUERY))
                 self.up = True
+                _embedder_state = "ready"
                 log.info("warm-up: embedder ready in %.1fs", time.monotonic() - started)
         except Exception:
             # A missing model fails the same way every tick: say so once per streak.
@@ -128,10 +144,12 @@ class _EmbedderLog:
                     "warm-up: embedder failed after %.1fs; hybrid search stays keyword-only until it succeeds", time.monotonic() - started
                 )
             self.failing = True
+            _embedder_state = "failed"
             return 0
         self.failing = False
         if done and not self.up:
             self.up = True
+            _embedder_state = "ready"
             log.info("warm-up: embedder ready in %.1fs", time.monotonic() - started)
         return done
 
@@ -142,6 +160,8 @@ def make_search_warm_service(
     """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
 
     async def service(_ctx: Any) -> None:
+        global _embedder_state  # noqa: PLW0603
+        _embedder_state = "warming"
         models = rerank_models()
         for model in models:
             rerank.expect(model)
@@ -159,8 +179,10 @@ def make_search_warm_service(
             log.exception("search warm-up: building the index failed")
         for model in models:
             await warm_reranker(model)
-        log.info("warm-up: embedder starts in %.0fs", SETTLE if settle is None else settle)
-        await asyncio.sleep(SETTLE if settle is None else settle)
+        if components.search.pending(1):
+            # A bulk pass is ahead: its import and batches hold the GIL, so it waits out the settle.
+            log.info("warm-up: embedder starts in %.0fs", SETTLE if settle is None else settle)
+            await asyncio.sleep(SETTLE if settle is None else settle)
         embedder = _EmbedderLog()
         while True:
             done = await embedder.pass_(components)
@@ -170,4 +192,4 @@ def make_search_warm_service(
     return service
 
 
-__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service", "rerank_models", "warm_reranker"]
+__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service", "rerank_models", "status", "warm_reranker"]

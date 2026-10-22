@@ -19,6 +19,7 @@ from a2kay.app import build_components
 from a2kay.core.sensitivity import FULL
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
+from a2kay.services import search_warm
 from a2kay.services.search import embed, rerank
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search_warm import make_search_warm_service
@@ -287,6 +288,36 @@ def test_the_warm_service_loads_the_embedder_even_when_nothing_is_pending(tmp_pa
     assert len(queries) == 1
 
 
+def test_with_nothing_pending_the_embedder_loads_without_the_settle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    queries: list[str] = []
+    monkeypatch.setattr(c.search, "pending", lambda _limit: [])
+    monkeypatch.setattr(embed, "embed_query", lambda text: queries.append(text) or [0.0])
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
+    monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
+    _drive_until(make_search_warm_service(c, settle=60.0, tick=0.01), lambda: bool(queries))
+    assert len(queries) == 1  # a minute's settle, and the embedder is up inside the test's few seconds
+    assert search_warm.status(search_warm.rerank_models()) == {"state": "ready", "embedder": "ready"}
+
+
+def test_a_bulk_embed_pass_still_waits_out_the_settle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    calls: list[int] = []
+    monkeypatch.setattr(embed, "embed_documents", lambda texts: calls.append(len(texts)) or _fake_documents(texts))
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
+    monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
+    _create(c, "1", "Quorvex relay notes.")
+    seen: list[str] = []
+
+    def look() -> bool:
+        seen.append(str(search_warm.status(search_warm.rerank_models())["state"]))
+        return c.search.is_built() and rerank.status(search_warm.rerank_models())["state"] == "ready" and len(seen) > 20
+
+    _drive_until(make_search_warm_service(c, settle=60.0, tick=0.01), look)
+    assert calls == []  # chunks wait, the rerankers are up, the embedder has not started
+    assert seen[-1] == "warming"  # and health does not call that warm
+
+
 def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     seen: list[tuple[bool, bool]] = []
@@ -296,7 +327,10 @@ def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_
     # A find that lands while the first model loads does not pay for either reranker.
     def look() -> bool:
         seen.append((rerank.warming(), rerank.warming("mmarco-mminilm")))
-        return len(seen) > 5
+        if len(seen) > 5:
+            release.set()  # let the held loads go before the drive cancels the service, which joins their threads
+            return True
+        return False
 
     try:
         _drive_until(make_search_warm_service(c, settle=60.0), look)

@@ -185,7 +185,7 @@ def _rerank_warm_up_finishes(agent: Agent) -> None:
     agent.extra["rerank release"].set()
     models = search_warm.rerank_models()
     deadline = time.monotonic() + _START_TIMEOUT
-    while rerank.status(models)["state"] == "warming":
+    while "warming" in (rerank.status(models)["state"], search_warm.status(models)["embedder"]):
         assert time.monotonic() < deadline, "the rerank warm-up did not finish"
         time.sleep(0.01)
 

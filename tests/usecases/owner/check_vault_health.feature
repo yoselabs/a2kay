@@ -65,11 +65,14 @@ Feature: Check vault health
     Then the exit code is "0"
     And the output field "stage" is "ready"
     And the output field "rerank.state" is "warming"
+    And the output field "search.state" is "warming"
     And the output field "rerank.models" contains "mmarco-mminilm"
     And the output field "rerank.models" contains "bge-reranker-v2-m3"
     When the rerank warm-up finishes
     And the owner runs "a2kay health --port $PORT"
     Then the output field "rerank.state" is "ready"
+    And the output field "search.state" is "ready"
+    And the output field "search.embedder" is "ready"
     And the server log contains "a2kay: warm-up: embedder loading"
     And the server log contains "a2kay: warm-up: embedder ready in"
     And the server log contains "a2kay: warm-up: reranker mmarco-mminilm loading"
@@ -84,6 +87,7 @@ Feature: Check vault health
     And the owner runs "a2kay health --port $PORT"
     Then the exit code is "0"
     And the output field "rerank.state" is "failed"
+    And the output field "search.state" is "failed"
     And the server log contains "a2kay: warm-up: reranker mmarco-mminilm failed after"
     And the server log contains "a2kay: warm-up: reranker bge-reranker-v2-m3 failed after"
 
