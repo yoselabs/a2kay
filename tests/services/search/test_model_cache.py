@@ -219,3 +219,22 @@ def test_leftovers_of_huggingface_hub_go_once_stale(tmp_path: Path, hub: _Hub) -
     ModelCache(tmp_path, [_FILE], model_cache.fetch_from_hub).pull()
     assert not old.exists()
     assert fresh.exists()  # maybe a live download's
+
+
+def test_both_first_stage_graphs_are_pinned_and_this_machine_pulls_only_its_own() -> None:
+    """The arm64 and x86 builds are each pinned (repository, commit, size, sha256); ``PINNED`` holds the one for this CPU."""
+    from a2kay.services.search import rerank  # noqa: PLC0415
+
+    assert set(model_cache.FIRST_GRAPHS) == set(rerank.ARCHS)
+    for family, file in model_cache.FIRST_GRAPHS.items():
+        assert file.name == f"onnx/model_qint8_{family}.onnx"
+        assert (file.revision, file.size) == (model_cache.FIRST_REVISION, 118620017)
+        assert len(file.sha256) == 64
+    ours = model_cache.FIRST_GRAPHS[rerank.arch()]
+    held = [f for f in model_cache.PINNED if f.name.startswith("onnx/model_qint8_")]
+    assert held == [ours]
+    assert {f.repo for f in model_cache.PINNED} == {
+        "ggml-org/embeddinggemma-300M-GGUF",
+        "onnx-community/bge-reranker-v2-m3-ONNX",
+        "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    }

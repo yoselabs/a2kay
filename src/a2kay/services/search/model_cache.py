@@ -1,6 +1,6 @@
 """The search models in the Hugging Face cache, at pinned revisions (ADR 0066 decision 4).
 
-Search loads its two models offline only (``embed.py``, ``rerank.py``): a missing file is a
+Search loads its three models offline only (``embed.py``, ``rerank.py``): a missing file is a
 ``SearchAssetMissingError``, never a download on a request. Getting them into the cache is this
 module's job, done ahead of serving: ``a2kay models pull``, or the HTTP server's ``models``
 readiness stage when a file is missing. Each file is pinned by repository, commit, size and
@@ -47,6 +47,8 @@ type Fetch = Callable[["ModelFile", Path, FileProgress], Path]
 EMBED_REVISION = "0f741b5a6585bd53aeb15cd1372c56f2a0f65e12"
 #: The commit of ``onnx-community/bge-reranker-v2-m3-ONNX`` a2kay serves (main on 2026-10-21).
 RERANK_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b"
+#: The commit of ``cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`` a2kay serves (main on 2026-10-22).
+FIRST_REVISION = "1427fd652930e4ba29e8149678df786c240d8825"
 _HASH_CHUNK = 1 << 20
 _ATTEMPTS = 5
 _RETRY_DELAY = 2.0
@@ -69,8 +71,23 @@ class ModelFile:
 
 
 _RERANK = rerank.MODELS[rerank.DEFAULT]
+_FIRST = rerank.MODELS["mmarco-mminilm"]
 
-#: What search needs: the embedder's GGUF file, and the reranker's int8 ONNX graph and tokenizer.
+#: The first stage's graph for each CPU family (``rerank.ARCHS``), as the Hub's LFS metadata gives
+#: them at ``FIRST_REVISION``. The repository's arm64 and x86 files are the same bytes (one blob).
+FIRST_GRAPHS: dict[str, ModelFile] = {
+    family: ModelFile(
+        _FIRST.repo,
+        FIRST_REVISION,
+        _FIRST.graph.format(arch=family),
+        118620017,
+        "1825907d6c1a9001ff78124780bbde20a614a8c3df3b63409cf3c72c6fe5c8b4",
+    )
+    for family in rerank.ARCHS
+}
+
+#: What search needs: the embedder's GGUF file, the main reranker's int8 ONNX graph and tokenizer,
+#: and the first stage's tokenizer and the graph of this machine's CPU family (only that one is pulled).
 PINNED: tuple[ModelFile, ...] = (
     ModelFile(
         embed.GGUF_REPO, EMBED_REVISION, embed.GGUF_FILE, 333590944, "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63"
@@ -79,6 +96,8 @@ PINNED: tuple[ModelFile, ...] = (
     ModelFile(
         _RERANK.repo, RERANK_REVISION, _RERANK.tokenizer, 17082900, "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"
     ),
+    FIRST_GRAPHS[rerank.arch()],
+    ModelFile(_FIRST.repo, FIRST_REVISION, _FIRST.tokenizer, 17082660, "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"),
 )
 
 
@@ -266,4 +285,15 @@ def _megabytes(size: int) -> str:
     return f"{size / 1_000_000:.1f} MB"
 
 
-__all__ = ["EMBED_REVISION", "PINNED", "RERANK_REVISION", "ModelCache", "ModelFile", "fetch_from_hub", "hub_cache_dir", "snapshot_path"]
+__all__ = [
+    "EMBED_REVISION",
+    "FIRST_GRAPHS",
+    "FIRST_REVISION",
+    "PINNED",
+    "RERANK_REVISION",
+    "ModelCache",
+    "ModelFile",
+    "fetch_from_hub",
+    "hub_cache_dir",
+    "snapshot_path",
+]

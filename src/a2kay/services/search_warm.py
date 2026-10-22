@@ -8,10 +8,10 @@ pays both instead, off the event loop and never before the MCP handshake:
    whichever arrives first builds it and the other finds it built;
 2. after ``settle`` seconds, embed the chunks that have none, ``EMBED_BATCH`` at a time:
    select on the loop, embed in a thread holding nothing, store under the write guard;
-3. once the first embedding batch has run (the embedder is up), load the reranker, once, so
-   the first ``find(text=…)`` does not pay its cold load; the service claims that load from
-   its start, and a ``find`` that lands before it finishes keeps the fused order rather than
-   wait (reranker-warmup);
+3. once the first embedding batch has run (the embedder is up), load the rerankers (the first
+   stage, then the main one), once, so the first ``find(text=…)`` does not pay their cold load;
+   the service claims both loads from its start, and a ``find`` that lands before either
+   finishes keeps the fused order rather than wait (reranker-warmup);
 4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
    embedding, and this is the only thing that fills them outside ``admin.reindex``.
 
@@ -72,12 +72,19 @@ async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = EMBED_
 
 
 async def warm_reranker(model: str) -> None:
-    """Load the reranker off the loop; a failure is logged and the load handed back to ``find``."""
+    """Load a reranker off the loop; a failure is logged and the load handed back to ``find``."""
     try:
         await to_thread_joined(lambda: rerank.warm(model))
     except Exception:
         # A missing model must not end serve; the next `find` loads it and fails loud there.
         log.exception("search warm-up: loading the reranker failed; find loads it on demand")
+
+
+def _rerankers() -> list[str]:
+    """The models a ``find`` reads, in the order they load: the first stage, then the main one."""
+    if SETTINGS.rerank is None:
+        return []
+    return [m for m in (SETTINGS.rerank_first, SETTINGS.rerank) if m is not None]
 
 
 def make_search_warm_service(
@@ -86,22 +93,23 @@ def make_search_warm_service(
     """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
 
     async def service(_ctx: Any) -> None:
-        model = SETTINGS.rerank
-        if model is not None:
+        models = _rerankers()
+        for model in models:
             rerank.expect(model)
         try:
-            await _run(model)
+            await _run(models)
         finally:
-            if model is not None:
+            for model in models:
                 rerank.release(model)
 
-    async def _run(model: str | None) -> None:
+    async def _run(models: list[str]) -> None:
         try:
             await components.retrieval.ensure_search(components.write_scope.guard)
         except Exception:
             # The first `search` retries the build; a failed warm-up must not end serve.
             log.exception("search warm-up: building the index failed")
         await asyncio.sleep(settle)
+        pending = list(models)
         failing = False
         while True:
             try:
@@ -113,9 +121,8 @@ def make_search_warm_service(
                     log.exception("search warm-up: embedding failed; hybrid search stays keyword-only until it succeeds")
                 failing = True
                 done = 0
-            if model is not None:
-                await warm_reranker(model)
-                model = None
+            while pending:
+                await warm_reranker(pending.pop(0))
             if not done:
                 await asyncio.sleep(tick)
 

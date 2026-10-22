@@ -100,7 +100,7 @@ Feature: Check vault health
     When the owner runs "a2kay health --port $PORT"
     Then the exit code is "1"
     And the output field "stage" is "models"
-    And the output field "message" contains "pulling 3 model file(s)"
+    And the output field "message" contains "pulling 5 model file(s)"
     And the output field "progress.total" is more than "1"
     When the server resumes
     And the owner runs "a2kay health --port $PORT"
@@ -108,6 +108,7 @@ Feature: Check vault health
     And the output field "stage" is "ready"
     And the server log contains "a2kay: models: pulling ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585"
     And the server log contains "a2kay: models: onnx-community/bge-reranker-v2-m3-ONNX/onnx/model_int8.onnx@6f5ff6529851 verified"
+    And the server log contains "a2kay: models: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1/onnx/model_qint8_"
     And the server log contains "a2kay: models: done in"
     And the server log contains "a2kay: ready"
 
@@ -142,6 +143,8 @@ Feature: Check vault health
     Then the exit code is "0"
     And the output contains "pulling onnx-community/bge-reranker-v2-m3-ONNX/tokenizer.json@6f5ff6529851"
     And the output contains "ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf@0f741b5a6585 verified"
+    And the output contains "pulling cross-encoder/mmarco-mMiniLMv2-L12-H384-v1/tokenizer.json@1427fd652930"
+    And the output contains "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1/onnx/model_qint8_"
     And the output contains "models: present at their pinned revisions"
     When the model hub fails with "the hub is unreachable"
     And the owner runs "a2kay models pull"

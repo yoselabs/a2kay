@@ -85,3 +85,20 @@ def test_a_batch_is_padded_to_its_own_longest_pair_and_short_pairs_batch_togethe
     reranker.score("which one", PASSAGES)
     lengths = sorted(len(f"which one {p}".split()) for p in PASSAGES)
     assert session.widths == [lengths[2], lengths[5], lengths[6]]
+
+
+@pytest.mark.parametrize(
+    ("machine", "variant"),
+    [("x86_64", "avx512_vnni"), ("AMD64", "avx512_vnni"), ("arm64", "arm64"), ("aarch64", "arm64"), ("ARM64", "arm64")],
+)
+def test_the_first_stage_graph_is_picked_by_the_cpu_family(machine: str, variant: str) -> None:
+    """x86-64 reads the VNNI build, Apple Silicon and ARM Linux the arm64 one; a single-graph model ignores the family."""
+    assert rerank.MODELS["mmarco-mminilm"].graph_file(machine) == f"onnx/model_qint8_{variant}.onnx"
+    assert rerank.MODELS[rerank.DEFAULT].graph_file(machine) == "onnx/model_int8.onnx"
+
+
+def test_the_graph_is_picked_for_this_machine_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("platform.machine", lambda: "arm64")
+    assert rerank.MODELS["mmarco-mminilm"].graph_file() == "onnx/model_qint8_arm64.onnx"
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    assert rerank.MODELS["mmarco-mminilm"].graph_file() == "onnx/model_qint8_avx512_vnni.onnx"

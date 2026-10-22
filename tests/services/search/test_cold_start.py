@@ -239,7 +239,7 @@ def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> Non
     run(_drive())
 
 
-def test_the_warm_service_loads_the_reranker_once_after_the_first_embed_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_warm_service_loads_both_rerankers_once_after_the_first_embed_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     events: list[str] = []
 
@@ -247,31 +247,34 @@ def test_the_warm_service_loads_the_reranker_once_after_the_first_embed_batch(tm
         events.append("embed")
         return _fake_documents(texts)
 
-    def load(_model: str = rerank.DEFAULT) -> None:
-        assert rerank.warming(), "a find during the load must see it claimed"
-        events.append("rerank")
+    def load(model: str = rerank.DEFAULT) -> None:
+        assert rerank.warming(model), "a find during the load must see it claimed"
+        assert rerank.warming(), "and the main model stays claimed until it has loaded too"
+        events.append(model)
 
     monkeypatch.setattr(embed, "embed_documents", documents)
     monkeypatch.setattr(rerank, "load", load)
-    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: "rerank" in events and not c.search.pending(1))
+    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: rerank.DEFAULT in events and not c.search.pending(1))
 
-    assert events.count("rerank") == 1
-    assert events.index("rerank") > events.index("embed")
+    assert [e for e in events if e != "embed"] == ["mmarco-mminilm", rerank.DEFAULT]  # the cheap one first, each once
+    assert events.index("mmarco-mminilm") > events.index("embed")
     assert not rerank.warming()
+    assert not rerank.warming("mmarco-mminilm")
 
 
-def test_the_reranker_is_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path) -> None:
+def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path) -> None:
     c = _components(tmp_path)
-    seen: list[bool] = []
+    seen: list[tuple[bool, bool]] = []
 
-    # A find that lands in the settle window, before any model has loaded, does not pay for the reranker.
+    # A find that lands in the settle window, before any model has loaded, does not pay for either reranker.
     def look() -> bool:
-        seen.append(rerank.warming())
+        seen.append((rerank.warming(), rerank.warming("mmarco-mminilm")))
         return len(seen) > 5
 
     _drive_until(make_search_warm_service(c, settle=60.0), look)
-    assert all(seen[1:])  # the first look is before the service has run
+    assert all(both == (True, True) for both in seen[1:])  # the first look is before the service has run
     assert not rerank.warming()
+    assert not rerank.warming("mmarco-mminilm")
 
 
 @pytest.mark.usefixtures("fake_model")
@@ -291,7 +294,7 @@ def test_a_missing_reranker_does_not_stop_the_warm_service(tmp_path: Path, monke
     service = make_search_warm_service(c, settle=0.0, tick=0.01)
     _drive_until(service, lambda: bool(tried) and c.search.is_built() and not c.search.pending(1))
 
-    assert tried == [rerank.DEFAULT]
+    assert tried == ["mmarco-mminilm", rerank.DEFAULT]  # one failing does not stop the other from being tried
     assert not c.search.pending(1)
     assert not rerank.warming()  # handed back: the next find loads it, and fails loud there
 

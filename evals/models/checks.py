@@ -3,8 +3,9 @@
 The embedding backend's own contract (pooling, truncation, the lock, fail-loud) is tested in the
 shelf's ``anyembed``. These check a2kay's choice — embeddinggemma-300m Q8_0, mean pooling, 768-d,
 the model card's query and document prompts — and that a process which embedded exits cleanly;
-and that the reranker (bge-reranker-v2-m3, the int8 ONNX export on onnxruntime) ranks the passage
-that answers a question first, in English and in Russian.
+and that both rerankers (the first stage mmarco-mMiniLMv2 for this CPU family, then bge-reranker-v2-m3,
+both int8 ONNX exports on onnxruntime) rank the passage that answers a question first, in English and
+in Russian.
 
 Run by ``python -m evals.models`` (``just eval models``), which runs pytest over this file with
 ``A2KAY_FAKE_MODELS`` unset. The gate never collects it (``testpaths = ["tests"]``). The first
@@ -34,7 +35,8 @@ def test_a_real_pull_leaves_both_models_loadable_offline_at_their_pins() -> None
     assert cache.missing() == []
     probe = (
         "from a2kay.services.search import embed, rerank\n"
-        "rerank.LocalReranker(rerank.MODELS[rerank.DEFAULT]).load()\n"
+        "for key in rerank.MODELS:\n"
+        "    rerank.LocalReranker(rerank.MODELS[key]).load()\n"
         "print(embed._embedder.resolve())\n"
     )
     env = {**os.environ, "HF_HUB_OFFLINE": "1"}
@@ -99,16 +101,29 @@ def test_a_process_that_embedded_exits_cleanly() -> None:
     assert "Exception ignored" not in done.stderr
 
 
+_PASSAGES = [
+    "Robin Vale planted tomatoes along the south fence at Acme.",
+    "The token bucket refills at a fixed rate, so a burst may spend what has accumulated and no more.",
+    "Сметану и творог хранят в холодильнике не дольше недели.",
+]
+
+
 def test_the_reranker_puts_the_answering_passage_first_in_english_and_russian() -> None:
     """The ONNX export on onnxruntime, offline, as `find`'s related tier calls it."""
-    passages = [
-        "Robin Vale planted tomatoes along the south fence at Acme.",
-        "The token bucket refills at a fixed rate, so a burst may spend what has accumulated and no more.",
-        "Сметану и творог хранят в холодильнике не дольше недели.",
-    ]
+    passages = _PASSAGES
     en = rerank.score("how does a token bucket limit bursts?", passages)
     ru = rerank.score("сколько хранить творог?", passages)
     assert max(range(3), key=en.__getitem__) == 1
     assert max(range(3), key=ru.__getitem__) == 2
     assert all(0.0 < x < 1.0 for x in [*en, *ru])
     assert en[1] > 0.5 > en[0]
+
+
+def test_the_first_stage_puts_the_answering_passage_first_in_english_and_russian() -> None:
+    """The small model that reads every candidate, on the graph this CPU family pulls."""
+    first = "mmarco-mminilm"
+    en = rerank.score("how does a token bucket limit bursts?", _PASSAGES, first)
+    ru = rerank.score("сколько хранить творог?", _PASSAGES, first)
+    assert max(range(3), key=en.__getitem__) == 1
+    assert max(range(3), key=ru.__getitem__) == 2
+    assert rerank.MODELS[first].graph_file() == model_cache.FIRST_GRAPHS[rerank.arch()].name

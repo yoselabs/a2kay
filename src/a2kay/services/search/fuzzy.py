@@ -9,8 +9,9 @@ counted. Its pipeline:
    same fusion (the first phrasing weighs most);
 2. **graph** — entities a ranked list from the graph adds (the caller's graph leg:
    linked names and their neighbours), fused as one more leg;
-3. **rerank** — a cross-encoder reads the question with the best passages of the top
-   entities and orders them by how well they answer it.
+3. **rerank** — cross-encoders read the question with the best passage of the top entities
+   and order them by how well they answer it: a small one over all of them, then the main one
+   over the best few.
 
 What comes back is an ordered list of entities, each with its best chunks: the rows'
 order, and the passages a row shows. Steps 1-2 are :func:`candidates` (index reads, on
@@ -56,7 +57,12 @@ class Settings:
     #: Entities the reranker reads, from the top of the fused order.
     rerank_depth: int = 30
     #: Passages per entity the reranker reads (and a row shows).
-    passages: int = 2
+    passages: int = 1
+    #: A cheap first-stage reranker (a key of ``rerank.MODELS``) over all ``rerank_depth`` entities;
+    #: only the ``rerank_keep`` best of them (fused position and first-stage rank, equally weighted)
+    #: go to the main reranker. ``None`` sends every entity to the main reranker.
+    rerank_first: str | None = "mmarco-mminilm"
+    rerank_keep: int = 12
     #: Weight of the graph leg in the fusion; 0 turns it off.
     graph: float = 1.0
     #: What the graph's answers gain after the rerank, all alike. The reranker reads text,
@@ -151,25 +157,29 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
 
     ``answers`` are the keys the graph leg holds to be what was asked for, which the
     reranker cannot see. The passages are read here; only the model call leaves the
-    calling thread. With the reranker off, still loading in serve's warm-up (reranker-warmup:
-    the fused order now beats a wait of tens of seconds), or nothing found: ``found`` as it is.
+    calling thread. With the reranker off, either model still loading in serve's warm-up
+    (reranker-warmup: the fused order now beats a wait of tens of seconds), or nothing found:
+    ``found`` as it is.
+
+    Two stages (a2kay-6x01.34): the main model costs ~170 ms a pair on the CPU this ships on,
+    so a small first-stage model reads every candidate and only the best
+    :attr:`Settings.rerank_keep` go to the main one; the cut ones follow in the first stage's
+    order, ahead of the entities past the depth.
     """
     if SETTINGS.rerank is None or not found:
         return found
     from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
 
-    if model_.warming(SETTINGS.rerank):
+    if any(model_.warming(m) for m in (SETTINGS.rerank, SETTINGS.rerank_first) if m is not None):
         return found
 
     head, tail = found[: SETTINGS.rerank_depth], found[SETTINGS.rerank_depth :]
-    cids = [cid for r in head for cid in r.cids]
-    headers = store.headers(cids)
-    bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
-    passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
-    model = SETTINGS.rerank
-    scored = await to_thread_joined(lambda: model_.score(question, passages, model))
-    scores = dict(zip(cids, scored, strict=True))
     answered = set(answers) if SETTINGS.graph > 0 else set()
+    first = SETTINGS.rerank_first
+    if first is not None and len(head) > SETTINGS.rerank_keep:
+        head, cut = await _first_stage(store, question, head, answered, first)
+        tail = cut + tail
+    scores = await _read(store, question, head, SETTINGS.rerank)
     ranked: list[tuple[float, int, Related]] = []
     for position, r in enumerate(head):
         # A row shows its passages in the reranker's order, best first.
@@ -178,3 +188,32 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
         ranked.append((best, position, Related(r.key, ordered, best)))
     ranked.sort(key=lambda x: (-x[0], x[1]))
     return [r for _, _, r in ranked] + tail
+
+
+async def _read(store: SearchStore, question: str, entities: Sequence[Related], model: str) -> dict[int, float]:
+    """Each candidate passage of ``entities`` scored against ``question`` by ``model``, by chunk id."""
+    from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
+
+    cids = [cid for r in entities for cid in r.cids]
+    headers = store.headers(cids)
+    bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
+    passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
+    scored = await to_thread_joined(lambda: model_.score(question, passages, model))
+    return dict(zip(cids, scored, strict=True))
+
+
+async def _first_stage(
+    store: SearchStore, question: str, head: list[Related], answered: set[str], first: str
+) -> tuple[list[Related], list[Related]]:
+    """``head`` split into the :attr:`Settings.rerank_keep` entities worth the main reranker's time, and the rest.
+
+    Entities are ranked by RRF of their fused position and the first stage's score (the graph's
+    answers gain the same boost as after the main rerank). Both lists come back best first.
+    """
+    scores = await _read(store, question, head, first)
+    best = [max(scores[c] for c in r.cids) + (SETTINGS.graph_boost if r.key in answered else 0.0) for r in head]
+    by_stage = sorted(range(len(head)), key=lambda i: (-best[i], i))
+    stage_rank = {i: n for n, i in enumerate(by_stage)}
+    mixed = sorted(range(len(head)), key=lambda i: (-(rrf_score(i) + rrf_score(stage_rank[i])), i))
+    keep = SETTINGS.rerank_keep
+    return [head[i] for i in mixed[:keep]], [head[i] for i in mixed[keep:]]

@@ -13,11 +13,12 @@ unchanged at 0.877, p50 goes from 4.7 s to 1.9 s, p95 from 6.4 s to 2.7 s, and t
 ``anyrerank`` (that note's §6). A missing model fails loud as ``SearchAssetMissingError``, as
 the embedder does.
 
-Under ``serve`` the search-warm service loads it ahead of the first ``find``
-(reranker-warmup): it claims the model with :func:`expect` when it starts and loads it with
-:func:`warm` once the embedder is up. While that claim stands, :func:`warming` is true and a
-``find`` keeps the fused order rather than wait for the load; without a warm service (CLI, tests) the first
-:func:`score` loads it inline, as before.
+Two models read a ``find`` (``fuzzy.rerank``): the small first stage (``mmarco-mminilm``) over every
+candidate, then bge over the best few. Under ``serve`` the search-warm service loads both ahead
+of the first ``find`` (reranker-warmup): it claims each model with :func:`expect` when it starts
+and loads it with :func:`warm` once the embedder is up. While either claim stands,
+:func:`warming` is true for it and a ``find`` keeps the fused order rather than wait for the load;
+without a warm service (CLI, tests) the first :func:`score` loads it inline, as before.
 
 Tests never load it: they replace :func:`score` and :func:`load` (the module-level seams, as
 with ``embed.embed_query``). An a2kay a test starts as a child honours ``A2KAY_FAKE_MODELS``
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import math
 import os
+import platform
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,7 +48,8 @@ class RerankModel:
     """One cross-encoder as an ONNX export: its repository and the files a load reads from it."""
 
     repo: str
-    #: The graph: one self-contained file, with no external-data file beside it.
+    #: The graph: one self-contained file, with no external-data file beside it. ``{arch}`` stands
+    #: for :func:`arch`, for a repository that ships one quantised graph per CPU family.
     graph: str
     tokenizer: str = "tokenizer.json"
     #: Question and passage together: the 512 bge-reranker-v2-m3 is fine-tuned at (its card's
@@ -56,14 +59,35 @@ class RerankModel:
     #: 4 threads, at 512 10 s and 2.4 GiB (a2kay-6x01.34).
     max_tokens: int = 512
 
+    def graph_file(self, machine: str | None = None) -> str:
+        """The graph's file in the repository, for ``machine`` (default: this one)."""
+        return self.graph.format(arch=arch(machine))
+
+
+#: The CPU families a quantised graph is built for (``model_qint8_<family>.onnx``): Apple Silicon
+#: and ARM Linux, or x86-64 (the VNNI build runs on any x86-64 CPU, fastest with AVX512-VNNI).
+ARCHS = ("arm64", "avx512_vnni")
+
+
+def arch(machine: str | None = None) -> str:
+    """The member of :data:`ARCHS` for ``machine`` (``platform.machine()``): arm64 for ``arm64``/``aarch64``, else x86."""
+    name = (platform.machine() if machine is None else machine).lower()
+    return "arm64" if name in {"arm64", "aarch64"} else "avx512_vnni"
+
 
 MODELS = {
     # The onnx-community export declares no licence on its card or in its tags (checked
     # 2026-10-21). The model it converts, BAAI/bge-reranker-v2-m3, is Apache-2.0, which allows
     # redistributing a converted copy, and a conversion carries the base model's licence.
-    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_int8.onnx"),
+    # Read to 384 tokens, not the 512 it is trained at: the eval's passages are short (blind to
+    # this) and the realistic bench (60 pairs of 600-1100 characters) took 9.4 s at 384, 7.8 s at
+    # 256, 10 s at 512; only the best dozen reach it (a2kay-6x01.34).
+    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_int8.onnx", max_tokens=384),
+    # The first stage: Apache-2.0 (card), 118M, mMARCO-trained (RU included); the 113 MiB int8 graph
+    # of the CPU family. The repository's arm64, avx512 and avx512_vnni files are the same bytes.
+    "mmarco-mminilm": RerankModel("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "onnx/model_qint8_{arch}.onnx", max_tokens=256),
 }
-#: The reranker a2kay ships. Apache-2.0 (the base model), EN + RU.
+#: The main reranker a2kay ships. Apache-2.0 (the base model), EN + RU.
 DEFAULT = "bge-reranker-v2-m3"
 
 #: onnxruntime's intra-op threads: the four the research measured, fewer on a smaller machine.
@@ -114,7 +138,7 @@ class LocalReranker:
         def fetch(name: str) -> Path:
             return Path(hf_hub_download(m.repo, name, cache_dir=cache, local_files_only=self._offline))
 
-        graph = fetch(m.graph)
+        graph = fetch(m.graph_file())
         tok: Any = Tokenizer.from_file(str(fetch(m.tokenizer)))
         # The pair as the model was trained on it: the passage is what gets cut. `longest_first`
         # cuts only the passage while the question is under half the budget (any question a

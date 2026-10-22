@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
-from a2kay.services.search import rerank
+from a2kay.services.search import fuzzy, rerank
 from tests._helpers import decider, run, walk_pages
 from tests._vault import init_and_build
 
@@ -238,9 +238,142 @@ def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.Monkey
     assert not rerank.warming()
 
 
-def test_the_reranker_reads_a_passage_at_the_length_it_was_trained_at() -> None:
-    """512, not the embedder's 2048: a chunk is ~1,100 characters, and cost grows with the square (a2kay-6x01.34)."""
-    assert rerank.MODELS[rerank.DEFAULT].max_tokens == 512
+def test_the_reranker_reads_a_passage_at_the_length_the_cascade_can_afford() -> None:
+    """bge reads 384 tokens, not the 512 it is trained at nor the embedder's 2048 (a2kay-6x01.34).
+
+    Cost grows with the square, and a chunk runs to ~1,100 characters (some 300 tokens): on the
+    realistic bench 60 pairs took 10 s at 512, 9.4 s at 384, 7.8 s at 256, and the eval (short
+    passages) cannot tell them apart. Only the best dozen reach bge now, so it keeps most of a
+    chunk; the first stage, which reads every candidate, stops at 256.
+    """
+    assert rerank.MODELS[rerank.DEFAULT].max_tokens == 384
+    assert rerank.MODELS["mmarco-mminilm"].max_tokens == 256
+
+
+# The cascade, driven on `fuzzy.rerank` with a stub store: N entities, one chunk each, whose text is its word.
+
+_WORDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
+
+
+class _Store:
+    """The two reads `fuzzy.rerank` makes of the index: a chunk's header and its body (the word, by chunk id)."""
+
+    def headers(self, cids: Sequence[int]) -> dict[int, str]:
+        return dict.fromkeys(cids, "")
+
+    def chunk(self, cid: int) -> dict[str, str]:
+        return {"body": _WORDS[cid]}
+
+
+class _Scorers:
+    """A `rerank.score` that answers per model from a table of word -> score, and records each call."""
+
+    def __init__(self, **tables: dict[str, float]) -> None:
+        self.tables = tables
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def __call__(self, _question: str, passages: Sequence[str], model: str = rerank.DEFAULT) -> list[float]:
+        self.calls.append((model, list(passages)))
+        return [self.tables[model].get(p, 0.0) for p in passages]
+
+
+def _cascade(
+    monkeypatch: pytest.MonkeyPatch,
+    scorers: _Scorers,
+    *,
+    n: int = 6,
+    keep: int = 2,
+    answers: Sequence[str] = (),
+    first: str | None = "mmarco-mminilm",
+) -> list[str]:
+    """`fuzzy.rerank` over entities alpha.. in that fused order; the words in the order it returns them."""
+    monkeypatch.setattr(rerank, "score", scorers)
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank_first", first)
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank_keep", keep)
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank_depth", n)
+    found = [fuzzy.Related(w, (i,), 0.0) for i, w in enumerate(_WORDS[:n])]
+    out = run(fuzzy.rerank(_Store(), "which one", found, answers))  # pyrefly: ignore[bad-argument-type]
+    return [r.key for r in out]
+
+
+def test_the_first_stage_reads_every_candidate_and_the_main_reranker_only_the_best_few(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kept = top two by RRF of the fused position and the first stage's rank; they are then ordered by bge alone;
+    the cut ones follow in the mixed order."""
+    scorers = _Scorers(
+        **{"mmarco-mminilm": {"foxtrot": 0.9, "echo": 0.8, "charlie": 0.1}, rerank.DEFAULT: {"alpha": 0.2, "charlie": 0.7, "echo": 0.1}}
+    )
+    order = _cascade(monkeypatch, scorers)
+    # fused pos / stage rank: foxtrot 5/0, echo 4/1, charlie 2/2, alpha 0/3, bravo 1/4, delta 3/5
+    mixed = sorted(range(6), key=lambda i: -(fuzzy.rrf_score(i) + fuzzy.rrf_score({5: 0, 4: 1, 2: 2, 0: 3, 1: 4, 3: 5}[i])))
+    kept, cut = [_WORDS[i] for i in mixed[:2]], [_WORDS[i] for i in mixed[2:]]
+    assert [m for m, _ in scorers.calls] == ["mmarco-mminilm", rerank.DEFAULT]
+    assert scorers.calls[0][1] == _WORDS  # every candidate, in the fused order
+    assert sorted(scorers.calls[1][1]) == sorted(kept)  # the main model reads only the kept
+    assert order == sorted(kept, key=lambda w: -scorers.tables[rerank.DEFAULT].get(w, 0.0)) + cut
+    assert set(kept) == {"alpha", "charlie"}  # the first stage's favourite (foxtrot) was fused last, and is cut
+    assert order[:2] == ["charlie", "alpha"]  # bge, not the first stage, orders the kept
+
+
+def test_the_graphs_answers_gain_the_boost_in_the_first_stage_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first stage reads text, which never says what the graph found: an answer it scores
+    like the rest must still reach the main reranker, as it keeps its boost there."""
+    table = {"mmarco-mminilm": dict.fromkeys(_WORDS[:4], 0.1), rerank.DEFAULT: {}}
+    plain = _Scorers(**table)
+    _ = _cascade(monkeypatch, plain, n=4, keep=2)
+    assert "delta" not in plain.calls[1][1]
+    boosted = _Scorers(**table)
+    _ = _cascade(monkeypatch, boosted, n=4, keep=2, answers=["delta"])
+    assert "delta" in boosted.calls[1][1]
+
+
+def test_the_cascade_is_skipped_when_the_main_reranker_can_read_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """keep >= the entity count: one pass of bge over all of them, the first stage never loaded."""
+    scorers = _Scorers(**{"mmarco-mminilm": {}, rerank.DEFAULT: {"charlie": 0.9, "alpha": 0.5}})
+    order = _cascade(monkeypatch, scorers, n=4, keep=4)
+    assert [m for m, _ in scorers.calls] == [rerank.DEFAULT]
+    assert order[:2] == ["charlie", "alpha"]
+
+
+def test_without_a_first_stage_bge_reads_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
+    scorers = _Scorers(**{"mmarco-mminilm": {}, rerank.DEFAULT: {"echo": 0.9, "bravo": 0.4}})
+    order = _cascade(monkeypatch, scorers, first=None)
+    assert [m for m, _ in scorers.calls] == [rerank.DEFAULT]
+    assert scorers.calls[0][1] == _WORDS
+    assert order[:2] == ["echo", "bravo"]
+
+
+def test_equal_scores_keep_the_fused_order_through_both_stages(monkeypatch: pytest.MonkeyPatch) -> None:
+    scorers = _Scorers(**{"mmarco-mminilm": {}, rerank.DEFAULT: {}})
+    assert _cascade(monkeypatch, scorers, keep=3) == _WORDS
+    assert scorers.calls[1][1] == _WORDS[:3]
+
+
+def test_entities_past_the_depth_follow_the_cut_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The order is: bge's kept, the first stage's cut, then what the depth never reached."""
+    scorers = _Scorers(**{"mmarco-mminilm": {"charlie": 0.9}, rerank.DEFAULT: {"charlie": 0.9}})
+    monkeypatch.setattr(rerank, "score", scorers)
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank_first", "mmarco-mminilm")
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank_keep", 2)
+    monkeypatch.setattr(fuzzy.SETTINGS, "rerank_depth", 3)
+    found = [fuzzy.Related(w, (i,), 0.0) for i, w in enumerate(_WORDS[:5])]
+    out = run(fuzzy.rerank(_Store(), "which one", found))  # pyrefly: ignore[bad-argument-type]
+    keys = [r.key for r in out]
+    assert keys[:2] == ["charlie", "alpha"]  # alpha, fused first, is kept with the first stage's favourite
+    assert keys[2] == "bravo"
+    assert keys[3:] == ["delta", "echo"]
+
+
+@pytest.mark.parametrize("claimed", ["bge-reranker-v2-m3", "mmarco-mminilm"])
+def test_a_find_keeps_the_fused_order_while_either_reranker_loads(monkeypatch: pytest.MonkeyPatch, claimed: str) -> None:
+    scorers = _Scorers(**{"mmarco-mminilm": {"echo": 0.9}, rerank.DEFAULT: {"echo": 0.9}})
+    rerank.expect(claimed)
+    assert _cascade(monkeypatch, scorers) == _WORDS
+    assert scorers.calls == []
+
+
+def test_a_row_shows_one_passage_by_default() -> None:
+    """One chunk per entity is read and shown: the cascade's first stage reads every candidate, and a second passage doubled its cost."""
+    assert fuzzy.Settings().passages == 1
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3, 20])
