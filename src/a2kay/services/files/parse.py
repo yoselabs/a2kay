@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from a2kay.core.document import Document
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
+    from a2kay.core.vault_placement import VaultPlacement
 
 
 def _identify(rel: str, doc: Document, schemas: Mapping[str, EntityType]) -> FileIdentity | None:
@@ -42,6 +43,24 @@ def _identify(rel: str, doc: Document, schemas: Mapping[str, EntityType]) -> Fil
         return None
 
 
+def _candidates(folder: Path, containers: list[VaultPlacement]) -> list[Path]:
+    """The ``.md`` files of ``folder`` a container kind could be, in the order they are tried.
+
+    A container kind's pattern usually names its file (``…/README.md``): then that file is the only
+    candidate, and a folder of five hundred items is not listed, let alone matched, for each of them.
+    A kind whose file name carries a placeholder leaves the whole listing to the pattern match.
+    """
+    names: set[str] = set()
+    for placement in containers:
+        for pattern in placement.patterns():
+            name = pattern.rpartition("/")[2]
+            if "{" in name:
+                return sorted(folder.glob("*.md"))
+            if name.endswith(".md"):
+                names.add(name)
+    return [path for name in sorted(names) if (path := folder / name).is_file()]
+
+
 def container_of(vault: Path, parent_path: str, schemas: Mapping[str, EntityType]) -> EntityURI | None:
     """The container entity whose file sits directly in ``parent_path``, or ``None``."""
     from a2kay.core import frontmatter_io  # noqa: PLC0415 — the walk's read, kept local to one use
@@ -49,8 +68,14 @@ def container_of(vault: Path, parent_path: str, schemas: Mapping[str, EntityType
     folder = vault / parent_path
     if not folder.is_dir():
         return None
-    for path in sorted(folder.glob("*.md")):
+    containers = [schema.placement for schema in schemas.values() if schema.placement.is_container]
+    for path in _candidates(folder, containers):
         rel = path.relative_to(vault).as_posix()
+        # Identification only ever answers a kind whose pattern matches the path, so a file no container
+        # kind could place is not opened: a list's items share its folder and sort before its README,
+        # and each used to open all of its siblings to find it.
+        if not any(placement.match(rel) is not None for placement in containers):
+            continue
         try:
             doc = frontmatter_io.read(path)
         except (ValueError, OSError):

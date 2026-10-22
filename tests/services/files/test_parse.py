@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.core.schema import EntityType, IdSpec
@@ -25,6 +26,12 @@ _SCHEMAS = {
         id=IdSpec(type="number"), name="decision", file_pattern="{parent_path}/decisions/{id:04}-{slug}.md", shape="leaf"
     ),
     "doc": EntityType(id=IdSpec(type="slug"), name="doc", file_pattern="{parent_path}/docs/{slug}.md", shape="leaf"),
+}
+
+#: A kind whose children sit in the container's own folder, beside its README.
+_LISTS = {
+    "list": EntityType(id=IdSpec(type="slug"), name="list", file_pattern="Lists/{slug}/README.md", shape="container"),
+    "item": EntityType(id=IdSpec(type="number"), name="item", file_pattern="{parent_path}/{id:04}-{slug}.md", shape="leaf"),
 }
 
 
@@ -119,3 +126,39 @@ def test_a_stale_parent_key_is_neither_a_field_nor_the_parent(tmp_path: Path) ->
 
     assert "parent" not in entity.fields
     assert entity.parent == EntityURI(type="project", id="85")
+
+
+def test_finding_the_parent_opens_only_files_a_container_kind_could_be(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A list's items sit in its folder and sort before its README: each one used to open every sibling to find it."""
+    _write(tmp_path, "Lists/groceries/README.md", "---\ntitle: Groceries\n---\n")
+    for k in range(1, 41):
+        _write(tmp_path, f"Lists/groceries/{k:04d}-item-{k}.md", f"---\nid: '{k}'\ntitle: Item {k}\n---\n")
+    rel = "Lists/groceries/0020-item-20.md"
+    doc = frontmatter_io.read(tmp_path / rel)
+    opened: list[str] = []
+    real = frontmatter_io.read
+    monkeypatch.setattr(frontmatter_io, "read", lambda path: (opened.append(path.name), real(path))[1])
+
+    entity = parse(tmp_path, rel, doc, _LISTS)
+
+    assert entity is not None
+    assert entity.parent == EntityURI(type="list", id="groceries")
+    assert opened == ["README.md"]
+
+
+def test_a_container_with_a_fixed_file_name_is_found_without_matching_its_siblings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The README is named by its kind's pattern, so a folder of 500 items costs one look, not 500 pattern matches."""
+    _write(tmp_path, "Lists/groceries/README.md", "---\ntitle: Groceries\n---\n")
+    for k in range(1, 41):
+        _write(tmp_path, f"Lists/groceries/{k:04d}-item-{k}.md", f"---\nid: '{k}'\ntitle: Item {k}\n---\n")
+    rel = "Lists/groceries/0020-item-20.md"
+    doc = frontmatter_io.read(tmp_path / rel)
+    matched: list[str] = []
+    real = fp.reverse_match
+    monkeypatch.setattr(fp, "reverse_match", lambda pattern, path: (matched.append(path), real(pattern, path))[1])
+
+    entity = parse(tmp_path, rel, doc, _LISTS)
+
+    assert entity is not None
+    assert entity.parent == EntityURI(type="list", id="groceries")
+    assert {path for path in matched if path != rel} == {"Lists/groceries/README.md"}
