@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from any_markdown import Markdown, WikiLink
 
 from a2kay.core.link import Link, map_links, render_link
+from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse_anchor
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.uri import EntityURI
     from a2kay.services.entity_store import EntityStore
@@ -43,32 +45,88 @@ class Resync:
     skipped_non_entity: int = 0
 
 
+@dataclass
+class _Plan:
+    """What one file needs: the entity it is, its rewritten body and link fields, and how many links change."""
+
+    entity: Entity | None
+    body: str | None
+    fields: dict[str, Any]
+    links: int
+
+
+def _plan(
+    vault: Path,
+    rel: str,
+    schemas: dict[str, EntityType],
+    graph: GraphStore,
+    containers: dict[str, EntityURI | None] | None = None,
+) -> _Plan | None:
+    """The rewrite ``rel`` needs, or ``None`` when it needs none (or cannot be read).
+
+    Reads the file and the graph as they are now; nothing here is remembered, so the same call made
+    later, under the write lock, sees what has changed since and plans from that.
+    """
+    try:
+        text = (vault / rel).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    # A link needs `[[`; the one other spelling a link field can take is a `{ref, title}` mapping.
+    # A file with neither has nothing to retitle, and is not worth a parse (the walk is the cost).
+    if "[[" not in text and "ref" not in text:
+        return None
+    doc = read_document(vault, rel)  # one unreadable file must not stop the resync
+    if doc is None:
+        return None
+    # A display name needs a `|`: without one the body scan changes nothing, so skip its markdown parse.
+    new_body, in_body = _resync_body(doc.body, graph) if "|" in doc.body else (doc.body, 0)
+    entity = entity_of(vault, rel, doc, schemas, containers)
+    schema = schemas.get(entity.type) if entity is not None else None
+    fields: dict[str, Any] = {}
+    in_fields = 0
+    if entity is not None and schema is not None:
+        fields, in_fields = _resync_fields(schema.fields, entity.fields, graph)
+    if not in_body and not in_fields:
+        return None
+    return _Plan(entity=entity, body=new_body if in_body else None, fields=fields, links=in_body + in_fields)
+
+
 async def resync_link_names(store: EntityStore, graph: GraphStore, schemas: dict[str, EntityType], vault: Path) -> Resync:
-    """Rewrite every stale display name in the vault, through ``store``, under its write lock."""
+    """Rewrite every stale display name in the vault, through ``store``, in slices of the write lock.
+
+    Two phases, so no writer waits for the walk. The first reads every file and holds nothing: it
+    only finds the files that need a rewrite, which is almost none. The second takes the store's
+    write lock for a slice at a time and, for each file found, plans again from the file and the
+    graph as they are then, and saves what that plan says. A file an agent changed in between is
+    rewritten from its new content, or not at all if it no longer needs it; a file that moved or went
+    is skipped. What the walk could not see is a link that went stale after its file was read (its
+    target retitled meanwhile): the next run finds it, as it finds any retitle.
+    """
     out = Resync()
-    async with store.write():
-        for path in iter_indexable(vault):
-            rel = str(path.relative_to(vault))
-            doc = read_document(vault, rel)  # one unreadable file must not stop the resync
-            if doc is None:
-                continue
-            new_body, in_body = _resync_body(doc.body, graph)
-            entity = entity_of(vault, rel, doc, schemas)
-            schema = schemas.get(entity.type) if entity is not None else None
-            fields: dict[str, Any] = {}
-            in_fields = 0
-            if entity is not None and schema is not None:
-                fields, in_fields = _resync_fields(schema.fields, entity.fields, graph)
-            if not in_body and not in_fields:
-                continue
-            if entity is None:
-                # Markdown no kind places has no store to write through; rewriting it
-                # here would be a write behind the store's back. Counted, left alone.
-                out.skipped_non_entity += 1
-                continue
-            store.save(entity.ref, fields=fields, body=new_body if in_body else None)
-            out.links_updated += in_body + in_fields
-            out.changed.append(entity.ref)
+    containers: dict[str, EntityURI | None] = {}
+    found: list[str] = []
+
+    def scan(path: Path) -> None:
+        rel = str(path.relative_to(vault))
+        if _plan(vault, rel, schemas, graph, containers) is not None:
+            found.append(rel)
+
+    await run_sliced(iter_indexable(vault), scan)
+
+    def rewrite(rel: str) -> None:
+        plan = _plan(vault, rel, schemas, graph)
+        if plan is None:
+            return
+        if plan.entity is None:
+            # Markdown no kind places has no store to write through; rewriting it
+            # here would be a write behind the store's back. Counted, left alone.
+            out.skipped_non_entity += 1
+            return
+        store.save(plan.entity.ref, fields=plan.fields, body=plan.body)
+        out.links_updated += plan.links
+        out.changed.append(plan.entity.ref)
+
+    await run_sliced(found, rewrite, hold=store.write)
     return out
 
 

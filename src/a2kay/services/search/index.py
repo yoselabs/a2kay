@@ -576,12 +576,31 @@ class SearchStore:
 
         No-op while the index is not built: the file is on disk, so the build reads it.
         """
+        self.update_files(vault, [rel], schemas)
+
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType]) -> None:
+        """:meth:`update_file` for several files, in one transaction (a slice of a reindex)."""
         if not self.is_built():
             return
-        rows = self._chunk_rows(vault, rel, schemas)
+        rows = {rel: self._chunk_rows(vault, rel, schemas) for rel in rels}
         with self._write() as con:
-            con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
-            con.executemany(_INSERT, [r.values() for r in rows])
+            for rel, file_rows in rows.items():
+                con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
+                con.executemany(_INSERT, [r.values() for r in file_rows])
+
+    def forget_files(self, is_gone: Callable[[str], bool]) -> None:
+        """Drop the chunks of every file ``is_gone`` says is no longer in the vault: the end of a rebuild made file by file."""
+        if not self.is_built():
+            return
+        gone = sorted(rel for rel in {str(r[0]) for r in self._rows("SELECT DISTINCT file FROM search_chunks")} if is_gone(rel))
+        if gone:
+            with self._write() as con:
+                con.executemany("DELETE FROM search_chunks WHERE file = ?", [(rel,) for rel in gone])
+
+    def mark_rebuilt(self) -> None:
+        """Start a new embedding pass: the cache drops what it does not use once every chunk is embedded (as :meth:`build`)."""
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO search_meta VALUES ('built_at', ?)", [repr(time.time())])
 
     def restamp(self, levels: Mapping[str, int]) -> None:
         """Set the sensitivity of every chunk of each uri in ``levels`` (entity-sensitivity D4).

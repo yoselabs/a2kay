@@ -26,20 +26,44 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
+from itertools import batched
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from async_scope import to_thread_joined
 from sqlite_sidecar import is_corruption
 
+from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import DerivedStoreDamagedError
+from a2kay.core.vault_paths import is_indexable
 from a2kay.services.derived_store import mark_for_rebuild
-from a2kay.services.graph_indexer import index_vault
+from a2kay.services.files.walk import iter_indexable
+from a2kay.services.graph_indexer import IndexStats, finish_full_walk, index_vault
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping, Sequence
-    from pathlib import Path
+    from collections.abc import Callable, Generator, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
+    from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphStore
+
+
+#: Files per call into the indexers during a reindex, and how long a slice holds the write guard. A slice
+#: is several batches, so the guard is taken once per slice and not once per batch.
+_GRAPH_BATCH = 10
+_SEARCH_BATCH = 25
+_REINDEX_SLICE = 0.1
+
+
+def _indexable_file(vault: Path, rel: str) -> bool:
+    return (vault / rel).is_file() and is_indexable(Path(rel))
+
+
+async def _listing(vault: Path) -> list[str]:
+    """Every indexable file, vault-relative; the walk of a large tree is itself seconds, so it is sliced too."""
+    rels: list[str] = []
+    await run_sliced(iter_indexable(vault), lambda path: rels.append(path.relative_to(vault).as_posix()))
+    return rels
 
 
 @contextmanager
@@ -92,8 +116,14 @@ class Index(Protocol):
         """Bring this model up to date after those paths changed."""
         ...
 
-    def rebuild(self) -> None:
-        """Re-derive this model from the whole vault."""
+    async def rebuild(self, guard: WriteGuard) -> None:
+        """Re-derive this model from the whole vault, a slice at a time.
+
+        The rebuild is cut into slices that take ``guard`` for the slice only (see
+        :mod:`a2kay.core.sliced`), so a write waits for one slice and never for the whole walk.
+        A slice reads what it derives from at that moment: a write that lands between two slices
+        is either seen by the next or already applied by its own incremental pass.
+        """
         ...
 
     def ensure(self) -> None:
@@ -138,9 +168,24 @@ class GraphIndex:
         with _rebuilt_on_drift("graph", self._store.path):
             index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True, paths=[*changed, *removed])
 
-    def rebuild(self) -> None:
-        with _rebuilt_on_drift("graph", self._store.path):
-            index_vault(self._vault, self._ontology.schemas, self._store)
+    async def rebuild(self, guard: WriteGuard) -> None:
+        """The same graph a walk of the whole vault leaves, made of batches of files (see :func:`finish_full_walk`).
+
+        A batch is a few files indexed whole, edges included; binding waits until every batch is in,
+        because a link can point at a file of a later batch.
+        """
+        schemas = self._ontology.schemas
+        rels = await _listing(self._vault)
+        stats: list[IndexStats] = []
+
+        def batch(files: tuple[str, ...]) -> None:
+            with _rebuilt_on_drift("graph", self._store.path):
+                stats.append(index_vault(self._vault, schemas, self._store, paths=files))
+
+        await run_sliced(batched(rels, _GRAPH_BATCH), batch, hold=lambda: guard, budget=_REINDEX_SLICE)
+        async with guard:
+            with _rebuilt_on_drift("graph", self._store.path):
+                finish_full_walk(self._vault, schemas, self._store, stats)
 
     def ensure(self) -> None:
         """Nothing: boot indexes the graph and every write keeps it current."""
@@ -159,6 +204,9 @@ class SearchWriter(Protocol):
     def build(self, vault: Path, schemas: dict[str, EntityType]) -> object: ...  # the real store returns BuildStats; this path ignores it
     def embed_pending(self) -> int: ...
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None: ...
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType]) -> None: ...
+    def forget_files(self, is_gone: Callable[[str], bool]) -> None: ...
+    def mark_rebuilt(self) -> None: ...
     def remove_file(self, rel: str) -> None: ...
     def restamp(self, levels: Mapping[str, int]) -> None: ...
 
@@ -178,11 +226,33 @@ class SearchIndex:
             for rel in changed:
                 self._store.update_file(self._vault, rel, self._ontology.schemas)
 
-    def rebuild(self) -> None:
-        """The lexical build, then every embedding: a reindex has no warm service behind it."""
-        with _rebuilt_on_drift("search", getattr(self._store, "path", None)):
-            self._store.build(self._vault, self._ontology.schemas)
-            self._store.embed_pending()
+    async def rebuild(self, guard: WriteGuard) -> None:
+        """Every file's chunks again, a batch of files at a time; embedding is the caller's (``embed_batch``).
+
+        An index that was never built has nothing to refresh file by file, so it is built whole, in a
+        thread, holding the guard as a cold build does.
+        """
+        schemas = self._ontology.schemas
+        path = getattr(self._store, "path", None)
+        if not self._store.is_built():
+            async with guard:
+                with _rebuilt_on_drift("search", path):
+                    _ = await to_thread_joined(lambda: self._store.build(self._vault, schemas))
+            return
+        rels = await _listing(self._vault)
+
+        def batch(files: tuple[str, ...]) -> None:
+            with _rebuilt_on_drift("search", path):
+                self._store.update_files(self._vault, files, schemas)
+
+        await run_sliced(batched(rels, _SEARCH_BATCH), batch, hold=lambda: guard, budget=_REINDEX_SLICE)
+        async with guard:
+            with _rebuilt_on_drift("search", path):
+                # A file the listing did not have but that is there and indexable was written since, and its
+                # write indexed it: only a file that is gone is dropped.
+                listed = set(rels)
+                self._store.forget_files(lambda rel: rel not in listed and not _indexable_file(self._vault, rel))
+                self._store.mark_rebuilt()
 
     def ensure(self) -> None:
         """The lexical build when cold — no model; embeddings are background work."""
@@ -205,13 +275,17 @@ class LevelSync:
 
     def _sync(self) -> None:
         with _rebuilt_on_drift("search", getattr(self._search, "path", None)):
-            self._search.restamp(self._graph.take_level_changes())
+            moved = self._graph.take_level_changes()
+            # The uris that moved, stamped with the level they have now, not the one noted: a reindex notes a
+            # change and a write can overtake it before this runs (a child moved out of its container).
+            self._search.restamp(self._graph.levels(list(moved)) if moved else {})
 
     def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:  # noqa: ARG002 — the levels say what moved
         self._sync()
 
-    def rebuild(self) -> None:
-        self._sync()
+    async def rebuild(self, guard: WriteGuard) -> None:
+        async with guard:
+            self._sync()
 
     def ensure(self) -> None:
         self._sync()
@@ -242,9 +316,9 @@ class IndexSet:
         for index in self._indexes:
             index.apply(changed=changed, removed=removed)
 
-    def rebuild(self) -> None:
+    async def rebuild(self, guard: WriteGuard) -> None:
         for index in self._indexes:
-            index.rebuild()
+            await index.rebuild(guard)
 
     def ensure(self) -> None:
         for index in self._indexes:

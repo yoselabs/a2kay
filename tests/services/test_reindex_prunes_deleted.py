@@ -7,16 +7,20 @@ while a fresh index of the same vault found 13.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import EntityURI
+from a2kay.services import indexes
 from a2kay.services.graph_store import Node
 from tests._helpers import run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
     from pathlib import Path
+
+    import pytest
 
     from a2kay.app import Components
 
@@ -54,3 +58,78 @@ def test_reindex_drops_items_a_kind_no_longer_declares(tmp_path: Path) -> None:
     c.graph.upsert_node(stale)
     run(c.admin_router.reindex())
     assert c.graph.get_node(stale.uri) is None
+
+
+def test_a_write_landing_between_the_slices_of_a_reindex_survives_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The reindex gives the write guard back between slices, and an agent's write lands there: once in the
+    # graph's slices, once in the search index's. Neither is pruned by the end of the pass, and a file
+    # deleted before the pass is.
+    c, target = _setup(tmp_path)
+    run(c.retrieval.ensure_search(c.write_scope.guard))  # a built index is refreshed file by file
+    run(c.entity_router.create(type_="research", title="Gone", body="Soon deleted.\n"))
+    (c.layout.vault_root / c.entity_store.locate(EntityURI(type="research", id="gone"))).unlink()
+    real = indexes.run_sliced
+    written: list[str] = []
+
+    async def agent_writes_after_the_first_slice(items: Iterable[Any], work: Callable[[Any], None], **kwargs: Any) -> None:
+        if kwargs.get("hold") is None:
+            await real(items, work, **kwargs)
+            return
+        first, *rest = list(items)
+        kwargs["budget"] = 0
+        await real([first], work, **kwargs)
+        title = f"Written{len(written)}"
+        written.append(title)
+        await c.entity_router.create(type_="research", title=title, body=f"{title} lands between slices.\n")
+        await real(rest, work, **kwargs)
+
+    monkeypatch.setattr(indexes, "run_sliced", agent_writes_after_the_first_slice)
+
+    run(c.admin_router.reindex())
+
+    assert len(written) == 2  # the graph's slices and the search index's
+    for title in written:
+        assert c.graph.get_node(f"kay://entity/research/{title.lower()}") is not None
+        assert c.search.lex(title, 5, visibility=FULL)
+    assert c.graph.get_node(str(target)) is not None
+    assert c.graph.get_node("kay://entity/research/gone") is None
+
+
+def test_a_child_moved_out_of_a_container_marked_by_hand_takes_the_level_of_where_it_went(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A hand edit marks a project restricted; the reindex's graph pass finds it, and the level it found for the
+    # project's option waits for the end of the pass to reach the search rows. An agent moves the option to an
+    # unmarked project meanwhile: its rows must end with the level of where it went, not of where it was.
+    c = init_and_build("moved", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="kernel")
+    marked = run(c.entity_router.create(type_="project", title="Alpha", body="Marked later.\n")).ref
+    other = run(c.entity_router.create(type_="project", title="Beta", body="Never marked.\n")).ref
+    made = c.entity_router.create(type_="option", title="Pick", fields={"source_lost": "fictional"}, parent=marked, body="Kept.\n")
+    option = run(made).ref
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    file = c.layout.vault_root / c.entity_store.locate(EntityURI(type="project", id=marked.split("/")[1]))
+    file.write_text(file.read_text(encoding="utf-8").replace("\n---\n", "\nsensitivity: restricted\n---\n", 1), encoding="utf-8")
+    real = indexes.run_sliced
+    moved: list[bool] = []
+    held: list[bool] = []
+
+    async def move_after_the_search_rows(items: Iterable[Any], work: Callable[[Any], None], **kwargs: Any) -> None:
+        await real(items, work, **kwargs)
+        if kwargs.get("hold") is not None:
+            held.append(True)
+        if len(held) == 2 and not moved:  # the search rows are in; the levels wait for the end of the pass
+            moved.append(True)
+            version = (await c.entity_router.read(ref=option, section="*")).meta.version
+            await c.entity_router.update(ref=option, version=version, parent=other)
+
+    monkeypatch.setattr(indexes, "run_sliced", move_after_the_search_rows)
+
+    run(c.admin_router.reindex())
+
+    assert moved
+    node = c.graph.get_node(f"kay://entity/{option}")
+    assert node is not None
+    assert node.sensitivity_eff == 0
+    levels = {str(r[0]): int(r[1]) for r in c.search._rows("SELECT node_uri, sens FROM search_chunks")}
+    assert levels[f"kay://entity/{option}"] == 0
+    assert levels[f"kay://entity/{marked}"] == 2

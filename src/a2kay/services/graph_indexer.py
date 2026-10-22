@@ -40,7 +40,7 @@ state beyond the schemas dict and the GraphStore it writes to.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
@@ -56,7 +56,7 @@ from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import FULL, rank
 from a2kay.services.content_checks import body_digest
 from a2kay.services.files.identity import type_of
-from a2kay.services.files.walk import iter_stored
+from a2kay.services.files.walk import iter_stored, read_entity
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items, link_values
 from a2kay.services.graph_store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
@@ -75,6 +75,10 @@ log = logging.getLogger(__name__)
 class IndexStats:
     nodes_upserted: int
     edges_upserted: int
+    #: The uris of the entities the walk met, and the stamps of the files it read: what a walk of the
+    #: whole vault, made in batches, hands to :func:`finish_full_walk`.
+    walked: frozenset[str] = frozenset()
+    stamps: Mapping[str, tuple[int, int]] = field(default_factory=dict)
 
 
 def ids_written_twice(
@@ -157,7 +161,7 @@ def _identity_keys(fm: dict[str, Any], schema: EntityType | None) -> tuple[str |
     return opt_str(fm.get("legal_name")), (*str_seq(fm.get("aliases")), *([handle] if handle else []))
 
 
-def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, EntityType]) -> None:
+def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, EntityType], vault: Path | None = None) -> None:
     """Drop every node a whole-vault walk shows is stale (a2kay-0xf).
 
     A file-backed node the walk did not meet: its file is gone, or now answers to another
@@ -167,9 +171,14 @@ def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, E
     swept. Without this a full reindex only upserted: links to a deleted entity kept
     resolving and doctor reported none of them broken. Runs before binding, so those
     links wait again.
+
+    ``vault`` is given by a walk made in batches, where a write can land between the listing and
+    the end: a node whose file is there and still answers to the node's address is kept.
     """
     for node in store.all_nodes(visibility=FULL):
         if node.path and node.uri not in walked:
+            if vault is not None and (held := read_entity(vault, node.path, schemas)) is not None and str(held.ref) == node.uri:
+                continue
             store.delete_edges_from(node.uri)
             store.delete_derived_from(node.uri)
             store.delete_node(node.uri)
@@ -371,7 +380,27 @@ def index_vault(
     # Containment is bound: every effective level can be derived (entity-sensitivity D3).
     store.derive_sensitivity(kind_levels(schemas), everything=everything)
 
-    return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted)
+    return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, walked=frozenset(walked), stamps=file_stamps)
+
+
+def finish_full_walk(vault: Path, schemas: dict[str, EntityType], store: GraphStore, stats: Iterable[IndexStats]) -> None:
+    """What :func:`index_vault` does after a walk of the whole vault, for a walk made in batches.
+
+    ``stats`` are the batches' results (each ``index_vault(..., paths=batch)``). Drops the nodes no
+    batch met, then binds, with every step looking at everything. A node a batch did not meet whose
+    file is still there under the same address was written after the listing was taken (an agent's
+    write between batches), and stays.
+    """
+    walked: set[str] = set()
+    stamps: dict[str, tuple[int, int]] = {}
+    for one in stats:
+        walked |= one.walked
+        stamps.update(one.stamps)
+    _prune_unwalked(store, walked, schemas, vault)
+    store.keep_file_stamps(stamps)
+    _bind_containment(store, schemas, everything=True)
+    store.bind_all_pending(link_scopes(schemas), everything=True)
+    store.derive_sensitivity(kind_levels(schemas), everything=True)
 
 
 def kind_levels(schemas: Mapping[str, EntityType]) -> dict[str, int]:
@@ -611,4 +640,4 @@ def _coerce_ref_strings(value: Any) -> list[str]:
     return out
 
 
-__all__ = ["IndexStats", "ids_written_twice", "index_vault", "type_mismatches"]
+__all__ = ["IndexStats", "finish_full_walk", "ids_written_twice", "index_vault", "type_mismatches"]

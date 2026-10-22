@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.uri import ref
+from a2kay.core.write_scope import WriteScope
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_names import resync_link_names
@@ -18,6 +19,8 @@ from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def test_seed_baseline_records_every_current_block_violation(tmp_path: Path) -> None:
@@ -29,10 +32,34 @@ def test_seed_baseline_records_every_current_block_violation(tmp_path: Path) -> 
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
 
     path = v.layout.validation_baseline
-    mapping = validation.seed_baseline(vault, path)
+    mapping = run(validation.seed_baseline(vault, path, WriteScope()))
 
     assert mapping == {"Notes/broken.md": ["frontmatter_parse"]}
     assert load_baseline(path) == {"Notes/broken.md": ("frontmatter_parse",)}
+
+
+def test_the_baseline_scan_holds_no_write_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    v = build_vault(tmp_path)
+    vault = v.layout.vault_root
+    (vault / "Notes").mkdir(parents=True, exist_ok=True)
+    for name in ("a", "b", "c"):
+        (vault / "Notes" / f"{name}.md").write_text(f"---\ntype: note\ntitle: {name}\n---\n", encoding="utf-8")
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    scope = WriteScope()
+    locked: list[bool] = []
+    real = ValidationService.block_checks
+
+    def spy(self: ValidationService, rel: str, root: Path) -> list[str]:
+        locked.append(scope.guard._lock.locked())
+        return real(self, rel, root)
+
+    monkeypatch.setattr(ValidationService, "block_checks", spy)
+
+    run(validation.seed_baseline(vault, v.layout.validation_baseline, scope))
+
+    assert len(locked) >= 3
+    assert not any(locked)  # a write waits for nothing the scan does
+    assert not scope.guard._lock.locked()
 
 
 def test_resync_link_names_rewrites_a_stale_display_name(tmp_path: Path) -> None:

@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.attachments import attachments_dir
-from a2kay.core.entity import AttachmentEntry
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -47,6 +46,7 @@ from a2kay.services.jobs.runner import resolve_trusted_record
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
+from a2kay.services.search_warm import embed_batch
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import (
     AttachmentVerifyReport,
@@ -238,16 +238,15 @@ class AdminRouter(verb.Router):
         Reports `missing`, `mismatch` (an unfetched LFS pointer too), `unhashed`,
         `binary_as_text` and `unrecorded` files, and the bytes held in git LFS. Writes
         nothing unless `backfill`, which records the hash of every `unhashed` entry whose
-        bytes are present, as one commit.
+        bytes are present, a commit per slice of the write lock.
+
+        Reads only the entities that hold attachments (a few seconds at 20,000 entities); agent writes go on meanwhile.
         """
         vault = self._layout.vault_root
         found = await asyncio.to_thread(attachment_verify.check, vault, self._ontology.schemas)
         backfilled = 0
         if backfill and found.unhashed:
-            async with self._store.write():
-                for uri, entries in found.unhashed.items():
-                    self._store.record_attachments(parse_uri(uri), [AttachmentEntry.model_validate(e) for e in entries])
-                    backfilled += sum(1 for p in found.problems if p.entity == uri and p.verdict == "unhashed")
+            backfilled = await attachment_verify.backfill_hashes(self._store, vault, self._ontology.schemas, found.unhashed)
             found.problems = [p for p in found.problems if p.verdict != "unhashed"]
         return AttachmentVerifyReport(ok=found.ok + backfilled, problems=found.problems, lfs_bytes=found.lfs_bytes, backfilled=backfilled)
 
@@ -273,12 +272,19 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.reindex")
     async def reindex(self) -> ReindexResult:
-        """Rebuild every derived index (graph and search) from the vault files, in one pass."""
+        """Rebuild every derived index (graph and search) from the vault files, in one pass.
+
+        Slow on a large vault (minutes at 20,000 entities) but not blocking: agent writes go on while it runs.
+        """
         before = len(self._graph.all_nodes(visibility=FULL))
         # Every derived model, rebuilt in one pass (ADR 0023). Graph and search stay
         # consistent because one call reaches both, not because two calls happen to
-        # sit next to each other here.
-        self._indexes.rebuild()
+        # sit next to each other here. The pass is slices of the write guard, so agent writes
+        # go on between them; the embeddings follow, as the warm service fills them.
+        await self._indexes.rebuild(self._write_scope.guard)
+        if self._search is not None:
+            while await embed_batch(self._search, self._write_scope):
+                pass
         # A full rebuild re-derives everything, so the counts ARE the totals: it
         # upserted every node it now holds and every edge it now holds.
         after = len(self._graph.all_nodes(visibility=FULL))
@@ -331,14 +337,15 @@ class AdminRouter(verb.Router):
         OVERWRITES ``.a2kay/validation-baseline.yml`` with the full ``path -> checks``
         map. Run once to accept a messy vault, and again after a cleanup to drop
         entries that no longer apply. An operator act, never an agent act.
+
+        Reads every file (about 10 s at 20,000 entities); agent writes go on meanwhile.
         """
         vault = self._layout.vault_root
         baseline_path = self._layout.validation_baseline
         mapping: dict[str, list[str]] = {}
         if self._validation is not None:
-            async with self._write_scope():
-                mapping = self._validation.seed_baseline(vault, baseline_path)
-                WriteScope.touched(str(baseline_path))
+            # The scan holds nothing; only writing the baseline file takes the write scope.
+            mapping = await self._validation.seed_baseline(vault, baseline_path, self._write_scope)
         return BaselineResult(
             path=str(baseline_path.relative_to(vault)) if baseline_path.is_relative_to(vault) else str(baseline_path),
             nodes=len(mapping),
@@ -449,6 +456,8 @@ class AdminRouter(verb.Router):
         ``anchor`` and link integrity are never touched. A stale display name is not
         a broken link, so this is maintenance (CLI-only), never on the write path.
         Idempotent: a second run over already-synced names updates nothing.
+
+        Reads every file (about 10 s at 20,000 entities); agent writes go on meanwhile.
         """
         out = await link_names.resync_link_names(self._store, self._graph, self._ontology.schemas, self._layout.vault_root)
         for ref in out.changed:

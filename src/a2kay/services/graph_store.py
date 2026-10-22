@@ -1694,7 +1694,8 @@ class GraphStore:
         A child is indexed once and then skipped forever by the content-hash check, so
         the moment its parent appears is a moment the child is NOT being walked. The
         walk alone can therefore never bind it, which is why this asks beyond the walk:
-        the nodes upserted since the last bind, and the nodes in the folder of each
+        the nodes upserted since the last bind, the nodes whose edges were cleared to be
+        derived again (an unchanged file walked by a pass that skips nothing), and the nodes in the folder of each
         container upserted since — the only two ways a node gains a container
         (a2kay-1mdi: asking every node cost the vault on every write). ``everything``
         (a whole-vault walk), the first ask in a process and a change of the types ask every node.
@@ -1722,7 +1723,8 @@ class GraphStore:
         # `+n.type` keeps the planner off the type index, which reads every node of the kind.
         for r in self._all(
             missing.format(rows="json_each(?) j CROSS JOIN node n ON n.uri = j.value", within="1"),
-            [_json(sorted(self._upserted)), *nestable_types],
+            # A node whose edges were cleared to be derived again lost its container with them, upserted or not.
+            [_json(sorted(self._upserted | self._moved)), *nestable_types],
         ):
             found[r[0]] = (r[0], r[1], r[2])
         paths: list[tuple[Any, ...]] = (

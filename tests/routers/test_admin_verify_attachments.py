@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from git_porcelain.testing import git as _git
 
 from a2kay.core import frontmatter_io
+from a2kay.services.files import verify as attachment_verify
 from a2kay.wire.models import Attach
 from tests._cli import run_cli
 from tests._helpers import run
@@ -111,6 +112,33 @@ def test_backfill_records_missing_hashes_in_one_commit(tmp_path: Path) -> None:
     assert _git(vault, "rev-list", "--count", f"{head.strip()}..HEAD").strip() == "1"
     assert _git(vault, "show", "--name-only", "--format=", "HEAD").split() == ["Projects/007-acme-rollout/README.md"]
     assert run(c.admin_router.verify_attachments()).problems == []
+
+
+def test_backfill_works_from_the_manifest_as_it_stands_when_the_lock_is_taken(tmp_path: Path) -> None:
+    # The check ran, then an agent attached another file; backfilling must not write the older manifest back.
+    c = _vault(tmp_path)
+    vault = c.layout.vault_root
+    note = vault / "Projects/007-acme-rollout/README.md"
+    doc = frontmatter_io.read(note)
+    entries = [{k: v for k, v in dict(e).items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
+    frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))
+    found = attachment_verify.check(vault, c.ontology.schemas)
+    (tmp_path / "late.txt").write_text("attached while the check was done\n", encoding="utf-8")
+    version = run(c.entity_router.read(ref="project/7")).meta.version
+    run(c.entity_router.update(ref="project/7", version=version, attach=Attach(local_file=str(tmp_path / "late.txt"))))
+
+    filled = run(attachment_verify.backfill_hashes(c.entity_store, vault, c.ontology.schemas, found.unhashed))
+
+    recorded = {e["name"]: e.get("sha256") for e in frontmatter_io.read(note).frontmatter["attachments"]}
+    assert filled == 4
+    assert "late.txt" in recorded  # the agent's attachment survives
+    assert all(recorded.values())
+
+
+def test_backfill_passes_over_an_entity_that_is_gone(tmp_path: Path) -> None:
+    c = _vault(tmp_path)
+
+    assert run(attachment_verify.backfill_hashes(c.entity_store, c.layout.vault_root, c.ontology.schemas, ["kay://entity/project/99"])) == 0
 
 
 def test_the_cli_exits_non_zero_on_a_problem(tmp_path: Path) -> None:

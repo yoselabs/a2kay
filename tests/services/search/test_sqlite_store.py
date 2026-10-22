@@ -22,6 +22,7 @@ from a2kay.services.search.index import LEX_TERMS, SearchStore, _Row, integrity_
 from a2kay.services.search.query import _word_pattern, search
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
@@ -320,6 +321,15 @@ class _Raising:
         return 0
 
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
+        raise self._exc
+
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType]) -> None:
+        raise self._exc
+
+    def forget_files(self, is_gone: Callable[[str], bool]) -> None:
+        raise self._exc
+
+    def mark_rebuilt(self) -> None:
         raise self._exc
 
     def remove_file(self, rel: str) -> None:

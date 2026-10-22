@@ -156,6 +156,25 @@ def test_every_route_to_the_same_vault_derives_the_same_graph(tmp_path: Path, ro
         assert actual[part] == expected[part], part
 
 
+def test_a_batch_over_an_indexed_vault_changes_nothing_until_the_walk_ends(tmp_path: Path) -> None:
+    """A reindex made of batches (``index_vault(paths=...)``, nothing skipped) is seen by readers between batches.
+
+    Every file is already indexed and unchanged, so each batch must leave the graph as it was: a child must keep
+    the container it sits in, and with it the level its container passes down, until the walk is over.
+    """
+    live = tmp_path / "live"
+    files = [_org("acme", extra=_PRIVATE), _decision("acme", "pick"), _decision("acme", "other"), _note("a", "see [[pick]]")]
+    for rel, text in files:
+        _write(live, rel, text)
+    with GraphStore.open(":memory:") as store:
+        index_vault(live, _schemas(), store)
+        expected = _snapshot(store)
+        assert ("kay://entity/decision/pick", 1) in expected["levels"], "the fixture: a child of a private org is private"
+        for rel, _ in files:
+            index_vault(live, _schemas(), store, paths=[rel])
+            assert _snapshot(store) == expected, rel
+
+
 # --- a write scoped to its paths equals a full rebuild (a2kay-1mdi) ---------------------------
 #
 # `GraphIndex.apply` is the per-write path: it walks only the named files, and the binding

@@ -36,6 +36,7 @@ from a2kay.core.ids import id_problem
 from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
 from a2kay.core.schema import WARN_MISSING, children_of
+from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import Aspect, CheckName, EntityType, FieldSpec, Severity
     from a2kay.core.uri import EntityURI
+    from a2kay.core.write_scope import WriteScope
 
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
@@ -901,18 +903,28 @@ class ValidationService:
         """
         return self._block_checks_for_path(rel_path, vault_root)
 
-    def seed_baseline(self, vault_root: Path, path: Path) -> dict[str, list[str]]:
+    async def seed_baseline(self, vault_root: Path, path: Path, scope: WriteScope) -> dict[str, list[str]]:
         """Seed or re-tighten the ratchet (D-3): every current block violation, written to ``path``.
 
         Overwrites the file, so a re-run after a cleanup drops entries that no longer apply.
-        Returns the ``path -> checks`` map written."""
+        Returns the ``path -> checks`` map written.
+
+        Reading the whole vault is slices that hold nothing: each file is checked from disk, so a
+        write that lands meanwhile is seen or not as a whole, and no writer waits for the scan. Only
+        writing the baseline file takes the write scope.
+        """
         mapping: dict[str, list[str]] = {}
-        for file in iter_indexable(vault_root):
+
+        def check(file: Path) -> None:
             rel = str(file.relative_to(vault_root))
             checks = self.block_checks(rel, vault_root)
             if checks:
                 mapping[rel] = checks
-        write_baseline(path, mapping)
+
+        await run_sliced(iter_indexable(vault_root), check)
+        async with scope():
+            write_baseline(path, mapping)
+            scope.touched(str(path))
         return mapping
 
     def _block_checks_for_path(self, rel_path: str, vault_root: Path) -> list[str]:
