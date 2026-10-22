@@ -19,12 +19,18 @@ scenarios replace both with a fake hub over an empty ``HF_HOME``.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
+import time
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_text
+from process_lock import LockHeldError, ProcessLock
 
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.search import embed, rerank
@@ -42,6 +48,10 @@ EMBED_REVISION = "0f741b5a6585bd53aeb15cd1372c56f2a0f65e12"
 #: The commit of ``onnx-community/bge-reranker-v2-m3-ONNX`` a2kay serves (main on 2026-10-21).
 RERANK_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b"
 _HASH_CHUNK = 1 << 20
+_ATTEMPTS = 5
+_RETRY_DELAY = 2.0
+_TIMEOUT = 60.0
+_STALE_SECONDS = 3600
 
 
 @dataclass(frozen=True)
@@ -92,32 +102,77 @@ def snapshot_path(cache: Path, file: ModelFile) -> Path:
 
 
 def fetch_from_hub(file: ModelFile, cache: Path, progress: FileProgress) -> Path:
-    """Download ``file`` from the Hugging Face Hub into ``cache`` at its commit, telling ``progress``."""
-    from huggingface_hub import hf_hub_download  # noqa: PLC0415 — only a pull pays for it
-    from huggingface_hub.utils import tqdm  # noqa: PLC0415
+    """Download ``file`` from the Hub into ``cache`` at its commit, resuming a partial one, telling ``progress``.
 
-    class _Bar(tqdm):
-        """huggingface_hub's progress hook, silent: it counts the file's bytes for ``progress``."""
+    ``huggingface_hub`` resumes only inside one process (its partial file is named for the
+    process), so a killed pull restarted from zero and left the dead one behind. This keeps
+    one partial per pinned file (``blobs/<sha256>.partial``) and asks the Hub for the rest with
+    an HTTP ``Range`` (honoured across its redirect to the CDN, xet-backed files included).
+    The finished blob is renamed to ``blobs/<sha256>``, the name the cache gives an LFS file,
+    and linked from the snapshot, which is where the offline loaders look.
+    """
+    endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
+    url = f"{endpoint}/{file.repo}/resolve/{file.revision}/{urllib.parse.quote(file.name)}"
+    blobs = repo_dir(cache, file.repo) / "blobs"
+    blobs.mkdir(parents=True, exist_ok=True)
+    blob, partial = blobs / file.sha256, blobs / f"{file.sha256}.partial"
+    try:
+        lock = ProcessLock.acquire(blobs / f"{file.sha256}.lock")
+    except LockHeldError as exc:
+        msg = f"another process is pulling {file.label()}"
+        raise OSError(msg) from exc
+    with lock:
+        if not (blob.is_file() and blob.stat().st_size == file.size):
+            _download(url, file, partial, progress)
+            _ = partial.replace(blob)
+        _drop_stale_incomplete(blobs)
+    link = snapshot_path(cache, file)
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.unlink(missing_ok=True)
+    link.symlink_to(os.path.relpath(blob, link.parent))
+    return link
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            kwargs["disable"] = True
-            self._bytes = int(kwargs.get("initial") or 0)
-            super().__init__(*args, **kwargs)
 
-        @override
-        def update(self, n: float | None = 1) -> bool | None:
-            self._bytes += int(n or 0)
-            progress(self._bytes)
-            return super().update(n)
+def _download(url: str, file: ModelFile, partial: Path, progress: FileProgress) -> None:
+    """Fill ``partial`` to the pinned size, continuing where it stands; retried, each retry a resume."""
+    for attempt in range(_ATTEMPTS):
+        have = partial.stat().st_size if partial.is_file() else 0
+        if have > file.size:
+            partial.unlink()
+            have = 0
+        if have == file.size:
+            return
+        progress(have)
+        try:
+            _stream(url, partial, have, progress)
+        except (OSError, http.client.HTTPException):
+            if attempt == _ATTEMPTS - 1:
+                raise
+            time.sleep(_RETRY_DELAY * (attempt + 1))
+    if partial.stat().st_size != file.size:
+        msg = f"{file.label()} ended at {partial.stat().st_size} of {file.size} bytes"
+        raise OSError(msg)
 
-        # Present, so a xet download counts its bytes once: through `update`, not again as transfer.
-        def update_transfer(self, n: int) -> None:
-            pass
 
-        def set_transfer_postfix_str(self, s: str = "", *, refresh: bool = True) -> None:
-            pass
+def _stream(url: str, partial: Path, have: int, progress: FileProgress) -> None:
+    """Append the bytes from ``have`` on to ``partial``; a server that ignores ``Range`` restarts it."""
+    request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})  # noqa: S310 — https endpoint
+    response: http.client.HTTPResponse
+    with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:  # noqa: S310
+        resumed: bool = response.status == HTTPStatus.PARTIAL_CONTENT
+        done = have if resumed else 0
+        with partial.open("ab" if resumed else "wb") as out:
+            while chunk := cast("bytes", response.read(_HASH_CHUNK)):
+                _ = out.write(chunk)
+                done += len(chunk)
+                progress(done)
 
-    return Path(hf_hub_download(file.repo, file.name, revision=file.revision, cache_dir=cache, local_files_only=False, tqdm_class=_Bar))
+
+def _drop_stale_incomplete(blobs: Path) -> None:
+    """Remove the ``*.incomplete`` files ``huggingface_hub`` left here, unless one was written to lately."""
+    for path in blobs.glob("*.incomplete"):
+        if time.time() - path.stat().st_mtime > _STALE_SECONDS:
+            path.unlink(missing_ok=True)
 
 
 class ModelCache:
