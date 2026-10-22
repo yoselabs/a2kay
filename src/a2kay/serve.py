@@ -436,6 +436,21 @@ class HttpServer:
         with self.readiness.stage("models", f"pulling {len(missing)} model file(s), {size / 1_000_000:.1f} MB, into {models.cache}"):
             await asyncio.to_thread(models.pull, missing, progress=self.readiness.progress, say=lambda line: log.info("models: %s", line))
 
+    async def _parse_tokenizers(self) -> None:
+        """The ``tokenizers`` stage: parse the rerankers' tokenizers before any agent call can arrive.
+
+        Each parse holds the GIL for 0.6 to 0.8 s, whatever thread runs it, so it stalls /healthz and
+        any MCP call that lands during it. Here nothing but /healthz is published yet, and the stage log
+        says how long it took (a2kay-6x01.48). A missing file is left for the warm-up to report."""
+        models = rerank_models()
+        if models_faked() or not models:
+            return
+        with self.readiness.stage("tokenizers", "parsing the rerankers' tokenizers"):
+            try:
+                await asyncio.to_thread(rerank.load_tokenizers, models)
+            except Exception:
+                logging.getLogger(STARTUP_LOGGER).exception("tokenizers: failed; the warm-up loads the reranker and reports it")
+
     async def _fetch_vault(self) -> None:
         """The deployment's vault (ADR 0066 decision 3): its deploy key put in place, an empty
         folder cloned from ``A2KAY_VAULT_REMOTE`` (the ``cloning`` stage) or refused."""
@@ -459,6 +474,7 @@ class HttpServer:
         await self._fetch_vault()
         if self._models is not None:
             await self._pull_models(self._models)
+        await self._parse_tokenizers()
         with self.readiness.stage("opening", "opening the vault and its derived stores"):
             c = await self._open()
         remove_blocker = self.readiness.add_blocker(conflict_lock_blocker(MergeLock(c.layout.vault_root, c.layout.history_status_path)))

@@ -102,3 +102,33 @@ def test_the_graph_is_picked_for_this_machine_by_default(monkeypatch: pytest.Mon
     assert rerank.MODELS["mmarco-mminilm"].graph_file() == "onnx/model_qint8_arm64.onnx"
     monkeypatch.setattr("platform.machine", lambda: "x86_64")
     assert rerank.MODELS["mmarco-mminilm"].graph_file() == "onnx/model_qint8_avx512_vnni.onnx"
+
+
+def test_the_tokenizer_parses_once_ahead_of_the_session_and_the_session_open_does_not_parse_it_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Serve parses the tokenizers before it is ready (a parse holds the GIL for most of a second); the warm-up
+    that opens the session after ready must find it parsed, so it holds the event loop for nothing."""
+    import huggingface_hub  # noqa: PLC0415
+    import onnxruntime  # noqa: PLC0415
+
+    class _Session:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def get_inputs(self) -> list[Any]:
+            return []
+
+    parses: list[int] = []
+    reranker = rerank.LocalReranker(rerank.MODELS[rerank.DEFAULT])
+    monkeypatch.setattr(reranker, "_parse_tokenizer", lambda: (parses.append(1), (_FakeTokenizer(), 1))[1])
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda *_a, **_k: str(tmp_path / "graph.onnx"))
+    monkeypatch.setattr(onnxruntime, "InferenceSession", _Session)
+    monkeypatch.setattr(rerank, "models_faked", lambda: False)
+    monkeypatch.setattr(rerank, "_rerankers", {rerank.DEFAULT: reranker})
+
+    rerank.load_tokenizers([rerank.DEFAULT])
+    assert parses == [1]
+    reranker.load()  # what the warm-up does after ready
+    reranker.load_tokenizer()
+    assert parses == [1]

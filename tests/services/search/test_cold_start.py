@@ -341,6 +341,29 @@ def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_
     assert not rerank.warming("mmarco-mminilm")
 
 
+def test_a_reranker_load_that_blocks_its_thread_leaves_the_event_loop_turns(monkeypatch: pytest.MonkeyPatch) -> None:
+    loading, release = threading.Event(), threading.Event()
+
+    def blocked_warm(_model: str) -> None:
+        loading.set()
+        assert release.wait(5)
+
+    monkeypatch.setattr(rerank, "warm", blocked_warm)
+
+    async def ticks_while_loading() -> int:
+        load = asyncio.create_task(search_warm.warm_reranker("mmarco-mminilm"))
+        await asyncio.to_thread(loading.wait, 5)
+        turns = 0
+        while turns < 20:  # a loop the load blocks would never get here
+            await asyncio.sleep(0.001)
+            turns += 1
+        release.set()
+        await load
+        return turns
+
+    assert asyncio.run(ticks_while_loading()) == 20
+
+
 @pytest.mark.usefixtures("fake_model")
 def test_a_missing_reranker_does_not_stop_the_warm_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from a2kay.core.typed_errors import SearchAssetMissingError  # noqa: PLC0415

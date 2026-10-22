@@ -113,6 +113,45 @@ class LocalReranker:
         #: Held while the model runs: one batch at a time through the one session.
         self._run = threading.Lock()
         self._loaded: tuple[Any, Any, frozenset[str], int] | None = None
+        #: The tokenizer and its pad id, once parsed; see :meth:`load_tokenizer`.
+        self._tokenizer: tuple[Any, int] | None = None
+        self._tokenizer_lock = threading.Lock()
+
+    def load_tokenizer(self) -> None:
+        """Parse the tokenizer now (blocking), if it is not parsed.
+
+        ``Tokenizer.from_file`` holds the GIL for 0.6 to 0.8 s (a 250k-piece Unigram vocabulary), which stalls
+        the event loop whatever thread it runs in. Split from the session so serve can pay it before it
+        publishes the MCP surface, where no agent call waits on it (a2kay-6x01.48)."""
+        _ = self._tokenizer_parsed()
+
+    def _tokenizer_parsed(self) -> tuple[Any, int]:
+        with self._tokenizer_lock:
+            if self._tokenizer is None:
+                try:
+                    self._tokenizer = self._parse_tokenizer()
+                except Exception as exc:
+                    msg = f"rerank model {self.model.repo!r} could not be loaded (offline={self._offline}): {exc}"
+                    raise SearchAssetMissingError(msg, details={"asset": "rerank_model"}) from exc
+            return self._tokenizer
+
+    def _parse_tokenizer(self) -> tuple[Any, int]:
+        from huggingface_hub import hf_hub_download  # noqa: PLC0415
+        from tokenizers import Tokenizer  # noqa: PLC0415
+
+        # Lazy: model_cache pins this module's model. Its cache dir is read now, not at import.
+        from a2kay.services.search.model_cache import hub_cache_dir  # noqa: PLC0415
+
+        m = self.model
+        path = hf_hub_download(m.repo, m.tokenizer, cache_dir=hub_cache_dir(), local_files_only=self._offline)
+        tok: Any = Tokenizer.from_file(path)
+        # The pair as the model was trained on it: the passage is what gets cut. `longest_first`
+        # cuts only the passage while the question is under half the budget (any question a
+        # `find` asks); a longer question is cut too, where `only_second` would fail the call.
+        tok.enable_truncation(max_length=m.max_tokens, strategy="longest_first")
+        # No padding here: `score` pads each batch to its own longest pair, after sorting by length.
+        pad_id: int | None = tok.token_to_id(_PAD)
+        return tok, 0 if pad_id is None else pad_id
 
     def load(self) -> None:
         """Load the model now (blocking), if it is not loaded."""
@@ -132,30 +171,17 @@ class LocalReranker:
     def _open(self) -> tuple[Any, Any, frozenset[str], int]:
         import onnxruntime as ort  # noqa: PLC0415 — heavy, lazy
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
-        from tokenizers import Tokenizer  # noqa: PLC0415
 
-        # Lazy: model_cache pins this module's model. Its cache dir is read now, not at import.
         from a2kay.services.search.model_cache import hub_cache_dir  # noqa: PLC0415
 
-        cache = hub_cache_dir()
         m = self.model
-
-        def fetch(name: str) -> Path:
-            return Path(hf_hub_download(m.repo, name, cache_dir=cache, local_files_only=self._offline))
-
-        graph = fetch(m.graph_file())
-        tok: Any = Tokenizer.from_file(str(fetch(m.tokenizer)))
-        # The pair as the model was trained on it: the passage is what gets cut. `longest_first`
-        # cuts only the passage while the question is under half the budget (any question a
-        # `find` asks); a longer question is cut too, where `only_second` would fail the call.
-        tok.enable_truncation(max_length=m.max_tokens, strategy="longest_first")
-        # No padding here: `score` pads each batch to its own longest pair, after sorting by length.
-        pad_id: int | None = tok.token_to_id(_PAD)
+        graph = Path(hf_hub_download(m.repo, m.graph_file(), cache_dir=hub_cache_dir(), local_files_only=self._offline))
+        tok, pad_id = self._tokenizer_parsed()
         options = ort.SessionOptions()
         options.intra_op_num_threads = THREADS
         options.inter_op_num_threads = 1
         session: Any = ort.InferenceSession(str(graph), options, providers=["CPUExecutionProvider"])
-        return tok, session, frozenset(i.name for i in session.get_inputs()), 0 if pad_id is None else pad_id
+        return tok, session, frozenset(i.name for i in session.get_inputs()), pad_id
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
         """P(relevant) of each passage to ``query``, in the passages' order.
@@ -226,6 +252,16 @@ def score(query: str, passages: Sequence[str], model: str = DEFAULT) -> list[flo
     if models_faked():
         return [0.5] * len(passages)
     return _reranker(model).score(query, passages)
+
+
+def load_tokenizers(models: Sequence[str]) -> None:
+    """Parse the tokenizers of ``models`` now (blocking), so a later :func:`load` finds them parsed.
+
+    A missing file raises ``SearchAssetMissingError``."""
+    if models_faked():
+        return
+    for model in models:
+        _reranker(model).load_tokenizer()
 
 
 def load(model: str = DEFAULT) -> None:
