@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import asyncio
 import random
+import shutil
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core import frontmatter_io
 from a2kay.core.sensitivity import FULL
 from a2kay.core.write_guard import WriteGuard
 from a2kay.services import indexes
@@ -26,7 +28,17 @@ from a2kay.services.indexes import IndexSet
 from a2kay.services.search.index import SearchStore
 from tests._helpers import run
 from tests._vault import init_and_build
-from tests.services.test_derivation_equivalence import _ORGS, _pool, _random_text, _schemas, _snapshot, _write
+from tests.services.test_derivation_equivalence import (
+    _ORGS,
+    _decision,
+    _org,
+    _pool,
+    _project,
+    _random_text,
+    _schemas,
+    _snapshot,
+    _write,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable
@@ -34,7 +46,8 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
 
-_CHUNKS = "SELECT file, node_uri, type, line, body, sens FROM search_chunks"
+# Everything a chunk carries but its embedding: the container, the heading and section it sits in, its title and its attachment.
+_CHUNKS = "SELECT file, node_uri, type, line, body, sens, parent, title, heading, section, attachment FROM search_chunks"
 
 
 class _Schemas:
@@ -61,6 +74,16 @@ def _slice_by_slice(
                 watch()
 
     monkeypatch.setattr(indexes, "run_sliced", sliced)
+
+
+def _batches_of(monkeypatch: pytest.MonkeyPatch, seed: int) -> None:
+    """Few files to a batch, so that a vault of a dozen files is several slices and the agent's writes land between them.
+
+    The batches are 25 files and the graph's calls 10, and a listing of a dozen is one slice: no write would land inside.
+    """
+    sizes = random.Random(seed + 1000)  # noqa: S311 — a seeded draw of test sizes, not a secret
+    monkeypatch.setattr(indexes, "_BATCH", sizes.randint(1, 4))
+    monkeypatch.setattr(indexes, "_GRAPH_BATCH", sizes.randint(1, 3))
 
 
 class _Files:
@@ -108,21 +131,36 @@ class _Files:
             return ([self.rng.choice(free)], [rel]) if free else ([], [])
         return ([rel], []) if kind == "retitle" else ([], [rel])
 
+    def under_a_container_that_came_or_went(self, before: set[str], paths: Iterable[str]) -> list[str]:
+        """The files under a container whose file was written or removed by the draw: they are its children now, or no longer.
+
+        A write of the whole vault (``reconcile``, a move) names them; a chunk records its container, and only a
+        statement that names the child refreshes it.
+        """
+        folders = {p.rpartition("/")[0] for p in paths if p.endswith("/README.md") and (p in before) != (p in self.on_disk)}
+        return sorted(p for p in self.on_disk if any(p.startswith(f"{f}/") and p != f"{f}/README.md" for f in folders))
+
     async def agent(self) -> None:
         async with self.guard:
+            before = set(self.on_disk)
             changed, removed = self.draw()
             for rel in removed:
                 self.remove(rel)
             for rel in changed:
                 self.write(rel)
-            self.index_set.apply(changed=changed, removed=removed)
+            kids = self.under_a_container_that_came_or_went(before, [*changed, *removed])
+            self.index_set.apply(changed=[*changed, *(k for k in kids if k not in changed)], removed=removed)
 
 
-@pytest.mark.parametrize("seed", range(12))
+# Seeds 52 and 59 are draws where a reader kept from one slice to the next shows a folder's container as it was before an agent's write.
+@pytest.mark.parametrize("seed", [*range(12), 52, 59])
+@pytest.mark.parametrize("small", [False, True], ids=["default-batches", "few-files-to-a-batch"])
 def test_a_reindex_with_files_written_between_its_slices_ends_as_a_whole_index_does(
-    tmp_path: Path, seed: int, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, seed: int, small: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rng = random.Random(seed)  # noqa: S311 — a seeded draw of test writes, not a secret
+    if small:
+        _batches_of(monkeypatch, seed)
     graph = GraphStore.open(":memory:")
     search = SearchStore.open(tmp_path / "search.sqlite")
     search.levels = graph.levels
@@ -226,10 +264,13 @@ def _no_node_or_chunk_below_a_fresh_index(c: Components, scratch: Path, seed: in
 # Seeds 7, 8, 10 and 12 are draws that showed a child of a marked project as public between its batch and the end of
 # the pass, before a pass that clears a node's edges bound its container again.
 @pytest.mark.parametrize("seed", [1, 7, 8, 10, 12])
+@pytest.mark.parametrize("small", [False, True], ids=["default-batches", "few-files-to-a-batch"])
 def test_a_reindex_with_writes_between_its_slices_never_shows_a_node_below_its_level(
-    tmp_path: Path, seed: int, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, seed: int, small: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rng = random.Random(seed)  # noqa: S311 — a seeded draw of test writes, not a secret
+    if small:
+        _batches_of(monkeypatch, seed)
     c = init_and_build("slices", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="kernel")
     projects = [run(c.entity_router.create(type_="project", title=t, body="Fictional.\n")).ref for t in ("Alpha", "Beta", "Gamma")]
     children = [
@@ -295,3 +336,154 @@ def test_a_reindex_that_stops_midway_frees_the_guard_and_the_next_one_finishes_i
     actual = _snapshot(c.graph)
     for part in ("nodes", "edges", "props", "levels"):
         assert actual[part] == expected[part], part
+
+
+# --- one batch: a container and what is under it, together --------------------------------------
+
+_WITH_PARENT = "SELECT file, node_uri, type, line, body, sens, parent FROM search_chunks"
+
+
+def _the_batch_derives_what_a_fresh_index_does(
+    live: Path, scratch: Path, index_set: IndexSet, graph: GraphStore, search: SearchStore
+) -> None:
+    with GraphStore.open(":memory:") as fresh:
+        index_vault(live, _schemas(), fresh)
+        expected = _snapshot(fresh)
+        whole = SearchStore.open(scratch / "whole.sqlite")
+        whole.levels = fresh.levels
+        whole.build(live, _schemas())
+        expected_chunks = sorted(tuple(str(v) for v in row) for row in whole._rows(_WITH_PARENT))
+    actual = _snapshot(graph)
+    for part in ("nodes", "edges", "props", "levels"):
+        assert actual[part] == expected[part], part
+    assert sorted(tuple(str(v) for v in row) for row in search._rows(_WITH_PARENT)) == expected_chunks
+
+
+def _index_set_over(live: Path, tmp_path: Path) -> tuple[IndexSet, GraphStore, SearchStore]:
+    graph = GraphStore.open(":memory:")
+    search = SearchStore.open(tmp_path / "search.sqlite")
+    search.levels = graph.levels
+    live.mkdir(parents=True, exist_ok=True)
+    index_set = IndexSet.of(live, _Schemas(), graph, search)
+    index_set.apply()  # an index of an empty vault: built, and nothing in it yet
+    search.build(live, _schemas())
+    return index_set, graph, search
+
+
+def test_a_batch_that_creates_a_container_and_its_children_indexes_the_children_under_it(tmp_path: Path) -> None:
+    # The folder -> container cache a batch shares starts empty and is filled while the models read the batch, so it
+    # must hold the container the same batch wrote: a child read before its container's folder was known as a container
+    # would be left without a parent in the graph and in its chunks.
+    live = tmp_path / "live"
+    index_set, graph, search = _index_set_over(live, tmp_path)
+    files = [
+        _org("acme", "Acme"),
+        _decision("acme", "pick-a-vendor"),
+        _project("acme", "rollout"),
+        _decision("acme/projects/rollout", "go-live"),
+    ]
+    # Children first: the order the batch names them in must not matter to what is derived.
+    for rel, text in reversed(files):
+        _write(live, rel, text)
+    index_set.apply(changed=[rel for rel, _ in reversed(files)])
+
+    parents = {str(r[0]): r[1] for r in search._rows("SELECT DISTINCT file, parent FROM search_chunks")}
+    assert parents["Orgs/acme/decisions/pick-a-vendor.md"] == "kay://entity/org/acme"
+    assert parents["Orgs/acme/projects/rollout/decisions/go-live.md"] == "kay://entity/project/rollout"
+    _the_batch_derives_what_a_fresh_index_does(live, tmp_path, index_set, graph, search)
+
+
+def test_a_batch_that_moves_a_container_with_its_children_derives_what_a_fresh_index_does(tmp_path: Path) -> None:
+    live = tmp_path / "live"
+    index_set, graph, search = _index_set_over(live, tmp_path)
+    files = [_org("acme", "Acme"), _org("zed", "Zed"), _project("acme", "rollout"), _decision("acme/projects/rollout", "go-live")]
+    for rel, text in files:
+        _write(live, rel, text)
+    index_set.apply(changed=[rel for rel, _ in files])
+    old = ["Orgs/acme/projects/rollout/README.md", "Orgs/acme/projects/rollout/decisions/go-live.md"]
+
+    (live / "Orgs/zed/projects").mkdir(parents=True)
+    shutil.move(live / "Orgs/acme/projects/rollout", live / "Orgs/zed/projects/rollout")
+    index_set.apply(removed=old, changed=[o.replace("acme", "zed") for o in old])
+
+    parents = {str(r[0]): r[1] for r in search._rows("SELECT DISTINCT file, parent FROM search_chunks")}
+    assert parents["Orgs/zed/projects/rollout/decisions/go-live.md"] == "kay://entity/project/rollout"
+    _the_batch_derives_what_a_fresh_index_does(live, tmp_path, index_set, graph, search)
+
+
+def test_each_file_of_a_batch_is_opened_once_for_all_the_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The graph and the search index derive from the same files; each used to read and parse them on its own, and a
+    # search index found each file's container again for every file under it.
+    live = tmp_path / "live"
+    index_set, _graph, _search = _index_set_over(live, tmp_path)
+    files = [_org("acme", "Acme"), *(_decision("acme", f"pick-{i}") for i in range(6))]
+    for rel, text in files:
+        _write(live, rel, text)
+    opened: list[str] = []
+    real = frontmatter_io.read
+
+    def counting(path: Path) -> Any:
+        opened.append(path.relative_to(live).as_posix())
+        return real(path)
+
+    monkeypatch.setattr(frontmatter_io, "read", counting)
+
+    index_set.apply(changed=[rel for rel, _ in files])
+
+    assert sorted(opened) == sorted(rel for rel, _ in files)
+
+
+@pytest.mark.parametrize("what", ["deleted", "retitled", "marked", "created"])
+def test_a_container_changed_in_the_batch_of_its_children_derives_what_a_fresh_index_does(tmp_path: Path, what: str) -> None:
+    # The batch's reader holds a container's file as it read it, and a folder's container once: a README that is created,
+    # deleted, retitled or marked in the very batch that names its children must show in the children's rows as it is on
+    # disk, because the reader is made after the writes.
+    live = tmp_path / "live"
+    index_set, graph, search = _index_set_over(live, tmp_path)
+    readme, child = _org("acme", "Acme"), _decision("acme", "pick-a-vendor")
+    for rel, text in [child] if what == "created" else [readme, child]:
+        _write(live, rel, text)
+    index_set.apply(changed=[rel for rel, _ in ([child] if what == "created" else [readme, child])])
+    removed: list[str] = []
+    if what == "deleted":
+        (live / readme[0]).unlink()
+        removed = [readme[0]]
+    else:
+        extra = {"retitled": "", "marked": "sensitivity: restricted\n", "created": ""}[what]
+        _write(live, *_org("acme", "Renamed" if what == "retitled" else "Acme", extra=extra))
+    _write(live, *child)  # the child is rewritten in the same batch
+    index_set.apply(changed=[child[0]] if what == "deleted" else [readme[0], child[0]], removed=removed)
+
+    _the_batch_derives_what_a_fresh_index_does(live, tmp_path, index_set, graph, search)
+
+
+def test_a_batch_create_of_a_container_and_its_children_indexes_each_under_its_container(tmp_path: Path) -> None:
+    # Each item of `create(items=…)` is a write of its own with its own reader, made after the item before it was indexed:
+    # a child's reader never holds the folder of its container as "no container" from a time before the container was written.
+    c = init_and_build("batch", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="kernel")
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    run(
+        c.entity_router.create(
+            items=[
+                {"type": "project", "title": "Alpha", "ref_as": "p", "fields": {"sensitivity": "private"}, "body": "Fictional.\n"},
+                {"type": "option", "title": "Pick one", "parent": "$p", "fields": {"source_lost": "fictional"}, "body": "Kept.\n"},
+                {"type": "option", "title": "Pick two", "parent": "$p", "fields": {"source_lost": "fictional"}, "body": "Kept too.\n"},
+            ]
+        )
+    )
+
+    options = [n for n in c.graph.all_nodes(visibility=FULL) if n.type == "option"]
+    assert len(options) == 2
+    assert all(n.sensitivity_eff >= 1 for n in options)  # the private container's level reached both
+    _no_node_or_chunk_below_a_fresh_index(c, tmp_path / "scratch.sqlite", 0)
+    with GraphStore.open(":memory:") as fresh:
+        index_vault(c.layout.vault_root, c.ontology.schemas, fresh)
+        expected = _snapshot(fresh)
+        whole = SearchStore.open(tmp_path / "whole.sqlite")
+        whole.levels = fresh.levels
+        whole.build(c.layout.vault_root, c.ontology.schemas)
+        expected_chunks = _chunks(whole)
+    actual = _snapshot(c.graph)
+    for part in ("nodes", "edges", "props", "levels"):
+        assert actual[part] == expected[part], part
+    assert _chunks(c.search) == expected_chunks

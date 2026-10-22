@@ -56,6 +56,7 @@ from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
 from a2kay.services.files.render import render_aspects, render_identity, render_stamps
+from a2kay.services.files.walk import VaultReader
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
@@ -221,9 +222,9 @@ class VaultEntityStore:
         # Every file this wrote, not just the one it was asked for: `apply` takes a
         # COMPLETE statement of what moved, and a companion left out of it is a file on
         # disk that no index knows about.
-        self._indexes.apply(changed=[self._placement.rel(path), *emitted])
+        reader = self._applied(changed=[self._placement.rel(path), *emitted])
         companions = [e for rel in emitted if (e := self._entity_at(rel)) is not None]
-        return CreateOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), companions=companions, warnings=warnings)
+        return CreateOutcome(entity=self._entity(ref, path, self._stored(reader, path)), companions=companions, warnings=warnings)
 
     @_readable
     def save(
@@ -311,8 +312,8 @@ class VaultEntityStore:
             exc.current = self._entity(ref, path, frontmatter_io.read(path))
             raise
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
-        self._indexes.apply(changed=[self._placement.rel(path)])
-        return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=True, warnings=warnings)
+        reader = self._applied(changed=[self._placement.rel(path)])
+        return SaveOutcome(entity=self._entity(ref, path, self._stored(reader, path)), changed=True, warnings=warnings)
 
     @_readable
     def stamp_external_edit(self, ref: EntityURI, at: datetime) -> None:
@@ -379,8 +380,8 @@ class VaultEntityStore:
         # a path that no longer exists.
         moved = [self._placement.rel(p) for p in sorted(new_path.parent.rglob("*.md"))] if is_container else []
         removed = [old_rel, *old_descendants]
-        self._indexes.apply(removed=removed, changed=[self._placement.rel(new_path), *moved])
-        return MoveOutcome(entity=self._entity(ref, new_path, frontmatter_io.read(new_path)))
+        reader = self._applied(removed=removed, changed=[self._placement.rel(new_path), *moved])
+        return MoveOutcome(entity=self._entity(ref, new_path, self._stored(reader, new_path)))
 
     def _check_precondition(self, ref: EntityURI, path: Path, if_version: str | None, *, force: bool) -> None:
         """The delete/move precondition; a stale one carries the entity as it is now."""
@@ -568,6 +569,21 @@ class VaultEntityStore:
 
     def _entity_above(self, parent: EntityURI | None) -> Entity | None:
         return self.get(parent) if parent is not None and self.exists(parent) else None
+
+    def _applied(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> VaultReader:
+        """Refresh the derived models after a write, and hand back the reader they read the files through.
+
+        The reader holds every changed file as the models parsed it, after the write: the write's own answer
+        is made from it, not from one more read of the same file.
+        """
+        reader = VaultReader(self._vault)
+        self._indexes.apply(changed=changed, removed=removed, reader=reader)
+        return reader
+
+    def _stored(self, reader: VaultReader, path: Path) -> Document:
+        """The file at ``path`` as ``reader`` read it after the write (read afresh only when it could not be)."""
+        doc = reader.document(self._placement.rel(path))
+        return frontmatter_io.read(path) if doc is None else doc
 
     def _entity_at(self, rel: str) -> Entity | None:
         return parse(self._vault, rel, frontmatter_io.read(self._vault / rel), self._ontology.schemas)

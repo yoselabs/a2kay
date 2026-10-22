@@ -320,10 +320,7 @@ class _Raising:
     def embed_pending(self) -> int:
         return 0
 
-    def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
-        raise self._exc
-
-    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType]) -> None:
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], reader: object = None) -> None:
         raise self._exc
 
     def forget_files(self, is_gone: Callable[[str], bool]) -> None:
@@ -332,7 +329,7 @@ class _Raising:
     def mark_rebuilt(self) -> None:
         raise self._exc
 
-    def remove_file(self, rel: str) -> None:
+    def remove_files(self, rels: Sequence[str]) -> None:
         raise self._exc
 
     def restamp(self, levels: object) -> None:

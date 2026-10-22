@@ -418,6 +418,19 @@ def test_another_schema_version_is_emptied_for_a_rebuild(tmp_path: Path) -> None
         assert store.edge_count() == 0
 
 
+def test_a_graph_file_of_the_current_version_gains_an_index_a_later_build_added(tmp_path: Path) -> None:
+    # The create dedupe asks for one fingerprint of one kind; its index is made on every open, outside the version
+    # rule, so a file written before the index existed answers fast without the rebuild a version bump costs.
+    db = tmp_path / "graph.sqlite"
+    with GraphStore.open(db) as store:
+        store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", content_hash="abc123"))
+        store.connection().execute("DROP INDEX node_by_create_fp")
+    with GraphStore.open(db) as store:
+        names = {r[0] for r in store.connection().execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+        assert "node_by_create_fp" in names
+        assert store.get_node("kay://entity/note/n1") is not None  # and nothing was emptied
+
+
 def test_a_current_graph_is_left_alone(tmp_path: Path) -> None:
     db = tmp_path / "graph.sqlite"
     with GraphStore.open(db) as store:

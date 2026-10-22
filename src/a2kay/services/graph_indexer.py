@@ -40,6 +40,7 @@ state beyond the schemas dict and the GraphStore it writes to.
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.services.files.walk import VaultReader
 
 log = logging.getLogger(__name__)
 
@@ -190,6 +192,23 @@ def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, E
                 store.delete_node(node.uri)
 
 
+def _derive_edges(store: GraphStore, discovered: Sequence[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]]) -> int:
+    """Each discovered entity's outgoing edges, re-derived: the old ones dropped and the new ones emitted as one step.
+
+    Deleting and re-emitting on autocommit meant a crash between them committed the DELETE by itself: the
+    entity was left with ZERO outgoing edges, and nothing ever noticed, because the next `changed_only`
+    pass reads an unchanged content hash and skips the file forever. The caller holds the transaction
+    that makes this part of the whole call; a walk of the whole vault has none, and each entity is a unit of its
+    own there, so a redo after a crash costs one entity.
+    """
+    edges_upserted = 0
+    for uri, fm, body, items, schema in discovered:
+        with store.transaction():
+            store.delete_edges_from(uri)
+            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store=store)
+    return edges_upserted
+
+
 def index_vault(
     vault: Path,
     schemas: dict[str, EntityType],
@@ -197,6 +216,7 @@ def index_vault(
     *,
     changed_only: bool = False,
     paths: Collection[str] | None = None,
+    reader: VaultReader | None = None,
 ) -> IndexStats:
     """Two-pass index of ``vault`` into ``store``.
 
@@ -224,138 +244,133 @@ def index_vault(
     discovered: list[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]] = []
     # Which entity each file is, and reading it totally, is the file storage's job
     # (ADR 0036): an unreadable file or one no kind places costs only itself.
-    for stored in iter_stored(vault, schemas, paths):
-        entity, rel = stored.entity, stored.rel
-        meta = entity.meta
-        if meta is None:  # a parsed entity always has meta; nothing unwritten is walked
-            continue
-        uri = meta.uri
-        walked.add(uri)
-        if stored.stamp is not None:
-            file_stamps[rel] = stored.stamp
-        type_, id_ = entity.type, entity.id
-        fields = entity.fields
-        title = fields.get("title")
-        # The projection queue column (ADR 0054): an attachment still waits for its projection.
-        projection_pending = any(a.projection is not None and a.projection.status == "pending" for a in meta.attachments)
-        legal_name, aliases = _identity_keys(fields, schemas.get(type_))
-        schema = schemas.get(type_)
-        content_hash = meta.version
-        # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,
-        # observed 2026-07-09 during the K→a2kay bulk migration): the owner-level
-        # upsert_node does a full DELETE+INSERT cycle against node_prop for *every*
-        # frontmatter field, unconditionally, on *every* write — with a large vault
-        # that alone is enough index churn per single-entity write to trip a DuckDB
-        # "failed to delete all rows from index" corruption. A file whose content is
-        # byte-identical to what's already indexed has nothing to gain from redoing
-        # that (by far the largest) part of the churn — skip it. Inline-item
-        # indexing stays unconditional below: it's owner-scoped (a handful of rows,
-        # not the whole vault) and pass 2's edge processing always re-derives every
-        # item's edges, so skipping the items here would just leave pass 2
-        # re-inserting duplicate edges against stale item nodes.
-        existing = store.get_node(uri)
-        # Path must match too, not just content: a slug/filename rename leaves the
-        # frontmatter+body (and so content_hash) untouched but must still update the
-        # stored path, or a future read/resolve keeps pointing at the old location.
-        unchanged = existing is not None and existing.content_hash == content_hash and existing.path == rel
-        # Hot-path skip (incremental-reindex): on a per-write reindex an unchanged
-        # entity already has a current node and current edges, so skip all of pass 1
-        # (upsert, defaults, inline items) AND pass 2 (edge re-derivation) for
-        # it. Inbound pending edges that now resolve to a changed entity are promoted
-        # after pass 2. Full reindex leaves this off and re-derives everything.
-        if unchanged and changed_only:
-            continue
-        if not unchanged:
-            stamps = server_owned_frontmatter(entity)
-            when = domain_time(fields, schema, stamps.get("created"))
-            store.upsert_node(
-                Node(
-                    uri=uri,
-                    type=type_,
-                    id=id_,
-                    title=str(title) if title else None,
-                    path=rel,
-                    content_hash=content_hash,
-                    projection_pending=projection_pending,
-                    legal_name=legal_name,
-                    aliases=aliases,
-                    props=(
-                        *_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
-                        *((ATTACHMENT_SHA, a.sha256) for a in meta.attachments if a.sha256),
-                    ),
-                    # What the file itself said, beside the resolved answers above. The
-                    # path wins for both (ADR 0032, okf-type-rename); keeping the
-                    # declared spelling is what lets `validate_vault` report the
-                    # disagreement without re-parsing the file it just parsed.
-                    declared_id=stored.declared_id,
-                    declared_type=stored.declared_type,
-                    when_lo=when[0] if when else None,
-                    when_hi=when[1] if when else None,
-                    when_source=when[2] if when else None,
-                    create_fp=create_fingerprint(
-                        type_,
-                        f"{entity.parent.type}/{entity.parent.id}" if entity.parent is not None else None,
-                        fields,
-                        entity.body,
-                        [a.sha256 for a in meta.attachments if a.sha256],
-                    ),
-                    body_digest=body_digest(entity.body),
-                    # The entity's own mark; its kind's default and its container's level
-                    # are added by the derive pass below (entity-sensitivity D3).
-                    sensitivity_own=rank(opt_str(fields.get("sensitivity"))),
-                ),
-            )
-            nodes_upserted += 1
-            # A field's declared default (ADR 0038) is what the graph records when the
-            # entity leaves the field out, so a kind default is queryable although it
-            # was never authored. An authored value is already a property.
-            for prop in _defaults(fields, schema):
-                store.set_prop(uri, prop.key, prop.value, num=prop.num, t_lo=prop.t_lo, t_hi=prop.t_hi)
-        # Inline items (ADR 0038): only kinds with a `list[<inline kind>]` field own
-        # derived nodes. Sweep the prior projection first (owner-scoped), so an edited or
-        # removed item leaves no orphan, then upsert one fileless node per item.
-        items: list[InlineItem] = []
-        if inline_fields(schema):
-            # Sweep-then-emit is only safe as one unit. On autocommit the DELETE landed
-            # alone, so a failure before the upserts left the owner with no item nodes
-            # at all — and `changed_only` never revisits it, because the content hash is
-            # unchanged. See the pass 2 comment below.
-            with store.transaction():
-                store.delete_derived_from(uri)
-                items = inline_items(uri, schema, fields)
-                for item in items:
-                    store.upsert_node(
-                        Node(
-                            uri=item.uri,
-                            type=item.kind,
-                            id=item.uri.rsplit("/", 1)[-1],
-                            title=item.title,
-                            path=None,
-                            derived_from=uri,
-                            props=_frontmatter_props(dict(item.values), item.field.fields),
-                            # An item of a field declared sensitive is at least that level.
-                            sensitivity_own=rank(item.field.sensitivity),
+    # Nodes and edges of the call go in as ONE unit, or not at all. A statement of its own each was a
+    # commit of its own, and a container moved with 500 children spent most of its time committing; and a
+    # call that stopped half-way used to leave nodes with their new content hash and the old edges, which
+    # `changed_only` never revisits. Rolled back whole, the next pass sees the old hash and redoes it. A walk of
+    # the whole vault is not one call but twenty thousand files, so it keeps a statement's commit as before.
+    with store.transaction() if paths is not None else nullcontext():
+        for stored in iter_stored(vault, schemas, paths, reader):
+            entity, rel = stored.entity, stored.rel
+            meta = entity.meta
+            if meta is None:  # a parsed entity always has meta; nothing unwritten is walked
+                continue
+            uri = meta.uri
+            walked.add(uri)
+            if stored.stamp is not None:
+                file_stamps[rel] = stored.stamp
+            type_, id_ = entity.type, entity.id
+            fields = entity.fields
+            title = fields.get("title")
+            # The projection queue column (ADR 0054): an attachment still waits for its projection.
+            projection_pending = any(a.projection is not None and a.projection.status == "pending" for a in meta.attachments)
+            legal_name, aliases = _identity_keys(fields, schemas.get(type_))
+            schema = schemas.get(type_)
+            content_hash = meta.version
+            # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,
+            # observed 2026-07-09 during the K→a2kay bulk migration): the owner-level
+            # upsert_node does a full DELETE+INSERT cycle against node_prop for *every*
+            # frontmatter field, unconditionally, on *every* write — with a large vault
+            # that alone is enough index churn per single-entity write to trip a DuckDB
+            # "failed to delete all rows from index" corruption. A file whose content is
+            # byte-identical to what's already indexed has nothing to gain from redoing
+            # that (by far the largest) part of the churn — skip it. Inline-item
+            # indexing stays unconditional below: it's owner-scoped (a handful of rows,
+            # not the whole vault) and pass 2's edge processing always re-derives every
+            # item's edges, so skipping the items here would just leave pass 2
+            # re-inserting duplicate edges against stale item nodes.
+            existing = store.get_node(uri)
+            # Path must match too, not just content: a slug/filename rename leaves the
+            # frontmatter+body (and so content_hash) untouched but must still update the
+            # stored path, or a future read/resolve keeps pointing at the old location.
+            unchanged = existing is not None and existing.content_hash == content_hash and existing.path == rel
+            # Hot-path skip (incremental-reindex): on a per-write reindex an unchanged
+            # entity already has a current node and current edges, so skip all of pass 1
+            # (upsert, defaults, inline items) AND pass 2 (edge re-derivation) for
+            # it. Inbound pending edges that now resolve to a changed entity are promoted
+            # after pass 2. Full reindex leaves this off and re-derives everything.
+            if unchanged and changed_only:
+                continue
+            if not unchanged:
+                stamps = server_owned_frontmatter(entity)
+                when = domain_time(fields, schema, stamps.get("created"))
+                store.upsert_node(
+                    Node(
+                        uri=uri,
+                        type=type_,
+                        id=id_,
+                        title=str(title) if title else None,
+                        path=rel,
+                        content_hash=content_hash,
+                        projection_pending=projection_pending,
+                        legal_name=legal_name,
+                        aliases=aliases,
+                        props=(
+                            *_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
+                            *((ATTACHMENT_SHA, a.sha256) for a in meta.attachments if a.sha256),
                         ),
-                    )
-        discovered.append((uri, fields, entity.body, items, schema))
+                        # What the file itself said, beside the resolved answers above. The
+                        # path wins for both (ADR 0032, okf-type-rename); keeping the
+                        # declared spelling is what lets `validate_vault` report the
+                        # disagreement without re-parsing the file it just parsed.
+                        declared_id=stored.declared_id,
+                        declared_type=stored.declared_type,
+                        when_lo=when[0] if when else None,
+                        when_hi=when[1] if when else None,
+                        when_source=when[2] if when else None,
+                        create_fp=create_fingerprint(
+                            type_,
+                            f"{entity.parent.type}/{entity.parent.id}" if entity.parent is not None else None,
+                            fields,
+                            entity.body,
+                            [a.sha256 for a in meta.attachments if a.sha256],
+                        ),
+                        body_digest=body_digest(entity.body),
+                        # The entity's own mark; its kind's default and its container's level
+                        # are added by the derive pass below (entity-sensitivity D3).
+                        sensitivity_own=rank(opt_str(fields.get("sensitivity"))),
+                    ),
+                )
+                nodes_upserted += 1
+                # A field's declared default (ADR 0038) is what the graph records when the
+                # entity leaves the field out, so a kind default is queryable although it
+                # was never authored. An authored value is already a property.
+                for prop in _defaults(fields, schema):
+                    store.set_prop(uri, prop.key, prop.value, num=prop.num, t_lo=prop.t_lo, t_hi=prop.t_hi)
+            # Inline items (ADR 0038): only kinds with a `list[<inline kind>]` field own
+            # derived nodes. Sweep the prior projection first (owner-scoped), so an edited or
+            # removed item leaves no orphan, then upsert one fileless node per item.
+            items: list[InlineItem] = []
+            if inline_fields(schema):
+                # Sweep-then-emit is only safe as one unit. On autocommit the DELETE landed
+                # alone, so a failure before the upserts left the owner with no item nodes
+                # at all — and `changed_only` never revisits it, because the content hash is
+                # unchanged. See the pass 2 comment below.
+                with store.transaction():
+                    store.delete_derived_from(uri)
+                    items = inline_items(uri, schema, fields)
+                    for item in items:
+                        store.upsert_node(
+                            Node(
+                                uri=item.uri,
+                                type=item.kind,
+                                id=item.uri.rsplit("/", 1)[-1],
+                                title=item.title,
+                                path=None,
+                                derived_from=uri,
+                                props=_frontmatter_props(dict(item.values), item.field.fields),
+                                # An item of a field declared sensitive is at least that level.
+                                sensitivity_own=rank(item.field.sensitivity),
+                            ),
+                        )
+            discovered.append((uri, fields, entity.body, items, schema))
 
-    if paths is None:
-        _prune_unwalked(store, walked, schemas)
-        store.keep_file_stamps(file_stamps)
-    store.set_file_stamps(file_stamps)
+        if paths is None:
+            _prune_unwalked(store, walked, schemas)
+            store.keep_file_stamps(file_stamps)
+        store.set_file_stamps(file_stamps)
 
-    edges_upserted = 0
-    for uri, fm, body, items, schema in discovered:
-        # One entity's edges are re-derived as one unit. Deleting and re-emitting on
-        # autocommit meant a crash between them committed the DELETE by itself: the
-        # entity was left with ZERO outgoing edges, and nothing ever noticed, because
-        # the next `changed_only` pass reads an unchanged content hash and skips the
-        # file forever. Per entity rather than per batch so a redo after a crash costs
-        # one entity; the transaction is cheap at this granularity (measured: no
-        # difference on a full vault reindex).
-        with store.transaction():
-            store.delete_edges_from(uri)
-            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store=store)
+        edges_upserted = _derive_edges(store, discovered)
 
     # --- bind, once, after the walk -----------------------------------------
     # Extraction above emitted every reference pending, keyed on the text as authored,

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -37,11 +38,11 @@ from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.core.vault_paths import is_indexable
 from a2kay.services.derived_store import mark_for_rebuild
-from a2kay.services.files.walk import iter_indexable
+from a2kay.services.files.walk import VaultReader, iter_indexable
 from a2kay.services.graph_indexer import IndexStats, finish_full_walk, index_vault
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Generator, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
     from a2kay.core.write_guard import WriteGuard
@@ -49,9 +50,10 @@ if TYPE_CHECKING:
 
 
 #: Files per call into the indexers during a reindex, and how long a slice holds the write guard. A slice
-#: is several batches, so the guard is taken once per slice and not once per batch.
+#: is several batches, so the guard is taken once per slice and not once per batch. A batch is read once
+#: and handed to both models; the graph takes it in calls of ``_GRAPH_BATCH`` files, which bind after each.
 _GRAPH_BATCH = 10
-_SEARCH_BATCH = 25
+_BATCH = 25
 _REINDEX_SLICE = 0.1
 
 
@@ -103,6 +105,18 @@ class SchemaSource(Protocol):
     def schemas(self) -> dict[str, EntityType]: ...
 
 
+@dataclass(frozen=True)
+class Walk:
+    """One model's part in a rebuild: its share of every batch of files, then its end of the pass.
+
+    ``batch`` is called for each batch of the listing under the write guard, with the reader the other
+    models of the pass read through; ``finish`` runs after the last batch and takes the guard itself.
+    """
+
+    batch: Callable[[Sequence[str], VaultReader], None]
+    finish: Callable[[WriteGuard], Awaitable[None]]
+
+
 class Index(Protocol):
     """One read model derived from the vault.
 
@@ -112,17 +126,21 @@ class Index(Protocol):
     changed calls :meth:`rebuild` instead.
     """
 
-    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
-        """Bring this model up to date after those paths changed."""
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = (), reader: VaultReader | None = None) -> None:
+        """Bring this model up to date after those paths changed.
+
+        ``reader`` is the batch's (one is made when absent): the files were written before it was made, and it is shared by every
+        model, so a file is read and parsed once for all of them.
+        """
         ...
 
-    async def rebuild(self, guard: WriteGuard) -> None:
-        """Re-derive this model from the whole vault, a slice at a time.
+    def walk(self, listing: Sequence[str]) -> Walk:
+        """This model's part in re-deriving it from the whole vault, whose indexable files are ``listing``.
 
-        The rebuild is cut into slices that take ``guard`` for the slice only (see
-        :mod:`a2kay.core.sliced`), so a write waits for one slice and never for the whole walk.
-        A slice reads what it derives from at that moment: a write that lands between two slices
-        is either seen by the next or already applied by its own incremental pass.
+        :meth:`IndexSet.rebuild` cuts the listing into slices that take the guard for the slice only
+        (see :mod:`a2kay.core.sliced`), so a write waits for one slice and never for the whole walk. A
+        slice reads what it derives from at that moment: a write that lands between two slices is either
+        seen by the next or already applied by its own incremental pass.
         """
         ...
 
@@ -143,7 +161,7 @@ class GraphIndex:
         self._ontology = ontology
         self._store = store
 
-    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = (), reader: VaultReader | None = None) -> None:
         self._store.delete_file_stamps(removed)
         for node in self._store.nodes_at_paths(removed):
             self._store.delete_edges_from(node.uri)
@@ -166,26 +184,28 @@ class GraphIndex:
         # `changed_only` still applies on top: an entity byte-identical to what is
         # indexed keeps its node AND its edges and is skipped even when named.
         with _rebuilt_on_drift("graph", self._store.path):
-            index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True, paths=[*changed, *removed])
+            index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True, paths=[*changed, *removed], reader=reader)
 
-    async def rebuild(self, guard: WriteGuard) -> None:
+    def walk(self, listing: Sequence[str]) -> Walk:  # noqa: ARG002 — the graph walks the files it is handed
         """The same graph a walk of the whole vault leaves, made of batches of files (see :func:`finish_full_walk`).
 
         A batch is a few files indexed whole, edges included; binding waits until every batch is in,
         because a link can point at a file of a later batch.
         """
         schemas = self._ontology.schemas
-        rels = await _listing(self._vault)
         stats: list[IndexStats] = []
 
-        def batch(files: tuple[str, ...]) -> None:
-            with _rebuilt_on_drift("graph", self._store.path):
-                stats.append(index_vault(self._vault, schemas, self._store, paths=files))
+        def batch(files: Sequence[str], reader: VaultReader) -> None:
+            for part in batched(files, _GRAPH_BATCH):
+                with _rebuilt_on_drift("graph", self._store.path):
+                    stats.append(index_vault(self._vault, schemas, self._store, paths=part, reader=reader))
 
-        await run_sliced(batched(rels, _GRAPH_BATCH), batch, hold=lambda: guard, budget=_REINDEX_SLICE)
-        async with guard:
-            with _rebuilt_on_drift("graph", self._store.path):
-                finish_full_walk(self._vault, schemas, self._store, stats)
+        async def finish(guard: WriteGuard) -> None:
+            async with guard:
+                with _rebuilt_on_drift("graph", self._store.path):
+                    finish_full_walk(self._vault, schemas, self._store, stats)
+
+        return Walk(batch, finish)
 
     def ensure(self) -> None:
         """Nothing: boot indexes the graph and every write keeps it current."""
@@ -203,11 +223,10 @@ class SearchWriter(Protocol):
     def is_built(self) -> bool: ...
     def build(self, vault: Path, schemas: dict[str, EntityType]) -> object: ...  # the real store returns BuildStats; this path ignores it
     def embed_pending(self) -> int: ...
-    def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None: ...
-    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType]) -> None: ...
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], reader: VaultReader | None = None) -> None: ...
     def forget_files(self, is_gone: Callable[[str], bool]) -> None: ...
     def mark_rebuilt(self) -> None: ...
-    def remove_file(self, rel: str) -> None: ...
+    def remove_files(self, rels: Sequence[str]) -> None: ...
     def restamp(self, levels: Mapping[str, int]) -> None: ...
 
 
@@ -219,40 +238,39 @@ class SearchIndex:
         self._ontology = ontology
         self._store = store
 
-    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = (), reader: VaultReader | None = None) -> None:
         with _rebuilt_on_drift("search", getattr(self._store, "path", None)):
-            for rel in removed:
-                self._store.remove_file(rel)
-            for rel in changed:
-                self._store.update_file(self._vault, rel, self._ontology.schemas)
+            self._store.remove_files(removed)
+            self._store.update_files(self._vault, changed, self._ontology.schemas, reader)
 
-    async def rebuild(self, guard: WriteGuard) -> None:
+    def walk(self, listing: Sequence[str]) -> Walk:
         """Every file's chunks again, a batch of files at a time; embedding is the caller's (``embed_batch``).
 
         An index that was never built has nothing to refresh file by file, so it is built whole, in a
-        thread, holding the guard as a cold build does.
+        thread, holding the guard as a cold build does, once every other model is done.
         """
         schemas = self._ontology.schemas
         path = getattr(self._store, "path", None)
-        if not self._store.is_built():
+        built = self._store.is_built()
+
+        def batch(files: Sequence[str], reader: VaultReader) -> None:
+            if built:
+                with _rebuilt_on_drift("search", path):
+                    self._store.update_files(self._vault, files, schemas, reader)
+
+        async def finish(guard: WriteGuard) -> None:
             async with guard:
                 with _rebuilt_on_drift("search", path):
-                    _ = await to_thread_joined(lambda: self._store.build(self._vault, schemas))
-            return
-        rels = await _listing(self._vault)
+                    if not built:
+                        _ = await to_thread_joined(lambda: self._store.build(self._vault, schemas))
+                        return
+                    # A file the listing did not have but that is there and indexable was written since, and its
+                    # write indexed it: only a file that is gone is dropped.
+                    listed = set(listing)
+                    self._store.forget_files(lambda rel: rel not in listed and not _indexable_file(self._vault, rel))
+                    self._store.mark_rebuilt()
 
-        def batch(files: tuple[str, ...]) -> None:
-            with _rebuilt_on_drift("search", path):
-                self._store.update_files(self._vault, files, schemas)
-
-        await run_sliced(batched(rels, _SEARCH_BATCH), batch, hold=lambda: guard, budget=_REINDEX_SLICE)
-        async with guard:
-            with _rebuilt_on_drift("search", path):
-                # A file the listing did not have but that is there and indexable was written since, and its
-                # write indexed it: only a file that is gone is dropped.
-                listed = set(rels)
-                self._store.forget_files(lambda rel: rel not in listed and not _indexable_file(self._vault, rel))
-                self._store.mark_rebuilt()
+        return Walk(batch, finish)
 
     def ensure(self) -> None:
         """The lexical build when cold — no model; embeddings are background work."""
@@ -280,12 +298,15 @@ class LevelSync:
             # change and a write can overtake it before this runs (a child moved out of its container).
             self._search.restamp(self._graph.levels(list(moved)) if moved else {})
 
-    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:  # noqa: ARG002 — the levels say what moved
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = (), reader: VaultReader | None = None) -> None:  # noqa: ARG002 — the levels say what moved
         self._sync()
 
-    async def rebuild(self, guard: WriteGuard) -> None:
-        async with guard:
-            self._sync()
+    def walk(self, listing: Sequence[str]) -> Walk:  # noqa: ARG002 — it reads no file
+        async def finish(guard: WriteGuard) -> None:
+            async with guard:
+                self._sync()
+
+        return Walk(lambda files, reader: None, finish)  # noqa: ARG005 — nothing to do per batch
 
     def ensure(self) -> None:
         self._sync()
@@ -298,7 +319,8 @@ class IndexSet:
     other — which is the whole class of bug this replaces.
     """
 
-    def __init__(self, *indexes: Index) -> None:
+    def __init__(self, vault: Path, *indexes: Index) -> None:
+        self._vault = vault
         self._indexes = indexes
 
     @classmethod
@@ -310,19 +332,37 @@ class IndexSet:
         if search is not None:
             indexes.append(SearchIndex(vault, ontology, search))
             indexes.append(LevelSync(graph, search))
-        return cls(*indexes)
+        return cls(vault, *indexes)
 
-    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = (), reader: VaultReader | None = None) -> None:
+        # One reader for the call, made now that the files are written: every file is read and parsed once
+        # for all the models, and a folder's container is found once, whatever the call created or moved.
+        # A caller that wants the files it wrote back as documents passes its own and reads them from it.
+        reader = VaultReader(self._vault) if reader is None else reader
         for index in self._indexes:
-            index.apply(changed=changed, removed=removed)
+            index.apply(changed=changed, removed=removed, reader=reader)
 
     async def rebuild(self, guard: WriteGuard) -> None:
-        for index in self._indexes:
-            await index.rebuild(guard)
+        """Every model re-derived from the whole vault, a batch of files at a time, each file read once.
+
+        A model's own end (binding the graph, forgetting the search rows of a gone file) waits until every
+        batch is in. A batch gets a reader of its own: what an earlier slice read can have changed since.
+        """
+        listing = await _listing(self._vault)
+        walks = [index.walk(listing) for index in self._indexes]
+
+        def batch(files: tuple[str, ...]) -> None:
+            reader = VaultReader(self._vault)
+            for walk in walks:
+                walk.batch(files, reader)
+
+        await run_sliced(batched(listing, _BATCH), batch, hold=lambda: guard, budget=_REINDEX_SLICE)
+        for walk in walks:
+            await walk.finish(guard)
 
     def ensure(self) -> None:
         for index in self._indexes:
             index.ensure()
 
 
-__all__ = ["GraphIndex", "Index", "IndexSet", "LevelSync", "SchemaSource", "SearchIndex"]
+__all__ = ["GraphIndex", "Index", "IndexSet", "LevelSync", "SchemaSource", "SearchIndex", "Walk"]

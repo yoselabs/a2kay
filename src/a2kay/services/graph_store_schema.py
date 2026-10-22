@@ -178,6 +178,10 @@ _FILE_STAMP_DDL = """CREATE TABLE IF NOT EXISTS file_stamp (
     mtime_ns INTEGER NOT NULL
 )"""
 
+# The create dedupe asks for one fingerprint of one kind on every create; without this it reads every node of the kind.
+# Made on every open, outside the version rule, like the table above: a graph written before it keeps its nodes.
+_CREATE_FP_INDEX_DDL = "CREATE INDEX IF NOT EXISTS node_by_create_fp ON node(type, create_fp)"
+
 
 def migrate(conn: sqlite3.Connection) -> None:
     """Create the schema on an empty file; empty a file written under another version.
@@ -188,6 +192,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     """
     ensure_schema(conn, version=SCHEMA_VERSION, script=_SCHEMA_SQL)
     conn.execute(_FILE_STAMP_DDL)
+    conn.execute(_CREATE_FP_INDEX_DDL)
 
 
 __all__ = ["NODE_FIELD_COLUMNS", "SCHEMA_VERSION", "migrate"]

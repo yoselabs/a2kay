@@ -50,7 +50,7 @@ from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
-from a2kay.services.files.walk import entity_of, iter_indexable, read_document
+from a2kay.services.files.walk import VaultReader, entity_of, iter_indexable
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.projection import readable
 from a2kay.services.search import embed
@@ -66,6 +66,7 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
+    from a2kay.core.uri import EntityURI
 
     #: The graph's effective rank of each uri it holds (``GraphStore.levels``).
     LevelSource = Callable[[Sequence[str]], dict[str, int]]
@@ -406,9 +407,12 @@ class SearchStore:
         rows: list[_Row] = []
         file_count = 0
         paths = list(iter_indexable(vault))
+        # The build writes nothing, so one folder -> container cache holds for all of it; a reader per
+        # file, so no document is kept after its rows are made.
+        containers: dict[str, EntityURI | None] = {}
         for done, path in enumerate(paths, start=1):
             rel = str(path.relative_to(vault))
-            file_rows = self._chunk_rows(vault, rel, schemas)
+            file_rows = self._chunk_rows(vault, rel, schemas, VaultReader(vault, containers))
             if file_rows:
                 file_count += 1
                 rows.extend(file_rows)
@@ -529,7 +533,7 @@ class SearchStore:
         row = self._row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", [name])
         return bool(row and row[0])
 
-    def _chunk_rows(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> list[_Row]:
+    def _chunk_rows(self, vault: Path, rel: str, schemas: dict[str, EntityType], reader: VaultReader) -> list[_Row]:
         """(node_uri, type_, file, line, text) rows for one file, or [] if unreadable/empty.
 
         Body chunks first, then — for a file that resolves as an entity (Round 5) —
@@ -539,11 +543,11 @@ class SearchStore:
         through here), so an a2kay-written entity's items are immediately searchable
         either way.
         """
-        doc = read_document(vault, rel)
+        doc = reader.document(rel)
         if doc is None:
             return []
         # Non-entity markdown is still searchable — its chunks carry no `node_uri`.
-        entity = entity_of(vault, rel, doc, schemas)
+        entity = entity_of(vault, rel, doc, schemas, reader.containers, read=reader.document)
         if entity is None:
             return [_Row(None, None, rel, c.line, c.text, heading=_path(c.headings), section=c.section) for c in chunk_markdown(doc.body)]
         if entity.type in _UNSEARCHED_KINDS:
@@ -578,11 +582,15 @@ class SearchStore:
         """
         self.update_files(vault, [rel], schemas)
 
-    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType]) -> None:
-        """:meth:`update_file` for several files, in one transaction (a slice of a reindex)."""
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], reader: VaultReader | None = None) -> None:
+        """:meth:`update_file` for several files, in one transaction (a verb's files, or a slice of a reindex).
+
+        ``reader`` is the batch's, shared with the other index, so a file is parsed once for both.
+        """
         if not self.is_built():
             return
-        rows = {rel: self._chunk_rows(vault, rel, schemas) for rel in rels}
+        reader = VaultReader(vault) if reader is None else reader
+        rows = {rel: self._chunk_rows(vault, rel, schemas, reader) for rel in rels}
         with self._write() as con:
             for rel, file_rows in rows.items():
                 con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
@@ -616,10 +624,14 @@ class SearchStore:
 
     def remove_file(self, rel: str) -> None:
         """Drop ``rel``'s chunks from the index (delete/move-away)."""
-        if not self.is_built():
+        self.remove_files([rel])
+
+    def remove_files(self, rels: Sequence[str]) -> None:
+        """Drop the chunks of every file in ``rels`` in one transaction (a container moved away with its children)."""
+        if not rels or not self.is_built():
             return
         with self._write() as con:
-            con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
+            con.executemany("DELETE FROM search_chunks WHERE file = ?", [(rel,) for rel in rels])
 
     # --- read paths used by query.py -------------------------------------
 

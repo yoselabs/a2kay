@@ -382,6 +382,22 @@ def test_locate_names_where_the_entity_is(store: EntityStore) -> None:
     assert store.locate(entity_ref("project", "136")) == "Projects/136-first/README.md"
 
 
+def test_a_write_answers_with_the_entity_a_fresh_read_gives(tmp_path: Path) -> None:
+    # The file storage answers a write from the document the indexes read after it; that must be the entity a read of the
+    # file gives — the stamps, the version and the author's nested values included.
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
+    ref = entity_ref("project", "136")
+    fields = {"title": "First", "status": "open", "extra": _EXTRA}
+
+    assert vault.create("project", id_="136", fields=fields, body="Body [[Acme]].\n").entity == vault.get(ref)
+    for sent in ({"status": "closed"}, {"extra": {"rows": {"c": 3}, "topics": ["z"]}}, {"status": None}):
+        assert vault.save(ref, fields=sent).entity == vault.get(ref)
+    assert vault.save(ref, body="Changed.\n").entity == vault.get(ref)
+    assert vault.move(ref, parent=None).entity == vault.get(ref)
+
+
 def test_a_move_outcome_carries_only_the_entity(store: EntityStore) -> None:
     assert set(MoveOutcome.model_fields) == {"entity"}
     assert set(CreateOutcome.model_fields) == {"entity", "companions", "warnings"}

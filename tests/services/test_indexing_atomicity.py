@@ -12,14 +12,16 @@ content hash and skips the file forever.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core.schema import EntityType, IdSpec
+from a2kay.core.sensitivity import FULL
 from a2kay.services import graph_indexer
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
+from tests.services.test_derivation_equivalence import _snapshot
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,3 +60,42 @@ def test_a_crash_between_delete_and_re_emit_keeps_the_prior_edges(tmp_path: Path
         assert [(e.edge_type, e.target_uri) for e in after] == [(e.edge_type, e.target_uri) for e in before], (
             "the delete committed on its own and the re-emit never ran"
         )
+
+
+def test_a_scoped_call_that_fails_midway_leaves_none_of_its_files_and_the_next_call_makes_them_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A call that names its files is one unit: nodes, stamps and edges of every file go in together or not at all. Half
+    # of it would leave a node with its new content hash and the old edges, and `changed_only` never revisits that.
+    schemas = _schemas()
+    _write(tmp_path, "a", "links to [[note/b]]\n")
+    _write(tmp_path, "b", "the target\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        before = (store.get_node("kay://entity/note/a"), store.outgoing("kay://entity/note/a"), store.all_nodes(visibility=FULL))
+        _write(tmp_path, "a", "links to [[note/b]] and [[note/c]]\n")
+        _write(tmp_path, "c", "new\n")
+        _write(tmp_path, "d", "new too\n")
+        real = graph_indexer._index_edges_for
+        seen: list[str] = []
+
+        def fail_on_the_last(uri: str, *args: Any, **kwargs: Any) -> int:
+            seen.append(uri)
+            if len(seen) == 3:
+                raise _CrashError
+            return real(uri, *args, **kwargs)
+
+        monkeypatch.setattr(graph_indexer, "_index_edges_for", fail_on_the_last)
+        paths = ["Notes/a.md", "Notes/c.md", "Notes/d.md"]
+        with pytest.raises(_CrashError):
+            index_vault(tmp_path, schemas, store, changed_only=True, paths=paths)
+
+        assert (store.get_node("kay://entity/note/a"), store.outgoing("kay://entity/note/a"), store.all_nodes(visibility=FULL)) == before
+        monkeypatch.setattr(graph_indexer, "_index_edges_for", real)
+        # What the failed call noted (nodes it upserted and rolled back) must not trip a pass over other files.
+        index_vault(tmp_path, schemas, store, changed_only=True, paths=["Notes/b.md"])
+        assert store.get_node("kay://entity/note/c") is None
+        index_vault(tmp_path, schemas, store, changed_only=True, paths=paths)
+        with GraphStore.open(":memory:") as fresh:
+            index_vault(tmp_path, schemas, fresh)
+            assert _snapshot(store) == _snapshot(fresh)

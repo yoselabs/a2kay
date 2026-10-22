@@ -20,6 +20,7 @@ from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
@@ -45,12 +46,12 @@ class _SearchSpy:
     def embed_pending(self) -> int:  # pragma: no cover - unused here
         return 0
 
-    def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
-        del vault, schemas
-        self.updated.append(rel)
+    def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], reader: object = None) -> None:
+        del vault, schemas, reader
+        self.updated.extend(rels)
 
-    def remove_file(self, rel: str) -> None:  # pragma: no cover - unused here
-        self.removed.append(rel)
+    def remove_files(self, rels: Sequence[str]) -> None:  # pragma: no cover - unused here
+        self.removed.extend(rels)
 
     def restamp(self, levels: object) -> None:
         """No chunk here carries a level."""

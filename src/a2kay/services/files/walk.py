@@ -19,7 +19,7 @@ from a2kay.core.entity import Entity  # noqa: TC001 — a dataclass field type
 from a2kay.services.files.parse import parse
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator, Mapping
+    from collections.abc import Callable, Collection, Iterator, Mapping
     from pathlib import Path
 
     from a2kay.core.document import Document
@@ -29,18 +29,29 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-def iter_indexable(vault: Path, paths: Collection[str] | None = None) -> Iterator[Path]:
-    """Every indexable ``.md`` under ``vault`` — or only ``paths`` when the caller knows.
+def indexable_rels(vault: Path, paths: Collection[str] | None = None) -> Iterator[str]:
+    """The vault-relative path of every indexable ``.md`` under ``vault`` — or only of ``paths``.
 
     ``paths`` are vault-relative. A caller that just wrote a file knows which one changed,
     and walking the whole vault to rediscover that is O(vault) reads per O(1) edit. The
     exclusions still apply, so naming an ``Archive/`` file or a derived overlay does not
     smuggle it in: one predicate, :func:`vault_paths.is_indexable`.
     """
-    candidates = (vault / rel for rel in sorted(paths)) if paths is not None else vault.rglob("*.md")
-    for path in candidates:
-        if path.is_file() and vault_paths.is_indexable(path.relative_to(vault)):
-            yield path
+    if paths is None:
+        for path in vault.rglob("*.md"):
+            rel = path.relative_to(vault)
+            if path.is_file() and vault_paths.is_indexable(rel):
+                yield rel.as_posix()
+        return
+    for rel in sorted(paths):
+        if (vault / rel).is_file() and vault_paths.is_indexable(rel):
+            yield rel
+
+
+def iter_indexable(vault: Path, paths: Collection[str] | None = None) -> Iterator[Path]:
+    """:func:`indexable_rels`, as paths under ``vault``."""
+    for rel in indexable_rels(vault, paths):
+        yield vault / rel
 
 
 #: A file's size and modified time (ns): what changes when its bytes do, read without
@@ -56,6 +67,37 @@ def stamp_of(path: Path) -> FileStamp | None:
     except OSError:
         return None
     return (st.st_size, st.st_mtime_ns)
+
+
+class VaultReader:
+    """One batch's reads of the vault: each file opened and parsed once, each folder's container found once.
+
+    The graph and the search index both derive from the same files, and each used to read and parse
+    them on its own; a move of a container with 500 children parsed 1,500 files. One reader is made
+    when a batch starts and handed to every index, so the second index finds the document the first
+    read, with the stamp taken before that read.
+
+    A reader remembers what the disk said when it first looked, so it lives for ONE batch, after the
+    batch's writes: a verb that wrote files makes its reader once they are written, and a rebuild makes
+    one per slice, since an agent's write may land between two. ``containers`` is the folder -> container
+    cache the entity parse fills (``None`` for a folder holding no container); pass an existing one to
+    share it across readers that do not share documents (a build that must not keep every file in memory).
+    """
+
+    def __init__(self, vault: Path, containers: dict[str, EntityURI | None] | None = None) -> None:
+        self.vault = vault
+        self.containers: dict[str, EntityURI | None] = {} if containers is None else containers
+        self._read: dict[str, tuple[Document | None, FileStamp | None]] = {}
+
+    def read(self, rel: str) -> tuple[Document | None, FileStamp | None]:
+        """The parsed file at ``rel`` (``None`` when unreadable) and its stamp, taken before the first read."""
+        if rel not in self._read:
+            stamp = stamp_of(self.vault / rel)
+            self._read[rel] = (read_document(self.vault, rel), stamp)
+        return self._read[rel]
+
+    def document(self, rel: str) -> Document | None:
+        return self.read(rel)[0]
 
 
 def read_document(vault: Path, rel: str) -> Document | None:
@@ -75,9 +117,11 @@ def entity_of(
     doc: Document,
     schemas: Mapping[str, EntityType],
     containers: dict[str, EntityURI | None] | None = None,
+    *,
+    read: Callable[[str], Document | None] | None = None,
 ) -> Entity | None:
     """``doc`` as the entity its path and frontmatter make it, or ``None`` if it is none."""
-    entity = parse(vault, rel, doc, schemas, containers)
+    entity = parse(vault, rel, doc, schemas, containers, read=read)
     if entity is None:
         log.debug("skipped %s: no kind places it, or its address does not parse", rel)
     return entity
@@ -137,16 +181,19 @@ def _declared(value: object) -> str | None:
     return None if is_empty(value) else str(value)
 
 
-def iter_stored(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None) -> Iterator[StoredEntity]:
-    """Every entity the vault holds (or only those at ``paths``), with its file facts."""
-    containers: dict[str, EntityURI | None] = {}
-    for path in iter_indexable(vault, paths):
-        rel = path.relative_to(vault).as_posix()
-        stamp = stamp_of(path)
-        doc = read_document(vault, rel)
+def iter_stored(
+    vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None, reader: VaultReader | None = None
+) -> Iterator[StoredEntity]:
+    """Every entity the vault holds (or only those at ``paths``), with its file facts.
+
+    A ``reader`` shared with another walk of the same batch hands this one the documents that walk read.
+    """
+    reader = VaultReader(vault) if reader is None else reader
+    for rel in indexable_rels(vault, paths):
+        doc, stamp = reader.read(rel)
         if doc is None:
             continue
-        entity = entity_of(vault, rel, doc, schemas, containers)
+        entity = entity_of(vault, rel, doc, schemas, reader.containers, read=reader.document)
         if entity is not None:
             yield StoredEntity(
                 rel=rel,
@@ -166,7 +213,9 @@ def iter_entities(vault: Path, schemas: Mapping[str, EntityType], paths: Collect
 __all__ = [
     "FileStamp",
     "StoredEntity",
+    "VaultReader",
     "entity_of",
+    "indexable_rels",
     "iter_entities",
     "iter_indexable",
     "iter_stored",

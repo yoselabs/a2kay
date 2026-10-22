@@ -128,7 +128,7 @@ def test_a_create_before_the_first_search_and_an_older_file_are_both_found(tmp_p
 
 def test_a_cold_search_does_not_rebuild_the_graph(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
-    graph_rebuilds = _counting(monkeypatch, indexes_module.GraphIndex, "rebuild")
+    graph_rebuilds = _counting(monkeypatch, indexes_module.GraphIndex, "walk")
     walks: list[object] = []
     monkeypatch.setattr(indexes_module, "index_vault", lambda *a, **k: walks.append(a))
 

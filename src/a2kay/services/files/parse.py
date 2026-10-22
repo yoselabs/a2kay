@@ -27,7 +27,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.files.identity import FileIdentity, identify
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from a2kay.core.document import Document
@@ -61,8 +61,14 @@ def _candidates(folder: Path, containers: list[VaultPlacement]) -> list[Path]:
     return [path for name in sorted(names) if (path := folder / name).is_file()]
 
 
-def container_of(vault: Path, parent_path: str, schemas: Mapping[str, EntityType]) -> EntityURI | None:
-    """The container entity whose file sits directly in ``parent_path``, or ``None``."""
+def container_of(
+    vault: Path, parent_path: str, schemas: Mapping[str, EntityType], read: Callable[[str], Document | None] | None = None
+) -> EntityURI | None:
+    """The container entity whose file sits directly in ``parent_path``, or ``None``.
+
+    ``read`` opens a file by vault-relative path (``None`` when it cannot be read): a batch that has read the
+    container's file already hands that read back, so the file is parsed once.
+    """
     from a2kay.core import frontmatter_io  # noqa: PLC0415 — the walk's read, kept local to one use
 
     folder = vault / parent_path
@@ -76,9 +82,14 @@ def container_of(vault: Path, parent_path: str, schemas: Mapping[str, EntityType
         # and each used to open all of its siblings to find it.
         if not any(placement.match(rel) is not None for placement in containers):
             continue
-        try:
-            doc = frontmatter_io.read(path)
-        except (ValueError, OSError):
+        if read is not None:
+            doc = read(rel)
+        else:
+            try:
+                doc = frontmatter_io.read(path)
+            except (ValueError, OSError):
+                continue
+        if doc is None:
             continue
         found = _identify(rel, doc, schemas)
         if found is not None and schemas[found.type].placement.is_container:
@@ -111,16 +122,18 @@ def parse(
     doc: Document,
     schemas: Mapping[str, EntityType],
     containers: dict[str, EntityURI | None] | None = None,
+    *,
+    read: Callable[[str], Document | None] | None = None,
 ) -> Entity | None:
     """The entity stored at ``rel`` as ``doc``, or ``None`` when no kind places a file there.
 
     ``containers`` caches folder → container across one walk, so a project's twenty
-    children open its README once, not twenty times.
+    children open its README once, not twenty times; ``read`` is how a container's file is opened (see :func:`container_of`).
     """
     found = _identify(rel, doc, schemas)
     if found is None:
         return None
-    return _entity(vault, found.uri, found.captures.get("parent_path"), doc, schemas, containers=containers)
+    return _entity(vault, found.uri, found.captures.get("parent_path"), doc, schemas, containers=containers, read=read)
 
 
 def parse_as(vault: Path, rel: str, doc: Document, schemas: Mapping[str, EntityType], ref: EntityURI) -> Entity:
@@ -139,13 +152,14 @@ def _entity(
     schemas: Mapping[str, EntityType],
     *,
     containers: dict[str, EntityURI | None] | None,
+    read: Callable[[str], Document | None] | None = None,
 ) -> Entity:
     fm = doc.frontmatter
     parent: EntityURI | None = None
     if parent_path:
         cache = containers if containers is not None else {}
         if parent_path not in cache:
-            cache[parent_path] = container_of(vault, parent_path, schemas)
+            cache[parent_path] = container_of(vault, parent_path, schemas, read)
         parent = cache[parent_path]
     meta = Meta(
         uri=str(ref),
