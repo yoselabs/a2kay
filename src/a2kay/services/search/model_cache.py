@@ -60,15 +60,12 @@ class ModelFile:
 
 _RERANK = rerank.MODELS[rerank.DEFAULT]
 
-#: What search needs: the embedder's GGUF file, and the reranker's ONNX graph, its weights and tokenizer.
+#: What search needs: the embedder's GGUF file, and the reranker's int8 ONNX graph and tokenizer.
 PINNED: tuple[ModelFile, ...] = (
     ModelFile(
         embed.GGUF_REPO, EMBED_REVISION, embed.GGUF_FILE, 333590944, "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63"
     ),
-    ModelFile(_RERANK.repo, RERANK_REVISION, _RERANK.graph, 656891, "faae32b124a9d54afb7e89b5e9896e03c18a9552d56d1d6b273a709a83012486"),
-    ModelFile(
-        _RERANK.repo, RERANK_REVISION, _RERANK.weights, 2271088656, "f009aa6c6cf21986fd7e0021fa66b20ccce27abc6900a57c7109c8496811bcbe"
-    ),
+    ModelFile(_RERANK.repo, RERANK_REVISION, _RERANK.graph, 570727094, "912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d"),
     ModelFile(
         _RERANK.repo, RERANK_REVISION, _RERANK.tokenizer, 17082900, "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"
     ),

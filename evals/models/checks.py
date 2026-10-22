@@ -3,7 +3,7 @@
 The embedding backend's own contract (pooling, truncation, the lock, fail-loud) is tested in the
 shelf's ``anyembed``. These check a2kay's choice — embeddinggemma-300m Q8_0, mean pooling, 768-d,
 the model card's query and document prompts — and that a process which embedded exits cleanly;
-and that the reranker (bge-reranker-v2-m3, the fp32 ONNX export on onnxruntime) ranks the passage
+and that the reranker (bge-reranker-v2-m3, the int8 ONNX export on onnxruntime) ranks the passage
 that answers a question first, in English and in Russian.
 
 Run by ``python -m evals.models`` (``just eval models``), which runs pytest over this file with

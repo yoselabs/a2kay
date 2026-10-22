@@ -36,6 +36,14 @@ torch and transformers left a2kay's dependencies with anyembed 0.5.0 (a2kay-d7za
 runtime site-packages went from 1,245 MB to 460 MB. The rest of this note is the measurement as
 it stood before the swap.
 
+**Superseded in part (a2kay-6x01.34): the reranker is now the int8 graph.** a2kay serves
+`onnx/model_int8.onnx` (570,727,094 B, sha256 `912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d`,
+a single self-contained file, same pinned revision). On the 108-query eval, nDCG@10 is unchanged
+at 0.877, p50 goes from 4.7 s to 1.9 s, p95 from 6.4 s to 2.7 s, and the download from 2.2 GB to
+545 MiB. `PINNED` holds three files (embedder, int8 graph, tokenizer), and the external-weights
+workaround (`beside`) is gone. The fp32 text below is the measurement as it stood, and the
+"int8, measured and rejected" line in §5 predates the switch.
+
 ## 1. What was measured
 
 - **The pairs are real.** `evals/rerank capture` runs the retrieval eval's 108 queries
@@ -243,3 +251,12 @@ in a venv synced to the lock reads those pairs as 0.5, and every row's absolute 
 (torch to 0.864). The comparison between rows still holds there: the same pairs are missing for
 every candidate, and fp32 still equals torch. To reproduce the table, replay in a venv with
 any-markdown 0.3.0, or capture and score again under 0.3.1.
+
+## Rerank latency on long passages (a2kay-6x01.34)
+
+The reranker scores chunks (at most 1,100 characters each, two per entity, 30 entities), never
+whole bodies (`fuzzy.rerank`). The eval's passages are short (median 42 tokens, max 122), so the
+eval cannot see the cost of a long one. Synthetic bench, int8, 30 fictional passages of ~1,600
+tokens, 4 threads: `max_tokens` 2048 66 s and 9.5 GiB peak, 512 10 s and 2.4 GiB. Batches are
+now sorted by length and padded to their own longest pair, which cuts mixed-length input by a third
+at 2048 and changes no score but int8 rounding.

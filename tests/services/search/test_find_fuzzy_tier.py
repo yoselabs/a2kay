@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
-from a2kay.services.search import embed, rerank
+from a2kay.services.search import rerank
 from tests._helpers import decider, run, walk_pages
 from tests._vault import init_and_build
 
@@ -238,8 +238,9 @@ def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.Monkey
     assert not rerank.warming()
 
 
-def test_the_reranker_reads_every_passage_the_embedder_reads_whole() -> None:
-    assert rerank.MODELS[rerank.DEFAULT].max_tokens >= embed.LONG_MAX_TOKENS
+def test_the_reranker_reads_a_passage_at_the_length_it_was_trained_at() -> None:
+    """512, not the embedder's 2048: a chunk is ~1,100 characters, and cost grows with the square (a2kay-6x01.34)."""
+    assert rerank.MODELS[rerank.DEFAULT].max_tokens == 512
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3, 20])
