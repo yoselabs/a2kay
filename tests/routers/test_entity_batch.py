@@ -8,6 +8,7 @@ import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.routers.entity_batch import MAX_ITEMS, bind, order, plan
+from a2kay.wire.models import CreateBatchResult, CreateResult, ItemRefusal
 
 _FIELDS = {"observation": frozenset({"date", "derived_from", "attributed_to"}), "source": frozenset({"date", "derived_from"})}
 
@@ -92,3 +93,32 @@ def test_the_order_puts_a_named_item_first_and_refuses_a_loop() -> None:
 )
 def test_bind_puts_the_ref_in_place_of_its_name(value: Any, bound: Any) -> None:
     assert bind(value, {"s": "source/quay"}) == bound
+
+
+def _made(ref: str, *warnings: str) -> CreateResult:
+    return CreateResult(ref=ref, version="v1", warnings=list(warnings))
+
+
+_COLD = "novelty_unchecked: search index not built"
+_REFUSED = ItemRefusal(code="invalid_argument", message="no")
+
+
+@pytest.mark.parametrize(
+    ("results", "call", "items"),
+    [
+        ([_made("note/a", _COLD), _made("note/b", _COLD)], [_COLD], [[], []]),
+        ([_made("note/a", _COLD, "dup: x"), _made("note/b", _COLD)], [_COLD], [["dup: x"], []]),
+        ([_made("note/a", _COLD), _made("note/b")], [], [[_COLD], []]),
+        ([_made("note/a", _COLD)], [], [[_COLD]]),
+        ([_made("note/a", _COLD), _REFUSED, _made("note/b", _COLD)], [_COLD], [[], None, []]),
+        ([_made("note/a")], [], [[]]),
+    ],
+    ids=["every item", "one is the item's own", "not every item", "a single item", "a refused item is no item", "none"],
+)
+def test_a_warning_every_written_item_earned_is_said_once_at_the_call(
+    results: list[CreateResult | ItemRefusal], call: list[str], items: list[list[str] | None]
+) -> None:
+    batch = CreateBatchResult.hoisting(results)
+
+    assert batch.warnings == call
+    assert [r.warnings if isinstance(r, CreateResult) else None for r in batch.results] == items

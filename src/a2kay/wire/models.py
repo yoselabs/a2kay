@@ -149,6 +149,14 @@ class _Lean(BaseModel):
         return _drop_none(handler(self), self._OMIT)
 
 
+def _kind_and_id(data: Any) -> Any:
+    """``data`` with the ``type`` and ``id`` its ``ref`` says, where the wire left them out (a2kay-rded)."""
+    if isinstance(data, dict) and isinstance(ref := data.get("ref"), str) and "/" in ref:
+        type_, id_ = ref.split("/", 1)
+        return {"type": type_, "id": id_, **data}
+    return data
+
+
 class RefTitle(_Lean):
     """An entity named by its ``type/id`` ref and its title; ``children`` when it holds any.
 
@@ -189,25 +197,41 @@ class Neighbour(_Lean):
 
     ref: str
     title: str | None = None
+    #: The kind of ``ref``; never on the wire, where the ref says it.
     type: str
     edge: str
     dir: Literal["in", "out"]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_ref(cls, data: Any) -> Any:
+        return _kind_and_id(data)
+
+    @override
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = _drop_none(handler(self), self._OMIT)
+        if isinstance(data, dict):
+            data.pop("type", None)
+        return data
 
 
 class EntityRow(_Lean):
     """One entity as ``find`` lists it: who it is, when it happened, and how it matched.
 
-    ``when`` is its domain time at its precision, with ``when_source`` ``created`` when
-    the kind's own time field was empty. ``summary`` is the kind's declared one-line
-    summary. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``
+    ``when`` is its domain time at its precision, with ``when_source`` ``created`` when the kind
+    declares a time field and the entity's was empty; a kind with none has ``created`` for its time,
+    which says nothing more. ``summary`` is the kind's declared one-line summary, without the fields
+    held at their default. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``
     opens) and ``related`` (at most three linked entities) are set when the query had
     ``text``; ``alias`` on a ``name`` row an alias found. ``derived_from`` is the ref of the entity that holds an
     inline item.
 
-    A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``, ``title`` and
-    ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a stub:
-    ``type`` and ``id`` are in the ref, and are read back from it. On a text query it also keeps
-    ``type``, ``match`` and ``missing``, so a name row is told from a related one (a2kay-6x01.32).
+    ``type`` and ``id`` are in the ``ref``: a row never sends ``id``, and one read back (a job over the
+    spoke) takes both from it. A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``,
+    ``title`` and ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a
+    stub. On a text query it also keeps ``type``, ``match`` and ``missing``, so a name row is told from a
+    related one (a2kay-6x01.32).
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
@@ -231,8 +255,10 @@ class EntityRow(_Lean):
     )
 
     ref: str
-    type: str
-    id: str
+    #: The kind and id of ``ref``, taken from it when not given. The wire leaves them to it, but for
+    #: ``type`` on a compact row of a text query: a non-empty ``type`` given is a ``type`` sent.
+    type: str = ""
+    id: str = ""
     #: The number people use for it under its parent, formatted (``ADR 0007``), when its kind keeps one.
     handle: str | None = None
     title: str | None = None
@@ -261,30 +287,25 @@ class EntityRow(_Lean):
     fields: dict[str, str | list[str]] | None = None
     #: The entity's ``status``, on a compact row only; a full row asks for it as a column.
     status: str | None = None
-    #: Whether the row is a compact one; never on the wire, where its shape says so.
-    compact: bool = Field(default=False, exclude=True)
-
-    _COMPACT: ClassVar[tuple[str, ...]] = ("ref", "title", "status", "sensitivity", "fields")
-    #: What a compact row of a text query keeps beside those: its kind, how it matched, what it lacks.
-    _COMPACT_TEXT: ClassVar[tuple[str, ...]] = ("type", "match", "missing")
+    #: Whether the wire carries ``type``: set by a ``type`` given. Never itself on the wire.
+    with_type: bool = Field(default=False, exclude=True)
 
     @model_validator(mode="before")
     @classmethod
     def _from_ref(cls, data: Any) -> Any:
-        """A compact row read back (a job over the spoke): its ``type`` and ``id`` are in its ref."""
-        if isinstance(data, dict) and "id" not in data and isinstance(ref := data.get("ref"), str) and "/" in ref:
-            type_, id_ = ref.split("/", 1)
-            return {**data, "type": type_, "id": id_, "compact": True}
-        return data
+        """``type`` and ``id`` come from the ref; a non-empty ``type`` given (a compact text row, or one read back) stays sent."""
+        if isinstance(data, dict) and "with_type" not in data:
+            return _kind_and_id({**data, "with_type": bool(data.get("type"))})
+        return _kind_and_id(data)
 
     @override
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = _drop_none(handler(self), self._OMIT)
-        if self.compact and isinstance(data, dict):
-            row: dict[str, Any] = data
-            kept = (*self._COMPACT, *self._COMPACT_TEXT) if self.match is not None else self._COMPACT
-            return _stubbed({k: row[k] for k in kept if k in row})
+        if isinstance(data, dict):
+            data.pop("id", None)
+            if not self.with_type:
+                data.pop("type", None)
         return data
 
 
@@ -425,11 +446,10 @@ class AttachmentInfo(_Lean):
 class EntityMeta(_Lean):
     """What the server keeps about an entity: never a field, never written as one.
 
-    ``version`` is what a later ``update`` passes. ``defaulted`` names the fields shown
-    with their kind's default; ``truncated`` says the body is its lead and an outline.
+    ``version`` is what a later ``update`` passes; ``truncated`` says the body is its lead and an outline.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "defaulted", "truncated", "aspects")
+    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "truncated", "aspects")
 
     created: str | None = None
     updated: str | None = None
@@ -437,7 +457,6 @@ class EntityMeta(_Lean):
     attachments: list[AttachmentInfo] = []
     #: The aspects the entity's fields attach (``crm.contact``), names only; ``read(aspect=…)`` has their fields.
     aspects: list[str] | None = None
-    defaulted: list[str] | None = None
     truncated: bool | None = None
 
 
@@ -453,6 +472,7 @@ class BodyDigest(BaseModel):
 class EntityRead(_Lean):
     """One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).
 
+    ``type`` and ``id`` are in the ``ref``: the wire leaves them out, and a read back takes them from it.
     ``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),
     without ``title`` and without any server-owned key. ``ancestors`` is the containment
     chain, root first, the parent last. ``links`` lists up to 20 authored links in and
@@ -477,8 +497,9 @@ class EntityRead(_Lean):
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
 
     ref: str
-    type: str
-    id: str
+    #: The kind and id of ``ref``, taken from it when not given; never on the wire.
+    type: str = ""
+    id: str = ""
     #: The number people use for it under its parent, formatted (``ADR 0007``), when its kind keeps one.
     handle: str | None = None
     title: str | None = None
@@ -503,10 +524,18 @@ class EntityRead(_Lean):
     links: list[LinkRow] = []
     link_counts: dict[str, int] | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _from_ref(cls, data: Any) -> Any:
+        return _kind_and_id(data)
+
     @override
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = _drop_none(handler(self), self._OMIT)
+        if isinstance(data, dict):
+            data.pop("type", None)
+            data.pop("id", None)
         if (self.section is not None or self.digest is not None) and isinstance(data, dict):
             for key in self._SECTION_OMITS:
                 data.pop(key, None)
@@ -613,9 +642,28 @@ class ItemRefusal(_Lean):
 
 class CreateBatchResult(BaseModel):
     """What ``create(items=…)`` returns: one entry per item, in the order sent — the item's
-    :class:`CreateResult`, or its :class:`ItemRefusal`."""
+    :class:`CreateResult`, or its :class:`ItemRefusal`.
+
+    ``warnings`` are those every written item earned (two or more were written), said once here and
+    left out of each item's own (a2kay-rded): a cold index warns each observation the same way."""
 
     results: list[CreateResult | ItemRefusal]
+    warnings: list[str] = []
+
+    @classmethod
+    def hoisting(cls, results: list[CreateResult | ItemRefusal]) -> CreateBatchResult:
+        """The batch of ``results`` with the warnings every written item carries moved to the call."""
+        written = [r for r in results if isinstance(r, CreateResult)]
+        shared: list[str] = []
+        if len(written) > 1:
+            shared = [w for w in dict.fromkeys(written[0].warnings) if all(w in r.warnings for r in written)]
+        if not shared:
+            return cls(results=results)
+        kept = [
+            r.model_copy(update={"warnings": [w for w in r.warnings if w not in shared]}) if isinstance(r, CreateResult) else r
+            for r in results
+        ]
+        return cls(results=kept, warnings=shared)
 
 
 class FeedbackResult(BaseModel):

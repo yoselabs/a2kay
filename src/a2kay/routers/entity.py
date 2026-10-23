@@ -371,7 +371,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 name = steps[i].ref_as
                 if isinstance(outcome, CreateResult) and name is not None:
                     refs[name] = outcome.ref
-        return CreateBatchResult(results=[outcomes[i] for i in range(len(steps))])
+        return CreateBatchResult.hoisting([outcomes[i] for i in range(len(steps))])
 
     async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool) -> CreateResult | ItemRefusal:
         """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was

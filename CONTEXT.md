@@ -764,11 +764,15 @@ name (the graph's `node_key`). Several answer → `ambiguous_ref` with candidate
 name. Code: `services/addressing.py`.
 
 ### wire fields and meta
-`read` returns `fields` — the effective fields (defaults filled, listed in `meta.defaulted`), a
+`read` returns `fields` — the effective fields (defaults filled), a
 link as `{ref, title}`, without `title` and without any server-owned key — and `meta`, the
 server's envelope (`created`, `updated`, `version`, `attachments`, each with its `projection?`). Distinct from
 the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMeta`
 (`wire/models.py`), built once by `services/entity_view.py`.
+A reply leaves out what its `ref` already says (a2kay-rded): a `read` and a `find` row send no `type` or `id` (a
+model read back takes them from the ref; only a compact row of a text query keeps `type`), a row's
+`when_source` is `created` only for a kind that declares a time field, its `summary` leaves out a field at its
+default, and a warning every written item of a batch earned is said once in the call's `warnings`.
 
 ### batch create
 `create(items=[…], defaults={…})`: up to 100 creates in one call and one commit (ADR 0061). Each item takes

@@ -231,14 +231,15 @@ _READ = EntityRead(
     ),
     links=[LinkRow(ref="document/d1", title="Contoso deck", edge="supports", dir="in")],
 )
-# A compact row (find(rows="compact")) sends no type or id: they come back from its ref.
+# No row sends its type or id (the ref says both), but a compact row of a text query, which keeps its type.
 _PAGE = FindPage(
     items=[
-        EntityRow(ref="note/a", type="note", id="a", title="Alpha"),
-        EntityRow(ref="note/b", type="note", id="b", title="Beta", status="open", compact=True),
+        EntityRow(ref="note/a", title="Alpha", when="2026-10-09"),
+        EntityRow(ref="note/b", title="Beta", status="open"),
+        EntityRow(ref="note/c", type="note", title="Gamma", match="text", missing=["tide"]),
     ],
     next_cursor="c2",
-    total=3,
+    total=4,
 )
 _MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="org/85", title="Acme")])
 _CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
@@ -313,3 +314,30 @@ def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: 
     assert type(in_process) is type(model)
     assert type(over_spoke) is type(in_process)
     assert over_spoke == in_process
+
+
+def test_a_row_and_a_read_the_wire_sent_without_type_and_id_get_them_back_from_the_ref() -> None:
+    """Jobs read ``row.type`` and ``read.id``; over the spoke the wire leaves both to the ref (a2kay-rded)."""
+    read = {"ref": "project/7", "title": "Seven", "fields": {"status": "scoping"}, "body": "", "meta": {"version": "v1"}}
+    page = {
+        "items": [
+            {
+                "ref": "decision/2",
+                "title": "Cache",
+                "when": "2026-07-14",
+                "related": [{"ref": "assessment/5", "edge": "evidence", "dir": "out"}],
+            },
+            {"ref": "statement/1#statement-000", "derived_from": "org/1"},
+        ],
+        "total": 2,
+    }
+    ctx = LoopbackCtx(spoke=FakeSpoke({"entity_read": read, "graph_query": page}))
+
+    got = ctx.read(ref="project/7")
+    rows = ctx.list(type_="decision").items
+
+    assert (got.type, got.id) == ("project", "7")
+    assert [(r.type, r.id) for r in rows] == [("decision", "2"), ("statement", "1#statement-000")]
+    assert rows[0].related is not None
+    assert rows[0].related[0].type == "assessment"
+    assert FindPage.model_validate(page).model_dump(mode="json") == page  # and sends none of it again

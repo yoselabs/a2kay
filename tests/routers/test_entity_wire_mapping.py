@@ -18,14 +18,12 @@ from a2kay.core.events import ChangeEventBus
 from a2kay.core.typed_errors import VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
-from a2kay.wire.models import Attach, ProjectionInfo
+from a2kay.wire.models import Attach, EntityRead, ProjectionInfo
 from tests._helpers import decider, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from a2kay.wire.models import EntityRead
 
 ACME = "Projects/007-acme/README.md"
 
@@ -101,12 +99,26 @@ def test_a_read_names_no_storage(tmp_path: Path) -> None:
 # --- the meta envelope (read-enrichers, replaced) -------------------------------------
 
 
-def test_the_envelope_carries_only_defaults_when_nothing_else_applies(tmp_path: Path) -> None:
+def test_the_envelope_carries_nothing_extra_when_nothing_else_applies(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
     meta = _read(router).meta
-    assert meta.defaulted == ["status", "horizon"]
     assert meta.attachments == []
     assert meta.truncated is None
+    assert set(meta.model_dump(mode="json")) == {"created", "updated", "version", "attachments"}
+
+
+# --- what the ref already says (a2kay-rded) -----------------------------------------------
+
+
+def test_a_read_leaves_out_the_kind_and_id_its_ref_says_and_reads_back_whole(tmp_path: Path) -> None:
+    router, _ = _router(tmp_path)
+    read = _read(router)
+    dumped = read.model_dump(mode="json")
+    assert dumped["ref"] == "project/7"
+    assert not {"type", "id"} & set(dumped)
+    again = EntityRead.model_validate(dumped)
+    assert (again.type, again.id) == ("project", "7")
+    assert again == read
 
 
 def test_the_envelope_lists_attachments(tmp_path: Path) -> None:

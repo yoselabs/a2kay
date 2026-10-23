@@ -183,10 +183,6 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
 
 
 def test_a_row_carries_no_file_and_drops_its_unset_members() -> None:
-    row = EntityRow(ref="statement/1#statement-000", type="statement", id="1#statement-000", derived_from="org/1")
-    assert row.model_dump() == {
-        "ref": "statement/1#statement-000",
-        "type": "statement",
-        "id": "1#statement-000",
-        "derived_from": "org/1",
-    }
+    row = EntityRow(ref="statement/1#statement-000", derived_from="org/1")
+    assert (row.type, row.id) == ("statement", "1#statement-000")  # the ref says both: the wire sends neither
+    assert row.model_dump() == {"ref": "statement/1#statement-000", "derived_from": "org/1"}

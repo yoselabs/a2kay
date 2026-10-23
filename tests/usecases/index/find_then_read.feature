@@ -24,6 +24,15 @@ Feature: Find, then read
     Then the section text contains "Tide tables are wrong."
     And the section text does not contain "Move the harbor."
 
+  @bug:a2kay-rded
+  Scenario: A read leaves out the kind and id its ref says, and the fields it defaulted
+    When the agent reads "project/7"
+    Then the result field "ref" is "project/7"
+    And the result field "type" is not set
+    And the result field "id" is not set
+    And the result field "meta.defaulted" is not set
+    And the result field "fields.status" is "scoping"
+
   Scenario: A section asked for by its heading is refused with the ids to use
     When the agent reads section "Risks" of "project/7"
     Then the call is refused with "unknown_section"

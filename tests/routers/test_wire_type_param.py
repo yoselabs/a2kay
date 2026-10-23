@@ -76,6 +76,6 @@ def test_a_type_keyed_create_binds_and_reads_back(tmp_path: Path) -> None:
             return await client.call_tool("read", {"ref": created.data["ref"]})
 
     read = asyncio.run(_run()).structured_content
-    assert read["type"] == "project"
     assert read["title"] == "Acme Rollout"
-    assert read["ref"] == f"project/{read['id']}"
+    assert read["ref"].startswith("project/")
+    assert not {"type", "id"} & set(read)  # the ref says both (a2kay-rded)

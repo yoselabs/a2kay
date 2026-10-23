@@ -66,7 +66,7 @@ from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping, Sequence
 
-    from a2kay.core.schema import EntityType
+    from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphReads, Node, Predicate, Sort
@@ -652,13 +652,11 @@ class Retrieval:
             out.append(
                 EntityRow(
                     ref=ref_of(node.uri),
-                    type=node.type,
-                    id=node.id,
                     handle=handles.get(node.uri),
                     title=node.title,
                     sensitivity=level_of(node.sensitivity_eff),
                     when=format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None,
-                    when_source="created" if node.when_source == "created" else None,
+                    when_source=_fallback_source(node, schemas),
                     derived_from=ref_of(node.derived_from) if node.derived_from else None,
                     summary=summaries.get(node.uri),
                     children=children.get(node.uri),
@@ -696,21 +694,24 @@ class Retrieval:
         shown = [n.uri for n in nodes if n.type in visible]
         held = self._graph.field_values(shown, ["status"], [])
         chosen = self._columns_of(nodes, columns)
-        return [
-            EntityRow(
-                ref=ref_of(node.uri),
-                type=node.type,
-                id=node.id,
-                title=node.title,
-                sensitivity=level_of(node.sensitivity_eff),
-                status=next(iter(held.get(node.uri, {}).get("status", [])), None),
-                match=cast("SearchMatch | None", (matched or {}).get(node.uri, _NOT_SHOWN).match),
-                missing=(matched or {}).get(node.uri, _NOT_SHOWN).missing,
-                fields=chosen.get(node.uri),
-                compact=True,
+        out: list[EntityRow] = []
+        for node in nodes:
+            row = (matched or {}).get(node.uri, _NOT_SHOWN)
+            # A row of a text query keeps its kind: a ``type`` given is a ``type`` sent.
+            kind = node.type if row.match is not None else ""
+            out.append(
+                EntityRow(
+                    ref=ref_of(node.uri),
+                    type=kind,
+                    title=node.title,
+                    sensitivity=level_of(node.sensitivity_eff),
+                    status=next(iter(held.get(node.uri, {}).get("status", [])), None),
+                    match=cast("SearchMatch | None", row.match),
+                    missing=row.missing,
+                    fields=chosen.get(node.uri),
+                )
             )
-            for node in nodes
-        ]
+        return out
 
     def _handles(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType]) -> dict[str, str]:
         """Each handled node's handle as people write it (``ADR 0007``), from the graph's property index."""
@@ -748,7 +749,8 @@ class Retrieval:
 
     def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility) -> dict[str, str]:
         """Each row's ``summary`` from the index: ``field=value`` joined by `` · `` (D14); a
-        field declared above ``visibility`` is left out."""
+        field declared above ``visibility`` is left out, and so is one at its kind's default
+        (a2kay-rded): the default says nothing the kind's ``intro`` does not."""
         wanted = {n.uri: _visible_summary(schemas[n.type], visibility) for n in nodes if n.type in schemas and schemas[n.type].summary}
         if not wanted:
             return {}
@@ -763,10 +765,11 @@ class Retrieval:
         out: dict[str, str] = {}
         for uri, schema in wanted.items():
             held = values.get(uri, {})
+            specs = {f.name: f for f in schema.fields}
             parts = []
             for name in schema.summary:
                 shown = [ref_of(v) for v in held.get(name, []) if v]
-                if shown:
+                if shown and not _at_default(specs.get(name), shown):
                     parts.append(f"{name}={', '.join(shown)}")
             if parts:
                 out[uri] = " · ".join(parts)
@@ -1243,6 +1246,19 @@ def _field_of(key: str) -> str:
         if key.endswith(op):
             return key.removesuffix(op)
     return key
+
+
+def _fallback_source(node: Node, schemas: Mapping[str, EntityType]) -> str | None:
+    """``created`` when the kind declares a time field and the entity's was empty. A kind with no
+    time field has ``created`` for its time: that is no fallback, and the row does not say so."""
+    schema = schemas.get(node.type)
+    return "created" if node.when_source == "created" and schema is not None and schema.time_fields else None
+
+
+def _at_default(spec: FieldSpec | None, shown: Sequence[str]) -> bool:
+    """Whether the one value ``shown`` is the default of the field ``spec`` declares."""
+    default = None if spec is None else spec.default
+    return default is not None and len(shown) == 1 and shown[0].lower() == str(default).lower()
 
 
 def _visible_summary(schema: EntityType, visibility: Visibility) -> EntityType:

@@ -217,3 +217,22 @@ Feature: File many entities in one call
     And the result field "results.1.message" contains "attachment_path_not_allowed"
     And "source/berth-4" has 1 attachment
     And "source/host-notes" does not exist
+
+  @bug:a2kay-rded
+  Scenario: A warning every item earned is said once, at the top of the call
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "source_lost": "fixture"},
+        "items": [
+          {"title": "Robin: gauge 3 reads 40 cm high", "body": "## Observed\nGauge 3 read 40 cm high.\n"},
+          {"title": "Robin: berth 2 floods at spring tide", "body": "## Observed\nBerth 2 flooded.\n"},
+          {"title": "Robin: crane 4 is idle", "body": "## Observed\nCrane 4 stood idle.\n"}
+        ]
+      }
+      """
+    Then the result field "warnings" contains "novelty_unchecked"
+    And the result field "warnings" has 1 item
+    And the result field "results.0.warnings" is not set
+    And the result field "results.1.warnings" is not set
+    And the result field "results.2.warnings" is not set

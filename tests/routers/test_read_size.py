@@ -103,21 +103,19 @@ def test_unknown_section_is_refused_with_the_outline_as_hint(vault: Vault) -> No
     assert "big" in caught.value.hint
 
 
-def test_a_left_out_default_is_shown_and_marked(vault: Vault) -> None:
+def test_a_left_out_default_is_shown(vault: Vault) -> None:
     router = vault.entity_router()
     _project(router, 1)
     out = run(router.read(ref="project/1"))
     assert out.fields["status"] == "scoping"
     assert out.fields["horizon"] == "bounded"
-    assert out.meta.defaulted == ["status", "horizon"]
 
 
-def test_an_authored_value_is_not_marked(vault: Vault) -> None:
+def test_an_authored_value_is_shown(vault: Vault) -> None:
     router = vault.entity_router()
     run(router.create(type_="project", id_="1", title="P", fields={"status": "active", "horizon": "ongoing"}, body="Notes.\n"))
     out = run(router.read(ref="project/1"))
     assert out.fields["status"] == "active"
-    assert out.meta.defaulted is None
 
 
 # --- the whole response fits a client (read-fits-a-client) --------------------------------

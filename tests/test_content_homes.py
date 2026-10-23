@@ -118,7 +118,7 @@ def test_a_research_lists_its_assessments_with_status_in_one_call(tmp_path: Path
 
     assert sorted((row.title, row.summary) for row in page.items) == [
         ("Agents need lint", "status=supported"),
-        ("Small harnesses ship faster", "status=open"),
+        ("Small harnesses ship faster", None),  # open is the kind's default: left out
     ]
 
 

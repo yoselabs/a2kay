@@ -121,7 +121,7 @@ def test_a_null_removes_a_field_and_add_on_a_plain_field_is_refused(c: Component
     read = run(c.entity_router.read(ref="project/136"))
     assert read.title == "X"
     assert read.fields["horizon"] == "ongoing"
-    assert "status" in (read.meta.defaulted or [])  # gone from the file; the default shows
+    assert read.fields["status"] == "scoping"  # gone from the file; the default shows
 
 
 # --- find ------------------------------------------------------------------------------------
@@ -179,7 +179,7 @@ def test_a_link_facet_counts_by_ref(c: Components) -> None:
     assert ("person/12", 2) in [(v.value, v.count) for v in page.counts[0].values]
 
 
-def test_a_row_carries_its_kinds_summary_with_defaults_and_link_refs(c: Components) -> None:
+def test_a_row_carries_its_kinds_summary_without_defaults_and_with_link_refs(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="12", title="Home", body="Notes.\n"))
     run(
         c.entity_router.create(
@@ -187,8 +187,8 @@ def test_a_row_carries_its_kinds_summary_with_defaults_and_link_refs(c: Componen
         )
     )
     rows = {row.ref: row for row in run(c.graph_router.query(type_="project")).items}
-    assert rows["project/13"].summary == "status=active · horizon=bounded · part_of=project/12"
-    assert rows["project/12"].summary == "status=scoping · horizon=bounded"
+    assert rows["project/13"].summary == "status=active · part_of=project/12"
+    assert rows["project/12"].summary is None  # every field it summarizes is at its default
 
 
 def test_summaries_need_no_file_read(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:

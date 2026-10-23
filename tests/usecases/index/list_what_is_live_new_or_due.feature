@@ -100,6 +100,28 @@ Feature: List what is live, new or due
     Then the result field "items.0.ref" is "decision/2"
     And the result field "items.0.passages" is not set
 
+  @bug:a2kay-rded
+  Scenario: A row leaves out what its ref and its kind already say
+    Given an observation "Robin: gauge 3 reads 40 cm high" with:
+      """
+      {"id": "gauge-3", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "source_lost": "fixture", "attributed_to": ["person/robin"]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": ["observation", "person", "project"]}
+      """
+    Then the result matches:
+      """
+      {"items": [{"ref": "observation/gauge-3", "when": "2026-10-09", "summary": "date=2026-10-09 · nature=measured"}, {"ref": "person/robin"}, {"ref": "project/7", "children": 5}]}
+      """
+    And the result field "items.0.type" is not set
+    And the result field "items.0.id" is not set
+    And the result field "items.0.when_source" is not set
+    And the result field "items.1.type" is not set
+    And the result field "items.1.id" is not set
+    And the result field "items.1.when_source" is not set
+    And the result field "items.2.summary" is not set
+
   Scenario: A column that is no field is refused with the ones that exist, whichever verb form carries it
     When the agent calls "find" with:
       """

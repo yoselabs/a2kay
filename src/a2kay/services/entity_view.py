@@ -101,14 +101,13 @@ def entity_view(
         return _digest_view(entity, level)
     if section is not None and section.strip() and section != sections.ALL:
         return _section_view(entity, graph, section, level, visibility)
-    effective, defaulted = effective_fields(entity.fields, schema)
+    effective, _ = effective_fields(entity.fields, schema)
     hidden = sorted(
         f.name
         for f in (schema.fields if schema is not None else ())
         if f.sensitivity and not visibility.admits(f.sensitivity) and f.name in effective
     )
     effective = {k: v for k, v in effective.items() if k not in hidden}
-    defaulted = [d for d in defaulted if d not in hidden]
     shown = read_view(graph, uri, schema, effective, visibility=visibility)
     fields = {k: v for k, v in shown.items() if k not in {"title", "handle"}}
     if aspect is not None:
@@ -122,8 +121,6 @@ def entity_view(
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
     links = [r.model_copy(update={"children": children.get(f"{_ENTITY}{r.ref}")}) if r.ref else r for r in links]
     meta = meta_of(entity)
-    if defaulted:
-        meta = meta.model_copy(update={"defaulted": defaulted})
     envelope = EntityRead(
         ref=entity.ref.anchor,
         type=entity.type,

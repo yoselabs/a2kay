@@ -81,6 +81,14 @@ def test_when_is_the_kinds_time_field_else_created(tmp_path: Path) -> None:
     assert rows["2"].when_source == "created"  # a fallback says so
 
 
+def test_a_kind_with_no_time_field_does_not_say_its_time_is_created(tmp_path: Path) -> None:
+    entity, graph, _ = _setup(tmp_path)
+    run(entity.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
+    (row,) = _query(graph, type_="project").items
+    assert row.when is not None
+    assert row.when_source is None  # created is all its time ever is: nothing to tell
+
+
 # --- order --------------------------------------------------------------------
 
 

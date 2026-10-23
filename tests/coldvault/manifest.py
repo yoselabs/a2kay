@@ -145,26 +145,28 @@ def refs_in(raw: str) -> set[str]:
 
 
 def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
-    """Refs in document order, one per occurrence: `uri`/`node_uri` keys and `{type, id}` objects.
+    """Refs in document order, one per occurrence: `uri`/`node_uri` keys, `{type, id}` objects and
+    the `ref` of a row (a find row or a read, which send no `type` or `id`: a2kay-rded).
 
-    A row with both a `uri` and a `type`+`id` counts once. `bare_uris` also takes uri strings
+    A row with both a `uri` and a `type`+`id` counts once. A `ref` inside a link, an ancestor, a
+    related row or a field value names a neighbour, not a row. `bare_uris` also takes uri strings
     and whole `type/id` strings under any key (link rows, ancestors) — the privacy sweep wants
     those; ranking does not.
     """
     out: list[str] = []
 
-    def visit(node: Any) -> None:
+    def visit(node: Any, *, row: bool = True) -> None:
         if isinstance(node, dict):
-            ref = _row_ref(node)
+            ref = _row_ref(node, row_level=row)
             if ref is not None:
                 out.append(ref)
             for key, value in node.items():
                 if key in {"uri", "node_uri"}:
                     continue
-                visit(value)
+                visit(value, row=row and key not in _NEIGHBOURS)
         elif isinstance(node, list):
             for item in node:
-                visit(item)
+                visit(item, row=row)
         elif bare_uris and isinstance(node, str):
             out.extend(f"{t}/{i}" for t, i in _URI_RE.findall(node))
             whole = _REF_RE.fullmatch(node)
@@ -175,7 +177,11 @@ def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
     return out
 
 
-def _row_ref(row: dict[str, Any]) -> str | None:
+#: The members whose `ref`s name a neighbour of the row that holds them.
+_NEIGHBOURS = frozenset({"ancestors", "links", "related", "fields", "candidates", "nearest"})
+
+
+def _row_ref(row: dict[str, Any], *, row_level: bool = True) -> str | None:
     for key in ("uri", "node_uri"):
         value = row.get(key)
         if isinstance(value, str):
@@ -185,4 +191,7 @@ def _row_ref(row: dict[str, Any]) -> str | None:
     type_, id_ = row.get("type"), row.get("id")
     if isinstance(type_, str) and isinstance(id_, str | int) and not isinstance(id_, bool):
         return f"{type_}/{id_}"
+    ref = row.get("ref")
+    if row_level and isinstance(ref, str) and "edge" not in row and _REF_RE.fullmatch(ref):
+        return ref
     return None
