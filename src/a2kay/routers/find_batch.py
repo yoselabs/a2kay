@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
+from lean_wire import is_empty
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
@@ -83,11 +84,13 @@ def _ask(index: int, raw: object, shared: Mapping[str, Any]) -> Ask:
         question = _Question.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
     except ValidationError as exc:
         return Ask(index, refusal=invalid(f"queries[{index}]", exc))
-    if question.text is None:
+    if question.text is None or is_empty(question.text):
         msg = f"invalid_argument: queries[{index}] has no text; a question is words to look for"
         return Ask(index, refusal=InvalidArgumentError(msg, details={"argument": f"queries[{index}].text"}))
     args = {name: getattr(question, name) for name in question.model_fields_set}
-    args.setdefault("rows", "compact")
+    # An explicit `rows: null` is no choice: compact, as when a question says nothing.
+    if args.get("rows") is None:
+        args["rows"] = "compact"
     return Ask(index, args=args)
 
 

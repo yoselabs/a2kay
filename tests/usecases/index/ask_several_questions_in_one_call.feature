@@ -60,6 +60,13 @@ Feature: Ask several questions in one call
     Then the result field "results.0.items.0.passages" is set
     And the result field "results.1.items.0.passages" is not set
 
+  Scenario: A question that says rows null is compact, whatever the call defaults to
+    When the agent calls "find" with:
+      """
+      {"rows": "full", "queries": [{"text": "tide tables", "rows": null}]}
+      """
+    Then the result field "results.0.items.0.passages" is not set
+
   Scenario: A question may carry a wording list, its own meaning
     When the agent calls "find" with:
       """
@@ -71,7 +78,7 @@ Feature: Ask several questions in one call
   Scenario: A bad question refuses only itself
     When the agent calls "find" with:
       """
-      {"queries": [{"text": "tide tables"}, {"text": "  "}, {"type": "project"}, {"text": "quay", "type": "no_such_kind"}, {"text": "quay", "colour": "red"}, {"text": "quay budget"}]}
+      {"queries": [{"text": "tide tables"}, {"text": "  "}, {"type": "project"}, {"text": "quay", "type": "no_such_kind"}, {"text": "quay", "colour": "red"}, {"text": []}, {"text": "quay budget"}]}
       """
     Then the result field "results.0.items.0.ref" is "project/7"
     And the result field "results.1.code" is "invalid_argument"
@@ -80,7 +87,8 @@ Feature: Ask several questions in one call
     And the result field "results.3.code" is "unknown_type"
     And the result field "results.4.code" is "invalid_argument"
     And the result field "results.4.message" contains "queries[4]"
-    And the result field "results.5.items.0.ref" is "project/9"
+    And the result field "results.5.code" is "invalid_argument"
+    And the result field "results.6.items.0.ref" is "project/9"
 
   Scenario Outline: A fault of the whole call refuses the call, whatever the questions
     When the agent calls "find" with:
@@ -95,6 +103,9 @@ Feature: Ask several questions in one call
       | {"queries": []}                                                                                                                                                                                                       | queries              |
       | {"queries": [{"text": "a"}, {"text": "b"}, {"text": "c"}, {"text": "d"}, {"text": "e"}, {"text": "f"}, {"text": "g"}, {"text": "h"}, {"text": "i"}, {"text": "j"}, {"text": "k"}]}                                   | 10                   |
       | {"text": "tide", "queries": [{"text": "quay"}]}                                                                                                                                                                       | text beside queries  |
+      | {"text": "", "queries": [{"text": "quay"}]}                                                                                                                                                                        | text beside queries  |
+      | {"text": [], "queries": [{"text": "quay"}]}                                                                                                                                                                      | text beside queries  |
+      | {"cursor": "", "queries": [{"text": "quay"}]}                                                                                                                                                                    | cursor beside queries |
       | {"cursor": "x", "queries": [{"text": "quay"}]}                                                                                                                                                                        | cursor beside queries |
 
   Scenario: A default that every question trips refuses each question, not the call

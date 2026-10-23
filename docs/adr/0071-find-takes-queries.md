@@ -25,27 +25,32 @@ arguments (a2kay-6x01.49).
    must carry `text`: a question is words to look for. A question runs as the ordinary `find`, so every rule of the
    single call holds for it, and its ranking, total, `semantic`, `withheld` and `filter` are the single call's. A test
    asserts each page equals the single find's page.
-3. **The call's other values are every question's default; the question's wins** (whole argument). `rows` is compact
-   unless the call or the question says `full`. `text` and `cursor` beside `queries` refuse the call: a question's words are
+3. **The call's other values are every question's default; the question's wins** (whole argument; an explicit `type: null`
+   clears a default, but `rows: null` is no choice and means compact). `rows` is compact unless the call or the question says
+   `full`. An empty value beside `queries` (null, "", [], {}) is no default, except an empty `text` or `cursor`, which refuses
+   the call. `text` and `cursor` beside `queries` refuse the call: a question's words are
    its own, and a cursor pages one question.
 4. **Not all-or-nothing.** Each question gets its `FindPage` or an `ItemRefusal` (`code`, `message`, `hint`, `details`),
-   in the order sent: a blank or missing `text`, an unknown argument, an unknown kind, field or value, or an index still
+   in the order sent: a blank, empty or missing `text`, an unknown argument, an unknown kind, field or value, or an index still
    building refuses that question and the rest are answered. (A question that is not an object is refused by the tool's
    schema, with the whole call, as for `items`.)
 5. **Call-wide faults refuse the call**: no questions, more than 10, a `text` or `cursor` beside them, a default no question
    takes. The cap is small because each question runs the whole pipeline.
 6. **Sequential, not concurrent.** The questions run one after another on the verb's own path (async, the embedding
-   in a thread, nothing blocks the loop). Measured on fake models, 60 entities, five questions: five calls 28.3 ms,
+   in a thread), and the loop gets a turn between questions (a whole-word question never awaits). Measured on fake models, 60 entities, five questions: five calls 28.3 ms,
    one call of five 26.9 ms, the five run with `asyncio.gather` 27.0 ms. The saving is round trips and repeated
    arguments, not CPU; concurrency buys nothing and would race the shared index and embedder.
 7. **The jobs ctx** answers `ctx.graph.query(queries=…)` with a `FindBatchResult` in both backends (the spoke result
    is rehydrated by its `results` key); `tests/services/jobs/test_loopback_ctx.py` pins it. `find` takes no local file, so
    the off-host guard (`_LOCAL_PATH_VERBS`) is not affected.
-8. **The first intro** says once that create, update, delete take items and find takes queries (`NEXT`: +69 B). The first
-   screen's ceiling (`_CEILING`, ADR 0068) moves from 2,050 to 2,102 characters, what the line needs (2,101 measured on
-   the fixture, from 2,032), no slack: the only raise, asked for by the owner.
-9. **The tool-list budget moves from 13,766 B to 13,992 B** (+226 B: the `queries` argument, `rows` now optional so a
+8. **The first intro** says once, in `NEXT`, `Batch: items= on create/update/delete, queries= on find.` It is paid for,
+   not raised for: `FIND_FIRST` and `NEXT` are trimmed (ADR 0068's ceiling of 2,050 characters stands; the fixture's first
+   screen is 2,038, from 2,032).
+9. **The tool-list budget moves from 13,766 B to 13,978 B** (+212 B: the `queries` argument, `rows` now optional so a
    call's own `rows` can be told from none, and one sentence of description), no slack. The third raise.
+10. **Consent.** A `sensitive` default beside `queries` is every question's, evaluated per question: a restricted opt-in
+    may ask the owner once per question. It is not weakened; resolving it once for the call needs the verb split
+    into a resolved-visibility core, which is left for a ticket of its own. (A private opt-in asks no one.)
 
 ## Rejected
 

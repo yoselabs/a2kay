@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import inspect
+import itertools
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.routers.find_batch import MAX_QUESTIONS, plan
-from a2kay.wire.models import FindBatchResult, FindPage, ItemRefusal
+from a2kay.routers import find_batch
+from a2kay.routers.find_batch import MAX_QUESTIONS, _Question, plan
+from a2kay.routers.graph import GraphRouter
+from a2kay.wire.models import FindBatchResult, FindPage, ItemRefusal, Sensitive
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -23,9 +29,21 @@ if TYPE_CHECKING:
         ([{"text": "a"}] * (MAX_QUESTIONS + 1), {}, "queries"),
         ([{"text": "a"}], {"text": "b"}, "text"),
         ([{"text": "a"}], {"cursor": "x"}, "cursor"),
+        ([{"text": "a"}], {"text": ""}, "text"),
+        ([{"text": "a"}], {"text": []}, "text"),
+        ([{"text": "a"}], {"cursor": ""}, "cursor"),
         ([{"text": "a"}], {"colour": "red"}, "colour"),
     ],
-    ids=["no questions", "too many", "text beside", "cursor beside", "a default no question takes"],
+    ids=[
+        "no questions",
+        "too many",
+        "text beside",
+        "cursor beside",
+        "empty text beside",
+        "empty list beside",
+        "empty cursor beside",
+        "a default no question takes",
+    ],
 )
 def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: dict[str, Any], argument: str) -> None:
     with pytest.raises(InvalidArgumentError) as refused:
@@ -37,11 +55,13 @@ def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: 
     ("question", "message"),
     [
         ({"type": "project"}, "queries[0] has no text"),
+        ({"text": []}, "queries[0] has no text"),
+        ({"text": ""}, "queries[0] has no text"),
         ({"text": "a", "colour": "red"}, "queries[0].colour is not an argument an item takes"),
         ({"text": "a", "limit": "many"}, "queries[0].limit"),
         ("a", "queries[0] is not an object"),
     ],
-    ids=["no text", "unknown argument", "wrong type", "not an object"],
+    ids=["no text", "an empty list", "an empty string", "unknown argument", "wrong type", "not an object"],
 )
 def test_a_fault_in_one_question_refuses_that_question(question: Any, message: str) -> None:
     (ask,) = plan([question], {})
@@ -56,6 +76,11 @@ def test_a_questions_own_values_win_and_rows_are_compact_unless_said() -> None:
     assert (first.args["limit"], first.args["rows"], first.args["type_"]) == (1, "compact", "note")
     assert (second.args["limit"], second.args["rows"]) == (3, "full")
     assert third.args["type_"] is None
+
+
+def test_a_null_rows_in_a_question_means_compact_not_the_calls_default() -> None:
+    (ask,) = plan([{"text": "a", "rows": None}], {"rows": "full"})
+    assert ask.args["rows"] == "compact"
 
 
 _VAULT = {
@@ -92,3 +117,53 @@ def test_a_question_that_fails_in_the_pipeline_refuses_only_itself(tmp_path: Pat
     assert isinstance(refused, ItemRefusal)
     assert refused.code == "unknown_type"
     assert first == last
+
+
+def test_the_loop_gets_a_turn_between_questions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Event-staged: a ticker task counts its turns; a question that never awaits must still be followed by one."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    turns = 0
+    seen: list[int] = []
+
+    async def question(**_: Any) -> FindPage:
+        seen.append(turns)  # no await in here: a whole-word question runs inline on the loop
+        return FindPage(items=[], total=0)
+
+    async def ticker() -> None:
+        nonlocal turns
+        while True:
+            turns += 1
+            await asyncio.sleep(0)
+
+    async def scenario() -> None:
+        tick = asyncio.create_task(ticker())
+        await c.graph_router._ask_each([{"text": "a"}] * 4, {})
+        tick.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await tick
+
+    monkeypatch.setattr(c.graph_router, "query", question)
+    asyncio.run(scenario())
+    assert len(seen) == 4
+    assert all(later > earlier for earlier, later in itertools.pairwise(seen))
+
+
+def test_the_verb_the_plan_and_the_defaults_name_the_same_arguments(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The verb's signature, a question's fields and the defaults the verb sends beside `queries` stay in step."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    verb = {n for n in inspect.signature(GraphRouter.query).parameters if n not in {"self", "queries"}}
+    assert verb == set(_Question.model_fields)
+    sent: dict[str, Any] = {}
+
+    def capture(queries: Any, defaults: dict[str, Any]) -> list[Any]:
+        sent.update(defaults)
+        return []
+
+    monkeypatch.setattr(find_batch, "plan", capture)
+    everything: dict[str, Any] = {"text": "t", "type_": "project", "parent": "p", "backlinks_of": "b", "outgoing_of": "o", "edge": "e"}
+    everything |= {"where": {"a": 1}, "aspect": "x", "order": "y", "counts": ["c"], "fields": ["f"], "limit": 1, "cursor": "k"}
+    everything |= {"transitive": False, "sensitive": Sensitive(level="private", reason="r"), "rows": "full"}
+    assert set(everything) == verb
+    run(c.graph_router.query(queries=[{"text": "a"}], **everything))
+    aliases = {(f.alias or n) for n, f in _Question.model_fields.items()}
+    assert set(sent) == aliases

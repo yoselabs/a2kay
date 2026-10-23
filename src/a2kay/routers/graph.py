@@ -9,6 +9,7 @@ exact-id per ADR 0006.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
@@ -314,13 +315,15 @@ class GraphRouter(verb.Router):
         page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.
-        `queries`: up to 10 separate questions, each its own result, compact rows; values beside it are defaults.
+        `queries`: ≤10 questions, one result each, compact rows; other values are their defaults.
         """
         if queries is not None:
             sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}
             sent |= {"where": where, "aspect": aspect, "order": order, "counts": counts, "fields": fields, "limit": limit}
             sent |= {"text": text, "cursor": cursor, "sensitive": sensitive, "rows": rows, "transitive": None if transitive else False}
-            return await self._ask_each(queries, {k: v for k, v in sent.items() if not is_empty(v)})
+            # An empty value is no default, but an empty `text` or `cursor` is refused: it is a mistake, not a choice.
+            kept = {k: v for k, v in sent.items() if not is_empty(v) or (k in {"text", "cursor"} and v is not None)}
+            return await self._ask_each(queries, kept)
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
             raise InvalidArgumentError(msg, details={"argument": "limit", "value": limit})
@@ -366,6 +369,7 @@ class GraphRouter(verb.Router):
         A refused question refuses only itself."""
         results: list[FindPage | ItemRefusal] = []
         for ask in find_batch.plan(queries, defaults):
+            await asyncio.sleep(0)  # a whole-word question never awaits: give the loop a turn between questions
             if ask.refusal is not None:
                 results.append(_refusal(ask.refusal))
                 continue

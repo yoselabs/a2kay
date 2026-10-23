@@ -19,7 +19,7 @@ of ``list_tools()`` with unset members left out:
   defaults (``SNAPSHOT``); the budget moves up, the first raise:
   one call instead of hundreds pays for itself in the first filing job;
 - batch update and delete (ADR 0070): ``items`` on both, 13,766 B;
-- a batch find (ADR 0071): ``queries`` on find, 13,992 B (+226); the budget moves to 13,992 B.
+- a batch find (ADR 0071): ``queries`` on find, 13,978 B (+212); the budget moves to 13,978 B.
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 SNAPSHOT = Path(__file__).parent / "mcp_tool_list.snapshot.json"
 #: The budget every agent context pays for a2kay's tool list.
-BUDGET = 13_992
+BUDGET = 13_978
 
 #: (readOnly, destructive, idempotent) per tool — design D6. openWorld is false for all.
 HINTS: dict[str, tuple[bool, bool, bool]] = {
