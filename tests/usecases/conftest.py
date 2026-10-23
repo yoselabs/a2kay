@@ -256,7 +256,11 @@ class Agent:
         The result is the structured value plus `notices`, the text blocks after the first.
         A `find` remembers its rows, a `read` its version, an `intro(kind=…)` its routes.
         """
-        if tool == "find" and args.get("text") and not self.extra.get("cold_index"):
+        if (
+            tool == "find"
+            and (args.get("text") or any(isinstance(q, dict) and q.get("text") for q in args.get("queries") or []))
+            and not self.extra.get("cold_index")
+        ):
             self.warm_index()
         out = self.mcp.call(tool, args, actor)
         self.last, self.error = self.mcp.last, self.mcp.error

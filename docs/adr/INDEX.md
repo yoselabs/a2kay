@@ -22,6 +22,7 @@ the file holds the reasons, the rejected options and the history.
 ## mcp-surface
 
 - [0070](0070-batch-update-and-delete.md) **Many updates or deletes are one update or delete call with items; each item its own result; one commit**: update and delete take items (up to 100), each its own ref, version and arguments; values beside items default every item; one commit; a bad or stale item refuses only itself.
+- [0071](0071-find-takes-queries.md) **Several questions are one find call with queries; each question its own result, ranked as a find of its own**: find takes queries (up to 10), each a find of its own; values beside it are defaults; each question gets its own page or refusal, in order, rows compact; a bad question refuses only itself.
 
 ## node-model
 

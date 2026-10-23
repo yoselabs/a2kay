@@ -223,7 +223,10 @@ FIND_FIRST = (
     "A row's summary leaves out a field at its kind's default."
 )
 #: And to what a first create of a kind needs.
-NEXT = "Before a first create of a kind, intro(kind=[a,b]); a refused write names its fix."
+NEXT = (
+    "Before a first create of a kind, intro(kind=[a,b]); a refused write names its fix. "
+    "Many at once: create, update, delete take items; find takes queries."
+)
 
 
 def groups_section(ontology: OntologyStore) -> list[GroupLine]:

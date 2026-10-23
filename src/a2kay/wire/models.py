@@ -676,6 +676,13 @@ class ChangeBatchResult(BaseModel):
     results: list[WriteResult | DeleteResult | ItemRefusal]
 
 
+class FindBatchResult(BaseModel):
+    """What ``find(queries=…)`` returns: one entry per question, in the order sent: the question's
+    :class:`FindPage`, or its :class:`ItemRefusal`."""
+
+    results: list[FindPage | ItemRefusal]
+
+
 class FeedbackResult(BaseModel):
     """Result of a ``feedback`` write — the persisted friction report (feedback-loop).
 
@@ -1455,6 +1462,7 @@ __all__ = [
     "FacetValue",
     "Facets",
     "FeedbackResult",
+    "FindBatchResult",
     "FindPage",
     "GroupLine",
     "HealthResult",

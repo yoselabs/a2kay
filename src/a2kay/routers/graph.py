@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
 
 from async_scope import to_thread_joined
+from lean_wire import is_empty
 from page_tsv import Page
 from pydantic import Field
 
@@ -22,11 +23,12 @@ from a2kay.core.aspects import plugin_of, removed_keys
 from a2kay.core.attachments import attachments_dir
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.sensitivity import FULL
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
+from a2kay.routers import find_batch
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import EntityNames, content_findings, short_ref
@@ -41,7 +43,9 @@ from a2kay.services.search import embed
 from a2kay.wire.models import (
     BrokenRefRow,
     EdgeRow,
+    FindBatchResult,
     FindPage,
+    ItemRefusal,
     MentionClusterRow,
     SchemaFindingRow,
     Sensitive,
@@ -51,7 +55,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
@@ -230,6 +234,50 @@ class GraphRouter(verb.Router):
             frontier = next_frontier
         return WalkResult(nodes=sorted(visited), edges=edges_seen)
 
+    @overload
+    async def query(
+        self,
+        *,
+        text: str | list[str] | None = None,
+        type_: Annotated[str | list[str] | None, Field(alias="type")] = None,
+        parent: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        edge: str | None = None,
+        where: dict[str, Any] | None = None,
+        aspect: str | None = None,
+        order: str | None = None,
+        counts: list[str] | None = None,
+        fields: list[str] | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        transitive: bool = True,
+        sensitive: Sensitive | None = None,
+        rows: Literal["full", "compact"] | None = None,
+        queries: None = None,
+    ) -> FindPage: ...
+    @overload
+    async def query(
+        self,
+        *,
+        text: str | list[str] | None = None,
+        type_: Annotated[str | list[str] | None, Field(alias="type")] = None,
+        parent: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        edge: str | None = None,
+        where: dict[str, Any] | None = None,
+        aspect: str | None = None,
+        order: str | None = None,
+        counts: list[str] | None = None,
+        fields: list[str] | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        transitive: bool = True,
+        sensitive: Sensitive | None = None,
+        rows: Literal["full", "compact"] | None = None,
+        queries: list[dict[str, Any]],
+    ) -> FindBatchResult: ...
     @verb.read(mcp_name="find")
     @audited("graph.query")
     async def query(
@@ -250,8 +298,9 @@ class GraphRouter(verb.Router):
         cursor: str | None = None,
         transitive: bool = True,
         sensitive: Sensitive | None = None,
-        rows: Literal["full", "compact"] = "full",
-    ) -> FindPage:
+        rows: Literal["full", "compact"] | None = None,
+        queries: list[dict[str, Any]] | None = None,
+    ) -> FindPage | FindBatchResult:
         """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
         first; ids, dates, "quoted phrases" and one word are looked up whole. A row's match is name, text (every word),
         partial (most words; missing names the rest) or related (close in meaning); total counts name and text. `text`
@@ -265,7 +314,13 @@ class GraphRouter(verb.Router):
         page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.
+        `queries`: up to 10 separate questions, each its own result, compact rows; values beside it are defaults.
         """
+        if queries is not None:
+            sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}
+            sent |= {"where": where, "aspect": aspect, "order": order, "counts": counts, "fields": fields, "limit": limit}
+            sent |= {"text": text, "cursor": cursor, "sensitive": sensitive, "rows": rows, "transitive": None if transitive else False}
+            return await self._ask_each(queries, {k: v for k, v in sent.items() if not is_empty(v)})
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
             raise InvalidArgumentError(msg, details={"argument": "limit", "value": limit})
@@ -304,6 +359,21 @@ class GraphRouter(verb.Router):
         )
         note_exposed([(row.ref, row.sensitivity) for row in page.items])
         return page
+
+    async def _ask_each(self, queries: Sequence[object], defaults: Mapping[str, Any]) -> FindBatchResult:
+        """``find(queries=…)``: each question an ordinary find of its own, one after another (the pipeline is
+        async; the questions share the index and the embedder, so running them side by side buys nothing).
+        A refused question refuses only itself."""
+        results: list[FindPage | ItemRefusal] = []
+        for ask in find_batch.plan(queries, defaults):
+            if ask.refusal is not None:
+                results.append(_refusal(ask.refusal))
+                continue
+            try:
+                results.append(cast("FindPage", await self.query(**ask.args)))
+            except A2KayError as exc:
+                results.append(_refusal(exc))
+        return FindBatchResult(results=results)
 
     @verb.read(surfaces=_CLI)
     @audited("graph.validate_vault")
@@ -514,6 +584,11 @@ class GraphRouter(verb.Router):
 
 
 __all__ = ["GraphRouter"]
+
+
+def _refusal(exc: A2KayError) -> ItemRefusal:
+    """A question's refusal: the error its single find would have returned."""
+    return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint, details=exc.details or None)
 
 
 def _phrasings(text: str | list[str] | None) -> list[str]:

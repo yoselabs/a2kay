@@ -143,7 +143,7 @@ def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaul
     try:
         model.model_validate(defaults)
     except ValidationError as exc:
-        refusal = _invalid("", exc)
+        refusal = invalid("", exc)
         raise refusal from exc
     return [_each(i, raw, defaults, model) for i, raw in enumerate(items)]
 
@@ -154,7 +154,7 @@ def _each(index: int, raw: object, shared: Mapping[str, Any], model: type[_Updat
     try:
         item = model.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
     except ValidationError as exc:
-        return Each(index, refusal=_invalid(f"items[{index}]", exc))
+        return Each(index, refusal=invalid(f"items[{index}]", exc))
     if item.ref is None:
         msg = f"invalid_argument: items[{index}] has no ref"
         return Each(index, refusal=InvalidArgumentError(msg, details={"argument": f"items[{index}].ref"}))
@@ -215,7 +215,7 @@ def _defaults(defaults: Mapping[str, Any] | None) -> _Defaults:
     try:
         return _Defaults.model_validate(defaults or {})
     except ValidationError as exc:
-        refusal = _invalid("create", exc)
+        refusal = invalid("create", exc)
         raise refusal from exc
 
 
@@ -241,7 +241,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     try:
         item = _Item.model_validate(raw)
     except ValidationError as exc:
-        return Step(index=index, refusal=_invalid(f"items[{index}]", exc))
+        return Step(index=index, refusal=invalid(f"items[{index}]", exc))
     kind = item.type_ or shared.type_
     if kind is None:
         msg = f"invalid_argument: items[{index}] has no type, and the call names none"
@@ -294,7 +294,7 @@ def _refuse_unused_defaults(shared: _Defaults, steps: Sequence[Step], declared: 
         raise InvalidArgumentError(msg, hint=hint, details={"argument": "fields", "value": unused})
 
 
-def _invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
+def invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
     """A pydantic failure as the one ``invalid_argument`` an agent can act on."""
     first = exc.errors()[0]
     # A union of models adds the member's class name to the location (`attach.Attach.local_file`); a field is never capitalised.
@@ -305,4 +305,4 @@ def _invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
     return InvalidArgumentError(msg, details={"argument": at})
 
 
-__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "order", "plan", "plan_each"]
+__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "invalid", "order", "plan", "plan_each"]

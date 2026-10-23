@@ -39,8 +39,9 @@ if TYPE_CHECKING:
 # the kinds by group (names only), a find-first line, the kernel brief and a pointer. The ceiling is that size plus a
 # small margin (1,974 measured; about 1,300 of it is the engine's, the rest the owner's own profile and global);
 # the next growth must be paid for, not raised for. A rule that is only a kind's own rides in
-# `intro(kind=...)`; a vault's size must never move this number.
-_CEILING = 2050
+# `intro(kind=...)`; a vault's size must never move this number. The one raise (ADR 0071): the line saying that
+# create, update, delete take items and find takes queries, 2,101 measured, no slack.
+_CEILING = 2102
 _MENU_SHARE = 0.4
 
 

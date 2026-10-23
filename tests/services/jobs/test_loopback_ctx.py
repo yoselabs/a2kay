@@ -35,6 +35,7 @@ from a2kay.wire.models import (
     EntityMeta,
     EntityRead,
     EntityRow,
+    FindBatchResult,
     FindPage,
     ItemRefusal,
     LinkRead,
@@ -254,6 +255,7 @@ _REFUSED = ItemRefusal(code="version_conflict", message="stale", hint="retry", d
 _CREATE_ITEMS = CreateBatchResult(results=[_CREATE, _REFUSED])
 _WRITE_ITEMS = ChangeBatchResult(results=[_WRITE, _REFUSED])
 _DELETE_ITEMS = ChangeBatchResult(results=[_DELETE, _REFUSED])
+_QUERIES = FindBatchResult(results=[_PAGE, FindPage(items=[], total=0, semantic="off"), _REFUSED])
 # Not valid UTF-8 and not ASCII: the bytes only survive the spoke if they travel as base64.
 _ATTACHMENT = AttachmentResult(ref="assessment/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
 _DISTILLED = WriteResult(ref="profile/me", version="v4")
@@ -283,8 +285,8 @@ class _FakeRouter:
     async def write_distilled(self, **_: Any) -> WriteResult:
         return _DISTILLED
 
-    async def query(self, **_: Any) -> FindPage:
-        return _PAGE
+    async def query(self, **sent: Any) -> FindPage | FindBatchResult:
+        return _QUERIES if "queries" in sent else _PAGE
 
     async def search(self, **_: Any) -> SearchPage:
         return _SEARCH
@@ -297,6 +299,7 @@ _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
     ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),
     ("update", "entity_update", _WRITE, lambda ctx: ctx.update(ref="note/n", version="v1", fields={"x": 1})),
     ("delete", "entity_delete", _DELETE, lambda ctx: ctx.delete(ref="note/n")),
+    ("find queries", "graph_query", _QUERIES, lambda ctx: ctx.graph.query(queries=[{"text": "tide"}, {"text": "volcano"}])),
     ("create items", "entity_create", _CREATE_ITEMS, lambda ctx: ctx.create(items=[{"type": "note", "title": "N"}])),
     ("update items", "entity_update", _WRITE_ITEMS, lambda ctx: ctx.update(items=[{"ref": "note/n", "version": "v1"}])),
     ("delete items", "entity_delete", _DELETE_ITEMS, lambda ctx: ctx.delete(items=[{"ref": "note/n"}])),

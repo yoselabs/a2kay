@@ -33,6 +33,7 @@ from a2kay.wire.models import (
     DeleteResult,
     EdgeRow,
     EntityRead,
+    FindBatchResult,
     FindPage,
     SearchMode,
     SearchPage,
@@ -73,7 +74,8 @@ class GraphFacade:
         it is the one a job iterates: `.items` on a decoded dict is `dict.items`, the
         bound method, which is not iterable.
         """
-        return _run(self._g.query(**kwargs), self._job)
+        # `queries` answers a `FindBatchResult` (a job sending it reads `.results`); a plain query, a page.
+        return _run(cast("Awaitable[FindPage]", self._g.query(**kwargs)), self._job)
 
     def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
         return _run(self._g.backlinks(type_=type_, id_=id_, origin=origin), self._job)
@@ -204,7 +206,12 @@ _RESPONSE_MODELS: dict[str, Any] = {
 }
 
 
-_BATCH_MODELS: dict[str, Any] = {"entity_create": CreateBatchResult, "entity_update": ChangeBatchResult, "entity_delete": ChangeBatchResult}
+_BATCH_MODELS: dict[str, Any] = {
+    "graph_query": FindBatchResult,
+    "entity_create": CreateBatchResult,
+    "entity_update": ChangeBatchResult,
+    "entity_delete": ChangeBatchResult,
+}
 
 
 def _rehydrate(name: str, result: Any) -> Any:
