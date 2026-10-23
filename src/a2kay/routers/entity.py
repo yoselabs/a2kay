@@ -86,6 +86,7 @@ from a2kay.wire.models import (
     AttachmentResult,
     BodyEdit,
     BodyFile,
+    ChangeBatchResult,
     CreateBatchResult,
     CreateResult,
     DeleteResult,
@@ -96,7 +97,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Collection, Generator, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
@@ -400,6 +401,25 @@ class EntityRouter(EntityHelpers, verb.Router):
         except A2KayError as exc:
             return _refusal(exc)
 
+    async def _change_each(
+        self, items: Sequence[object], defaults: Mapping[str, Any], verb_: Literal["update", "delete"]
+    ) -> ChangeBatchResult:
+        """``update(items=…)`` or ``delete(items=…)``: each item an ordinary call of its own, all inside one
+        write scope, so the batch is one commit (ADR 0070). A refused item refuses only itself."""
+        call = cast("Callable[..., Awaitable[WriteResult | DeleteResult]]", self.update if verb_ == "update" else self.delete)
+        planned = entity_batch.plan_each(verb_, items, {k: v for k, v in defaults.items() if not is_empty(v) and v is not False})
+        outcomes: list[WriteResult | DeleteResult | ItemRefusal] = []
+        async with self._store.write():
+            for each in planned:
+                if each.refusal is not None:
+                    outcomes.append(_refusal(each.refusal))
+                    continue
+                try:
+                    outcomes.append(await call(**each.args))
+                except A2KayError as exc:
+                    outcomes.append(_refusal(exc))
+        return ChangeBatchResult(results=outcomes)
+
     def _field_names(self, kind: str) -> frozenset[str] | None:
         """The fields ``kind`` takes; ``None`` when there is no such kind."""
         schema = self._ontology.schemas.get(kind)
@@ -517,8 +537,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             attach_rules.prepare(existing, ref=ref, data=data, name=name, media_type=attach.media_type, role=attach.role)
         return data, name
 
-    @verb.write(hints=verb.CHANGES)
-    @audited("entity.update")
+    @overload
     async def update(
         self,
         *,
@@ -536,7 +555,46 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
         transcript: str | None = None,
-    ) -> WriteResult:
+    ) -> WriteResult: ...
+    @overload
+    async def update(
+        self,
+        *,
+        items: list[dict[str, Any]],
+        title: str | None = None,
+        parent: str | None = None,
+        fields: dict[str, Any] | None = None,
+        add: dict[str, Any] | None = None,
+        remove: dict[str, Any] | None = None,
+        replace: list[str] | None = None,
+        body: str | None = None,
+        edits: list[BodyEdit] | None = None,
+        force: bool = False,
+        attach: Attach | str | None = None,
+        body_file: BodyFile | str | None = None,
+        transcript: str | None = None,
+    ) -> ChangeBatchResult: ...
+    @verb.write(hints=verb.CHANGES)
+    @audited("entity.update")
+    async def update(
+        self,
+        *,
+        ref: str | None = None,
+        version: str | None = None,
+        title: str | None = None,
+        parent: str | None = None,
+        fields: dict[str, Any] | None = None,
+        add: dict[str, Any] | None = None,
+        remove: dict[str, Any] | None = None,
+        replace: list[str] | None = None,
+        body: str | None = None,
+        edits: list[BodyEdit] | None = None,
+        force: bool = False,
+        attach: Attach | str | None = None,
+        body_file: BodyFile | str | None = None,
+        transcript: str | None = None,
+        items: list[dict[str, Any]] | None = None,
+    ) -> WriteResult | ChangeBatchResult:
         """Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);
         a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
@@ -548,7 +606,49 @@ class EntityRouter(EntityHelpers, verb.Router):
         version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
         `remove`s members needs no `version`: those changes commute.
         `transcript` replaces a conversation's text: never shorter or a narrower span.
+        Many in one commit: `items` (up to 100), each its own `ref`, `version` and arguments; the rest beside them
+        default every item. A refusal is per item.
         """
+        if items is not None:
+            sent = {"ref": ref, "version": version, "title": title, "parent": parent, "fields": fields, "add": add, "remove": remove}
+            sent |= {"replace": replace, "body": body, "edits": edits, "attach": attach, "body_file": body_file, "transcript": transcript}
+            return await self._change_each(items, sent | {"force": force}, "update")
+        return await self._update_one(
+            ref=_one_ref(ref, "update"),
+            version=version,
+            title=title,
+            parent=parent,
+            fields=fields,
+            add=add,
+            remove=remove,
+            replace=replace,
+            body=body,
+            edits=edits,
+            force=force,
+            attach=attach,
+            body_file=body_file,
+            transcript=transcript,
+        )
+
+    async def _update_one(
+        self,
+        *,
+        ref: str,
+        version: str | None,
+        title: str | None,
+        parent: str | None,
+        fields: dict[str, Any] | None,
+        add: dict[str, Any] | None,
+        remove: dict[str, Any] | None,
+        replace: list[str] | None,
+        body: str | None,
+        edits: list[BodyEdit] | None,
+        force: bool,
+        attach: Attach | str | None,
+        body_file: BodyFile | str | None,
+        transcript: str | None,
+    ) -> WriteResult:
+        """``update`` of one entity."""
         text = transcripts.text_of(transcript, argument="transcript")
         if version is None:
             _refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file, replace, text)
@@ -765,13 +865,23 @@ class EntityRouter(EntityHelpers, verb.Router):
             entity = self._store.get(address)
         return WriteResult(ref=address.anchor, version=_version(entity), changed=changed)
 
+    @overload
+    async def delete(self, *, ref: str, version: str | None = None, force: bool = False) -> DeleteResult: ...
+    @overload
+    async def delete(self, *, items: list[dict[str, Any]], force: bool = False) -> ChangeBatchResult: ...
     @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
-    async def delete(self, *, ref: str, version: str | None = None, force: bool = False) -> DeleteResult:
+    async def delete(
+        self, *, ref: str | None = None, version: str | None = None, force: bool = False, items: list[dict[str, Any]] | None = None
+    ) -> DeleteResult | ChangeBatchResult:
         """Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]`
         names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is
-        removed, and the result names the entities touched. History keeps it.
+        removed, and the result names the entities touched. History keeps it. Many in one commit: `items`
+        (up to 100) of `ref` and `version`; `force` beside them defaults every item.
         """
+        if items is not None:
+            return await self._change_each(items, {"ref": ref, "version": version, "force": force}, "delete")
+        ref = _one_ref(ref, "delete")
         address = self._address(ref, base_visibility(current_call()))
         uri = str(address)
         async with self._store.write():
@@ -1188,6 +1298,14 @@ def _alias_list(value: object) -> list[str]:
 
 def _ref_text(address: EntityURI | None) -> str | None:
     return None if address is None else address.anchor
+
+
+def _one_ref(ref: str | None, verb_: str) -> str:
+    """The ``ref`` of a call that names one entity; a call with ``items`` has none."""
+    if ref is None:
+        msg = f"invalid_argument: {verb_} takes `ref`, or `items`"
+        raise InvalidArgumentError(msg, details={"argument": "ref"})
+    return ref
 
 
 def _require_version(entity: Entity, version: str, *, force: bool) -> None:

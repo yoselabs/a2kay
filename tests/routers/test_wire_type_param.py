@@ -38,7 +38,8 @@ def test_an_existing_entity_is_addressed_by_one_ref(tmp_path: Path) -> None:
     for tool in ("read", "update", "delete", "attachment"):
         props = set(schemas[tool]["properties"])
         assert "ref" in props, f"{tool} takes `ref`; got {sorted(props)}"
-        assert "ref" in schemas[tool]["required"], tool
+        # update and delete name many entities through `items` instead (ADR 0070): their `ref` is optional.
+        assert ("ref" in schemas[tool].get("required", [])) == (tool in {"read", "attachment"}), tool
         assert not props & {"type", "id", "type_", "id_", "uri", "path"}, f"{tool} must not take {sorted(props)}"
 
 

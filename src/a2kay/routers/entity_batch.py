@@ -8,6 +8,9 @@ their ``$names``. The router runs the steps in one write scope, so the batch is 
 
 A call-wide fault (no items, too many, a ``ref_as`` twice, a default no item's kind declares)
 refuses the whole call before anything is written; anything about one item refuses that item.
+
+An ``update`` or ``delete`` batch (ADR 0070) is simpler: no ``$name``, no order. :func:`plan_each` merges
+the call's own values into each item (the item wins) and validates the result as one single call's arguments.
 """
 
 from __future__ import annotations
@@ -15,12 +18,12 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from a2kay.core.typed_errors import A2KayError, DependencyFailedError, InvalidArgumentError
-from a2kay.wire.models import Attach
+from a2kay.wire.models import Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -61,6 +64,46 @@ class _Defaults(BaseModel):
     attach: Attach | str | None = None
 
 
+class _UpdateItem(BaseModel):
+    """One ``update`` item as the wire sends it: a single update's arguments."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str | None = None
+    version: str | None = None
+    title: str | None = None
+    parent: str | None = None
+    fields: dict[str, Any] | None = None
+    add: dict[str, Any] | None = None
+    remove: dict[str, Any] | None = None
+    replace: list[str] | None = None
+    body: str | None = None
+    edits: list[BodyEdit] | None = None
+    force: bool = False
+    attach: Attach | str | None = None
+    body_file: BodyFile | str | None = None
+    transcript: str | None = None
+
+
+class _DeleteItem(BaseModel):
+    """One ``delete`` item as the wire sends it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str | None = None
+    version: str | None = None
+    force: bool = False
+
+
+@dataclass(frozen=True)
+class Each:
+    """One ``update`` or ``delete`` item, planned: the call's arguments, or the refusal it earned."""
+
+    index: int
+    args: dict[str, Any] = field(default_factory=dict[str, Any])
+    refusal: A2KayError | None = None
+
+
 @dataclass(frozen=True)
 class Step:
     """One item, planned: the create arguments with ``$names`` still in them, the names it
@@ -84,6 +127,38 @@ def plan(items: Sequence[object], defaults: Mapping[str, Any] | None, declared: 
     steps = [_step(i, raw, shared, named, declared) for i, raw in enumerate(items)]
     _refuse_unused_defaults(shared, steps, declared)
     return steps
+
+
+def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
+    """Each item's :class:`Each`: ``defaults`` (the call's values beside ``items``) under the item's own.
+    A call-wide fault (no items, too many, a ``ref`` or ``version`` beside them, a default no item takes) refuses the call."""
+    if not items or len(items) > MAX_ITEMS:
+        msg = f"invalid_argument: items takes 1 to {MAX_ITEMS} entries; send more in further calls"
+        raise InvalidArgumentError(msg, details={"argument": "items", "value": len(items)})
+    for name, why in (("ref", "send one `ref`, or `items` each with its own"), ("version", "each item carries its own `version`")):
+        if name in defaults:
+            msg = f"invalid_argument: {name} beside items: {why}"
+            raise InvalidArgumentError(msg, details={"argument": name})
+    model = _UpdateItem if verb == "update" else _DeleteItem
+    try:
+        model.model_validate(defaults)
+    except ValidationError as exc:
+        refusal = _invalid("", exc)
+        raise refusal from exc
+    return [_each(i, raw, defaults, model) for i, raw in enumerate(items)]
+
+
+def _each(index: int, raw: object, shared: Mapping[str, Any], model: type[_UpdateItem | _DeleteItem]) -> Each:
+    if not isinstance(raw, Mapping):
+        return Each(index, refusal=InvalidArgumentError(f"invalid_argument: items[{index}] is not an object"))
+    try:
+        item = model.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
+    except ValidationError as exc:
+        return Each(index, refusal=_invalid(f"items[{index}]", exc))
+    if item.ref is None:
+        msg = f"invalid_argument: items[{index}] has no ref"
+        return Each(index, refusal=InvalidArgumentError(msg, details={"argument": f"items[{index}].ref"}))
+    return Each(index, args={name: getattr(item, name) for name in item.model_fields_set})
 
 
 def order(steps: Sequence[Step]) -> tuple[list[int], dict[int, A2KayError]]:
@@ -224,10 +299,10 @@ def _invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
     first = exc.errors()[0]
     # A union of models adds the member's class name to the location (`attach.Attach.local_file`); a field is never capitalised.
     where = ".".join(str(p) for p in first["loc"] if not (isinstance(p, str) and p[:1].isupper()))
-    at = f"{argument}.{where}" if where else argument
+    at = f"{argument}.{where}" if argument and where else where or argument
     reason = "is not an argument an item takes" if first["type"] == "extra_forbidden" else first["msg"].lower()
     msg = f"invalid_argument: {at} {reason}"
     return InvalidArgumentError(msg, details={"argument": at})
 
 
-__all__ = ["MAX_ITEMS", "Step", "bind", "order", "plan"]
+__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "order", "plan", "plan_each"]

@@ -1,13 +1,13 @@
-"""A batch create's plan (ADR 0061): defaults merged per item, ``$name`` found and bound, the order."""
+"""A batch create's plan (ADR 0061), and an update or delete batch's (ADR 0070): defaults merged per item, names bound, the order."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.routers.entity_batch import MAX_ITEMS, bind, order, plan
+from a2kay.routers.entity_batch import MAX_ITEMS, bind, order, plan, plan_each
 from a2kay.wire.models import CreateBatchResult, CreateResult, ItemRefusal
 
 _FIELDS = {"observation": frozenset({"date", "derived_from", "attributed_to"}), "source": frozenset({"date", "derived_from"})}
@@ -122,3 +122,52 @@ def test_a_warning_every_written_item_earned_is_said_once_at_the_call(
 
     assert batch.warnings == call
     assert [r.warnings if isinstance(r, CreateResult) else None for r in batch.results] == items
+
+
+@pytest.mark.parametrize("verb", ["update", "delete"])
+@pytest.mark.parametrize(
+    ("items", "defaults", "argument"),
+    [
+        ([], {}, "items"),
+        ([{"ref": f"note/{i}"} for i in range(MAX_ITEMS + 1)], {}, "items"),
+        ([{"ref": "note/1"}], {"ref": "note/2"}, "ref"),
+        ([{"ref": "note/1"}], {"version": "v1"}, "version"),
+        ([{"ref": "note/1"}], {"colour": "red"}, "colour"),
+    ],
+    ids=["no items", "too many", "a single ref", "a shared version", "an argument no item takes"],
+)
+def test_a_fault_in_the_call_refuses_the_whole_each_batch(
+    verb: Literal["update", "delete"], items: list[Any], defaults: dict[str, Any], argument: str
+) -> None:
+    with pytest.raises(InvalidArgumentError) as refused:
+        plan_each(verb, items, defaults)
+    assert refused.value.details["argument"] == argument
+
+
+@pytest.mark.parametrize(
+    ("item", "message"),
+    [
+        ("note/1", "items[0] is not an object"),
+        ({"fields": {"a": 1}}, "items[0] has no ref"),
+        ({"ref": "note/1", "colour": "red"}, "items[0].colour is not an argument an item takes"),
+        ({"ref": "note/1", "edits": [{"old_string": "a"}]}, "items[0].edits.0.new_string field required"),
+    ],
+    ids=["not an object", "no ref", "an unknown argument", "a malformed edit"],
+)
+def test_a_fault_in_one_item_refuses_that_each_batch_item(item: object, message: str) -> None:
+    (only,) = plan_each("update", [item], {})
+    assert only.refusal is not None
+    assert message in str(only.refusal)
+
+
+def test_an_each_batch_items_own_values_win_over_the_calls() -> None:
+    items = [{"ref": "note/1"}, {"ref": "note/2", "fields": {"a": 2}, "force": False}]
+    first, second = plan_each("update", items, {"fields": {"a": 1}, "force": True})
+    assert first.args == {"ref": "note/1", "fields": {"a": 1}, "force": True}
+    assert second.args == {"ref": "note/2", "fields": {"a": 2}, "force": False}
+
+
+def test_a_delete_item_takes_only_a_ref_a_version_and_force() -> None:
+    (only,) = plan_each("delete", [{"ref": "note/1", "fields": {"a": 1}}], {})
+    assert only.refusal is not None
+    assert "fields" in str(only.refusal)

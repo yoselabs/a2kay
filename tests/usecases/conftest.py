@@ -16,7 +16,7 @@ import socket
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from a2effect.testing import envelope_of
@@ -323,17 +323,33 @@ class Agent:
     def prepare(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         """The arguments as the call sends them (STEPS.md "Tool calls")."""
         ref = args.get("ref")
-        out: dict[str, Any] = self.substitute(args, str(ref) if ref is not None else None)
-        members_only = tool == "update" and set(out) <= {"ref", "add", "remove"}
+        out: dict[str, Any] = self.substitute({k: v for k, v in args.items() if k != "items"}, str(ref) if ref is not None else None)
+        self._with_version(tool, out)
+        self._desk_files(out)
+        if "items" in args:
+            beside = frozenset(out)
+            out["items"] = [self._prepared_item(tool, item, beside) for item in args["items"] or []]
+        return out
+
+    def _prepared_item(self, tool: str, item: object, beside: frozenset[str]) -> object:
+        """One batch item as it is sent: its placeholders read against its own `ref`, its version added
+        (unless it, with the call's own arguments beside `items`, only adds or removes members)."""
+        if not isinstance(item, dict):
+            return item
+        ref = cast("dict[str, Any]", item).get("ref")
+        out: dict[str, Any] = self.substitute(cast("dict[str, Any]", item), str(ref) if ref is not None else None)
+        self._with_version(tool, out, beside)
+        self._desk_files(out)
+        return out
+
+    def _with_version(self, tool: str, out: dict[str, Any], beside: frozenset[str] = frozenset()) -> None:
+        """An `update` or `delete` of `out["ref"]` sent with no `version` gets the entity's current one."""
+        members_only = tool == "update" and set(out) | beside <= {"ref", "add", "remove"}
+        ref = out.get("ref")
         if tool in {"update", "delete"} and "version" not in out and ref is not None and not members_only:
             current = self.peek(str(ref))
             if "meta" in current:
                 out["version"] = current["meta"]["version"]
-        self._desk_files(out)
-        for item in out.get("items") or []:
-            if isinstance(item, dict):
-                self._desk_files(item)
-        return out
 
     def _desk_files(self, args: dict[str, Any]) -> None:
         """`attach` and `body_file` in `args`, a plain name or a `local_file`, pointed at the desk."""

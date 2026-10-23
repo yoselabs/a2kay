@@ -19,6 +19,10 @@ the file holds the reasons, the rejected options and the history.
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
 - [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds**: intro returns the owner, the kinds by group (names only), a find-first line, the kernel brief and a pointer; counts, recents, stats and engine rules leave it; a kind declares its own routes as data.
 
+## mcp-surface
+
+- [0070](0070-batch-update-and-delete.md) **Many updates or deletes are one update or delete call with items; each item its own result; one commit**: update and delete take items (up to 100), each its own ref, version and arguments; values beside items default every item; one commit; a bad or stale item refuses only itself.
+
 ## node-model
 
 - [0026](0026-everything-is-a-node-registered-kinds.md) **Everything is a node; all registered kinds (light↔heavy), no loose docs**: Every .md concept file is a node of a registered kind, heavy or light; there are no loose documents, and a new document type needs cheap kind registration.

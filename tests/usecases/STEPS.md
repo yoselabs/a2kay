@@ -24,7 +24,8 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
 - **Tool calls.** `the agent calls "{tool}" with:` sends the JSON as the tool's own arguments,
   so one step covers every argument a tool takes. Before sending:
   - an `update` or `delete` without `version` gets the entity's current version, except an `update` whose
-    arguments are only `ref`, `add` and `remove` (it needs none);
+    arguments are only `ref`, `add` and `remove` (it needs none); each of a batch's `items` likewise, its `ref`
+    and the call's own arguments beside `items` counting as its arguments;
   - `attach` or `body_file` as a bare name, or its `local_file` holding one (also in a batch's `items`),
     means the desk file of that name;
   - a `$` placeholder is replaced (see below).

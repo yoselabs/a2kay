@@ -131,10 +131,10 @@ class JobContext:
         return _run(cast("Awaitable[CreateResult]", self._entity.create(**kwargs)), self._job)
 
     def update(self, **kwargs: Any) -> WriteResult:
-        return _run(self._entity.update(**kwargs), self._job)
+        return _run(cast("Awaitable[WriteResult]", self._entity.update(**kwargs)), self._job)
 
     def delete(self, **kwargs: Any) -> DeleteResult:
-        return _run(self._entity.delete(**kwargs), self._job)
+        return _run(cast("Awaitable[DeleteResult]", self._entity.delete(**kwargs)), self._job)
 
     def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
         """One attachment's bytes, bounded by the attachment store cap (a job is not the wire)."""

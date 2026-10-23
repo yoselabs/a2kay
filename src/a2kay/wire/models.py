@@ -666,6 +666,13 @@ class CreateBatchResult(BaseModel):
         return cls(results=kept, warnings=shared)
 
 
+class ChangeBatchResult(BaseModel):
+    """What ``update(items=…)`` and ``delete(items=…)`` return: one entry per item, in the order sent: the
+    item's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`."""
+
+    results: list[WriteResult | DeleteResult | ItemRefusal]
+
+
 class FeedbackResult(BaseModel):
     """Result of a ``feedback`` write — the persisted friction report (feedback-loop).
 
@@ -1428,6 +1435,7 @@ __all__ = [
     "BodyFile",
     "BrokenRefRow",
     "Candidate",
+    "ChangeBatchResult",
     "CheckEntry",
     "ConstitutionSection",
     "ConstitutionSetResult",
