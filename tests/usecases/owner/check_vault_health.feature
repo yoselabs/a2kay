@@ -34,6 +34,22 @@ Feature: Check vault health
     And the output field "summary.escaped_quote" is "1"
 
   @bug:a2kay-6x01.28
+  Scenario: A warn whose tier is still open keeps doctor failing, beside work-down rows
+    Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Harbor weekly
+      started_at: 2026-10-06T10:00:00Z
+      ---
+      ## Summary
+      The pier ships on Friday.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.thread_missing" is "1"
+    And the exit code is "1"
+
+  @bug:a2kay-6x01.28
   Scenario: A shadowed name the entity says it means is no finding, and a finding that blocks fails doctor
     Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
       """
@@ -415,7 +431,7 @@ Feature: Check vault health
       Gauge 3 read 40 cm high.
       """
     And the owner runs "a2kay doctor"
-    Then the exit code is "0"
+    Then the exit code is "1"
     And the output contains "quote_not_found"
     And the output contains "gauge 3 reads fifty centimetres high"
     And the output contains "excerpt_missing"

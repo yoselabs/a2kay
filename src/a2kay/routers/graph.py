@@ -487,7 +487,7 @@ class GraphRouter(verb.Router):
         hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
         reaches the vault without a write — a hand edit, a migration, a pull — so this is how
         it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
-        Writes nothing. ``a2kay doctor`` exits 1 on a warn or block finding.
+        Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
         """
         report = await self.validate_vault()
         rows = list(report.schema_findings)

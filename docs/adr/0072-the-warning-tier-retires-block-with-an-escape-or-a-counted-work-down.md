@@ -25,13 +25,17 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    fix it now; refused with the fix. *confirm*: a suspicion; blocked unless the writer fixes it or records an escape (a
    named field, never free text where a closed set will do). *work-down*: data from before the rule; a counted `info` row
    in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
-2. **The doctor exits non-zero only for a `block` finding** (or a broken reference). `warn` and `info` rows are listed and
-   counted, and do not fail it. A vault holding only work-down lists exits 0.
+2. **The doctor does not fail on a work-down code; every other warn or block still fails it.** `cli.render.WORK_DOWN`
+   is the explicit set that exits 0: shadowed_name, source_lost, provenance_predates, job_kinds_missing, broken_ref,
+   waiting_link, unbound_link, escaped_quote, duplicate_body (the codes the table below decides as work-down, normalize or
+   removed; a test pins the set to the table). A broken reference still fails as before. `info` never fails. Every code
+   whose tier is open stays strict (a warn fails) until the owner's verdict lands in the table; relaxing the exit for it
+   is part of that ticket. A vault holding only work-down lists exits 0.
 3. **`shadowed_name` is *confirm* at write and *work-down* in the doctor.** An alias or handle a write adds that an entity in
-   a scope around the entity's parent also answers to (a title, alias, handle, id or `type/id`) hides it: from inside the
+   a scope around the entity's parent also answers to (a title, alias or handle; an id alone is not a name) hides it: from inside the
    scope the name means the inner one. The write is refused (`validation_failed`, finding `shadowed_name`, `name`, `hides`)
-   unless the entity lists the name in its `shadows` field (a set of strings, on every kind, matched as a link folds a
-   name). The refusal's message says so: "pick another name, or if hiding it is intended add 'X' to shadows". Every verb
+   unless the entity lists the name in its `shadows` field (a set of strings, on every kind, compared case-folded exactly
+   as links resolve: whitespace runs, hyphens, underscores and trailing punctuation are not folded). The refusal's message says so: "pick another name, or if hiding it is intended add 'X' to shadows". Every verb
    that can make the collision runs the check: `create` and its `items`, `update` and its `items` (alias added through
    `add` or `fields`, an old title kept as an alias by a rename, a move that changes the parent and with it the scope and
    the numbered handle). An alias the entity already held is not re-judged by an update that does not move it. An entity
@@ -72,7 +76,11 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
 
 ## Consequences
 
-- The doctor's exit code means "something blocks". The numbers on the work-down rows are the owner's list.
+- The doctor's exit code means "something that is not a work-down list is wrong". The numbers on the work-down rows are the
+  owner's list.
+- Known gaps: `files/reid.py`, direct file edits, migrations and the frontmatter an `attach` or `body_file` write brings
+  skip the write check; the doctor counts what they leave as info. A `shadows` entry can be removed later without
+  re-judging, and a stale entry (naming nothing hidden any more) is accepted silently.
 - `shadows` is on every kind (the `base` fields), so a hiding alias is the only name collision with an escape; a duplicate
   alias in one scope has none, because there the link is ambiguous, not merely hidden.
 - A move or a rename can now be refused for a name the entity already held, when the new scope makes it hide something; the

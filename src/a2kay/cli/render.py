@@ -54,6 +54,23 @@ def render_error(exc: AppError) -> int:
     return BUG_EXIT if code is None else code
 
 
+#: Doctor findings that never fail it (ADR 0072): work-down lists, what a write normalizes, what is removed.
+#: Every other warn keeps failing until its verdict is in the ADR's table.
+WORK_DOWN = frozenset(
+    {
+        "shadowed_name",
+        "source_lost",
+        "provenance_predates",
+        "job_kinds_missing",
+        "broken_ref",
+        "waiting_link",
+        "unbound_link",
+        "escaped_quote",
+        "duplicate_body",
+    }
+)
+
+
 def exit_for(verb: tuple[str, str], payload: Any) -> int:
     """Non-zero when an owner command found something to fix, so scripts can act on it."""
     found: dict[str, Any] = payload if isinstance(payload, dict) else {}
@@ -63,7 +80,7 @@ def exit_for(verb: tuple[str, str], payload: Any) -> int:
         return 1 if found.get("problems") else 0
     if verb == ("graph", "doctor"):
         findings: list[dict[str, Any]] = found.get("schema_findings") or []
-        failing = [f for f in findings if f.get("severity") == "block"]
+        failing = [f for f in findings if f.get("severity") in {"warn", "block"} and f.get("check") not in WORK_DOWN]
         return 1 if failing or found.get("broken_refs") else 0
     return 0
 
@@ -88,4 +105,4 @@ def print_server_result(verb: tuple[str, str], *, is_error: bool, structured: An
     return exit_for(verb, payload)
 
 
-__all__ = ["BUG_EXIT", "exit_for", "print_server_result", "render", "render_error"]
+__all__ = ["BUG_EXIT", "WORK_DOWN", "exit_for", "print_server_result", "render", "render_error"]

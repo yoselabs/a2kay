@@ -651,12 +651,39 @@ Feature: Record a decision and link it to what it chose
     When the agent calls "update" with:
       """
       {"items": [
-        {"ref": "decision/1", "add": {"aliases": ["Harbor migration"]}},
+        {"ref": "decision/1", "add": {"aliases": ["Robin Vale"]}},
         {"ref": "decision/2", "add": {"aliases": ["Lamp choice"]}}
       ]}
       """
     Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.0.message" contains "add 'Robin Vale' to shadows"
     And the result field "results.1.ref" is "decision/2"
+
+  @bug:a2kay-6x01.28
+  Scenario: A name the entity already lists in shadows is not judged again, and a name it lacks still is, when an update replaces its aliases
+    Given the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt buoys", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin", "shadows": ["Harbor migration"]}, "body": "Notes.\n"}
+      """
+    And the agent has read "decision/1"
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "version": "$version_read", "fields": {"aliases": ["Harbor migration", "Robin Vale"]}, "replace": ["aliases"]}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "shadowed_name", "name": "Robin Vale", "hides": ["person/robin"]}]}}
+      """
+    And the refusal field "message" does not contain "Harbor migration"
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "version": "$version_read", "fields": {"aliases": ["Harbor migration", "Robin Vale"], "shadows": ["Harbor migration", "Robin Vale"]}, "replace": ["aliases", "shadows"]}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"aliases": ["Harbor migration", "Robin Vale"]}}
+      """
 
   @bug:a2kay-6x01.28
   Scenario: A rename that keeps the old title as an alias is refused when that title hides a name, and goes through with the escape
