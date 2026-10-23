@@ -27,7 +27,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
-from a2kay.services.discovery import field_definition, required_when
+from a2kay.services.discovery import ESCAPE_FIELDS, field_definition, required_when
 from a2kay.services.validation import ValidationService, schema_findings
 from a2kay.wire.models import (
     CheckEntry,
@@ -61,7 +61,11 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         file_pattern=schema.file_pattern,
         root_pattern=schema.root_pattern,
         shape=schema.shape,
-        fields=[field_definition(f, required_when=required_when(schema, f.name)) for f in schema.fields if not f.aspects],
+        fields=[
+            field_definition(f, required_when=required_when(schema, f.name))
+            for f in schema.fields
+            if not f.aspects and f.name not in ESCAPE_FIELDS
+        ],
         time=list(schema.time_fields),
         summary=list(schema.summary),
         unique=list(schema.unique),

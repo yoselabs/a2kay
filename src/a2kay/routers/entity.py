@@ -68,7 +68,15 @@ from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change,
 from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
-from a2kay.services.content_checks import alias_clashes, body_digest, normalized_title, twin_findings
+from a2kay.services.content_checks import (
+    alias_clashes,
+    body_digest,
+    intended_shadows,
+    names_of,
+    normalized_title,
+    shadow_clashes,
+    twin_findings,
+)
 from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, span_of, twin_warnings
 from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
@@ -497,6 +505,9 @@ class EntityRouter(EntityHelpers, verb.Router):
             names += [label] if (label := schema.handle_label(self._graph.max_handle(str(parent)) + 1)) else []
         clashes = {name: self._answering(name, scope, mine, visibility) for name in dict.fromkeys(names)}
         findings += alias_clashes(clashes, scope)
+        outer = self._outer_scopes(parent, visibility)
+        hiding = {name: self._answering_around(name, outer, mine, visibility) for name in clashes}
+        findings += shadow_clashes(hiding, scope, intended_shadows(fields.get("shadows")))
         if findings:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
 
@@ -504,6 +515,26 @@ class EntityRouter(EntityHelpers, verb.Router):
         """The entities in ``scope`` other than ``mine`` that answer to ``name``."""
         found = self._graph.nodes_named(name, visibility=visibility)
         return {n.anchor for n in found if n.anchor != mine and self._scope_of(n.uri) == scope}
+
+    def _outer_scopes(self, parent: EntityURI | None, visibility: Visibility) -> set[str]:
+        """The scopes around the one ``parent`` makes: the scopes of its ancestors, up to the vault root (``""``)."""
+        if parent is None:
+            return set()
+        return {"", *(n.anchor for n in self._graph.ancestors(str(parent), visibility=visibility) if n.anchor != parent.anchor)}
+
+    def _answering_around(self, name: str, outer: set[str], mine: str | None, visibility: Visibility) -> set[str]:
+        """The entities in a scope of ``outer`` other than ``mine`` that answer to ``name``: the ones it would hide."""
+        if not outer:
+            return set()
+        key = resolution_key(name).casefold()
+        found = [n for n in self._graph.nodes_named(name, visibility=visibility) if n.anchor != mine and self._scope_of(n.uri) in outer]
+        # The doctor's notion: a title, alias or handle; a bare id that spells the name is not a name it answers to.
+        return {
+            n.anchor
+            for n in found
+            if key
+            in {resolution_key(w).casefold() for w in names_of(self._store.get(parse_uri(n.uri)), self._ontology.schemas.get(n.type))}
+        }
 
     def _scope_of(self, uri: str) -> str:
         """The scope an entity's names sit in: its parent's ref, ``""`` at the vault root."""
@@ -701,9 +732,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             if "aliases" in plan.sent or "aliases" in patch.adding or new_parent is not None:
                 held = plan.sent.get("aliases", current.fields.get("aliases"))
                 aliases = [*_alias_list(held), *_alias_list(patch.adding.get("aliases"))]
+                shadows = [*_alias_list(plan.sent.get("shadows", current.fields.get("shadows"))), *_alias_list(patch.adding.get("shadows"))]
                 where = new_parent if new_parent is not None else current.parent
                 self._refuse_name_clashes(
-                    address.type, current, title=None, fields={"aliases": aliases}, parent=where, visibility=visibility
+                    address.type, current, title=None, fields={"aliases": aliases, "shadows": shadows}, parent=where, visibility=visibility
                 )
             changed, earned = self._apply_update(
                 address,

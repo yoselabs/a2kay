@@ -48,6 +48,7 @@ the file holds the reasons, the rejected options and the history.
 - [0062](0062-an-observation-names-its-source-or-says-it-is-lost.md) **An observation names its source, or says honestly that the source is lost**: An observation holds exactly one of derived_from (cite the record) and source_lost (a short reason); neither or both is refused; the doctor lists source_lost ones as info.
 - [0063](0063-conversation-kind.md) **A conversation is one kind; call, meeting, chat and email are its medium**: The kind `call` becomes `conversation` with a `medium` (call, meeting, chat, email); a chat or email thread is one, a dictation stays an inbox item; vault format 6.
 - [0065](0065-a-judgement-names-its-record.md) **A judgement names its record; an excerpt names the passage; a conversation goes in finished**: judgements cite a record or say source_lost; entities carry excerpts {record, at, quote}; a conversation goes in finished, keyed by channel and thread, a fuller one replacing it; vault format 7.
+- [0072](0072-the-warning-tier-retires-block-with-an-escape-or-a-counted-work-down.md) **The warning tier retires — a finding blocks the write (with an honest escape) or is a counted work-down item**: No warn tier: a finding blocks the write, or blocks unless the writer records an escape, or is a counted work-down list. The doctor fails only on a block; a shadowed name needs shadows.
 
 ## process
 

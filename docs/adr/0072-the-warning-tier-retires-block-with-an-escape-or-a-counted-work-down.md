@@ -1,0 +1,92 @@
+---
+id: 0072
+title: The warning tier retires — a finding blocks the write (with an honest escape) or is a counted work-down item
+statement: No warn tier: a finding blocks the write, or blocks unless the writer records an escape, or is a counted work-down list. The doctor fails only on a block; a shadowed name needs shadows.
+concerns: [ontology]
+status: accepted
+decided_by: owner
+updated: 2026-10-23
+---
+
+# 0072 — The warning tier retires: block with an escape, or a counted work-down
+
+## Context
+
+The owner reads no warnings or info (2026-10-20), so a warning is a rule nobody sees. The Mac deploy (2026-10-21) had the
+doctor exit 1 with zero blocking findings: `exit_for` failed on `warn`, the summary said nothing blocked, and the 596
+`thread_missing`, 129 `excerpt_missing` and one `shadowed_name` could not be worked down by anyone because they were
+neither errors nor lists. The test for a tier is not "is it fixable" but two questions: is a2kay certain the data is wrong,
+and can the writer fix it now? A warning was a2kay saying "I am not sure"; the strict answer to doubt is making the writer
+say "I checked", recorded, not saying nothing. Old data is a different axis: it never fails someone else's write.
+
+## Decision
+
+1. **Four tiers, no warn.** *normalize*: one possible fix, applied at write, no finding. *block*: certain, the writer can
+   fix it now; refused with the fix. *confirm*: a suspicion; blocked unless the writer fixes it or records an escape (a
+   named field, never free text where a closed set will do). *work-down*: data from before the rule; a counted `info` row
+   in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
+2. **The doctor exits non-zero only for a `block` finding** (or a broken reference). `warn` and `info` rows are listed and
+   counted, and do not fail it. A vault holding only work-down lists exits 0.
+3. **`shadowed_name` is *confirm* at write and *work-down* in the doctor.** An alias or handle a write adds that an entity in
+   a scope around the entity's parent also answers to (a title, alias, handle, id or `type/id`) hides it: from inside the
+   scope the name means the inner one. The write is refused (`validation_failed`, finding `shadowed_name`, `name`, `hides`)
+   unless the entity lists the name in its `shadows` field (a set of strings, on every kind, matched as a link folds a
+   name). The refusal's message says so: "pick another name, or if hiding it is intended add 'X' to shadows". Every verb
+   that can make the collision runs the check: `create` and its `items`, `update` and its `items` (alias added through
+   `add` or `fields`, an old title kept as an alias by a rename, a move that changes the parent and with it the scope and
+   the numbered handle). An alias the entity already held is not re-judged by an update that does not move it. An entity
+   already holding a shadow is one `info` row in the doctor (`summary.shadowed_name`) until it lists the name in `shadows`
+   or drops it.
+4. **The table.** "Now" is what is built; "decided" is the tier the owner's verdicts (2026-10-20, bead comments of
+   a2kay-6x01.28) and the review of 2026-10-21 reach, where they agree. A code in the last group has a verdict that the
+   review contradicts, or none: it keeps its tier until the owner answers the open question.
+
+   | code | now (write / doctor) | decided tier | escape |
+   |---|---|---|---|
+   | required_field, body_policy, relation_as_field, link_format, link_target, not_an_option, duplicate_member, undeclared_field, invalid_status, invalid_value, missing_section, wrong_type, link_not_found, title_markup, path_link, link_label_mismatch, known_key_in_extra, invalid_id, plugin_not_installed, field_type_clash, frontmatter_parse | block / block | block | none; the refusal names the fix. `body_policy`: the condition's `body: optional`. |
+   | duplicate_entity | block / block | block | update the twin instead; `find` first |
+   | duplicate_alias | block / block | block | pick another name |
+   | **shadowed_name** | **block at write / info** | **confirm at write, work-down in the doctor** | **`shadows: [name]` on the entity** |
+   | source_lost | info / info | work-down | the reason is the entity's own statement |
+   | provenance_predates | info / info | work-down | the migration's stamp; replace it with a record or a reason |
+   | job_kinds_missing | info / info | work-down | register the kind |
+   | type_coerce | doctor only, warn | block + work-down | fix the value; a write that sends one is `wrong_type` |
+   | schema_drift | doctor only, warn | block after migrate | `a2kay migrate` |
+   | type_mismatch, schema_shape_mismatch | doctor only, warn | block | fix the path or the schema |
+   | id_written_twice | doctor only, warn | normalize | drop the copy; the file name holds the id |
+   | broken_ref, waiting_link, unbound_link | warn / warn | work-down (pending older than a window is listed) | a forward link is a supported flow |
+   | escaped_quote | doctor only, warn | normalize at write, no finding | none needed |
+   | near_duplicate | warn after the write / warn | confirm | `same_as` or `distinct_from` (a2kay-6x01.25) |
+   | quote_not_found | warn / warn | confirm | fix the quote, or mark it translated or paraphrased |
+   | duplicate_body | warn after the write / warn | removed | a template body is legitimate |
+   | expired | doctor only, warn | open question | |
+   | novelty_unchecked | warn / n.a. | open question | |
+   | composition_unknown_type, pattern_cardinality_mismatch | ontology load, warn | open question | |
+   | thread_missing | doctor only, warn | open question: block new call or meeting writes + backfill, or not gating calls | `thread` or `thread_unknown` with why, if it gates |
+   | excerpt_missing | doctor only, warn | open question: block new judgements citing a conversation, or only observations | an excerpt or `no_excerpt` with why |
+   | unresolved_deictic | doctor only, warn | open question: block new titles, or only observation titles (about 70 % false on assessments) | rewrite, or acknowledge |
+   | unplaced_file | doctor only, warn | open question: normalize has no unique fix | |
+
+   Retiring a row of the last three groups is its own ticket: each needs the owner's answer first, a backfill step for the
+   old data, and the escape as a closed set.
+
+## Consequences
+
+- The doctor's exit code means "something blocks". The numbers on the work-down rows are the owner's list.
+- `shadows` is on every kind (the `base` fields), so a hiding alias is the only name collision with an escape; a duplicate
+  alias in one scope has none, because there the link is ambiguous, not merely hidden.
+- A move or a rename can now be refused for a name the entity already held, when the new scope makes it hide something; the
+  refusal names the name and the entity it hides.
+- A bare `shadows` entry does not say why. If it turns into a stamp, make the reason part of the field (as `source_lost`
+  has become), not before there is a measure.
+
+## Rejected
+
+- Keeping `warn` for "advice": it is the rule nobody sees (the owner's reading).
+- Blocking every shadowed name with no escape: a project's own alias for a person's team name is sometimes exactly what the
+  author means.
+- Failing the doctor on the existing shadowed name: an old entity is never someone else's refusal.
+
+## History
+
+- 2026-10-23: accepted with a2kay-6x01.28 for `shadowed_name` and the doctor's exit code; the other tiers are the table.

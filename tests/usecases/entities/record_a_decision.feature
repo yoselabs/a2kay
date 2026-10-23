@@ -579,3 +579,149 @@ Feature: Record a decision and link it to what it chose
       """
     Then the call is refused with "validation_failed"
     And the refusal field "message" contains "p.n"
+
+  @bug:a2kay-6x01.28
+  Scenario: An alias that hides a name outside the project is refused, and goes through when the entity says it is intended
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt buoys", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin", "aliases": ["Harbor migration"]}, "body": "Notes on Adopt buoys.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "shadowed_name", "name": "Harbor migration", "hides": ["project/7"]}]}}
+      """
+    And the refusal field "message" contains "add 'Harbor migration' to shadows"
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt buoys", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin", "aliases": ["Harbor migration"], "shadows": ["harbor migration"]}, "body": "Notes on Adopt buoys.\n"}
+      """
+    Then the result field "ref" is "decision/1"
+    And the entity "decision/1" matches:
+      """
+      {"fields": {"aliases": ["Harbor migration"], "shadows": ["harbor migration"]}}
+      """
+
+  @bug:a2kay-6x01.28
+  Scenario Outline: Adding a hiding alias to a decision is refused whichever way the update spells it, and the escape is read from the same call
+    Given a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And the agent has read "decision/1"
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "version": "$version_read", <alias>}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "shadowed_name", "name": "Harbor migration", "hides": ["project/7"]}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "version": "$version_read", <escaped>}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"aliases": ["Harbor migration"], "shadows": ["Harbor migration"]}}
+      """
+
+    Examples:
+      | alias                                                               | escaped                                                                                                               |
+      | "add": {"aliases": ["Harbor migration"]}                            | "add": {"aliases": ["Harbor migration"], "shadows": ["Harbor migration"]}                                             |
+      | "fields": {"aliases": ["Harbor migration"]}, "replace": ["aliases"] | "fields": {"aliases": ["Harbor migration"], "shadows": ["Harbor migration"]}, "replace": ["aliases", "shadows"]       |
+
+  @bug:a2kay-6x01.28
+  Scenario: A batch refuses only the item that hides a name, in create and in update alike
+    When the agent calls "create" with:
+      """
+      {
+        "type": "decision", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"},
+        "items": [
+          {"title": "Adopt buoys", "fields": {"aliases": ["Harbor migration"]}, "body": "Notes.\n"},
+          {"title": "Adopt gauges", "fields": {"aliases": ["Gauge choice"]}, "body": "Notes.\n"},
+          {"title": "Adopt lamps", "fields": {"aliases": ["Harbor migration"], "shadows": ["Harbor migration"]}, "body": "Notes.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "decision/1"
+    And the result field "results.2.ref" is "decision/2"
+    When the agent calls "update" with:
+      """
+      {"items": [
+        {"ref": "decision/1", "add": {"aliases": ["Harbor migration"]}},
+        {"ref": "decision/2", "add": {"aliases": ["Lamp choice"]}}
+      ]}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "decision/2"
+
+  @bug:a2kay-6x01.28
+  Scenario: A rename that keeps the old title as an alias is refused when that title hides a name, and goes through with the escape
+    Given a source "Buoy plan" with:
+      """
+      {"id": "buoy-plan"}
+      """
+    And a decision "Buoy plan" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}, "body": "Follows [[Buoy plan]].\n"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "title": "Buoy plan, second draft"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "shadowed_name", "name": "Buoy plan", "hides": ["source/buoy-plan"]}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "title": "Buoy plan, second draft", "add": {"shadows": ["Buoy plan"]}}
+      """
+    Then the entity "decision/1" field "title" is "Buoy plan, second draft"
+
+  @bug:a2kay-6x01.28
+  Scenario: A decision whose numbered handle would hide a name outside is refused on create and on move, and goes through with the escape
+    Given a source "ADR 0002" with:
+      """
+      {"id": "adr-two"}
+      """
+    And a project "Pier works" with id "14" and body:
+      """
+      ## Plan
+      Build the pier.
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And a decision "Pour the pier" with:
+      """
+      {"parent": "project/14", "fields": {"decided_by": "person/robin"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Pave the pier", "parent": "project/14", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "shadowed_name", "name": "ADR 0002", "hides": ["source/adr-two"]}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "parent": "project/14"}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "parent": "project/14", "add": {"shadows": ["ADR 0002"]}}
+      """
+    Then the entity "decision/1" field "handle" is "ADR 0002"

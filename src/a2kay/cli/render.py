@@ -63,7 +63,7 @@ def exit_for(verb: tuple[str, str], payload: Any) -> int:
         return 1 if found.get("problems") else 0
     if verb == ("graph", "doctor"):
         findings: list[dict[str, Any]] = found.get("schema_findings") or []
-        failing = [f for f in findings if f.get("severity") in {"warn", "block"}]
+        failing = [f for f in findings if f.get("severity") == "block"]
         return 1 if failing or found.get("broken_refs") else 0
     return 0
 

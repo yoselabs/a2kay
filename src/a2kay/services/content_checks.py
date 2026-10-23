@@ -406,6 +406,31 @@ def alias_clashes(added: Mapping[str, Collection[str]], scope: str) -> list[Find
     return out
 
 
+def intended_shadows(value: object) -> frozenset[str]:
+    """The names an entity says it hides on purpose (its ``shadows`` field), folded as a link resolves them."""
+    items = value if isinstance(value, (list, tuple, set, frozenset)) else [value]
+    return frozenset(resolution_key(i).casefold() for i in items if isinstance(i, str) and i.strip())
+
+
+def shadow_clashes(added: Mapping[str, Collection[str]], scope: str, intended: Collection[str]) -> list[Finding]:
+    """``shadowed_name`` for each alias or handle a write adds that an entity in a scope around ``scope``
+    also answers to (ADR 0050, 0072): from inside ``scope`` the name would stop meaning that one. The
+    writer who means it names the name in ``shadows``. ``added`` maps each new name to the outer anchors
+    holding it; ``intended`` is the folded ``shadows`` set."""
+    out: list[Finding] = []
+    where = scope or "the vault root"
+    for name, hidden in added.items():
+        if not hidden or resolution_key(name).casefold() in intended:
+            continue
+        refs = ", ".join(sorted(hidden)[:5])
+        reason = (
+            f"aliases: {name!r} would hide {refs}, which answers to it outside {where}; "
+            f"pick another name, or if hiding it is intended add {name!r} to shadows"
+        )
+        out.append(Finding("shadowed_name", reason, field="aliases", facts={"name": name, "hides": sorted(hidden)[:5]}))
+    return out
+
+
 # --- the doctor's cross-entity pass ------------------------------------------------------
 
 
@@ -480,7 +505,10 @@ def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType])
             )
     for entity in entities:
         outer = around(scope_of[short_ref(entity)])
+        intended = intended_shadows(entity.fields.get("shadows"))
         for key, name in _given_keys(entity, schemas.get(entity.type)).items():
+            if key in intended:
+                continue
             hidden = sorted({short_ref(e) for o in outer for e in answers.get((o, key), ()) if e is not entity})
             if hidden:
                 where = scope_of[short_ref(entity)] or "the vault"
@@ -591,6 +619,7 @@ __all__ = [
     "entity_findings",
     "extra_known_keys",
     "handle_label",
+    "intended_shadows",
     "link_anchors",
     "name_findings",
     "name_keys",
@@ -599,6 +628,7 @@ __all__ = [
     "near_duplicates",
     "normalized_title",
     "path_links",
+    "shadow_clashes",
     "short_ref",
     "sources_lost",
     "title_overlap",

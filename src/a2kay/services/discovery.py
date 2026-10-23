@@ -298,7 +298,7 @@ def kind_structure(
         fields=[
             field_definition(f, required_when=required_when(schema, f.name))
             for f in schema.fields
-            if not f.aspects and not (omit_base and f.inherited)
+            if not f.aspects and not (omit_base and f.inherited) and f.name not in ESCAPE_FIELDS
         ],
         parents=parents or None,
         children=children or None,
@@ -396,6 +396,10 @@ def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None)
         fields=[field_definition(f) for f in spec.fields] if spec.fields else None,
     )
 
+
+#: Escape fields a refusal names at the moment they are needed (``shadows``, ADR 0072): every kind has
+#: them, no kind's contract spends bytes on them (the per-kind budget is 5,120 B).
+ESCAPE_FIELDS = frozenset({"shadows"})
 
 #: Where an inherited field comes from: the core ``base`` definition every kind inherits.
 _BASE = "base"

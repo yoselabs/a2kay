@@ -17,6 +17,57 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
+  @bug:a2kay-6x01.28
+  Scenario: A vault whose findings are only work-down lists passes doctor, each counted
+    Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Pier notes
+      aliases: [Harbor migration]
+      ---
+      The crew said \"the pier is done\" on Friday.
+      """
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    And the output field "summary.shadowed_name" is "1"
+    And the output field "summary.escaped_quote" is "1"
+
+  @bug:a2kay-6x01.28
+  Scenario: A shadowed name the entity says it means is no finding, and a finding that blocks fails doctor
+    Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Pier notes
+      aliases: [Harbor migration]
+      shadows: [Harbor migration]
+      ---
+      The pier is done.
+      """
+    And the owner puts the file "Projects/8/docs/quay.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Quay notes
+      aliases: [T12]
+      ---
+      The quay is done.
+      """
+    And the owner puts the file "Projects/8/docs/berth.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Berth notes
+      aliases: [T12]
+      ---
+      The berth is done.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.shadowed_name" is not set
+    And the output field "summary.duplicate_alias" is "1"
+    And the exit code is "1"
+
   @net @subprocess
   Scenario: Beside a running server, doctor still runs and status reports the server and its history
     Given the vault is served over HTTP
@@ -364,7 +415,7 @@ Feature: Check vault health
       Gauge 3 read 40 cm high.
       """
     And the owner runs "a2kay doctor"
-    Then the exit code is "1"
+    Then the exit code is "0"
     And the output contains "quote_not_found"
     And the output contains "gauge 3 reads fifty centimetres high"
     And the output contains "excerpt_missing"

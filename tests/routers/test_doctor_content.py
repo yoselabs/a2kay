@@ -206,7 +206,7 @@ def test_an_alias_inside_a_project_that_hides_a_name_outside_is_found(tmp_path: 
     (finding,) = _of(report, "shadowed_name")
     assert "doc/supplier" in finding.reason
     assert "org/1" in finding.reason
-    assert finding.severity == "warn"
+    assert finding.severity == "info"  # a work-down item: counted, never a failing exit (ADR 0072)
 
 
 def test_a_title_inside_a_project_like_one_outside_is_no_shadowing(tmp_path: Path) -> None:

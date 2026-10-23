@@ -133,7 +133,10 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # The same long body under two entities of a kind: a template body is no crime. Advice only.
     "duplicate_body": "warn",
     "duplicate_alias": "block",  # an alias or handle a second entity in the scope already answers to (ADR 0050)
-    "shadowed_name": "warn",  # an alias or handle inside a scope hides one outside it: doctor-only advice (ADR 0050)
+    # An alias or handle that hides one in a scope around it: a write refuses it unless the entity lists the
+    # name in `shadows` (explicit `block` at write, ADR 0072); an entity already holding one is a counted
+    # work-down item for the doctor. Info.
+    "shadowed_name": "info",
     # A supplied id that is not what the kind's `id.type` says an id is (ADR 0050).
     "invalid_id": "block",
     # A write names a field of a plugin the vault no longer has (ADR 0042 item 11): its fields are

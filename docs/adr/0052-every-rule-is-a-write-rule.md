@@ -83,3 +83,4 @@ must not be able to write anything that breaks its own rules.
   warnings into write rules; narrows [[0050-identity-is-global-per-kind-handles-are-per-parent]]'s `shadowed_name` to
   aliases and handles and makes its `duplicate_alias` a refusal for what a write adds; amends
   [[0029-two-layer-validation-jsonschema-ratchet]] (`body_policy` and the content checks block at write and at the gate).
+- 2026-10-23: amended by [[0072-the-warning-tier-retires-block-with-an-escape-or-a-counted-work-down]]: `shadowed_name` is no longer doctor-only; a write that adds a hiding alias or handle is refused unless the entity lists the name in `shadows`, and the doctor lists the old ones as info.

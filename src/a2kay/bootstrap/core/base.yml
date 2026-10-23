@@ -11,6 +11,11 @@ fields:
   - name: aliases
     type: set[string]
     required: false
+  # Names in `aliases` (or the handle) that this entity means to hide from an entity in a scope
+  # around it. A write that adds such a name is refused unless it is listed here (ADR 0072).
+  - name: shadows
+    type: set[string]
+    required: false
   - name: legal_name
     type: string
     required: false
