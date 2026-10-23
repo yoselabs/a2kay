@@ -82,10 +82,10 @@ MODELS = {
     # The onnx-community export declares no licence on its card or in its tags (checked
     # 2026-10-21). The model it converts, BAAI/bge-reranker-v2-m3, is Apache-2.0, which allows
     # redistributing a converted copy, and a conversion carries the base model's licence.
-    # Read to 384 tokens, not the 512 it is trained at: the eval's passages are short (blind to
-    # this) and the realistic bench (60 pairs of 600-1100 characters) took 9.4 s at 384, 7.8 s at
-    # 256, 10 s at 512; only the best dozen reach it (a2kay-6x01.34).
-    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_int8.onnx", max_tokens=384, warm_pairs=12),
+    # Read to 256 tokens, not the 512 it is trained at: on the long retrieval corpus (chunks as long as
+    # real ones, half of the pairs over 256 tokens) nDCG@10 is 0.8095 at 256, 0.8100 at 384, 0.8114 at
+    # 512, and a find takes p50 2.0 s, 2.7 s, 2.8 s; only the best dozen reach it (a2kay-6x01.42, ADR 0069).
+    "bge-reranker-v2-m3": RerankModel("onnx-community/bge-reranker-v2-m3-ONNX", "onnx/model_int8.onnx", max_tokens=256, warm_pairs=12),
     # The first stage: Apache-2.0 (card), 118M, mMARCO-trained (RU included); the 113 MiB int8 graph
     # of the CPU family. The repository's arm64, avx512 and avx512_vnni files are the same bytes.
     "mmarco-mminilm": RerankModel(

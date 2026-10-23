@@ -263,14 +263,14 @@ def test_the_warm_up_state_is_off_warming_ready_or_failed(monkeypatch: pytest.Mo
 
 
 def test_the_reranker_reads_a_passage_at_the_length_the_cascade_can_afford() -> None:
-    """bge reads 384 tokens, not the 512 it is trained at nor the embedder's 2048 (a2kay-6x01.34).
+    """bge reads 256 tokens, not the 512 it is trained at nor the embedder's 2048 (a2kay-6x01.42).
 
-    Cost grows with the square, and a chunk runs to ~1,100 characters (some 300 tokens): on the
-    realistic bench 60 pairs took 10 s at 512, 9.4 s at 384, 7.8 s at 256, and the eval (short
-    passages) cannot tell them apart. Only the best dozen reach bge now, so it keeps most of a
-    chunk; the first stage, which reads every candidate, stops at 256.
+    Cost grows with the square, and a chunk runs to ~1,100 characters (some 300 tokens): half of the
+    long retrieval corpus's pairs run over 256, and cutting them there costs 0.0005 nDCG@10 against
+    384 and saves 0.8 s of a find's 2.7 s (docs/research/2026-10-rerank-latency.md, round 5). Only the
+    best dozen reach bge; the first stage, which reads every candidate, also stops at 256.
     """
-    assert rerank.MODELS[rerank.DEFAULT].max_tokens == 384
+    assert rerank.MODELS[rerank.DEFAULT].max_tokens == 256
     assert rerank.MODELS["mmarco-mminilm"].max_tokens == 256
 
 
