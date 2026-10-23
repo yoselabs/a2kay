@@ -21,6 +21,59 @@ the change, bge-small-en-v1.5, no reranker) is in git history (`20c15af`, re-rec
   of the same code at load ~10 gave p50 447 / p95 582 ms.
 - **Full data.** `baseline.json` beside this file.
 
+## Re-recorded at the two-stage rerank (2026-10-23, a2kay-n0jy)
+
+`baseline.json` and the report at the end of this file now hold the short corpus as `8255a43`
+ranks it (before: `d18435c`, 2026-10-08, the torch reranker on the Mac). The corpus, the 108 query ids and
+the judgments are the same (three query texts were reworded, below); what moved is
+the ranking, by accepted changes only: the reranker as ONNX int8 at 512 tokens (`d93b33a`), then
+the two-stage cascade of ADR 0069 (`fc5565c`, bge at 256 tokens from `1cd39f7`), with the lean
+first intro (ADR 0068) and the miss behaviour (ADR 0060: question words dropped before terms are
+counted) on the way. ADR 0069 already states the cost: nDCG@10 0.856 to 0.858 at the cascade,
+against 0.874 for the single stage.
+
+Devbox (Ryzen 9 9950X3D, 4 onnxruntime threads), real models, warm, `uv run python -m
+evals.retrieval`. Load average 1.29 at start, 6.89 at end; other jobs ran on the box meanwhile
+(it was 14 a few minutes after), so the latencies are not comparable with the old ones or with each
+other: compare quality only. Quality is deterministic.
+
+The path in three steps, nDCG@10 by category (the middle column is a run of `fc5565c^`, the
+single-stage int8 reranker at 512 tokens, the commit before the cascade, on the same queries):
+
+| category | n | recorded 2026-10-08 (torch) | single stage int8 | now, two stages | change |
+|---|---:|---:|---:|---:|---:|
+| exact_id | 10 | 0.890 | 0.890 | 0.890 | 0.000 |
+| exact_phrase | 10 | 0.876 | 0.876 | 0.876 | 0.000 |
+| keyword | 12 | 0.892 | 0.893 | 0.886 | -0.006 |
+| paraphrase | 14 | 0.849 | 0.841 | 0.782 | **-0.067** |
+| crosslingual | 19 | 0.946 | 0.934 | 0.936 | -0.011 |
+| name_script | 6 | 0.978 | 0.982 | 0.974 | -0.004 |
+| fuzzy_decision | 11 | 0.836 | 0.823 | 0.818 | -0.018 |
+| multihop | 8 | 0.839 | 0.836 | 0.830 | -0.009 |
+| recency | 8 | 0.658 | 0.646 | 0.563 | **-0.096** |
+| decoy | 10 | 0.981 | 0.975 | 0.967 | -0.014 |
+| **overall** | 108 | 0.881 | 0.874 | 0.858 | -0.022 |
+| Recall@20 | 108 | 0.952 | 0.950 | 0.951 | -0.001 |
+| MRR | 108 | 0.915 | 0.915 | 0.903 | -0.012 |
+
+Where the points went:
+
+- **Torch to ONNX int8 at 512 tokens: -0.007**, spread thin (no category over 0.012), the quantised
+  graph and 512-token cut against torch fp32, plus the `x04` rewording below. Accepted: ADR 0069 and
+  the rerank research notes.
+- **Single stage to the cascade: -0.016**, nearly all in paraphrase and recency, as the research
+  note's round 4 says in advance ("the single stage is still better ... mostly recency, paraphrase
+  and multihop"). Recency: `r05` "most recent interview" 0.54 to 0.08 (-0.46 on one query, -0.058
+  of the category) and `r07`, `r01` -0.15, -0.08. Paraphrase: `x04` "guide for people joining the
+  org" 0.79 to 0.10 (-0.69 on one query, -0.049 of the category), `x09` -0.20. Eight to 14 queries
+  per category: one query is the whole move.
+- Offsetting gains: `f08` +0.35, `c07` +0.18, `x13` +0.10.
+- Nothing else moved a category by more than 0.02. No category fell without an accepted cause.
+- `x04` also carries a wording change: the query read "joining the company" when the old baseline
+  was recorded and reads "joining the org" now (the vault's `org` kind; "claims" became
+  "assessments" in `m02`, `m08` likewise). That alone is -0.21 on `x04` (1.0 to 0.79) and shows in
+  the single-stage column.
+
 ## The long corpus (2026-10-23, a2kay-6x01.42)
 
 `uv run python -m evals.retrieval --corpus long` runs the same entities and the same 108 judged
@@ -101,48 +154,52 @@ holds this run.
 ## Warm report (the baseline)
 
 - Mode: **warm (BM25 + embeddings)**
-- Commit: `d18435c` · embedding model: `ggml-org/embeddinggemma-300m-q8_0`
-- Corpus: 378 entities (98 anchors, 280 filler), 773 chunks
-- Queries: 108 · total runtime 60.6 s (vault build 4.2 s)
+- Commit: `8255a43` · embedding model: `ggml-org/embeddinggemma-300m-q8_0`
+- Corpus: **short**, 378 entities (98 anchors, 280 filler), 773 chunks
+- Chunk characters: p10 13 · p50 39 · p90 221 · max 354
+- Rerank `bge-reranker-v2-m3`: max_tokens 256 · pairs per find p50 12 (max 12) · passage characters p10 49 / p50 201 / p90 322
+- Rerank `mmarco-mminilm`: max_tokens 256 · pairs per find p50 30 (max 30) · passage characters p10 50 / p50 202 / p90 318
+- Load average (1 min) at start 1.29, at end 6.89
+- Queries: 108 · total runtime 182.4 s (vault build 88.8 s)
 - Metrics: nDCG@10 (gain 2^g-1), Recall@20 and MRR over the answer set (grade >= 2)
 
 ### By category
 
 | category | n | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |
 |---|---:|---:|---:|---:|---:|---:|
-| exact_id | 10 | 0.890 | 0.950 | 1.000 | 2.4 | 524.4 |
-| exact_phrase | 10 | 0.876 | 0.767 | 1.000 | 2.3 | 3.4 |
-| keyword | 12 | 0.892 | 0.958 | 0.927 | 11.4 | 762.4 |
-| paraphrase | 14 | 0.849 | 0.964 | 0.905 | 518.2 | 768.1 |
-| crosslingual | 19 | 0.946 | 1.000 | 0.974 | 552.9 | 715.7 |
-| name_script | 6 | 0.978 | 1.000 | 1.000 | 500.8 | 627.5 |
-| fuzzy_decision | 11 | 0.836 | 1.000 | 0.850 | 608.4 | 756.0 |
-| multihop | 8 | 0.839 | 1.000 | 0.830 | 573.1 | 619.0 |
-| recency | 8 | 0.658 | 0.833 | 0.567 | 472.4 | 668.0 |
-| decoy | 10 | 0.981 | 1.000 | 1.000 | 477.6 | 668.8 |
-| **overall** | 108 | 0.881 | 0.952 | 0.915 | 517.9 | 680.7 |
+| exact_id | 10 | 0.890 | 0.975 | 1.000 | 3.1 | 1322.2 |
+| exact_phrase | 10 | 0.876 | 0.767 | 1.000 | 2.6 | 4.1 |
+| keyword | 12 | 0.886 | 0.958 | 0.931 | 281.1 | 1888.5 |
+| paraphrase | 14 | 0.782 | 0.976 | 0.876 | 1105.2 | 1809.3 |
+| crosslingual | 19 | 0.936 | 1.000 | 0.974 | 881.0 | 1306.6 |
+| name_script | 6 | 0.974 | 1.000 | 1.000 | 608.9 | 817.4 |
+| fuzzy_decision | 11 | 0.818 | 1.000 | 0.806 | 993.8 | 1271.6 |
+| multihop | 8 | 0.830 | 0.938 | 0.854 | 756.0 | 1071.3 |
+| recency | 8 | 0.563 | 0.833 | 0.493 | 701.8 | 1138.1 |
+| decoy | 10 | 0.967 | 1.000 | 1.000 | 755.4 | 1138.4 |
+| **overall** | 108 | 0.858 | 0.951 | 0.903 | 803.9 | 1621.3 |
 
 ### By query language
 
 | slice | n | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |
 |---|---:|---:|---:|---:|---:|---:|
-| en | 93 | 0.867 | 0.944 | 0.907 | 514.1 | 715.7 |
-| ru | 15 | 0.967 | 1.000 | 0.967 | 532.7 | 627.5 |
+| en | 93 | 0.839 | 0.944 | 0.893 | 807.1 | 1758.8 |
+| ru | 15 | 0.975 | 1.000 | 0.967 | 756.1 | 1339.1 |
 
 ### By category, English queries only (the headline)
 
 | slice | n | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |
 |---|---:|---:|---:|---:|---:|---:|
-| exact_id | 10 | 0.890 | 0.950 | 1.000 | 2.4 | 524.4 |
-| exact_phrase | 8 | 0.845 | 0.708 | 1.000 | 2.3 | 3.4 |
-| keyword | 10 | 0.871 | 0.950 | 0.912 | 11.4 | 762.4 |
-| paraphrase | 14 | 0.849 | 0.964 | 0.905 | 518.2 | 768.1 |
-| crosslingual | 12 | 0.955 | 1.000 | 1.000 | 556.0 | 715.7 |
-| name_script | 3 | 0.963 | 1.000 | 1.000 | 500.8 | 550.7 |
-| fuzzy_decision | 11 | 0.836 | 1.000 | 0.850 | 608.4 | 756.0 |
-| multihop | 8 | 0.839 | 1.000 | 0.830 | 573.1 | 619.0 |
-| recency | 7 | 0.609 | 0.810 | 0.505 | 472.4 | 668.0 |
-| decoy | 10 | 0.981 | 1.000 | 1.000 | 477.6 | 668.8 |
+| exact_id | 10 | 0.890 | 0.975 | 1.000 | 3.1 | 1322.2 |
+| exact_phrase | 8 | 0.845 | 0.708 | 1.000 | 2.5 | 4.1 |
+| keyword | 10 | 0.863 | 0.950 | 0.917 | 281.1 | 1888.5 |
+| paraphrase | 14 | 0.782 | 0.976 | 0.876 | 1105.2 | 1809.3 |
+| crosslingual | 12 | 0.928 | 1.000 | 1.000 | 912.0 | 1306.6 |
+| name_script | 3 | 0.954 | 1.000 | 1.000 | 608.9 | 683.0 |
+| fuzzy_decision | 11 | 0.818 | 1.000 | 0.806 | 993.8 | 1271.6 |
+| multihop | 8 | 0.830 | 0.938 | 0.854 | 756.0 | 1071.3 |
+| recency | 7 | 0.500 | 0.810 | 0.421 | 782.7 | 1138.1 |
+| decoy | 10 | 0.967 | 1.000 | 1.000 | 755.4 | 1138.4 |
 
 ### The 10 worst queries (by nDCG@10)
 
@@ -150,75 +207,77 @@ holds this run.
 
 nDCG@10 0.000 · Recall@20 0.000 · MRR 0.000 · 20 rows
 
-Returned (top 5): `research/5` Checkout outage postmortem [related, g0]; `call/call-2026-09-17-harbor-demo-prep` Harbor demo prep with Robin [related, g0]; `call/call-2026-08-15-outage-review` Outage review [related, g0]; `journal/2026-08-21` Planned checkout maintenance [related, g0]; `decision/25` Config changes go to one region first [related, g0]
+Returned (top 5): `research/5` Checkout outage postmortem [related, g0]; `journal/2026-08-21` Planned checkout maintenance [related, g0]; `conversation/call-2026-08-15-outage-review` Outage review [related, g0]; `assessment/49` Переезд — день 31 [related, g0]; `journal/2026-08-07` Переезд — день 22 [related, g0]
 
-Missed answers: `journal/2026-09-29` Письменные стендапы — неделя первая; `journal/2026-09-27` Огород — конец сезона; `capture/5` Голосовая заметка от Робина Вейла; `decision/24` Make an offer to Kai
+Missed answers: `journal/2026-09-29` Письменные стендапы — неделя первая; `journal/2026-09-27` Огород — конец сезона; `inbox/5` Голосовая заметка от Робина Вейла; `decision/24` Make an offer to Kai
 
-#### f08 · fuzzy_decision · `what was decided about the offsite`
+#### r05 · recency · `most recent interview`
 
-nDCG@10 0.170 · Recall@20 1.000 · MRR 0.100 · 20 rows
+nDCG@10 0.083 · Recall@20 1.000 · MRR 0.077 · 20 rows
 
-Returned (top 5): `decision/2` SQLite as the on-device store [related, g0]; `decision/1` Merge concurrent edits with CRDTs [related, g0]; `decision/3` Exponential backoff for replaying queued edits [related, g0]; `decision/25` Config changes go to one region first [related, g0]; `decision/13` Lower the DNS TTL of the talk site to 60 seconds [related, g0]
+Returned (top 5): `conversation/call-2026-09-09-churn-tessa` Churn interviews readout with Tessa [related, g0]; `conversation/call-2026-09-04-interview-kai` Interview with Kai Brightwater [related, g1]; `conversation/call-2026-03-12-0800-1` Episode 3 edit [related, g0]; `conversation/call-2026-06-11-harbor-kickoff` Harbor kickoff with Robin [related, g0]; `conversation/call-2026-09-17-harbor-demo-prep` Harbor demo prep with Robin [related, g0]
 
-#### k12 · keyword · `slides`
+#### x04 · paraphrase · `guide for people joining the org`
 
-nDCG@10 0.315 · Recall@20 1.000 · MRR 0.125 · 13 rows
+nDCG@10 0.098 · Recall@20 1.000 · MRR 0.100 · 20 rows
 
-Returned (top 5): `journal/2026-05-18` Family album 5 [text, g0]; `journal/2026-06-22` Scanning batch 28 [text, g0]; `journal/2026-09-19` Scanning batch 34 [text, g0]; `decision/47` Scanner settings [text, g0]; `journal/2026-07-07` Scanner settings [text, g0]
+Returned (top 5): `org/1` Acme [related, g0]; `person/9` Gus Fenwick [related, g0]; `org/6` Coinwell [related, g0]; `person/5` Oren Sallow [related, g0]; `person/4` Tessa Quill [related, g0]
 
 #### r06 · recency · `most recent Harbor update`
 
-nDCG@10 0.322 · Recall@20 0.667 · MRR 0.200 · 20 rows
+nDCG@10 0.296 · Recall@20 0.667 · MRR 0.200 · 20 rows
 
-Returned (top 5): `journal/2026-07-10` Harbor sync notes [related, g1]; `person/2` Robin Vale [related, g0]; `project/1` Harbor offline sync [related, g1]; `call/call-2026-06-11-harbor-kickoff` Harbor kickoff with Robin [related, g1]; `call/call-2026-09-17-harbor-demo-prep` Harbor demo prep with Robin [related, g3]
+Returned (top 5): `person/2` Robin Vale [partial, g0]; `journal/2026-07-10` Harbor sync notes [related, g1]; `conversation/call-2026-06-11-harbor-kickoff` Harbor kickoff with Robin [related, g1]; `project/1` Harbor offline sync [related, g1]; `conversation/call-2026-09-17-harbor-demo-prep` Harbor demo prep with Robin [related, g3]
 
 Missed answers: `journal/2026-09-18` После созвона с Робином
+
+#### f08 · fuzzy_decision · `what was decided about the offsite`
+
+nDCG@10 0.347 · Recall@20 1.000 · MRR 0.111 · 20 rows
+
+Returned (top 5): `decision/2` SQLite as the on-device store [related, g0]; `decision/1` Merge concurrent edits with CRDTs [related, g0]; `decision/13` Lower the DNS TTL of the talk site to 60 seconds [related, g0]; `decision/3` Exponential backoff for replaying queued edits [related, g0]; `decision/25` Config changes go to one region first [related, g0]
+
+#### k12 · keyword · `slides`
+
+nDCG@10 0.356 · Recall@20 1.000 · MRR 0.167 · 13 rows
+
+Returned (top 5): `journal/2026-05-18` Family album 5 [text, g0]; `journal/2026-06-22` Scanning batch 28 [text, g0]; `journal/2026-09-19` Scanning batch 34 [text, g0]; `decision/47` Scanner settings [text, g0]; `journal/2026-07-07` Scanner settings [text, g0]
 
 #### x07 · paraphrase · `roll settings out gradually by geography`
 
 nDCG@10 0.356 · Recall@20 1.000 · MRR 0.167 · 20 rows
 
-Returned (top 5): `call/call-2026-04-28-1500-20` Scanner settings [related, g0]; `capture/30` Scanner settings [related, g0]; `decision/48` Scanner settings [related, g0]; `journal/2026-07-07` Scanner settings [related, g0]; `decision/47` Scanner settings [related, g0]
+Returned (top 5): `conversation/call-2026-04-28-1500-20` Scanner settings [related, g0]; `inbox/30` Scanner settings [related, g0]; `decision/47` Scanner settings [related, g0]; `decision/48` Scanner settings [related, g0]; `journal/2026-05-18` Family album 5 [related, g0]
 
 #### m03 · multihop · `calls with the person who owns the SSO project`
 
-nDCG@10 0.392 · Recall@20 1.000 · MRR 0.143 · 20 rows
+nDCG@10 0.369 · Recall@20 0.500 · MRR 0.333 · 20 rows
 
-Returned (top 5): `call/call-2026-08-10-pricing-robin` Pricing review with Robin [related, g0]; `call/call-2026-09-11-interview-petr` Собеседование с Петром Гусаковым [related, g0]; `call/call-2026-09-04-interview-kai` Interview with Kai Brightwater [related, g0]; `call/call-2026-06-11-harbor-kickoff` Harbor kickoff with Robin [related, g0]; `call/call-2026-09-09-churn-tessa` Churn interviews readout with Tessa [related, g0]
+Returned (top 5): `person/1` Sable Northwind [related, g0]; `person/5` Oren Sallow [related, g1]; `conversation/call-2026-07-20-sso-oren` SSO scoping with Oren [related, g3]; `project/4` Single sign-on rollout for Contoso [related, g1]; `project/1` Harbor offline sync [related, g0]
 
-#### r05 · recency · `most recent interview`
+Missed answers: `conversation/call-2026-08-15-outage-review` Outage review
 
-nDCG@10 0.541 · Recall@20 1.000 · MRR 0.333 · 20 rows
+#### x09 · paraphrase · `faster reports for the analytics customer`
 
-Returned (top 5): `call/call-2026-09-09-churn-tessa` Churn interviews readout with Tessa [related, g0]; `call/call-2026-09-04-interview-kai` Interview with Kai Brightwater [related, g1]; `call/call-2026-09-11-interview-petr` Собеседование с Петром Гусаковым [related, g3]; `claim/10` Price is not the main reason small crews leave [related, g0]; `person/12` Mila Thornbury [related, g0]
+nDCG@10 0.487 · Recall@20 1.000 · MRR 1.000 · 20 rows
+
+Returned (top 5): `assessment/3` Monday dashboards will load in under two seconds [related, g2]; `org/3` Contoso [related, g1]; `decision/8` Adopt a columnar engine for reporting [related, g2]; `journal/2026-06-20` Атлас — первые замеры [related, g0]; `decision/9` Partition fact tables by day [related, g0]
 
 #### f09 · fuzzy_decision · `did we pick a candidate`
 
 nDCG@10 0.555 · Recall@20 1.000 · MRR 0.250 · 20 rows
 
-Returned (top 5): `person/10` Kai Brightwater [related, g1]; `person/9` Gus Fenwick [related, g0]; `journal/2026-09-12` Мысли после собеседований [related, g1]; `decision/24` Make an offer to Kai [related, g3]; `call/call-2026-09-09-churn-tessa` Churn interviews readout with Tessa [related, g0]
-
-#### m05 · multihop · `who owns the project that chose SQLite on the handset`
-
-nDCG@10 0.635 · Recall@20 1.000 · MRR 1.000 · 20 rows
-
-Returned (top 5): `project/1` Harbor offline sync [related, g2]; `decision/2` SQLite as the on-device store [related, g1]; `project/10` Mobile app redesign [related, g0]; `project/3` Atlas analytics warehouse [related, g0]; `project/4` Single sign-on rollout for Contoso [related, g0]
-
-#### x02 · paraphrase · `how long do we hold product listings in front of the backend before asking it again`
-
-nDCG@10 0.653 · Recall@20 1.000 · MRR 0.500 · 20 rows
-
-Returned (top 5): `journal/2026-07-10` Harbor sync notes [related, g0]; `decision/22` Gateway cache TTL of 300 seconds for catalogue … [related, g3]; `claim/7` A five-minute cache will absorb seventy percent… [related, g2]; `decision/3` Exponential backoff for replaying queued edits [related, g0]; `call/call-2026-03-30-0800-2` Podcast intro music [related, g0]
+Returned (top 5): `person/10` Kai Brightwater [related, g1]; `person/9` Gus Fenwick [related, g0]; `journal/2026-09-12` Мысли после собеседований [related, g1]; `decision/24` Make an offer to Kai [related, g3]; `decision/29` Episode 21 notes [related, g0]
 
 ### The worst query of every other category
 
 #### e10 · exact_id · `Churn drivers`
 
-nDCG@10 0.761 · Recall@20 0.500 · MRR 1.000 · 20 rows
+nDCG@10 0.761 · Recall@20 0.750 · MRR 1.000 · 20 rows
 
-Returned (top 5): `research/3` Почему уходят клиенты Zephyr [name, g3]; `call/call-2026-09-09-churn-tessa` Churn interviews readout with Tessa [related, g2]; `person/4` Tessa Quill [related, g0]; `call/call-2026-05-03-1000-40` Грузчики [related, g0]; `call/call-2026-07-08-1000-38` Грузчики [related, g0]
+Returned (top 5): `research/3` Почему уходят клиенты Zephyr [name, g3]; `conversation/call-2026-09-09-churn-tessa` Churn interviews readout with Tessa [related, g2]; `person/4` Tessa Quill [related, g0]; `conversation/call-2026-07-08-1000-38` Грузчики [related, g0]; `conversation/call-2026-08-26-1700-39` Грузчики [related, g0]
 
-Missed answers: `claim/9` Клиенты уходят из-за отсутствия работы без сети; `claim/10` Price is not the main reason small crews leave
+Missed answers: `assessment/9` Клиенты уходят из-за отсутствия работы без сети
 
 #### p03 · exact_phrase · `"pool-size-zero"`
 
@@ -226,23 +285,22 @@ nDCG@10 0.674 · Recall@20 0.333 · MRR 1.000 · 1 rows
 
 Returned (top 5): `decision/25` Config changes go to one region first [text, g3]
 
-Missed answers: `claim/11` A schema check on config would have blocked the…; `research/5` Checkout outage postmortem
+Missed answers: `assessment/11` A schema check on config would have blocked the…; `research/5` Checkout outage postmortem
 
 #### c11 · crosslingual · `конфликты при одновременном редактировании`
 
 nDCG@10 0.710 · Recall@20 1.000 · MRR 0.500 · 20 rows
 
-Returned (top 5): `decision/20` Resolve design-file conflicts with branches [related, g1]; `decision/1` Merge concurrent edits with CRDTs [related, g3]; `decision/3` Exponential backoff for replaying queued edits [related, g0]; `journal/2026-07-10` Harbor sync notes [related, g0]; `journal/2026-08-05` Tunnel test day [related, g0]
+Returned (top 5): `decision/20` Resolve design-file conflicts with branches [related, g1]; `decision/1` Merge concurrent edits with CRDTs [related, g3]; `decision/3` Exponential backoff for replaying queued edits [related, g0]; `journal/2026-08-05` Tunnel test day [related, g0]; `journal/2026-07-10` Harbor sync notes [related, g0]
 
-#### n02 · name_script · `Robin Vale`
+#### n04 · name_script · `Lev Arkhipov`
 
-nDCG@10 0.933 · Recall@20 1.000 · MRR 1.000 · 20 rows
+nDCG@10 0.930 · Recall@20 1.000 · MRR 1.000 · 20 rows
 
-Returned (top 5): `person/2` Robin Vale [name, g3]; `project/7` Pricing tiers experiment [text, g1]; `project/1` Harbor offline sync [text, g1]; `project/10` Mobile app redesign [text, g1]; `capture/5` Голосовая заметка от Робина Вейла [related, g2]
+Returned (top 5): `person/3` Lev Arkhipov [name, g3]; `project/2` Миграция биллинга на Coinwell [text, g1]; `inbox/6` Заметка Льва про архив [related, g2]; `conversation/call-2026-08-27-ledger-tax-ivo` Звонок с Иво про налог [related, g0]; `inbox/27` Opening repertoire [related, g0]
 
-#### d02 · decoy · `DNS TTL change for the talk site`
+#### d01 · decoy · `cache TTL for the API gateway`
 
-nDCG@10 0.917 · Recall@20 1.000 · MRR 1.000 · 20 rows
+nDCG@10 0.843 · Recall@20 1.000 · MRR 1.000 · 20 rows
 
-Returned (top 5): `decision/13` Lower the DNS TTL of the talk site to 60 seconds [related, g3]; `decision/22` Gateway cache TTL of 300 seconds for catalogue … [related, g0]; `decision/25` Config changes go to one region first [related, g0]; `claim/11` A schema check on config would have blocked the… [related, g0]; `call/call-2026-04-25-1800-24` Chain replacement [related, g0]
-
+Returned (top 5): `research/1` API gateway caching [partial, g2]; `decision/22` Gateway cache TTL of 300 seconds for catalogue … [partial, g3]; `assessment/7` A five-minute cache will absorb seventy percent… [related, g1]; `decision/13` Lower the DNS TTL of the talk site to 60 seconds [related, g0]; `journal/2026-07-10` Harbor sync notes [related, g0]
