@@ -83,6 +83,7 @@ DOCTOR_ONLY: frozenset[str] = frozenset(
         "type_mismatch",
         "schema_shape_mismatch",
         "thread_missing",
+        "excerpt_missing",
     }
 )
 

@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 #: The inline kind an ``excerpts`` field lists, and the field its ``record`` must be among.
 EXCERPT_KIND = "excerpt"
 CITED = "derived_from"
+#: The escape field a judgement gives one reason in when it cites a record and quotes none of it (ADR 0072).
+NO_EXCERPT = "no_excerpt"
 
 #: A recording position (``1:02:33``, ``4:07``), a message (``#12``) or a page (``p.3``).
 _AT = re.compile(r"^(?:\d+:[0-5]\d:[0-5]\d|\d{1,3}:[0-5]\d|#\d+|p\.\d+)$")
@@ -121,19 +123,32 @@ def refusals(schema: EntityType, fields: Mapping[str, Any]) -> list[Finding]:
     return out
 
 
+def _escape_reasons(schema: EntityType) -> str:
+    """The closed set of reasons ``no_excerpt`` takes, as the kind declares it."""
+    spec = next((f for f in schema.fields if f.name == NO_EXCERPT), None)
+    return ", ".join(spec.enum or ()) if spec is not None else ""
+
+
 def advice(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[Finding]:
     """``excerpt_missing`` for a cited record with something to quote and no excerpt, ``quote_not_found`` for a
-    quote its text lacks. Needs ``names`` to read the records; without them there is nothing to say."""
+    quote its text lacks. Needs ``names`` to read the records; without them there is nothing to say.
+
+    An entity that gives a reason in ``no_excerpt`` (a closed set, ADR 0072) has no gap to name. A write
+    refuses a gap on a conversation (``ValidationService.validate_entity``); the doctor counts the old ones."""
     name = _excerpt_field(schema)
     if names is None or name is None:
         return []
     items = _items(entity.fields, name)
     excerpted = {a for i in items if (a := _anchor(i.get("record"))) is not None}
     out: list[Finding] = []
-    for anchor in dict.fromkeys(_cited(entity.fields)):
+    escaped = not is_empty(entity.fields.get(NO_EXCERPT))
+    for anchor in () if escaped else dict.fromkeys(_cited(entity.fields)):
         if anchor not in excerpted and names.record_text(anchor) is not None:
-            reason = f"{anchor}: holds text to point at and no {name} names the passage; add {name}: [{{record: {anchor}, at, quote}}]"
-            out.append(Finding("excerpt_missing", reason, field=name))
+            reason = (
+                f"{anchor}: holds text to point at and no {name} names the passage; add {name}: [{{record: {anchor}, at, quote}}], "
+                f"or if none can be quoted say why in {NO_EXCERPT}: one of {_escape_reasons(schema)}"
+            )
+            out.append(Finding("excerpt_missing", reason, field=name, facts={"record": anchor}))
     for i, item in enumerate(items):
         quote, record = item.get("quote"), _anchor(item.get("record"))
         if not isinstance(quote, str) or is_empty(quote) or record is None:
@@ -145,4 +160,4 @@ def advice(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[
     return out
 
 
-__all__ = ["AT_FORMS", "CITED", "EXCERPT_KIND", "RecordText", "advice", "at_error", "quote_in", "record_text_of", "refusals"]
+__all__ = ["AT_FORMS", "CITED", "EXCERPT_KIND", "NO_EXCERPT", "RecordText", "advice", "at_error", "quote_in", "record_text_of", "refusals"]

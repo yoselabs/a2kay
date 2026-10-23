@@ -153,7 +153,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # An entity that says its source is lost (ADR 0062): listed by the doctor as a count to work down. Info.
     "source_lost": "info",
     # A cited transcript or written projection with no excerpt, and a quote its text lacks (ADR 0065): advice; never a refusal.
-    "excerpt_missing": "warn",
+    # The write refuses a new gap on a conversation (`no_excerpt` is the escape); the old ones are a counted work-down list (ADR 0072).
+    "excerpt_missing": "info",
     "quote_not_found": "warn",
     # A call or meeting without the chat it was in (ADR 0065): a thread is optional for it, so the old ones are a counted
     # work-down list (ADR 0072). A chat or an email without one is `required_field`, with the `thread_unknown` escape.
@@ -770,6 +771,12 @@ def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, reso
         return None
 
 
+def blocks_at_write(finding: Finding) -> bool:
+    """Whether a finding the doctor only counts refuses a write that brings it (ADR 0072): a judgement citing a
+    conversation it does not excerpt."""
+    return finding.check == "excerpt_missing" and str((finding.facts or {}).get("record", "")).startswith("conversation/")
+
+
 def _aggregate_severity(*severities: Severity | None) -> Severity | None:
     """`block` wins; then `warn`; else None."""
     if any(s == "block" for s in severities):
@@ -1012,7 +1019,13 @@ class ValidationService:
     # --- validate_entity ---------------------------------------------------
 
     def validate_entity(
-        self, entity: Entity, *, parent: Entity | None = None, names: NameIndex | None = None, held: Entity | None = None
+        self,
+        entity: Entity,
+        *,
+        parent: Entity | None = None,
+        names: NameIndex | None = None,
+        held: Entity | None = None,
+        writing: bool = False,
     ) -> ValidationResult:
         """The findings for ``entity`` against its kind and the content rules; a list item is also held to its
         list's ``item_fields``.
@@ -1021,7 +1034,8 @@ class ValidationService:
         its list declares are fields of the item. ``names`` is where the label rule reads the
         names of the entities a link points at — the store's index at write, the walked files in
         the doctor; without it that one rule is skipped. ``held`` is the entity as stored before an
-        update: a label it already held is not judged again.
+        update: a label it already held is not judged again. ``writing`` is a write asking: a finding the doctor
+        only counts (an old gap) refuses the write when the write brings it (:func:`blocks_at_write`, ADR 0072).
         """
         type_, body = entity.type, entity.body
         schema = self._schemas.get(type_)
@@ -1068,8 +1082,16 @@ class ValidationService:
                 item_list=_item_list(schema, parent),
             ),
         ]
+        brought: set[str] | None = None
         for finding in findings:
-            (errors if _severity_for(finding.check, schema) == "block" else warnings).append(finding)
+            if _severity_for(finding.check, schema) == "block":
+                errors.append(finding)
+            elif writing and blocks_at_write(finding):
+                if brought is None:
+                    brought = self._held_reasons(held, schema, parent, names)
+                (warnings if finding.reason in brought else errors).append(finding)
+            else:
+                warnings.append(finding)
 
         severity: Severity | None
         if errors:
@@ -1079,6 +1101,16 @@ class ValidationService:
         else:
             severity = None
         return ValidationResult(severity=severity, warnings=tuple(warnings), errors=tuple(errors))
+
+    def _held_reasons(self, held: Entity | None, schema: EntityType, parent: Entity | None, names: NameIndex | None) -> set[str]:
+        """The reasons of the write-refused findings the entity already had before the write: not the write's to answer for."""
+        if held is None:
+            return set()
+        fields = parse_link_fields(schema.fields, held.fields, self._schemas.keys())
+        found = entity_findings(
+            held.model_copy(update={"fields": fields}), schema, self._schemas, names, held=held, item_list=_item_list(schema, parent)
+        )
+        return {f.reason for f in found if blocks_at_write(f)}
 
     # --- validate_refs -----------------------------------------------------
 

@@ -59,6 +59,11 @@ fields:
   - name: excerpts
     type: list[excerpt]
     required: false
+  # Why no passage of the cited records can be quoted (ADR 0072): one reason from the closed set, never free text.
+  - name: no_excerpt
+    type: string
+    required: false
+    enum: [not_quotable, translated, paraphrased, source_unavailable]
   - name: stage
     type: string
     required: false

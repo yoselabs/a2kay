@@ -27,7 +27,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
 2. **The doctor does not fail on a work-down code; every other warn or block still fails it.** `cli.render.WORK_DOWN`
    is the explicit set that exits 0: shadowed_name, source_lost, provenance_predates, job_kinds_missing, broken_ref,
-   waiting_link, unbound_link, escaped_quote, duplicate_body, thread_missing (the codes the table below decides as work-down, normalize or
+   waiting_link, unbound_link, escaped_quote, duplicate_body, thread_missing, excerpt_missing (the codes the table below decides as work-down, normalize or
    removed; a test pins the set to the table). A broken reference still fails as before. `info` never fails. Every code
    whose tier is open stays strict (a warn fails) until the owner's verdict lands in the table; relaxing the exit for it
    is part of that ticket. A vault holding only work-down lists exits 0.
@@ -67,7 +67,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | novelty_unchecked | warn / n.a. | open question | |
    | composition_unknown_type, pattern_cardinality_mismatch | ontology load, warn | open question | |
    | **thread_missing** | **info (doctor), not told at write; chat and email: `required_field`** | **block (chat, email) / work-down (call, meeting)** | **`thread_unknown: <reason>` on the entity (chat, email); a call or meeting needs nothing** |
-   | excerpt_missing | doctor only, warn | open question: block new judgements citing a conversation, or only observations | an excerpt or `no_excerpt` with why |
+   | **excerpt_missing** | **info (doctor), not told at write; a new gap on a conversation blocks** | **block (new judgement citing a conversation) / work-down (old)** | **`no_excerpt`: one of `not_quotable`, `translated`, `paraphrased`, `source_unavailable`** |
    | unresolved_deictic | doctor only, warn | open question: block new titles, or only observation titles (about 70 % false on assessments) | rewrite, or acknowledge |
    | unplaced_file | doctor only, warn | open question: normalize has no unique fix | |
 
@@ -81,6 +81,15 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
      conversations have no medium, and inventing a thread from the event title would be a made-up one. The old ones are the
      doctor's counted `info` row (`summary.thread_missing`), not told at write. `thread_unknown` is a field of the
      conversation kind that its contract leaves out (`ESCAPE_FIELDS`); the refusal's message names it.
+   - **`excerpt_missing`.** A write that brings a cited conversation holding a transcript with no excerpt is refused, for an
+     observation and for each of the four judgement kinds (decision, question, assessment, option), in `create`, its `items`,
+     `update` and its `items`. "Brings" means the write adds the gap: an update that leaves an old gap alone is not refused
+     for it (the finding is compared with the entity as stored). The escape is `no_excerpt`, ONE reason from a closed set,
+     validated like any enum, on the five kinds and left out of their contracts (`ESCAPE_FIELDS`): `not_quotable` (the record
+     has no passage that says it), `translated` (the quote would be in another language), `paraphrased` (the entity restates
+     rather than quotes), `source_unavailable` (the record's text cannot be read now). Never free text. A cited source or doc
+     with a written projection and no excerpt is not refused: the doctor counts it (info). The old gaps (about 129 on the
+     real vault) are the doctor's counted `info` row (`summary.excerpt_missing`).
 
 ## Consequences
 

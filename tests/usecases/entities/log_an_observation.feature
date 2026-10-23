@@ -307,7 +307,8 @@ Feature: Log an observation
       {"fields": {"excerpts": [{"record": {"ref": "conversation/2026-10-09_09-00-00Z"}, "at": "0:04"}]}}
       """
 
-  Scenario: A cited conversation holding a transcript and no excerpt is advised to give one, and the write lands
+  @bug:a2kay-6x01.28
+  Scenario: An observation citing a conversation that holds a transcript is refused without an excerpt, and goes through with one or with a reason from the closed set
     Given a local file "gauge-call.transcript.md" containing:
       """
       [00:04] S2: Gauge 3 reads forty centimetres high.
@@ -320,14 +321,139 @@ Feature: Log an observation
       """
       {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z", "source/tide-report"]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
       """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "excerpt_missing", "field": "excerpts", "record": "conversation/2026-10-09_09-00-00Z"}]}}
+      """
+    And the refusal field "message" contains "no_excerpt"
+    And the refusal field "message" contains "not_quotable, translated, paraphrased, source_unavailable"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "no_excerpt": "because the minutes say so"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "not_quotable"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "no_excerpt": "paraphrased"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
     Then the result field "ref" is "observation/robin-gauge-3-reads-40-cm-high"
-    And the result field "warnings" contains "excerpt_missing: conversation/2026-10-09_09-00-00Z"
-    And the result field "warnings" does not contain "source/tide-report"
+    And the result field "warnings" does not contain "excerpt_missing"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Sam: the tide table is out", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/sam"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nThe tide table is out.\n"}
+      """
+    Then the result field "ref" is "observation/sam-the-tide-table-is-out"
+    And the result field "warnings" does not contain "excerpt_missing"
+
+  @bug:a2kay-6x01.28
+  Scenario Outline: A decision, question, assessment or option citing a conversation with a transcript is refused without an excerpt, and the reason lets it through
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Watch the gauge", "parent": "project/7", "fields": {<own>, "derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "body": "Notes on the gauge.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "excerpt_missing", "record": "conversation/2026-10-09_09-00-00Z"}]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Watch the gauge", "parent": "project/7", "fields": {<own>, "derived_from": ["conversation/2026-10-09_09-00-00Z"], "no_excerpt": "not_quotable"}, "body": "Notes on the gauge.\n"}
+      """
+    Then the result field "ref" is "<kind>/1"
+
+    Examples:
+      | kind       | own                                |
+      | decision   | "decided_by": "person/robin"       |
+      | question   | "kind": "request"                  |
+      | assessment | "confidence": "high"               |
+      | option     | "status": "proposed"               |
+
+  @bug:a2kay-6x01.28
+  Scenario: A citation an update adds is refused without an excerpt, in update and in a batch of updates, and an old gap is not the update's to answer for
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n"}
+      """
+    And an observation "Robin: gauge 3 reads 40 cm high" with:
+      """
+      {"parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"]}}
+      """
+    And an observation "Sam: gauge 4 reads 20 cm low" with:
+      """
+      {"parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/sam"], "derived_from": ["source/tide-report"]}}
+      """
     When the agent calls "update" with:
       """
-      {"ref": "observation/robin-gauge-3-reads-40-cm-high", "fields": {"excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04"}]}}
+      {"ref": "conversation/2026-10-09_09-00-00Z", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
       """
-    Then the result field "warnings" does not contain "excerpt_missing"
+    And the agent calls "update" with:
+      """
+      {"ref": "observation/robin-gauge-3-reads-40-cm-high", "fields": {"nature": "measured"}}
+      """
+    Then the result field "changed" is "true"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "excerpt_missing", "record": "conversation/2026-10-09_09-00-00Z"}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"items": [
+        {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}},
+        {"ref": "observation/robin-gauge-3-reads-40-cm-high", "fields": {"nature": "said"}}
+      ]}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "fields": {"no_excerpt": "translated"}}
+      """
+    Then the result field "changed" is "true"
+
+  @bug:a2kay-6x01.28
+  Scenario: A batch of observations refuses only the one citing a conversation with a transcript and no excerpt
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09"},
+        "items": [
+          {"title": "Robin: gauge 3 reads 40 cm high", "fields": {"attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "body": "## Observed\nHigh.\n"},
+          {"title": "Sam: gauge 4 reads 20 cm low", "fields": {"attributed_to": ["person/sam"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04"}]}, "body": "## Observed\nLow.\n"},
+          {"title": "Sam: the tide table is out", "fields": {"attributed_to": ["person/sam"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nOut.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "observation/sam-gauge-4-reads-20-cm-low"
+    And the result field "results.2.ref" is "observation/sam-the-tide-table-is-out"
 
   Scenario: A quote the transcript does not hold is advised against and the write lands
     Given a local file "gauge-call.transcript.md" containing:

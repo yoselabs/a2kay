@@ -447,3 +447,54 @@ Feature: Check vault health
     And the output contains "gauge 3 reads fifty centimetres high"
     And the output contains "excerpt_missing"
     And the output contains "source/survey"
+
+  @bug:a2kay-6x01.28
+  Scenario: An old judgement citing a conversation without an excerpt is a counted work-down row, and a reason from the closed set clears it
+    When the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Gauge call
+      started_at: 2026-10-09T09:00:00Z
+      attachments:
+        - name: call.transcript.md
+          media_type: text/markdown
+          size: 52
+          role: transcript
+      ---
+      ## Summary
+      Gauge 3 is high.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.attachments/call.transcript.md" in the vault containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      derived_from: [conversation/2026-10-09_09-00-00Z]
+      ---
+      ## Observed
+      Gauge 3 read 40 cm high.
+      """
+    And the owner runs "a2kay doctor"
+    Then the output field "summary.excerpt_missing" is "1"
+    And the exit code is "0"
+    When the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      derived_from: [conversation/2026-10-09_09-00-00Z]
+      no_excerpt: paraphrased
+      ---
+      ## Observed
+      Gauge 3 read 40 cm high.
+      """
+    And the owner runs "a2kay doctor"
+    Then the output field "summary.excerpt_missing" is ""
+    And the exit code is "0"

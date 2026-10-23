@@ -68,6 +68,7 @@ WORK_DOWN = frozenset(
         "escaped_quote",
         "duplicate_body",
         "thread_missing",
+        "excerpt_missing",
     }
 )
 

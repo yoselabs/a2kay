@@ -396,7 +396,9 @@ class MemoryEntityStore:
         above = self._held.get(str(held.parent)) if held.parent is not None else None
         names = EntityNames([other.entity() for other in self._held.values()], self._ontology.schemas)
         warnings = refuse_blocked(
-            self._validation.validate_entity(held.entity(), parent=above.entity() if above is not None else None, names=names, held=before)
+            self._validation.validate_entity(
+                held.entity(), parent=above.entity() if above is not None else None, names=names, held=before, writing=True
+            )
         )
         duplicate_value(self._schema(held.type), held.fields, holders, entity_ref(held.type, held.id))
         return warnings
