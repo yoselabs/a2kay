@@ -89,6 +89,14 @@ def test_a_kind_with_no_time_field_does_not_say_its_time_is_created(tmp_path: Pa
     assert row.when_source is None  # created is all its time ever is: nothing to tell
 
 
+def test_a_compact_row_of_a_plain_list_has_its_kind_and_id_in_process(tmp_path: Path) -> None:
+    entity, graph, _ = _setup(tmp_path)
+    run(entity.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
+    (row,) = _query(graph, type_="project", rows="compact").items
+    assert (row.type, row.id) == ("project", "7")  # taken from the ref, as over the spoke
+    assert "type" not in row.model_dump(mode="json")
+
+
 # --- order --------------------------------------------------------------------
 
 

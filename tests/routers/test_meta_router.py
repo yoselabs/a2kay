@@ -253,6 +253,7 @@ def test_the_first_screen_points_to_find_and_to_the_kind_intro(tmp_path: Path) -
     meta, *_ = _setup(tmp_path)
     out = run(meta.intro())
     assert out.find_first is not None and "find(type=" in out.find_first and "never guess a ref" in out.find_first
+    assert "default" in out.find_first  # an absent summary field is the kind's default (a2kay-rded)
     assert out.next is not None and "intro(kind=[" in out.next and "names its fix" in out.next
 
 

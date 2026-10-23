@@ -219,7 +219,8 @@ OTHER_GROUP = "other"
 #: The first screen's pointer to the parent a write files under (ADR 0068): the evidence is that agents
 #: found the project by a name they were given and never by a search, until a recents list stood in for one.
 FIND_FIRST = (
-    "Find the project, person or org you file under with find(type=…, text=…) before reading or creating under it; never guess a ref."
+    "Find the project, person or org you file under with find(type=…, text=…) before reading or creating under it; never guess a ref. "
+    "A row's summary leaves out a field at its kind's default."
 )
 #: And to what a first create of a kind needs.
 NEXT = "Before a first create of a kind, intro(kind=[a,b]); a refused write names its fix."

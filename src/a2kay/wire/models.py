@@ -153,7 +153,7 @@ def _kind_and_id(data: Any) -> Any:
     """``data`` with the ``type`` and ``id`` its ``ref`` says, where the wire left them out (a2kay-rded)."""
     if isinstance(data, dict) and isinstance(ref := data.get("ref"), str) and "/" in ref:
         type_, id_ = ref.split("/", 1)
-        return {"type": type_, "id": id_, **data}
+        return {**data, "type": data.get("type") or type_, "id": data.get("id") or id_}
     return data
 
 

@@ -236,10 +236,11 @@ _PAGE = FindPage(
     items=[
         EntityRow(ref="note/a", title="Alpha", when="2026-10-09"),
         EntityRow(ref="note/b", title="Beta", status="open"),
+        EntityRow(ref="note/d", type="", title="Delta", status="open"),
         EntityRow(ref="note/c", type="note", title="Gamma", match="text", missing=["tide"]),
     ],
     next_cursor="c2",
-    total=4,
+    total=5,
 )
 _MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="org/85", title="Acme")])
 _CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
