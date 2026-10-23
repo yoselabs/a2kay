@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import sys
 import threading
 import time
 from typing import TYPE_CHECKING, override
@@ -20,20 +19,25 @@ if TYPE_CHECKING:
 class _Lines(logging.Handler):
     """Collects (monotonic time, level, message) of what the watchdog logs."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_stall: threading.Event | None = None) -> None:
         super().__init__()
+        self._on_stall = on_stall
         self.records: list[tuple[float, int, str]] = []
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
         self.records.append((time.monotonic(), record.levelno, record.getMessage()))
+        if self._on_stall is not None and record.getMessage().startswith("loop stalled "):
+            self._on_stall.set()
 
     def messages(self) -> list[str]:
         return [m for _, _, m in self.records]
 
 
-def _watch(body: Callable[[], object], *, threshold: float = 0.15, stage: str = "tokenizers") -> _Lines:
-    lines = _Lines()
+def _watch(
+    body: Callable[[], object], *, threshold: float = 0.15, stage: str = "tokenizers", on_stall: threading.Event | None = None
+) -> _Lines:
+    lines = _Lines(on_stall)
     logger = logging.getLogger("tests.loop_lag")
     logger.addHandler(lines)
     logger.setLevel(logging.INFO)
@@ -77,33 +81,36 @@ def test_a_blocked_loop_is_reported_while_it_is_still_blocked_with_stage_and_fra
     assert any(m.startswith("loop stall over after ") for m in lines.messages())  # the end, from the loop itself
 
 
-def test_a_thread_holding_the_gil_is_named_in_the_report() -> None:
-    done = threading.Event()
+def test_a_stall_caused_by_another_thread_names_that_thread_in_the_report() -> None:
+    # Staged, not raced: the loop blocks until the watcher has logged, and the other thread stays in
+    # its own frame for exactly that long, so no GIL or OS scheduling decides the outcome.
+    release = threading.Event()
+    in_frame = threading.Event()
 
-    def _busy_python() -> None:
-        end = time.monotonic() + 0.8
-        while time.monotonic() < end:
-            pass
-        done.set()
+    def _scan_the_vault() -> None:
+        in_frame.set()
+        while not release.is_set():
+            time.sleep(0.005)  # innermost Python frame stays this function
 
-    old = sys.getswitchinterval()
-    sys.setswitchinterval(0.25)  # the holder keeps the GIL long enough to starve the loop, as a C call does
+    worker = threading.Thread(target=_scan_the_vault, name="vault-scan")
+
+    def stall() -> None:
+        worker.start()
+        assert in_frame.wait(5)
+        assert stalled.wait(5)  # the loop is held until the watcher has seen the stall
+        release.set()
+
+    stalled = threading.Event()
     try:
-
-        def stall() -> None:
-            worker = threading.Thread(target=_busy_python, name="vault-scan")
-            worker.start()
-            time.sleep(0.01)  # hand it the GIL
-
-        lines = _watch(stall, threshold=0.2)
-        assert done.wait(2)
+        lines = _watch(stall, threshold=0.2, on_stall=stalled)
     finally:
-        sys.setswitchinterval(old)
+        release.set()
+        worker.join(5)
 
     stalls = [m for m in lines.messages() if m.startswith("loop stalled ")]
-    # The loop wins the GIL now and then, so one hold may read as two stalls; each names the holder.
-    assert stalls
-    assert all("vault-scan: _busy_python@test_loop_lag.py" in m for m in stalls)
+    assert len(stalls) == 1
+    assert "vault-scan: _scan_the_vault@test_loop_lag.py" in stalls[0]
+    assert "loop[MainThread]" in stalls[0]
 
 
 def test_an_idle_loop_reports_nothing() -> None:
