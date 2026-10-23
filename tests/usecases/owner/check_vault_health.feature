@@ -26,6 +26,7 @@ Feature: Check vault health
     Then the exit code is "0"
     And the output contains "server up"
     And the output contains "a2kay: history"
+    And the output contains "a2kay: environment"
     And the server log contains "a2kay: ready"
 
   @net
@@ -36,6 +37,7 @@ Feature: Check vault health
     And the output field "ready" is "true"
     And the output field "stage" is "ready"
     And the server log contains "a2kay: version "
+    And the server log contains "a2kay: environment "
     And the server log contains "a2kay: auth: token"
     And the server log contains "a2kay: opening: done in"
     And the server log contains "a2kay: recovering: done in"

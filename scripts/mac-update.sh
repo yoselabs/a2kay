@@ -25,8 +25,8 @@ say "fast-forward to origin/main"
 git merge --quiet --ff-only origin/main
 echo "at $(git log --oneline -1)"
 
-say "reinstall a2kay"
-uv tool install --quiet --reinstall --editable ".[desktop]"
+say "reinstall a2kay at the versions uv.lock pins"
+python3 scripts/install_owner.py
 a2kay="$(uv tool dir --bin)/a2kay"
 [ -x "$a2kay" ] || fail "no a2kay at $a2kay after the install"
 
@@ -37,7 +37,8 @@ launchctl kickstart -k "$label"
 
 say "wait for the server"
 for _ in $(seq 1 60); do
-    if out=$("$a2kay" status 2>&1); then
+    # `status` exits 1 for a vault format or a lock it names, with the server up: stop waiting then, the checks below say which.
+    if out=$("$a2kay" status 2>&1) || echo "$out" | grep -q "server up"; then
         break
     fi
     sleep 2
@@ -51,5 +52,6 @@ say "check the restarted server runs this checkout and a format the vault is in"
 # so when the vault's format is not the one this a2kay reads (newer: update; older: `a2kay migrate`).
 expected="$(git log -1 --format=%h -- src/a2kay)"
 echo "$out" | grep -q "version .*g${expected}" || fail "the server reports another build than this checkout's ${expected}: $(echo "$out" | grep 'server up')"
+echo "$out" | grep -q "^a2kay: environment matches uv.lock" || fail "the server's environment is not uv.lock's: $(echo "$out" | grep 'environment')"
 echo "$out" | grep -q "^a2kay: vault format [0-9]*, this a2kay reads" || fail "status did not report the vault format"
 echo "mac-update: OK"

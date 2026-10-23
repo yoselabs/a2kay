@@ -36,6 +36,7 @@ from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
 from a2kay.cli.verbs import write_verb_table
+from a2kay.core import lock_drift
 from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
 from a2kay.core.sensitivity import NORMAL
@@ -350,7 +351,7 @@ def conflict_lock_blocker(lock: MergeLock) -> Blocker:
 def _rerank_details() -> dict[str, object]:
     """What ``/healthz`` adds after ready: ``rerank`` (a find is fused until ``ready``) and ``search`` (every model, embedder too)."""
     models = rerank_models()
-    return {"rerank": rerank.status(models), "search": search_status(models)}
+    return {"rerank": rerank.status(models), "search": search_status(models), "lock": lock_drift.current().to_json()}
 
 
 class HttpServer:
@@ -398,6 +399,8 @@ class HttpServer:
         log = logging.getLogger(STARTUP_LOGGER)
         vault = self._vault_root or default_vault_root()
         log.info("version %s, vault %s (instance %s)", self._version, vault, self._instance)
+        drift = lock_drift.current()
+        (log.warning if drift.state == "drift" else log.info)("%s", drift.summary())
         if self._mode == "token":
             log.info("auth: token, every request to %s carries %s", MCP_PATH, SERVER_TOKEN_HEADER)
         else:

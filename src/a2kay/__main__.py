@@ -267,6 +267,7 @@ def _run_status(argv: list[str]) -> None:
     import asyncio  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
+    from a2kay.core import lock_drift  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format  # noqa: PLC0415
     from a2kay.transport.endpoint import connect  # noqa: PLC0415
@@ -310,7 +311,9 @@ def _run_status(argv: list[str]) -> None:
     print(f"a2kay: history {history.state}" + (f", {history.unpushed} not pushed" if history.unpushed else ""))
     for alert in history.alerts:
         print(f"a2kay: {alert_text(alert)}")
-    if problem is not None:
+    drift = lock_drift.current()
+    print(f"a2kay: {drift.summary()}", file=sys.stderr if drift.state == "drift" else sys.stdout)
+    if problem is not None or drift.state == "drift":
         raise SystemExit(1)
     try:
         check_attach_version(build_identity(), advertised)

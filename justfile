@@ -144,6 +144,12 @@ bootstrap:
 
 dev: bootstrap
 
+# The owner's install (the Mac): a2kay as a uv tool holding exactly the versions uv.lock pins. A bare
+# `uv tool install` resolves afresh and ignores the lock (a2kay-spf5). Run it again after each git pull;
+# `a2kay status` and the server's /healthz report when the environment differs from the lock.
+install-owner:
+    python3 scripts/install_owner.py
+
 # The pinned tools (mise.toml, locked by mise.lock; the shelf's ADR 0024). The user's own config is
 # left out: its unlocked tools (`latest`) would make `--locked` refuse the whole install.
 tools:

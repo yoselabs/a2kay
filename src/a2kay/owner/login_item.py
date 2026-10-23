@@ -47,8 +47,8 @@ def plist_label(instance: str = "default") -> str:
 
 
 def program_arguments(python: str) -> list[str]:
-    """The menu-bar app under the interpreter a2kay is installed in — a ``uv tool``
-    environment or a checkout's venv alike, with nothing needed on PATH to start it."""
+    """The menu-bar app under the interpreter a2kay is installed in — the ``uv tool``
+    environment ``just install-owner`` builds from uv.lock, or a checkout's venv alike, with nothing needed on PATH to start it."""
     return [python, "-m", "a2kay.menubar.app"]
 
 

@@ -111,6 +111,14 @@ a2kay status --port 8000
 
 ## 5. Keep it always-on (login item + self-heal)
 
+Install a2kay for the login item with `just install-owner` (or `scripts/install_owner.py`), never a bare
+`uv tool install`: that resolves the dependencies afresh and ignores `uv.lock`, so the server would run other
+versions than the gate and the evals test (onnxruntime 1.31.0 against the locked 1.20.1, a2kay-spf5). The script
+passes the lock's pins to `uv tool install` as constraints. `a2kay status`, the server's startup log and its
+`/healthz` (`lock`) say when the environment differs from the lock. The container image installs from the lock
+by construction (`uv pip sync` of a `pylock.toml` exported from it) and ships no `uv.lock`, so it reports
+`not checked`.
+
 Two layers keep the owner up so many sessions never hit `-32000` for a dead daemon:
 
 - **Layer 1 — the supervisor keeps the *serve child* alive.** A crash/kill is auto-restarted
@@ -128,7 +136,7 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
   ```
 
   The plist runs `<python> -m a2kay.menubar.app` with the interpreter a2kay is installed in
-  (a `uv tool install` or a checkout's venv), with `RunAtLoad` + `KeepAlive`, pinned to
+  (the locked `uv tool` from `just install-owner`, or a checkout's venv), with `RunAtLoad` + `KeepAlive`, pinned to
   `--vault`, and a `PATH` that adds the folders holding `git`, `git-lfs` and `claude` to launchd's default. `launchd → supervisor → serve child` — each layer keeps the
   next one alive.
 
@@ -143,7 +151,7 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
 
 ## Updating the Mac
 
-Run `scripts/mac-update.sh` in the Mac's checkout. It fast-forwards to `origin/main`, reinstalls a2kay, restarts the
+Run `scripts/mac-update.sh` in the Mac's checkout. It fast-forwards to `origin/main`, reinstalls a2kay at the locked versions (`scripts/install_owner.py`), restarts the
 daemon, waits for the server, and then verifies the restarted server: it must report the checkout's own build (a
 launchd-restarted old install shows another commit) and `a2kay status` must show the vault's format and the one this
 a2kay reads. A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by
