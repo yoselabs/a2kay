@@ -74,7 +74,16 @@ def refuse_blocked(result: ValidationResult) -> list[str]:
 #: the file already held that does not fit (`type_coerce`; a value a write sends is `wrong_type`), and
 #: the ones about a vault rather than the entity written.
 DOCTOR_ONLY: frozenset[str] = frozenset(
-    {"type_coerce", "schema_drift", "shadowed_name", "id_written_twice", "unplaced_file", "type_mismatch", "schema_shape_mismatch"}
+    {
+        "type_coerce",
+        "schema_drift",
+        "shadowed_name",
+        "id_written_twice",
+        "unplaced_file",
+        "type_mismatch",
+        "schema_shape_mismatch",
+        "thread_missing",
+    }
 )
 
 

@@ -230,7 +230,8 @@ Feature: File a conversation and link the project it was about
     Then the call is refused with "invalid_argument"
     And the refusal field "details.argument" is "transcript"
 
-  Scenario: A chat or an email names its thread, and a call or meeting without one is told
+  @bug:a2kay-6x01.28
+  Scenario: A chat or an email names its thread or says why it cannot, and a call or meeting needs neither
     When the agent calls "create" with:
       """
       {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "channel": "Telegram", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T09:00:00Z", "minutes": "pending"}}
@@ -240,22 +241,80 @@ Feature: File a conversation and link the project it was about
       """
       {"details": {"findings": [{"check": "required_field", "field": "thread"}]}}
       """
+    And the refusal field "message" contains "thread_unknown"
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Tide gauge quote", "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "ended_at": "2026-10-03T09:30:00Z", "minutes": "pending"}}
+      {"type": "conversation", "title": "Tide gauge quote", "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "ended_at": "2026-10-03T09:30:00Z", "minutes": "pending", "thread_unknown": "  "}}
       """
     Then the call is refused with "validation_failed"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Tide gauge quote", "fields": {"medium": "email", "channel": "Gmail", "started_at": "2026-10-03T09:00:00Z", "ended_at": "2026-10-03T09:30:00Z", "minutes": "pending", "thread_unknown": "the export carries no thread id"}}
+      """
+    Then the result field "ref" is "conversation/2026-10-03_09-00-00Z"
     When the agent calls "create" with:
       """
       {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending"}}
       """
     Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
-    And the result field "warnings" contains "thread_missing"
+    And the result field "warnings" does not contain "thread_missing"
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly, zoom", "fields": {"started_at": "2026-10-07T10:00:00Z", "channel": "Zoom", "thread": "weekly", "minutes": "pending"}}
+      {"type": "conversation", "title": "Dock walk", "fields": {"medium": "meeting", "started_at": "2026-10-07T10:00:00Z", "minutes": "pending"}}
       """
-    Then the result field "warnings" does not contain "thread_missing"
+    Then the result field "ref" is "conversation/2026-10-07_10-00-00Z"
+    And the result field "warnings" does not contain "thread_missing"
+
+  @bug:a2kay-6x01.28
+  Scenario: A batch of conversations refuses only the chat or email that names no thread and no reason
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation", "fields": {"channel": "Telegram", "minutes": "pending"},
+        "items": [
+          {"title": "Crane booking thread", "fields": {"medium": "chat", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T09:00:00Z"}},
+          {"title": "Berth chat", "fields": {"medium": "chat", "started_at": "2026-10-02T08:15:00Z", "ended_at": "2026-10-02T09:00:00Z", "thread": "berths"}},
+          {"title": "Quay chat", "fields": {"medium": "chat", "started_at": "2026-10-04T08:15:00Z", "ended_at": "2026-10-04T09:00:00Z", "thread_unknown": "the export carries no chat name"}},
+          {"title": "Pier call", "fields": {"started_at": "2026-10-05T08:15:00Z"}}
+        ]
+      }
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "conversation/2026-10-02_08-15-00Z"
+    And the result field "results.2.ref" is "conversation/2026-10-04_08-15-00Z"
+    And the result field "results.3.ref" is "conversation/2026-10-05_08-15-00Z"
+
+  @bug:a2kay-6x01.28
+  Scenario: Turning a call into a chat or an email, or dropping the thread of one, is refused unless the thread or its reason stays, in update and in a batch of updates
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending"}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "thread": "cranes", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T09:00:00Z", "minutes": "pending"}}
+      """
+    And the agent has read "conversation/2026-10-06_10-00-00Z"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "fields": {"medium": "email", "ended_at": "2026-10-06T11:00:00Z"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "thread_unknown"
+    When the agent calls "update" with:
+      """
+      {"items": [
+        {"ref": "conversation/2026-10-01_08-15-00Z", "fields": {"thread": null}},
+        {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"medium": "email", "ended_at": "2026-10-06T11:00:00Z", "thread_unknown": "the export carries no thread id"}}
+      ]}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "conversation/2026-10-06_10-00-00Z"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-01_08-15-00Z", "fields": {"thread": null, "thread_unknown": "the chat was renamed"}}
+      """
+    Then the result field "changed" is "true"
 
   Scenario: A conversation overlapping one of the same chat is refused, naming it, and a fuller one is an update
     Given the agent calls "create" with:

@@ -196,6 +196,8 @@ META_SCHEMA: dict[str, Any] = {
                     # Fields whose absence is advice while the rule holds (`WARN_MISSING` names the allowed ones).
                     "warn": {"type": "array", "items": {"type": "string"}},
                     "require_section": {"type": "string", "minLength": 1},
+                    # How to satisfy `require_one_of`, said in the refusal.
+                    "hint": {"type": "string", "minLength": 1},
                     "disallow": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
                     # While the rule holds, an `expected` body may stay empty (`_condition_reasons`).
                     "body": {"enum": ["optional"]},

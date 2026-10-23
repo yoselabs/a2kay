@@ -47,6 +47,10 @@ fields:
   - name: thread
     type: string
     required: false
+  # Why a chat or an email names no thread (ADR 0072): the export carried none. Said once, never a stamp.
+  - name: thread_unknown
+    type: string
+    required: false
   # Every file of the conversation — the recording, the transcript, AI notes, a chat export, the mails — kept or not.
   - name: records
     type: list[record]
@@ -90,9 +94,12 @@ conditions:
   - when: {minutes: pending}
     body: optional
   # A chat or an email is told apart by its thread and bounded by its last message, so a later export is a real span;
-  # a call or meeting is advised to name a thread.
+  # one whose thread cannot be known says why in `thread_unknown`. A call or meeting needs neither: the doctor counts
+  # the old ones without a thread (ADR 0072).
   - when: {medium: [chat, email]}
-    require: [thread, ended_at]
+    require: [ended_at]
+    require_one_of: [thread, thread_unknown]
+    hint: "name the chat, group, room or mail thread in thread; if the export carries none, say why in thread_unknown (a short plain-text reason)"
   - when: {medium: [call, meeting]}
     warn: [thread]
 routes:

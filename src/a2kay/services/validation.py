@@ -155,7 +155,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A cited transcript or written projection with no excerpt, and a quote its text lacks (ADR 0065): advice; never a refusal.
     "excerpt_missing": "warn",
     "quote_not_found": "warn",
-    "thread_missing": "warn",  # a conversation without the chat it was in (ADR 0065): advice for a call or meeting
+    # A call or meeting without the chat it was in (ADR 0065): a thread is optional for it, so the old ones are a counted
+    # work-down list (ADR 0072). A chat or an email without one is `required_field`, with the `thread_unknown` escape.
+    "thread_missing": "info",
     # The migration's stamp (ADR 0065 item 7): the judgements to work down, apart from the reasons written by hand. Info.
     "provenance_predates": "info",
     "expired": "warn",  # a fact past its `expires` date: reported, never rewritten
@@ -627,7 +629,10 @@ def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: 
             if name in WARN_MISSING and not _has_content(frontmatter.get(name))
         )
         if rule.require_one_of and not any(_has_content(frontmatter.get(name)) for name in rule.require_one_of):
-            out.append(Finding("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why})"))
+            hint = f" — {rule.hint}" if rule.hint else ""
+            out.append(
+                Finding("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why}){hint}", field=rule.require_one_of[0])
+            )
         if rule.require_section and not _has_section(body or "", rule.require_section):
             out.append(Finding("missing_section", f"body needs a `## {rule.require_section}` section ({why})"))
         for name, banned in rule.disallow.items():

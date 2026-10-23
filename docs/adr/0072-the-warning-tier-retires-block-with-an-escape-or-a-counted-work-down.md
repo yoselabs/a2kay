@@ -27,7 +27,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
 2. **The doctor does not fail on a work-down code; every other warn or block still fails it.** `cli.render.WORK_DOWN`
    is the explicit set that exits 0: shadowed_name, source_lost, provenance_predates, job_kinds_missing, broken_ref,
-   waiting_link, unbound_link, escaped_quote, duplicate_body (the codes the table below decides as work-down, normalize or
+   waiting_link, unbound_link, escaped_quote, duplicate_body, thread_missing (the codes the table below decides as work-down, normalize or
    removed; a test pins the set to the table). A broken reference still fails as before. `info` never fails. Every code
    whose tier is open stays strict (a warn fails) until the owner's verdict lands in the table; relaxing the exit for it
    is part of that ticket. A vault holding only work-down lists exits 0.
@@ -66,13 +66,21 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | expired | doctor only, warn | open question | |
    | novelty_unchecked | warn / n.a. | open question | |
    | composition_unknown_type, pattern_cardinality_mismatch | ontology load, warn | open question | |
-   | thread_missing | doctor only, warn | open question: block new call or meeting writes + backfill, or not gating calls | `thread` or `thread_unknown` with why, if it gates |
+   | **thread_missing** | **info (doctor), not told at write; chat and email: `required_field`** | **block (chat, email) / work-down (call, meeting)** | **`thread_unknown: <reason>` on the entity (chat, email); a call or meeting needs nothing** |
    | excerpt_missing | doctor only, warn | open question: block new judgements citing a conversation, or only observations | an excerpt or `no_excerpt` with why |
    | unresolved_deictic | doctor only, warn | open question: block new titles, or only observation titles (about 70 % false on assessments) | rewrite, or acknowledge |
    | unplaced_file | doctor only, warn | open question: normalize has no unique fix | |
 
    Retiring a row of the last three groups is its own ticket: each needs the owner's answer first, a backfill step for the
    old data, and the escape as a closed set.
+
+5. **The owner's answers of 2026-10-23** (a2kay-6x01.28), one commit per code:
+   - **`thread_missing`.** Only a chat or an email needs a thread (the conversation's `medium` says which media make one
+     meaningful): `thread`, or `thread_unknown` with a short plain-text reason, else `required_field` refuses the write
+     (create, `items`, update, update `items`). A call or meeting needs nothing: the default medium is `call`, 595 of 601 old
+     conversations have no medium, and inventing a thread from the event title would be a made-up one. The old ones are the
+     doctor's counted `info` row (`summary.thread_missing`), not told at write. `thread_unknown` is a field of the
+     conversation kind that its contract leaves out (`ESCAPE_FIELDS`); the refusal's message names it.
 
 ## Consequences
 

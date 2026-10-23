@@ -34,7 +34,7 @@ Feature: Check vault health
     And the output field "summary.escaped_quote" is "1"
 
   @bug:a2kay-6x01.28
-  Scenario: A warn whose tier is still open keeps doctor failing, beside work-down rows
+  Scenario: A call without a thread is a counted work-down row, and a warn whose tier is still open keeps doctor failing
     Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
       """
       ---
@@ -47,6 +47,17 @@ Feature: Check vault health
       """
     When the owner runs "a2kay doctor"
     Then the output field "summary.thread_missing" is "1"
+    And the exit code is "0"
+    Given the owner puts the file "Stray/pier.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Pier notes
+      ---
+      The pier is done.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.unplaced_file" is "1"
     And the exit code is "1"
 
   @bug:a2kay-6x01.28

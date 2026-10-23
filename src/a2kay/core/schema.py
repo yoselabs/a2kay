@@ -335,6 +335,8 @@ class Condition(_Spec):
     #: Fields whose absence is advice, not a refusal, while the rule holds: the check is ``<field>_missing``
     #: (:data:`WARN_MISSING` names the fields that have one).
     warn: tuple[str, ...] = ()
+    #: How to satisfy ``require_one_of``, said in the refusal (an escape field that is not in the kind's contract).
+    hint: str | None = None
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
