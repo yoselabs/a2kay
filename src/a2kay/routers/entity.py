@@ -407,17 +407,17 @@ class EntityRouter(EntityHelpers, verb.Router):
         """``update(items=…)`` or ``delete(items=…)``: each item an ordinary call of its own, all inside one
         write scope, so the batch is one commit (ADR 0070). A refused item refuses only itself."""
         call = cast("Callable[..., Awaitable[WriteResult | DeleteResult]]", self.update if verb_ == "update" else self.delete)
-        planned = entity_batch.plan_each(verb_, items, {k: v for k, v in defaults.items() if not is_empty(v) and v is not False})
+        planned = entity_batch.plan_each(verb_, items, {k: v for k, v in defaults.items() if v is not None})
         outcomes: list[WriteResult | DeleteResult | ItemRefusal] = []
         async with self._store.write():
             for each in planned:
                 if each.refusal is not None:
-                    outcomes.append(_refusal(each.refusal))
+                    outcomes.append(_refusal(each.refusal, details=True))
                     continue
                 try:
                     outcomes.append(await call(**each.args))
                 except A2KayError as exc:
-                    outcomes.append(_refusal(exc))
+                    outcomes.append(_refusal(exc, details=True))
         return ChangeBatchResult(results=outcomes)
 
     def _field_names(self, kind: str) -> frozenset[str] | None:
@@ -606,13 +606,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         version ending `~part` is refused with it. Body and labels follow `create`'s rules. A call that only `add`s or
         `remove`s members needs no `version`: those changes commute.
         `transcript` replaces a conversation's text: never shorter or a narrower span.
-        Many in one commit: `items` (up to 100), each its own `ref`, `version` and arguments; the rest beside them
-        default every item. A refusal is per item.
+        `items` (up to 100): many in one commit, each with its own `ref`, `version`, arguments; values beside it are
+        defaults, an item's `fields` replace theirs.
         """
         if items is not None:
             sent = {"ref": ref, "version": version, "title": title, "parent": parent, "fields": fields, "add": add, "remove": remove}
             sent |= {"replace": replace, "body": body, "edits": edits, "attach": attach, "body_file": body_file, "transcript": transcript}
-            return await self._change_each(items, sent | {"force": force}, "update")
+            return await self._change_each(items, sent | {"force": force or None}, "update")
         return await self._update_one(
             ref=_one_ref(ref, "update"),
             version=version,
@@ -876,11 +876,11 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> DeleteResult | ChangeBatchResult:
         """Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]`
         names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is
-        removed, and the result names the entities touched. History keeps it. Many in one commit: `items`
-        (up to 100) of `ref` and `version`; `force` beside them defaults every item.
+        removed, and the result names the entities touched. History keeps it. `items` (up to 100 of `ref`,
+        `version`): many in one commit; `force` beside it is the default.
         """
         if items is not None:
-            return await self._change_each(items, {"ref": ref, "version": version, "force": force}, "delete")
+            return await self._change_each(items, {"ref": ref, "version": version, "force": force or None}, "delete")
         ref = _one_ref(ref, "delete")
         address = self._address(ref, base_visibility(current_call()))
         uri = str(address)
@@ -1352,9 +1352,10 @@ def _deduplicated(entity: Entity) -> CreateResult:
     )
 
 
-def _refusal(exc: A2KayError) -> ItemRefusal:
-    """A batch item's refusal: the error a single create would have returned, without ``details``."""
-    return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint)
+def _refusal(exc: A2KayError, *, details: bool = False) -> ItemRefusal:
+    """A batch item's refusal: the error a single call would have returned; a create batch leaves out its
+    ``details``, an update or delete batch keeps them (ADR 0070), as bounded as the single call's."""
+    return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint, details=exc.details or None if details else None)
 
 
 @contextlib.contextmanager

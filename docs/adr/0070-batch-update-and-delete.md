@@ -28,14 +28,17 @@ per verb.
    `fields` is replaced by an item's own `fields`). `ref` and `version` beside `items` refuse the call: one entity's
    address and one entity's version are not a default. `force` beside `items` is every item's default.
 4. **Not all-or-nothing.** Each item gets its own result (`WriteResult` / `DeleteResult`) or an `ItemRefusal` (`code`,
-   `message`, `hint`; no `details`), in the order sent. A stale `version`, an unknown ref, a link that blocks a delete or
+   `message`, `hint`, and the `details` the single call's refusal carries: `current` of a stale write, `links` of a
+   blocked delete; a create batch still leaves `details` out), in the order sent. A stale `version`, an unknown ref, a link that blocks a delete or
    a malformed item refuses that item and the rest are written; an agent fixes the refused items and resends them.
+   Items run in order, so a link blocker deleted earlier in the batch unblocks a later delete; a container before its
+   child is refused (`has_children`).
 5. **One commit.** The batch opens the store's write scope once and runs each item inside it (nested scopes join), as
    `create` does (ADR 0061 §5). Items run in the order sent; there are no `$name` references.
 6. **Call-wide faults refuse the whole call before anything is written**: no items, more than 100, a `ref` or
-   `version` beside `items`, a default no item takes, and neither `ref` nor `items`.
-7. **The tool-list budget moves from 13,312 B to 13,824 B** (both list forms cost 487 B, measured: 13,285 B before,
-   13,772 B after, descriptions kept to one sentence each). The second raise.
+   `version` beside `items`, an `attach` or `body_file` in an item off-host (`unknown_argument`, as for create), a default no item takes, and neither `ref` nor `items`.
+7. **The tool-list budget moves from 13,312 B to 13,766 B**, what the two list forms need (13,285 B before, 13,766 B
+   after: +481 B), no slack. The second raise.
 
 ## Rejected
 

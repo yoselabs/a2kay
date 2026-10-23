@@ -27,6 +27,8 @@ from a2kay.core.call_context import as_job
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.wire.models import (
     AttachmentResult,
+    ChangeBatchResult,
+    CreateBatchResult,
     CreateResult,
     DeleteResult,
     EdgeRow,
@@ -202,6 +204,9 @@ _RESPONSE_MODELS: dict[str, Any] = {
 }
 
 
+_BATCH_MODELS: dict[str, Any] = {"entity_create": CreateBatchResult, "entity_update": ChangeBatchResult, "entity_delete": ChangeBatchResult}
+
+
 def _rehydrate(name: str, result: Any) -> Any:
     """The decoded spoke result as the model the in-process backend returns.
 
@@ -209,6 +214,9 @@ def _rehydrate(name: str, result: Any) -> Any:
     attachment's bytes, base64) is restored by the same codec that wrote it.
     """
     model = _RESPONSE_MODELS.get(name)
+    # `items` answers every entity write with `results`, one entry per item, not the single call's shape.
+    if name in _BATCH_MODELS and isinstance(result, dict) and "results" in result:
+        model = _BATCH_MODELS[name]
     if model is not None and isinstance(result, dict):
         return model.model_validate_json(json.dumps(result))
     return result

@@ -28,12 +28,15 @@ from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.wire.models import (
     AttachmentInfo,
     AttachmentResult,
+    ChangeBatchResult,
+    CreateBatchResult,
     CreateResult,
     DeleteResult,
     EntityMeta,
     EntityRead,
     EntityRow,
     FindPage,
+    ItemRefusal,
     LinkRead,
     LinkRow,
     RefTitle,
@@ -246,6 +249,11 @@ _MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="org/85", tit
 _CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
 _WRITE = WriteResult(ref="note/n", version="v2", changed=False)
 _DELETE = DeleteResult(ref="note/n", dangling_referrers=["task/t1"])
+# The batch shapes: `items` answers with `results`, one entry per item (a result or a refusal).
+_REFUSED = ItemRefusal(code="version_conflict", message="stale", hint="retry", details={"current": {"ref": "note/n"}})
+_CREATE_ITEMS = CreateBatchResult(results=[_CREATE, _REFUSED])
+_WRITE_ITEMS = ChangeBatchResult(results=[_WRITE, _REFUSED])
+_DELETE_ITEMS = ChangeBatchResult(results=[_DELETE, _REFUSED])
 # Not valid UTF-8 and not ASCII: the bytes only survive the spoke if they travel as base64.
 _ATTACHMENT = AttachmentResult(ref="assessment/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
 _DISTILLED = WriteResult(ref="profile/me", version="v4")
@@ -260,14 +268,14 @@ class _FakeRouter:
     async def read(self, **_: Any) -> EntityRead:
         return _READ
 
-    async def create(self, **_: Any) -> CreateResult:
-        return _CREATE
+    async def create(self, **sent: Any) -> CreateResult | CreateBatchResult:
+        return _CREATE_ITEMS if "items" in sent else _CREATE
 
-    async def update(self, **_: Any) -> WriteResult:
-        return _WRITE
+    async def update(self, **sent: Any) -> WriteResult | ChangeBatchResult:
+        return _WRITE_ITEMS if "items" in sent else _WRITE
 
-    async def delete(self, **_: Any) -> DeleteResult:
-        return _DELETE
+    async def delete(self, **sent: Any) -> DeleteResult | ChangeBatchResult:
+        return _DELETE_ITEMS if "items" in sent else _DELETE
 
     async def attachment(self, **_: Any) -> AttachmentResult:
         return _ATTACHMENT
@@ -289,6 +297,9 @@ _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
     ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),
     ("update", "entity_update", _WRITE, lambda ctx: ctx.update(ref="note/n", version="v1", fields={"x": 1})),
     ("delete", "entity_delete", _DELETE, lambda ctx: ctx.delete(ref="note/n")),
+    ("create items", "entity_create", _CREATE_ITEMS, lambda ctx: ctx.create(items=[{"type": "note", "title": "N"}])),
+    ("update items", "entity_update", _WRITE_ITEMS, lambda ctx: ctx.update(items=[{"ref": "note/n", "version": "v1"}])),
+    ("delete items", "entity_delete", _DELETE_ITEMS, lambda ctx: ctx.delete(items=[{"ref": "note/n"}])),
     ("attachment", "entity_attachment", _ATTACHMENT, lambda ctx: ctx.attachment(ref="assessment/c1", name="a.bin")),
     ("write_distilled", "entity_write_distilled", _DISTILLED, lambda ctx: ctx.write_distilled(ref="profile/me", body="d")),
     ("search", "search_search", _SEARCH, lambda ctx: ctx.search("alpha")),

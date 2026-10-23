@@ -65,6 +65,7 @@ Feature: Hand over a file from a remote session
       | shape                                                                                           | argument            |
       | "items": [{"title": "Pier survey", "id": "pier-survey", "attach": "survey.txt"}]               | items.0.attach      |
       | "attach": "survey.txt", "items": [{"type": "source", "title": "Pier survey"}]                   | attach              |
+      | "items": [{"title": "Pier survey", "id": "pier-survey", "body_file": "survey.txt"}]            | items.0.body_file   |
 
   Scenario: A transcript sent as text is offered to a remote session, since it names no file on the server
     Then the tool list field "create.transcript" is set
@@ -79,3 +80,28 @@ Feature: Hand over a file from a remote session
       }
       """
     Then "conversation/2026-10-08_09-00-00Z" has attachment "2026-10-08_09-00-00Z.transcript.md" of type "text/markdown"
+
+  Scenario Outline: A batch update item naming a file is refused naming the tool and the argument
+    Given a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And a local file "survey.txt" containing:
+      """
+      Berth 4 needs new fenders.
+      """
+    When the agent calls "update" with:
+      """
+      {<shape>}
+      """
+    Then the call is refused with "unknown_argument"
+    And the refusal field "details.argument" is "<argument>"
+    And the refusal field "details.tool" is "update"
+    And "project/7" has 0 attachments
+
+    Examples:
+      | shape                                                                       | argument            |
+      | "items": [{"ref": "project/7", "attach": "survey.txt"}]                     | items.0.attach      |
+      | "items": [{"ref": "project/7", "body_file": "survey.txt"}]                  | items.0.body_file   |
+      | "items": [{"ref": "project/7", "title": "Harbor"}], "body_file": "survey.txt" | body_file         |

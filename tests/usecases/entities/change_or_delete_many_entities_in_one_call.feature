@@ -97,6 +97,50 @@ Feature: Change or delete many entities in one call
       {"fields": {"date": "2026-09-03"}}
       """
 
+  Scenario: A refused item carries the details a single call would, so its hint can be followed
+    Given the agent has read "observation/gauge"
+    And the agent calls "update" with:
+      """
+      {"ref": "observation/gauge", "fields": {"date": "2026-09-10"}}
+      """
+    And an assessment "Tide tables are wrong" with:
+      """
+      {"id": "31", "parent": "project/7", "fields": {"evidence": ["observation/crane"], "source_lost": "fixture"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"fields": {"date": "2026-10-01"}, "items": [{"ref": "observation/gauge", "version": "$version_read"}]}
+      """
+    Then the result field "results.0.code" is "version_conflict"
+    And the result field "results.0.details.current.fields.date" is "2026-09-10"
+    When the agent calls "delete" with:
+      """
+      {"items": [{"ref": "observation/crane"}]}
+      """
+    Then the result field "results.0.code" is "referenced_required"
+    And the result field "results.0.details.links.0.ref" is "assessment/31"
+
+  Scenario: A default that is empty but present is applied, so the item is refused as a single call would be
+    When the agent calls "update" with:
+      """
+      {"body": "", "items": [{"ref": "project/7"}]}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the entity "project/7" field "body" contains "Move the harbor"
+
+  Scenario: A link blocker deleted earlier in the batch unblocks the delete, a container before its child does not
+    Given an assessment "Tide tables are wrong" with:
+      """
+      {"id": "31", "parent": "project/7", "fields": {"evidence": ["observation/crane"], "source_lost": "fixture"}}
+      """
+    When the agent calls "delete" with:
+      """
+      {"items": [{"ref": "project/7"}, {"ref": "assessment/31"}, {"ref": "observation/crane"}]}
+      """
+    Then the result field "results.0.code" is "referenced_required"
+    And the result field "results.1.ref" is "assessment/31"
+    And the result field "results.2.ref" is "observation/crane"
+
   Scenario: A force beside the items writes an item at a stale version
     Given the agent has read "observation/gauge"
     And the agent calls "update" with:

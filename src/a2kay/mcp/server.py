@@ -247,7 +247,7 @@ def fastmcp_server_from_components(
             idempotentHint=desc.hints.idempotent,
             openWorldHint=False,
         )
-        fn = desc.fn if same_host or desc.mcp_name != "create" else _without_nested_local_paths(desc.fn)
+        fn = desc.fn if same_host or desc.mcp_name not in _LOCAL_PATH_VERBS else _without_nested_local_paths(desc.fn, desc.mcp_name)
         wrapped = _WIRE.guard(fn, drop_params=drop)
         tool = FunctionTool.from_function(
             wrapped, name=desc.mcp_name, description=_one_line(desc.fn), annotations=annotations, output_schema=None
@@ -262,19 +262,19 @@ def fastmcp_server_from_components(
     return server
 
 
-def _without_nested_local_paths(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """``fn`` refusing an ``attach`` inside a batch's ``items``: those are free-form
-    objects, so dropping the top-level parameter from the schema does not keep them off-host, and
-    silently dropping the file would file the entity without it."""
+def _without_nested_local_paths(fn: Callable[..., Any], tool: str) -> Callable[..., Any]:
+    """``fn`` refusing an ``attach`` or ``body_file`` inside a batch's ``items``: those are free-form
+    objects, so dropping the top-level parameters from the schema does not keep them off-host, and
+    silently dropping the file would change the entity without it."""
 
     @functools.wraps(fn)
     async def _checked(**kwargs: Any) -> Any:
-        sent = [(f"items.{i}", item) for i, item in enumerate(kwargs.get("items") or [])]
-        for where, value in sent:
-            if isinstance(value, dict) and not is_empty(cast("dict[str, Any]", value).get("attach")):
-                argument = f"{where}.attach"
-                msg = f"unknown_argument: {argument} is not offered: the server cannot read this caller's files"
-                raise UnknownArgumentError(msg, details={"argument": argument, "tool": "create"})
+        for i, item in enumerate(kwargs.get("items") or []):
+            for name in sorted(_LOCAL_PATH_PARAMS):
+                if isinstance(item, dict) and not is_empty(cast("dict[str, Any]", item).get(name)):
+                    argument = f"items.{i}.{name}"
+                    msg = f"unknown_argument: {argument} is not offered: the server cannot read this caller's files"
+                    raise UnknownArgumentError(msg, details={"argument": argument, "tool": tool})
         return await fn(**kwargs)
 
     return _checked

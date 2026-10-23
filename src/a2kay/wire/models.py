@@ -633,11 +633,14 @@ class ItemRefusal(_Lean):
     """One batch item that was not written: the refusal a single ``create`` of it would have
     returned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("hint",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("hint", "details")
 
     code: str
     message: str
     hint: str | None = None
+    #: What the single call's refusal carries (``current`` of a stale write, ``links`` of a blocked delete); an
+    #: ``update`` or ``delete`` batch fills it, a ``create`` batch leaves it out (ADR 0061).
+    details: dict[str, Any] | None = None
 
 
 class CreateBatchResult(BaseModel):
