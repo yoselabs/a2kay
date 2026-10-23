@@ -115,7 +115,7 @@ alone without depth-6 quality.
 
 ## Caveats
 
-- Cascade rows were measured at 256 tokens; the chosen 384 for bge is unmeasured on long chunks
+- (Round 5 closed this.) Cascade rows were measured at 256 tokens; the chosen 384 for bge was unmeasured on long chunks
   (the eval cannot see it).
 - Quality figures differ by about 0.002 between runs of the same cascade row (0.856 to 0.858).
 - The VPS target was not measured directly; devbox 2-thread figures stand in for it.
@@ -143,3 +143,85 @@ The 2 s target is not met: bge at 384 tokens costs about 1 s over the round-4 fi
 (2.1 s). 384 was chosen over 256 because the eval cannot see what truncating a long chunk costs;
 256 is the next lever once a long-passage quality eval exists. Download: + 113 MiB stage-1 graph
 and 16 MiB tokenizer (cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 at 1427fd65, Apache-2.0).
+
+## Round 5: real-length eval (2026-10-23, a2kay-6x01.42)
+
+Round 3 found that the eval's passages (median 42 tokens) cannot see what `max_tokens` or the
+passage count cost, and round 4 left bge at 256 against 384 unmeasured on long chunks. This round
+gives the eval a corpus that can.
+
+**The corpus.** `uv run python -m evals.retrieval --corpus long` (`evals/retrieval/longform.py`,
+`longform_text.yml`; the old corpus stays the default, `--corpus short`, with its own baseline). The
+same 378 entities, keys, refs and 108 judged queries: each entity's text is kept whole as one block
+and padded to a real note's length with seeded paragraphs, bullet lists and tables of neutral,
+invented text (no word starts with an anchor-topic stem, no date), in the entity's language 80% of
+the time. The block sits at a random place in the body, so the answer is not always in the first
+chunk. Note size is drawn per entity: 2,400 to 6,000 characters, 10% note-sized (200 to 600), people
+and orgs 70% note-sized. Result: 2,484 chunks, 31% Cyrillic by character,
+tables and lists throughout. The bge pairs the eval sends (query plus header plus chunk, tokenised
+untruncated, 1,924 chunks over 300 characters): p10 134, p50 257, p90 373, max 514 tokens, so half of
+the pairs run over 256 and 7% over 384. That matches the realistic bench (p50 276, p90 376, max 512).
+Passages handed to bge in the eval run: p10 100, p50 674, p90 1,202 characters.
+
+**The measurement.** Each run is `find` through `GraphRouter.query` and the real `fuzzy.rerank`
+(the report counts the pairs each model is handed: 30 to stage 1, 12 to bge, passages 1; 52 to 59
+for stage 1 off with passages 2). Devbox, onnxruntime at 4 threads, warm, one run at a time, on
+`7e5d7e2` (current main), embeddings the same in every run. The reported p50/p95 is over all 108
+queries, of which 25 (the exact-id and quoted-phrase ones, mostly) never reach the reranker (about 2 ms);
+"reranked" is the 83 finds that do. The load average is the machine's 1-minute figure when the run
+started and when it ended; it includes the run's own threads (a quiet box reads about 0.5 to 1; the
+runs waited for it to fall under 3 after another session's CPU stress test ended; a first run taken
+under that stress, load 20 to 35, was discarded).
+
+| run | nDCG@10 | R@20 | MRR | p50 ms | p95 ms | reranked p50 / p95 ms | load, start to end |
+|---|---|---|---|---|---|---|---|
+| main (stage 1 256, bge 384, keep 12) | 0.8100 | 0.9235 | 0.8567 | 2734 | 3118 | 2925 / 3118 | 2.84 to 4.97 |
+| bge 256 | 0.8095 | 0.9235 | 0.8492 | 1959 | 2110 | 1993 / 2110 | 2.67 to 5.49 |
+| bge 512 | 0.8114 | 0.9235 | 0.8566 | 2803 | 4196 | 3067 / 4196 | 2.57 to 4.91 |
+| stage 1 off (bge only, 512, passages 2) | 0.8238 | 0.9204 | 0.8594 | 6946 | 8919 | 7321 / 8919 | 2.97 to 5.78 |
+| reranker off | 0.7295 | 0.9173 | 0.7245 | 54 | 70 | | 2.97 to 3.46 |
+
+nDCG@10 by category:
+
+| category (n) | main | bge 256 | bge 512 | stage 1 off | reranker off |
+|---|---|---|---|---|---|
+| exact_id (10) | 0.897 | 0.898 | 0.897 | 0.890 | 0.911 |
+| exact_phrase (10) | 0.880 | 0.880 | 0.880 | 0.880 | 0.880 |
+| keyword (12) | 0.869 | 0.866 | 0.869 | 0.867 | 0.871 |
+| paraphrase (14) | 0.604 | 0.592 | 0.584 | 0.629 | 0.540 |
+| crosslingual (19) | 0.867 | 0.868 | 0.877 | 0.880 | 0.663 |
+| name_script (6) | 0.969 | 0.972 | 0.969 | 0.972 | 0.906 |
+| fuzzy_decision (11) | 0.701 | 0.741 | 0.721 | 0.726 | 0.655 |
+| multihop (8) | 0.817 | 0.806 | 0.819 | 0.850 | 0.510 |
+| recency (8) | 0.559 | 0.568 | 0.559 | 0.655 | 0.503 |
+| decoy (10) | 0.982 | 0.952 | 0.982 | 0.946 | 0.951 |
+| English queries (93) | 0.791 | 0.791 | 0.790 | 0.804 | 0.705 |
+| Russian queries (15) | 0.928 | 0.927 | 0.942 | 0.945 | 0.881 |
+
+Readings:
+
+- **The long corpus is harder and slower, as expected.** The two-stage cascade scores 0.810 on it
+  against 0.858 on the short one, and a find takes 2.7 s p50 (3.1 s p95), where the short corpus
+  said 0.6 s and 1.0 s. The 2.7 s agrees with the realistic bench's 3.1 s per find at 4 threads. The
+  single stage (the d93b33a path) takes 6.9 s p50, 8.9 s p95 here.
+- **bge at 256 tokens is within noise of 384 on quality: nDCG@10 0.8095 against 0.8100 (-0.0005,
+  limit 0.005), R@20 equal.** MRR moves -0.0075 (0.849 against 0.857); the category swings are
+  +0.040 fuzzy_decision, -0.030 decoy, -0.012 paraphrase, -0.011 multihop, +0.009 recency, each on
+  6 to 14 queries, so one or two queries rank differently; the sums cancel. It saves about 0.8 s
+  p50 (2.73 to 1.96 s) and 1.0 s p95 (3.12 to 2.11 s) per find.
+- **512 buys nothing:** +0.0014 nDCG@10, MRR equal, and a find only 0.07 s slower at p50 but 1.1 s
+  at p95 (the few pairs over 384 tokens dominate a batch). 384 is not worth its cost either.
+- **The single stage is still better by 0.014** (0.8238), mostly recency (+0.09), paraphrase
+  (+0.025) and multihop (+0.03), all on 8 to 14 queries, for 2.5 times the time (7.3 s on a
+  reranked find). The cascade's loss is what round 4 measured, now confirmed on long chunks.
+- **The reranker is worth 0.081 nDCG@10** here (0.7295 to 0.810; cross-lingual 0.663 to 0.867,
+  multihop 0.510 to 0.817), and costs 2.0 s of a find at bge 256.
+- Per-category figures are single runs on 6 to 19 queries: read them for direction, not for a
+  decision. The run is deterministic, so a rerun gives the same scores; latency moves a few percent.
+
+**Method change.** A reranker or `max_tokens` claim is now scored on `--corpus long` against
+`baseline-long.json` (the short corpus keeps its baseline and stays blind to length). Latency
+claims can read p50 and p95 off the same run, with the pairs per find in the report.
+
+**Result.** bge at 256 shipped (`rerank.py`, test updated); ADR 0069 amended. The 2 s target is met
+at p50 on the devbox at 4 threads (1.96 s, p95 2.1 s); the VPS (Zen 5, 8 cores) is not measured.

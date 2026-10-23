@@ -20,12 +20,15 @@ from typing import Any
 from ruamel.yaml import YAML
 
 from evals.retrieval.filler import TOPICS, Filler, FillerEntity
+from evals.retrieval.longform import lengthen
 
 _ANCHORS = Path(__file__).with_name("anchors.yml")
 _STAMP = "2026-07-15T09:00:00Z"
 _LINK = re.compile(r"\{\{([a-z0-9-]+)\}\}")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SEED = 11
+#: The corpus names: the same entities and judgments, with short or real-length bodies.
+LENGTHS = ("short", "long")
 
 #: Filler entities per topic and kind: 10 topics x 26 = 260 entities.
 _PER_TOPIC = {"project": 1, "research": 1, "decision": 5, "assessment": 4, "conversation": 4, "journal": 6, "inbox": 5}
@@ -85,8 +88,15 @@ class Corpus:
         return [e for e in self.entities.values() if not e.anchor]
 
 
-def build_eval_vault(root: Path, seed: int = SEED) -> Corpus:
-    """Write the eval vault's markdown under `root` and return what it holds."""
+def build_eval_vault(root: Path, seed: int = SEED, *, length: str = "short") -> Corpus:
+    """Write the eval vault's markdown under `root` and return what it holds.
+
+    ``length`` names the corpus: ``short`` (the recorded baseline's, bodies of a few sentences) or
+    ``long`` (the same entities with bodies as long as a real note's; see ``longform.py``).
+    """
+    if length not in LENGTHS:
+        msg = f"retrieval eval: corpus {length!r} is not one of {LENGTHS}"
+        raise ValueError(msg)
     corpus = Corpus()
     specs = _load_anchors()
     for spec in specs:
@@ -96,6 +106,8 @@ def build_eval_vault(root: Path, seed: int = SEED) -> Corpus:
         entity.body = _LINK.sub(lambda m: f"[[{titles[m[1]][0]}|{titles[m[1]][1]}]]", entity.body)
         entity.fields = _link_fields(entity.fields, titles)
     _add_filler(corpus, seed)
+    if length == "long":
+        lengthen(corpus, seed)
     for entity in corpus.entities.values():
         path = root / entity.path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,4 +276,4 @@ def _frontmatter(entity: Entity) -> str:
     return f"---\n{out.getvalue()}---\n"
 
 
-__all__ = ["SEED", "Corpus", "Entity", "build_eval_vault"]
+__all__ = ["LENGTHS", "SEED", "Corpus", "Entity", "build_eval_vault"]

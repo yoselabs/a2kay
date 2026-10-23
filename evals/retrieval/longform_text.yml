@@ -1,0 +1,99 @@
+# Neutral long-form text for the `long` corpus (see `longform.py`): paragraphs, lists and tables
+# that pad every entity to a real note's length. Subjects no query asks about, invented
+# (AGENTS.md §2). No word starts with a stem in `filler_topics.yml`'s `reserved` list, and no
+# ISO date appears (`test_retrieval.py` asserts both). `{n}`, `{m}` and `{person}` are filled
+# from the seeded generator.
+
+en:
+  headings: [Background, Details, Notes, Open points, Log, Materials, Schedule, Follow-up, Remarks, Checklist]
+  people: [Alder Finch, Briar Holt, Cove Marsh, Dale Ferris, Ember Lowe, Fern Aldous, Garnet Pike, Hollis Reed, Iris Calder, Jory Brandt]
+  sentences:
+  - The shared folder holds {n} files, and about {m} of them have not been opened since the spring.
+  - "{person} suggested keeping the original scans untouched and working only on copies, which doubles the space needed."
+  - We agreed to meet again after the first batch is done, and to bring a short list of what went wrong.
+  - The kettle in the small kitchen was replaced last month, so the tea corner is usable again.
+  - It took {n} attempts to get the label printer to accept the new roll, mostly because the sensor was dirty.
+  - Parts of the plan depend on the weather, so the outdoor items are listed last and can be dropped without harm.
+  - "{person} will check the supplier's website on Monday and write down any item that is out of stock."
+  - A rough estimate puts the work at {n} hours spread over three weekends, not counting travel.
+  - The old spreadsheet still has useful notes in its margin column, so it stays until everything is copied over.
+  - Nobody remembered why the second shelf is bolted to the wall, but removing it left a hole the size of a fist.
+  - Receipts for the small purchases go into the blue envelope, and anything above {m} units goes to the committee.
+  - The room is booked from nine until noon; coffee is provided, and lunch is on your own.
+  - Several people asked for larger print on the handouts, so the next version will use a bigger font.
+  - After the second test the numbers were close enough that we stopped comparing and wrote down both.
+  - "{person} found a quieter route to the station that avoids the construction on the main avenue."
+  - The folder structure follows the year and then the month, and the file name starts with the day.
+  - If the printer jams again, open the rear panel first and pull the sheet slowly towards yourself.
+  - The first draft was too long, so {n} paragraphs were cut and the rest was reordered by importance.
+  - We tried a smaller group for the afternoon session, and it worked better than the full room.
+  - Replacement batteries are stored in the top drawer; the ones in the bottom drawer are already used.
+  - The notes from the last session were typed up by {person} and still need a second pair of eyes.
+  - A short walk between the two sessions helped people stay awake, so we will keep it in the plan.
+  - The measurements were taken twice, once in the morning and once after lunch, and differ by less than {n} percent.
+  - There is a spare key in the office, but it only opens the side door and not the storage room.
+  - Everything on the list marked with a star should be done before the end of the month.
+  - The map was redrawn by hand because the printed one was missing two of the smaller streets.
+  - "{person} proposed a rotation so that nobody carries the heavy boxes twice in a row."
+  - Feedback was mostly positive; the main complaint was the length of the opening talk.
+  - The draft schedule leaves a gap of {n} minutes after lunch, which is meant for catching up.
+  - Please do not move the labelled boxes in the corner, they are part of an ongoing count.
+  - It rained on the second day, so the group stayed inside and sorted the remaining {m} items instead.
+  - The final version will be printed in black and white to keep the cost down.
+  - We still need a volunteer for the closing round and someone to turn off the lights.
+  - A few of the older entries use abbreviations nobody can decode any more, so they are kept as they are.
+  - The cable runs along the baseboard and under the carpet, so be careful when moving the desk.
+  - "{person} brought homemade jam for the next meeting and asked to be reminded about the jars."
+  - The second round of edits is due on Friday, and the third one only if something big comes up.
+  tables:
+    head: [Item, Owner, Qty, Status, Note]
+    items: [Folding chairs, Extension cords, Paper rolls, Spare batteries, Name badges, Storage boxes, Cable ties, Tape, Markers, Flip charts, Water bottles, Tablecloths]
+    status: [done, pending, ordered, on hold, checked, missing]
+    notes: [needs a second look, stored in the hall, borrowed from the club, replaced last week, counted twice, waiting for a reply, see the list above, in the blue box]
+
+ru:
+  headings: [Фон, Подробности, Заметки, Открытые вопросы, Журнал, Материалы, Расписание, Что дальше, Замечания, Список проверки]
+  people: [Алдер Финч, Брайар Холт, Коув Марш, Дейл Феррис, Эмбер Лоу, Ферн Алдус, Гарнет Пайк, Холлис Рид, Айрис Калдер, Джори Брандт]
+  sentences:
+  - В общей папке лежит {n} файлов, и примерно {m} из них не открывали с весны.
+  - "{person} предложил хранить исходные сканы нетронутыми и работать только с копиями, хотя места это требует вдвое больше."
+  - Договорились встретиться снова, когда закончим первую партию, и принести короткий список того, что пошло не так.
+  - Чайник на маленькой кухне заменили в прошлом месяце, так что чайный уголок снова можно пользоваться.
+  - Принтер этикеток принял новую ленту только с {n}-й попытки, в основном из-за грязного датчика.
+  - Часть плана зависит от погоды, поэтому пункты на улице стоят в конце списка и их можно убрать без потерь.
+  - "{person} в понедельник зайдёт на сайт поставщика и выпишет всё, чего нет в наличии."
+  - Грубая оценка работы — {n} часов, растянутых на три выходных, не считая дороги.
+  - В старой таблице на полях остались полезные пометки, поэтому она останется, пока всё не перенесём.
+  - Никто не помнит, зачем вторая полка прикручена к стене, но после снятия в стене осталась дыра размером с кулак.
+  - Чеки за мелкие покупки кладут в синий конверт, а всё дороже {m} единиц идёт в комитет.
+  - Комната занята с девяти до полудня; кофе предоставляется, обед каждый берёт себе сам.
+  - Несколько человек просили более крупный шрифт в раздаточных материалах, в следующей версии он будет больше.
+  - После второго замера цифры оказались достаточно близки, и мы перестали сравнивать и записали оба.
+  - "{person} нашла более тихий путь к станции в обход стройки на главном проспекте."
+  - Папки устроены по годам и месяцам, а имя файла начинается с числа месяца.
+  - Если принтер снова зажуёт бумагу, сначала откройте заднюю панель и медленно тяните лист на себя.
+  - Первый черновик вышел слишком длинным, поэтому {n} абзацев убрали, а остальное переставили по важности.
+  - Для дневного занятия попробовали группу поменьше, и это сработало лучше, чем полный зал.
+  - Запасные батарейки лежат в верхнем ящике; те, что в нижнем, уже использованы.
+  - Записи с прошлой встречи набрал {person}, их ещё должен просмотреть кто-нибудь второй.
+  - Короткая прогулка между двумя занятиями помогла не засыпать, поэтому оставим её в плане.
+  - Измерения делали дважды, утром и после обеда, и они расходятся меньше чем на {n} процентов.
+  - Запасной ключ есть в офисе, но он открывает только боковую дверь, а не кладовую.
+  - Всё, что отмечено звёздочкой, нужно сделать до конца месяца.
+  - Карту перерисовали от руки, потому что в печатной не хватало двух небольших улиц.
+  - "{person} предложила график смен, чтобы никто не носил тяжёлые коробки дважды подряд."
+  - Отзывы в основном хорошие; главная жалоба — длинное вступительное выступление.
+  - В черновом расписании после обеда оставлен перерыв в {n} минут, чтобы все успели наверстать.
+  - Пожалуйста, не двигайте подписанные коробки в углу, они участвуют в текущем подсчёте.
+  - На второй день шёл дождь, поэтому группа осталась внутри и разобрала оставшиеся {m} предметов.
+  - Окончательную версию напечатают чёрно-белой, чтобы сэкономить.
+  - Всё ещё нужен доброволец на заключительный круг и тот, кто выключит свет.
+  - В нескольких старых записях сокращения, которые уже никто не расшифрует, поэтому их оставили как есть.
+  - Кабель идёт вдоль плинтуса и под ковром, так что будьте осторожны, когда двигаете стол.
+  - "{person} принесла домашнее варенье на следующую встречу и просила напомнить про банки."
+  - Вторая правка нужна к пятнице, а третья только если появится что-то серьёзное.
+  tables:
+    head: [Пункт, Ответственный, Кол-во, Статус, Заметка]
+    items: [Складные стулья, Удлинители, Рулоны бумаги, Запасные батарейки, Бейджи, Ящики для хранения, Стяжки, Скотч, Маркеры, Флипчарты, Бутылки с водой, Скатерти]
+    status: [готово, ждёт, заказано, отложено, проверено, не хватает]
+    notes: [нужен второй взгляд, лежит в зале, взяли у клуба, заменили на прошлой неделе, пересчитали дважды, ждём ответа, см. список выше, в синей коробке]

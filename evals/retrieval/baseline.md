@@ -21,6 +21,25 @@ the change, bge-small-en-v1.5, no reranker) is in git history (`20c15af`, re-rec
   of the same code at load ~10 gave p50 447 / p95 582 ms.
 - **Full data.** `baseline.json` beside this file.
 
+## The long corpus (2026-10-23, a2kay-6x01.42)
+
+`uv run python -m evals.retrieval --corpus long` runs the same entities and the same 108 judged
+queries over bodies as long as real notes (`longform.py`): chunks of 600 to 1100 characters, bge
+pairs of a median 257 tokens (p90 373, max 514; half over 256), about 31% Cyrillic, with tables and
+lists, the answering text at a random place in the body. Its baseline is `baseline-long.json`
+(a run is compared with its own corpus's), recorded on `7e5d7e2` with bge at 256 tokens, the value
+this change ships. Devbox (Ryzen 9 9950X3D, 4 onnxruntime threads), warm, load average 2.7 at
+start, 5.5 at end (the run's own threads); one run at a time.
+
+| slice | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |
+|---|---:|---:|---:|---:|---:|
+| long, overall (108) | 0.8095 | 0.9235 | 0.8492 | 1959 | 2110 |
+| short, overall (108, the table below) | 0.858 | 0.951 | 0.903 | 626 | 1014 |
+
+The long corpus is harder (a buried answer in a diluted chunk) and its finds are three times
+slower: the short corpus' passages hid both. The rerank rounds are in
+`docs/research/2026-10-rerank-latency.md`, round 5.
+
 ## Before and after
 
 | slice | main (bge-small, no reranker) | shipped |

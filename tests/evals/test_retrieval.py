@@ -14,10 +14,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.retrieval import Corpus, build_eval_vault
+from evals.retrieval import LENGTHS, Corpus, build_eval_vault
 from evals.retrieval.filler import LAST_DAY, RESERVED
 from evals.retrieval.runner import (
     BASELINE,
+    BASELINES,
     CATEGORIES,
     Query,
     Report,
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 
 _KINDS = {"project", "research", "assessment", "decision", "conversation", "journal", "inbox", "person", "org"}
 _TOKEN = re.compile(r"[^\W_]+")
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def test_corpus_is_seeded_sized_and_fictional_in_shape(tmp_path: Path) -> None:
@@ -51,13 +53,52 @@ def test_corpus_is_seeded_sized_and_fictional_in_shape(tmp_path: Path) -> None:
     assert cyrillic >= 20, "the corpus must be bilingual"
 
 
-def test_filler_never_holds_an_anchor_topic(tmp_path: Path) -> None:
-    """An unjudged entity counts as irrelevant, so filler must not be an answer."""
-    corpus = build_eval_vault(tmp_path)
-    for entity in corpus.filler:
-        for token in _TOKEN.findall(f"{entity.title} {entity.body}".lower()):
+@pytest.mark.parametrize("length", LENGTHS)
+def test_filler_never_holds_an_anchor_topic(tmp_path: Path, length: str) -> None:
+    """An unjudged entity counts as irrelevant, so filler (and the long corpus's padding) must not be an answer."""
+    short = build_eval_vault(tmp_path / "short")
+    corpus = build_eval_vault(tmp_path / length, length=length)
+    for key, entity in corpus.entities.items():
+        if length == "short" and entity.anchor:
+            continue
+        # An anchor's own text is its answer; what the long corpus added to it must hold no anchor topic.
+        own = _answer_text(short.entities[key].body) if entity.anchor else ""
+        text = _answer_text(entity.body.replace(own, "")) if own else f"{entity.title} {entity.body}"
+        for token in _TOKEN.findall(text.lower()):
             hit = next((stem for stem in RESERVED if token.startswith(stem)), None)
             assert hit is None, f"{entity.ref}: {token!r} starts with reserved {hit!r}"
+
+
+def _answer_text(body: str) -> str:
+    """The body without its ``# Title`` line: the text the long corpus keeps whole."""
+    return (body.partition("\n")[2] if body.startswith("# ") else body).strip()
+
+
+def test_long_corpus_is_the_same_entities_with_real_note_length_bodies(tmp_path: Path) -> None:
+    """`long` keeps every key, ref and answer text of `short`, and pads it to real chunk sizes."""
+    short = build_eval_vault(tmp_path / "short")
+    first = build_eval_vault(tmp_path / "a", length="long")
+    build_eval_vault(tmp_path / "b", length="long")
+    assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")  # seeded
+    assert first.entities.keys() == short.entities.keys()
+    assert {e.ref for e in first.entities.values()} == {e.ref for e in short.entities.values()}
+    sizes = sorted(len(e.body) for e in first.entities.values())
+    assert sizes[len(sizes) // 2] >= 3000, "a median note holds several chunks of 600-1100 characters"
+    assert max(sizes) <= 7500
+    assert sum(len(e.body) for e in first.entities.values()) > 5 * sum(len(e.body) for e in short.entities.values())
+    texts = "".join(e.body for e in first.entities.values())
+    assert 0.2 <= len(re.findall("[Ѐ-ӿ]", texts)) / len(texts) <= 0.4, "about 30% Cyrillic"
+    assert "\n| " in texts and "\n- " in texts, "tables and lists"
+    starts = Counter()
+    for key, entity in short.entities.items():
+        if not entity.anchor or len(entity.body) < 150:
+            continue
+        original = _answer_text(entity.body)
+        body = first.entities[key].body
+        assert original in body, f"{key}: the answering text must stay whole"
+        starts["first" if body.index(original) < 400 else "later"] += 1
+        assert not _DAY.findall(body.replace(original, "")), f"{key}: padding must carry no date a query could ask for"
+    assert starts["later"] > starts["first"] // 2, "the answer is not always at the top"
 
 
 def test_judgments_are_complete_and_resolve(tmp_path: Path) -> None:
@@ -127,6 +168,19 @@ def test_runner_runs_five_queries_cold(tmp_path: Path) -> None:
 
 def _report(n: int, *, warm: bool = True, ndcg10: float = 0.9) -> Report:
     return Report({"warm": warm}, Summary(n, ndcg10, 0.95, 0.9, 1.0, 2.0), {}, [])
+
+
+def test_each_corpus_has_its_own_recorded_baseline() -> None:
+    """A long-corpus run is compared with the long baseline, never with the short one's scores."""
+    assert BASELINES["short"] == BASELINE
+    for length, path in BASELINES.items():
+        recorded = json.loads(path.read_text(encoding="utf-8"))
+        assert recorded["meta"].get("corpus", "short") == length
+        assert recorded["overall"]["n"] == len(load_queries())
+    longer = Report({"warm": True, "corpus": "long"}, Summary(108, 0.8, 0.9, 0.85, 1.0, 2.0), {}, [])
+    line = against_baseline(longer)
+    assert line is not None
+    assert line.startswith("vs baseline (") and "-> 0.800" in line
 
 
 @pytest.mark.parametrize(

@@ -64,7 +64,23 @@ are not.
 | [models](models/) | the pinned pull, and a2kay's embedding model on its real weights: 768-d unit vectors, query and passage prompted apart, English–Russian, the long embedder, a clean exit. Pass or fail per check, with its time | every check passes (no file) |
 | [rerank](rerank/) | the reranker without torch: bge-reranker-v2-m3 as GGUF on llama.cpp and as ONNX fp32, int8 and uint8, and two small ONNX models, against today's torch fp32. It records `find`'s reranker calls, scores them in one venv per backend, and replays `find` with each backend's scores. Reports nDCG@10, agreement with torch, and latency and RSS per pair. The steps are in its `__main__`; run bare, it reports the score files present or says SKIPPED | [baseline.md](rerank/baseline.md), [baseline.json](rerank/baseline.json) |
 | [filing](filing/) | how well cold agents file fictional call, 1:1 and dictation material into a generated vault. Calls no model itself: a person or an agent runs the prompts, then `just eval-filing measure` counts; `just eval filing` alone says SKIPPED | none (compare runs) |
-| [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json) |
+| [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault; `--corpus long` gives the same entities real-note-length bodies (below) | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json), [baseline-long.json](retrieval/baseline-long.json) |
+
+### retrieval: the short and the long corpus
+
+`python -m evals.retrieval` runs the `short` corpus, the recorded baseline's: bodies of a few
+sentences, chunks of a median 42 tokens. It ranks well but cannot see what a reranker's
+`max_tokens` or passage count costs, and its latencies are not a real `find`'s.
+`--corpus long` builds the same 378 entities, keys, refs and 108 judged queries with bodies as
+long as a real note's (a2kay-6x01.42): each answering text stays whole as one block among seeded
+paragraphs, bullet lists and tables of neutral text (`longform.py`, `longform_text.yml`), about
+30% Cyrillic, at a random place in the body. Chunks are 600 to 1100 characters, and the report
+says their sizes, the reranker's pairs per find and its `max_tokens`, and the load average. Its
+latency is the real `fuzzy.rerank` path. Each corpus has its own baseline
+(`baseline.json`, `baseline-long.json`); a run is compared with its own. Other flags:
+`--tokens MODEL=N` sets a rerank model's `max_tokens`, `--set rerank_first=none passages=2` the
+related-tier knobs, `--base DIR` keeps the vault and its embeddings to reuse on the next run.
+The long corpus embeds about 2,500 chunks: a warm run builds its index in about 10 minutes (3 to 5 with `--base` kept).
 
 ### models: checks, run by pytest
 

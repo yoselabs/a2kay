@@ -52,7 +52,7 @@ the file holds the reasons, the rejected options and the history.
 
 ## search
 
-- [0069](0069-rerank-is-two-stages-cpu-only.md) **Rerank in two stages on the CPU — a small cross-encoder scores all, bge re-reads the top 12**: A small multilingual cross-encoder (mmarco-mMiniLMv2-L12-H384, int8) scores every head candidate, then bge-reranker-v2-m3 int8 re-reads only the top 12 at 384 tokens; CPU only, no CoreML.
+- [0069](0069-rerank-is-two-stages-cpu-only.md) **Rerank in two stages on the CPU — a small cross-encoder scores all, bge re-reads the top 12**: A small multilingual cross-encoder (mmarco-mMiniLMv2-L12-H384, int8) scores every head candidate, then bge-reranker-v2-m3 int8 re-reads only the top 12 at 256 tokens; CPU only, no CoreML.
 
 ## server
 
