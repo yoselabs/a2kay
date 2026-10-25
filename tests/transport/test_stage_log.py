@@ -109,3 +109,23 @@ def test_a_line_is_written_by_the_listener_thread_never_by_the_caller() -> None:
         undo()
     assert writers
     assert threading.current_thread().name not in writers
+
+
+def test_undoing_drains_every_line_in_the_order_it_was_logged() -> None:
+    """The queue loses nothing at shutdown and reorders nothing, however many lines are still waiting when it is undone."""
+    stream = io.StringIO()
+    undo = log_stages(Readiness(), stream)
+    logger = logging.getLogger("a2kay.startup")
+    try:
+        for n in range(500):
+            logger.info("line %d", n)
+        try:
+            raise RuntimeError("boom")  # noqa: EM101 — a logged failure keeps its traceback through the queue
+        except RuntimeError:
+            logger.exception("failed")
+    finally:
+        undo()
+    text = stream.getvalue()
+    assert [line.split("a2kay: ")[1] for line in text.splitlines()[:500]] == [f"line {n}" for n in range(500)]
+    assert "failed\nTraceback" in text
+    assert text.rstrip().endswith("RuntimeError: boom")

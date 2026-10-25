@@ -8,11 +8,13 @@ tests, instead of on the wire (architecture review candidate 4).
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     import sqlite3
+    from contextlib import AbstractContextManager
 
 
 @dataclass(frozen=True)
@@ -35,8 +37,10 @@ class MentionCluster:
 class SchemaSuggestions:
     """Read-only queries that point at schema the vault is missing."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, lock: AbstractContextManager[object] | None = None) -> None:
         self._conn = conn
+        #: The store's own lock (``GraphStore.exclusive``): this reads the shared connection beside a find's worker threads.
+        self._lock = lock if lock is not None else contextlib.nullcontext()
 
     def mention_clusters(self, min_sources: int = 5) -> list[MentionCluster]:
         """Body mentions grouped by node type pair, minus what is already modelled.
@@ -56,8 +60,9 @@ class SchemaSuggestions:
         frontmatter), never authored, so a child mentioning its own parent is still
         a candidate.
         """
-        rows = self._conn.execute(
-            """
+        with self._lock:
+            rows = self._conn.execute(
+                """
             WITH population AS (
                 SELECT type, count(*) AS n FROM node GROUP BY type
             ),
@@ -88,8 +93,8 @@ class SchemaSuggestions:
             HAVING count(*) >= ?
             ORDER BY coverage DESC, per_source ASC, p.source_type, p.target_type
             """,
-            [min_sources],
-        ).fetchall()
+                [min_sources],
+            ).fetchall()
         rows = cast("list[tuple[Any, ...]]", rows)
         return [
             MentionCluster(

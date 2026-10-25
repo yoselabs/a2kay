@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -148,6 +149,36 @@ def test_a_read_in_another_thread_waits_for_the_transaction_and_never_sees_half_
             raise RuntimeError(msg)
         reader.join()
     assert seen == [None]
+
+
+def test_closing_waits_for_a_statement_in_flight(tmp_path: Path) -> None:
+    """Shutdown beside a find (a2kay-6x01.48, a2kay-6x01.38): a connection closed under a running statement crashes the process."""
+    in_flight, release = threading.Event(), threading.Event()
+    store = GraphStore.open(tmp_path / "graph.sqlite")
+    real = store._conn
+
+    class Held:
+        def execute(self, sql: str, params: Any = ()) -> Any:
+            in_flight.set()
+            assert release.wait(10)
+            return real.execute(sql, params)
+
+        def close(self) -> None:
+            real.close()
+
+    store._conn = Held()  # type: ignore[assignment] — a stand-in that stops mid-statement
+    reader = threading.Thread(target=lambda: store.get_node("kay://entity/note/n1"))
+    reader.start()
+    assert in_flight.wait(10)
+    closer = threading.Thread(target=store.close)
+    closer.start()
+    closer.join(timeout=0.3)  # a close that did not wait returns at once
+    assert closer.is_alive()
+    release.set()
+    reader.join()
+    closer.join()
+    with pytest.raises(sqlite3.ProgrammingError):
+        store.get_node("kay://entity/note/n1")
 
 
 def test_open_creates_parent_dir(tmp_path: Path) -> None:

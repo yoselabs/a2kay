@@ -35,13 +35,14 @@ by ``GraphIndexer`` and ``ValidationService.set_ref_resolver(graph_store)``.
 
 from __future__ import annotations
 
+import functools
 import json
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, Self, cast
+from typing import TYPE_CHECKING, Any, Concatenate, Literal, NamedTuple, Protocol, Self, cast
 
 from sqlite_sidecar import connect, from_text, to_text, transaction
 
@@ -53,7 +54,8 @@ from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
+    from contextlib import AbstractContextManager
 
     from a2kay.core.sensitivity import Visibility
 
@@ -496,6 +498,17 @@ def _fold(text: str) -> str:
     return text.lower()
 
 
+def _whole[**P, R](read: Callable[Concatenate[GraphStore, P], R]) -> Callable[Concatenate[GraphStore, P], R]:
+    """A read of several statements, held whole: a write on the loop cannot land between them (a2kay-6x01.48)."""
+
+    @functools.wraps(read)
+    def held(self: GraphStore, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            return read(self, *args, **kwargs)
+
+    return held
+
+
 class GraphStore:
     """Thin wrapper around one SQLite connection with the schema applied on open.
 
@@ -546,8 +559,13 @@ class GraphStore:
         store._migrate()
         return store
 
+    def exclusive(self) -> AbstractContextManager[object]:
+        """Held for a write of several statements, so a read in a worker thread sees the graph before it or after it."""
+        return self._lock
+
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def __enter__(self) -> Self:
         return self
@@ -1027,6 +1045,7 @@ class GraphStore:
         )
         return [r[0] for r in rows]
 
+    @_whole
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]:
         """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``).
 
@@ -1038,6 +1057,7 @@ class GraphStore:
         """
         return self.query_nodes(parent_uri=parent_uri, transitive=transitive, limit=_UNBOUNDED_LIMIT)
 
+    @_whole
     def query_nodes(
         self,
         *,
@@ -1089,6 +1109,7 @@ class GraphStore:
         rows = self._all(sql, [*found.cte_params, *params, limit])
         return [_row_to_node(r) for r in rows]
 
+    @_whole
     def query_page(
         self,
         *,
@@ -1140,6 +1161,7 @@ class GraphStore:
         timed = sort.kind in {"time", "when"}
         return [(_row_to_node(r[:-1]), from_text(r[-1]) if timed and r[-1] is not None else r[-1]) for r in rows], int(total)
 
+    @_whole
     def facet(
         self,
         facet: FacetOn,
@@ -1194,6 +1216,7 @@ class GraphStore:
         rows = self._all(sql, [*found.cte_params, *join_params, *found.params, limit])
         return [(None if v is None else str(v), int(c)) for v, c in rows]
 
+    @_whole
     def match_uris(
         self,
         *,
@@ -1221,6 +1244,7 @@ class GraphStore:
         sql = f"{found.cte}SELECT n.uri FROM node n{found.joins}{_where(found.clauses)}"  # noqa: S608 — fixed SQL; values bind
         return {str(r[0]) for r in self._all(sql, [*found.cte_params, *found.params])}
 
+    @_whole
     def field_values(self, uris: Sequence[str], props: Sequence[str], links: Sequence[str]) -> dict[str, dict[str, list[str]]]:
         """Each node's values of ``props`` (its ``node_prop`` text) and of ``links`` (the
         target uri, or the text while the link waits) — what a row summary is built from,
@@ -1244,6 +1268,7 @@ class GraphStore:
                 out.setdefault(uri, {}).setdefault(key, []).append(str(value))
         return out
 
+    @_whole
     def child_counts(self, uris: Sequence[str], *, visibility: Visibility) -> dict[str, int]:
         """How many entities ``visibility`` admits each of ``uris`` directly contains — one
         query for a whole response."""
@@ -1256,6 +1281,7 @@ class GraphStore:
         )
         return {str(u): int(n) for u, n in rows}
 
+    @_whole
     def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = 20) -> list[Node]:
         """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
         ``text`` itself — the name tier's prefix half, served from ``node_key``. ``None``
@@ -1274,6 +1300,7 @@ class GraphStore:
         )
         return [_row_to_node(r) for r in rows]
 
+    @_whole
     def aliases_matching(self, uris: Sequence[str], text: str) -> dict[str, str]:
         """Per node, the alias that ``text`` names exactly, else one it is a prefix of.
 
@@ -1298,6 +1325,7 @@ class GraphStore:
                 out[uri] = alias
         return {uri: alias for uri, alias in out.items() if uri not in by_own}
 
+    @_whole
     def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]:
         """Every edge into and out of ``uri`` with the node at its other end — one query,
         titles joined from the nodes, so a read lists its links without a read per row.
@@ -1332,6 +1360,7 @@ class GraphStore:
             for d, t, k, x, o, other, other_kind, title, derived, level in rows
         ]
 
+    @_whole
     def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]:
         """The containment chain of ``uri``, root first, its parent last.
 
@@ -1484,6 +1513,7 @@ class GraphStore:
 
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
+    @_whole
     def resolve(
         self,
         link_text: str,
@@ -1542,6 +1572,7 @@ class GraphStore:
         )
         return (uri_of(bound) if bound is not None else None), [(uri_of(r), 1.0) for r in several]
 
+    @_whole
     def pick(self, uris: Sequence[str], scope: str | None) -> tuple[str | None, list[str]]:
         """The one of ``uris`` a name means from ``scope`` (see :meth:`resolve`), else the ambiguous ones."""
         refs = [anchor_of(u) for u in uris]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import threading
 from typing import TYPE_CHECKING, Any
@@ -10,6 +11,7 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
+from a2kay.wire.models import CreateResult, FindPage
 from tests._helpers import decider, run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
 
     import pytest
 
+    from a2kay.app import Components
     from a2kay.routers.entity import EntityRouter
 
 
@@ -147,3 +150,91 @@ def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, m
 
     run(scenario())
     assert on_loop == []
+
+
+def test_concurrent_finds_over_a_file_index_answer_as_they_would_one_by_one(tmp_path: Path) -> None:
+    """Worker threads share one reader connection (a2kay-6x01.48): two statements interleaved on it return another
+    query's rows or a bad-parameter error. Sixteen finds at once must equal the same finds in turn."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    assert c.search.path is not None  # a file index: it has a reader connection of its own
+    for i in range(5):
+        run(c.entity_router.create(type_="project", title=f"Harbor {i} tide", body=f"## Notes\nseed {i} tide tables quay budget\n"))
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    while c.search.embed_pending():
+        pass
+    one_each: list[dict[str, Any]] = [
+        {"text": "tide tables quay"},
+        {"text": "harbor budget", "limit": 5},
+        {"type_": "project"},
+        {"text": "seed 7"},
+    ]
+    asks = one_each * 4
+
+    async def together() -> list[Any]:
+        return list(await asyncio.gather(*(c.graph_router.query(**ask) for ask in asks)))
+
+    async def in_turn() -> list[Any]:
+        return [await c.graph_router.query(**ask) for ask in asks]
+
+    expected = run(in_turn())
+    for _ in range(10):
+        assert run(together()) == expected
+
+
+async def _finder(c: Components, stop: asyncio.Event, failures: list[str]) -> None:
+    while not stop.is_set():
+        try:
+            listed = await c.graph_router.query(type_="project", limit=100)
+            assert isinstance(listed, FindPage)
+            if len(listed.items) != listed.total:
+                failures.append(f"list page: {len(listed.items)} rows of {listed.total}")
+            _ = await c.graph_router.query(text="tide tables quay", limit=10)
+            _ = await c.graph_router.query(queries=[{"text": "container"}, {"type": "list"}])
+        except Exception as exc:  # noqa: BLE001 — any failure is the finding
+            failures.append(f"{type(exc).__name__}: {exc}")
+        await asyncio.sleep(0)
+
+
+async def _total(c: Components, **ask: Any) -> int:
+    page = await c.graph_router.query(**ask)
+    assert isinstance(page, FindPage)
+    return page.total
+
+
+async def _write_and_look(c: Components, i: int, failures: list[str]) -> None:
+    """One container, its batch-created children, a batch rename and a batch delete: each seen whole by the next find."""
+    made = await c.entity_router.create(type_="project", title=f"Pzz{i} container", body="## Notes\ncontainer body\n")
+    items = [{"type": "list", "title": f"Czz{i}x{j} child", "parent": made.ref, "body": "## Notes\nchild body\n"} for j in range(3)]
+    kids = [r for r in (await c.entity_router.create(items=items)).results if isinstance(r, CreateResult)]
+    checks = [("children after create(items)", await _total(c, parent=made.ref), 3)]
+    rename = {"ref": kids[0].ref, "version": kids[0].version, "title": f"Renamed{i}x0 child"}
+    _ = await c.entity_router.update(items=[rename])
+    checks.append(("renamed child found", min(await _total(c, text=f"Renamed{i}x0"), 1), 1))
+    _ = await c.entity_router.delete(items=[{"ref": kids[1].ref}])
+    checks.append(("children after delete(items)", await _total(c, parent=made.ref), 2))
+    checks.append(("deleted child found", await _total(c, text=f"Czz{i}x1"), 0))
+    failures.extend(f"{i}: {what}: {got}, expected {want}" for what, got, want in checks if got != want)
+
+
+def test_finds_beside_batch_writes_never_fail_and_see_each_write_whole(tmp_path: Path) -> None:
+    """Four finders run while a writer creates a container, batch-creates, batch-updates and batch-deletes its children
+    (a2kay-6x01.48). No find fails; a list page agrees with its own total; and after each awaited write the next find
+    sees all of it — the children under their parent, a renamed one by its new title, a deleted one nowhere."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    for i in range(8):
+        run(c.entity_router.create(type_="project", title=f"Seed {i} harbor", body=f"## Notes\nseed {i} tide tables quay\n"))
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    failures: list[str] = []
+
+    async def scenario() -> None:
+        stop = asyncio.Event()
+        finders = [asyncio.create_task(_finder(c, stop, failures)) for _ in range(4)]
+        try:
+            for i in range(4):
+                await _write_and_look(c, i, failures)
+        finally:
+            stop.set()
+            _ = await asyncio.gather(*finders)
+
+    run(scenario())
+    assert failures == []

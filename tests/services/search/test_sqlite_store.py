@@ -8,6 +8,8 @@ import sqlite3
 import subprocess
 import sys
 import textwrap
+import threading
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,7 +20,7 @@ from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.indexes import SearchIndex
 from a2kay.services.search import embed
-from a2kay.services.search.index import LEX_TERMS, SearchStore, _Row, integrity_ok
+from a2kay.services.search.index import LEX_TERMS, SearchStore, _Reader, _Row, integrity_ok
 from a2kay.services.search.query import _word_pattern, search
 
 if TYPE_CHECKING:
@@ -369,3 +371,58 @@ def test_the_start_probe_finds_only_a_file_that_is_not_a_database(tmp_path: Path
     assert unreadable(tmp_path / "derived" / "search.sqlite") is False
     store.close()
     assert unreadable(_not_a_database(tmp_path)) is True
+
+
+class _HeldRead:
+    """A connection whose next statement stops in the middle until released: a read in flight in a worker thread."""
+
+    def __init__(self, real: sqlite3.Connection) -> None:
+        self.real = real
+        self.in_flight = threading.Event()
+        self.release = threading.Event()
+
+    def execute(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:
+        self.in_flight.set()
+        assert self.release.wait(10)
+        return self.real.execute(sql, params)
+
+    def close(self) -> None:
+        self.real.close()
+
+
+def test_closing_waits_for_a_read_in_flight_and_a_later_read_fails_cleanly(tmp_path: Path) -> None:
+    """Shutdown beside a find (a2kay-6x01.48, a2kay-6x01.38): closing a connection under a running statement crashes
+    the process, so close waits for the statement; a read after it raises and touches nothing."""
+    store, _ = _built(tmp_path)
+    held: list[_HeldRead] = []
+    open_reader = store._open_reader
+
+    def hold_the_reader() -> _Reader:
+        real = open_reader()
+        held.append(_HeldRead(real.conn))
+        return _Reader(held[0], real.lock)  # type: ignore[arg-type] — a stand-in connection that stops mid-statement
+
+    store._open_reader = hold_the_reader  # type: ignore[method-assign]
+    seen: list[object] = []
+
+    def read() -> None:
+        try:
+            seen.append(store.lex("R189", 10, visibility=FULL))
+        except sqlite3.ProgrammingError as closed:  # its next statement, after the close: an error, not a crash
+            seen.append(closed)
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    while not held:  # the reader thread has opened its connection
+        time.sleep(0.001)
+    assert held[0].in_flight.wait(10)
+    closer = threading.Thread(target=store.close)
+    closer.start()
+    closer.join(timeout=0.3)  # a close that did not wait returns at once
+    assert closer.is_alive()
+    held[0].release.set()
+    reader.join()
+    closer.join()
+    assert len(seen) == 1
+    with pytest.raises(sqlite3.ProgrammingError):
+        store.chunk(1)

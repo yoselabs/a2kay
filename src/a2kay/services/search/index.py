@@ -30,9 +30,9 @@ full pass over a build, the cache drops what that pass did not use.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import re
+import sqlite3
 import threading
 import time
 from collections import Counter
@@ -60,7 +60,6 @@ from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, Tokens, boundary_pattern, fold_sql, fts_terms
 
 if TYPE_CHECKING:
-    import sqlite3
     from collections.abc import Callable, Collection, Mapping, Sequence
     from contextlib import AbstractContextManager
 
@@ -307,6 +306,14 @@ def _phrase(terms: Sequence[str]) -> str:
     return '"' + " ".join(terms) + '"'
 
 
+@dataclass(frozen=True)
+class _Reader:
+    """A read connection and the lock held for one statement and its fetch; ``close`` takes it to wait for the statement."""
+
+    conn: sqlite3.Connection
+    lock: AbstractContextManager[object]
+
+
 class SearchStore:
     """Owns search.sqlite: a writer connection and a reader connection."""
 
@@ -318,6 +325,12 @@ class SearchStore:
         self.cache = cache
         self._wlock = threading.RLock()
         self._stem_lock = threading.Lock()
+        self._rlock = threading.RLock()
+        #: A reader connection per thread, and all of them, for closing (see `_reader`).
+        self._local = threading.local()
+        self._readers: list[_Reader] = []
+        self._readers_lock = threading.Lock()
+        self._closed = False
         #: The file this store lives in; ``None`` in memory (``derived_store``).
         self.path: Path | None = None
         # Asked before created: a second process opening the file while a build holds the
@@ -352,26 +365,64 @@ class SearchStore:
         return store
 
     def close(self) -> None:
-        if self.cache is not None:
-            self.cache.close()
-        if self._stemmer is not None:
-            self._stemmer.close()
-        if self._writer is not self._conn:
-            self._writer.close()
-        self._conn.close()
+        """Waits for a read in a worker thread to finish its statement, then closes: closing a connection under a
+        running statement crashes the process (a2kay-6x01.38). A read begun after this raises, it does not crash."""
+        with self._wlock:
+            self._closed = True
+            if self.cache is not None:
+                self.cache.close()
+            if self._stemmer is not None:
+                self._stemmer.close()
+            if self._writer is not self._conn:
+                self._writer.close()
+            with self._readers_lock:
+                readers = list(self._readers)
+            for reader in readers:
+                with reader.lock:
+                    reader.conn.close()
+            with self._rlock:
+                self._conn.close()
 
-    def _reading(self) -> AbstractContextManager[object]:
-        """A find reads in a worker thread (a2kay-6x01.48). A file index has a reader connection of its own, which sees
-        the last commit; an in-memory one is a single connection, so a read waits for the write in flight."""
-        return self._wlock if self._writer is self._conn else contextlib.nullcontext()
+    def _reader(self) -> _Reader:
+        """The connection this thread reads through (a2kay-6x01.48).
+
+        Finds read in worker threads, and two statements interleaved on one connection hand one query another's
+        rows, so a thread reads through a connection of its own: reads run side by side (SQLite releases the GIL
+        in a step), and the loop, which reads once per write, never waits for a worker's long scan. An index with
+        no file (in memory, or built over a bare connection) has one connection for reads and writes alike,
+        guarded by the write lock."""
+        if self.path is None or self._writer is self._conn:
+            return _Reader(self._conn, self._wlock if self._writer is self._conn else self._rlock)
+        reader: _Reader | None = getattr(self._local, "reader", None)
+        if reader is None:
+            if self._closed:
+                msg = "Cannot operate on a closed database."
+                raise sqlite3.ProgrammingError(msg)
+            reader = self._open_reader()
+            with self._readers_lock:
+                if self._closed:  # closed while this connection was opening
+                    reader.conn.close()
+                    msg = "Cannot operate on a closed database."
+                    raise sqlite3.ProgrammingError(msg)
+                self._readers.append(reader)
+            self._local.reader = reader
+        return reader
+
+    def _open_reader(self) -> _Reader:
+        assert self.path is not None  # noqa: S101 — `_reader` checked
+        conn = _connect(str(self.path))
+        conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocab USING fts5vocab(main, search_fts, row)")
+        return _Reader(conn, threading.RLock())
 
     def _rows(self, sql: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
-        with self._reading():
-            return self._conn.execute(sql, params).fetchall()
+        reader = self._reader()
+        with reader.lock:
+            return reader.conn.execute(sql, params).fetchall()
 
     def _row(self, sql: str, params: Sequence[object] = ()) -> tuple[Any, ...] | None:
-        with self._reading():
-            return cast("tuple[Any, ...] | None", self._conn.execute(sql, params).fetchone())
+        reader = self._reader()
+        with reader.lock:
+            return cast("tuple[Any, ...] | None", reader.conn.execute(sql, params).fetchone())
 
     # --- writes ---------------------------------------------------------------
 

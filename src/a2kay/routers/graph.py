@@ -98,7 +98,7 @@ class GraphRouter(verb.Router):
     ) -> None:
         super().__init__()
         self._graph: GraphReads = graph  # reads only (architecture review 4)
-        self._suggestions = suggestions or SchemaSuggestions(graph.connection())
+        self._suggestions = suggestions or SchemaSuggestions(graph.connection(), graph.exclusive())
         self._validation = validation
         self._vault = vault
         # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
@@ -183,7 +183,8 @@ class GraphRouter(verb.Router):
 
         CLI-only and read-only: it never warns, never blocks, and writes nothing.
         """
-        return [MentionClusterRow(**asdict(c)) for c in self._suggestions.mention_clusters(min_sources=min_sources)]
+        found = await to_thread_joined(lambda: self._suggestions.mention_clusters(min_sources=min_sources))
+        return [MentionClusterRow(**asdict(c)) for c in found]
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.edges")
