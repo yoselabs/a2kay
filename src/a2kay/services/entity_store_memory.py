@@ -41,7 +41,7 @@ from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.content_checks import EntityNames
+from a2kay.services.content_checks import EntityNames, plain_quotes
 from a2kay.services.entity_store import (
     AttachmentBytes,
     AttachmentRef,
@@ -177,6 +177,7 @@ class MemoryEntityStore:
         body: str | None = None,
     ) -> CreateOutcome:
         refuse_server_owned(fields)
+        body = plain_quotes(body) if body is not None else None
         schema = self._schema(type_)
         title = fields.get("title")
         resolved_id = id_
@@ -230,6 +231,7 @@ class MemoryEntityStore:
         anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
+        body = plain_quotes(body) if body is not None else None
         held = self._require(ref)
         patched = dict(held.fields)
         kinds = self._ontology.schemas.keys()

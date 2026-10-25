@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec, NoveltySpec
-from a2kay.services.content_checks import entity_findings, near_duplicates, title_overlap
+from a2kay.services.content_checks import entity_findings, near_duplicates, plain_quotes, title_overlap
 from a2kay.services.validation import ValidationService
 
 _KIND = EntityType(
@@ -97,3 +97,19 @@ def test_a_write_refuses_a_leaning_title_only_for_an_observation_and_only_when_t
     result = service.validate_entity(Entity(type=kind, id="r", fields={"title": "Robin: they moved it"}), held=held, writing=writing)
     assert ("unresolved_deictic" in {f.check for f in result.errors}) is refused
     assert "unresolved_deictic" in {f.check for f in (*result.errors, *result.warnings)}
+
+
+@pytest.mark.parametrize(
+    ("body", "plain"),
+    [
+        ('Robin said \\"shut\\".', 'Robin said "shut".'),
+        ('Use `\\"x\\"` here.', 'Use `\\"x\\"` here.'),
+        ('```\nsay(\\"hi\\")\n```\nHe said \\"go\\".', '```\nsay(\\"hi\\")\n```\nHe said "go".'),
+        ("It\\'s kept: a single quote is valid markdown.", "It\\'s kept: a single quote is valid markdown."),
+        ('A path C:\\\\"dir"', 'A path C:\\\\"dir"'),
+        ('Already "plain".', 'Already "plain".'),
+    ],
+)
+def test_plain_quotes_drops_the_backslash_before_a_double_quote_outside_code_and_is_idempotent(body: str, plain: str) -> None:
+    assert plain_quotes(body) == plain
+    assert plain_quotes(plain) == plain

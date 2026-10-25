@@ -31,7 +31,7 @@ def _report(check: str, severity: str) -> dict[str, object]:
 
 
 def test_a_work_down_warn_exits_0_and_any_other_warn_or_block_exits_1() -> None:
-    assert exit_for(_DOCTOR, _report("escaped_quote", "warn")) == 0
+    assert exit_for(_DOCTOR, _report("duplicate_body", "warn")) == 0
     assert exit_for(_DOCTOR, _report("shadowed_name", "info")) == 0
     assert exit_for(_DOCTOR, _report("thread_missing", "warn")) == 0
     assert exit_for(_DOCTOR, _report("unplaced_file", "warn")) == 1

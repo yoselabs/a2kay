@@ -27,7 +27,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
 2. **The doctor does not fail on a work-down code; every other warn or block still fails it.** `cli.render.WORK_DOWN`
    is the explicit set that exits 0: shadowed_name, source_lost, provenance_predates, job_kinds_missing, broken_ref,
-   waiting_link, unbound_link, escaped_quote, duplicate_body, thread_missing, excerpt_missing, unresolved_deictic (the codes the table below decides as work-down, normalize or
+   waiting_link, unbound_link, duplicate_body, thread_missing, excerpt_missing, unresolved_deictic (the codes the table below decides as work-down, normalize or
    removed; a test pins the set to the table). A broken reference still fails as before. `info` never fails. Every code
    whose tier is open stays strict (a warn fails) until the owner's verdict lands in the table; relaxing the exit for it
    is part of that ticket. A vault holding only work-down lists exits 0.
@@ -59,7 +59,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | type_mismatch, schema_shape_mismatch | doctor only, warn | block | fix the path or the schema |
    | id_written_twice | doctor only, warn | normalize | drop the copy; the file name holds the id |
    | broken_ref, waiting_link, unbound_link | warn / warn | work-down (pending older than a window is listed) | a forward link is a supported flow |
-   | escaped_quote | doctor only, warn | normalize at write, no finding | none needed |
+   | **escaped_quote** | **normalized at write, no finding; the check is gone** | **normalize** | **none needed** |
    | near_duplicate | warn after the write / warn | confirm | `same_as` or `distinct_from` (a2kay-6x01.25) |
    | quote_not_found | warn / warn | confirm | fix the quote, or mark it translated or paraphrased |
    | duplicate_body | warn after the write / warn | removed | a template body is legitimate |
@@ -71,7 +71,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | **unresolved_deictic** | **info (doctor); a write refuses an observation title that has one** | **block (new observation title) / work-down (old titles, any other kind's value)** | **rewrite the title; no escape field** |
    | unplaced_file | doctor only, warn | open question: normalize has no unique fix | |
 
-   Retiring a row of the last three groups is its own ticket: each needs the owner's answer first, a backfill step for the
+   Retiring a row of the open groups is its own ticket: each needs the owner's answer first, a backfill step for the
    old data, and the escape as a closed set.
 
 5. **The owner's answers of 2026-10-23** (a2kay-6x01.28), one commit per code:
@@ -95,6 +95,14 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
      stored, so an update that leaves an old title alone is not refused. The check is heuristic and about 70 % of its
      assessment hits were false, so any other kind's `standalone` value stays a counted `info` row (`summary.unresolved_deictic`),
      told to the writer but never refusing. The fix is the rewrite; there is no escape field.
+   - **`escaped_quote`.** A `\"` outside code is written `"` before the body is stored (`content_checks.plain_quotes`, called by
+     both stores), whatever verb brought the body: `create`, its `items`, `update` (`body`, `edits`, `body_file`) and its
+     `items`. No finding, no warning, so the `CheckName` is removed. Inline code and code fences are untouched; `\'` is
+     valid markdown and stays. Idempotent, so a resend of the same text changes nothing (`changed: false`). A hand-edited
+     file keeps its `\"` until the next write of its body.
+   - **Not decided here: `expired`, `novelty_unchecked`, `composition_unknown_type`, `pattern_cardinality_mismatch`,
+     `unplaced_file`.** They keep their tier (strict: a warn fails the doctor). Their tiers are decided from a week of
+     real-vault doctor counts; revisit 2026-10-30.
 
 ## Consequences
 

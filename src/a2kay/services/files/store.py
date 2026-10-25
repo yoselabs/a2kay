@@ -37,6 +37,7 @@ from a2kay.core.typed_errors import (
 from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
+from a2kay.services.content_checks import plain_quotes
 from a2kay.services.entity_store import (
     AttachmentBytes,
     AttachmentRef,
@@ -182,6 +183,7 @@ class VaultEntityStore:
         body: str | None = None,
     ) -> CreateOutcome:
         refuse_server_owned(fields)
+        body = plain_quotes(body) if body is not None else None
         schema = self._schema(type_)
         refuse_handle(schema, fields)
         title = fields.get("title")
@@ -240,6 +242,7 @@ class VaultEntityStore:
         anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
+        body = plain_quotes(body) if body is not None else None
         schema = self._schema(ref.type)
         refuse_handle(schema, [*fields, *add, *remove])
         specs = schema.fields

@@ -147,8 +147,6 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A `standalone` value holding a pronoun or a relative date (ADR 0055). A write refuses a new observation title
     # that has one; any other kind's value, and the old titles, are a counted work-down row (ADR 0072).
     "unresolved_deictic": "info",
-    # A body with `\"` outside code: stored literally, so it reads wrong until a second edit. Advice.
-    "escaped_quote": "warn",
     # Same speaker, near-identical title, nothing linking the two (ADR 0055): advice; the server never merges.
     "near_duplicate": "warn",
     # An entity that says its source is lost (ADR 0062): listed by the doctor as a count to work down. Info.

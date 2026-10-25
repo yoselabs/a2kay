@@ -310,23 +310,77 @@ Feature: Log an observation
       """
     Then the result field "ref" is "decision/1"
 
-  @bug:a2kay-wl94.8
-  Scenario: A body holding backslash-quotes is written and warned, on create and on update, but not inside code
+  @bug:a2kay-6x01.28
+  Scenario: A body holding backslash-quotes is stored with plain quotes outside code, on create and on update, and a resend changes nothing
     When the agent calls "create" with:
       """
       {"type": "observation", "title": "Robin: the gate is shut", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nRobin said \\\"shut\\\".\n"}
       """
-    Then the result field "warnings" contains "escaped_quote"
+    Then the result field "warnings" does not contain "escaped_quote"
+    And the entity "observation/robin-the-gate-is-shut" field "body" does not contain "said \"
+    And the entity "observation/robin-the-gate-is-shut" field "body" does not contain "shut\"
     When the agent calls "update" with:
       """
       {"ref": "observation/robin-the-gate-is-shut", "body": "## Observed\nRobin said \\\"shut\\\" again.\n"}
       """
-    Then the result field "warnings" contains "escaped_quote"
+    Then the result field "changed" is "true"
+    And the entity "observation/robin-the-gate-is-shut" field "body" does not contain "said \"
     When the agent calls "update" with:
       """
-      {"ref": "observation/robin-the-gate-is-shut", "body": "## Observed\nRobin said `\\\"shut\\\"`.\n"}
+      {"ref": "observation/robin-the-gate-is-shut", "body": "## Observed\nRobin said \\\"shut\\\" again.\n"}
       """
-    Then the result field "warnings" does not contain "escaped_quote"
+    Then the result field "changed" is "false"
+
+  @bug:a2kay-6x01.28
+  Scenario: Backslash-quotes inside inline code or a code fence are the author's and stay
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Quoting notes", "parent": "project/7", "body": "Use `\\\"x\\\"` in a string.\n\n```\nsay(\\\"hi\\\")\n```\n\nRobin said \\\"go\\\".\n"}
+      """
+    Then the entity "doc/quoting-notes" field "body" contains "`\"
+    And the entity "doc/quoting-notes" field "body" contains "say(\"
+    And the entity "doc/quoting-notes" field "body" does not contain "said \"
+
+  @bug:a2kay-6x01.28
+  Scenario: Every other way to write a body stores plain quotes too: edits, a batch of creates, a batch of updates, a body file
+    Given a local file "quote.md" containing:
+      """
+      Robin said \"shut\" from a file.
+      """
+    And a doc "Notes one" with id "one" and body:
+      """
+      Plain text.
+      """
+    And a doc "Notes two" with id "two" and body:
+      """
+      Plain text.
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "doc/one", "edits": [{"old_string": "Plain text.", "new_string": "Robin said \\\"edit\\\"."}]}
+      """
+    Then the entity "doc/one" field "body" does not contain "said \"
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "doc/two", "body": "Robin said \\\"batch\\\"."}]}
+      """
+    Then the entity "doc/two" field "body" does not contain "said \"
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "parent": "project/7", "items": [{"title": "Notes three", "id": "three", "body": "Robin said \\\"items\\\".\n"}]}
+      """
+    Then the result field "results.0.ref" is "doc/three"
+    And the entity "doc/three" field "body" does not contain "said \"
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Notes four", "id": "four", "parent": "project/7", "body_file": "quote.md"}
+      """
+    Then the entity "doc/four" field "body" does not contain "said \"
+    When the agent calls "update" with:
+      """
+      {"ref": "doc/two", "body_file": "quote.md"}
+      """
+    Then the entity "doc/two" field "body" does not contain "said \"
 
   Scenario: Changing an observation's date does not move its file
     Given an observation "Robin: gauge 3 reads 40 cm high" with:

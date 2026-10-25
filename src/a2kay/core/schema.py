@@ -99,7 +99,6 @@ CheckName = Literal[
     # A `standalone` field leans on its context: a pronoun or a relative date (ADR 0055); see ADR 0072 for what a write refuses.
     "unresolved_deictic",
     # A body holds a backslash before a quote outside code: an escape the writer's encoder meant to eat. Advice.
-    "escaped_quote",
     # Two entities of a kind that declares `novelty` say one thing: same speaker, near-identical title (ADR 0055).
     "near_duplicate",
     # An entity says honestly that its source is lost (ADR 0062): a count the owner works down. Info.

@@ -31,7 +31,6 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
     And the output field "summary.shadowed_name" is "1"
-    And the output field "summary.escaped_quote" is "1"
 
   @bug:a2kay-6x01.28
   Scenario: A call without a thread is a counted work-down row, and a warn whose tier is still open keeps doctor failing

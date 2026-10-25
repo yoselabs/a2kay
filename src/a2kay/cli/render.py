@@ -65,7 +65,6 @@ WORK_DOWN = frozenset(
         "broken_ref",
         "waiting_link",
         "unbound_link",
-        "escaped_quote",
         "duplicate_body",
         "thread_missing",
         "excerpt_missing",
