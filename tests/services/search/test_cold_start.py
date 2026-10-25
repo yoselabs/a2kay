@@ -295,9 +295,11 @@ def test_with_nothing_pending_the_embedder_loads_without_the_settle(tmp_path: Pa
     monkeypatch.setattr(embed, "embed_query", lambda text: queries.append(text) or [0.0])
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
-    _drive_until(make_search_warm_service(c, settle=60.0, tick=0.01), lambda: bool(queries))
+    ready = {"state": "ready", "embedder": "ready"}
+    # The embedder's query comes before its status turns ready, so wait for the state the test asserts, not for the query.
+    _drive_until(make_search_warm_service(c, settle=60.0, tick=0.01), lambda: search_warm.status(search_warm.rerank_models()) == ready)
     assert len(queries) == 1  # a minute's settle, and the embedder is up inside the test's few seconds
-    assert search_warm.status(search_warm.rerank_models()) == {"state": "ready", "embedder": "ready"}
+    assert search_warm.status(search_warm.rerank_models()) == ready
 
 
 def test_a_bulk_embed_pass_still_waits_out_the_settle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
