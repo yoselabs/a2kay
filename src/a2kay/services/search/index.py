@@ -30,6 +30,7 @@ full pass over a build, the cache drops what that pass did not use.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import threading
@@ -316,6 +317,7 @@ class SearchStore:
         #: Vectors by (model, text), kept across rebuilds; ``None`` for an in-memory index.
         self.cache = cache
         self._wlock = threading.RLock()
+        self._stem_lock = threading.Lock()
         #: The file this store lives in; ``None`` in memory (``derived_store``).
         self.path: Path | None = None
         # Asked before created: a second process opening the file while a build holds the
@@ -358,11 +360,18 @@ class SearchStore:
             self._writer.close()
         self._conn.close()
 
+    def _reading(self) -> AbstractContextManager[object]:
+        """A find reads in a worker thread (a2kay-6x01.48). A file index has a reader connection of its own, which sees
+        the last commit; an in-memory one is a single connection, so a read waits for the write in flight."""
+        return self._wlock if self._writer is self._conn else contextlib.nullcontext()
+
     def _rows(self, sql: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
-        return self._conn.execute(sql, params).fetchall()
+        with self._reading():
+            return self._conn.execute(sql, params).fetchall()
 
     def _row(self, sql: str, params: Sequence[object] = ()) -> tuple[Any, ...] | None:
-        return cast("tuple[Any, ...] | None", self._conn.execute(sql, params).fetchone())
+        with self._reading():
+            return cast("tuple[Any, ...] | None", self._conn.execute(sql, params).fetchone())
 
     # --- writes ---------------------------------------------------------------
 
@@ -644,8 +653,9 @@ class SearchStore:
         terms = _unique(fts_terms(query, _stopwords(query)))
         if len(terms) <= LEX_TERMS or not self._table_exists("search_fts"):
             return terms
-        if self._stemmer is None:
-            self._stemmer = Tokens(FTS_TOKENIZE)
+        with self._stem_lock:
+            if self._stemmer is None:
+                self._stemmer = Tokens(FTS_TOKENIZE)
         stems = {t: cut[0] for t, cut in zip(terms, self._stemmer.cut(terms), strict=True) if cut}
         docs: dict[str, int] = {}
         for stem in set(stems.values()):

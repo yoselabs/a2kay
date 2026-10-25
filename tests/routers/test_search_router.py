@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+import threading
+from typing import TYPE_CHECKING, Any
 
+from a2kay.services.graph_store import GraphStore
 from a2kay.services.search import embed
+from a2kay.services.search.index import SearchStore
 from a2kay.verb_derivation import derive_descriptors
 from tests._vault import init_and_build
 
@@ -56,6 +59,32 @@ def test_lazy_build_then_search_returns_canonical_hit(tmp_path: Path) -> None:
     assert res.items, "expected hits from lazy-built index"
     top = res.items[0]
     assert top.ref == "project/7"
+
+
+def test_search_reads_the_index_and_the_graph_off_the_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Thread identity, not timing (a2kay-6x01.48): the ranking reads of `search` run in a worker thread."""
+    c = _components(tmp_path)
+    asyncio.run(c.search_router.search(query="anything"))  # lazy build, outside the watch
+    on_loop: list[str] = []
+
+    def watch(cls: type, name: str, loop_ident: int) -> None:
+        real = getattr(cls, name)
+
+        def checked(self: Any, *args: Any, **kwargs: Any) -> Any:
+            if threading.get_ident() == loop_ident:
+                on_loop.append(f"{cls.__name__}.{name}")
+            return real(self, *args, **kwargs)
+
+        monkeypatch.setattr(cls, name, checked)
+
+    async def scenario() -> None:
+        for cls, name in [(GraphStore, "_exec"), (SearchStore, "_rows"), (SearchStore, "_row")]:
+            watch(cls, name, threading.get_ident())
+        for mode in ("hybrid", "lex"):
+            _ = await c.search_router.search(query="token bucket burst traffic", mode=mode)
+
+    asyncio.run(scenario())
+    assert on_loop == []
 
 
 def test_reindex_makes_new_content_searchable(tmp_path: Path) -> None:

@@ -36,6 +36,7 @@ by ``GraphIndexer`` and ``ValidationService.set_ref_resolver(graph_store)``.
 from __future__ import annotations
 
 import json
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -505,6 +506,10 @@ class GraphStore:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
+        # A find reads in a worker thread while a write runs on the loop (a2kay-6x01.48): a statement, with
+        # its rows fetched, and a whole transaction each hold this, so a read never sees half of a write.
+        # Re-entrant: a transaction nests, and a read runs inside one.
+        self._lock = threading.RLock()
         # Nodes whose keys changed since the last bind, and every key they gained or
         # lost. Unbound in one statement at the start of `bind_all_pending` rather than
         # one per node: an index pass upserts every node it walks, and a statement per
@@ -558,13 +563,16 @@ class GraphStore:
 
     def _exec(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:
         """Run ``sql`` with every ``datetime`` parameter in the file's text form."""
-        return self._conn.execute(sql, [_param(p) for p in params])
+        with self._lock:
+            return self._conn.execute(sql, [_param(p) for p in params])
 
     def _one(self, sql: str, params: Sequence[object] = ()) -> tuple[Any, ...] | None:
-        return cast("tuple[Any, ...] | None", self._exec(sql, params).fetchone())
+        with self._lock:
+            return cast("tuple[Any, ...] | None", self._exec(sql, params).fetchone())
 
     def _all(self, sql: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
-        return cast("list[tuple[Any, ...]]", self._exec(sql, params).fetchall())
+        with self._lock:
+            return cast("list[tuple[Any, ...]]", self._exec(sql, params).fetchall())
 
     @property
     def schema_version(self) -> int:
@@ -576,7 +584,7 @@ class GraphStore:
     @contextmanager
     def transaction(self) -> Generator[None]:
         """One unit, committed whole or not at all; nests as a savepoint inside another."""
-        with transaction(self._conn):
+        with self._lock, transaction(self._conn):
             yield
 
     # --- nodes -------------------------------------------------------------
@@ -763,7 +771,10 @@ class GraphStore:
         else:
             changed = self._derive_from(kind_levels, self._upserted, self._upserted | self._moved)
         if changed:
-            self._conn.executemany("UPDATE node SET sensitivity_eff = ? WHERE uri = ?", [(level, uri) for uri, level in changed.items()])
+            with self._lock:
+                self._conn.executemany(
+                    "UPDATE node SET sensitivity_eff = ? WHERE uri = ?", [(level, uri) for uri, level in changed.items()]
+                )
             self._level_changes.update(changed)
         self._derived_under = under
         self._contained_under = self._asked_under
@@ -939,11 +950,12 @@ class GraphStore:
     def set_file_stamps(self, stamps: Mapping[str, tuple[int, int]]) -> None:
         """Record each file's stamp, replacing what was there."""
         if stamps:
-            self._conn.executemany(
-                "INSERT INTO file_stamp (path, size, mtime_ns) VALUES (?, ?, ?) "
-                "ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime_ns = excluded.mtime_ns",
-                [(path, size, mtime_ns) for path, (size, mtime_ns) in stamps.items()],
-            )
+            with self._lock:
+                self._conn.executemany(
+                    "INSERT INTO file_stamp (path, size, mtime_ns) VALUES (?, ?, ?) "
+                    "ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime_ns = excluded.mtime_ns",
+                    [(path, size, mtime_ns) for path, (size, mtime_ns) in stamps.items()],
+                )
 
     def delete_file_stamps(self, rels: Sequence[str]) -> None:
         if rels:
@@ -1780,14 +1792,15 @@ class GraphStore:
             return 0
         # One keyed update per binding, on the edge's key: a join against the list let the
         # planner read every waiting row to find them (a2kay-1mdi).
-        cursor = self._conn.executemany(
-            f"""
-            UPDATE edge SET target_uri = ?
-            WHERE source_uri = ? AND edge_type = ? AND key = ? AND target_uri IS NULL AND origin IN {_AUTHORED_SQL}
-            """,  # noqa: S608 — constants only; every value binds
-            [(uri, source, edge_type, key) for source, edge_type, key, uri in bindings],
-        )
-        return cursor.rowcount
+        with self._lock:
+            cursor = self._conn.executemany(
+                f"""
+                UPDATE edge SET target_uri = ?
+                WHERE source_uri = ? AND edge_type = ? AND key = ? AND target_uri IS NULL AND origin IN {_AUTHORED_SQL}
+                """,  # noqa: S608 — constants only; every value binds
+                [(uri, source, edge_type, key) for source, edge_type, key, uri in bindings],
+            )
+            return cursor.rowcount
 
 
 #: The node columns that hold a time, as text in the file and a ``datetime`` on a Node.

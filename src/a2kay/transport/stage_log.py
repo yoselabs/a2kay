@@ -9,6 +9,8 @@ end with how long it took, then ``ready`` — or the refusal and its reason.
 from __future__ import annotations
 
 import logging
+import logging.handlers
+import queue
 import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, TextIO, override
@@ -65,11 +67,20 @@ class StageLog:
 
 def log_stages(readiness: Readiness, stream: TextIO) -> Callable[[], None]:
     """Log the startup to ``stream`` at info: a handler on :data:`STARTUP_LOGGER` and a
-    :class:`StageLog` on ``readiness``. The returned callable undoes both."""
+    :class:`StageLog` on ``readiness``. The returned callable undoes both.
+
+    The loop only enqueues a line; a listener thread formats it and writes the stream. A write
+    to a blocked pipe, or a flush held up behind another thread's native library load (the
+    embedder's ``llama`` load stalled a flush for 1.9 s, a2kay-6x01.48), then never stalls the
+    loop. Undoing drains the queue, so every line logged before it is written when it returns."""
     logger = logging.getLogger(STARTUP_LOGGER)
     handler = logging.StreamHandler(stream)
     handler.setFormatter(_Stamped())
-    logger.addHandler(handler)
+    lines: queue.SimpleQueue[logging.LogRecord] = queue.SimpleQueue()
+    listener = logging.handlers.QueueListener(lines, handler)
+    listener.start()
+    queued = logging.handlers.QueueHandler(lines)
+    logger.addHandler(queued)
     logger.setLevel(logging.INFO)
     # This handler is the one voice: a root handler (a library's basicConfig) would write each line again.
     was_propagating, logger.propagate = logger.propagate, False
@@ -77,7 +88,8 @@ def log_stages(readiness: Readiness, stream: TextIO) -> Callable[[], None]:
 
     def undo() -> None:
         unsubscribe()
-        logger.removeHandler(handler)
+        logger.removeHandler(queued)
+        listener.stop()
         logger.propagate = was_propagating
 
     return undo

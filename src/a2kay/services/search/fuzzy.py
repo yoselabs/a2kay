@@ -165,8 +165,8 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
     """The top :attr:`Settings.rerank_depth` entities reordered by the reranker; the rest after.
 
     ``answers`` are the keys the graph leg holds to be what was asked for, which the
-    reranker cannot see. The passages are read here; only the model call leaves the
-    calling thread. With the reranker off, either model still loading in serve's warm-up
+    reranker cannot see. The passages are read and scored in a worker thread, not on the event loop.
+    With the reranker off, either model still loading in serve's warm-up
     (reranker-warmup: the fused order now beats a wait of tens of seconds), or nothing found:
     ``found`` as it is.
 
@@ -200,11 +200,15 @@ async def _read(store: SearchStore, question: str, entities: Sequence[Related], 
     from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
 
     cids = [cid for r in entities for cid in r.cids]
-    headers = store.headers(cids)
-    bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
-    passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
-    scored = await to_thread_joined(lambda: model_.score(question, passages, model))
-    return dict(zip(cids, scored, strict=True))
+
+    def read_and_score() -> list[float]:
+        # The passages are read in the thread too: the loop touches no index (a2kay-6x01.48).
+        headers = store.headers(cids)
+        bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
+        passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
+        return model_.score(question, passages, model)
+
+    return dict(zip(cids, await to_thread_joined(read_and_score), strict=True))
 
 
 async def _first_stage(

@@ -13,6 +13,7 @@ packages' `testing` modules.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import re
@@ -63,9 +64,9 @@ def _a_text_find_meets_a_built_index(request: pytest.FixtureRequest, monkeypatch
     if "usecases" in request.node.path.parts:
         return
 
-    def built(self: Retrieval, guard: object) -> None:
-        if self._search is not None and self._indexes is not None and not self._search.is_built():
-            self._indexes.ensure()
+    async def built(self: Retrieval, guard: object) -> None:
+        if self._search is not None and self._indexes is not None and not await asyncio.to_thread(self._search.is_built):
+            await asyncio.to_thread(self._indexes.ensure)
 
     monkeypatch.setattr(Retrieval, "require_built", built)
 

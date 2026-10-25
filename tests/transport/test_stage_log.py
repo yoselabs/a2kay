@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import logging
 import re
+import threading
 from datetime import datetime
+from typing import override
 
 import pytest
 
@@ -69,10 +71,10 @@ def test_a_root_handler_does_not_write_each_startup_line_a_second_time() -> None
     undo = log_stages(Readiness(), stream)
     try:
         logging.getLogger("a2kay.startup").info("warm-up: embedder loading")
+        undo()  # drains the listener: the line is written by the time this returns
         assert _untimed(stream.getvalue()) == "a2kay: warm-up: embedder loading\n"
         assert root_lines.getvalue() == ""
     finally:
-        undo()
         root.removeHandler(root_handler)
     assert logging.getLogger("a2kay.startup").propagate is True  # undone, so caplog sees it again
 
@@ -87,3 +89,23 @@ def test_every_line_carries_an_iso_timestamp_in_front_of_the_prefix() -> None:
     stamp, _, rest = stream.getvalue().partition(" ")
     assert rest == "a2kay: warm-up: embedder loading\n"
     assert datetime.fromisoformat(stamp).utcoffset() is not None  # ISO 8601 with its offset
+
+
+def test_a_line_is_written_by_the_listener_thread_never_by_the_caller() -> None:
+    """The loop only enqueues (a2kay-6x01.48): a stream that blocks, or a flush held behind another thread's
+    library load, must not stall the thread that logged."""
+    writers: list[str] = []
+
+    class Recording(io.StringIO):
+        @override
+        def write(self, text: str, /) -> int:
+            writers.append(threading.current_thread().name)
+            return super().write(text)
+
+    undo = log_stages(Readiness(), Recording())
+    try:
+        logging.getLogger("a2kay.startup").info("warm-up: embedder loading")
+    finally:
+        undo()
+    assert writers
+    assert threading.current_thread().name not in writers

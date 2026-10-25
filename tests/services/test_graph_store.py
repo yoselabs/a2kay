@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -130,6 +131,23 @@ def test_transaction_rolls_back_on_error() -> None:
             pass
         assert store.get_node("kay://entity/note/n2") is None
         assert store.get_node("kay://entity/note/n1") is not None
+
+
+def test_a_read_in_another_thread_waits_for_the_transaction_and_never_sees_half_of_it() -> None:
+    """A find reads in a worker thread while a write runs on the loop (a2kay-6x01.48): one connection, so the store
+    holds a lock over a transaction. A reader that did not wait would see the rolled-back node."""
+    seen: list[Node | None] = []
+    with _store() as store:
+        reader = threading.Thread(target=lambda: seen.append(store.get_node("kay://entity/note/n2")))
+        with pytest.raises(RuntimeError, match="boom"), store.transaction():
+            store.upsert_node(Node(uri="kay://entity/note/n2", type="note", id="n2"))
+            reader.start()
+            reader.join(timeout=0.3)  # a reader with no lock returns in microseconds
+            assert reader.is_alive()
+            msg = "boom"
+            raise RuntimeError(msg)
+        reader.join()
+    assert seen == [None]
 
 
 def test_open_creates_parent_dir(tmp_path: Path) -> None:

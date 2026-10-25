@@ -32,7 +32,7 @@ import json
 import logging
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 
 from async_scope import to_thread_joined
 from lean_wire import is_empty
@@ -172,52 +172,76 @@ class Retrieval:
         argument naming a withheld entity is refused, and below private the private matches
         left out are counted as ``withheld`` (entity-sensitivity D7, D8).
         """
-        types = None if is_empty(type_) else type_
-        shape = QueryShape(schemas, types)
-        # A field declared sensitive is no filter, order or count above the caller's level:
-        # each would confirm or list its values (entity-sensitivity).
-        for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), *(counts or ()), *(fields or ())]:
-            if name:
-                require_visible(shape.level(name), name, visibility, member="field")
-        kinds = _addressable(schemas)
-        # A link field's value names an entity like an addressing argument does: a ref or a
-        # name, refused when it names none — never a text compared with the file's spelling.
-        matched = [self._linked(p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
-        predicates = [*matched, aspect_predicate(aspect, aspects, shape.type_)] if aspect is not None else matched
-        sort = compile_order(shape, order)
-        parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent", visibility)
-        backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
-        outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of", visibility)
-        edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
-        counts_on = _counts(shape, counts)
-        columns = _columns(shape, fields)
-        query_print = cursor_codec.fingerprint(
-            [
-                text,
+
+        def plan() -> _Plan:
+            types = None if is_empty(type_) else type_
+            shape = QueryShape(schemas, types)
+            # A field declared sensitive is no filter, order or count above the caller's level:
+            # each would confirm or list its values (entity-sensitivity).
+            for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), *(counts or ()), *(fields or ())]:
+                if name:
+                    require_visible(shape.level(name), name, visibility, member="field")
+            kinds = _addressable(schemas)
+            # A link field's value names an entity like an addressing argument does: a ref or a
+            # name, refused when it names none — never a text compared with the file's spelling.
+            matched = [self._linked(p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
+            predicates = [*matched, aspect_predicate(aspect, aspects, shape.type_)] if aspect is not None else matched
+            sort = compile_order(shape, order)
+            parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent", visibility)
+            backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
+            outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of", visibility)
+            edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
+            counts_on = _counts(shape, counts)
+            columns = _columns(shape, fields)
+            query_print = cursor_codec.fingerprint(
+                [
+                    text,
+                    types,
+                    parent_uri,
+                    backlinks_uri,
+                    outgoing_uri,
+                    edge_type,
+                    where or {},
+                    aspect,
+                    order,
+                    list(counts or ()),
+                    transitive,
+                    list(phrasings),
+                ]
+            )
+            after = cursor_codec.decode_bound(cursor, query_print)
+            scope = _Scope(
+                type_=types,
+                parent_uri=parent_uri,
+                backlinks_of=backlinks_uri,
+                outgoing_of=outgoing_uri,
+                predicates=predicates,
+                transitive=transitive,
+                edge_type=edge_type,
+                visibility=visibility,
+            )
+            return _Plan(
                 types,
+                shape,
+                matched,
+                predicates,
+                sort,
+                edge_type,
+                counts_on,
+                columns,
+                query_print,
+                after,
+                scope,
                 parent_uri,
                 backlinks_uri,
                 outgoing_uri,
-                edge_type,
-                where or {},
-                aspect,
-                order,
-                list(counts or ()),
-                transitive,
-                list(phrasings),
-            ]
-        )
-        after = cursor_codec.decode_bound(cursor, query_print)
-        scope = _Scope(
-            type_=types,
-            parent_uri=parent_uri,
-            backlinks_of=backlinks_uri,
-            outgoing_of=outgoing_uri,
-            predicates=predicates,
-            transitive=transitive,
-            edge_type=edge_type,
-            visibility=visibility,
-        )
+            )
+
+        # Every read of the graph and the index runs in a worker thread (a2kay-6x01.48): the loop stays free to answer.
+        p = await to_thread_joined(plan)
+        types, shape, matched, predicates, sort, edge_type = p.types, p.shape, p.matched, p.predicates, p.sort, p.edge_type
+        counts_on, columns, query_print, after, scope = p.counts_on, p.columns, p.query_print, p.after, p.scope
+        parent_uri, backlinks_uri, outgoing_uri = p.parent_uri, p.backlinks_uri, p.outgoing_uri
         if text is not None and text.strip():
             found = await self._text_page(
                 text.strip(),
@@ -235,38 +259,46 @@ class Retrieval:
                 compact=compact,
             )
         else:
-            found = self._list_page(
-                scope,
-                sort=sort,
-                counts_on=counts_on,
-                columns=columns,
-                limit=limit,
-                after=after,
-                print_=query_print,
-                schemas=schemas,
-                compact=compact,
+            found = await to_thread_joined(
+                lambda: self._list_page(
+                    scope,
+                    sort=sort,
+                    counts_on=counts_on,
+                    columns=columns,
+                    limit=limit,
+                    after=after,
+                    print_=query_print,
+                    schemas=schemas,
+                    compact=compact,
+                )
             )
-        undeclared = self._undeclared(shape, where, replace(scope, predicates=predicates[len(matched) :]))
-        echo = None
-        if found.total == 0:
-            echo = {
-                "text": text.strip() if text is not None and text.strip() else None,
-                "type": types,
-                "parent": ref_of(parent_uri) if parent_uri is not None else None,
-                "backlinks_of": ref_of(backlinks_uri) if backlinks_uri is not None else None,
-                "outgoing_of": ref_of(outgoing_uri) if outgoing_uri is not None else None,
-                "edge": edge_type,
-                "where": echo_where(where, matched) or None,
-                "aspect": aspect,
-            }
-            echo = {k: v for k, v in echo.items() if v is not None}
-        semantic = self._search.semantic() if text is not None and text.strip() and self._search is not None else None
-        warming = None
-        if text is not None and text.strip():
-            from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
-            warming = "warming" if fuzzy.rerank_warming() else None
-        return found.model_copy(update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic, "rerank": warming})
+        def finish() -> FindPage:
+            undeclared = self._undeclared(shape, where, replace(scope, predicates=predicates[len(matched) :]))
+            echo = None
+            if found.total == 0:
+                echo = {
+                    "text": text.strip() if text is not None and text.strip() else None,
+                    "type": types,
+                    "parent": ref_of(parent_uri) if parent_uri is not None else None,
+                    "backlinks_of": ref_of(backlinks_uri) if backlinks_uri is not None else None,
+                    "outgoing_of": ref_of(outgoing_uri) if outgoing_uri is not None else None,
+                    "edge": edge_type,
+                    "where": echo_where(where, matched) or None,
+                    "aspect": aspect,
+                }
+                echo = {k: v for k, v in echo.items() if v is not None}
+            semantic = self._search.semantic() if text is not None and text.strip() and self._search is not None else None
+            warming = None
+            if text is not None and text.strip():
+                from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+
+                warming = "warming" if fuzzy.rerank_warming() else None
+            return found.model_copy(
+                update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic, "rerank": warming}
+            )
+
+        return await to_thread_joined(finish)
 
     def _list_page(
         self,
@@ -335,27 +367,33 @@ class Retrieval:
         if self._search is None:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
+        assert self._search is not None  # noqa: S101 — checked above
+        search = self._search
         vis = scope.visibility
-        base, allowed, found = self._exact(text, scope, vectors[0])
-        exact = scope.within(base.uris())
-        counts_page = self._counts(counts_on, exact)
-        withheld = base.withheld if not vis.admits("private") else 0
+        # The reads run in worker threads (a2kay-6x01.48); only the model call and the joins between them are awaited.
         if ordered:
-            # `order` sorts the exact rows by a field: the structured keyset, over them only.
-            rows, total = self._graph.query_page(**exact.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
-            window = rows[:limit]
-            next_cursor = None
-            if len(rows) > limit and window:
-                last, value = window[-1]
-                next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
-            nodes = [n for n, _ in window]
-            evidence = (
-                _how_matched(base.by_uri().values())
-                if compact
-                else self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text)
+            return await to_thread_joined(
+                lambda: self._ordered_text_page(
+                    text,
+                    scope,
+                    sort=sort,
+                    counts_on=counts_on,
+                    columns=columns,
+                    limit=limit,
+                    after=after,
+                    print_=print_,
+                    schemas=schemas,
+                    vector=vectors[0],
+                    compact=compact,
+                )
             )
-            items = self._rows(nodes, schemas, vis, evidence, columns=columns, compact=compact)
-            return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld or None)
+
+        def front() -> tuple[_Ranked, set[str] | None, Tiers, list[Facets] | None]:
+            ranked, allowed_, tiers = self._exact(text, scope, vectors[0])
+            return ranked, allowed_, tiers, self._counts(counts_on, scope.within(ranked.uris()))
+
+        base, allowed, found, counts_page = await to_thread_joined(front)
+        withheld = base.withheld if not vis.admits("private") else 0
         question = _fills(base, found) if after is None else _filled(after)
         related = 0
         if question:
@@ -365,29 +403,70 @@ class Retrieval:
             if carried is None:
                 head = await self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
             else:
-                head = self._restore_head(carried, base, vectors[0], allowed, vis)
+                head = await to_thread_joined(lambda: self._restore_head(carried, base, vectors[0], allowed, vis))
             if not base.matches:
-                head = _partial_first(self._partial(text, allowed, vis), head)
+                head = await to_thread_joined(lambda: _partial_first(self._partial(text, allowed, vis), head))
             ranked = _blend(base, head)
             related = sum(1 for m in head if m.tier == "related")
             win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=[ref_of(m.uri) for m in head])
         else:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
-        nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
-        nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
-        shown = (
-            _how_matched(win.matches)
-            if compact
-            else self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
-        )
+
+        def rows() -> list[Any]:
+            nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
+            nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
+            shown = (
+                _how_matched(win.matches)
+                if compact
+                else self._shown(search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
+            )
+            return self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact)
+
         return FindPage(
-            items=self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
+            items=await to_thread_joined(rows),
             next_cursor=win.next_cursor,
             total=len(base.matches),
             related=related or None,
             counts=counts_page,
             withheld=withheld or None,
         )
+
+    def _ordered_text_page(
+        self,
+        text: str,
+        scope: _Scope,
+        *,
+        sort: Sort,
+        counts_on: Sequence[FacetOn],
+        columns: Columns,
+        limit: int,
+        after: tuple[object, str] | None,
+        print_: str,
+        schemas: Mapping[str, EntityType],
+        vector: list[float] | None,
+        compact: bool,
+    ) -> FindPage:
+        """``find(text=…, order=…)``: the exact rows sorted by a field, the structured keyset, over them only."""
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        vis = scope.visibility
+        base, _, found = self._exact(text, scope, vector)
+        exact = scope.within(base.uris())
+        counts_page = self._counts(counts_on, exact)
+        withheld = base.withheld if not vis.admits("private") else 0
+        rows, total = self._graph.query_page(**exact.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
+        window = rows[:limit]
+        next_cursor = None
+        if len(rows) > limit and window:
+            last, value = window[-1]
+            next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
+        nodes = [n for n, _ in window]
+        evidence = (
+            _how_matched(base.by_uri().values())
+            if compact
+            else self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text)
+        )
+        items = self._rows(nodes, schemas, vis, evidence, columns=columns, compact=compact)
+        return FindPage(items=items, next_cursor=next_cursor, total=total, counts=counts_page, withheld=withheld or None)
 
     def _exact(self, text: str, scope: _Scope, vector: list[float] | None) -> tuple[_Ranked, set[str] | None, Tiers]:
         """The name and text tiers of ``text`` over ``scope``, ranked; the uris the filters
@@ -476,26 +555,32 @@ class Retrieval:
         from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
-        leg = (
-            graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
-            if fuzzy.SETTINGS.graph > 0
-            else GraphLeg()
-        )
-        texts = [m for m in base.matches if m.tier == "text"]
-        every_word = [cid for cid, _ in self._search.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
-        own = [m.cids[0] for m in texts[:_TEXT_LEG] if m.cids]
-        found = fuzzy.candidates(
-            self._search,
-            [text, *phrasings],
-            vectors,
-            graph=leg.ranked,
-            extra=[(every_word, 2.0), (own, 1.0)],
-            n=_RELATED_POOL + len(base.matches),
-            visibility=visibility,
-            within=allowed,
-        )
-        pool = await fuzzy.rerank(self._search, text, found, leg.answers)
-        owners = self._owners([r.key for r in pool], visibility)
+        store = self._search
+
+        def legs() -> tuple[GraphLeg, list[fuzzy.Related]]:
+            leg = (
+                graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
+                if fuzzy.SETTINGS.graph > 0
+                else GraphLeg()
+            )
+            texts = [m for m in base.matches if m.tier == "text"]
+            every_word = [cid for cid, _ in store.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
+            own = [m.cids[0] for m in texts[:_TEXT_LEG] if m.cids]
+            found = fuzzy.candidates(
+                store,
+                [text, *phrasings],
+                vectors,
+                graph=leg.ranked,
+                extra=[(every_word, 2.0), (own, 1.0)],
+                n=_RELATED_POOL + len(base.matches),
+                visibility=visibility,
+                within=allowed,
+            )
+            return leg, found
+
+        leg, found = await to_thread_joined(legs)
+        pool = await fuzzy.rerank(store, text, found, leg.answers)
+        owners = await to_thread_joined(lambda: self._owners([r.key for r in pool], visibility))
         taken = base.by_uri()
         out: dict[str, _Match] = {}
         for r in pool:
@@ -849,17 +934,17 @@ class Retrieval:
         Only a caller that may wait calls this: serve's startup stage and warm-up service, the
         ``search`` verb. ``find`` does not: it asks :meth:`require_built`, which refuses.
         """
-        task = self._start_build(guard)
+        task = await self._start_build(guard)
         if task is not None:
             await asyncio.shield(task)
 
-    def require_built(self, guard: WriteGuard) -> None:
+    async def require_built(self, guard: WriteGuard) -> None:
         """Refuse a text ``find`` while the search index is not built, at once (a2kay-6x01.32).
 
         The build, minutes on a large vault, is started here if nothing has (stdio and a one-shot
         process have no startup stage) and never waited for: an agent whose client times out would
         queue its retry behind the same build. The refusal names how far the build is."""
-        if self._start_build(guard) is None:
+        if await self._start_build(guard) is None:
             return
         done, total = self._progress or (0, 0)
         details: dict[str, Any] = {"stage": "indexing"}
@@ -870,9 +955,10 @@ class Retrieval:
         msg = f"index_building: the text index is being built ({progress}); structured find works now (type, where, parent, backlinks_of)"
         raise IndexBuildingError(msg, details=details)
 
-    def _start_build(self, guard: WriteGuard) -> asyncio.Task[None] | None:
-        """The build of a cold index, begun if no one has begun it; ``None`` when there is nothing to build."""
-        if self._search is None or self._indexes is None or self._search.is_built():
+    async def _start_build(self, guard: WriteGuard) -> asyncio.Task[None] | None:
+        """The build of a cold index, begun if no one has begun it; ``None`` when there is nothing to build.
+        The built marker is read in a thread; the task is made on the loop."""
+        if self._search is None or self._indexes is None or await to_thread_joined(self._search.is_built):
             return None
         if self._build is None or self._build.done():
             self._build = asyncio.ensure_future(self._build_search(guard))
@@ -1238,6 +1324,25 @@ class _Scope:
     def counting(self, visibility: Visibility) -> _Scope:
         """The same filter under ``visibility``: what is matched before the withheld are cut."""
         return replace(self, visibility=visibility)
+
+
+class _Plan(NamedTuple):
+    """What ``page`` works out from its arguments and the graph before it reads a page: refs resolved, filters compiled."""
+
+    types: str | list[str] | None
+    shape: QueryShape
+    matched: list[Predicate]
+    predicates: list[Predicate]
+    sort: Sort
+    edge_type: str | None
+    counts_on: list[FacetOn]
+    columns: Columns
+    query_print: str
+    after: tuple[object, str] | None
+    scope: _Scope
+    parent_uri: str | None
+    backlinks_uri: str | None
+    outgoing_uri: str | None
 
 
 def _field_of(key: str) -> str:

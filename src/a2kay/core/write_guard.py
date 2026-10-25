@@ -16,9 +16,9 @@ invoked directly on the event loop — no thread offload). Every ``@write()`` ve
 its **whole** mutating critical section (file write + store transaction + index
 update) in ``async with guard:``. One acquisition per verb call = one per file,
 so a long job that writes N files takes the lock N times briefly and releases
-between files, never starving public callers. Reads do not take the guard: each
-is a single synchronous store call with no ``await`` inside, so it runs
-atomically on the loop and cannot land inside another coroutine's transaction.
+between files, never starving public callers. Reads do not take the guard: a ``find`` reads in
+a worker thread (a2kay-6x01.48), and the graph store's own lock keeps a statement, and a
+transaction, whole against it, so a read never lands inside another coroutine's transaction.
 """
 
 from __future__ import annotations

@@ -193,8 +193,9 @@ class GraphRouter(verb.Router):
         The set read a job makes in place of one ``backlinks`` call per node (job-reads):
         every ``evidence`` edge of the vault is one call, not one per statement.
         """
-        return self._retrieval.edges(
-            edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor, visibility=base_visibility(current_call())
+        visibility = base_visibility(current_call())
+        return await to_thread_joined(
+            lambda: self._retrieval.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor, visibility=visibility)
         )
 
     @verb.read(surfaces=_SPOKE)
@@ -331,11 +332,12 @@ class GraphRouter(verb.Router):
         texts = _phrasings(text)
         vectors: list[list[float] | None] = []
         if texts:
-            self._retrieval.require_built(self._guard)
+            # The index reads (the built marker, whether a vector is wanted) run in a thread, like the rest of the find (a2kay-6x01.48).
+            await self._retrieval.require_built(self._guard)
             # Embed only a word text over embedded chunks, and off the loop: an id, date or
             # phrase is matched whole and never loads the model.
             for phrasing in texts:
-                wanted = self._retrieval.wants_vector(phrasing)
+                wanted = await to_thread_joined(lambda p=phrasing: self._retrieval.wants_vector(p))
                 vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
         page = await self._retrieval.page(
             schemas=self._validation.schemas(),
@@ -385,6 +387,10 @@ class GraphRouter(verb.Router):
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and
         entities that disagree with their type's schema (``schema_findings``).
         """
+        # A whole-vault walk: in a worker thread, or a vault of thousands holds the loop for seconds (a2kay-6x01.48).
+        return await to_thread_joined(self._check_vault)
+
+    def _check_vault(self) -> ValidateVaultReport:
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
@@ -490,6 +496,9 @@ class GraphRouter(verb.Router):
         Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
         """
         report = await self.validate_vault()
+        return await to_thread_joined(lambda: self._lint_every_file(report))
+
+    def _lint_every_file(self, report: ValidateVaultReport) -> ValidateVaultReport:
         rows = list(report.schema_findings)
         schemas = self._validation.schemas()
         read: list[Entity] = []

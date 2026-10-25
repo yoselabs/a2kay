@@ -7,7 +7,7 @@ evidence job reads the score: ``mode="lex"`` is an any-word keyword ranking that
 loads the embedding model.
 
 The verb keeps the event loop free (search-cold-start): a cold build and the query
-embedding run in threads, and only the ranking reads, milliseconds each, run on the loop.
+embedding run in threads, and so do the ranking reads (a2kay-6x01.48).
 """
 
 from __future__ import annotations
@@ -72,11 +72,16 @@ class SearchRouter(verb.Router):
         # Embed only a word query over embedded chunks, and off the loop: an id, date or
         # phrase is matched whole, and while serve is still warming there is nothing to
         # rank a vector against, so neither loads the model.
-        vector = await to_thread_joined(lambda: embed.embed_query(query)) if wants_vector(self._store, query, mode) else None
+        wanted = await to_thread_joined(lambda: wants_vector(self._store, query, mode))
+        vector = await to_thread_joined(lambda: embed.embed_query(query)) if wanted else None
         # A job (the evidence matcher) sees normal only; the CLI everything (entity-sensitivity D6).
         visibility = base_visibility(current_call())
-        found = self._retrieval.search(query, limit, kinds=kinds, mode=mode, query_vector=vector, visibility=visibility)
-        return SearchPage(items=self._retrieval.hits(found.hits, visibility=visibility), next_cursor=None, total=found.total)
+
+        def rank() -> SearchPage:
+            found = self._retrieval.search(query, limit, kinds=kinds, mode=mode, query_vector=vector, visibility=visibility)
+            return SearchPage(items=self._retrieval.hits(found.hits, visibility=visibility), next_cursor=None, total=found.total)
+
+        return await to_thread_joined(rank)
 
     tools = (search,)
 
