@@ -96,7 +96,7 @@ CheckName = Literal[
     "plugin_not_installed",
     # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
     "field_type_clash",
-    # A `standalone` field leans on its context: a pronoun or a relative date (ADR 0055). Advice.
+    # A `standalone` field leans on its context: a pronoun or a relative date (ADR 0055); see ADR 0072 for what a write refuses.
     "unresolved_deictic",
     # A body holds a backslash before a quote outside code: an escape the writer's encoder meant to eat. Advice.
     "escaped_quote",
@@ -165,7 +165,7 @@ class FieldSpec(_Spec):
     # of ``required_field``, written by the kind's author. Never shown in a kind's contract.
     hint: str | None = None
     # The value must read on its own, away from where it was written (ADR 0055): a pronoun or a
-    # relative date in it (``they``, ``next week``) earns an ``unresolved_deictic`` warning.
+    # relative date in it (``they``, ``next week``) earns an ``unresolved_deictic`` finding (ADR 0072).
     standalone: bool | None = None
     # The inline kind's ``key`` (ADR 0038): the item field that titles each item and,
     # without an ``id``, gives it its identity. In memory only, set with ``fields``.

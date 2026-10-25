@@ -244,14 +244,71 @@ Feature: Log an observation
       """
     Then the call is refused with "invalid_argument"
 
-  Scenario: A title that leans on its context is written and warned
+  @bug:a2kay-6x01.28
+  Scenario: An observation title that leans on its context is refused with what to name, and a title that reads alone is written
     When the agent calls "create" with:
       """
       {"type": "observation", "title": "Robin: they moved the dredging to next week", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nThe dredging moved.\n"}
       """
-    Then the result field "ref" is "observation/robin-they-moved-the-dredging-to-next-week"
-    And the result field "warnings" contains "unresolved_deictic"
-    And the result field "warnings" contains "next week"
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "unresolved_deictic", "field": "title", "words": ["next week", "they"]}]}}
+      """
+    And the refusal field "message" contains "name who and what"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: the port authority moved the dredging to 2026-10-19", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nThe dredging moved.\n"}
+      """
+    Then the result field "ref" is "observation/robin-the-port-authority-moved-the-dredging-to"
+
+  @bug:a2kay-6x01.28
+  Scenario: A batch refuses only the observation whose title leans on its context, and a rename to one is refused in update and in a batch of updates
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/tide-report"]},
+        "items": [
+          {"title": "Robin: the gauge is high today", "fields": {"attributed_to": ["person/robin"]}, "body": "## Observed\nHigh.\n"},
+          {"title": "Robin: gauge 3 reads 40 cm high", "fields": {"attributed_to": ["person/robin"]}, "body": "## Observed\nHigh.\n"},
+          {"title": "Sam: gauge 4 reads 20 cm low", "fields": {"attributed_to": ["person/sam"]}, "body": "## Observed\nLow.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "results.2.ref" is "observation/sam-gauge-4-reads-20-cm-low"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/robin-gauge-3-reads-40-cm-high", "title": "Robin: here the gauge reads 40 cm"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "unresolved_deictic", "field": "title"}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"items": [
+        {"ref": "observation/robin-gauge-3-reads-40-cm-high", "title": "Robin: the gauge reads 40 cm tomorrow"},
+        {"ref": "observation/sam-gauge-4-reads-20-cm-low", "title": "Sam: gauge 4 reads 22 cm low"}
+      ]}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.1.ref" is "observation/sam-gauge-4-reads-20-cm-low"
+
+  @bug:a2kay-6x01.28
+  Scenario: A decision or an assessment whose title leans on its context is written: only an observation's title is refused
+    When the agent calls "create" with:
+      """
+      {"type": "assessment", "title": "They said the dredging is late", "parent": "project/7", "fields": {"derived_from": ["source/tide-report"]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" is "assessment/1"
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Move it to next week", "parent": "project/7", "fields": {"decided_by": "person/robin", "derived_from": ["source/tide-report"]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" is "decision/1"
 
   @bug:a2kay-wl94.8
   Scenario: A body holding backslash-quotes is written and warned, on create and on update, but not inside code

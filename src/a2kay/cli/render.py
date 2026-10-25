@@ -69,6 +69,7 @@ WORK_DOWN = frozenset(
         "duplicate_body",
         "thread_missing",
         "excerpt_missing",
+        "unresolved_deictic",
     }
 )
 

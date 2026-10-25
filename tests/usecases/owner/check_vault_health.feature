@@ -498,3 +498,20 @@ Feature: Check vault health
     And the owner runs "a2kay doctor"
     Then the output field "summary.excerpt_missing" is ""
     And the exit code is "0"
+
+  @bug:a2kay-6x01.28
+  Scenario: An old observation whose title leans on its context is a counted work-down row, not a failure
+    When the owner puts the file "Observations/2026/10/dredging-moved.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: "Robin: they moved the dredging to next week"
+      date: 2026-10-09
+      source_lost: fixture
+      ---
+      ## Observed
+      The dredging moved.
+      """
+    And the owner runs "a2kay doctor"
+    Then the output field "summary.unresolved_deictic" is "1"
+    And the exit code is "0"

@@ -144,8 +144,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "plugin_not_installed": "block",
     # A list names an item field the vault already types another way: one name, one type. Block.
     "field_type_clash": "block",
-    # A `standalone` value holding a pronoun or a relative date (ADR 0055): the write lands and is told.
-    "unresolved_deictic": "warn",
+    # A `standalone` value holding a pronoun or a relative date (ADR 0055). A write refuses a new observation title
+    # that has one; any other kind's value, and the old titles, are a counted work-down row (ADR 0072).
+    "unresolved_deictic": "info",
     # A body with `\"` outside code: stored literally, so it reads wrong until a second edit. Advice.
     "escaped_quote": "warn",
     # Same speaker, near-identical title, nothing linking the two (ADR 0055): advice; the server never merges.
@@ -771,10 +772,12 @@ def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, reso
         return None
 
 
-def blocks_at_write(finding: Finding) -> bool:
+def blocks_at_write(finding: Finding, type_: str) -> bool:
     """Whether a finding the doctor only counts refuses a write that brings it (ADR 0072): a judgement citing a
-    conversation it does not excerpt."""
-    return finding.check == "excerpt_missing" and str((finding.facts or {}).get("record", "")).startswith("conversation/")
+    conversation it does not excerpt, and an observation's title that leans on where it was said."""
+    if finding.check == "excerpt_missing":
+        return str((finding.facts or {}).get("record", "")).startswith("conversation/")
+    return finding.check == "unresolved_deictic" and type_ == "observation"
 
 
 def _aggregate_severity(*severities: Severity | None) -> Severity | None:
@@ -1086,7 +1089,7 @@ class ValidationService:
         for finding in findings:
             if _severity_for(finding.check, schema) == "block":
                 errors.append(finding)
-            elif writing and blocks_at_write(finding):
+            elif writing and blocks_at_write(finding, type_):
                 if brought is None:
                     brought = self._held_reasons(held, schema, parent, names)
                 (warnings if finding.reason in brought else errors).append(finding)
@@ -1110,7 +1113,7 @@ class ValidationService:
         found = entity_findings(
             held.model_copy(update={"fields": fields}), schema, self._schemas, names, held=held, item_list=_item_list(schema, parent)
         )
-        return {f.reason for f in found if blocks_at_write(f)}
+        return {f.reason for f in found if blocks_at_write(f, held.type)}
 
     # --- validate_refs -----------------------------------------------------
 

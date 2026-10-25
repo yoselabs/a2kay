@@ -27,7 +27,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
 2. **The doctor does not fail on a work-down code; every other warn or block still fails it.** `cli.render.WORK_DOWN`
    is the explicit set that exits 0: shadowed_name, source_lost, provenance_predates, job_kinds_missing, broken_ref,
-   waiting_link, unbound_link, escaped_quote, duplicate_body, thread_missing, excerpt_missing (the codes the table below decides as work-down, normalize or
+   waiting_link, unbound_link, escaped_quote, duplicate_body, thread_missing, excerpt_missing, unresolved_deictic (the codes the table below decides as work-down, normalize or
    removed; a test pins the set to the table). A broken reference still fails as before. `info` never fails. Every code
    whose tier is open stays strict (a warn fails) until the owner's verdict lands in the table; relaxing the exit for it
    is part of that ticket. A vault holding only work-down lists exits 0.
@@ -68,7 +68,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | composition_unknown_type, pattern_cardinality_mismatch | ontology load, warn | open question | |
    | **thread_missing** | **info (doctor), not told at write; chat and email: `required_field`** | **block (chat, email) / work-down (call, meeting)** | **`thread_unknown: <reason>` on the entity (chat, email); a call or meeting needs nothing** |
    | **excerpt_missing** | **info (doctor), not told at write; a new gap on a conversation blocks** | **block (new judgement citing a conversation) / work-down (old)** | **`no_excerpt`: one of `not_quotable`, `translated`, `paraphrased`, `source_unavailable`** |
-   | unresolved_deictic | doctor only, warn | open question: block new titles, or only observation titles (about 70 % false on assessments) | rewrite, or acknowledge |
+   | **unresolved_deictic** | **info (doctor); a write refuses an observation title that has one** | **block (new observation title) / work-down (old titles, any other kind's value)** | **rewrite the title; no escape field** |
    | unplaced_file | doctor only, warn | open question: normalize has no unique fix | |
 
    Retiring a row of the last three groups is its own ticket: each needs the owner's answer first, a backfill step for the
@@ -90,6 +90,11 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
      rather than quotes), `source_unavailable` (the record's text cannot be read now). Never free text. A cited source or doc
      with a written projection and no excerpt is not refused: the doctor counts it (info). The old gaps (about 129 on the
      real vault) are the doctor's counted `info` row (`summary.excerpt_missing`).
+   - **`unresolved_deictic`.** Only a new observation title that leans on where it was said (`they`, `next week`, `this call`)
+     is refused, in `create`, its `items`, `update` (a rename) and its `items`; the finding is compared with the entity as
+     stored, so an update that leaves an old title alone is not refused. The check is heuristic and about 70 % of its
+     assessment hits were false, so any other kind's `standalone` value stays a counted `info` row (`summary.unresolved_deictic`),
+     told to the writer but never refusing. The fix is the rewrite; there is no escape field.
 
 ## Consequences
 

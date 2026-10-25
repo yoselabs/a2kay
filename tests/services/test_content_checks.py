@@ -9,6 +9,7 @@ import pytest
 from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec, NoveltySpec
 from a2kay.services.content_checks import entity_findings, near_duplicates, title_overlap
+from a2kay.services.validation import ValidationService
 
 _KIND = EntityType(
     id=IdSpec(type="slug"),
@@ -76,3 +77,23 @@ def test_a_source_lost_that_predates_provenance_is_counted_apart_from_the_other_
     own = Entity(type="decision", id="b", fields={"source_lost": "the call was never recorded"})
     found = {f.reason.split(":")[0]: f.check for f in sources_lost([old, own])}
     assert found == {"decision/a": "provenance_predates", "decision/b": "source_lost"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "held_title", "writing", "refused"),
+    [
+        ("observation", None, True, True),
+        ("observation", "Robin: they moved it", True, False),
+        ("observation", "Robin: it moved", True, True),
+        ("observation", None, False, False),
+        ("remark", None, True, False),
+    ],
+)
+def test_a_write_refuses_a_leaning_title_only_for_an_observation_and_only_when_the_write_brings_it(
+    kind: str, held_title: str | None, writing: bool, refused: bool
+) -> None:
+    service = ValidationService({"remark": _KIND, "observation": _KIND.model_copy(update={"name": "observation"})})
+    held = Entity(type=kind, id="r", fields={"title": held_title}) if held_title is not None else None
+    result = service.validate_entity(Entity(type=kind, id="r", fields={"title": "Robin: they moved it"}), held=held, writing=writing)
+    assert ("unresolved_deictic" in {f.check for f in result.errors}) is refused
+    assert "unresolved_deictic" in {f.check for f in (*result.errors, *result.warnings)}
