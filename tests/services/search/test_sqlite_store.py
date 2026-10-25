@@ -402,7 +402,7 @@ def test_closing_waits_for_a_read_in_flight_and_a_later_read_fails_cleanly(tmp_p
         held.append(_HeldRead(real.conn))
         return _Reader(held[0], real.lock)  # type: ignore[arg-type] — a stand-in connection that stops mid-statement
 
-    store._open_reader = hold_the_reader  # type: ignore[method-assign]
+    store._open_reader = hold_the_reader
     seen: list[object] = []
 
     def read() -> None:
