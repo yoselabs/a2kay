@@ -342,6 +342,45 @@ Feature: Log an observation
     And the entity "doc/quoting-notes" field "body" does not contain "said \"
 
   @bug:a2kay-6x01.28
+  Scenario: A retried create whose body holds backslash-quotes is deduplicated, not refused, in create, in a batch and with a body file
+    Given a local file "quote.md" containing:
+      """
+      Robin said \"shut\" from a file.
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Retry one", "id": "q1", "parent": "project/7", "body": "Robin said \\\"shut\\\" today.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Retry one", "id": "q1", "parent": "project/7", "body": "Robin said \\\"shut\\\" today.\n"}
+      """
+    Then the result field "ref" is "doc/q1"
+    And the result field "changed" is "false"
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "parent": "project/7", "items": [{"title": "Retry two", "id": "q2", "body": "Robin said \\\"shut\\\" today.\n"}]}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "doc", "parent": "project/7", "items": [{"title": "Retry two", "id": "q2", "body": "Robin said \\\"shut\\\" today.\n"}]}
+      """
+    Then the result field "results.0.ref" is "doc/q2"
+    And the result field "results.0.changed" is "false"
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Retry three", "id": "q3", "parent": "project/7", "body_file": "quote.md"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Retry three", "id": "q3", "parent": "project/7", "body_file": "quote.md"}
+      """
+    Then the result field "ref" is "doc/q3"
+    And the result field "changed" is "false"
+    And the result field "body_sha256" is "c7aacf3b70bf5fbc9fb936b889f47b244c7d0627ec46278a5b90739009170753"
+    And the result field "body_sha256" is not "2a7799a5870d0c1662796f8b8f2f0f2880bee3934e9e188511ba904dd1b3b473"
+
+  @bug:a2kay-6x01.28
   Scenario: Every other way to write a body stores plain quotes too: edits, a batch of creates, a batch of updates, a body file
     Given a local file "quote.md" containing:
       """

@@ -338,6 +338,7 @@ class MemoryEntityStore:
     def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome:
         location = self.locate(ref)
         stem, _, _ext = location.rpartition(".")
+        body = plain_quotes(body)
         self._overlays[str(ref)] = (dict(fields), body)
         return OverlayOutcome(version=version.version_of(fields, body), location=f"{stem}{suffix}")
 

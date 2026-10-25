@@ -134,3 +134,13 @@ def test_write_distilled_is_audited(tmp_path: Path) -> None:
 
     rows = audit.query(verb="entity.write_distilled")
     assert any(r.verb == "entity.write_distilled" for r in rows)
+
+
+def test_write_distilled_stores_plain_quotes_outside_code(tmp_path: Path) -> None:
+    router, layout, _graph, _seen, _search = _router(tmp_path)
+    run(router.create(type_="profile", id_="me", title="Robin Vale"))
+
+    run(router.write_distilled(ref="profile/me", body='Robin said \\"go\\" and `\\"x\\"`.\n'))
+
+    text = (layout.vault_root / "Profile" / "me.distilled.md").read_text(encoding="utf-8")
+    assert 'Robin said "go" and `\\"x\\"`.' in text

@@ -93,3 +93,40 @@ def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:
         "conditions": [{"when": {"status": "refuted"}, "require": ["refuted_by"]}],
     }
     assert any("refuted_by" in r for r in validate_type_definition(raw))
+
+
+@pytest.mark.parametrize(
+    ("held_fields", "refused"),
+    [
+        (None, True),  # a create, or no stored entity: the write brings the gap
+        ({"status": "refuted"}, False),  # the stored entity already lacked both: an unrelated update is not refused for it
+        ({"status": "open"}, True),  # the write is what turns the rule on
+    ],
+)
+def test_an_old_one_of_gap_is_not_refused_on_an_update_that_leaves_it_alone(held_fields: dict[str, object] | None, refused: bool) -> None:
+    service = ValidationService(schemas={"assessment": _ASSESSMENT})
+    held = Entity(type="assessment", id="c", fields={"title": "X", **held_fields}, body="## Trail\n") if held_fields else None
+    entity = Entity(type="assessment", id="c", fields={"title": "Y", "status": "refuted"}, body="## Trail\n")
+    result = service.validate_entity(entity, held=held, writing=True)
+    assert any(f.check == "required_field" for f in result.errors) is refused
+
+
+def test_an_old_require_gap_is_still_refused_whatever_the_held_entity_had() -> None:
+    service = ValidationService(schemas={"assessment": _ASSESSMENT})
+    held = Entity(type="assessment", id="c", fields={"title": "X", "status": "retired"}, body="## Trail\n")
+    entity = Entity(type="assessment", id="c", fields={"title": "Y", "status": "retired"}, body="## Trail\n")
+    assert any(f.check == "required_field" for f in service.validate_entity(entity, held=held, writing=True).errors)
+
+
+def test_a_kind_override_naming_the_retired_escaped_quote_check_is_refused_by_name() -> None:
+    # Core keeps no shim for a retired check name (constitution article 11); the refusal names it so the author can drop it.
+    with pytest.raises(ValueError, match="escaped_quote"):
+        EntityType.model_validate(
+            {
+                "id": {"type": "slug"},
+                "name": "x",
+                "file_pattern": "X/{slug}.md",
+                "shape": "leaf",
+                "validation_overrides": {"escaped_quote": "warn"},
+            }
+        )

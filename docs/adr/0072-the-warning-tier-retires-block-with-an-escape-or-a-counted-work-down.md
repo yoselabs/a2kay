@@ -80,7 +80,10 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
      (create, `items`, update, update `items`). A call or meeting needs nothing: the default medium is `call`, 595 of 601 old
      conversations have no medium, and inventing a thread from the event title would be a made-up one. The old ones are the
      doctor's counted `info` row (`summary.thread_missing`), not told at write. `thread_unknown` is a field of the
-     conversation kind that its contract leaves out (`ESCAPE_FIELDS`); the refusal's message names it.
+     conversation kind that its contract leaves out (`ESCAPE_FIELDS`); the refusal's message names it. An old chat or email
+     with neither (a stored entity that already breaks the rule) is not refused by an update that leaves it alone: a
+     kind's `require_one_of` condition the stored entity already broke is told, not refused, by the write (the same
+     old-versus-new comparison as the findings below). A `require` field missing is still refused.
    - **`excerpt_missing`.** A write that brings a cited conversation holding a transcript with no excerpt is refused, for an
      observation and for each of the four judgement kinds (decision, question, assessment, option), in `create`, its `items`,
      `update` and its `items`. "Brings" means the write adds the gap: an update that leaves an old gap alone is not refused
@@ -95,11 +98,21 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
      stored, so an update that leaves an old title alone is not refused. The check is heuristic and about 70 % of its
      assessment hits were false, so any other kind's `standalone` value stays a counted `info` row (`summary.unresolved_deictic`),
      told to the writer but never refusing. The fix is the rewrite; there is no escape field.
-   - **`escaped_quote`.** A `\"` outside code is written `"` before the body is stored (`content_checks.plain_quotes`, called by
-     both stores), whatever verb brought the body: `create`, its `items`, `update` (`body`, `edits`, `body_file`) and its
-     `items`. No finding, no warning, so the `CheckName` is removed. Inline code and code fences are untouched; `\'` is
-     valid markdown and stays. Idempotent, so a resend of the same text changes nothing (`changed: false`). A hand-edited
-     file keeps its `\"` until the next write of its body.
+   - **`escaped_quote`.** A `\"` outside code is written `"` before the body is stored (`content_checks.plain_quotes`),
+     whatever verb brought the body: `create`, its `items`, `update` (`body`, `edits`, `body_file`) and its `items`,
+     `admin profile_set` and the spoke's `write_distilled` overlay. The verbs normalise ONCE, right after the body is
+     read (`body_file`) or edited, so the retry fingerprint, the mention check and the store all see the text that is
+     stored; the stores normalise again as a backstop (idempotent) for the callers that do not pass a verb. A retried
+     create is therefore deduplicated (`changed: false`) and not refused `id_exists`. `body_sha256` is the hash of the
+     STORED body, so a client that hashed its own un-normalised text gets a different hash back; the server never
+     compares a client hash (there is no `if_match` on a body), the hash it returns is the one to keep. No finding, no
+     warning, so the `CheckName` is removed. Inline code and code fences are untouched; `\'` is valid markdown and
+     stays. `\\"` (two backslashes, a quote) and `\\\"` are left alone on purpose: an even run is a real escaped
+     backslash, and telling a doubly escaped quote from one is a guess the writer, not the server, can settle. Idempotent,
+     so a resend of the same text changes nothing. A core kind file that still overrides the retired check name in
+     `validation_overrides` is refused at load by name (a pydantic error naming `escaped_quote`): core keeps no shim for a
+     retired name (constitution article 11); the author drops the key. No shipped kind, and no vault the repo knows of,
+     carries it.
    - **Not decided here: `expired`, `novelty_unchecked`, `composition_unknown_type`, `pattern_cardinality_mismatch`,
      `unplaced_file`.** They keep their tier (strict: a warn fails the doctor). Their tiers are decided from a week of
      real-vault doctor counts; revisit 2026-10-30.
@@ -113,6 +126,9 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
   re-judging, and a stale entry (naming nothing hidden any more) is accepted silently.
 - `shadows` is on every kind (the `base` fields), so a hiding alias is the only name collision with an escape; a duplicate
   alias in one scope has none, because there the link is ambiguous, not merely hidden.
+- Bodies the write check does not see: `feedback` records (`feedback_store`, not entities), an attachment's text
+  (`write_projection`'s converter output, an appended transcript: bytes the owner's tool or the converter wrote), `files/reid.py`,
+  direct file edits and migrations. The doctor no longer counts a `\"` in them.
 - A move or a rename can now be refused for a name the entity already held, when the new scope makes it hide something; the
   refusal names the name and the entity it hides.
 - A bare `shadows` entry does not say why. If it turns into a stamp, make the reason part of the field (as `source_lost`

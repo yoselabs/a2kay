@@ -770,6 +770,12 @@ def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, reso
         return None
 
 
+def _is_condition_one_of(finding: Finding) -> bool:
+    """A kind's ``require_one_of`` condition unmet (``missing:one of a, b (required when …)``): an escape-style rule,
+    so a stored entity that already breaks it is not refused for it by an update that leaves it alone (ADR 0072)."""
+    return finding.check == "required_field" and finding.reason.startswith("missing:one of") and "(required when" in finding.reason
+
+
 def blocks_at_write(finding: Finding, type_: str) -> bool:
     """Whether a finding the doctor only counts refuses a write that brings it (ADR 0072): a judgement citing a
     conversation it does not excerpt, and an observation's title that leans on where it was said."""
@@ -1083,16 +1089,7 @@ class ValidationService:
                 item_list=_item_list(schema, parent),
             ),
         ]
-        brought: set[str] | None = None
-        for finding in findings:
-            if _severity_for(finding.check, schema) == "block":
-                errors.append(finding)
-            elif writing and blocks_at_write(finding, type_):
-                if brought is None:
-                    brought = self._held_reasons(held, schema, parent, names)
-                (warnings if finding.reason in brought else errors).append(finding)
-            else:
-                warnings.append(finding)
+        errors, warnings = self._graded(findings, schema, writing=writing, held=held, parent=parent, names=names)
 
         severity: Severity | None
         if errors:
@@ -1102,6 +1099,39 @@ class ValidationService:
         else:
             severity = None
         return ValidationResult(severity=severity, warnings=tuple(warnings), errors=tuple(errors))
+
+    def _graded(
+        self,
+        findings: Sequence[Finding],
+        schema: EntityType,
+        *,
+        writing: bool,
+        held: Entity | None,
+        parent: Entity | None,
+        names: NameIndex | None,
+    ) -> tuple[list[Finding], list[Finding]]:
+        """``findings`` split into the ones that refuse and the ones that are told. A write also refuses what the doctor
+        only counts when it brings it (:func:`blocks_at_write`), and tells what an update leaves alone of a gap the
+        stored entity already had (a ``require_one_of`` rule, :func:`_is_condition_one_of`)."""
+        errors: list[Finding] = []
+        warnings: list[Finding] = []
+        brought: set[str] | None = None
+        old_gaps: set[str] | None = None
+        for finding in findings:
+            if _severity_for(finding.check, schema) == "block":
+                if writing and held is not None and _is_condition_one_of(finding):
+                    if old_gaps is None:
+                        old_gaps = {f.reason for f in _check_conditions(schema, held.fields, held.body) if _is_condition_one_of(f)}
+                    (warnings if finding.reason in old_gaps else errors).append(finding)
+                else:
+                    errors.append(finding)
+            elif writing and blocks_at_write(finding, schema.name):
+                if brought is None:
+                    brought = self._held_reasons(held, schema, parent, names)
+                (warnings if finding.reason in brought else errors).append(finding)
+            else:
+                warnings.append(finding)
+        return errors, warnings
 
     def _held_reasons(self, held: Entity | None, schema: EntityType, parent: Entity | None, names: NameIndex | None) -> set[str]:
         """The reasons of the write-refused findings the entity already had before the write: not the write's to answer for."""

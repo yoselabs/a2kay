@@ -113,3 +113,8 @@ def test_a_write_refuses_a_leaning_title_only_for_an_observation_and_only_when_t
 def test_plain_quotes_drops_the_backslash_before_a_double_quote_outside_code_and_is_idempotent(body: str, plain: str) -> None:
     assert plain_quotes(body) == plain
     assert plain_quotes(plain) == plain
+
+
+def test_plain_quotes_leaves_an_odd_run_of_three_backslashes_alone_because_an_even_run_is_a_real_escaped_backslash() -> None:
+    # Intended (ADR 0072): `\\"` is a backslash then a quote; telling it from a double-escaped `\"` is a guess.
+    assert plain_quotes('a \\\\\\"b\\\\\\" c') == 'a \\\\\\"b\\\\\\" c'

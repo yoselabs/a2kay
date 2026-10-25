@@ -74,6 +74,7 @@ from a2kay.services.content_checks import (
     intended_shadows,
     names_of,
     normalized_title,
+    plain_quotes,
     shadow_clashes,
     twin_findings,
 )
@@ -309,6 +310,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file, transcript=transcript)
         transcripts.refuse_other_kind(type_, args.transcript, argument="transcript")
         body = self._read_body_file(args.body_file) if args.body_file is not None else body
+        # Once, here: the dedupe fingerprint, the mention check and the store all see the text that will be stored.
+        body = plain_quotes(body) if body is not None else None
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
         parent_ref = self._under_root(type_, args.supplied_id, self._parent(parent, visibility))
@@ -725,8 +728,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             self._refuse_span_clash(address, current, plan.sent, filed=text is not None, visibility=visibility)
             if text is not None:
                 self._refuse_shorter_transcript(address, current, text)
-            if change.edits is not None:
-                body = apply_edits(current.body, change.edits)
+            edited = apply_edits(current.body, change.edits) if change.edits is not None else body
+            body = plain_quotes(edited) if edited is not None else None
             if body is not None:
                 self._refuse_new_broken_links(address, current, plan.sent, body, visibility)
             if "aliases" in plan.sent or "aliases" in patch.adding or new_parent is not None:

@@ -432,7 +432,7 @@ class VaultEntityStore:
         """
         anchor = self._placement.existing_path(ref.type, ref.id)
         overlay = anchor.with_name(anchor.stem + suffix)
-        doc = Document(frontmatter=dict(fields), body=body)
+        doc = Document(frontmatter=dict(fields), body=plain_quotes(body))
         frontmatter_io.write(overlay, doc)
         WriteScope.touched(self._placement.rel(overlay), entity=str(ref))
         return OverlayOutcome(version=version.compute_version(doc), location=self._placement.rel(overlay))
