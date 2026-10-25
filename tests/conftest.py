@@ -64,9 +64,10 @@ def _a_text_find_meets_a_built_index(request: pytest.FixtureRequest, monkeypatch
     if "usecases" in request.node.path.parts:
         return
 
-    async def built(self: Retrieval, guard: object) -> None:
+    async def built(self: Retrieval, guard: object, texts: Sequence[str] = ()) -> list[bool]:
         if self._search is not None and self._indexes is not None and not await asyncio.to_thread(self._search.is_built):
             await asyncio.to_thread(self._indexes.ensure)
+        return [await asyncio.to_thread(self.wants_vector, t) for t in texts]
 
     monkeypatch.setattr(Retrieval, "require_built", built)
 

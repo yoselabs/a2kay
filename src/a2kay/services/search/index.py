@@ -312,6 +312,8 @@ class _Reader:
 
     conn: sqlite3.Connection
     lock: AbstractContextManager[object]
+    #: The thread that reads through it; once that thread is gone nothing can, and the connection is closed.
+    thread: threading.Thread | None = None
 
 
 class SearchStore:
@@ -399,6 +401,7 @@ class SearchStore:
                 msg = "Cannot operate on a closed database."
                 raise sqlite3.ProgrammingError(msg)
             reader = self._open_reader()
+            self._drop_dead_readers()
             with self._readers_lock:
                 if self._closed:  # closed while this connection was opening
                     reader.conn.close()
@@ -408,11 +411,26 @@ class SearchStore:
             self._local.reader = reader
         return reader
 
+    def _drop_dead_readers(self) -> None:
+        """Closes the connection of every reader whose thread has ended: each ``asyncio.run`` has worker threads of
+        its own, and a long-lived store would otherwise keep one open connection (and its file descriptors) per run."""
+        with self._readers_lock:
+            gone = [r for r in self._readers if r.thread is not None and not r.thread.is_alive()]
+            self._readers = [r for r in self._readers if r not in gone]
+        for reader in gone:
+            with reader.lock:
+                reader.conn.close()
+
+    def open_readers(self) -> int:
+        """How many per-thread reader connections are open now."""
+        with self._readers_lock:
+            return len(self._readers)
+
     def _open_reader(self) -> _Reader:
         assert self.path is not None  # noqa: S101 — `_reader` checked
         conn = _connect(str(self.path))
         conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocab USING fts5vocab(main, search_fts, row)")
-        return _Reader(conn, threading.RLock())
+        return _Reader(conn, threading.RLock(), threading.current_thread())
 
     def _rows(self, sql: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
         reader = self._reader()

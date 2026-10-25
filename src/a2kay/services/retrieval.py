@@ -64,7 +64,7 @@ from a2kay.services.suggest import closest
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
@@ -237,60 +237,26 @@ class Retrieval:
                 outgoing_uri,
             )
 
-        # Every read of the graph and the index runs in a worker thread (a2kay-6x01.48): the loop stays free to answer.
-        p = await to_thread_joined(plan)
-        types, shape, matched, predicates, sort, edge_type = p.types, p.shape, p.matched, p.predicates, p.sort, p.edge_type
-        counts_on, columns, query_print, after, scope = p.counts_on, p.columns, p.query_print, p.after, p.scope
-        parent_uri, backlinks_uri, outgoing_uri = p.parent_uri, p.backlinks_uri, p.outgoing_uri
-        if text is not None and text.strip():
-            found = await self._text_page(
-                text.strip(),
-                scope,
-                sort=sort,
-                ordered=order is not None,
-                counts_on=counts_on,
-                columns=columns,
-                limit=limit,
-                after=after,
-                print_=query_print,
-                schemas=schemas,
-                vectors=[query_vector, *phrasing_vectors],
-                phrasings=phrasings,
-                compact=compact,
-            )
-        else:
-            found = await to_thread_joined(
-                lambda: self._list_page(
-                    scope,
-                    sort=sort,
-                    counts_on=counts_on,
-                    columns=columns,
-                    limit=limit,
-                    after=after,
-                    print_=query_print,
-                    schemas=schemas,
-                    compact=compact,
-                )
-            )
+        has_text = text is not None and bool(text.strip())
 
-        def finish() -> FindPage:
-            undeclared = self._undeclared(shape, where, replace(scope, predicates=predicates[len(matched) :]))
+        def finish(p: _Plan, found: FindPage) -> FindPage:
+            undeclared = self._undeclared(p.shape, where, replace(p.scope, predicates=p.predicates[len(p.matched) :]))
             echo = None
             if found.total == 0:
                 echo = {
                     "text": text.strip() if text is not None and text.strip() else None,
-                    "type": types,
-                    "parent": ref_of(parent_uri) if parent_uri is not None else None,
-                    "backlinks_of": ref_of(backlinks_uri) if backlinks_uri is not None else None,
-                    "outgoing_of": ref_of(outgoing_uri) if outgoing_uri is not None else None,
-                    "edge": edge_type,
-                    "where": echo_where(where, matched) or None,
+                    "type": p.types,
+                    "parent": ref_of(p.parent_uri) if p.parent_uri is not None else None,
+                    "backlinks_of": ref_of(p.backlinks_uri) if p.backlinks_uri is not None else None,
+                    "outgoing_of": ref_of(p.outgoing_uri) if p.outgoing_uri is not None else None,
+                    "edge": p.edge_type,
+                    "where": echo_where(where, p.matched) or None,
                     "aspect": aspect,
                 }
                 echo = {k: v for k, v in echo.items() if v is not None}
-            semantic = self._search.semantic() if text is not None and text.strip() and self._search is not None else None
+            semantic = self._search.semantic() if has_text and self._search is not None else None
             warming = None
-            if text is not None and text.strip():
+            if has_text:
                 from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
                 warming = "warming" if fuzzy.rerank_warming() else None
@@ -298,7 +264,65 @@ class Retrieval:
                 update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic, "rerank": warming}
             )
 
-        return await to_thread_joined(finish)
+        def first_hop() -> tuple[_Plan, FindPage | None, _Front | None]:
+            """Everything up to the head, in one thread: the plan, then the list page or the exact tiers (a2kay-6x01.48)."""
+            p = plan()
+            if not has_text:
+                listed = self._list_page(
+                    p.scope,
+                    sort=p.sort,
+                    counts_on=p.counts_on,
+                    columns=p.columns,
+                    limit=limit,
+                    after=p.after,
+                    print_=p.query_print,
+                    schemas=schemas,
+                    compact=compact,
+                )
+                return p, finish(p, listed), None
+            if order is not None:
+                return p, None, None
+            return p, None, self._front(text.strip() if text is not None else "", p.scope, p.counts_on, query_vector)
+
+        # Every read of the graph and the index runs in a worker thread: the loop stays free to answer. A find is
+        # a handful of hops (plan and exact tiers; the head; the rows), not one per query.
+        p, done, front = await to_thread_joined(first_hop)
+        if done is not None:
+            return done
+        assert text is not None  # noqa: S101 — a list page returned above
+        if front is None:
+            return await to_thread_joined(
+                lambda: finish(
+                    p,
+                    self._ordered_text_page(
+                        text.strip(),
+                        p.scope,
+                        sort=p.sort,
+                        counts_on=p.counts_on,
+                        columns=p.columns,
+                        limit=limit,
+                        after=p.after,
+                        print_=p.query_print,
+                        schemas=schemas,
+                        vector=query_vector,
+                        compact=compact,
+                    ),
+                )
+            )
+        return await self._text_page(
+            text.strip(),
+            p.scope,
+            front,
+            lambda found: finish(p, found),
+            limit=limit,
+            after=p.after,
+            print_=p.query_print,
+            schemas=schemas,
+            columns=p.columns,
+            vectors=[query_vector, *phrasing_vectors],
+            phrasings=phrasings,
+            compact=compact,
+        )
 
     def _list_page(
         self,
@@ -344,10 +368,9 @@ class Retrieval:
         self,
         text: str,
         scope: _Scope,
+        front: _Front,
+        finish: Callable[[FindPage], FindPage],
         *,
-        sort: Sort,
-        ordered: bool,
-        counts_on: Sequence[FacetOn],
         columns: Columns,
         limit: int,
         after: tuple[object, str] | None,
@@ -364,35 +387,10 @@ class Retrieval:
         is read off one frozen :class:`_Ranked` (the exact tiers) and the :class:`_Window`
         cut from it: nothing is counted at one moment and listed at another.
         """
-        if self._search is None:
-            msg = "search is not configured for this instance"
-            raise RuntimeError(msg)
-        assert self._search is not None  # noqa: S101 — checked above
+        assert self._search is not None  # noqa: S101 — `_front` checked
         search = self._search
         vis = scope.visibility
-        # The reads run in worker threads (a2kay-6x01.48); only the model call and the joins between them are awaited.
-        if ordered:
-            return await to_thread_joined(
-                lambda: self._ordered_text_page(
-                    text,
-                    scope,
-                    sort=sort,
-                    counts_on=counts_on,
-                    columns=columns,
-                    limit=limit,
-                    after=after,
-                    print_=print_,
-                    schemas=schemas,
-                    vector=vectors[0],
-                    compact=compact,
-                )
-            )
-
-        def front() -> tuple[_Ranked, set[str] | None, Tiers, list[Facets] | None]:
-            ranked, allowed_, tiers = self._exact(text, scope, vectors[0])
-            return ranked, allowed_, tiers, self._counts(counts_on, scope.within(ranked.uris()))
-
-        base, allowed, found, counts_page = await to_thread_joined(front)
+        base, allowed, found, counts_page = front
         withheld = base.withheld if not vis.admits("private") else 0
         question = _fills(base, found) if after is None else _filled(after)
         related = 0
@@ -401,7 +399,9 @@ class Retrieval:
             # carried in the cursor after it, so a later page never reranks (a2kay-t053).
             carried = _carried(after)
             if carried is None:
-                head = await self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
+                head = await to_thread_joined(
+                    lambda: self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
+                )
             else:
                 head = await to_thread_joined(lambda: self._restore_head(carried, base, vectors[0], allowed, vis))
             if not base.matches:
@@ -412,7 +412,7 @@ class Retrieval:
         else:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
 
-        def rows() -> list[Any]:
+        def rows() -> FindPage:
             nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
             nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
             shown = (
@@ -420,16 +420,29 @@ class Retrieval:
                 if compact
                 else self._shown(search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
             )
-            return self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact)
+            # A match deleted since the exact tiers were read is no row, and no match in the total either: the page
+            # never counts more than it can show (a find is several hops, so a write can land between them).
+            gone = sum(1 for m in win.matches if m.uri not in nodes_by_uri)
+            return finish(
+                FindPage(
+                    items=self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
+                    next_cursor=win.next_cursor,
+                    total=len(base.matches) - gone,
+                    related=related or None,
+                    counts=counts_page,
+                    withheld=withheld or None,
+                )
+            )
 
-        return FindPage(
-            items=await to_thread_joined(rows),
-            next_cursor=win.next_cursor,
-            total=len(base.matches),
-            related=related or None,
-            counts=counts_page,
-            withheld=withheld or None,
-        )
+        return await to_thread_joined(rows)
+
+    def _front(self, text: str, scope: _Scope, counts_on: Sequence[FacetOn], vector: list[float] | None) -> _Front:
+        """The exact tiers of a text find and the counts over them: what its total is read off."""
+        if self._search is None:
+            msg = "search is not configured for this instance"
+            raise RuntimeError(msg)
+        ranked, allowed, tiers = self._exact(text, scope, vector)
+        return ranked, allowed, tiers, self._counts(counts_on, scope.within(ranked.uris()))
 
     def _ordered_text_page(
         self,
@@ -538,7 +551,7 @@ class Retrieval:
                 break
         return tuple(out.values())
 
-    async def _head(
+    def _head(
         self,
         text: str,
         phrasings: Sequence[str],
@@ -556,31 +569,26 @@ class Retrieval:
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
         store = self._search
-
-        def legs() -> tuple[GraphLeg, list[fuzzy.Related]]:
-            leg = (
-                graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
-                if fuzzy.SETTINGS.graph > 0
-                else GraphLeg()
-            )
-            texts = [m for m in base.matches if m.tier == "text"]
-            every_word = [cid for cid, _ in store.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
-            own = [m.cids[0] for m in texts[:_TEXT_LEG] if m.cids]
-            found = fuzzy.candidates(
-                store,
-                [text, *phrasings],
-                vectors,
-                graph=leg.ranked,
-                extra=[(every_word, 2.0), (own, 1.0)],
-                n=_RELATED_POOL + len(base.matches),
-                visibility=visibility,
-                within=allowed,
-            )
-            return leg, found
-
-        leg, found = await to_thread_joined(legs)
-        pool = await fuzzy.rerank(store, text, found, leg.answers)
-        owners = await to_thread_joined(lambda: self._owners([r.key for r in pool], visibility))
+        leg = (
+            graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
+            if fuzzy.SETTINGS.graph > 0
+            else GraphLeg()
+        )
+        texts = [m for m in base.matches if m.tier == "text"]
+        every_word = [cid for cid, _ in store.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
+        own = [m.cids[0] for m in texts[:_TEXT_LEG] if m.cids]
+        found = fuzzy.candidates(
+            store,
+            [text, *phrasings],
+            vectors,
+            graph=leg.ranked,
+            extra=[(every_word, 2.0), (own, 1.0)],
+            n=_RELATED_POOL + len(base.matches),
+            visibility=visibility,
+            within=allowed,
+        )
+        pool = fuzzy.rerank(store, text, found, leg.answers)
+        owners = self._owners([r.key for r in pool], visibility)
         taken = base.by_uri()
         out: dict[str, _Match] = {}
         for r in pool:
@@ -938,14 +946,23 @@ class Retrieval:
         if task is not None:
             await asyncio.shield(task)
 
-    async def require_built(self, guard: WriteGuard) -> None:
+    async def require_built(self, guard: WriteGuard, texts: Sequence[str] = ()) -> list[bool]:
         """Refuse a text ``find`` while the search index is not built, at once (a2kay-6x01.32).
 
         The build, minutes on a large vault, is started here if nothing has (stdio and a one-shot
         process have no startup stage) and never waited for: an agent whose client times out would
-        queue its retry behind the same build. The refusal names how far the build is."""
-        if await self._start_build(guard) is None:
-            return
+        queue its retry behind the same build. The refusal names how far the build is.
+
+        Returns, for each of ``texts``, whether it needs embedding (:meth:`wants_vector`): asked in the same worker
+        thread as the built marker, one hop for both."""
+
+        def look() -> tuple[bool, list[bool]]:
+            cold = self._search is not None and self._indexes is not None and not self._search.is_built()
+            return cold, [self.wants_vector(t) for t in texts]
+
+        cold, wants = await to_thread_joined(look)
+        if not cold or self._begin_build(guard) is None:
+            return wants
         done, total = self._progress or (0, 0)
         details: dict[str, Any] = {"stage": "indexing"}
         progress = "starting"
@@ -959,6 +976,12 @@ class Retrieval:
         """The build of a cold index, begun if no one has begun it; ``None`` when there is nothing to build.
         The built marker is read in a thread; the task is made on the loop."""
         if self._search is None or self._indexes is None or await to_thread_joined(self._search.is_built):
+            return None
+        return self._begin_build(guard)
+
+    def _begin_build(self, guard: WriteGuard) -> asyncio.Task[None] | None:
+        """The running build, or a new one (on the loop); ``None`` when the index cannot be built here."""
+        if self._search is None or self._indexes is None:
             return None
         if self._build is None or self._build.done():
             self._build = asyncio.ensure_future(self._build_search(guard))
@@ -1324,6 +1347,9 @@ class _Scope:
     def counting(self, visibility: Visibility) -> _Scope:
         """The same filter under ``visibility``: what is matched before the withheld are cut."""
         return replace(self, visibility=visibility)
+
+
+_Front = tuple["_Ranked", "set[str] | None", "Tiers", "list[Facets] | None"]
 
 
 class _Plan(NamedTuple):

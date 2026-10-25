@@ -316,7 +316,7 @@ def _cascade(
     monkeypatch.setattr(fuzzy.SETTINGS, "rerank_keep", keep)
     monkeypatch.setattr(fuzzy.SETTINGS, "rerank_depth", n)
     found = [fuzzy.Related(w, (i,), 0.0) for i, w in enumerate(_WORDS[:n])]
-    out = run(fuzzy.rerank(_Store(), "which one", found, answers))  # pyrefly: ignore[bad-argument-type]
+    out = fuzzy.rerank(_Store(), "which one", found, answers)  # pyrefly: ignore[bad-argument-type]
     return [r.key for r in out]
 
 
@@ -380,7 +380,7 @@ def test_entities_past_the_depth_follow_the_cut_ones(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(fuzzy.SETTINGS, "rerank_keep", 2)
     monkeypatch.setattr(fuzzy.SETTINGS, "rerank_depth", 3)
     found = [fuzzy.Related(w, (i,), 0.0) for i, w in enumerate(_WORDS[:5])]
-    out = run(fuzzy.rerank(_Store(), "which one", found))  # pyrefly: ignore[bad-argument-type]
+    out = fuzzy.rerank(_Store(), "which one", found)  # pyrefly: ignore[bad-argument-type]
     keys = [r.key for r in out]
     assert keys[:2] == ["charlie", "alpha"]  # alpha, fused first, is kept with the first stage's favourite
     assert keys[2] == "bravo"

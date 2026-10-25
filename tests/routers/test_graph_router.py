@@ -238,3 +238,65 @@ def test_finds_beside_batch_writes_never_fail_and_see_each_write_whole(tmp_path:
 
     run(scenario())
     assert failures == []
+
+
+def test_repeated_runs_do_not_leave_a_reader_connection_per_dead_thread(tmp_path: Path) -> None:
+    """Each asyncio.run has fresh worker threads (a job's ctx runs one per call), and a thread's reader connection
+    dies with it (a2kay-6x01.48): the count of open readers stays bounded, so file descriptors do too."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    run(c.entity_router.create(type_="project", title="Harbor tide", body="## Notes\ntide tables quay\n"))
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    for _ in range(60):
+        run(c.graph_router.query(text="tide tables"))
+    assert c.search.open_readers() <= 8
+
+
+def test_a_match_deleted_between_a_finds_hops_is_no_row_and_no_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A find is several hops, so a write can land between them (a2kay-6x01.48): the page never counts more than it
+    can show. Its total is clamped to the matches whose rows were still there when the rows were read."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    for i in range(3):
+        run(c.entity_router.create(type_="project", title=f"Harbor tide {i}", body="## Notes\ntide tables quay\n"))
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    whole = run(c.graph_router.query(text="tide tables"))
+    assert whole.total == len(whole.items) == 3
+    real = GraphStore.nodes_at_uris
+    asked: list[int] = []
+
+    def vanishing(self: GraphStore, uris: Any, **kw: Any) -> Any:
+        found = real(self, uris, **kw)
+        # Every lookup after a find's first is a later hop: one match is gone by then.
+        asked.append(len(found))
+        return found[1:] if len(asked) > 1 and found else found
+
+    monkeypatch.setattr(GraphStore, "nodes_at_uris", vanishing)
+    page = run(c.graph_router.query(text="tide tables"))
+    assert len(page.items) < 3
+    assert page.total == len(page.items)
+
+
+def test_a_text_find_costs_few_thread_hops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every hop to a worker thread waits on the scheduler (a2kay-6x01.48), so a find merges its reads: a text find
+    takes at most five, a structured one at most two."""
+    import a2kay.routers.graph as graph_mod  # noqa: PLC0415
+    import a2kay.services.retrieval as retrieval_mod  # noqa: PLC0415
+
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    run(c.entity_router.create(type_="project", title="Harbor tide", body="## Notes\ntide tables quay\n"))
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    hops: list[int] = []
+
+    def counting(real: Any) -> Any:
+        async def hop(fn: Any, *a: Any, **k: Any) -> Any:
+            hops.append(1)
+            return await real(fn, *a, **k)
+
+        return hop
+
+    for mod in (graph_mod, retrieval_mod):
+        monkeypatch.setattr(mod, "to_thread_joined", counting(mod.to_thread_joined))
+    run(c.graph_router.query(text="tide tables"))
+    assert len(hops) <= 5
+    hops.clear()
+    run(c.graph_router.query(type_="project"))
+    assert len(hops) <= 2

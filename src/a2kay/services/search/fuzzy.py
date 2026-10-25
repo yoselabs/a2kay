@@ -25,8 +25,6 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from async_scope import to_thread_joined
-
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
@@ -161,11 +159,12 @@ def rerank_warming() -> bool:
     return any(model_.warming(m) for m in (SETTINGS.rerank, SETTINGS.rerank_first) if m is not None)
 
 
-async def rerank(store: SearchStore, question: str, found: list[Related], answers: Sequence[str] = ()) -> list[Related]:
+def rerank(store: SearchStore, question: str, found: list[Related], answers: Sequence[str] = ()) -> list[Related]:
     """The top :attr:`Settings.rerank_depth` entities reordered by the reranker; the rest after.
 
     ``answers`` are the keys the graph leg holds to be what was asked for, which the
-    reranker cannot see. The passages are read and scored in a worker thread, not on the event loop.
+    reranker cannot see. Synchronous: the caller runs it in a worker thread
+    (a2kay-6x01.48), so the passages are read and scored off the loop.
     With the reranker off, either model still loading in serve's warm-up
     (reranker-warmup: the fused order now beats a wait of tens of seconds), or nothing found:
     ``found`` as it is.
@@ -182,9 +181,9 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
     answered = set(answers) if SETTINGS.graph > 0 else set()
     first = SETTINGS.rerank_first
     if first is not None and len(head) > SETTINGS.rerank_keep:
-        head, cut = await _first_stage(store, question, head, answered, first)
+        head, cut = _first_stage(store, question, head, answered, first)
         tail = cut + tail
-    scores = await _read(store, question, head, SETTINGS.rerank)
+    scores = _read(store, question, head, SETTINGS.rerank)
     ranked: list[tuple[float, int, Related]] = []
     for position, r in enumerate(head):
         # A row shows its passages in the reranker's order, best first.
@@ -195,23 +194,18 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
     return [r for _, _, r in ranked] + tail
 
 
-async def _read(store: SearchStore, question: str, entities: Sequence[Related], model: str) -> dict[int, float]:
+def _read(store: SearchStore, question: str, entities: Sequence[Related], model: str) -> dict[int, float]:
     """Each candidate passage of ``entities`` scored against ``question`` by ``model``, by chunk id."""
     from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
 
     cids = [cid for r in entities for cid in r.cids]
-
-    def read_and_score() -> list[float]:
-        # The passages are read in the thread too: the loop touches no index (a2kay-6x01.48).
-        headers = store.headers(cids)
-        bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
-        passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
-        return model_.score(question, passages, model)
-
-    return dict(zip(cids, await to_thread_joined(read_and_score), strict=True))
+    headers = store.headers(cids)
+    bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
+    passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
+    return dict(zip(cids, model_.score(question, passages, model), strict=True))
 
 
-async def _first_stage(
+def _first_stage(
     store: SearchStore, question: str, head: list[Related], answered: set[str], first: str
 ) -> tuple[list[Related], list[Related]]:
     """``head`` split into the :attr:`Settings.rerank_keep` entities worth the main reranker's time, and the rest.
@@ -219,7 +213,7 @@ async def _first_stage(
     Entities are ranked by RRF of their fused position and the first stage's score (the graph's
     answers gain the same boost as after the main rerank). Both lists come back best first.
     """
-    scores = await _read(store, question, head, first)
+    scores = _read(store, question, head, first)
     best = [max(scores[c] for c in r.cids) + (SETTINGS.graph_boost if r.key in answered else 0.0) for r in head]
     by_stage = sorted(range(len(head)), key=lambda i: (-best[i], i))
     stage_rank = {i: n for n, i in enumerate(by_stage)}

@@ -334,11 +334,10 @@ class GraphRouter(verb.Router):
         vectors: list[list[float] | None] = []
         if texts:
             # The index reads (the built marker, whether a vector is wanted) run in a thread, like the rest of the find (a2kay-6x01.48).
-            await self._retrieval.require_built(self._guard)
+            wants = await self._retrieval.require_built(self._guard, texts)
             # Embed only a word text over embedded chunks, and off the loop: an id, date or
             # phrase is matched whole and never loads the model.
-            for phrasing in texts:
-                wanted = await to_thread_joined(lambda p=phrasing: self._retrieval.wants_vector(p))
+            for phrasing, wanted in zip(texts, wants, strict=True):
                 vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
         page = await self._retrieval.page(
             schemas=self._validation.schemas(),
