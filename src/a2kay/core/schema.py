@@ -307,6 +307,15 @@ class HandleSpec(_Spec):
         return written
 
 
+#: The reserved value of a conversation's ``thread`` for a source that carries none (ADR 0072): written once, here.
+UNKNOWN_THREAD = "unknown"
+
+
+def is_unknown_thread(value: object) -> bool:
+    """Whether ``value`` is the reserved ``unknown`` thread: trimmed, case-insensitive. It names no chat."""
+    return isinstance(value, str) and value.strip().casefold() == UNKNOWN_THREAD
+
+
 #: The fields a condition may ``warn`` about, and the check that says so.
 WARN_MISSING: dict[str, CheckName] = {"thread": "thread_missing"}
 
@@ -334,7 +343,7 @@ class Condition(_Spec):
     #: Fields whose absence is advice, not a refusal, while the rule holds: the check is ``<field>_missing``
     #: (:data:`WARN_MISSING` names the fields that have one).
     warn: tuple[str, ...] = ()
-    #: How to satisfy ``require_one_of``, said in the refusal (an escape field that is not in the kind's contract).
+    #: How to satisfy the rule, said in the refusal of a ``require`` or ``require_one_of``.
     hint: str | None = None
 
     @model_serializer(mode="wrap")

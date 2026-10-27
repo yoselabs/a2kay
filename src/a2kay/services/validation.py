@@ -35,7 +35,7 @@ from a2kay.core.field_types import type_family, type_token_error
 from a2kay.core.ids import id_problem
 from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
-from a2kay.core.schema import WARN_MISSING, children_of
+from a2kay.core.schema import WARN_MISSING, children_of, is_unknown_thread
 from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
@@ -156,7 +156,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "excerpt_missing": "info",
     "quote_not_found": "warn",
     # A call or meeting without the chat it was in (ADR 0065): a thread is optional for it, so the old ones are a counted
-    # work-down list (ADR 0072). A chat or an email without one is `required_field`, with the `thread_unknown` escape.
+    # work-down list, as is a thread written `unknown` (ADR 0072). A chat or an email without one is `required_field`.
     "thread_missing": "info",
     # The migration's stamp (ADR 0065 item 7): the judgements to work down, apart from the reasons written by hand. Info.
     "provenance_predates": "info",
@@ -618,18 +618,18 @@ def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: 
         if not rule.holds(held):
             continue
         why = f"required when {rule.describe()}"
+        hint = f" — {rule.hint}" if rule.hint else ""
         out.extend(
-            Finding("required_field", f"missing:{name} ({why})", field=name)
+            Finding("required_field", f"missing:{name} ({why}){hint}", field=name)
             for name in rule.require
             if not _has_content(frontmatter.get(name))
         )
         out.extend(
             Finding(WARN_MISSING[name], f"{name} is not given ({why}); name it so a later filing of the same one is recognised", field=name)
             for name in rule.warn
-            if name in WARN_MISSING and not _has_content(frontmatter.get(name))
+            if name in WARN_MISSING and (not _has_content(frontmatter.get(name)) or is_unknown_thread(frontmatter.get(name)))
         )
         if rule.require_one_of and not any(_has_content(frontmatter.get(name)) for name in rule.require_one_of):
-            hint = f" — {rule.hint}" if rule.hint else ""
             out.append(
                 Finding("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why}){hint}", field=rule.require_one_of[0])
             )

@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.schema import is_unknown_thread
 from a2kay.core.typed_errors import ConflictError
 from a2kay.services.graph_indexer import ATTACHMENT_SHA
 from a2kay.services.graph_store import Predicate
@@ -84,7 +85,7 @@ def refuse_overlap(fields: Mapping[str, Any], graph: GraphReads, *, visibility: 
     conversation being changed, which does not clash with itself."""
     thread = _same(fields.get(_THREAD))
     mine = span_of(fields.get(_STARTED), fields.get(_ENDED))
-    if not thread or mine is None:
+    if not thread or is_unknown_thread(thread) or mine is None:
         return
     channel = _same(fields.get(_CHANNEL))
     # Every conversation that names a thread: the spelling is compared here, not by the index, because a
@@ -107,7 +108,7 @@ def refuse_narrowing(held: Mapping[str, Any], new: Mapping[str, Any]) -> None:
     """Refuse a fuller version of a conversation with a thread whose span does not contain the old span (ADR 0065)."""
     old = span_of(held.get(_STARTED), held.get(_ENDED))
     now = span_of(new.get(_STARTED), new.get(_ENDED))
-    if _text(held.get(_THREAD)) is None or old is None or now is None:
+    if _text(held.get(_THREAD)) is None or is_unknown_thread(held.get(_THREAD)) or old is None or now is None:
         return
     if now[0] > old[0] or now[1] < old[1]:
         msg = f"conflict: the new span {shown(now)} does not contain the span this conversation holds, {shown(old)}"

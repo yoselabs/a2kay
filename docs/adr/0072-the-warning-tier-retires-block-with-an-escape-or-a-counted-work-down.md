@@ -66,7 +66,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | expired | doctor only, warn | open question | |
    | novelty_unchecked | warn / n.a. | open question | |
    | composition_unknown_type, pattern_cardinality_mismatch | ontology load, warn | open question | |
-   | **thread_missing** | **info (doctor), not told at write; chat and email: `required_field`** | **block (chat, email) / work-down (call, meeting)** | **`thread_unknown: <reason>` on the entity (chat, email); a call or meeting needs nothing** |
+   | **thread_missing** | **info (doctor), not told at write; chat and email: `required_field`** | **block (chat, email) / work-down (call, meeting)** | **`thread: unknown` (chat, email; the reserved value, a2kay-6x01.51); a call or meeting needs nothing** |
    | **excerpt_missing** | **info (doctor), not told at write; a new gap on a conversation blocks** | **block (new judgement citing a conversation) / work-down (old)** | **`no_excerpt`: one of `not_quotable`, `translated`, `paraphrased`, `source_unavailable`** |
    | **unresolved_deictic** | **info (doctor); a write refuses an observation title that has one** | **block (new observation title) / work-down (old titles, any other kind's value)** | **rewrite the title; no escape field** |
    | unplaced_file | doctor only, warn | open question: normalize has no unique fix | |
@@ -76,14 +76,16 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
 
 5. **The owner's answers of 2026-10-23** (a2kay-6x01.28), one commit per code:
    - **`thread_missing`.** Only a chat or an email needs a thread (the conversation's `medium` says which media make one
-     meaningful): `thread`, or `thread_unknown` with a short plain-text reason, else `required_field` refuses the write
-     (create, `items`, update, update `items`). A call or meeting needs nothing: the default medium is `call`, 595 of 601 old
-     conversations have no medium, and inventing a thread from the event title would be a made-up one. The old ones are the
-     doctor's counted `info` row (`summary.thread_missing`), not told at write. `thread_unknown` is a field of the
-     conversation kind that its contract leaves out (`ESCAPE_FIELDS`); the refusal's message names it. An old chat or email
-     with neither (a stored entity that already breaks the rule) is not refused by an update that leaves it alone: a
-     kind's `require_one_of` condition the stored entity already broke is told, not refused, by the write (the same
-     old-versus-new comparison as the findings below). A `require` field missing is still refused.
+     meaningful): `thread` is required, else `required_field` refuses the write
+     (create, `items`, update, update `items`). A source that carries no thread writes the reserved value `unknown`
+     (trimmed, case-insensitive; one constant, `UNKNOWN_THREAD` in `core/schema.py`): no second field, by the owner's
+     decision of 2026-10-27 (a2kay-6x01.51; first built as a `thread_unknown` field, retired the same week). The refusal
+     says so in one sentence. A call or meeting needs nothing: the default medium is `call`, 595 of 601 old
+     conversations have no medium, and inventing a thread from the event title would be a made-up one. The old ones, and
+     every conversation whose thread is `unknown`, are the doctor's counted `info` row (`summary.thread_missing`): the
+     work-down list of threads to fill in when known, not told at write. `unknown` is no chat: the overlap and
+     fuller-version guards of ADR 0065 skip it, so conversations of unknown thread never clash with each other. An old
+     chat or email with no thread is refused by an update like any other missing required field.
    - **`excerpt_missing`.** A write that brings a cited conversation holding a transcript with no excerpt is refused, for an
      observation and for each of the four judgement kinds (decision, question, assessment, option), in `create`, its `items`,
      `update` and its `items`. "Brings" means the write adds the gap: an update that leaves an old gap alone is not refused

@@ -44,11 +44,8 @@ fields:
     type: string
     required: false
   # Which chat, group, room or mail thread inside the channel (ADR 0065): the same people talk in different ones.
+  # `unknown` is the reserved value for a source that carries none (ADR 0072): it is no thread, and groups nothing.
   - name: thread
-    type: string
-    required: false
-  # Why a chat or an email names no thread (ADR 0072): the export carried none. Said once, never a stamp.
-  - name: thread_unknown
     type: string
     required: false
   # Every file of the conversation — the recording, the transcript, AI notes, a chat export, the mails — kept or not.
@@ -94,12 +91,14 @@ conditions:
   - when: {minutes: pending}
     body: optional
   # A chat or an email is told apart by its thread and bounded by its last message, so a later export is a real span;
-  # one whose thread cannot be known says why in `thread_unknown`. A call or meeting needs neither: the doctor counts
-  # the old ones without a thread (ADR 0072).
+  # a source with no thread says `unknown`. A call or meeting needs neither. The doctor counts every `unknown` and
+  # every call or meeting without a thread (ADR 0072).
   - when: {medium: [chat, email]}
     require: [ended_at]
-    require_one_of: [thread, thread_unknown]
-    hint: "name the chat, group, room or mail thread in thread; if the export carries none, say why in thread_unknown (a short plain-text reason)"
+    warn: [thread]
+  - when: {medium: [chat, email]}
+    require: [thread]
+    hint: "name the chat, group, room or mail thread; if the export carries none, write unknown"
   - when: {medium: [call, meeting]}
     warn: [thread]
 routes:
