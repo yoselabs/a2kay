@@ -303,6 +303,17 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_warm_state() -> Iterator[None]:
+    """The warm-up's state (the embedder's, the background pass's counts and phase, the embedder's activity) is one per
+    process; each test starts from, and leaves, the zeroed state, so none reads another's coverage."""
+    from a2kay.services import search_warm  # noqa: PLC0415 — keep the suite's import graph as it was
+
+    search_warm.reset_state()
+    yield
+    search_warm.reset_state()
+
+
+@pytest.fixture(autouse=True)
 def _no_embedder(_hermetic_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Nor does it load the embedding model or its vocabulary: with `A2KAY_FAKE_MODELS` set
     (`embed.FAKE_MODELS_ENV`), a vector is a hash of its text, so a search that embeds runs and

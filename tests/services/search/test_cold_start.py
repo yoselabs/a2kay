@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import sqlite3
 import threading
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -636,3 +637,75 @@ def test_a_real_find_runs_inside_the_gate_and_says_semantic_partial_while_chunks
     assert during
     assert set(during) == {1}
     assert c.retrieval.finds.active == 0  # and the gate is open again when the find is over
+
+
+class _BrokenCounts:
+    """The failures a count can meet between batches: the store closed under it, or its table dropped by a rebuild."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def __call__(self, *_args: object) -> object:
+        raise self.error
+
+
+_COUNT_ERRORS = [sqlite3.ProgrammingError("Cannot operate on a closed database."), sqlite3.OperationalError("no such table: search_chunks")]
+
+
+@pytest.mark.parametrize("error", _COUNT_ERRORS, ids=["closed", "dropped"])
+def test_a_coverage_count_that_fails_does_not_end_the_warm_service_and_the_pass_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    c = _components(tmp_path)
+    monkeypatch.setattr(embed, "embed_documents", _fake_documents)
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    monkeypatch.setattr(c.search, "coverage", _BrokenCounts(error))
+    monkeypatch.setattr(c.search, "skipped_unembedded", _BrokenCounts(error))
+    search_warm.reset_state()
+
+    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: not c.search.pending(1))
+
+    assert not c.search.pending(1)  # every chunk embedded although no count ever succeeded
+    shown = search_warm.status([])["coverage"]
+    assert shown["percent"] == 0  # type: ignore[index] — never 100 before a count has been taken
+
+
+def test_health_always_carries_coverage_in_one_shape_zeroed_until_the_first_count(tmp_path: Path) -> None:
+    search_warm.reset_state()
+    before = search_warm.status([])["coverage"]
+    assert set(before) == set(search_warm.COVERAGE_KEYS)  # type: ignore[arg-type]
+    assert (before["total"], before["percent"], before["pass"]) == (0, 0, "waiting")  # type: ignore[index]
+
+    c = _components(tmp_path)
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    run(search_warm._pass.refresh(c.search))
+    after = search_warm.status([])["coverage"]
+    assert set(after) == set(search_warm.COVERAGE_KEYS)  # type: ignore[arg-type]
+    assert after["total"] > 0  # type: ignore[index,operator]
+    assert after["percent"] == 0  # type: ignore[index]
+
+    search_warm.reset_state()
+    assert search_warm.status([])["coverage"] == before
+
+
+def test_an_idle_pass_counts_at_most_once_a_minute_and_a_pass_with_work_counts_every_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c = _components(tmp_path)
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    counts: list[int] = []
+    real = c.search.coverage
+
+    def counted(skipped: int | None = None) -> Any:
+        counts.append(1)
+        return real(skipped)
+
+    monkeypatch.setattr(c.search, "coverage", counted)
+    search_warm.reset_state()
+
+    run(search_warm._pass.refresh(c.search))
+    run(search_warm._pass.refresh_if_due(c.search, done=0))  # idle, a moment later: no count
+    assert len(counts) == 1
+    run(search_warm._pass.refresh_if_due(c.search, done=2))  # a batch ran: counted
+    assert len(counts) == 2

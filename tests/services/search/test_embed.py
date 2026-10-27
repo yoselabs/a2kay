@@ -75,3 +75,12 @@ def test_a_query_that_arrives_during_a_batch_reports_its_wait_and_one_that_arriv
     assert timing.behind_batch
     assert timing.wait_ms >= 100
     assert not embed.activity.batch_in_flight
+
+
+def test_a_long_batch_is_in_flight_but_a_query_is_not_behind_it_as_the_long_embedder_has_its_own_lock() -> None:
+    act = embed._Activity()
+    with act.batch("long"):
+        assert act.batch_in_flight
+        _, timing = act.query(lambda: [0.0])
+    assert (timing.behind_batch, timing.wait_ms) == (False, 0)
+    assert not act.batch_in_flight

@@ -96,7 +96,9 @@ _hash: Any = HashEmbedder(dim=EMBED_DIM, model_id=MODEL_NAME)
 @dataclass(frozen=True)
 class QueryTiming:
     """One query embedding: ``wait_ms`` it spent behind a document batch in flight when it arrived (the embedder
-    runs one call at a time), ``run_ms`` the rest. ``behind_batch`` is whether one was in flight at the start."""
+    runs one call at a time), ``run_ms`` the rest. ``behind_batch`` is whether a batch of the same embedder was in flight at
+    the start. ``wait_ms`` is approximate (see :class:`_Activity`): it reads 0 when a batch takes the lock just after the
+    query registered, and the short and long embedders have separate locks."""
 
     wait_ms: int
     run_ms: int
@@ -106,39 +108,47 @@ class QueryTiming:
 class _Activity:
     """What the embedder is doing, seen from outside it: the document batches in flight, and the queries waiting behind one.
 
-    ``anyembed`` holds one lock around the model, so a query that arrives during a batch waits for it. The lock cannot be
-    watched, so the wait is read as the time to the first batch end after the query began (never more than the call took)."""
+    ``anyembed`` holds one lock per embedder instance around its model, and the short and the long embedder are two
+    instances with two locks: a query (the short one) waits only for a *short* batch; a long batch costs it cores, not the
+    lock, and so counts as in flight but never as ``behind_batch``. The lock cannot be watched, so the wait is read as the
+    time to the first short-batch end after the query began (never more than the call took). It is approximate: a batch
+    that takes the lock just after the query registered, or a query that wins the lock first, reads as 0."""
 
     def __init__(self) -> None:
         self._mutex = threading.Lock()
-        self._batches = 0
+        self.reset()
+
+    def reset(self) -> None:
+        self._batches = {"short": 0, "long": 0}
         self._waiting: list[list[float | None]] = []
         self.last_query: QueryTiming | None = None
 
     @property
     def batch_in_flight(self) -> bool:
-        return self._batches > 0
+        """Whether a document batch, short or long, is inside an embedder now."""
+        return any(self._batches.values())
 
     @contextmanager
-    def batch(self) -> Generator[None]:
+    def batch(self, which: str = "short") -> Generator[None]:
         with self._mutex:
-            self._batches += 1
+            self._batches[which] += 1
         try:
             yield
         finally:
             with self._mutex:
-                self._batches -= 1
-                now = time.monotonic()
-                for mark in self._waiting:
-                    if mark[1] is None:
-                        mark[1] = now
+                self._batches[which] -= 1
+                if which == "short":
+                    now = time.monotonic()
+                    for mark in self._waiting:
+                        if mark[1] is None:
+                            mark[1] = now
 
     def query(self, call: Callable[[], list[float]]) -> tuple[list[float], QueryTiming]:
         """Run ``call`` (one query embedding); returns its vector and its :class:`QueryTiming`, also kept as ``last_query``."""
         started = time.monotonic()
         mark: list[float | None] = [started, None]
         with self._mutex:
-            behind = self._batches > 0
+            behind = self._batches["short"] > 0
             if behind:
                 self._waiting.append(mark)
         try:
@@ -207,7 +217,7 @@ def embed_documents(texts: list[str]) -> list[list[float]]:
 def embed_long_documents(texts: list[str]) -> list[list[float]]:
     """Embed passages over the short limit, whole up to `LONG_MAX_TOKENS`."""
     try:
-        with activity.batch():
+        with activity.batch("long"):
             vectors: list[list[float]] = _long().embed_documents(texts)
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc

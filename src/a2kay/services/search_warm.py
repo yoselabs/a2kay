@@ -67,12 +67,23 @@ GRACE = 2.0
 LOG_EVERY = 60.0
 
 
+#: The keys of ``/healthz`` ``search.coverage``, in this order: the shape is fixed (a test pins it), zeroed until the first count.
+COVERAGE_KEYS = ("total", "embedded", "pending", "skipped", "percent", "pass", "batch_in_flight", "last_batch_at", "last_query")
+#: Seconds an idle pass (nothing embedded this tick) waits before counting again: writes add chunks, a count is cheap but not free.
+REFRESH_IDLE_EVERY = 60.0
+#: Seconds a count of the skipped kinds' chunks is reused: it needs a scan, and only a write changes it.
+SKIPPED_EVERY = 60.0
+
+
 class _Pass:
     """What the background pass is doing, for ``/healthz`` (one per process, like the embedder's state).
 
     ``phase``: ``waiting`` (before its first batch, the settle window), ``embedding``, ``yielding`` (held back by a find,
-    or the grace after one), ``idle`` (nothing pending). ``coverage`` is the counts as of the last batch (two indexed
-    ``COUNT``s per batch, never per ``/healthz`` call), ``last_batch`` when it ended (epoch seconds)."""
+    or the grace after one), ``idle`` (nothing pending). ``coverage`` is a snapshot of the counts, replaced whole (so the
+    five numbers in it agree with each other); ``phase``, ``last_batch`` and the embedder's ``batch_in_flight`` are separate
+    reads taken when ``/healthz`` answers and may be a moment apart from it. A refresh is two indexed ``COUNT``s off the
+    loop, after each batch that embedded something and at most every :data:`REFRESH_IDLE_EVERY` otherwise, never per
+    ``/healthz`` call; one that fails keeps the last snapshot and is logged once per streak, and never ends the service."""
 
     def __init__(self) -> None:
         self.reset()
@@ -82,13 +93,29 @@ class _Pass:
         self.coverage: Coverage | None = None
         self.last_batch: float | None = None
         self.skipped_seen: tuple[float, int] | None = None
+        self.refreshed = float("-inf")
+        self.failing = False
 
-    async def refresh(self, store: SearchStore) -> Coverage:
-        """The store's coverage: two indexed counts each time, the skipped kinds' scan (off the loop) every :data:`SKIPPED_EVERY`."""
-        now = time.monotonic()
-        if self.skipped_seen is None or now - self.skipped_seen[0] >= SKIPPED_EVERY:
-            self.skipped_seen = (now, await to_thread_joined(store.skipped_unembedded))
-        self.coverage = store.coverage(self.skipped_seen[1])
+    async def refresh(self, store: SearchStore) -> Coverage | None:
+        """Count now; returns the snapshot (the previous one, or None, when counting failed)."""
+        self.refreshed = time.monotonic()
+        try:
+            if self.skipped_seen is None or self.refreshed - self.skipped_seen[0] >= SKIPPED_EVERY:
+                self.skipped_seen = (self.refreshed, await to_thread_joined(store.skipped_unembedded))
+            skipped = self.skipped_seen[1]
+            self.coverage = await to_thread_joined(lambda: store.coverage(skipped))
+        except Exception:
+            if not self.failing:
+                log.exception("warm-up: counting the embedded chunks failed; /healthz keeps its last counts")
+            self.failing = True
+        else:
+            self.failing = False
+        return self.coverage
+
+    async def refresh_if_due(self, store: SearchStore, *, done: int) -> Coverage | None:
+        """Count after a batch that embedded something, else at most every :data:`REFRESH_IDLE_EVERY`."""
+        if done or time.monotonic() - self.refreshed >= REFRESH_IDLE_EVERY:
+            return await self.refresh(store)
         return self.coverage
 
     def before_batch(self) -> None:
@@ -107,9 +134,6 @@ class _Pass:
 
 
 _pass = _Pass()
-
-#: Seconds a count of the skipped kinds' chunks is reused: it needs a scan, and only a write changes it.
-SKIPPED_EVERY = 60.0
 
 #: Where the embedder's warm-up stands, for :func:`status`: ``warming`` until the model is usable.
 _embedder_state = "warming"
@@ -174,21 +198,29 @@ def status(models: list[str]) -> dict[str, object]:
     parts = [str(rerank.status(models)["state"]) if models else "ready", _embedder_state]
     state = "failed" if "failed" in parts else "warming" if "warming" in parts else "ready"
     out: dict[str, object] = {"state": state, "embedder": _embedder_state}
-    if (_coverage := _pass.coverage) is not None:
-        out["coverage"] = {
-            "total": _coverage.total,
-            "embedded": _coverage.embedded,
-            "pending": _coverage.pending,
-            "skipped": _coverage.skipped,
-            "percent": _coverage.percent,
-            "pass": _pass.phase,
-            "batch_in_flight": embed.activity.batch_in_flight,
-            "last_query": _last_query(),
-            "last_batch_at": None
-            if _pass.last_batch is None
-            else datetime.fromtimestamp(_pass.last_batch, UTC).isoformat(timespec="seconds"),
-        }
+    seen = _pass.coverage  # one read: the counts of a snapshot agree with each other
+    last = _pass.last_batch
+    # Always present, always this shape: zeroed (and 0%, not 100%) until the first count, or when it never succeeded.
+    out["coverage"] = {
+        "total": 0 if seen is None else seen.total,
+        "embedded": 0 if seen is None else seen.embedded,
+        "pending": 0 if seen is None else seen.pending,
+        "skipped": 0 if seen is None else seen.skipped,
+        "percent": 0 if seen is None else seen.percent,
+        "pass": _pass.phase,
+        "batch_in_flight": embed.activity.batch_in_flight,
+        "last_batch_at": None if last is None else datetime.fromtimestamp(last, UTC).isoformat(timespec="seconds"),
+        "last_query": _last_query(),
+    }
     return out
+
+
+def reset_state() -> None:
+    """Forget this process's warm-up state (the embedder's, the pass's, the embedder's activity): a service start or a test does it."""
+    global _embedder_state  # noqa: PLW0603
+    _embedder_state = "warming"
+    _pass.reset()
+    embed.activity.reset()
 
 
 class _Progress:
@@ -254,9 +286,7 @@ def make_search_warm_service(
     """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
 
     async def service(_ctx: Any) -> None:
-        global _embedder_state  # noqa: PLW0603
-        _embedder_state = "warming"
-        _pass.reset()
+        reset_state()
         models = rerank_models()
         for model in models:
             rerank.expect(model)
@@ -287,7 +317,8 @@ def make_search_warm_service(
             await components.retrieval.finds.quiet(GRACE if grace is None else grace)
             _pass.start_batch()
             done = await embedder.pass_(components)
-            progress.tell(await _pass.refresh(components.search))
+            if (counted := await _pass.refresh_if_due(components.search, done=done)) is not None:
+                progress.tell(counted)
             _pass.after_batch(done)
             if not done:
                 await asyncio.sleep(TICK if tick is None else tick)
@@ -297,12 +328,14 @@ def make_search_warm_service(
 
 __all__ = [
     "BACKGROUND_BATCH",
+    "COVERAGE_KEYS",
     "GRACE",
     "SETTLE",
     "TICK",
     "embed_batch",
     "make_search_warm_service",
     "rerank_models",
+    "reset_state",
     "status",
     "warm_reranker",
 ]
