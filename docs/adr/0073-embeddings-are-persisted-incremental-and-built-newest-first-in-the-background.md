@@ -29,6 +29,11 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    keeps the vector of every chunk whose header and body did not change (today `admin.reindex` and an
    ontology change null them all and set `semantic` to `off` for about a minute per 131k chunks). Losing
    the volume costs one full pass; that is stated for operators, not engineered around.
+   The built marker names the model, dimension, schema version and FTS config, and deliberately not the
+   chunking: a change to how notes are cut into chunks takes effect on the next rebuild or reindex and
+   embeds only the chunks whose text (header included) changed, never the whole vault, which matters on a
+   GPU-less VPS. Only a new model name (or dimension) re-embeds everything. The guard scenario
+   `restart_and_edit_embed_only_what_changed.feature` pins it.
 2. **Text search first, semantic said honestly.** The lexical index is built before anything is
    embedded (~1 min at 131k chunks) and `find` answers from it at once; a page says `semantic: off`, then
    `partial`, and nothing once whole. `/healthz` stays 200 while the pass runs and, with the stage log,
@@ -45,6 +50,11 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    (nDCG@10 0.74 against 0.62 lexical-only and 0.80 whole), the current order does no better than random.
    An owner may list kinds that are never embedded (skipping inbox and journal costs 34% fewer chunks for
    -0.017 nDCG@10 on the eval's mix); the default list is empty.
+   Built: a chunk's recency is its note's latest date (the kind's first dated `time` field, else `created`,
+   or `updated` when later), else the file's modified time, so a clone's checkout stamp does not flatten the
+   order and an edit jumps the queue on the next batch. The skip list is `embed_skip: [kind, ...]` in
+   `.a2kay/config.yml`, read at start; a skipped kind stays searchable by words, and its chunks do not hold
+   `semantic` at `partial`.
 5. **Embedder: ONNX int8 of the same model, when it holds on the eval.** `embeddinggemma-300m` int8 on
    onnxruntime scores the same (0.7971 against 0.7961 nDCG@10, real rerankers) and runs 1.3x faster in a
    clean microbench and faster through the pipeline in the one run (pipeline figures are noisy), with kernels chosen for AVX512-VNNI at run time and no
@@ -89,3 +99,5 @@ with the ONNX embedder (1.1-3.3 h GGUF), full coverage in 3-6 h (4-13 h GGUF), a
 
 - 2026-10-25: proposed (a2kay-6x01.35), owner direction of 2026-10-23: embed only what changed, persist
   next to the vault, text search at once, first build in the background, CPU-only VPS target.
+- 2026-10-27: clause 1 states that a chunking change re-embeds only changed text (owner), clause 4 states the
+  recency key and the `embed_skip` setting (a2kay-6x01.35.3, .35.9).

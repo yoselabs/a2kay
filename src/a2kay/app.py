@@ -25,6 +25,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import DerivedStoreDamagedError, NotAVaultError
+from a2kay.core.vault_config import read_vault_config
 from a2kay.core.vault_format import require_format, write_format
 from a2kay.core.write_guard import WriteGuard
 from a2kay.core.write_scope import WriteScope
@@ -254,6 +255,8 @@ def build_components(
         # A chunk's sensitivity is its entity's effective level, which the graph derives
         # (entity-sensitivity D4).
         search.levels = graph.levels
+        # Kinds the owner chose not to embed (ADR 0073 clause 4): lexical only, and not a gap in `semantic`.
+        search.skip_kinds = frozenset(read_vault_config(layout.vault_root).embed_skip)
         validation = ValidationService(
             schemas=ontology_store,
             ref_resolver=graph,

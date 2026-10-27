@@ -20,7 +20,8 @@ worker thread or another process's reader never sees half an index.
 Lexical first (search-cold-start). ``build`` and ``update_file`` write chunks with
 ``emb = NULL`` and never import the embedding stack; ``embed_pending`` fills the
 vectors afterwards — entities first, then conversations, then docs, then markdown no kind
-places (:data:`EMBED_ORDER`), so the fuzzy tier serves the entities early.
+places (:data:`EMBED_ORDER`), newest first within each (``recency``), so the fuzzy tier serves the entities early
+and the notes most likely asked about next. A kind the owner lists in ``skip_kinds`` is never embedded.
 
 Vectors also go to an embedding cache (``embed-cache.sqlite``, beside this file and never
 rebuilt with it), keyed by the model and the exact text embedded: a rebuild after damage
@@ -48,6 +49,7 @@ from anyembed import EmbeddingCache
 
 from a2kay.core.attachments import attachments_dir
 from a2kay.core.coerce import opt_str, str_seq
+from a2kay.core.entity import parse_timestamp
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
@@ -74,7 +76,9 @@ if TYPE_CHECKING:
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 8  # 7: a chunk inside a line too long for one read part names its own characters; 8: attachment text (ADR 0054)
+# 7: a chunk inside a line too long for one read part names its own characters; 8: attachment text (ADR 0054);
+# 9: recency (embed order, ADR 0073)
+SCHEMA_VERSION = 9
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
@@ -93,6 +97,10 @@ EMBED_CACHE_FILE = "embed-cache.sqlite"
 #: what a fuzzy question is mostly about. An index expression, so the next batch is a
 #: range read, not a sort of everything pending.
 EMBED_ORDER = "(CASE WHEN type IS NULL THEN 3 WHEN type = 'doc' THEN 2 WHEN type = 'conversation' THEN 1 ELSE 0 END)"
+
+#: Within a kind rank, the newest first (ADR 0073 clause 4): ``recency`` is the chunk's note's own latest date, else its file's
+#: modified time, as epoch seconds; a chunk with neither (0) is last.
+EMBED_RECENCY = "recency DESC"
 
 #: Most terms an any-word query asks for: the rarest, as Lucene's MoreLikeThis does. FTS5
 #: scores every matching row, and a whole document's common words match nearly all of
@@ -121,6 +129,8 @@ class _Row:
     sens: int = 0
     #: The attachment whose text the chunk is, read with ``attachment(format="text")`` (ADR 0054).
     attachment: str | None = None
+    #: The owning note's recency, epoch seconds (see :func:`_recency`): what the embed order sorts a kind by.
+    recency: float = 0.0
 
     def values(self) -> tuple[object, ...]:
         return (
@@ -135,12 +145,13 @@ class _Row:
             self.section,
             self.sens,
             self.attachment,
+            self.recency,
         )
 
 
 _INSERT = (
-    "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section, sens, attachment) "
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+    "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section, sens, attachment, recency) "
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
 )
 
 #: A chunk's own row and the row carrying its parent's title (that entity's first titled chunk).
@@ -174,12 +185,12 @@ _SCHEMA = (
         "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT, "
         # The owning entity's effective sensitivity rank: every read filters on it in SQL,
         # before ranking (entity-sensitivity D4, D7).
-        "sens INTEGER NOT NULL DEFAULT 0, attachment TEXT)"
+        "sens INTEGER NOT NULL DEFAULT 0, attachment TEXT, recency REAL NOT NULL DEFAULT 0)"
     ),
     "CREATE INDEX search_chunks_file ON search_chunks(file)",
     "CREATE INDEX search_chunks_key ON search_chunks(coalesce(node_uri, file))",
     "CREATE INDEX search_chunks_node ON search_chunks(node_uri)",
-    f"CREATE INDEX search_chunks_pending ON search_chunks({EMBED_ORDER}, cid) WHERE emb IS NULL",
+    f"CREATE INDEX search_chunks_pending ON search_chunks({EMBED_ORDER}, {EMBED_RECENCY}, cid) WHERE emb IS NULL",
     "CREATE INDEX search_chunks_embedded ON search_chunks(cid) WHERE emb IS NOT NULL",
     # What the keyword index reads: the body folded before the tokenizer sees it. A view,
     # so `rebuild` and `integrity-check` read the same folded text the triggers write; a
@@ -348,6 +359,9 @@ class SearchStore:
         #: Where a chunk's sensitivity comes from: the graph, set at composition. Without
         #: one (a test's bare index) only the file's own mark and its kind's default count.
         self.levels: LevelSource | None = None
+        #: Kinds the owner chose never to embed (lexical only), set at composition from the vault's config: their
+        #: chunks are not pending and do not hold ``semantic`` at ``partial``.
+        self.skip_kinds: frozenset[str] = frozenset()
         #: Told ``(done, total)`` files as a build walks the vault: serve's readiness stage
         #: (ADR 0066), set at composition. Called from the building thread.
         self.progress: Callable[[int, int], None] | None = None
@@ -467,7 +481,7 @@ class SearchStore:
         while some are not, ``None`` once every one is (and for an index of no chunks)."""
         if not self._table_exists():
             return None
-        if self._row("SELECT EXISTS (SELECT 1 FROM search_chunks WHERE emb IS NULL)") != (1,):
+        if self._row(f"SELECT EXISTS (SELECT 1 FROM search_chunks WHERE emb IS NULL{self._skipping()})", self._skipped_params()) != (1,):  # noqa: S608 — constants only
             return None
         return "partial" if self.has_embeddings() else "off"
 
@@ -523,14 +537,24 @@ class SearchStore:
         with the text to embed."""
         if not self._table_exists():
             return []
+        skip = self._skipping()
         rows = self._rows(
-            f"WITH todo AS (SELECT cid, {EMBED_ORDER} AS rank FROM search_chunks WHERE emb IS NULL "  # noqa: S608 — constants only
-            f"ORDER BY {EMBED_ORDER}, cid LIMIT ?) "
+            f"WITH todo AS (SELECT cid, {EMBED_ORDER} AS rank, recency FROM search_chunks WHERE emb IS NULL{skip} "  # noqa: S608 — constants only
+            f"ORDER BY {EMBED_ORDER}, {EMBED_RECENCY}, cid LIMIT ?) "
             f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} "
-            "JOIN todo ON todo.cid = c.cid ORDER BY todo.rank, c.cid",
-            [limit],
+            "JOIN todo ON todo.cid = c.cid ORDER BY todo.rank, todo.recency DESC, c.cid",
+            [*self._skipped_params(), limit],
         )
         return [Pending(int(r[0]), str(r[1]), embed_text(str(r[1]), header(r[2], r[3], r[4], r[5]))) for r in rows]
+
+    def _skipping(self) -> str:
+        """SQL narrowing a ``emb IS NULL`` scan to the kinds that are embedded: nothing when no kind is skipped."""
+        if not self.skip_kinds:
+            return ""
+        return f" AND (type IS NULL OR type NOT IN ({','.join('?' * len(self.skip_kinds))}))"
+
+    def _skipped_params(self) -> list[str]:
+        return sorted(self.skip_kinds)
 
     def vectors(self, todo: Sequence[Pending]) -> list[list[float]]:
         """Each pending chunk's vector: from the cache where it holds one, else embedded (and
@@ -627,7 +651,11 @@ class SearchStore:
         # Non-entity markdown is still searchable — its chunks carry no `node_uri`.
         entity = entity_of(vault, rel, doc, schemas, reader.containers, read=reader.document)
         if entity is None:
-            return [_Row(None, None, rel, c.line, c.text, heading=_path(c.headings), section=c.section) for c in chunk_markdown(doc.body)]
+            recency = _recency(vault / rel, doc.frontmatter, None)
+            return [
+                _Row(None, None, rel, c.line, c.text, heading=_path(c.headings), section=c.section, recency=recency)
+                for c in chunk_markdown(doc.body)
+            ]
         if entity.type in _UNSEARCHED_KINDS:
             return []
         node_uri = str(entity.ref)
@@ -643,12 +671,13 @@ class SearchStore:
         # The file's own mark and its kind's default, raised by what the graph derived for
         # the entity and its container: a new child of a restricted project is restricted
         # from its first row, whichever index ran first.
+        recency = _recency(vault / rel, doc.frontmatter, schema)
         floor = max(rank(opt_str(entity.fields.get("sensitivity"))), rank(schema.sensitivity) if schema is not None else 0)
         uris = list({r.node_uri for r in rows if r.node_uri} | ({parent} if parent else set()))
         known: dict[str, int] = self.levels(uris) if self.levels is not None else {}
         level = max(floor, known.get(node_uri, 0), known.get(parent, 0) if parent else 0)
         # An inline item's row also takes its own node's level (a field declared sensitive).
-        return [replace(r, sens=max(level, known.get(r.node_uri, 0) if r.node_uri else 0)) for r in rows]
+        return [replace(r, sens=max(level, known.get(r.node_uri, 0) if r.node_uri else 0), recency=recency) for r in rows]
 
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
         """Replace just ``rel``'s chunks (delete + insert, ``emb = NULL``) in one transaction.
@@ -985,6 +1014,24 @@ def _json_list(values: Collection[Any]) -> str:
 
 #: Kinds that are not knowledge: an ask is a question waiting for the owner (asks).
 _UNSEARCHED_KINDS = frozenset({ASK_KIND})
+
+
+def _recency(path: Path, frontmatter: Mapping[str, Any], schema: EntityType | None) -> float:
+    """How recent a note is, as epoch seconds: the later of its ``when`` (its kind's first dated ``time`` field, else
+    ``created``) and ``updated``; the file's modified time when it carries neither, ``0`` when that cannot be read.
+
+    A clone stamps every file with one checkout time, so the note's own dates come first; an a2kay write moves
+    ``updated``, a hand edit of an undated note moves the file's time: either way the edit jumps the queue.
+    """
+    dated = [parse_timestamp(frontmatter.get(name)) for name in (schema.time_fields if schema is not None else ())]
+    when = next((d for d in dated if d is not None), None) or parse_timestamp(frontmatter.get("created"))
+    stamps = [d.timestamp() for d in (when, parse_timestamp(frontmatter.get("updated"))) if d is not None]
+    if stamps:
+        return max(stamps)
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def _filter(kinds: Collection[str] | None, visibility: Visibility, within: Collection[str] | None = None) -> tuple[str, list[object]]:

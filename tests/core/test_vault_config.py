@@ -44,3 +44,22 @@ def test_a_root_that_is_not_a_project_slug_is_refused(tmp_path: Path, text: str)
 
     with pytest.raises(InvalidArgumentError):
         read_vault_config(tmp_path)
+
+
+def test_no_kind_is_skipped_from_embedding_by_default(tmp_path: Path) -> None:
+    assert read_vault_config(tmp_path).embed_skip == ()
+    _write(tmp_path, "embed_skip:\n")
+    assert read_vault_config(tmp_path).embed_skip == ()
+
+
+def test_embed_skip_lists_kinds(tmp_path: Path) -> None:
+    _write(tmp_path, "embed_skip: [inbox, journal]\n")
+
+    assert read_vault_config(tmp_path).embed_skip == ("inbox", "journal")
+
+
+def test_embed_skip_that_is_not_a_list_of_kinds_is_refused(tmp_path: Path) -> None:
+    _write(tmp_path, "embed_skip: inbox\n")
+
+    with pytest.raises(InvalidArgumentError, match="embed_skip"):
+        read_vault_config(tmp_path)

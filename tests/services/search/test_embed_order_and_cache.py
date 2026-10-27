@@ -8,7 +8,9 @@ index in its own file, so a rebuilt index embeds nothing it has embedded before.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,9 +18,11 @@ import pytest
 from a2kay.app import build_components, init_vault
 from a2kay.services.search import embed, fuzzy
 from a2kay.services.search.index import SearchStore
+from a2kay.services.search_warm import embed_batch
 from tests._vault import install_fixture_kinds
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from a2kay.app import Components
@@ -198,3 +202,116 @@ def test_a_chunk_over_the_token_limit_is_embedded_whole_by_the_long_embedder(
     long_text = long_model.texts[0]
     assert cache.get(embed.MODEL_NAME, [long_text]) != [None]
     assert c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE emb IS NULL").fetchone()[0] == 0
+
+
+# --- newest first within a kind, and the skip list (ADR 0073 clause 4, a2kay-6x01.35.3) ---------
+
+
+def _notes_vault(tmp_path: Path, mtimes: dict[str, float]) -> Components:
+    """Fresh vault with one undated ``note`` per name; each file's mtime is its recency (a clone gives none better)."""
+    vault, config = tmp_path / "vault", tmp_path / "cfg"
+    layout = init_vault("kay-test", vault_root=vault, config_root=config, plugin="kernel")
+    install_fixture_kinds(layout.ontology_dir)
+    for name, mtime in mtimes.items():
+        _write(layout.vault_root, f"Notes/{name}.md", f"---\ntype: note\ntitle: {name}\n---\n# Relay\nThe {name} relay.\n")
+        os.utime(layout.vault_root / f"Notes/{name}.md", (mtime, mtime))
+    c = build_components("kay-test", vault_root=vault, config_root=config)
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    return c
+
+
+def _embed_in_batches(c: Components, batch: int = 2, *, between: Callable[[int], None] | None = None) -> list[str]:
+    """The files in the order their chunks are embedded, one ``embed_batch`` of ``batch`` at a time."""
+    seen: list[str] = []
+    step = 0
+    while todo := c.search.pending(batch):
+        for p in todo:
+            row = c.search.chunk(p.cid)
+            assert row is not None
+            if not seen or seen[-1] != row["file"]:
+                seen.append(row["file"])
+        assert asyncio.run(embed_batch(c.search, c.write_scope, batch)) == len(todo)
+        step += 1
+        if between is not None:
+            between(step)
+    return seen
+
+
+@pytest.mark.usefixtures("model")
+def test_pending_chunks_come_newest_first_by_modified_time(tmp_path: Path) -> None:
+    c = _notes_vault(tmp_path, {"alpha": 100, "bravo": 400, "charlie": 200, "delta": 300})
+
+    order = _embed_in_batches(c)
+
+    assert order == ["Notes/bravo.md", "Notes/delta.md", "Notes/charlie.md", "Notes/alpha.md"]
+
+
+@pytest.mark.usefixtures("model")
+def test_a_date_in_the_file_outranks_its_modified_time(tmp_path: Path) -> None:
+    """A clone stamps every file with the checkout time, so a note's own dates (``created``, ``updated``) come first."""
+    c = _notes_vault(tmp_path, {"alpha": 100, "bravo": 200, "charlie": 300})
+    root = c.layout.vault_root
+    _write(root, "Notes/old-dated.md", "---\ntype: note\ntitle: Old dated\ncreated: 2026-01-01\n---\n# Relay\nThe old relay.\n")
+    _write(root, "Notes/new-dated.md", "---\ntype: note\ntitle: New dated\ncreated: 2026-10-01\n---\n# Relay\nThe new relay.\n")
+    for rel in ("Notes/old-dated.md", "Notes/new-dated.md"):
+        os.utime(root / rel, (1.0, 1.0))  # the checkout time: older than everything
+    c.search.build(root, c.ontology.schemas)
+
+    order = _embed_in_batches(c)
+
+    assert order == ["Notes/new-dated.md", "Notes/old-dated.md", "Notes/charlie.md", "Notes/bravo.md", "Notes/alpha.md"]
+
+
+@pytest.mark.usefixtures("model")
+def test_a_note_edited_mid_pass_jumps_the_queue_on_the_next_batch(tmp_path: Path) -> None:
+    c = _notes_vault(tmp_path, {"alpha": 100, "bravo": 200, "charlie": 300, "delta": 400})
+
+    def edit_after_first_batch(step: int) -> None:
+        if step == 1:  # delta's chunks (the newest) are through; the oldest, alpha, is edited now
+            _write(c.layout.vault_root, "Notes/alpha.md", "---\ntype: note\ntitle: alpha\n---\n# Relay\nThe edited alpha relay.\n")
+            os.utime(c.layout.vault_root / "Notes/alpha.md", (900, 900))
+            c.search.update_file(c.layout.vault_root, "Notes/alpha.md", c.ontology.schemas)
+
+    order = _embed_in_batches(c, between=edit_after_first_batch)
+
+    assert order[0] == "Notes/delta.md"
+    assert order[1] == "Notes/alpha.md"  # ahead of charlie and bravo, which were already newer than its old stamp
+
+
+@pytest.mark.usefixtures("model")
+def test_semantic_stays_partial_until_nothing_is_pending(tmp_path: Path) -> None:
+    c = _notes_vault(tmp_path, {"alpha": 100, "bravo": 200})
+    assert c.search.semantic() == "off"
+    states: list[str | None] = []
+
+    _embed_in_batches(c, between=lambda _step: states.append(c.search.semantic()))
+
+    assert set(states[:-1]) == {"partial"}
+    assert states[-1] is None
+    assert not c.search.pending(1)
+
+
+@pytest.mark.usefixtures("model")
+def test_a_skipped_kind_is_never_embedded_and_does_not_hold_semantic_partial(tmp_path: Path) -> None:
+    c = _notes_vault(tmp_path, {"alpha": 100})
+    _write(c.layout.vault_root, "Docs/zephyr-brief.md", "---\ntype: doc\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.skip_kinds = frozenset({"doc"})
+
+    order = _embed_in_batches(c)
+
+    assert order == ["Notes/alpha.md"]
+    skipped = c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE type = 'doc' AND emb IS NULL").fetchone()[0]
+    assert skipped > 0
+    assert c.search.semantic() is None  # a deliberate skip is not a gap
+    assert c.search._conn.execute("SELECT count(*) FROM search_fts WHERE search_fts MATCH 'brief'").fetchone()[0] > 0
+
+
+def test_the_vaults_embed_skip_setting_reaches_the_search_store(tmp_path: Path) -> None:
+    vault, config = tmp_path / "vault", tmp_path / "cfg"
+    layout = init_vault("kay-test", vault_root=vault, config_root=config, plugin="kernel")
+    _write(layout.vault_root, ".a2kay/config.yml", "embed_skip: [doc]\n")
+
+    c = build_components("kay-test", vault_root=vault, config_root=config)
+
+    assert c.search.skip_kinds == frozenset({"doc"})

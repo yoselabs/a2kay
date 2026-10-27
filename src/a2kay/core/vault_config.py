@@ -38,6 +38,8 @@ class VaultConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     root: str | None = None
+    #: Kinds whose notes are never embedded (searched by words only); default none (ADR 0073 clause 4). Read at start.
+    embed_skip: tuple[str, ...] = ()
 
     @field_validator("root")
     @classmethod
@@ -46,6 +48,16 @@ class VaultConfig(BaseModel):
             msg = f"root must name a project as {ROOT_KIND}/<slug> (lowercase, hyphens), not {value!r}"
             raise ValueError(msg)
         return value
+
+    @field_validator("embed_skip", mode="before")
+    @classmethod
+    def _skip_is_a_list_of_kinds(cls, value: object) -> object:
+        if value is None:
+            return ()
+        if isinstance(value, (list, tuple)) and all(isinstance(k, str) and k for k in value):
+            return tuple(value)
+        msg = "embed_skip must be a list of kind names"
+        raise ValueError(msg)
 
     @property
     def root_id(self) -> str | None:
