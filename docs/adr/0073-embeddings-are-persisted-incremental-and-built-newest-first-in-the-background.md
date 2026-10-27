@@ -36,7 +36,10 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
 3. **The first full pass is background work and runs polite.** Batch of 2 (throughput does not depend on
    batch for llama.cpp), embedding threads set to half the CPUs (`n_threads` and `n_threads_batch`; the
    wheel defaults the latter to all of them), and the pass sleeps between batches while a find is in
-   flight. A find during the pass costs at most twice a find without it.
+   flight. A find during the pass costs at most twice a find without it. Chosen defaults: batch 2, a 2 s
+   grace after the last find ends before the next batch, and `max(1, cpus // 2)` threads as
+   `n_threads`/`n_threads_batch` for both embedders. The cap also applies to query embeddings, the
+   stage-2 (long) embedder and `admin reindex`: a cold reindex is slower by design.
 4. **Order: newest first within a kind rank, with a per-kind skip list.** The chunks most likely to be
    asked about come first: 25% of the chunks embedded newest-first recover 68% of the semantic lift
    (nDCG@10 0.74 against 0.62 lexical-only and 0.80 whole), the current order does no better than random.

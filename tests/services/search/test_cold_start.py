@@ -573,35 +573,34 @@ def _three_pending(tmp_path: Path) -> Components:
 def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _three_pending(tmp_path)
     batches: list[int] = []
+    in_flight, release, second = threading.Event(), threading.Event(), threading.Event()
 
     def documents(texts: list[str]) -> list[list[float]]:
         batches.append(len(texts))
+        if len(batches) == 1:
+            in_flight.set()
+            assert release.wait(30)  # the first batch stays in flight until the find has started
+        else:
+            second.set()
         return _fake_documents(texts)
 
     monkeypatch.setattr(embed, "embed_documents", documents)
-    real_quiet = c.retrieval.finds.quiet
-    find = c.retrieval.finds.running()
-    at_gate = asyncio.Event()
-    started: list[bool] = []
-
-    async def quiet(grace: float) -> None:
-        if len(batches) == 1 and not started:  # the pass is mid-queue: a find starts now
-            find.__enter__()
-            started.append(True)
-        if started:
-            at_gate.set()  # the pass reached the gate with the find running
-        await real_quiet(grace)
-
-    monkeypatch.setattr(c.retrieval.finds, "quiet", quiet)
+    waiting = len(c.search.pending(100))
 
     async def _drive() -> None:
         task = asyncio.create_task(make_search_warm_service(c, settle=0.0, tick=0.01, grace=0.0)(None))
         try:
-            await asyncio.wait_for(at_gate.wait(), 30)
-            for _ in range(50):
-                await asyncio.sleep(0)
-            assert batches == [2]  # the batch in flight finished; no new one began while the find ran
-            find.__exit__(None, None, None)
+            assert await asyncio.to_thread(in_flight.wait, 30)
+            with c.retrieval.finds.running():  # a find starts while batch 1 is in flight
+                release.set()  # the batch in flight finishes, and the pass comes back for the next one
+                for _ in range(500):
+                    if len(c.search.pending(100)) == waiting - 2:  # batch 1's two chunks are stored
+                        break
+                    await asyncio.sleep(0.01)
+                # The negative side: a window in which the next batch would have started were nothing holding it back.
+                assert not await asyncio.to_thread(second.wait, 0.5)
+                assert batches == [2]
+            assert await asyncio.to_thread(second.wait, 30)  # the find is over: the pass goes on
             for _ in range(500):
                 if not c.search.pending(1):
                     break
