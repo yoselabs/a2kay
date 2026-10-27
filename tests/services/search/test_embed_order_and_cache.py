@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
+import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.app import build_components, init_vault
 from a2kay.services.search import embed, fuzzy
-from a2kay.services.search.index import SearchStore
+from a2kay.services.search.index import BUILT_MARKER, SCHEMA_VERSION, SearchStore, _recency
 from a2kay.services.search_warm import embed_batch
 from tests._vault import install_fixture_kinds
 
@@ -315,3 +318,140 @@ def test_the_vaults_embed_skip_setting_reaches_the_search_store(tmp_path: Path) 
     c = build_components("kay-test", vault_root=vault, config_root=config)
 
     assert c.search.skip_kinds == frozenset({"doc"})
+
+
+def test_an_index_built_before_recency_rebuilds_and_embeds_nothing(tmp_path: Path, model: _Counting) -> None:
+    """The schema bump rebuilds the lexical index; every vector comes back from the embed cache."""
+    c = _notes_vault(tmp_path, {"alpha": 100, "bravo": 200})
+    c.search.embed_pending()
+    computed = len(model.texts)
+    assert computed > 0
+    old_marker = BUILT_MARKER.replace(f":{embed.EMBED_DIM}:{SCHEMA_VERSION}:", f":{embed.EMBED_DIM}:8:", 1)  # before recency
+    assert old_marker != BUILT_MARKER
+    with c.search._write() as con:
+        con.execute("INSERT OR REPLACE INTO search_meta VALUES ('built', ?)", [old_marker])
+    assert not c.search.is_built()
+
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.embed_pending()
+
+    assert len(model.texts) == computed
+    assert c.search._conn.execute("SELECT min(recency) FROM search_chunks").fetchone()[0] > 0
+    assert c.search.semantic() is None
+
+
+def _conversation_schema(tmp_path: Path):
+    c = _components(tmp_path)
+    return c.ontology.schemas["conversation"]
+
+
+def test_recency_is_capped_at_now(tmp_path: Path) -> None:
+    """A due or scheduled date in the future must not pin a note first."""
+    schema = _conversation_schema(tmp_path)
+    file = tmp_path / "n.md"
+    file.write_text("x", encoding="utf-8")
+    before = time.time()
+
+    future = _recency(file, {"started_at": "2099-01-01T00:00:00", "updated": "2098-01-01"}, schema)
+
+    assert future <= time.time()
+    assert future >= before - 1
+
+
+@pytest.mark.parametrize(
+    "frontmatter",
+    [
+        {"started_at": "not a date"},
+        {"started_at": ["2026-09-01", "2026-09-02"]},
+        {"started_at": "2026-09/2026-10"},
+        {"started_at": {"from": "2026-09-01"}},
+        {},
+    ],
+    ids=["bad", "list", "range", "mapping", "none"],
+)
+def test_an_unreadable_time_falls_back_to_the_files_modified_time(tmp_path: Path, frontmatter: dict[str, object]) -> None:
+    schema = _conversation_schema(tmp_path)
+    file = tmp_path / "n.md"
+    file.write_text("x", encoding="utf-8")
+    os.utime(file, (1234.0, 1234.0))
+
+    assert _recency(file, frontmatter, schema) == 1234.0
+
+
+def test_a_naive_date_is_read_as_utc_and_a_later_updated_wins(tmp_path: Path) -> None:
+    schema = _conversation_schema(tmp_path)
+    file = tmp_path / "n.md"
+    file.write_text("x", encoding="utf-8")
+    naive = datetime.fromisoformat("2026-09-01T10:00:00")
+
+    assert _recency(file, {"started_at": naive}, schema) == datetime(2026, 9, 1, 10, 0, 0, tzinfo=UTC).timestamp()
+    assert _recency(file, {"started_at": naive, "updated": "2026-09-05"}, schema) == datetime(2026, 9, 5, tzinfo=UTC).timestamp()
+
+
+@pytest.mark.usefixtures("model")
+def test_a_note_under_no_kind_is_ordered_by_its_frontmatter_date_before_its_modified_time(tmp_path: Path) -> None:
+    c = _notes_vault(tmp_path, {"alpha": 100})
+    root = c.layout.vault_root
+    _write(root, "loose-old.md", "---\ncreated: 2026-01-01\n---\nLoose words.\n")
+    _write(root, "loose-new.md", "---\ncreated: 2026-10-01\n---\nOther words.\n")
+    for rel in ("loose-old.md", "loose-new.md"):
+        os.utime(root / rel, (1.0, 1.0))
+    c.search.build(root, c.ontology.schemas)
+
+    order = _embed_in_batches(c)
+
+    assert order == ["Notes/alpha.md", "loose-new.md", "loose-old.md"]  # the kind rank first, then the file's own date
+
+
+@pytest.mark.usefixtures("model")
+def test_skipping_a_kind_keeps_its_cached_vectors_through_a_rebuild(tmp_path: Path, model: _Counting) -> None:
+    """Un-skipping is then free: the pass that settles the cache counts a skipped chunk's text as used."""
+    c = _notes_vault(tmp_path, {"alpha": 100})
+    _write(c.layout.vault_root, "Docs/zephyr-brief.md", "---\ntype: doc\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.embed_pending()
+    cache = c.search.cache
+    assert cache is not None
+    cached, computed = len(cache), len(model.texts)
+
+    c.search.skip_kinds = frozenset({"doc"})
+    time.sleep(0.01)
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.embed_pending()
+    assert len(cache) == cached  # nothing pruned
+
+    c.search.skip_kinds = frozenset()
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.embed_pending()
+    assert len(model.texts) == computed  # the doc came back from the cache
+
+
+@pytest.mark.usefixtures("model")
+def test_embed_pending_and_a_reindex_honour_the_skip_list(tmp_path: Path) -> None:
+    """`admin reindex` only rewrites rows (``update_files``); vectors come from ``pending``, which every pass reads."""
+    c = _notes_vault(tmp_path, {"alpha": 100})
+    _write(c.layout.vault_root, "Docs/zephyr-brief.md", "---\ntype: doc\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
+    c.search.skip_kinds = frozenset({"doc"})
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+
+    c.search.embed_pending()
+    c.search.update_files(c.layout.vault_root, ["Docs/zephyr-brief.md", "Notes/alpha.md"], c.ontology.schemas)
+    c.search.embed_pending()
+
+    assert c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE type = 'doc' AND emb IS NOT NULL").fetchone()[0] == 0
+    assert c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE type = 'note' AND emb IS NULL").fetchone()[0] == 0
+    assert c.search.semantic() is None
+
+
+def test_an_embed_skip_naming_no_declared_kind_is_warned_not_ignored(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    vault, config = tmp_path / "vault", tmp_path / "cfg"
+    layout = init_vault("kay-test", vault_root=vault, config_root=config, plugin="kernel")
+    _write(layout.vault_root, ".a2kay/config.yml", "embed_skip: [doc, jrnl, inbxo]\n")
+
+    with caplog.at_level(logging.WARNING):
+        c = build_components("kay-test", vault_root=vault, config_root=config)
+
+    assert c.search.skip_kinds == frozenset({"doc", "jrnl", "inbxo"})
+    warnings = [r.getMessage() for r in caplog.records if "embed_skip" in r.getMessage()]
+    assert len(warnings) == 1
+    assert warnings[0].endswith("embed_skip names no declared kind: inbxo, jrnl")

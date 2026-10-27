@@ -12,6 +12,7 @@ harness all compose off this one `Components`; there is no framework App.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import sqlite3
 from dataclasses import dataclass
@@ -56,6 +57,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.routers._base import Router
+
+log = logging.getLogger(__name__)
 
 
 #: Every router, in the order the CLI lists them. The CLI builds its commands from these
@@ -257,6 +260,8 @@ def build_components(
         search.levels = graph.levels
         # Kinds the owner chose not to embed (ADR 0073 clause 4): lexical only, and not a gap in `semantic`.
         search.skip_kinds = frozenset(read_vault_config(layout.vault_root).embed_skip)
+        if unknown := sorted(search.skip_kinds - ontology_store.schemas.keys()):
+            log.warning("config.yml embed_skip names no declared kind: %s", ", ".join(unknown))
         validation = ValidationService(
             schemas=ontology_store,
             ref_resolver=graph,

@@ -32,7 +32,9 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    The built marker names the model, dimension, schema version and FTS config, and deliberately not the
    chunking: a change to how notes are cut into chunks takes effect on the next rebuild or reindex and
    embeds only the chunks whose text (header included) changed, never the whole vault, which matters on a
-   GPU-less VPS. Only a new model name (or dimension) re-embeds everything. The guard scenario
+   GPU-less VPS. Only a new model name (or dimension) re-embeds everything. `SCHEMA_VERSION`, which is
+   in the marker, is bumped when chunk content or the order columns change: that rebuilds the lexical index but keeps
+   the vectors, which come back from the embed cache (version 9 added `recency`). The guard scenario
    `restart_and_edit_embed_only_what_changed.feature` pins it.
 2. **Text search first, semantic said honestly.** The lexical index is built before anything is
    embedded (~1 min at 131k chunks) and `find` answers from it at once; a page says `semantic: off`, then
@@ -52,9 +54,11 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    -0.017 nDCG@10 on the eval's mix); the default list is empty.
    Built: a chunk's recency is its note's latest date (the kind's first dated `time` field, else `created`,
    or `updated` when later), else the file's modified time, so a clone's checkout stamp does not flatten the
-   order and an edit jumps the queue on the next batch. The skip list is `embed_skip: [kind, ...]` in
+   order (a date is capped at now: a due date ahead pins nothing) and an edit jumps the queue on the next batch. The skip list is `embed_skip: [kind, ...]` in
    `.a2kay/config.yml`, read at start; a skipped kind stays searchable by words, and its chunks do not hold
    `semantic` at `partial`.
+   A skipped kind keeps its cached vectors: the pass that settles the cache counts their texts as used, so
+   un-skipping is free. A name in `embed_skip` that is no declared kind is logged once at start.
 5. **Embedder: ONNX int8 of the same model, when it holds on the eval.** `embeddinggemma-300m` int8 on
    onnxruntime scores the same (0.7971 against 0.7961 nDCG@10, real rerankers) and runs 1.3x faster in a
    clean microbench and faster through the pipeline in the one run (pipeline figures are noisy), with kernels chosen for AVX512-VNNI at run time and no

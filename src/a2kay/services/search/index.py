@@ -545,7 +545,7 @@ class SearchStore:
             "JOIN todo ON todo.cid = c.cid ORDER BY todo.rank, todo.recency DESC, c.cid",
             [*self._skipped_params(), limit],
         )
-        return [Pending(int(r[0]), str(r[1]), embed_text(str(r[1]), header(r[2], r[3], r[4], r[5]))) for r in rows]
+        return [_pending(r) for r in rows]
 
     def _skipping(self) -> str:
         """SQL narrowing a ``emb IS NULL`` scan to the kinds that are embedded: nothing when no kind is skipped."""
@@ -584,10 +584,25 @@ class SearchStore:
         settled = self._row("SELECT value FROM search_meta WHERE key = 'cache_settled'")
         if built is None or (settled is not None and settled[0] == built[0]):
             return 0
+        self._keep_skipped_vectors()
         gone = self.cache.prune(unused_since=float(built[0]))
         with self._write() as con:
             con.execute("INSERT OR REPLACE INTO search_meta VALUES ('cache_settled', ?)", [built[0]])
         return gone
+
+    def _keep_skipped_vectors(self, step: int = 500) -> None:
+        """Mark the cached vector of every skipped kind's chunk text used now, so the prune that follows a pass keeps it:
+        a kind skipped today and un-skipped tomorrow is not embedded again."""
+        if self.cache is None or not self.skip_kinds:
+            return
+        marks = ",".join("?" * len(self.skip_kinds))
+        rows = self._rows(
+            f"SELECT c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} WHERE c.type IN ({marks})",
+            self._skipped_params(),
+        )
+        texts = [embed_text(str(r[0]), header(r[1], r[2], r[3], r[4])) for r in rows]
+        for i in range(0, len(texts), step):
+            self.cache.get(embed.MODEL_NAME, texts[i : i + step])
 
     def headers(self, cids: Collection[int]) -> dict[int, str]:
         """Each chunk's context header: kind · title · parent title · heading path."""
@@ -1016,20 +1031,27 @@ def _json_list(values: Collection[Any]) -> str:
 _UNSEARCHED_KINDS = frozenset({ASK_KIND})
 
 
+def _pending(r: Sequence[Any]) -> Pending:
+    """A pending chunk from a row of (cid, body, type, title, parent title, heading)."""
+    return Pending(int(r[0]), str(r[1]), embed_text(str(r[1]), header(r[2], r[3], r[4], r[5])))
+
+
 def _recency(path: Path, frontmatter: Mapping[str, Any], schema: EntityType | None) -> float:
     """How recent a note is, as epoch seconds: the later of its ``when`` (its kind's first dated ``time`` field, else
-    ``created``) and ``updated``; the file's modified time when it carries neither, ``0`` when that cannot be read.
+    ``created``) and ``updated``; the file's modified time when it carries neither, ``0`` when that cannot be read. Never later than now.
 
     A clone stamps every file with one checkout time, so the note's own dates come first; an a2kay write moves
     ``updated``, a hand edit of an undated note moves the file's time: either way the edit jumps the queue.
     """
     dated = [parse_timestamp(frontmatter.get(name)) for name in (schema.time_fields if schema is not None else ())]
     when = next((d for d in dated if d is not None), None) or parse_timestamp(frontmatter.get("created"))
-    stamps = [d.timestamp() for d in (when, parse_timestamp(frontmatter.get("updated"))) if d is not None]
+    now = time.time()
+    # Capped at now: a due or scheduled date lies ahead and must not pin its note first.
+    stamps = [min(d.timestamp(), now) for d in (when, parse_timestamp(frontmatter.get("updated"))) if d is not None]
     if stamps:
         return max(stamps)
     try:
-        return path.stat().st_mtime
+        return min(path.stat().st_mtime, now)
     except OSError:
         return 0.0
 

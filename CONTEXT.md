@@ -75,6 +75,9 @@ strips from the vault's file every rule that is the text of a kernel constitutio
 A vault's own settings live in `.a2kay/config.yml`. `root: project/<slug>` names the vault's **root
 project**: a repo vault holds exactly that one project (it carries the description and the one-off
 facts), and a kind that lives under a project, created without a parent, goes under it.
+`embed_skip: [kind, ...]` lists kinds whose notes are never embedded (read at start; restart to change): a skipped
+kind stays searchable by keyword, does not hold `semantic` at `partial`, and keeps its cached vectors, so
+un-skipping it is free. A name that is no declared kind is logged at start, not ignored.
 Code: `VaultConfig`, `read_vault_config` (`core/vault_config.py`).
 
 ### Entity
