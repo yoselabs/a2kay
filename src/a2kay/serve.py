@@ -55,6 +55,7 @@ from a2kay.services.search_warm import make_search_warm_service, rerank_models
 from a2kay.services.search_warm import status as search_status
 from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, install_deploy_key, is_empty, refuse_empty
 from a2kay.services.watcher import make_fs_watcher_service
+from a2kay.transport import preimport
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
@@ -441,6 +442,20 @@ class HttpServer:
         with self.readiness.stage("models", f"pulling {len(missing)} model file(s), {size / 1_000_000:.1f} MB, into {models.cache}"):
             await asyncio.to_thread(models.pull, missing, progress=self.readiness.progress, say=lambda line: log.info("models: %s", line))
 
+    async def _preimport(self) -> None:
+        """The ``imports`` stage: import, before any agent call can arrive, what the first request would.
+
+        The model libraries (onnxruntime, llama.cpp) and FastMCP's first-request modules each hold the GIL
+        while they load, so a find or the warm-up that imported them stalled the loop for every client
+        (a2kay-6x01.48). Fake models load no library, so their stack is left out. A library that will not
+        import is reported and left to the warm-up, which fails loud where it is used."""
+        names = preimport.FIRST_REQUEST if models_faked() else (*preimport.MODEL_STACK, *preimport.FIRST_REQUEST)
+        with self.readiness.stage("imports", "importing the model libraries and what the first request would"):
+            try:
+                await asyncio.to_thread(preimport.load, names)
+            except Exception:
+                logging.getLogger(STARTUP_LOGGER).exception("imports: failed; the warm-up imports it where it is used")
+
     async def _parse_tokenizers(self) -> None:
         """The ``tokenizers`` stage: parse the rerankers' tokenizers before any agent call can arrive.
 
@@ -491,6 +506,7 @@ class HttpServer:
         await self._fetch_vault()
         if self._models is not None:
             await self._pull_models(self._models)
+        await self._preimport()
         await self._parse_tokenizers()
         with self.readiness.stage("opening", "opening the vault and its derived stores"):
             c = await self._open()

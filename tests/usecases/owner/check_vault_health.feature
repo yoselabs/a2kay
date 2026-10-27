@@ -116,6 +116,7 @@ Feature: Check vault health
     And the server log contains "a2kay: version "
     And the server log contains "a2kay: environment "
     And the server log contains "a2kay: auth: token"
+    And the server log contains "a2kay: imports: done in"
     And the server log contains "a2kay: opening: done in"
     And the server log contains "a2kay: recovering: done in"
     And the server log contains "a2kay: indexing: done in"
