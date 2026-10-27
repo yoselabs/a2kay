@@ -59,6 +59,7 @@ the file holds the reasons, the rejected options and the history.
 ## search
 
 - [0069](0069-rerank-is-two-stages-cpu-only.md) **Rerank in two stages on the CPU — a small cross-encoder scores all, bge re-reads the top 12**: A small multilingual cross-encoder (mmarco-mMiniLMv2-L12-H384, int8) scores every head candidate, then bge-reranker-v2-m3 int8 re-reads only the top 12 at 256 tokens; CPU only, no CoreML.
+- [0073](0073-embeddings-are-persisted-incremental-and-built-newest-first-in-the-background.md) **Embeddings are persisted, incremental, built newest first in the background, and never starve a find**: Vectors persist in the config volume and only changed text is embedded; text search works at once, finds say semantic partial, and a polite pass fills the vault newest first.
 
 ## server
 
@@ -86,4 +87,3 @@ the file holds the reasons, the rejected options and the history.
 - [0058](0058-a-body-from-a-local-file.md) **A write takes its body from a local file under the attach guard and returns the body's hash**: create and update take body_file={local_file, strip_front_matter}, read under the attach guard (same host, vault and attach folders, UTF-8 up to 2 MiB); the result carries body_sha256.
 - [0059](0059-set-changes-need-no-version.md) **An update that only adds or removes set members needs no version**: update takes add/remove without version when they are its only arguments; they are commutative, so a conflict is impossible by construction.
 - [0061](0061-batch-create.md) **Many creates are one create call with items, shared top-level values and $name back-references; one commit**: create takes items (up to 100); the type, parent, fields and attach beside them default every item; ref_as names an item $name; one write scope, one commit; each item gets its result or refusal.
-- [0073](0073-embeddings-are-persisted-incremental-and-built-newest-first-in-the-background.md) **Embeddings are persisted, incremental, built newest first in the background, and never starve a find**: Vectors persist in the config volume and only changed text is embedded; text search works at once, finds say semantic partial, and a polite pass fills the vault newest first.

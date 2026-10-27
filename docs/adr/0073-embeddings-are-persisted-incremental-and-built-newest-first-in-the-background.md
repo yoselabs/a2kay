@@ -3,14 +3,14 @@ id: 0073
 title: Embeddings are persisted, incremental, built newest first in the background, and never starve a find
 statement: Vectors persist in the config volume and only changed text is embedded; text search works at once, finds say semantic partial, and a polite pass fills the vault newest first.
 concerns: [search, server]
-status: proposed
+status: accepted
 decided_by: owner
-updated: 2026-10-25
+updated: 2026-10-27
 ---
 
 # 0073 — Embeddings are persisted, incremental, built newest first in the background
 
-Decided by: owner, pending. Evidence: [docs/research/2026-10-embedding-plan.md](../research/2026-10-embedding-plan.md).
+Decided by: owner, 2026-10-27 ("okay, I guess"; the ONNX int8 switch stays a spike, not decided). Evidence: [docs/research/2026-10-embedding-plan.md](../research/2026-10-embedding-plan.md).
 
 ## Context
 
