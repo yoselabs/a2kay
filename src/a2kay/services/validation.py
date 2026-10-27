@@ -614,6 +614,8 @@ def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: 
     """What a kind requires while a field has a value (ontology-v2 D9)."""
     out: list[Finding] = []
     held = {f.name: f.default for f in schema.fields if f.default is not None} | dict(frontmatter)
+    # An absent field a holding rule already requires is a block: the advice counts only what the block lets through.
+    blocked = {name for rule in schema.conditions if rule.holds(held) for name in rule.require}
     for rule in schema.conditions:
         if not rule.holds(held):
             continue
@@ -627,7 +629,8 @@ def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: 
         out.extend(
             Finding(WARN_MISSING[name], f"{name} is not given ({why}); name it so a later filing of the same one is recognised", field=name)
             for name in rule.warn
-            if name in WARN_MISSING and (not _has_content(frontmatter.get(name)) or is_unknown_thread(frontmatter.get(name)))
+            if name in WARN_MISSING
+            and (is_unknown_thread(frontmatter.get(name)) or (name not in blocked and not _has_content(frontmatter.get(name))))
         )
         if rule.require_one_of and not any(_has_content(frontmatter.get(name)) for name in rule.require_one_of):
             out.append(

@@ -349,6 +349,33 @@ Feature: File a conversation and link the project it was about
     Then the result field "changed" is "true"
 
   @bug:a2kay-6x01.51
+  Scenario: An update to an old chat with no thread is refused until it names a thread or unknown
+    Given the owner puts the file "Conversations/2026/10/2026-10-02_08-15-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Old berth chat
+      medium: chat
+      started_at: 2026-10-02T08:15:00Z
+      ended_at: 2026-10-02T09:00:00Z
+      ---
+      ## Summary
+      Berths were swapped.
+      """
+    When the background file watcher runs once
+    Given the agent has read "conversation/2026-10-02_08-15-00Z"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-02_08-15-00Z", "version": "$version_read", "fields": {"channel": "Telegram"}}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-02_08-15-00Z", "version": "$version_read", "fields": {"channel": "Telegram", "thread": "unknown"}}
+      """
+    Then the result field "changed" is "true"
+
+  @bug:a2kay-6x01.51
   Scenario: The retired field thread_unknown is an undeclared field, not a way round the thread
     When the agent calls "create" with:
       """

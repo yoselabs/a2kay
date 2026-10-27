@@ -63,6 +63,21 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the output field "summary.thread_missing" is "2"
     And the exit code is "0"
+    Given the owner puts the file "Conversations/2026/10/2026-10-09_08-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Old dock chat
+      medium: chat
+      started_at: 2026-10-09T08:00:00Z
+      ended_at: 2026-10-09T09:00:00Z
+      ---
+      ## Summary
+      The dock closes at nine.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.thread_missing" is "2"
+    And the output field "summary.required_field" is "1"
     Given the owner puts the file "Stray/pier.md" in the vault containing:
       """
       ---
