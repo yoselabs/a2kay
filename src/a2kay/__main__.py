@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.typed_errors import GitError, NotAVaultError, OwnerConflictError, SearchAssetMissingError, VaultFormatError
 
@@ -254,6 +254,22 @@ def _run_health(argv: list[str]) -> None:
     print(body)
 
 
+def _search_coverage(host: str, port: int) -> str | None:
+    """The one-line embedding coverage from the server's ``/healthz`` (ADR 0073), or None when it says none yet."""
+    import json  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with cast("HTTPResponse", opener.open(f"http://{host}:{port}/healthz", timeout=5)) as reply:
+            body = json.loads(reply.read().decode())
+        c: dict[str, Any] = body["search"]["coverage"]
+        text = f"search: {c['embedded']} of {c['embedded'] + c['pending']} chunks embedded ({c['percent']}%), pass {c['pass']}"
+        return text + (f", {c['skipped']} skipped by embed_skip" if c["skipped"] else "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _run_status(argv: list[str]) -> None:
     """Report whether a shared a2kay server is reachable — the legible 'start a2kay first'.
 
@@ -305,6 +321,9 @@ def _run_status(argv: list[str]) -> None:
         )
         raise SystemExit(1) from exc
     print(f"a2kay: server up at {url} (version {advertised})")
+    coverage = _search_coverage(args.host, args.port)
+    if coverage is not None:
+        print(f"a2kay: {coverage}")
     from a2kay.services.history_sync import alert_text, read_status  # noqa: PLC0415
 
     history = read_status(layout.history_status_path)

@@ -214,6 +214,23 @@ _TRIGGERS = (
 
 
 @dataclass(frozen=True)
+class Coverage:
+    """How much of the index is embedded (ADR 0073 clause 2): ``total`` chunks, ``embedded`` of them with a vector,
+    ``skipped`` without one because their kind is in ``embed_skip``, ``pending`` the rest (the pass still owes them)."""
+
+    total: int
+    embedded: int
+    skipped: int
+    pending: int
+
+    @property
+    def percent(self) -> int:
+        """Whole percent of the chunks the pass owes (embedded plus pending) that have a vector; 100 when it owes none."""
+        owed = self.embedded + self.pending
+        return 100 if not owed else self.embedded * 100 // owed
+
+
+@dataclass(frozen=True)
 class BuildStats:
     files: int
     chunks: int
@@ -487,6 +504,28 @@ class SearchStore:
         if self._row(f"SELECT EXISTS (SELECT 1 FROM search_chunks WHERE emb IS NULL{self._skipping()})", self._skipped_params()) != (1,):  # noqa: S608 — constants only
             return None
         return "partial" if self.has_embeddings() else "off"
+
+    def coverage(self, skipped: int | None = None) -> Coverage:
+        """The embedded counts. ``embedded`` and the unembedded rest are one ``COUNT`` each over a partial index
+        (``emb IS NOT NULL`` / ``emb IS NULL``, about 9 ms at 131k chunks); the ones a skipped kind accounts for need each row's
+        kind, a scan (about 300 ms at 131k), so a caller that asks often passes the last :meth:`skipped_unembedded` it took."""
+        if not self._table_exists():
+            return Coverage(0, 0, 0, 0)
+        embedded = self._count("SELECT count(*) FROM search_chunks WHERE emb IS NOT NULL")
+        unembedded = self._count("SELECT count(*) FROM search_chunks WHERE emb IS NULL")
+        skipped = self.skipped_unembedded() if skipped is None else min(skipped, unembedded)
+        return Coverage(total=embedded + unembedded, embedded=embedded, skipped=skipped, pending=unembedded - skipped)
+
+    def skipped_unembedded(self) -> int:
+        """How many chunks have no vector because their kind is in :attr:`skip_kinds` (0 with no kind skipped, else a scan)."""
+        if not self.skip_kinds or not self._table_exists():
+            return 0
+        marks = ",".join("?" * len(self.skip_kinds))
+        return self._count(f"SELECT count(*) FROM search_chunks WHERE emb IS NULL AND type IN ({marks})", self._skipped_params())  # noqa: S608 — constants only
+
+    def _count(self, sql: str, params: Sequence[object] = ()) -> int:
+        row = self._row(sql, params)
+        return int(row[0]) if row is not None else 0
 
     def build(self, vault: Path, schemas: dict[str, EntityType]) -> BuildStats:
         """Drop and rebuild the chunk index from the shared vault walk (idempotent).

@@ -190,6 +190,53 @@ Feature: Check vault health
     And the server log contains "a2kay: warm-up: reranker mmarco-mminilm ready in"
     And the server log contains "a2kay: warm-up: reranker bge-reranker-v2-m3 ready in"
 
+  @net @spec:search-cold-start
+  Scenario: Health counts the embedded chunks while the background pass runs, then none pending
+    Given the search warm-up runs at once, and its embedder holds after 1 batch
+    And the vault is served over HTTP from this process
+    When the embedder is held
+    And the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "search.coverage.embedded" is "2"
+    And the output field "search.coverage.pending" is more than "0"
+    And the output field "search.coverage.skipped" is "0"
+    And the output field "search.coverage.percent" is more than "0"
+    And the output field "search.coverage.pass" is "embedding"
+    And the output field "search.coverage.batch_in_flight" is "true"
+    And the output field "search.coverage.last_batch_at" contains "+00:00"
+    When the embedder is released
+    And the owner runs "a2kay health --port $PORT"
+    Then the output field "search.coverage.pending" is "0"
+    And the output field "search.coverage.percent" is "100"
+    And the output field "search.coverage.pass" is "idle"
+    And the output field "search.coverage.batch_in_flight" is "false"
+
+  @net @spec:search-cold-start
+  Scenario: Health counts a kind the vault never embeds apart from the pending chunks
+    Given the owner puts the file ".a2kay/config.yml" in the vault containing:
+      """
+      embed_skip: [doc]
+      """
+    And the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Pier notes
+      ---
+      The pier is done.
+      """
+    And the search warm-up runs at once, and its embedder holds after 0 batches
+    And the vault is served over HTTP from this process
+    When the embedder is held
+    And the owner runs "a2kay health --port $PORT"
+    Then the output field "search.coverage.embedded" is "0"
+    And the output field "search.coverage.skipped" is more than "0"
+    And the output field "search.coverage.percent" is "0"
+    When the embedder is released
+    And the owner runs "a2kay health --port $PORT"
+    Then the output field "search.coverage.skipped" is more than "0"
+    And the output field "search.coverage.pending" is "0"
+
   @net @bug:a2kay-6x01.43
   Scenario: A reranker that cannot load is logged and health says the rerank failed
     Given the search warm-up runs at once, and its rerankers fail to load

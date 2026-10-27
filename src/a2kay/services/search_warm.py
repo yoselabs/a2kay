@@ -33,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from async_scope import to_thread_joined
@@ -48,7 +49,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.write_scope import WriteScope
     from a2kay.services.retrieval import Retrieval
-    from a2kay.services.search.index import SearchStore
+    from a2kay.services.search.index import Coverage, SearchStore
 
 log = logging.getLogger(_STARTUP)
 
@@ -61,6 +62,54 @@ TICK = 5.0
 BACKGROUND_BATCH = 2
 #: Seconds after the last find ends before the pass starts a batch again, so a follow-up find does not wait behind one.
 GRACE = 2.0
+
+#: Seconds between two ``embedding n of m`` lines in the startup log.
+LOG_EVERY = 60.0
+
+
+class _Pass:
+    """What the background pass is doing, for ``/healthz`` (one per process, like the embedder's state).
+
+    ``phase``: ``waiting`` (before its first batch, the settle window), ``embedding``, ``yielding`` (held back by a find,
+    or the grace after one), ``idle`` (nothing pending). ``coverage`` is the counts as of the last batch (two indexed
+    ``COUNT``s per batch, never per ``/healthz`` call), ``last_batch`` when it ended (epoch seconds)."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.phase = "waiting"
+        self.coverage: Coverage | None = None
+        self.last_batch: float | None = None
+        self.skipped_seen: tuple[float, int] | None = None
+
+    async def refresh(self, store: SearchStore) -> Coverage:
+        """The store's coverage: two indexed counts each time, the skipped kinds' scan (off the loop) every :data:`SKIPPED_EVERY`."""
+        now = time.monotonic()
+        if self.skipped_seen is None or now - self.skipped_seen[0] >= SKIPPED_EVERY:
+            self.skipped_seen = (now, await to_thread_joined(store.skipped_unembedded))
+        self.coverage = store.coverage(self.skipped_seen[1])
+        return self.coverage
+
+    def before_batch(self) -> None:
+        if self.phase != "idle":
+            self.phase = "yielding"
+
+    def start_batch(self) -> None:
+        if self.phase != "idle" or (self.coverage is not None and self.coverage.pending):
+            self.phase = "embedding"
+
+    def after_batch(self, done: int) -> None:
+        if done:
+            self.phase, self.last_batch = "embedding", time.time()
+        else:
+            self.phase = "idle"
+
+
+_pass = _Pass()
+
+#: Seconds a count of the skipped kinds' chunks is reused: it needs a scan, and only a write changes it.
+SKIPPED_EVERY = 60.0
 
 #: Where the embedder's warm-up stands, for :func:`status`: ``warming`` until the model is usable.
 _embedder_state = "warming"
@@ -113,12 +162,54 @@ def rerank_models() -> list[str]:
     return [m for m in (SETTINGS.rerank_first, SETTINGS.rerank) if m is not None]
 
 
+def _last_query() -> dict[str, object] | None:
+    """The last query embedding's wait and run (ms), for ``/healthz``: a find slow with ``wait_ms`` high waited behind a batch."""
+    t = embed.activity.last_query
+    return None if t is None else {"wait_ms": t.wait_ms, "run_ms": t.run_ms, "behind_batch": t.behind_batch}
+
+
 def status(models: list[str]) -> dict[str, object]:
     """Whether search is fully warm, for ``/healthz``: ``failed`` if a model failed to load, ``ready`` when the
     rerankers (or none) and the embedder are all usable, else ``warming``. ``embedder`` is its own part of it."""
     parts = [str(rerank.status(models)["state"]) if models else "ready", _embedder_state]
     state = "failed" if "failed" in parts else "warming" if "warming" in parts else "ready"
-    return {"state": state, "embedder": _embedder_state}
+    out: dict[str, object] = {"state": state, "embedder": _embedder_state}
+    if (_coverage := _pass.coverage) is not None:
+        out["coverage"] = {
+            "total": _coverage.total,
+            "embedded": _coverage.embedded,
+            "pending": _coverage.pending,
+            "skipped": _coverage.skipped,
+            "percent": _coverage.percent,
+            "pass": _pass.phase,
+            "batch_in_flight": embed.activity.batch_in_flight,
+            "last_query": _last_query(),
+            "last_batch_at": None
+            if _pass.last_batch is None
+            else datetime.fromtimestamp(_pass.last_batch, UTC).isoformat(timespec="seconds"),
+        }
+    return out
+
+
+class _Progress:
+    """The ``embedding n of m`` line, at most every :data:`LOG_EVERY` seconds while chunks are pending: the rate since the
+    pass began and the time it leaves at that rate."""
+
+    def __init__(self) -> None:
+        self._began: tuple[float, int] | None = None
+        self._told = float("-inf")
+
+    def tell(self, now: Coverage) -> None:
+        at = time.monotonic()
+        if self._began is None:
+            self._began = (at, now.embedded)
+        if not now.pending or at - self._told < LOG_EVERY:
+            return
+        self._told = at
+        began_at, began_embedded = self._began
+        rate = (now.embedded - began_embedded) / (at - began_at) if at > began_at else 0.0
+        eta = f", about {now.pending / rate / 3600:.1f} h to go" if rate > 0 else ""
+        log.info("embedding: %s of %s chunks (%s%%) at %.2f chunks/s%s", now.embedded, now.embedded + now.pending, now.percent, rate, eta)
 
 
 class _EmbedderLog:
@@ -165,6 +256,7 @@ def make_search_warm_service(
     async def service(_ctx: Any) -> None:
         global _embedder_state  # noqa: PLW0603
         _embedder_state = "warming"
+        _pass.reset()
         models = rerank_models()
         for model in models:
             rerank.expect(model)
@@ -180,6 +272,7 @@ def make_search_warm_service(
         except Exception:
             # The first `search` retries the build; a failed warm-up must not end serve.
             log.exception("search warm-up: building the index failed")
+        _ = await _pass.refresh(components.search)  # what the owner sees from the first second, before the settle window
         for model in models:
             await warm_reranker(model)
         if components.search.pending(1):
@@ -187,10 +280,15 @@ def make_search_warm_service(
             log.info("warm-up: embedder starts in %.0fs", SETTLE if settle is None else settle)
             await asyncio.sleep(SETTLE if settle is None else settle)
         embedder = _EmbedderLog()
+        progress = _Progress()
         while True:
             # Polite: a find in flight, or one that just ended, goes first (a batch under way finishes).
+            _pass.before_batch()
             await components.retrieval.finds.quiet(GRACE if grace is None else grace)
+            _pass.start_batch()
             done = await embedder.pass_(components)
+            progress.tell(await _pass.refresh(components.search))
+            _pass.after_batch(done)
             if not done:
                 await asyncio.sleep(TICK if tick is None else tick)
 

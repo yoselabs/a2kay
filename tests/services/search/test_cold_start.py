@@ -318,9 +318,13 @@ def test_with_nothing_pending_the_embedder_loads_without_the_settle(tmp_path: Pa
     monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
     ready = {"state": "ready", "embedder": "ready"}
     # The embedder's query comes before its status turns ready, so wait for the state the test asserts, not for the query.
-    _drive_until(make_search_warm_service(c, settle=60.0, tick=0.01), lambda: search_warm.status(search_warm.rerank_models()) == ready)
+    _drive_until(
+        make_search_warm_service(c, settle=60.0, tick=0.01),
+        lambda: all(search_warm.status(search_warm.rerank_models())[k] == v for k, v in ready.items()),
+    )
     assert len(queries) == 1  # a minute's settle, and the embedder is up inside the test's few seconds
-    assert search_warm.status(search_warm.rerank_models()) == ready
+    status = search_warm.status(search_warm.rerank_models())
+    assert {k: status[k] for k in ready} == ready
 
 
 def test_the_embedder_loads_once_before_it_is_ready_even_when_every_vector_is_cached_and_a_find_loads_nothing(

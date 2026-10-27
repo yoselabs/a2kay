@@ -237,6 +237,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
 | `the search warm-up runs at once, and its rerankers {behaviour}` | implemented | cuts the warm service's settle window and tick to nothing; a reranker load then waits until `the rerank warm-up finishes`, or fails as a missing model does (`wait until released`, `fail to load`) |
+| `the search warm-up runs at once, and its embedder holds after {n} batches` | implemented | cuts the settle window and tick to nothing; the background embedder serves `n` batches (0 for none), then its next call waits for `the embedder is released` |
+| `the embedder is held` | implemented | waits until the held call is reached and the pass reports it, so /healthz counts are those of the hold |
+| `the embedder is released` | implemented | lets the held batch go and waits until the pass has nothing pending and idles |
 | `the rerank warm-up finishes` | implemented | lets a held reranker load go, then waits until the warm-up has loaded both rerankers and the embedder, or failed |
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |

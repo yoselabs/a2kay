@@ -40,6 +40,10 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    embedded (~1 min at 131k chunks) and `find` answers from it at once; a page says `semantic: off`, then
    `partial`, and nothing once whole. `/healthz` stays 200 while the pass runs and, with the stage log,
    reports embedded of total, the rate and an estimate.
+   Built (a2kay-6x01.35.5): `/healthz` `search.coverage` carries `total`, `embedded`, `pending`, `skipped` (by `embed_skip`),
+   `percent`, `pass` (`waiting`, `embedding`, `yielding`, `idle`), `batch_in_flight`, `last_batch_at` and `last_query`
+   (`wait_ms`, `run_ms`, `behind_batch`: the embedder runs one call at a time, so a find's query waits for a batch in flight);
+   `a2kay status` prints one line of it, and the log says `embedding: n of m` every 60 s and `find: query embedded` per query.
 3. **The first full pass is background work and runs polite.** Batch of 2 (throughput does not depend on
    batch for llama.cpp), embedding threads set to half the CPUs (`n_threads` and `n_threads_batch`; the
    wheel defaults the latter to all of them), and the pass sleeps between batches while a find is in

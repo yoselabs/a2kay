@@ -20,7 +20,7 @@ import pytest
 
 from a2kay.app import build_components, init_vault
 from a2kay.services.search import embed, fuzzy
-from a2kay.services.search.index import BUILT_MARKER, SCHEMA_VERSION, SearchStore, _recency
+from a2kay.services.search.index import BUILT_MARKER, SCHEMA_VERSION, Coverage, SearchStore, _recency
 from a2kay.services.search_warm import embed_batch
 from tests._vault import install_fixture_kinds
 
@@ -308,6 +308,26 @@ def test_a_skipped_kind_is_never_embedded_and_does_not_hold_semantic_partial(tmp
     assert skipped > 0
     assert c.search.semantic() is None  # a deliberate skip is not a gap
     assert c.search._conn.execute("SELECT count(*) FROM search_fts WHERE search_fts MATCH 'brief'").fetchone()[0] > 0
+
+
+@pytest.mark.usefixtures("model")
+def test_coverage_counts_pending_then_partial_then_none_and_skipped_kinds_apart(tmp_path: Path) -> None:
+    c = _notes_vault(tmp_path, {"alpha": 100, "bravo": 200})
+    _write(c.layout.vault_root, "Docs/zephyr-brief.md", "---\ntype: doc\ntitle: Zephyr brief\n---\n# Scope\nThe relay brief.\n")
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.skip_kinds = frozenset({"doc"})
+    docs = c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE type = 'doc'").fetchone()[0]
+
+    start = c.search.coverage()
+    assert (start.embedded, start.skipped, start.pending, start.percent) == (0, docs, start.total - docs, 0)
+
+    midway: list[Coverage] = []
+    _embed_in_batches(c, between=lambda step: midway.append(c.search.coverage()) if step == 1 else None)
+    assert (midway[0].embedded, midway[0].pending) == (2, start.pending - 2)
+    assert 0 < midway[0].percent < 100
+    done = c.search.coverage()
+    assert (done.embedded, done.skipped, done.pending, done.percent) == (done.total - docs, docs, 0, 100)
+    assert done.total == start.total
 
 
 def test_the_vaults_embed_skip_setting_reaches_the_search_store(tmp_path: Path) -> None:

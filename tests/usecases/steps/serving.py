@@ -24,7 +24,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.serve import HttpServer
 from a2kay.services import search_warm
-from a2kay.services.search import model_cache, rerank
+from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
@@ -177,6 +177,47 @@ def _warm_up_rerankers(agent: Agent, behaviour: str) -> None:
         assert release.wait(_START_TIMEOUT), f"{model} was never let go"
 
     agent.monkeypatch.setattr(rerank, "load", load)
+
+
+@given(parsers.re(r"the search warm-up runs at once, and its embedder holds after (?P<batches>\d+) batch(?:es)?$"))
+def _warm_up_embedder_holds(agent: Agent, batches: str) -> None:
+    # The pass starts with no settle window; the embedder serves `batches` calls, then waits on an event
+    # the scenario sets, so /healthz can be read mid-pass (fake models: a call is otherwise instant).
+    release, reached, calls = threading.Event(), threading.Event(), [0]
+    agent.extra["embedder release"] = release
+    agent.extra["embedder reached"] = reached
+    agent.monkeypatch.setattr(search_warm, "SETTLE", 0.0)
+    agent.monkeypatch.setattr(search_warm, "TICK", 0.01)
+    real = embed._hash.embed_documents
+
+    def hold(texts: list[str]) -> list[list[float]]:
+        if calls[0] >= int(batches):
+            reached.set()
+            assert release.wait(_START_TIMEOUT), "the embedder was never let go"
+        calls[0] += 1
+        return list(real(texts))
+
+    agent.monkeypatch.setattr(embed._hash, "embed_documents", hold)
+
+
+@when("the embedder is held")
+def _embedder_is_held(agent: Agent) -> None:
+    # The pass has stored its allowed batches and the next one waits: the counts on /healthz are those of the hold.
+    assert agent.extra["embedder reached"].wait(_START_TIMEOUT), "the embedder never reached its hold"
+    deadline = time.monotonic() + _START_TIMEOUT
+    while search_warm.status([]).get("coverage") is None or search_warm.status([])["coverage"]["pass"] != "embedding":  # type: ignore[index]
+        assert time.monotonic() < deadline, "the pass never reported its hold"
+        time.sleep(0.01)
+
+
+@when("the embedder is released")
+def _embedder_is_released(agent: Agent) -> None:
+    # The held batch goes on and the pass runs to its end: nothing is pending and it sits idle.
+    agent.extra["embedder release"].set()
+    deadline = time.monotonic() + _START_TIMEOUT
+    while (search_warm.status([]).get("coverage") or {}).get("pass") != "idle":  # type: ignore[attr-defined]
+        assert time.monotonic() < deadline, "the embedder pass did not finish"
+        time.sleep(0.01)
 
 
 @when("the rerank warm-up finishes")

@@ -6,6 +6,9 @@ needs the real weights: those checks are the `models` eval (`evals/models/`, `ju
 
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
 
 from a2kay.core.typed_errors import SearchAssetMissingError
@@ -22,3 +25,53 @@ def test_a_missing_model_surfaces_as_a_missing_asset(monkeypatch: pytest.MonkeyP
     with pytest.raises(SearchAssetMissingError) as err:
         embed.embed_query("x")
     assert err.value.details == {"asset": "embedding_model"}
+
+
+class _OneAtATime:
+    """The fake embedder with the real one's lock (``LlamaCppEmbedder`` runs one call at a time); a batch blocks until released."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.in_batch = threading.Event()
+        self.release = threading.Event()
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        with self._lock:
+            self.in_batch.set()
+            assert self.release.wait(timeout=5), "the batch was never released"
+        return [[0.0] * embed.EMBED_DIM for _ in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        with self._lock:
+            return [0.0] * embed.EMBED_DIM
+
+
+def test_a_query_that_arrives_during_a_batch_reports_its_wait_and_one_that_arrives_idle_reports_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _OneAtATime()
+    monkeypatch.setattr(embed, "_hash", fake)
+    monkeypatch.setattr(embed, "activity", embed._Activity())
+    assert not embed.activity.batch_in_flight
+
+    embed.embed_query("idle")
+    idle = embed.activity.last_query
+    assert idle is not None
+    assert (idle.wait_ms, idle.behind_batch) == (0, False)
+
+    batch = threading.Thread(target=embed.embed_documents, args=(["a", "b"],))
+    batch.start()
+    assert fake.in_batch.wait(5)
+    assert embed.activity.batch_in_flight
+    query = threading.Thread(target=embed.embed_query, args=("find",))
+    query.start()
+    time.sleep(0.15)  # the query is parked behind the batch
+    fake.release.set()
+    batch.join(5)
+    query.join(5)
+
+    timing = embed.activity.last_query
+    assert timing is not None
+    assert timing.behind_batch
+    assert timing.wait_ms >= 100
+    assert not embed.activity.batch_in_flight

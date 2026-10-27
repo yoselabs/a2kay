@@ -26,12 +26,19 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+import threading
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from anyembed import AnyEmbedError, LlamaCppEmbedder
 from anyembed.testing import HashEmbedder
 
 from a2kay.core.typed_errors import SearchAssetMissingError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
 
 MODEL_NAME: str = "ggml-org/embeddinggemma-300m-q8_0"
 EMBED_DIM: int = 768
@@ -86,6 +93,76 @@ FAKE_MODELS_ENV = "A2KAY_FAKE_MODELS"
 _hash: Any = HashEmbedder(dim=EMBED_DIM, model_id=MODEL_NAME)
 
 
+@dataclass(frozen=True)
+class QueryTiming:
+    """One query embedding: ``wait_ms`` it spent behind a document batch in flight when it arrived (the embedder
+    runs one call at a time), ``run_ms`` the rest. ``behind_batch`` is whether one was in flight at the start."""
+
+    wait_ms: int
+    run_ms: int
+    behind_batch: bool
+
+
+class _Activity:
+    """What the embedder is doing, seen from outside it: the document batches in flight, and the queries waiting behind one.
+
+    ``anyembed`` holds one lock around the model, so a query that arrives during a batch waits for it. The lock cannot be
+    watched, so the wait is read as the time to the first batch end after the query began (never more than the call took)."""
+
+    def __init__(self) -> None:
+        self._mutex = threading.Lock()
+        self._batches = 0
+        self._waiting: list[list[float | None]] = []
+        self.last_query: QueryTiming | None = None
+
+    @property
+    def batch_in_flight(self) -> bool:
+        return self._batches > 0
+
+    @contextmanager
+    def batch(self) -> Generator[None]:
+        with self._mutex:
+            self._batches += 1
+        try:
+            yield
+        finally:
+            with self._mutex:
+                self._batches -= 1
+                now = time.monotonic()
+                for mark in self._waiting:
+                    if mark[1] is None:
+                        mark[1] = now
+
+    def query(self, call: Callable[[], list[float]]) -> tuple[list[float], QueryTiming]:
+        """Run ``call`` (one query embedding); returns its vector and its :class:`QueryTiming`, also kept as ``last_query``."""
+        started = time.monotonic()
+        mark: list[float | None] = [started, None]
+        with self._mutex:
+            behind = self._batches > 0
+            if behind:
+                self._waiting.append(mark)
+        try:
+            vector = call()
+        finally:
+            ended = time.monotonic()
+            with self._mutex:
+                if behind:
+                    self._waiting.remove(mark)
+        total = ended - started
+        first_end = mark[1]
+        waited = min(total, (first_end - started) if first_end is not None else total) if behind else 0.0
+        timing = QueryTiming(round(waited * 1000), round((total - waited) * 1000), behind)
+        self.last_query = timing
+        return vector, timing
+
+
+#: The one embedder's activity, read by ``/healthz`` and the find log (a2kay-6x01.35.5).
+activity = _Activity()
+
+#: The startup log: one line per query embedding, so a slow find says whether it waited behind a batch.
+_find_log = logging.getLogger("a2kay.startup")
+
+
 def models_faked() -> bool:
     """Whether this process runs with :data:`FAKE_MODELS_ENV` set (read on each call)."""
     return bool(os.environ.get(FAKE_MODELS_ENV))
@@ -120,7 +197,8 @@ def over_limit(texts: list[str]) -> list[bool]:
 def embed_documents(texts: list[str]) -> list[list[float]]:
     """Embed passages for indexing. Returns one ``EMBED_DIM`` vector per text."""
     try:
-        vectors: list[list[float]] = _short().embed_documents(texts)
+        with activity.batch():
+            vectors: list[list[float]] = _short().embed_documents(texts)
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
     return vectors
@@ -129,7 +207,8 @@ def embed_documents(texts: list[str]) -> list[list[float]]:
 def embed_long_documents(texts: list[str]) -> list[list[float]]:
     """Embed passages over the short limit, whole up to `LONG_MAX_TOKENS`."""
     try:
-        vectors: list[list[float]] = _long().embed_documents(texts)
+        with activity.batch():
+            vectors: list[list[float]] = _long().embed_documents(texts)
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
     return vectors
@@ -138,7 +217,10 @@ def embed_long_documents(texts: list[str]) -> list[list[float]]:
 def embed_query(text: str) -> list[float]:
     """Embed a search query."""
     try:
-        vector: list[float] = _short().embed_query(text)
+        vector, timing = activity.query(lambda: _short().embed_query(text))
     except AnyEmbedError as exc:
         raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
+    _find_log.info(
+        "find: query embedded, wait_ms=%d run_ms=%d behind_batch=%s", timing.wait_ms, timing.run_ms, str(timing.behind_batch).lower()
+    )
     return vector
