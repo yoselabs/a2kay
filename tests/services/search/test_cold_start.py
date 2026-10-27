@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import pytest
 from fastmcp import Client
@@ -31,6 +31,26 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+
+
+#: The real functions, taken before the autouse fixture replaces them: one test drives them over a counting fake model.
+_REAL_EMBED_DOCUMENTS, _REAL_EMBED_QUERY = embed.embed_documents, embed.embed_query
+
+
+class _FakeLlama:
+    """What ``llama_cpp.Llama`` is to the embedder: loads are counted, a vocab-only load apart (no weights)."""
+
+    loads: ClassVar[list[int]] = []
+
+    def __init__(self, **kwargs: Any) -> None:
+        if not kwargs.get("vocab_only"):
+            self.loads.append(1)
+
+    def tokenize(self, text: bytes, add_bos: bool = True) -> list[int]:  # noqa: FBT002 — llama_cpp's signature
+        return list(range(min(len(text), 8)))
+
+    def embed(self, texts: list[str], normalize: bool = True) -> list[list[float]]:  # noqa: FBT002
+        return [[0.1] * embed.EMBED_DIM for _ in texts]
 
 
 def _no_model(*_args: object, **_kwargs: object) -> Any:
@@ -300,6 +320,54 @@ def test_with_nothing_pending_the_embedder_loads_without_the_settle(tmp_path: Pa
     _drive_until(make_search_warm_service(c, settle=60.0, tick=0.01), lambda: search_warm.status(search_warm.rerank_models()) == ready)
     assert len(queries) == 1  # a minute's settle, and the embedder is up inside the test's few seconds
     assert search_warm.status(search_warm.rerank_models()) == ready
+
+
+def test_the_embedder_loads_once_before_it_is_ready_even_when_every_vector_is_cached_and_a_find_loads_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from anyembed import LlamaCppEmbedder  # noqa: PLC0415 — this test alone builds one over a fake model
+
+    gguf = tmp_path / "model.gguf"
+    gguf.write_bytes(b"")
+    settings = {k: v for k, v in embed._SETTINGS.items() if k not in {"repo_id", "filename"}}
+    _FakeLlama.loads.clear()
+    for name, tokens in (("_embedder", 512), ("_long_embedder", embed.LONG_MAX_TOKENS)):
+        monkeypatch.setattr(
+            embed, name, LlamaCppEmbedder(model_id=embed.MODEL_NAME, path=gguf, max_tokens=tokens, loader=_FakeLlama, **settings)
+        )
+    monkeypatch.delenv(
+        embed.FAKE_MODELS_ENV
+    )  # the suite fakes models by env; this test counts loads of the real embedder over a fake Llama
+    monkeypatch.setattr(embed, "embed_documents", _REAL_EMBED_DOCUMENTS)
+    monkeypatch.setattr(embed, "embed_query", _REAL_EMBED_QUERY)
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
+    monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
+    c = _components(tmp_path)
+    models = search_warm.rerank_models()
+    # A first start embeds everything, which fills the embedding cache ...
+    _drive_until(
+        make_search_warm_service(c, settle=0.0, tick=0.01),
+        lambda: not c.search.pending(1) and search_warm.status(models)["state"] == "ready",
+    )
+    # ... then a restart that finds the same chunks pending takes every vector from it.
+    _ = c.search._conn.execute("UPDATE search_chunks SET emb = NULL")
+    for name in ("_embedder", "_long_embedder"):
+        getattr(embed, name).close()
+    _FakeLlama.loads.clear()
+    loads_when_ready: list[int] = []
+    polls: list[int] = []
+
+    def ready() -> bool:
+        polls.append(1)  # the first look comes before the service has started, with the first run's state
+        if len(polls) > 1 and search_warm.status(models)["embedder"] == "ready":
+            loads_when_ready.append(len(_FakeLlama.loads))
+        return bool(loads_when_ready)
+
+    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), ready)
+
+    assert loads_when_ready == [1]  # loaded through the throwaway query before health said ready
+    assert embed.embed_query("what is the quorvex relay")
+    assert len(_FakeLlama.loads) == 1  # the first find loads nothing
 
 
 def test_a_bulk_embed_pass_still_waits_out_the_settle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

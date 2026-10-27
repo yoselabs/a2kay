@@ -13,8 +13,9 @@ pays both instead, off the event loop and never before the MCP handshake:
    ``find`` that lands before either finishes keeps the fused order rather than wait
    (reranker-warmup). ``/healthz`` says ``ready`` for them when both are usable;
 3. embed the chunks that have none, ``EMBED_BATCH`` at a time: select on the loop, embed in a
-   thread holding nothing, store under the write guard. With nothing pending the embedder is
-   loaded at once, by one throwaway query, so the first ``find`` does not load it. Only when
+   thread holding nothing, store under the write guard. Whatever the batch was (none pending, or
+   every vector read back from the embedding cache, which loads no model), one throwaway query then
+   loads the embedder before it is called ready, so the first ``find`` loads nothing. Only when
    chunks are pending does the pass wait ``settle`` seconds first;
 4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
    embedding, and this is the only thing that fills them outside ``admin.reindex``.
@@ -131,8 +132,10 @@ class _EmbedderLog:
             log.info("warm-up: embedder loading")
         try:
             done = await embed_batch(components.search, components.write_scope)
-            if not (done or self.up):
-                # Nothing to embed, so no batch loaded the model: one throwaway query does, off the loop.
+            if not self.up:
+                # A batch may have loaded nothing (no chunk pending, or every vector read back from the
+                # embedding cache), so the model is loaded by one throwaway query, off the loop: ready
+                # means the first find loads nothing.
                 _ = await to_thread_joined(lambda: embed.embed_query(_WARM_QUERY))
                 self.up = True
                 _embedder_state = "ready"
@@ -147,10 +150,6 @@ class _EmbedderLog:
             _embedder_state = "failed"
             return 0
         self.failing = False
-        if done and not self.up:
-            self.up = True
-            _embedder_state = "ready"
-            log.info("warm-up: embedder ready in %.1fs", time.monotonic() - started)
         return done
 
 
