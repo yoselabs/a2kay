@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING
 
-from a2kay.core.sliced import run_sliced
+from a2kay.core.sliced import Breather, run_sliced
 from tests._helpers import run
 
 if TYPE_CHECKING:
@@ -82,3 +82,19 @@ def test_an_item_that_raises_leaves_the_slice_and_releases_the_lock() -> None:
 
 def test_nothing_to_do_still_returns() -> None:
     run(run_sliced([], lambda _: None))
+
+
+def test_a_breather_rests_after_its_work_time_and_not_before() -> None:
+    now = [0.0]
+    rests: list[float] = []
+
+    def rest(seconds: float) -> None:
+        rests.append(seconds)
+        now[0] += seconds
+
+    breather = Breather(work=1.0, rest=0.25, clock=lambda: now[0], sleep=rest)
+    for _ in range(5):  # each item costs 0.4 s of work
+        now[0] += 0.4
+        breather.tick()
+
+    assert rests == [0.25]  # after the third item (1.2 s of work); the next two total 0.8 s, short of another
