@@ -250,6 +250,27 @@ class Agent:
         total = 1_000_000 if chunks is None else chunks
         self.runner.run(embed_batch(self.c.search, self.c.write_scope, total))
 
+    def count_embeds(self) -> None:
+        """Count the texts the embedder computes (the hash one underneath): a text read back from the embed cache is not one."""
+        from a2kay.services.search import embed  # noqa: PLC0415 — the module is replaced per scenario
+
+        counts: list[str] = self.extra.setdefault("embedded", [])
+        for name in ("embed_documents", "embed_long_documents"):
+            real = getattr(embed, name)
+
+            def counting(texts: list[str], real: Any = real) -> Any:
+                counts.extend(texts)
+                return real(texts)
+
+            self.monkeypatch.setattr(embed, name, counting)
+
+    def embedded(self) -> int:
+        """How many texts the embedder computed since the last time this asked."""
+        counts: list[str] = self.extra["embedded"]
+        n = len(counts)
+        counts.clear()
+        return n
+
     def call(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> Any:
         """Call `tool` as `actor`; the result, or the refusal, becomes the one steps see.
 

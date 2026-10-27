@@ -203,6 +203,12 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the search index finishes building` | implemented | builds the cold index to the end (the build a refused text `find` began), as the warm service does in the background |
 | `the server stops while the search index builds` | implemented | stops the server (as `the server stops`) while the build a refused text `find` began still runs: the held build is let go just after the shutdown begins |
 | `the search index embeds {amount}` | implemented | the warm service's embedding pass over `one chunk` or `every chunk` of the built index (fake models) |
+| `the embedder counts the texts it computes` | implemented | wraps the embedder (the hash one underneath) with a counter; a text read back from the embed cache is not counted |
+| `the owner deletes the search index and keeps the embed cache` | implemented | stops the server and removes `search.sqlite` (and its WAL files); `embed-cache.sqlite` stays |
+| `the embed cache is emptied` | implemented | stops the server and removes `embed-cache.sqlite` |
+| `the embedding model is replaced by "{name}"` | implemented | stops the server and gives the index a different model name, so its built marker no longer matches |
+| `the chunk window is narrowed` | implemented | a smaller chunk size and overlap: the same notes now split into other chunk texts |
+| `the search index is rebuilt from the vault` | implemented | the index's own `build` over the vault, as a first start or a repair does |
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
@@ -243,6 +249,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | phrase | status | asserts |
 |---|---|---|
 | `the first result is "{ref}"` | implemented | the first `find` hit |
+| `the embedder computed {n} text(s) since the last check` | implemented | how many texts the counting embedder computed since the last such step (it resets the count); `computed nothing` is 0, `computed texts` is at least 1 |
+| `the search index and the embed cache are files in the config home, outside the vault` | implemented | both derived files exist under `$A2KAY_CONFIG_HOME`, the volume a container keeps, and not under the vault |
 | `nothing is found` | implemented | `find` returned no items |
 | `the section text contains "{text}"` | implemented | the last `read` body |
 | `the section text does not contain "{text}"` | implemented | the last `read` body |

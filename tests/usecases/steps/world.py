@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Any
 from pytest_bdd import given, parsers, when
 
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV
+from a2kay.services.search import chunk, embed
+from a2kay.services.search import index as search_index
 from tests._vault import install_fixture_plugin
 
 if TYPE_CHECKING:
@@ -72,9 +74,55 @@ def _index_built(agent: Agent) -> None:
     agent.warm_index()
 
 
+@given(parsers.re(r"the search index embeds (?P<amount>one chunk|every chunk)"))
 @when(parsers.re(r"the search index embeds (?P<amount>one chunk|every chunk)"))
 def _index_embeds(agent: Agent, amount: str) -> None:
     agent.embed(1 if amount == "one chunk" else None)
+
+
+@given("the embedder counts the texts it computes")
+def _embedder_counts(agent: Agent) -> None:
+    agent.count_embeds()
+
+
+@when("the owner deletes the search index and keeps the embed cache")
+def _delete_index(agent: Agent) -> None:
+    # The index file is derived: losing it (damage, a rebuild) must not cost the embeddings, which the cache holds.
+    layout = agent.c.layout
+    agent.stop()
+    for leftover in layout.search_db.parent.glob(f"{layout.search_db.name}*"):
+        leftover.unlink()
+    assert layout.embed_cache.exists()
+
+
+@when("the embed cache is emptied")
+def _empty_cache(agent: Agent) -> None:
+    layout = agent.c.layout
+    agent.stop()
+    for leftover in layout.embed_cache.parent.glob(f"{layout.embed_cache.name}*"):
+        leftover.unlink()
+
+
+@when(parsers.parse('the embedding model is replaced by "{name}"'))
+def _model_replaced(agent: Agent, name: str) -> None:
+    # The built marker names the model: a different model is a different index, so the server's next start rebuilds.
+    agent.stop()
+    agent.monkeypatch.setattr(embed, "MODEL_NAME", name)
+    marker = f"{name}:{embed.EMBED_DIM}:{search_index.SCHEMA_VERSION}:{search_index.FTS_CONFIG}"
+    agent.monkeypatch.setattr(search_index, "BUILT_MARKER", marker)
+
+
+@when("the chunk window is narrowed")
+def _window_narrowed(agent: Agent) -> None:
+    # A new chunking is new chunk texts: those, and only those, are new to the embedder.
+    agent.monkeypatch.setattr(chunk, "CHUNK_CHARS", 40)
+    agent.monkeypatch.setattr(chunk, "CHUNK_OVERLAP", 5)
+
+
+@when("the search index is rebuilt from the vault")
+def _index_rebuilt(agent: Agent) -> None:
+    out = agent.c.search.build(agent.vault, agent.c.ontology.schemas)
+    assert out is not None
 
 
 @given(parsers.parse('the owner removes the test plugin "{plugin}"'))

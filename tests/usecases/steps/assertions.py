@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from json_match import MISSING, as_text, compare, dig, matches
-from pytest_bdd import parsers, then
+from pytest_bdd import given, parsers, then
 
 from tests.usecases.steps.jobs import job_runs
 from tests.usecases.steps.owner import output_json, place_path
@@ -216,3 +218,31 @@ def _next_window(agent: Agent) -> None:
     before, now = agent.attachment_reads[-2:]
     end = int(str(before["lines"]).split("-")[-1])
     assert int(str(now["lines"]).split("-")[0]) == end + 1, f"{before['lines']} then {now['lines']}"
+
+
+@then(parsers.parse("the embedder computed {n:d} texts since the last check"))
+@then(parsers.parse("the embedder computed {n:d} text since the last check"))
+def _embedder_computed(agent: Agent, n: int) -> None:
+    got = agent.embedded()
+    assert got == n, got
+
+
+@then("the embedder computed nothing since the last check")
+def _embedder_computed_nothing(agent: Agent) -> None:
+    assert agent.embedded() == 0
+
+
+@given("the embedder computed texts since the last check")
+@then("the embedder computed texts since the last check")
+def _embedder_computed_some(agent: Agent) -> None:
+    assert agent.embedded() > 0
+
+
+@then("the search index and the embed cache are files in the config home, outside the vault")
+def _derived_in_config_home(agent: Agent) -> None:
+    layout = agent.c.layout
+    config = Path(os.environ["A2KAY_CONFIG_HOME"])
+    for derived in (layout.search_db, layout.embed_cache):
+        assert derived.is_file(), derived
+        assert derived.is_relative_to(config), derived
+        assert not derived.is_relative_to(agent.vault), derived
