@@ -448,13 +448,10 @@ class HttpServer:
         The model libraries (onnxruntime, llama.cpp) and FastMCP's first-request modules each hold the GIL
         while they load, so a find or the warm-up that imported them stalled the loop for every client
         (a2kay-6x01.48). Fake models load no library, so their stack is left out. A library that will not
-        import is reported and left to the warm-up, which fails loud where it is used."""
+        import is reported by ``preimport.load`` and left to the code that uses it, which fails loud there."""
         names = preimport.FIRST_REQUEST if models_faked() else (*preimport.MODEL_STACK, *preimport.FIRST_REQUEST)
         with self.readiness.stage("imports", "importing the model libraries and what the first request would"):
-            try:
-                await asyncio.to_thread(preimport.load, names)
-            except Exception:
-                logging.getLogger(STARTUP_LOGGER).exception("imports: failed; the warm-up imports it where it is used")
+            await asyncio.to_thread(preimport.load, names)
 
     async def _parse_tokenizers(self) -> None:
         """The ``tokenizers`` stage: parse the rerankers' tokenizers before any agent call can arrive.

@@ -15,7 +15,10 @@ because making ``ready`` wait for it would add seconds on a cold file.
 from __future__ import annotations
 
 import importlib
+import logging
 from typing import TYPE_CHECKING
+
+from a2kay.transport.stage_log import STARTUP_LOGGER
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -32,9 +35,18 @@ FIRST_REQUEST = (
 
 
 def load(names: Iterable[str]) -> None:
-    """Import each of ``names`` now (blocking); the first that cannot be imported raises."""
+    """Import each of ``names`` now (blocking), every one even when an earlier one fails.
+
+    A name that cannot be imported (a model library the install lacks) is logged once, with the rest, at
+    the end; startup never fails on it, and the code that needs the library fails loud where it uses it."""
+    failed: list[str] = []
     for name in names:
-        _ = importlib.import_module(name)
+        try:
+            _ = importlib.import_module(name)
+        except Exception as exc:  # noqa: BLE001 — any import failure is reported, none stops the others
+            failed.append(f"{name} ({exc})")
+    if failed:
+        logging.getLogger(STARTUP_LOGGER).warning("imports: not imported, left to the code that uses them: %s", "; ".join(failed))
 
 
 __all__ = ["FIRST_REQUEST", "MODEL_STACK", "load"]

@@ -372,7 +372,7 @@ _Avoid_: "open mode", "no-auth".
 
 ### readiness stage
 **What a starting server is still waiting for** before it can serve: cloning the vault, pulling
-models, indexing, or a conflict lock. `/healthz` names the stage and its progress, and answers
+models, importing the model libraries (`imports`), indexing, or a conflict lock. `/healthz` names the stage and its progress, and answers
 503 until none is left. Distinct from [Doctor](#doctor), which judges the vault's content, not
 whether the server is up. ADR 0066.
 

@@ -9,6 +9,7 @@ stage, in a thread, before it opens the vault.
 from __future__ import annotations
 
 import asyncio
+import logging
 import sys
 from typing import TYPE_CHECKING
 
@@ -17,6 +18,7 @@ import pytest
 from a2kay import serve
 from a2kay.transport import preimport
 from a2kay.transport.readiness import Readiness
+from a2kay.transport.stage_log import STARTUP_LOGGER
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,11 +34,28 @@ FIRST_REQUEST = (
 
 
 def test_every_module_a_first_request_imported_is_loaded_by_the_preimport() -> None:
+    for name in MODEL_STACK:
+        _ = pytest.importorskip(name)  # an install without the model extra has nothing to preload
     preimport.load(preimport.MODEL_STACK + preimport.FIRST_REQUEST)
 
     assert set(MODEL_STACK) <= set(preimport.MODEL_STACK)
     assert set(FIRST_REQUEST) <= set(preimport.FIRST_REQUEST)
     assert [name for name in (*MODEL_STACK, *FIRST_REQUEST) if name not in sys.modules] == []
+
+
+def test_a_module_that_will_not_import_does_not_stop_the_ones_after_it(caplog: pytest.LogCaptureFixture) -> None:
+    present = "fastmcp.server.tasks.handlers"
+    sys.modules.pop(present, None)
+    names = ("a2kay_absent_library_one", present, "a2kay_absent_library_two")
+
+    with caplog.at_level(logging.WARNING, logger=STARTUP_LOGGER):
+        preimport.load(names)  # startup survives: nothing is raised
+
+    assert present in sys.modules
+    reports = [r.getMessage() for r in caplog.records]
+    assert len(reports) == 1  # once, for all of them
+    assert "a2kay_absent_library_one" in reports[0]
+    assert "a2kay_absent_library_two" in reports[0]
 
 
 @pytest.mark.parametrize(
