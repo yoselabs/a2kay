@@ -329,41 +329,43 @@ class GraphRouter(verb.Router):
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
             raise InvalidArgumentError(msg, details={"argument": "limit", "value": limit})
-        visibility = await visibility_for(sensitive)
-        texts = _phrasings(text)
-        vectors: list[list[float] | None] = []
-        if texts:
-            # The index reads (the built marker, whether a vector is wanted) run in a thread, like the rest of the find (a2kay-6x01.48).
-            wants = await self._retrieval.require_built(self._guard, texts)
-            # Embed only a word text over embedded chunks, and off the loop: an id, date or
-            # phrase is matched whole and never loads the model.
-            for phrasing, wanted in zip(texts, wants, strict=True):
-                vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
-        page = await self._retrieval.page(
-            schemas=self._validation.schemas(),
-            text=texts[0] if texts else None,
-            type_=type_,
-            parent=parent,
-            backlinks_of=backlinks_of,
-            outgoing_of=outgoing_of,
-            edge=edge,
-            where=where,
-            aspect=aspect,
-            aspects=self._validation.aspects().keys(),
-            order=order,
-            counts=counts,
-            fields=fields,
-            limit=limit if limit is not None else (_TEXT_LIMIT if texts else _LIST_LIMIT),
-            cursor=cursor,
-            transitive=transitive,
-            query_vector=vectors[0] if vectors else None,
-            phrasings=texts[1:],
-            phrasing_vectors=vectors[1:],
-            compact=rows == "compact",
-            visibility=visibility,
-        )
-        note_exposed([(row.ref, row.sensitivity) for row in page.items])
-        return page
+        # The background embedding pass waits while a find runs, the query's own embedding included (ADR 0073).
+        with self._retrieval.finds.running():
+            visibility = await visibility_for(sensitive)
+            texts = _phrasings(text)
+            vectors: list[list[float] | None] = []
+            if texts:
+                # The index reads (the built marker, whether a vector is wanted) run in a thread, like the rest of the find (a2kay-6x01.48).
+                wants = await self._retrieval.require_built(self._guard, texts)
+                # Embed only a word text over embedded chunks, and off the loop: an id, date or
+                # phrase is matched whole and never loads the model.
+                for phrasing, wanted in zip(texts, wants, strict=True):
+                    vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
+            page = await self._retrieval.page(
+                schemas=self._validation.schemas(),
+                text=texts[0] if texts else None,
+                type_=type_,
+                parent=parent,
+                backlinks_of=backlinks_of,
+                outgoing_of=outgoing_of,
+                edge=edge,
+                where=where,
+                aspect=aspect,
+                aspects=self._validation.aspects().keys(),
+                order=order,
+                counts=counts,
+                fields=fields,
+                limit=limit if limit is not None else (_TEXT_LIMIT if texts else _LIST_LIMIT),
+                cursor=cursor,
+                transitive=transitive,
+                query_vector=vectors[0] if vectors else None,
+                phrasings=texts[1:],
+                phrasing_vectors=vectors[1:],
+                compact=rows == "compact",
+                visibility=visibility,
+            )
+            note_exposed([(row.ref, row.sensitivity) for row in page.items])
+            return page
 
     async def _ask_each(self, queries: Sequence[object], defaults: Mapping[str, Any]) -> FindBatchResult:
         """``find(queries=…)``: each question an ordinary find of its own, one after another (the pipeline is

@@ -12,7 +12,8 @@ pays both instead, off the event loop and never before the MCP handshake:
    import, so they do not wait for ``settle``; the service claims both from its start, and a
    ``find`` that lands before either finishes keeps the fused order rather than wait
    (reranker-warmup). ``/healthz`` says ``ready`` for them when both are usable;
-3. embed the chunks that have none, ``EMBED_BATCH`` at a time: select on the loop, embed in a
+3. embed the chunks that have none, ``BACKGROUND_BATCH`` at a time, each only once no find runs and ``GRACE`` seconds
+   have passed since the last one (a batch already in flight finishes): select on the loop, embed in a
    thread holding nothing, store under the write guard. Whatever the batch was (none pending, or
    every vector read back from the embedding cache, which loads no model), one throwaway query then
    loads the embedder before it is called ready, so the first ``find`` loads nothing. Only when
@@ -38,7 +39,6 @@ from async_scope import to_thread_joined
 
 from a2kay.services.search import embed, rerank
 from a2kay.services.search.fuzzy import SETTINGS
-from a2kay.services.search.index import EMBED_BATCH
 
 #: The logger the startup speaks through (``a2kay.transport.stage_log.STARTUP_LOGGER``): serve gives it a handler.
 _STARTUP = "a2kay.startup"
@@ -57,6 +57,10 @@ _WARM_QUERY = "what did Robin Vale decide about the Acme renewal"
 
 SETTLE = 30.0
 TICK = 5.0
+#: Chunks per background batch: llama.cpp's throughput does not depend on it, and a find waits at most one batch (ADR 0073).
+BACKGROUND_BATCH = 2
+#: Seconds after the last find ends before the pass starts a batch again, so a follow-up find does not wait behind one.
+GRACE = 2.0
 
 #: Where the embedder's warm-up stands, for :func:`status`: ``warming`` until the model is usable.
 _embedder_state = "warming"
@@ -71,7 +75,7 @@ class _WarmComponents(Protocol):
     def write_scope(self) -> WriteScope: ...
 
 
-async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = EMBED_BATCH) -> int:
+async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = BACKGROUND_BATCH) -> int:
     """Embed up to ``batch`` pending chunks; returns how many were pending.
 
     The model loads (on the first call) and the vectors are computed — or read back from the
@@ -154,7 +158,7 @@ class _EmbedderLog:
 
 
 def make_search_warm_service(
-    components: _WarmComponents, *, settle: float | None = None, tick: float | None = None
+    components: _WarmComponents, *, settle: float | None = None, tick: float | None = None, grace: float | None = None
 ) -> Callable[[Any], Coroutine[Any, Any, None]]:
     """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
 
@@ -184,6 +188,8 @@ def make_search_warm_service(
             await asyncio.sleep(SETTLE if settle is None else settle)
         embedder = _EmbedderLog()
         while True:
+            # Polite: a find in flight, or one that just ended, goes first (a batch under way finishes).
+            await components.retrieval.finds.quiet(GRACE if grace is None else grace)
             done = await embedder.pass_(components)
             if not done:
                 await asyncio.sleep(TICK if tick is None else tick)
@@ -191,4 +197,14 @@ def make_search_warm_service(
     return service
 
 
-__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service", "rerank_models", "status", "warm_reranker"]
+__all__ = [
+    "BACKGROUND_BATCH",
+    "GRACE",
+    "SETTLE",
+    "TICK",
+    "embed_batch",
+    "make_search_warm_service",
+    "rerank_models",
+    "status",
+    "warm_reranker",
+]

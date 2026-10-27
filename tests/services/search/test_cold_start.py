@@ -20,6 +20,7 @@ from a2kay.core.sensitivity import FULL
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
 from a2kay.services import search_warm
+from a2kay.services.find_gate import FindGate
 from a2kay.services.search import embed, rerank
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search_warm import make_search_warm_service
@@ -507,3 +508,128 @@ def test_another_verb_completes_while_a_cold_search_builds(tmp_path: Path, block
 
     assert search_was_running is True
     assert refs == [_OLDER]
+
+
+# The polite pass (ADR 0073) --------------------------------------------------
+
+
+def test_the_background_pass_defaults_to_small_batches_and_half_the_cores(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert search_warm.BACKGROUND_BATCH == 2
+    for cpus, threads in ((1, 1), (2, 1), (8, 4), (9, 4)):
+        monkeypatch.setattr("os.cpu_count", lambda cpus=cpus: cpus)
+        assert embed.embed_threads() == threads
+    monkeypatch.setattr("os.cpu_count", lambda: None)
+    assert embed.embed_threads() == 1
+
+
+def test_the_embedder_loads_with_its_threads_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[dict[str, Any]] = []
+    fake = type("Llama", (), {"__init__": lambda _self, **kw: seen.append(kw)})
+    monkeypatch.setattr("llama_cpp.Llama", fake)
+    monkeypatch.setattr("os.cpu_count", lambda: 8)
+    embed._llama(model_path="m", embedding=True)
+    embed._llama(model_path="m", vocab_only=True)
+    assert (seen[0]["n_threads"], seen[0]["n_threads_batch"]) == (4, 4)  # both: n_threads_batch would take every core
+    assert "n_threads" not in seen[1]  # a vocabulary-only load computes nothing
+
+
+def test_the_find_gate_waits_out_a_running_find_and_the_grace_after_it() -> None:
+    now = [100.0]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    gate = FindGate(clock=lambda: now[0], sleep=sleep)
+
+    async def _drive() -> None:
+        await gate.quiet(2.0)  # never a find: no wait at all
+        assert slept == []
+        with gate.running():
+            with gate.running():  # two finds at once
+                assert gate.active == 2
+            waiting = asyncio.create_task(gate.quiet(2.0))
+            for _ in range(5):
+                await asyncio.sleep(0)
+            assert not waiting.done()  # one is still running
+        await waiting
+        assert slept == [2.0]  # the grace, counted from when the last one ended
+        assert gate.active == 0
+
+    run(_drive())
+
+
+def _three_pending(tmp_path: Path) -> Components:
+    c = _components(tmp_path)
+    for i in range(3):
+        _create(c, str(i + 1), f"quorvex body {i}")
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    assert c.search.pending(100)
+    return c
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _three_pending(tmp_path)
+    batches: list[int] = []
+
+    def documents(texts: list[str]) -> list[list[float]]:
+        batches.append(len(texts))
+        return _fake_documents(texts)
+
+    monkeypatch.setattr(embed, "embed_documents", documents)
+    real_quiet = c.retrieval.finds.quiet
+    find = c.retrieval.finds.running()
+    at_gate = asyncio.Event()
+    started: list[bool] = []
+
+    async def quiet(grace: float) -> None:
+        if len(batches) == 1 and not started:  # the pass is mid-queue: a find starts now
+            find.__enter__()
+            started.append(True)
+        if started:
+            at_gate.set()  # the pass reached the gate with the find running
+        await real_quiet(grace)
+
+    monkeypatch.setattr(c.retrieval.finds, "quiet", quiet)
+
+    async def _drive() -> None:
+        task = asyncio.create_task(make_search_warm_service(c, settle=0.0, tick=0.01, grace=0.0)(None))
+        try:
+            await asyncio.wait_for(at_gate.wait(), 30)
+            for _ in range(50):
+                await asyncio.sleep(0)
+            assert batches == [2]  # the batch in flight finished; no new one began while the find ran
+            find.__exit__(None, None, None)
+            for _ in range(500):
+                if not c.search.pending(1):
+                    break
+                await asyncio.sleep(0.01)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(_drive())
+    assert not c.search.pending(1)
+    assert max(batches) <= search_warm.BACKGROUND_BATCH  # the rest follow, small
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_real_find_runs_inside_the_gate_and_says_semantic_partial_while_chunks_are_pending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c = _three_pending(tmp_path)
+    run(search_warm.embed_batch(c.search, c.write_scope))  # one batch in: some chunks have vectors, some still wait
+    during: list[int] = []
+
+    def query(text: str) -> list[float]:
+        during.append(c.retrieval.finds.active)  # the find's own query embedding runs inside the gate
+        return _fake_vector(text)
+
+    monkeypatch.setattr(embed, "embed_query", query)
+    page = run(c.graph_router.query(text="quorvex"))
+    assert page.semantic == "partial"
+    assert during
+    assert set(during) == {1}
+    assert c.retrieval.finds.active == 0  # and the gate is open again when the find is over

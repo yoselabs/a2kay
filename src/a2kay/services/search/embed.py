@@ -46,6 +46,22 @@ DOCUMENT_PREFIX = "title: none | text: "
 #: out near 1,200 tokens (a dense markdown table), so this covers every chunk with room left.
 LONG_MAX_TOKENS = 2048
 
+
+def embed_threads() -> int:
+    """Threads the embedder computes with: half the CPUs, at least one, so the rerankers and a find keep the rest
+    (ADR 0073). The wheel would take all of them for a batch, and spin-wait against the rerankers."""
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def _llama(**kwargs: Any) -> Any:
+    """``llama_cpp.Llama`` with its threads capped (``n_threads_batch`` defaults to every core, and embedding is a batch)."""
+    from llama_cpp import Llama  # noqa: PLC0415 — heavy, lazy
+
+    if not kwargs.get("vocab_only"):
+        kwargs |= {"n_threads": embed_threads(), "n_threads_batch": embed_threads()}
+    return Llama(**kwargs)
+
+
 _SETTINGS: dict[str, Any] = {
     "dim": EMBED_DIM,
     "repo_id": GGUF_REPO,
@@ -57,10 +73,10 @@ _SETTINGS: dict[str, Any] = {
 #: Typed loosely so the retrieval eval can swap in a candidate with the same two methods.
 #: Its 512-token limit keeps one sequence per decode at the size most chunks fit: a larger
 #: limit slows every chunk on Metal, so only the few longer ones pay for it.
-_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, **_SETTINGS)
+_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, loader=_llama, **_SETTINGS)
 #: The same model with the longer limit, loaded only when a document is over the short one.
 #: A text both read whole gets the same vector from either, so both cache under `MODEL_NAME`.
-_long_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, max_tokens=LONG_MAX_TOKENS, **_SETTINGS)
+_long_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, max_tokens=LONG_MAX_TOKENS, loader=_llama, **_SETTINGS)
 
 _log = logging.getLogger(__name__)
 

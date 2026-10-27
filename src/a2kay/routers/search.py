@@ -68,20 +68,21 @@ class SearchRouter(verb.Router):
         counts the name and text matches. ``kinds`` keeps only those kinds; ``mode="lex"``
         is an any-word keyword ranking.
         """
-        await self._retrieval.ensure_search(self._guard)
-        # Embed only a word query over embedded chunks, and off the loop: an id, date or
-        # phrase is matched whole, and while serve is still warming there is nothing to
-        # rank a vector against, so neither loads the model.
-        wanted = await to_thread_joined(lambda: wants_vector(self._store, query, mode))
-        vector = await to_thread_joined(lambda: embed.embed_query(query)) if wanted else None
-        # A job (the evidence matcher) sees normal only; the CLI everything (entity-sensitivity D6).
-        visibility = base_visibility(current_call())
+        with self._retrieval.finds.running():  # the background embedding pass waits while a search runs (ADR 0073)
+            await self._retrieval.ensure_search(self._guard)
+            # Embed only a word query over embedded chunks, and off the loop: an id, date or
+            # phrase is matched whole, and while serve is still warming there is nothing to
+            # rank a vector against, so neither loads the model.
+            wanted = await to_thread_joined(lambda: wants_vector(self._store, query, mode))
+            vector = await to_thread_joined(lambda: embed.embed_query(query)) if wanted else None
+            # A job (the evidence matcher) sees normal only; the CLI everything (entity-sensitivity D6).
+            visibility = base_visibility(current_call())
 
-        def rank() -> SearchPage:
-            found = self._retrieval.search(query, limit, kinds=kinds, mode=mode, query_vector=vector, visibility=visibility)
-            return SearchPage(items=self._retrieval.hits(found.hits, visibility=visibility), next_cursor=None, total=found.total)
+            def rank() -> SearchPage:
+                found = self._retrieval.search(query, limit, kinds=kinds, mode=mode, query_vector=vector, visibility=visibility)
+                return SearchPage(items=self._retrieval.hits(found.hits, visibility=visibility), next_cursor=None, total=found.total)
 
-        return await to_thread_joined(rank)
+            return await to_thread_joined(rank)
 
     tools = (search,)
 

@@ -47,6 +47,7 @@ from a2kay.core.uri import parse_anchor, resolution_key
 from a2kay.services import addressing
 from a2kay.services.addressing import ref_of
 from a2kay.services.asks import ASK_KIND
+from a2kay.services.find_gate import FindGate
 from a2kay.services.graph_leg import GraphLeg
 from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
@@ -131,6 +132,8 @@ class Retrieval:
         #: The build running now, shared by whoever asks for the index meanwhile; and how far it is.
         self._build: asyncio.Task[None] | None = None
         self._progress: tuple[int, int] | None = None
+        #: The finds running, which the background embedding pass waits out (ADR 0073).
+        self.finds = FindGate()
 
     # --- paged node queries -----------------------------------------------
 
