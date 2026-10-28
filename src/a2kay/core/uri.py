@@ -138,10 +138,19 @@ def resolution_key(text: str) -> str:
     return f"{anchor.type}/{anchor.id}"
 
 
+#: The kind of the owner's identity kernel; never a link target by name.
+IDENTITY_KIND = "profile"
+
+
 def node_keys(type_: str, id_: str, title: str | None, aliases: Iterable[str] = (), legal_name: str | None = None) -> frozenset[str]:
     """Every key a node answers to: its ``type/id``, its id, title, aliases and legal name.
 
     Each goes through :func:`resolution_key`, the same function a link's text does.
+
+    The identity profile answers only to its address and id (``profile/me``, ``me``): it carries the owner's name
+    like the owner's person entity does, and a link by that name means the person.
     """
+    if type_ == IDENTITY_KIND:
+        return frozenset(resolution_key(r) for r in (f"{type_}/{id_}", id_))
     raw = [f"{type_}/{id_}", id_, title, *aliases, legal_name]
     return frozenset(resolution_key(r) for r in raw if isinstance(r, str) and r.strip())

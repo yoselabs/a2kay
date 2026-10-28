@@ -73,3 +73,18 @@ Feature: Open an entity by an old code or a name
     When the agent reads "Acme"
     Then the call is refused with "ambiguous_ref"
     And the refusal suggests "person/51, project/50"
+
+  # The owner's person entity and the identity profile carry one name; a link by that name means the person.
+  Scenario: The identity profile answers only to its address, so its name opens the person
+    Given a person "Ada Quill" with:
+      """
+      {"id": "7"}
+      """
+    And a profile "Ada Quill" with id "me" and body:
+      """
+      Runs the ops team.
+      """
+    When the agent reads "Ada Quill"
+    Then the result field "ref" is "person/7"
+    When the agent reads "profile/me"
+    Then the result field "ref" is "profile/me"
