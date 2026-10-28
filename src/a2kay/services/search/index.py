@@ -172,6 +172,9 @@ class Pending:
     text: str
 
 
+#: Texts read from the embedding cache per call in a restore: a rest falls between two calls.
+_CACHE_READ = 100
+
 #: How a chunk groups into a hit: its entity, or its file when it has none.
 _GROUP = "coalesce(c.node_uri, c.file)"
 
@@ -576,18 +579,18 @@ class SearchStore:
 
     # --- embeddings, filled after the lexical build ------------------------
 
-    def pending(self, limit: int) -> list[Pending]:
+    def pending(self, limit: int, offset: int = 0) -> list[Pending]:
         """Up to ``limit`` chunks that have no embedding yet, in :data:`EMBED_ORDER`, each
-        with the text to embed."""
+        with the text to embed; ``offset`` steps over that many first (the ones a cache read left pending)."""
         if not self._table_exists():
             return []
         skip = self._skipping()
         rows = self._rows(
             f"WITH todo AS (SELECT cid, {EMBED_ORDER} AS rank, recency FROM search_chunks WHERE emb IS NULL{skip} "  # noqa: S608 — constants only
-            f"ORDER BY {EMBED_ORDER}, {EMBED_RECENCY}, cid LIMIT ?) "
+            f"ORDER BY {EMBED_ORDER}, {EMBED_RECENCY}, cid LIMIT ? OFFSET ?) "
             f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} "
             "JOIN todo ON todo.cid = c.cid ORDER BY todo.rank, todo.recency DESC, c.cid",
-            [*self._skipped_params(), limit],
+            [*self._skipped_params(), limit, offset],
         )
         return [_pending(r) for r in rows]
 
@@ -617,6 +620,27 @@ class SearchStore:
             for i, vector in zip(picked, vectors, strict=True):
                 out[i] = vector
         return out
+
+    def cached_vectors(
+        self, limit: int, offset: int = 0, breather: Breather | None = None
+    ) -> tuple[int, list[tuple[int, str, list[float]]]]:
+        """Read the embedding cache for the next ``limit`` pending chunks (after ``offset``): how many chunks were looked
+        at, and ``(cid, text, vector)`` for each the cache holds. Computes nothing and loads no model; safe in a worker
+        thread. The rows go to :meth:`fill`, which lands each only on the text it was read for."""
+        if self.cache is None:
+            return 0, []
+        todo = self.pending(limit, offset)
+        rows: list[tuple[int, str, list[float]]] = []
+        for i in range(0, len(todo), _CACHE_READ):
+            part = todo[i : i + _CACHE_READ]
+            rows += [
+                (p.cid, p.text, vector)
+                for p, vector in zip(part, self.cache.get(embed.MODEL_NAME, [p.text for p in part]), strict=True)
+                if vector is not None
+            ]
+            if breather is not None:
+                breather.tick()  # unpacking vectors is pure Python holding the GIL: rest between reads so the loop answers
+        return len(todo), rows
 
     def settle_cache(self) -> int:
         """After the first full pass over a build, drop the cached vectors that pass did not

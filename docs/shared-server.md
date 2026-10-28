@@ -225,7 +225,7 @@ model pull, index) has 15 minutes before a failing check counts.
 
 The `search` block says how much of the index is embedded (ADR 0073), and is always there, zeroed until the first count:
 `search.coverage` is `total`, `embedded`, `pending`, `skipped` (chunks of a kind in `embed_skip`), `percent`
-(embedded of embedded plus pending), `pass` (`waiting`, `embedding`, `yielding` to a find, `idle`), `batch_in_flight`,
+(embedded of embedded plus pending), `pass` (`waiting`, `restoring` cached vectors in bulk after a rebuild, `embedding`, `yielding` to a find, `idle`), `batch_in_flight`,
 `last_batch_at` and `last_query` (`wait_ms`, `run_ms`, `behind_batch`: how long the last find's query embedding waited
 behind a batch; approximate). The counts are a snapshot taken after each batch, so a count may lag a write by up to a
 minute. `a2kay status` prints one line of it, and the log says `embedding: n of m` every minute.

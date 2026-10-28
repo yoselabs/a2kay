@@ -39,13 +39,19 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    the vectors, which come back from the embed cache (version 9 added `recency`). The guard scenario
    `restart_and_edit_embed_only_what_changed.feature` pins it.
 2. **Text search first, semantic said honestly.** The lexical index is built before anything is
-   embedded (~1 min at 131k chunks) and `find` answers from it at once; a page says `semantic: off`, then
+   embedded and `find` answers from it at once; a page says `semantic: off`, then
    `partial`, and nothing once whole. `/healthz` stays 200 while the pass runs and, with the stage log,
    reports embedded of total, the rate and an estimate.
    Built (a2kay-6x01.35.5): `/healthz` `search.coverage` carries `total`, `embedded`, `pending`, `skipped` (by `embed_skip`),
-   `percent`, `pass` (`waiting`, `embedding`, `yielding`, `idle`), `batch_in_flight`, `last_batch_at` and `last_query`
+   `percent`, `pass` (`waiting`, `restoring`, `embedding`, `yielding`, `idle`), `batch_in_flight`, `last_batch_at` and `last_query`
    (`wait_ms`, `run_ms`, `behind_batch`: the embedder runs one call at a time, so a find's query waits for a batch in flight);
    `a2kay status` prints one line of it, and the log says `embedding: n of m` every 60 s and `find: query embedded` per query.
+   Built (restore phase): after a rebuild whose embed cache survived, the vectors the cache holds are put back in bulk before the
+   polite pass: `RESTORE_SLICE` (1,000) chunks per step, read from the cache in a worker thread (resting between reads), stored in
+   one transaction under the write guard, a running find first, the loop yielded between steps; `pass` says `restoring`. A cache hit
+   needs no model, so it does not wait out the settle, the batch of 2 or the grace. Chunks the cache lacks fall through to the
+   polite pass below. Measured, 131,558 chunks all cached: the Mac's polite loop took ~9.7 min (~230 chunks/s); the restore 73 s (~1,800 chunks/s) on a free CPU,
+   2.3 min with a find every 3 s (this box, 8 CPUs; the old loop ran 122 chunks/s under the same finds).
 3. **The first full pass is background work and runs polite.** Batch of 2 (throughput does not depend on
    batch for llama.cpp), embedding threads set to half the CPUs (`n_threads` and `n_threads_batch`; the
    wheel defaults the latter to all of them), and the pass sleeps between batches while a find is in

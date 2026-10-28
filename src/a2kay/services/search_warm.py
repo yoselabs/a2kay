@@ -12,15 +12,18 @@ pays both instead, off the event loop and never before the MCP handshake:
    import, so they do not wait for ``settle``; the service claims both from its start, and a
    ``find`` that lands before either finishes keeps the fused order rather than wait
    (reranker-warmup). ``/healthz`` says ``ready`` for them when both are usable;
-3. embed the chunks that have none, ``BACKGROUND_BATCH`` at a time, each only once no find runs and ``GRACE`` seconds
+3. restore the vectors the embedding cache holds for chunks that have none, in bulk (``RESTORE_SLICE`` chunks a step, read in a
+   thread, stored in one transaction under the write guard, a find going first): a cache hit costs no model, so a rebuilt index
+   whose cache survived is whole in minutes, not at the polite pass's two chunks a turn (ADR 0073);
+4. embed the chunks that still have none, ``BACKGROUND_BATCH`` at a time, each only once no find runs and ``GRACE`` seconds
    have passed since the last one (a batch already in flight finishes): select on the loop, embed in a
    thread holding nothing, store under the write guard. Whatever the batch was (none pending, or
    every vector read back from the embedding cache, which loads no model), one throwaway query then
    loads the embedder before it is called ready, so the first ``find`` loads nothing. Only when
    chunks are pending does the pass wait ``settle`` seconds first;
-4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
+5. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
    embedding, and this is the only thing that fills them outside ``admin.reindex``;
-5. while idle, every :func:`keep_warm_every` seconds with no find in that long, touch what a find reads: one
+6. while idle, every :func:`keep_warm_every` seconds with no find in that long, touch what a find reads: one
    query embedding, one short pair per reranker, one scan of the vectors and one keyword read. An idle
    laptop swaps or evicts the models' memory and the index's cache, and the first find after twenty
    minutes then paid 13-14 s to bring it back (a2kay-6x01.56). ``A2KAY_KEEP_WARM=off`` stops it.
@@ -41,11 +44,13 @@ import os
 import sqlite3
 import time
 from datetime import UTC, datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
 
 from async_scope import to_thread_joined
 
 from a2kay.core.sensitivity import FULL
+from a2kay.core.sliced import Breather
 from a2kay.services.search import embed, rerank
 from a2kay.services.search.fuzzy import SETTINGS
 
@@ -70,6 +75,9 @@ TICK = 5.0
 BACKGROUND_BATCH = 2
 #: Seconds after the last find ends before the pass starts a batch again, so a follow-up find does not wait behind one.
 GRACE = 2.0
+#: Chunks per step of the cache restore: one cache read and one write transaction. Small enough that the guard is held
+#: for tens of milliseconds, large enough that 131k chunks are about a hundred transactions.
+RESTORE_SLICE = 1000
 
 #: Seconds between two ``embedding n of m`` lines in the startup log.
 LOG_EVERY = 60.0
@@ -122,7 +130,8 @@ SKIPPED_EVERY = 60.0
 class _Pass:
     """What the background pass is doing, for ``/healthz`` (one per process, like the embedder's state).
 
-    ``phase``: ``waiting`` (before its first batch, the settle window), ``embedding``, ``yielding`` (held back by a find,
+    ``phase``: ``waiting`` (before its first batch, the settle window), ``restoring`` (cached vectors going back in bulk),
+    ``embedding``, ``yielding`` (held back by a find,
     or the grace after one), ``idle`` (nothing pending). ``coverage`` is a snapshot of the counts, replaced whole (so the
     five numbers in it agree with each other); ``phase``, ``last_batch`` and the embedder's ``batch_in_flight`` are separate
     reads taken when ``/healthz`` answers and may be a moment apart from it. A refresh is two indexed ``COUNT``s off the
@@ -208,6 +217,38 @@ async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = BACKGR
     async with scope.guard:
         store.fill([(p.cid, p.text, vectors[i]) for i, p in enumerate(todo)])
     return len(todo)
+
+
+async def restore_cached(components: _WarmComponents, grace: float) -> None:
+    """Put back every vector the embedding cache holds, before the polite pass: a failure is logged, the pass goes on.
+
+    Steps of :data:`RESTORE_SLICE` chunks: one cache read in a thread, one write transaction under the guard, the loop yielded
+    between steps, and a running find (or the grace after it) first. A chunk the cache lacks stays pending, and the next read
+    steps over it."""
+    store = components.search
+    if store.cache is None or not store.pending(1):
+        return
+    _pass.phase = "restoring"
+    log.info("warm-up: restoring cached vectors, %d chunks a step", RESTORE_SLICE)
+    started, misses, restored = time.monotonic(), 0, 0
+    try:
+        while True:
+            await components.retrieval.finds.quiet(grace)
+            looked, rows = await to_thread_joined(partial(store.cached_vectors, RESTORE_SLICE, misses, Breather()))
+            if rows:
+                async with components.write_scope.guard:
+                    await to_thread_joined(partial(store.fill, rows))
+            misses, restored = misses + looked - len(rows), restored + len(rows)
+            _ = await _pass.refresh(store)
+            if looked < RESTORE_SLICE:
+                break
+            await asyncio.sleep(0)
+    except Exception:
+        log.exception("warm-up: restoring cached vectors failed; the pass embeds what is left")
+    else:
+        log.info("warm-up: restored %d cached vectors in %.1fs; %d need the model", restored, time.monotonic() - started, misses)
+    finally:
+        _pass.phase = "waiting"
 
 
 async def warm_reranker(model: str) -> None:
@@ -406,6 +447,7 @@ def make_search_warm_service(
         _ = await _pass.refresh(components.search)  # what the owner sees from the first second, before the settle window
         for model in models:
             await warm_reranker(model)
+        await restore_cached(components, GRACE if grace is None else grace)
         if components.search.pending(1):
             # A bulk pass is ahead: its import and batches hold the GIL, so it waits out the settle.
             log.info("warm-up: embedder starts in %.0fs", SETTLE if settle is None else settle)
@@ -436,6 +478,7 @@ __all__ = [
     "KEEP_WARM_ENV",
     "KEEP_WARM_EVERY",
     "KEEP_WARM_FLOOR",
+    "RESTORE_SLICE",
     "SETTLE",
     "TICK",
     "embed_batch",
@@ -443,6 +486,7 @@ __all__ = [
     "make_search_warm_service",
     "rerank_models",
     "reset_state",
+    "restore_cached",
     "status",
     "touch",
     "warm_reranker",

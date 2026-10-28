@@ -49,7 +49,8 @@ command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vaul
 
 **Embedding coverage.** How much of the search index has a vector: `search.coverage` on `/healthz` (`total`, `embedded`,
 `pending`, `skipped` by `embed_skip`, `percent`, the background `pass`, `batch_in_flight`, `last_query`) and one line in
-`a2kay status`; a find says only `semantic` (`off`, `partial`). Code: `Coverage`, `SearchStore.coverage`, `search_warm.status`.
+`a2kay status`; a find says only `semantic` (`off`, `partial`). The `pass` is `restoring` while cached vectors go back in
+bulk (no model), then `embedding`. Code: `Coverage`, `SearchStore.coverage`, `search_warm.status`.
 
 **Find stage line.** One INFO line per find on the `a2kay.startup` logger, `find: stages embed_ms= fts_ms= vector_ms= fuse_ms= graph_ms=
 rerank1_docs= rerank1_ms= rerank2_docs= rerank2_ms= enrich_ms= other_ms= total_ms=`: where the time went; `other_ms` is what no stage
