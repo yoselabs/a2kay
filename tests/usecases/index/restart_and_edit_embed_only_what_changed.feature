@@ -125,3 +125,25 @@ Feature: A restart embeds nothing and an edit embeds only what changed
     When the search index is rebuilt from the vault
     And the search index embeds every chunk
     Then the embedder computed nothing since the last check
+
+  Scenario: Losing only the embed cache changes nothing the agent sees, the vectors being in the index
+    When the embed cache is emptied
+    And the server starts
+    And the agent finds "tide tables"
+    Then the first result is "doc/20"
+    And the result field "semantic" is not set
+    When the search index embeds every chunk
+    Then the embedder computed nothing since the last check
+
+  Scenario: Losing the embed cache and the index leaves find lexical at once, and the vectors are computed again in the background
+    When the embed cache is emptied
+    And the owner deletes the search index and keeps the embed cache
+    And the server starts
+    And the agent finds "tide tables"
+    Then the first result is "doc/20"
+    And the result field "semantic" is "off"
+    When the search index embeds every chunk
+    Then the embedder computed texts since the last check
+    When the agent finds "tide tables"
+    Then the first result is "doc/20"
+    And the result field "semantic" is not set

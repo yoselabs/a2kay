@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import io
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -201,14 +203,14 @@ _LFS_POINTER = "version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsi
     parsers.re(
         r"the "
         + _PLACE
-        + r' file "(?P<path>[^"]+)" is (?P<state>deleted|corrupted|over the size cap|still being written|a git-lfs pointer)'
+        + r' file "(?P<path>[^"]+)" is (?P<state>deleted|corrupted|truncated|over the size cap|still being written|a git-lfs pointer)'
     )
 )
 @when(
     parsers.re(
         r"the "
         + _PLACE
-        + r' file "(?P<path>[^"]+)" is (?P<state>deleted|corrupted|over the size cap|still being written|a git-lfs pointer)'
+        + r' file "(?P<path>[^"]+)" is (?P<state>deleted|corrupted|truncated|over the size cap|still being written|a git-lfs pointer)'
     )
 )
 def _file_state(agent: Agent, place: str, path: str, state: str) -> None:
@@ -219,6 +221,11 @@ def _file_state(agent: Agent, place: str, path: str, state: str) -> None:
         target.unlink()
     elif state == "corrupted":
         target.write_bytes(b"this is not a database\n" * 64)
+    elif state == "truncated":
+        # A real database cut short (a full disk, a copy that stopped): the header is good, the pages are not all there.
+        for leftover in target.parent.glob(f"{target.name}-*"):
+            leftover.unlink()
+        target.write_bytes(target.read_bytes()[: max(4096, target.stat().st_size // 3)])
     elif state == "over the size cap":
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("wb") as fh:
@@ -233,7 +240,87 @@ def _file_state(agent: Agent, place: str, path: str, state: str) -> None:
         target.write_text(_LFS_POINTER.format(oid="0" * 64, size=size), encoding="utf-8")
 
 
+@given("the owner notes the agent token")
+@when("the owner notes the agent token")
+def _note_token(agent: Agent) -> None:
+    run_owner(agent, "a2kay token")
+    assert agent.output is not None
+    assert agent.output[2] == 0, agent.output
+    agent.extra["noted token"] = agent.output[0].strip()
+
+
+@given("the config home is deleted")
+@when("the config home is deleted")
+def _config_home_deleted(agent: Agent) -> None:
+    # What a lost volume leaves: the folder is there, empty. The server that held it stops first, as it would.
+    agent.stop()
+    root = place_root(agent, "config home")
+    for entry in root.iterdir():
+        if entry.is_dir():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
+def _vault_tree(agent: Agent) -> dict[str, str]:
+    """Every vault file's content hash, and the commit the vault stands on."""
+    tree = {
+        str(path.relative_to(agent.vault)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(agent.vault.rglob("*"))
+        if path.is_file() and ".git" not in path.relative_to(agent.vault).parts
+    }
+    tree["HEAD"] = git(agent.vault, "rev-parse", "HEAD").strip()
+    return tree
+
+
+@given("the vault's files and commit are noted")
+@when("the vault's files and commit are noted")
+def _note_vault(agent: Agent) -> None:
+    agent.extra["noted vault"] = _vault_tree(agent)
+
+
+@then("the vault's files and commit are as they were noted")
+def _vault_as_noted(agent: Agent) -> None:
+    assert _vault_tree(agent) == agent.extra["noted vault"]
+
+
+@given("the vault is copied aside")
+@when("the vault is copied aside")
+def _copy_aside(agent: Agent) -> None:
+    # A backup of the whole vault folder, its git history included, as a volume snapshot has it.
+    shutil.copytree(agent.vault, agent.root / "vault-copy", symlinks=True)
+
+
+@when(parsers.re(r"the vault(?P<files>'s files, not its git history,)? (?:is|are) replaced by the copy made aside"))
+def _replace_vault(agent: Agent, files: str | None) -> None:
+    # The server is stopped first; the config home (the indexes) is left as it is: newer than the copy.
+    agent.stop()
+    # The folder itself stays (the owner's commands run in it): what is in it is swapped.
+    for entry in agent.vault.iterdir():
+        if entry.name == ".git" and files:
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+    shutil.copytree(
+        agent.root / "vault-copy",
+        agent.vault,
+        symlinks=True,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(".git") if files else None,
+    )
+
+
 # --- what the owner sees ----------------------------------------------------------------
+
+
+@then("the agent token is not the one the owner noted")
+def _token_changed(agent: Agent) -> None:
+    noted = agent.extra["noted token"]
+    run_owner(agent, "a2kay token")
+    assert agent.output is not None
+    assert agent.output[0].strip() not in {"", noted}, agent.output
 
 
 @then(parsers.re(r"the " + _PLACE + r' (?P<holds>holds no|holds) "(?P<glob>[^"]+)"'))

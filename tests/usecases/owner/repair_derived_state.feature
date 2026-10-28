@@ -60,3 +60,22 @@ Feature: Repair derived state
     When the owner runs "a2kay admin resync_link_names"
     Then the vault file "Projects/7/README.md" contains "Needs [[project/8|Dock repair]]"
     And the vault file "Projects/7/README.md" contains "`[[project/8|Old name]]`"
+
+  Scenario Outline: A damaged derived file is set aside and rebuilt on the next open, whatever its damage
+    Given the owner runs "a2kay admin reindex"
+    And the config home file "a2kay/default/<file>" is <damage>
+    When the owner runs "a2kay admin reindex"
+    Then the exit code is "0"
+    When the owner runs "a2kay find --text 'pier'"
+    Then the output contains "project/8"
+    And the config home holds "a2kay/default/<file>.corrupt-*"
+    When the owner runs "a2kay graph backlinks --type project --id 8"
+    Then the output contains "project/7"
+
+    Examples:
+      | file               | damage    |
+      | graph.sqlite       | truncated |
+      | search.sqlite      | corrupted |
+      | search.sqlite      | truncated |
+      | embed-cache.sqlite | corrupted |
+      | embed-cache.sqlite | truncated |

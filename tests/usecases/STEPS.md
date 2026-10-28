@@ -138,7 +138,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{actor}` | `the agent`, `someone else` |
 | `{who}` | `the owner`, `another machine` |
 | `{place}` | `vault`, `config home`, `home`, `inbox`, `attachment` (path `<ref>/<name>`) |
-| `{file_state}` | `deleted`, `corrupted`, `over the size cap`, `still being written`, `a git-lfs pointer` |
+| `{file_state}` | `deleted`, `corrupted`, `truncated`, `over the size cap`, `still being written`, `a git-lfs pointer` |
 | `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
 | `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `over HTTP from this process, and it refuses to start`, `with its job runtime` |
 | `{model_cache}` | `is empty`, `holds the pinned models` |
@@ -197,7 +197,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
 | `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
 | `the model hub {model_hub}` | implemented | replaces the one network call a pull makes: the fake hub writes the pinned fake bytes in four chunks, telling the progress, or fails with the reason; a server started from this process then runs its `models` stage |
-| `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
+| `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, truncates (a real database cut short), makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
 | `the owner removes the test plugin "{plugin}"` | implemented | deletes the plugin's aspect files from the vault and has the server reload its ontology, as its file watcher does on that change |
 | `the search index is not built` | implemented | keeps the search index cold: a text `find` meets what a cold start shows. Without it the world builds the index before a text `find`, as serve's warm service has by the time an agent asks |
 | `the search index finishes building` | implemented | builds the cold index to the end (the build a refused text `find` began), as the warm service does in the background |
@@ -206,6 +206,11 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the embedder counts the texts it computes` | implemented | wraps the embedder (the hash one underneath) with a counter; a text read back from the embed cache is not counted |
 | `the owner deletes the search index and keeps the embed cache` | implemented | stops the server and removes `search.sqlite` (and its WAL files); `embed-cache.sqlite` stays |
 | `the embed cache is emptied` | implemented | stops the server and removes `embed-cache.sqlite` |
+| `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, token, trust, history status, audit log |
+| `the owner notes the agent token` | implemented | runs `a2kay token` and remembers what it printed |
+| `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |
+| `the vault is copied aside` | implemented | a backup of the whole vault folder, `.git` included, in the scenario's folder |
+| `the vault is replaced by the copy made aside` | implemented | stops the server and swaps the vault's contents for that copy (the folder itself stays); the config home is left as it is, so the indexes are newer than the files. `the vault's files, not its git history, are replaced by ...` leaves `.git` as it is |
 | `the embedding model is replaced by "{name}"` | implemented | stops the server and gives the index a different model name, so its built marker no longer matches |
 | `the chunk window is narrowed` | implemented | a smaller chunk size and overlap: the same notes now split into other chunk texts |
 | `the search index is rebuilt from the vault` | implemented | the index's own `build` over the vault, as a first start or a repair does |
@@ -273,6 +278,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the refusal suggests "{values}"` | implemented | each value is in `details.allowed`, a finding's `allowed`, or a candidate's `ref` |
 | `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
+| `the vault's files and commit are as they were noted` | implemented | every vault file's content hash and `HEAD` equal what `are noted` remembered |
+| `the agent token is not the one the owner noted` | implemented | `a2kay token` prints a token that is not empty and not the noted one |
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |
 | `the last {n:d} commits name different sessions` | implemented | single use: the `A2kay-Session` trailers of the last `n` commits are present and distinct |

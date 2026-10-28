@@ -1,7 +1,8 @@
 # Running one a2kay server for many sessions
 
-a2kay owns its derived state (five DuckDB sidecars) with a **single-writer** lock. If every
-Claude Code session launches its own a2kay subprocess, the second one to open the DuckDBs is
+a2kay owns its derived state (the graph, search, embed-cache and run-history SQLite files, and the
+audit log, all under the config home) with a **single-writer** lock. If every
+Claude Code session launches its own a2kay subprocess, the second one to open the stores is
 refused and the session shows `Failed to reconnect to a2kay: -32000`.
 
 The fix is the model a2kay commits to in [`design/philosophy.md`](design/philosophy.md) §6:
@@ -40,7 +41,7 @@ In a terminal you keep open (or the menu-bar app above, or a background service)
 a2kay serve --transport http --port 8000
 ```
 
-This process owns the DuckDB sidecars, the file watcher, and the job scheduler for its
+This process owns the SQLite stores, the file watcher, and the job scheduler for its
 lifetime. `stdio` remains the default transport for the legacy single-session config; the
 shared server is the `--transport http` mode.
 
@@ -256,6 +257,62 @@ nothing changed took 1m03s, of which 39 s is the smoke run pulling the image. To
 `HOMELAB_DEPLOY_APP_KEY` (homelab `docs/runbooks/onboard-app-repo.md`; until they exist the deploy
 job is skipped and the build stays green), and both packages (`a2kay`, `a2kay-compose`) made
 public after their first push, since the homelab pulls anonymously.
+
+## Backup and restore
+
+The vault's files and their git history are the truth; the remote (`A2KAY_VAULT_REMOTE`) is its
+backup. Everything in `/data/config` is derived or can be granted again. Pinned by
+`tests/usecases/owner/restore_after_losing_state.feature`, `repair_derived_state.feature` and
+`tests/usecases/index/restart_and_edit_embed_only_what_changed.feature`.
+
+**Back up:** the vault's git remote, kept pushed (`docker exec a2kay a2kay sync`; the server also pushes on its own).
+Optionally `embed-cache.sqlite` from the config volume, copied while the server is stopped: it is the one derived file
+that is expensive to recompute. The rest is not worth a backup.
+
+| in `/data/config` (`a2kay/<instance>/`) | lost with the volume | cost |
+|---|---|---|
+| `graph.sqlite`, `search.sqlite` | rebuilt from the vault at start; find answers lexically once the index is built | minutes |
+| `embed-cache.sqlite` | the vectors; every chunk is embedded again | with the cache, ~10 min (73 s to 2.3 min measured for 131k chunks, ADR 0073); without it, first useful coverage (newest 25%) in 0.8-1.5 h and full coverage in 3-6 h (GGUF 4-13 h), `semantic` says `off` or `partial` meanwhile |
+| `tokens` | a new agent token is minted | update each client's `X-A2kay-Token` (`docker exec a2kay a2kay token`); none in `A2KAY_AUTH=network` |
+| `trust.yml` | every job is inert until trusted again | `docker exec a2kay a2kay admin trust_vault` |
+| `history-status.json`, `audit.jsonl`, `runs.sqlite` | status and job run history start over; the audit log of past writes is gone (the commits keep their trailers) | none |
+
+The deploy key is installed from `A2KAY_VAULT_SSH_KEY` at each start, so it is not lost.
+
+**The config volume is lost, the vault is intact.** Start the container, wait for `a2kay health` to say `ready`,
+then `docker exec a2kay a2kay token` and `docker exec a2kay a2kay admin trust_vault`. A job run before that is refused
+with `trust_required` ("review the jobs, then run `a2kay admin trust_vault`") and the scheduler runs nothing; the log shows
+`scheduled job ... failed to dispatch` until then. The vault is not touched: same files, same commit, `git status` clean.
+Watch `search.coverage` in `a2kay health` (or `a2kay status`) for the embedding to return.
+
+**The vault volume is lost, the remote is intact.** Start with an empty vault volume and `A2KAY_VAULT_REMOTE` set: it is
+cloned, LFS objects included, never initialised. The indexes in the config volume catch up with the clone at start.
+
+**An older copy of the vault is restored.** Stop the server first. Restore the whole folder, `.git` included, from the
+backup, then start it. The start compares every file with the index: a file that went backwards is read back from disk, a file
+that vanished leaves find and the graph, an entity newer in the index than in its file is replaced by the file's version. The
+history sync then fast-forwards whatever the remote holds beyond the copy, so the newer work returns by itself. Work
+written on the older copy while the remote moved on is a merge, or a conflict that locks the vault (`state: conflict`, verbs
+refused with `vault_locked`) until you fix the files and run `a2kay sync`; nothing is ever force-pushed. If a restore tool
+keeps both size and modified time of a changed file, the start trusts the stamp: run `docker exec a2kay a2kay admin reindex`
+to read everything again.
+
+**Only the embed cache is lost.** Nothing changes for the agent: the vectors are in the index. They are computed again
+only at the next index rebuild. **The cache and the index are both lost:** find works lexically at once, `semantic` is `off`,
+then `partial`, and the background pass embeds again (the numbers above). **Only the index is lost:** the vectors come back
+from the cache with no model call (`search.coverage.pass` is `restoring`).
+
+**A damaged derived file** (corrupt, or truncated by a full disk) is set aside as `<file>.corrupt-<time>` at the next start
+or `admin reindex` and rebuilt; delete the `.corrupt-*` files once you have looked at them.
+
+**Do not:**
+
+- copy older files over a running server, or over a newer `.git` (files only): the start commits them as one new change,
+  `recovered: uncommitted changes found at startup`, that reverts the newer edits. The history keeps them, and `git revert` of
+  that commit brings them back, but the remote then holds the revert;
+- force-push, or `git reset --hard` the vault against the remote, to "fix" a diverged vault: resolve the conflict and `a2kay sync`;
+- delete the vault volume to fix an index problem: the indexes are the config volume's, and `admin reindex` rebuilds them;
+- copy `embed-cache.sqlite` out of a running server without its `-wal` and `-shm` files.
 
 ## Boundaries (v1)
 
