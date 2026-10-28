@@ -83,10 +83,37 @@ def test_the_imports_stage_runs_before_the_vault_opens_and_skips_the_model_stack
     assert "imports" in stages
 
 
+def test_load_lists_every_sys_path_directory_before_any_import_needs_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "a2kay_listed_module.py").write_text("")
+    monkeypatch.syspath_prepend(str(tmp_path))  # also drops the finder cache, as a fresh entry has none
+    sys.path_importer_cache.pop(str(tmp_path), None)
+
+    preimport.load(())  # no module to import: the listing alone
+
+    finder = sys.path_importer_cache[str(tmp_path)]
+    assert "a2kay_listed_module.py" in finder._path_cache  # pyrefly: ignore[missing-attribute]  # the directory was read already
+
+
+def test_a_sys_path_entry_that_cannot_be_listed_does_not_stop_startup(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def refuse(_name: str) -> None:
+        msg = "unreadable"
+        raise OSError(msg)
+
+    monkeypatch.setattr(preimport.importlib.util, "find_spec", refuse)
+    with caplog.at_level(logging.WARNING, logger=STARTUP_LOGGER):
+        preimport.load(())
+
+    assert len(caplog.records) == 1
+
+
+@pytest.mark.slow  # a fresh interpreter (about 2 s alone, over 3.5 s in the parallel gate): only there is a module left to import
 def test_a_first_request_after_ready_imports_no_third_party_module(tmp_path: Path) -> None:
     # A fresh interpreter, because only there is anything left to import: serve with fake models, then the
     # first initialize, tools/list and tool calls over HTTP. A module they pull in is an import on the loop
-    # (a2kay-6x01.54); it belongs in `preimport.FIRST_REQUEST`.
+    # (a2kay-6x01.54); it belongs in `preimport.FIRST_REQUEST`. Out of the gate (`just test-slow`); the gate
+    # pins the lists above and the directory listing instead.
     probe = Path(__file__).with_name("_first_request_probe.py")
     run = subprocess.run([sys.executable, str(probe), str(tmp_path)], capture_output=True, text=True, timeout=120, check=False)
 
