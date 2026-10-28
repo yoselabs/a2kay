@@ -709,3 +709,171 @@ def test_an_idle_pass_counts_at_most_once_a_minute_and_a_pass_with_work_counts_e
     assert len(counts) == 1
     run(search_warm._pass.refresh_if_due(c.search, done=2))  # a batch ran: counted
     assert len(counts) == 2
+
+
+# 9 keep-warm: an idle server touches what a find reads (a2kay-6x01.56) ---------
+
+
+class _Clock:
+    """A clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class _Touches:
+    """Every call a keep-warm touch makes: the embedder, each reranker, the vector scan, the keyword read."""
+
+    def __init__(self, c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.calls: list[object] = []
+
+        def query(text: str) -> list[float]:
+            self.calls.append("embed")
+            return _fake_vector(text)
+
+        def score(_question: str, passages: list[str], model: str = rerank.DEFAULT) -> list[float]:
+            self.calls.append((model, len(passages)))
+            return [0.5] * len(passages)
+
+        real_vec, real_lex = c.search.vec, c.search.lex
+
+        def vec(*args: Any, **kwargs: Any) -> Any:
+            self.calls.append("vec")
+            return real_vec(*args, **kwargs)
+
+        def lex(*args: Any, **kwargs: Any) -> Any:
+            self.calls.append("lex")
+            return real_lex(*args, **kwargs)
+
+        monkeypatch.setattr(embed, "warm_query", query)
+        monkeypatch.setattr(rerank, "score", score)
+        monkeypatch.setattr(c.search, "vec", vec)
+        monkeypatch.setattr(c.search, "lex", lex)
+
+
+def _idle_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, keep_warm: float
+) -> tuple[Components, _Clock, _Touches, Callable[[Any], Any]]:
+    c = _components(tmp_path)
+    clock = _Clock()
+    c.retrieval.finds = FindGate(clock=clock)
+    touches = _Touches(c, monkeypatch)
+    service = make_search_warm_service(c, settle=0.0, tick=0.01, clock=clock, keep_warm=keep_warm)
+    return c, clock, touches, service
+
+
+async def _ticks(n: int = 15) -> None:
+    for _ in range(n):
+        await asyncio.sleep(0.01)
+
+
+async def _until(done: Callable[[], bool]) -> None:
+    for _ in range(500):
+        if done():
+            return
+        await asyncio.sleep(0.01)
+    msg = "the condition never held"
+    raise AssertionError(msg)
+
+
+async def _until_warm(c: Components) -> None:
+    await _until(lambda: search_warm.status([])["embedder"] == "ready" and not c.search.pending(1))
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_an_idle_server_touches_its_models_and_index_once_the_cadence_has_passed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
+
+    async def _drive() -> None:
+        task = asyncio.create_task(service(None))
+        try:
+            await _until_warm(c)
+            touches.calls.clear()
+            clock.now += 119
+            await _ticks()
+            assert touches.calls == []  # not yet: the warm-up itself just did all of this
+            clock.now += 2
+            await _until(lambda: "lex" in touches.calls)
+            await _ticks()
+            assert touches.calls == ["embed", ("mmarco-mminilm", 1), (rerank.DEFAULT, 1), "vec", "lex"]
+            clock.now += 10
+            await _ticks()
+            assert touches.calls.count("embed") == 1  # one touch per cadence, not one per tick
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(_drive())
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_find_within_the_cadence_defers_the_touch_and_one_running_blocks_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
+
+    async def _drive() -> None:
+        task = asyncio.create_task(service(None))
+        try:
+            await _until_warm(c)
+            touches.calls.clear()
+            clock.now += 100
+            with c.retrieval.finds.running():
+                clock.now += 30  # a find is running at the cadence
+                await _ticks()
+            assert touches.calls == []
+            clock.now += 50  # the find ended 50 s ago
+            await _ticks()
+            assert touches.calls == []
+            clock.now += 80  # 130 s of quiet
+            await _until(lambda: "lex" in touches.calls)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(_drive())
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_failed_touch_ends_nothing_and_is_tried_again_next_cadence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=60.0)
+
+    def broken(_text: str) -> list[float]:
+        touches.calls.append("embed")
+        msg = "the model went away"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(embed, "warm_query", broken)
+
+    async def _drive() -> None:
+        task = asyncio.create_task(service(None))
+        try:
+            await _until_warm(c)
+            touches.calls.clear()
+            for round_ in (1, 2):
+                clock.now += 61
+                await _until(lambda n=round_: touches.calls.count("embed") >= n)
+            assert not task.done()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(_drive())
+
+
+@pytest.mark.parametrize(
+    ("environ", "expected"),
+    [
+        ({}, search_warm.KEEP_WARM_EVERY),
+        ({"A2KAY_KEEP_WARM": "off"}, None),
+        ({"A2KAY_KEEP_WARM": " OFF "}, None),
+        ({"A2KAY_KEEP_WARM": "0"}, None),
+        ({"A2KAY_KEEP_WARM": "false"}, None),
+        ({"A2KAY_KEEP_WARM": "300"}, 300.0),
+        ({"A2KAY_KEEP_WARM": "-5"}, search_warm.KEEP_WARM_EVERY),
+        ({"A2KAY_KEEP_WARM": "on"}, search_warm.KEEP_WARM_EVERY),
+    ],
+)
+def test_the_keep_warm_cadence_reads_the_environment_and_off_stops_it(environ: dict[str, str], expected: float | None) -> None:
+    assert search_warm.keep_warm_every(environ) == expected

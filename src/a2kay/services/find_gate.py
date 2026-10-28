@@ -33,6 +33,10 @@ class FindGate:
         """How many finds are running now."""
         return self._active
 
+    def idle_for(self) -> float:
+        """Seconds since the last find ended; ``0`` while one runs, infinite before the first."""
+        return 0.0 if self._active else self._clock() - self._ended
+
     @contextmanager
     def running(self) -> Generator[None]:
         """Mark one find as running for the length of the ``with`` block."""

@@ -224,6 +224,16 @@ def embed_long_documents(texts: list[str]) -> list[list[float]]:
     return vectors
 
 
+def warm_query(text: str) -> list[float]:
+    """Run the model once on ``text`` and say nothing: the idle keep-warm's touch (search_warm). It is no
+    query, so it leaves out the find log's line and the activity ``/healthz`` reports as the last query."""
+    try:
+        vector: list[float] = _short().embed_query(text)
+    except AnyEmbedError as exc:
+        raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
+    return vector
+
+
 def embed_query(text: str) -> list[float]:
     """Embed a search query."""
     try:

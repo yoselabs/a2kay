@@ -19,7 +19,11 @@ pays both instead, off the event loop and never before the MCP handshake:
    loads the embedder before it is called ready, so the first ``find`` loads nothing. Only when
    chunks are pending does the pass wait ``settle`` seconds first;
 4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
-   embedding, and this is the only thing that fills them outside ``admin.reindex``.
+   embedding, and this is the only thing that fills them outside ``admin.reindex``;
+5. while idle, every :func:`keep_warm_every` seconds with no find in that long, touch what a find reads: one
+   query embedding, one short pair per reranker, one scan of the vectors and one keyword read. An idle
+   laptop swaps or evicts the models' memory and the index's cache, and the first find after twenty
+   minutes then paid 13-14 s to bring it back (a2kay-6x01.56). ``A2KAY_KEEP_WARM=off`` stops it.
 
 ``settle`` exists for the bulk pass: the model import and a long run of batches hold the GIL, and
 starting them the instant serve comes up would slow the very calls the handshake budget protects
@@ -32,12 +36,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from async_scope import to_thread_joined
 
+from a2kay.core.sensitivity import FULL
 from a2kay.services.search import embed, rerank
 from a2kay.services.search.fuzzy import SETTINGS
 
@@ -45,7 +51,7 @@ from a2kay.services.search.fuzzy import SETTINGS
 _STARTUP = "a2kay.startup"
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Callable, Coroutine, Mapping
 
     from a2kay.core.write_scope import WriteScope
     from a2kay.services.retrieval import Retrieval
@@ -65,6 +71,26 @@ GRACE = 2.0
 
 #: Seconds between two ``embedding n of m`` lines in the startup log.
 LOG_EVERY = 60.0
+
+#: ``off`` (or ``0``, ``false``, ``no``) stops the idle keep-warm; a number of seconds sets its cadence.
+KEEP_WARM_ENV = "A2KAY_KEEP_WARM"
+#: Seconds between two touches, and the idle time before the first: a find is never slowed by one.
+KEEP_WARM_EVERY = 120.0
+_OFF = frozenset({"off", "0", "false", "no"})
+#: The short passage a touch scores: any text runs every layer of the model, which is what brings its weights back.
+_TOUCH_PASSAGE = "Robin Vale settled the Acme renewal."
+
+
+def keep_warm_every(environ: Mapping[str, str] | None = None) -> float | None:
+    """Seconds between keep-warm touches from :data:`KEEP_WARM_ENV`; ``None`` when it is off."""
+    raw = (os.environ if environ is None else environ).get(KEEP_WARM_ENV, "").strip().lower()
+    if raw in _OFF:
+        return None
+    try:
+        seconds = float(raw)
+    except ValueError:
+        return KEEP_WARM_EVERY
+    return seconds if seconds > 0 else KEEP_WARM_EVERY
 
 
 #: The keys of ``/healthz`` ``search.coverage``, in this order: the shape is fixed (a test pins it), zeroed until the first count.
@@ -186,6 +212,18 @@ def rerank_models() -> list[str]:
     return [m for m in (SETTINGS.rerank_first, SETTINGS.rerank) if m is not None]
 
 
+def touch(store: SearchStore, models: list[str]) -> None:
+    """Run what a ``find`` reads once and cheaply, so the OS keeps it resident: the query embedding, a short pair
+    through each loaded reranker, the vector scan (every embedding page) and a keyword read. Blocking: run it off the loop."""
+    vector = embed.warm_query(_WARM_QUERY)
+    for model in models:
+        if not rerank.warming(model):
+            _ = rerank.score(_WARM_QUERY, [_TOUCH_PASSAGE], model)
+    if store.has_embeddings():
+        _ = store.vec(vector, 1, visibility=FULL)
+    _ = store.lex(_WARM_QUERY, 1, visibility=FULL)
+
+
 def _last_query() -> dict[str, object] | None:
     """The last query embedding's wait and run (ms), for ``/healthz``: a find slow with ``wait_ms`` high waited behind a batch."""
     t = embed.activity.last_query
@@ -280,10 +318,44 @@ class _EmbedderLog:
         return done
 
 
+class _KeepWarm:
+    """The idle touch (step 5): once per ``every`` seconds, and only when no find has run for that long."""
+
+    def __init__(self, components: _WarmComponents, models: list[str], every: float | None, clock: Callable[[], float]) -> None:
+        self._components, self._models, self._every, self._clock = components, models, every, clock
+        self._touched = clock()
+        self._failing = False
+
+    async def maybe(self) -> None:
+        every = self._every
+        if every is None or _embedder_state != "ready" or self._clock() - self._touched < every:
+            return
+        if self._components.retrieval.finds.idle_for() < every:
+            return
+        self._touched = self._clock()
+        try:
+            await to_thread_joined(lambda: touch(self._components.search, self._models))
+        except Exception:
+            if not self._failing:
+                log.exception("warm-up: the idle keep-warm failed; it tries again in %.0fs", every)
+            self._failing = True
+        else:
+            self._failing = False
+
+
 def make_search_warm_service(
-    components: _WarmComponents, *, settle: float | None = None, tick: float | None = None, grace: float | None = None
+    components: _WarmComponents,
+    *,
+    settle: float | None = None,
+    tick: float | None = None,
+    grace: float | None = None,
+    keep_warm: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> Callable[[Any], Coroutine[Any, Any, None]]:
-    """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
+    """Build the warm-up as one of serve's services: ``async def service(ctx)``.
+
+    ``keep_warm`` is the seconds between idle touches; ``None`` reads :data:`KEEP_WARM_ENV`."""
+    every = keep_warm if keep_warm is not None else keep_warm_every()
 
     async def service(_ctx: Any) -> None:
         reset_state()
@@ -311,6 +383,7 @@ def make_search_warm_service(
             await asyncio.sleep(SETTLE if settle is None else settle)
         embedder = _EmbedderLog()
         progress = _Progress()
+        idle = _KeepWarm(components, models, every, clock)
         while True:
             # Polite: a find in flight, or one that just ended, goes first (a batch under way finishes).
             _pass.before_batch()
@@ -321,6 +394,7 @@ def make_search_warm_service(
                 progress.tell(counted)
             _pass.after_batch(done)
             if not done:
+                await idle.maybe()
                 await asyncio.sleep(TICK if tick is None else tick)
 
     return service
@@ -330,12 +404,16 @@ __all__ = [
     "BACKGROUND_BATCH",
     "COVERAGE_KEYS",
     "GRACE",
+    "KEEP_WARM_ENV",
+    "KEEP_WARM_EVERY",
     "SETTLE",
     "TICK",
     "embed_batch",
+    "keep_warm_every",
     "make_search_warm_service",
     "rerank_models",
     "reset_state",
     "status",
+    "touch",
     "warm_reranker",
 ]
