@@ -52,6 +52,8 @@ CONSUMER = frozenset(
         "restricted",
         "consent_declined",
         "consent_unavailable",
+        "consent_limit",
+        "reply_too_large",
         "sensitivity_lower",
     }
 )
@@ -122,6 +124,8 @@ def test_the_consumer_subset_is_the_specs() -> None:
         "restricted",
         "consent_declined",
         "consent_unavailable",
+        "consent_limit",
+        "reply_too_large",
         "sensitivity_lower",
         "dependency_failed",
         "conflict",

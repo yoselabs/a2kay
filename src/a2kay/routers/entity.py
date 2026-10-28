@@ -23,6 +23,7 @@ and re-indexes, and per-call locking would let another writer land between any t
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.entity import AttachmentProjection
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
+from a2kay.core.lean_reply import wire_json
 from a2kay.core.link import Link
 from a2kay.core.lists import ITEM_KIND
 from a2kay.core.sensitivity import parse_level, rank, require_visible
@@ -50,6 +52,7 @@ from a2kay.core.typed_errors import (
     InvalidArgumentError,
     LinkTargetKindError,
     ReferencedRequiredError,
+    ReplyTooLargeError,
     SecretFileNameError,
     SensitivityLowerError,
     ValidationFailedError,
@@ -225,7 +228,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; "*" has every one. `digest=true`
         returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for
         any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
-        `refs` (up to 100 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only
+        `refs` (up to 20 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only
         itself; options beside it are every ref's default, an item's own win.
         """
         if refs is not None:
@@ -263,16 +266,33 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     async def _read_each(self, refs: Sequence[object], defaults: Mapping[str, Any]) -> ReadBatchResult:
         """``read(refs=…)``: each ref an ordinary read of its own, one after another (ADR 0074). A refused
-        ref refuses only itself; a private or restricted one is withheld as a single read withholds it."""
+        ref refuses only itself; a private or restricted one is withheld as a single read withholds it. The
+        reads see the vault as it is when each runs (no snapshot across refs). Once the results total
+        ``REPLY_BYTES`` the refs left are refused unread, so the reply stays a size a client can hold."""
+        planned = read_batch.plan(refs, defaults)
         outcomes: list[EntityRead | ItemRefusal] = []
-        for each in read_batch.plan(refs, defaults):
+        sent = 0
+        stopped: ItemRefusal | None = None
+        for each in planned:
+            await asyncio.sleep(0)  # a read is a store read on the loop: give it a turn between refs
             if each.refusal is not None:
                 outcomes.append(_refusal(each.refusal, details=True))
                 continue
+            if sent > read_batch.REPLY_BYTES:
+                if stopped is None:
+                    read = sum(isinstance(o, EntityRead) for o in outcomes)
+                    left = sum(e.refusal is None for e in planned[each.index :])
+                    msg = f"reply_too_large: the {read} refs read are over {read_batch.REPLY_BYTES} bytes; {left} were not read"
+                    stopped = _refusal(ReplyTooLargeError(msg, details={"read": read, "left": left}), details=True)
+                outcomes.append(stopped)
+                continue
             try:
-                outcomes.append(cast("EntityRead", await self.read(**each.args)))
+                result = cast("EntityRead", await self.read(**each.args))
             except A2KayError as exc:
                 outcomes.append(_refusal(exc, details=True))
+                continue
+            sent += len(wire_json(result.model_dump(mode="json")).encode())
+            outcomes.append(result)
         return ReadBatchResult(results=outcomes)
 
     def _require_aspect(self, kind: str, aspect: str, section: str | None) -> None:

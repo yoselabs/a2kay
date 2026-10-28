@@ -130,11 +130,48 @@ Feature: Read several entities in one call
 
     Examples:
       | call | says |
-      | {"refs": []} | refs takes 1 to 100 |
+      | {"refs": []} | refs takes 1 to 20 |
       | {} | read takes a `ref`, or `refs` |
-      | {"ref": "", "refs": []} | refs takes 1 to 100 |
+      | {"ref": "", "refs": []} | refs takes 1 to 20 |
       | {"ref": "project/7", "refs": ["project/9"]} | ref beside refs |
-      | {"refs": ["project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7"]} | refs takes 1 to 100 |
+      | {"refs": ["project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7", "project/7"]} | refs takes 1 to 20 |
+
+  Scenario: Reads stop at a reply budget, and the refs left come back unread
+    Given a doc "Harbor call one" with id "21" and a long body:
+      """
+      <filler 120000>
+      """
+    And a doc "Harbor call two" with id "22" and a long body:
+      """
+      <filler 120000>
+      """
+    And a doc "Harbor call three" with id "23" and a long body:
+      """
+      <filler 120000>
+      """
+    When the agent calls "read" with:
+      """
+      {"section": "*", "refs": ["doc/21", "doc/22", "doc/23", "project/7"]}
+      """
+    Then the result field "results.0.ref" is "doc/21"
+    And the result field "results.1.ref" is "doc/22"
+    And the result field "results.2.code" is "reply_too_large"
+    And the result field "results.2.details.read" is "2"
+    And the result field "results.2.details.left" is "2"
+    And the result field "results.3.code" is "reply_too_large"
+    When the agent calls "read" with:
+      """
+      {"section": "*", "refs": ["doc/23", "project/7"]}
+      """
+    Then the result field "results.*.ref" is "doc/23, project/7"
+
+  Scenario: A restricted-free batch asks the owner nothing, and a withheld ref does not count toward the budget
+    When the agent calls "read" with:
+      """
+      {"refs": ["project/7", "project/404", "project/9"]}
+      """
+    Then the result field "results.1.code" is "not_found"
+    And the result field "results.2.ref" is "project/9"
 
   Scenario: A private entity is withheld for its own ref, as a single read withholds it, until that ref opts in
     Given a project "Salaries" with:

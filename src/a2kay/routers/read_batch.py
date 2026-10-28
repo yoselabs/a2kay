@@ -18,8 +18,14 @@ from lean_wire import is_empty
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.routers.entity_batch import MAX_ITEMS, Each, invalid
+from a2kay.routers.entity_batch import Each, invalid
 from a2kay.wire.models import Sensitive
+
+#: The most refs one call takes: each is a whole read, up to 12 KB of body.
+MAX_REFS = 20
+#: The most the results of one call may total, as the client receives them. Once the refs read so far pass it,
+#: the rest are not read: the reply stays a size a client can hold.
+REPLY_BYTES = 200_000
 
 
 class _ReadItem(BaseModel):
@@ -36,8 +42,8 @@ class _ReadItem(BaseModel):
 
 def plan(refs: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
     """Each ref's :class:`Each`: ``defaults`` (the call's values beside ``refs``) under the item's own."""
-    if not refs or len(refs) > MAX_ITEMS:
-        msg = f"invalid_argument: refs takes 1 to {MAX_ITEMS} entries; send more in further calls"
+    if not refs or len(refs) > MAX_REFS:
+        msg = f"invalid_argument: refs takes 1 to {MAX_REFS} entries; send fewer per call, and the rest in further calls"
         raise InvalidArgumentError(msg, details={"argument": "refs", "value": len(refs)})
     if "ref" in defaults:
         msg = "invalid_argument: ref beside refs: send one `ref`, or `refs` each with its own"
@@ -64,4 +70,4 @@ def _each(index: int, raw: object, shared: Mapping[str, Any]) -> Each:
     return Each(index, args={name: getattr(item, name) for name in item.model_fields_set})
 
 
-__all__ = ["plan"]
+__all__ = ["MAX_REFS", "REPLY_BYTES", "plan"]

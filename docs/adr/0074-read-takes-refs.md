@@ -1,7 +1,7 @@
 ---
 id: 0074
 title: Several reads are one read call with refs; each ref its own result, read as a single read of it
-statement: read takes refs (up to 100), each a ref or an object with its own options; options beside refs are defaults, an item's own win; each ref has its own result, in order; a bad ref refuses only itself.
+statement: read takes refs (up to 20), each a ref or an object with its own options; options beside refs are defaults, an item's own win; each ref has its own result, in order; a bad ref refuses only itself.
 concerns: [mcp-surface, entity-crud]
 status: accepted
 decided_by: owner
@@ -31,16 +31,28 @@ ten round trips, each carrying its own model turn. The owner asked for it: "supp
    `details` the single call's refusal carries, such as `allowed` of an unknown section), in the order sent. An unknown
    ref, a malformed item, an unknown section, a private or restricted entity withheld: that item refuses and the rest
    are read.
-5. **Call-wide faults refuse the call**: no refs, more than 100 (the cap of `items`, `MAX_ITEMS`: a read is cheap and takes
-   no write lock; the reply is not, so a caller reading many whole bodies sends fewer or asks for `section` or `digest`),
-   a `ref` beside `refs`, a default no item takes. (A ref that is neither a string nor an object is refused by the
-   tool's schema, with the whole call, as for `items`.)
+5. **Call-wide faults refuse the call**: no refs, more than 20 (`MAX_REFS`: each ref is a whole read, up to 12 KB of
+   body, so the cap is its own, not the 100 of `items`; the refusal says to send fewer per call), a `ref` beside
+   `refs`, a default no item takes. (A ref that is neither a string nor an object is refused by the tool's schema,
+   with the whole call, as for `items`.)
+   **A reply budget of 200 KB** (`REPLY_BYTES`, as the client receives each result): once the results so far pass it,
+   the refs left are not read; each comes back `reply_too_large` with `details` `{read, left}` and the hint to read
+   them in another call or ask for a `section` or `digest`. Twenty whole bodies at the 12 KB read limit fit; `section="*"`
+   of long documents is what trips it.
+   **No cross-item consistency**: the refs are read one after another, with a turn of the loop between them, and no
+   snapshot; a write that lands between two refs is visible to the later ones.
 6. **Sensitivity is each ref's own.** A `sensitive` default beside `refs` is every item's, evaluated per item as for
    `find` (ADR 0071 §10): a private or restricted entity without an opt-in is withheld exactly as a single read withholds
-   it (`private_withheld`, `restricted`, no content), with its own item result; a restricted opt-in asks the owner once
-   per item that needs it, and a declined or unavailable consent refuses that item. Each exposure is noted on the one
-   call as a single read notes it, so the audit row of the call lists every ref shown, at its level, with the
-   consent. (A batch emits the verb's own row and one for each ref's read, as the other batches do.)
+   it (`private_withheld`, `restricted`, no content), with its own item result.
+   **The owner is asked once.** A restricted opt-in asks per ref that needs it, at most three times in a call (a fourth
+   and later ref is refused `consent_limit`, unasked), and after the first `consent_declined` or `consent_unavailable`
+   the rest of the call is refused with that same code, unasked: a "no" is not asked again.
+   **The audit records the worst consent of the call** (declined over user over agent), not the last: an approval after a
+   refusal does not hide it.
+   **Audit rows, as the code does them**: the ref reads are nested verb calls, so they join the call (one trace, one
+   exposure record) and each emits its own `entity.read` row; the batch emits one more, last, naming `refs`. The call's
+   row lists every ref exposed, at its level, with the consent. A ref's own row carries the exposure so far, so a later
+   row repeats an earlier one's refs: read the call's row for the whole, a ref's row for when it was read. A test pins it.
 7. **The reply** carries no warnings to hoist (a read has none); the lean wire drops empty fields at any depth, so a
    result is what a single read returns, and a batch reply of ten is ten reads' bytes plus a few for the list.
 8. **The jobs ctx** answers `ctx.read(refs=…)` with a `ReadBatchResult` in both backends (the spoke result is
@@ -51,12 +63,15 @@ ten round trips, each carrying its own model turn. The owner asked for it: "supp
 9. **The first intro** says once, in `NEXT`, `Batch: items= on create/update/delete, queries= on find, refs= on read.`
    It is paid for, not raised for: `NEXT` says "a refusal names its fix" for "a refused write names its fix" and
    `FIND_FIRST` "to file under" for "you file under" (ADR 0068's ceiling of 2,050 characters stands).
-10. **The tool-list budget does not move**: it stays 13,978 B, and the list is 13,977 B (-1). `read` grows by 251 B (the
+10. **The tool-list budget does not move**: it stays 13,978 B, and the list is 13,976 B (-2). `read` grows by 250 B (the
     `refs` argument, `ref` now optional, and one sentence). It is paid for in two places: the description's own
     wording (`read` says "Past 12 KB the body is its opening and an outline", "A part read has a `~part` version",
     "*" is everything: -26 B), and a lossless rewrite of every tool's schema: `"additionalProperties": true`, JSON
     Schema's own default on a free-form object, is left out as `"default": null` is (a2kay-6x01.1), -252 B on
-    `create`, `update`, `delete` and `find`. The first screen is 2,046 characters (2,038 before).
+    `create`, `update`, `delete` and `find`. Every tool's own arguments stay closed (`additionalProperties: false`), a test
+    pins it and that free-form objects still take any key. The cap and the budget are not in the description: an
+    over-long call is refused saying so, and `reply_too_large` carries its own hint. The first screen is 2,046
+    characters (2,038 before).
 
 ## Measured
 
@@ -69,6 +84,7 @@ one a model turn and a tool result in the agent's context), not bytes.
 - One generic multi-call: as in ADR 0070.
 - A separate `read_many` tool: a ninth tool's schema and a second description of the same arguments; the list form
   is what the three other verbs took.
+- A cap of 100 (as `items`) with no reply budget: 100 whole bodies are 1.2 MB, more than a client holds.
 - A `refs` of plain strings only: an agent reading one section of one entity and the whole body of the next would need
   two calls; the object form costs one clause.
 - Resolving a restricted `sensitive` default once for the call: as ADR 0071 §10, it needs the verb split into a
@@ -76,4 +92,5 @@ one a model turn and a tool result in the agent's context), not bytes.
 
 ## History
 
-- 2026-10-28: accepted with a2kay-3git ("support to read multiple refs").
+- 2026-10-28: accepted with a2kay-3git ("support to read multiple refs"). Review fixes the same day: the owner is asked once and the
+  worst consent audited, 20 refs within a 200 KB reply, the loop yields between refs, the audit rows described as built.

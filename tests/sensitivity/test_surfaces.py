@@ -299,15 +299,63 @@ def test_the_owner_approves_a_restricted_batch_read_for_each_ref(rig: Rig) -> No
     assert line.consent == "user"
 
 
-def test_a_declined_or_unavailable_consent_refuses_each_ref_and_exposes_nothing(rig: Rig) -> None:
+def test_a_declined_consent_is_asked_once_and_refuses_the_rest_of_the_call(rig: Rig) -> None:
+    three = [rig.refs["restricted_child"], rig.refs["restricted_register"], rig.refs["restricted"]]
+    reply = rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": three}, answer="deny")
+    assert [r["code"] for r in reply.data["results"]] == ["consent_declined"] * 3
+    assert len(rig.prompts) == 1
+    assert reply.leaked() == []
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.consent == "declined"
+    assert line.exposed is None
+
+
+def test_an_unavailable_consent_refuses_each_ref_with_no_prompt(rig: Rig) -> None:
     both = [rig.refs["normal"], rig.refs["restricted_child"]]
-    args = {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": both}
-    declined = rig.call("read", args, answer="deny")
-    assert [r.get("code") for r in declined.data["results"][1:]] == ["consent_declined"]
-    assert declined.leaked() == []
-    unavailable = rig.call("read", args)
-    assert [r.get("code") for r in unavailable.data["results"]] == ["consent_unavailable"] * 2
-    assert unavailable.leaked() == []
+    reply = rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": both})
+    assert [r["code"] for r in reply.data["results"]] == ["consent_unavailable"] * 2
+    assert reply.leaked() == []
+    assert rig.prompts == []
+
+
+def test_the_audit_row_records_the_worst_consent_not_the_last(rig: Rig) -> None:
+    refs = [rig.refs["restricted_child"], rig.refs["restricted_register"], rig.refs["restricted"]]
+    args = {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": refs}
+    reply = rig.call("read", args, answer=["approve", "deny", "approve"])
+    codes = [r.get("code") for r in reply.data["results"]]
+    assert codes == [None, "consent_declined", "consent_declined"]
+    assert len(rig.prompts) == 2
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.consent == "declined"
+    assert {e["ref"] for e in line.exposed or []} == {rig.refs["restricted_child"]}
+    # An agent's private word after the owner's approval does not lower it.
+    opt = {"level": "private", "reason": "asked"}
+    mixed = [rig.refs["restricted_child"], {"ref": rig.refs["private"], "sensitive": opt}]
+    rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": mixed}, answer="approve")
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.consent == "user"
+
+
+def test_the_owner_is_asked_at_most_three_times_in_one_call(rig: Rig) -> None:
+    five = [rig.refs["restricted_child"]] * 5
+    reply = rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": five}, answer="approve")
+    codes = [r.get("code") for r in reply.data["results"]]
+    assert codes == [None, None, None, "consent_limit", "consent_limit"]
+    assert len(rig.prompts) == 3
+
+
+def test_a_batch_read_audits_a_row_per_ref_and_one_for_the_call_listing_every_exposure(rig: Rig) -> None:
+    """The ref reads are nested verb calls: they join the call (one exposure record) and each emits its own row."""
+    opt = {"level": "private", "reason": "asked"}
+    refs = [rig.refs["normal"], {"ref": rig.refs["private"], "sensitive": opt}, {"ref": rig.refs["person"], "sensitive": opt}]
+    rig.call("read", {"refs": refs})
+    rows = rig.c.audit.query(verb="entity.read", limit=10)
+    assert len(rows) == len(refs) + 1
+    call_row = rows[0]  # the newest: the batch's own, written last
+    assert call_row.args_redacted.get("refs") is not None
+    assert {e["ref"] for e in call_row.exposed or []} == {rig.refs["private"], rig.refs["person"]}
+    # The rows of the refs carry the call's exposure so far: a later ref's row repeats an earlier one's.
+    assert sorted(len(r.exposed or []) for r in rows) == [0, 1, 2, 2]
 
 
 # --- principals, jobs, lowering ----------------------------------------------------

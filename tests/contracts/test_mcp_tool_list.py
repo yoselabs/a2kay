@@ -20,7 +20,7 @@ of ``list_tools()`` with unset members left out:
   one call instead of hundreds pays for itself in the first filing job;
 - batch update and delete (ADR 0070): ``items`` on both, 13,766 B;
 - a batch find (ADR 0071): ``queries`` on find, 13,978 B (+212); the budget moves to 13,978 B;
-- a batch read (ADR 0074): ``refs`` on read, 13,977 B (-1): paid for by shorter sentences on read and by leaving
+- a batch read (ADR 0074): ``refs`` on read, 13,976 B (-2): paid for by shorter sentences on read and by leaving
   ``"additionalProperties": true`` out of every schema (252 B); the budget does not move.
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
@@ -29,11 +29,15 @@ and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fastmcp import Client
+
+from a2kay.mcp.server import fastmcp_server_from_components
 from tests.contracts._surface import TOOLS, compact, components, tool_list
 
 if TYPE_CHECKING:
@@ -121,3 +125,51 @@ def test_spoke_only_arguments_are_not_shown_to_an_agent(tmp_path: Path) -> None:
     assert "created" not in tools["create"]
     assert "projection" not in tools["update"]
     assert "bound" not in tools["attachment"]
+
+
+def test_the_schemas_leave_out_the_open_object_default_but_keep_every_tool_closed(tmp_path: Path) -> None:
+    """The tool list says no `additionalProperties: true` (JSON Schema's default), yet every tool's own
+    arguments stay closed: an unknown top-level argument is refused, the usual way."""
+    c = components(tmp_path)
+    for tool in tool_list(c):
+        assert tool["inputSchema"]["additionalProperties"] is False, tool["name"]
+        assert '"additionalProperties":true' not in compact(tool), tool["name"]
+
+    async def _call(name: str, args: dict[str, Any]) -> Any:
+        async with Client(fastmcp_server_from_components(c)) as client:
+            return await client.call_tool(name, args, raise_on_error=False)
+
+    refused = asyncio.run(_call("read", {"ref": "project/7", "refz": "project/7"}))
+    assert refused.is_error
+    assert refused.structured_content["error"]["code"] == "unknown_argument"
+
+
+def test_free_form_objects_still_accept_any_key_through_the_real_validator(tmp_path: Path) -> None:
+    """Leaving `additionalProperties: true` out of the schema must not close `fields`, `where`, `add`, `remove`
+    or an `items` / `refs` / `queries` entry: each is read by its verb, never refused by the tool's arguments."""
+    c = components(tmp_path)
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("find", {"where": {"anything": 1}}),
+        ("find", {"queries": [{"text": "tide", "anything": 1}]}),
+        ("read", {"refs": [{"ref": "project/7", "anything": 1}]}),
+        ("create", {"type": "project", "title": "T", "fields": {"anything": 1}}),
+        ("create", {"items": [{"anything": 1}]}),
+        (
+            "update",
+            {"ref": "project/404", "version": "v", "fields": {"anything": 1}, "add": {"anything": [1]}, "remove": {"anything": [1]}},
+        ),
+        ("update", {"items": [{"ref": "project/404", "anything": 1}]}),
+        ("delete", {"items": [{"ref": "project/404", "anything": 1}]}),
+    ]
+
+    async def _all() -> list[Any]:
+        async with Client(fastmcp_server_from_components(c)) as client:
+            return [await client.call_tool(name, args, raise_on_error=False) for name, args in calls]
+
+    for (name, args), result in zip(calls, asyncio.run(_all()), strict=True):
+        data = result.structured_content
+        code = data["error"]["code"] if result.is_error else None
+        # A refusal by the verb, or an item's own refusal inside a batch: never the argument wire's.
+        assert code not in {"unknown_argument", "invalid_argument_wire"}, (name, args, data)
+        if "queries" in args or "refs" in args or "items" in args:
+            assert not result.is_error, (name, data)

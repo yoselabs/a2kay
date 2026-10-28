@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import inspect
+import itertools
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from a2kay.core.lean_reply import wire_json
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.routers import read_batch
 from a2kay.routers.entity import EntityRouter
-from a2kay.routers.entity_batch import MAX_ITEMS
-from a2kay.routers.read_batch import _ReadItem, plan
+from a2kay.routers.read_batch import MAX_REFS, _ReadItem, plan
 from a2kay.wire.models import EntityRead, ItemRefusal, ReadBatchResult, Sensitive
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -24,7 +27,7 @@ if TYPE_CHECKING:
     ("refs", "defaults", "argument"),
     [
         ([], {}, "refs"),
-        (["a/1"] * (MAX_ITEMS + 1), {}, "refs"),
+        (["a/1"] * (MAX_REFS + 1), {}, "refs"),
         (["a/1"], {"ref": "a/2"}, "ref"),
         (["a/1"], {"colour": "red"}, "colour"),
         (["a/1"], {"digest": "often"}, "digest"),
@@ -37,8 +40,10 @@ def test_a_call_wide_fault_refuses_the_whole_call(refs: list[Any], defaults: dic
     assert refused.value.details["argument"].endswith(argument)
 
 
-def test_the_cap_is_the_other_batch_verbs() -> None:
-    assert len(plan(["a/1"] * MAX_ITEMS, {})) == MAX_ITEMS == 100
+def test_the_cap_is_twenty_refs_and_the_refusal_says_to_send_fewer() -> None:
+    assert len(plan(["a/1"] * MAX_REFS, {})) == MAX_REFS == 20
+    with pytest.raises(InvalidArgumentError, match="1 to 20 entries; send fewer"):
+        plan(["a/1"] * (MAX_REFS + 1), {})
 
 
 @pytest.mark.parametrize(
@@ -117,3 +122,62 @@ def test_a_ref_that_is_neither_given_nor_refs_is_refused(tmp_path: Path) -> None
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     with pytest.raises(InvalidArgumentError, match="read takes a `ref`, or `refs`"):
         run(cast("Any", c.entity_router).read())
+
+
+def test_reads_stop_at_the_reply_budget_and_the_rest_are_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    for n in range(1, 5):
+        run(c.entity_router.create(type_="project", id_=str(n), title=f"Project {n}", body="## Plan\n" + "word " * 400))
+    one = len(wire_json(run(c.entity_router.read(ref="project/1")).model_dump(mode="json")).encode())
+    # Room for one read and a little: the second is read (the total was under), the third is not.
+    monkeypatch.setattr(read_batch, "REPLY_BYTES", one + 1)
+    reads: list[str] = []
+    real = c.entity_router.read
+
+    async def counting(**args: Any) -> Any:
+        reads.append(args["ref"])
+        return await real(**args)
+
+    monkeypatch.setattr(c.entity_router, "read", counting)
+    refs: list[str | dict[str, Any]] = ["project/1", "project/404", "project/2", "project/3", "project/4"]
+    batch = run(real(refs=refs))
+    assert isinstance(batch, ReadBatchResult)
+    first, missing, second, third, fourth = batch.results
+    assert isinstance(first, EntityRead)
+    assert isinstance(missing, ItemRefusal)
+    assert missing.code == "not_found"
+    assert isinstance(second, EntityRead)
+    for refused in (third, fourth):
+        assert isinstance(refused, ItemRefusal)
+        assert refused.code == "reply_too_large"
+        assert refused.details == {"read": 2, "left": 2}
+    assert reads == ["project/1", "project/404", "project/2"]
+
+
+def test_the_loop_gets_a_turn_between_refs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Event-staged: a ticker counts its turns; a read that never awaits must still be followed by one."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    turns = 0
+    seen: list[int] = []
+
+    async def read_one(**_: Any) -> EntityRead:
+        seen.append(turns)  # no await in here: a store read runs inline on the loop
+        return EntityRead(ref="project/1")
+
+    async def ticker() -> None:
+        nonlocal turns
+        while True:
+            turns += 1
+            await asyncio.sleep(0)
+
+    async def scenario() -> None:
+        tick = asyncio.create_task(ticker())
+        await c.entity_router._read_each(["project/1"] * 5, {})
+        tick.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await tick
+
+    monkeypatch.setattr(c.entity_router, "read", read_one)
+    asyncio.run(scenario())
+    assert len(seen) == 5
+    assert all(later > earlier for earlier, later in itertools.pairwise(seen))

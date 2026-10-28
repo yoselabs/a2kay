@@ -294,6 +294,24 @@ class ConsentUnavailableError(A2KayError):
     hint = "this client cannot ask the user to approve; the owner can read it with the a2kay CLI"
 
 
+class ConsentLimitError(A2KayError):
+    """One call asked the owner to approve restricted content as many times as it may (three):
+    the refs after those are refused unasked. ``details``: ``asked``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "consent_limit"
+    hint = "ask for fewer restricted entities per call, or read them in another call"
+
+
+class ReplyTooLargeError(A2KayError):
+    """A batch read reached its reply budget: the refs after it were not read. ``details``: ``read``
+    (how many were read) and ``left`` (how many were not)."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "reply_too_large"
+    hint = "read the refs left in another call, or ask for a `section` or a `digest`"
+
+
 class SensitivityLowerError(A2KayError):
     """An agent's write would lower an entity's sensitivity: unmark it, mark it lower, or
     move it out of a more sensitive container (entity-sensitivity D11). ``details``:

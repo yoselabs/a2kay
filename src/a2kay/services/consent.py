@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.call_context import base_visibility, current_call, is_job
-from a2kay.core.typed_errors import ConsentDeclinedError, ConsentUnavailableError
+from a2kay.core.typed_errors import ConsentDeclinedError, ConsentLimitError, ConsentUnavailableError
 from a2kay.wire.models import Sensitive
 
 if TYPE_CHECKING:
@@ -34,6 +34,13 @@ _LOG = logging.getLogger(__name__)
 
 #: What the owner picks from.
 APPROVE, DENY = "approve", "deny"
+#: The most times one call asks the owner (a batch read of restricted entities asks once per entity).
+MAX_PROMPTS = 3
+#: What a call says to a request after its first refusal, by that refusal's code.
+_AGAIN = {
+    "consent_declined": "consent_declined: the user did not approve; not asked again in this call",
+    "consent_unavailable": "consent_unavailable: this client cannot ask the user to approve restricted content",
+}
 
 
 def opt_in(sensitive: Sensitive | Mapping[str, Any] | None) -> Sensitive | None:
@@ -49,14 +56,26 @@ async def visibility_for(sensitive: Sensitive | Mapping[str, Any] | None) -> Vis
     if wanted is None or call is None or is_job(call) or base.admits(wanted.level):
         return base
     if wanted.level == "private":
-        call.exposure.consent = "agent"
+        call.exposure.agreed("agent")
         return base.raised("private")
+    exposure = call.exposure
+    if exposure.refused is not None:
+        # The owner said no (or cannot be asked): the rest of the call is refused with it, unasked.
+        raise exposure.refused(_AGAIN[exposure.refused.code])
+    if exposure.asked >= MAX_PROMPTS:
+        msg = f"consent_limit: the user was asked {MAX_PROMPTS} times in this call; not asking again"
+        raise ConsentLimitError(msg, details={"asked": exposure.asked})
+    exposure.asked += 1
     try:
         await _ask_owner(wanted)
     except ConsentDeclinedError:
-        call.exposure.consent = "declined"
+        exposure.agreed("declined")
+        exposure.refused = ConsentDeclinedError
         raise
-    call.exposure.consent = "user"
+    except ConsentUnavailableError:
+        exposure.refused = ConsentUnavailableError
+        raise
+    exposure.agreed("user")
     return base.raised("restricted")
 
 

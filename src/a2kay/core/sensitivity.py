@@ -14,7 +14,10 @@ model (design D5): every caller chooses, and the type checker names the ones tha
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+if TYPE_CHECKING:
+    from a2kay.core.typed_errors import A2KayError
 
 #: A level as the vault spells it; normal is absence, never written.
 Level = Literal["private", "restricted"]
@@ -84,6 +87,10 @@ def require_visible(level: str | int | None, ref: str, visibility: Visibility, *
     raise PrivateWithheldError(msg, details={member: ref})
 
 
+#: Consent outcomes, mildest first.
+_CONSENT_ORDER = ("agent", "user", "declined")
+
+
 @dataclass
 class Exposure:
     """What one call carried and how it was let through (audit v3, design D12).
@@ -95,6 +102,17 @@ class Exposure:
 
     refs: dict[str, Level] = field(default_factory=dict)
     consent: str | None = None
+    #: How many times the owner was asked in this call, and the refusal (``consent_declined`` or
+    #: ``consent_unavailable``) that ended the asking: the rest of the call is refused with it, unasked.
+    asked: int = 0
+    refused: type[A2KayError] | None = None
+
+    def agreed(self, outcome: str) -> None:
+        """Record how a request was let through; the worst of the call's outcomes stays (declined over
+        user over agent), so a later approval does not hide an earlier refusal."""
+        held = _CONSENT_ORDER.index(self.consent) if self.consent in _CONSENT_ORDER else -1
+        if _CONSENT_ORDER.index(outcome) >= held:
+            self.consent = outcome
 
     def saw(self, ref: str, level: str | None) -> None:
         """Note that the response carried ``ref`` at ``level``; the highest level noted wins."""

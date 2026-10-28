@@ -130,6 +130,8 @@ _FROZEN_ERROR_TABLE = {
     "RestrictedError": ("restricted", "policy"),
     "ConsentDeclinedError": ("consent_declined", "policy"),
     "ConsentUnavailableError": ("consent_unavailable", "policy"),
+    "ConsentLimitError": ("consent_limit", "policy"),
+    "ReplyTooLargeError": ("reply_too_large", "policy"),
     "SensitivityLowerError": ("sensitivity_lower", "policy"),
 }
 

@@ -53,27 +53,29 @@ class Rig:
     server: FastMCP
     prompts: list[str] = field(default_factory=list)
 
-    def call(self, tool: str, args: dict[str, Any], *, answer: str | None = None) -> Reply:
+    def call(self, tool: str, args: dict[str, Any], *, answer: str | list[str] | None = None) -> Reply:
         """One tool call. ``answer``: what the owner answers an elicitation (``approve``,
         ``deny``, ``cancel``); ``None`` is a client that cannot elicit."""
         return asyncio.run(self._call(tool, args, answer))
 
-    async def _call(self, tool: str, args: dict[str, Any], answer: str | None) -> Reply:
+    async def _call(self, tool: str, args: dict[str, Any], answer: str | list[str] | None) -> Reply:
         async with self.client(answer) as client:
             result = await client.call_tool(tool, args, raise_on_error=False)
         texts = [b.text for b in result.content if isinstance(b, TextContent)]
         raw = texts[0] if texts else json.dumps(result.structured_content)
         return Reply(raw=raw, data=result.structured_content, error=result.is_error)
 
-    def client(self, answer: str | None = None) -> Client[Any]:
+    def client(self, answer: str | list[str] | None = None) -> Client[Any]:
         if answer is None:
             return Client(self.server)
 
         async def handler(message: str, _type: object, _params: object, _ctx: object) -> object:
             self.prompts.append(message)
-            if answer == "approve":
+            # A list answers each prompt in turn, the last one for any more.
+            now = answer if isinstance(answer, str) else answer[min(len(self.prompts), len(answer)) - 1]
+            if now == "approve":
                 return {"value": "approve"}
-            return ElicitResult(action="decline" if answer == "deny" else "cancel")
+            return ElicitResult(action="decline" if now == "deny" else "cancel")
 
         return Client(self.server, elicitation_handler=handler)
 
