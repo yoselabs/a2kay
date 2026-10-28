@@ -115,3 +115,26 @@ def test_no_mcp_tool_advertises_an_inline_bytes_param(tmp_path: Path) -> None:
             for pname, pschema in props.items():
                 fmt = str(pschema.get("format", ""))
                 assert fmt not in {"binary", "byte"}, f"{name}.{pname} advertises raw bytes ({fmt})"
+
+
+# --- read(refs=…) names no local file on any binding (ADR 0074) -------------
+
+
+@pytest.mark.parametrize(("transport", "host"), [("stdio", "127.0.0.1"), ("http", "0.0.0.0")], ids=["same_host", "routable"])
+def test_a_batch_read_takes_no_local_file_whatever_the_binding(tmp_path: Path, transport: str, host: str) -> None:
+    """`read` has no `attach` or `body_file`, so the off-host guard has nothing to withhold or refuse for it;
+    a ref that sends one is refused as an argument no item takes, on both bindings."""
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    server = build_serve_server(c, transport=transport, host=host)
+
+    async def _drive() -> tuple[set[str], Any]:
+        async with Client(server) as client:
+            schema = next(t.inputSchema for t in await client.list_tools() if t.name == "read")
+            result = await client.call_tool("read", {"refs": [{"ref": "project/7", "attach": "survey.txt"}]}, raise_on_error=False)
+            return set(schema["properties"]), result.structured_content
+
+    params, reply = asyncio.run(_drive())
+    assert not {"attach", "body_file"} & params
+    (refused,) = reply["results"]
+    assert refused["code"] == "invalid_argument"
+    assert "refs[0].attach is not an argument an item takes" in refused["message"]

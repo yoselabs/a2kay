@@ -255,6 +255,61 @@ def test_a_normal_call_audits_no_exposure(rig: Rig) -> None:
     assert line.consent is None
 
 
+# --- read(refs=…): each ref withheld, consented and audited as a read of its own (ADR 0074) ----------
+
+
+def test_a_batch_read_withholds_each_sensitive_ref_as_a_single_read_does(rig: Rig) -> None:
+    refs = [rig.refs["normal"], rig.refs["private"], rig.refs["restricted_child"]]
+    reply = rig.call("read", {"refs": refs})
+    assert not reply.error, reply.raw
+    first, private, restricted = reply.data["results"]
+    assert first["ref"] == rig.refs["normal"]
+    assert (private["code"], restricted["code"]) == ("private_withheld", "restricted")
+    assert reply.leaked() == []
+    assert rig.call("read", {"ref": rig.refs["private"]}).code == private["code"]
+    assert rig.call("read", {"ref": rig.refs["restricted_child"]}).code == restricted["code"]
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.exposed is None
+    assert line.consent is None
+
+
+def test_a_private_opt_on_one_ref_exposes_only_that_ref_and_is_audited(rig: Rig) -> None:
+    opt = {"level": "private", "reason": "the user asked about the family"}
+    reply = rig.call("read", {"refs": [rig.refs["normal"], {"ref": rig.refs["private"], "sensitive": opt}, rig.refs["private_child"]]})
+    assert not reply.error, reply.raw
+    first, opted, still = reply.data["results"]
+    assert first["ref"] == rig.refs["normal"]
+    assert opted["sensitivity"] == "private"
+    assert still["code"] == "private_withheld"
+    rows = rig.c.audit.query(verb="entity.read", limit=10)
+    assert rows[0].exposed == [{"ref": rig.refs["private"], "level": "private"}]
+    assert rows[0].consent == "agent"
+
+
+def test_the_owner_approves_a_restricted_batch_read_for_each_ref(rig: Rig) -> None:
+    default = {"level": "restricted", "reason": "lab results for the visit"}
+    both = [rig.refs["restricted_child"], rig.refs["restricted_register"]]
+    reply = rig.call("read", {"sensitive": default, "refs": both}, answer="approve")
+    assert not reply.error, reply.raw
+    assert [r["ref"] for r in reply.data["results"]] == both
+    assert {r["sensitivity"] for r in reply.data["results"]} == {"restricted"}
+    assert len(rig.prompts) == len(both)
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert {e["ref"] for e in line.exposed or []} == set(both)
+    assert line.consent == "user"
+
+
+def test_a_declined_or_unavailable_consent_refuses_each_ref_and_exposes_nothing(rig: Rig) -> None:
+    both = [rig.refs["normal"], rig.refs["restricted_child"]]
+    args = {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": both}
+    declined = rig.call("read", args, answer="deny")
+    assert [r.get("code") for r in declined.data["results"][1:]] == ["consent_declined"]
+    assert declined.leaked() == []
+    unavailable = rig.call("read", args)
+    assert [r.get("code") for r in unavailable.data["results"]] == ["consent_unavailable"] * 2
+    assert unavailable.leaked() == []
+
+
 # --- principals, jobs, lowering ----------------------------------------------------
 
 

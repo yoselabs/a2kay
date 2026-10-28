@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast, overload
 
 from page_tsv import Page
 
@@ -35,6 +35,7 @@ from a2kay.wire.models import (
     EntityRead,
     FindBatchResult,
     FindPage,
+    ReadBatchResult,
     SearchMode,
     SearchPage,
     WriteResult,
@@ -118,8 +119,24 @@ class JobContext:
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
-    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
-        return _run(self._entity.read(ref=ref, section=section), self._job)
+    @overload
+    def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, digest: bool = False) -> EntityRead: ...
+    @overload
+    def read(
+        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, digest: bool = False
+    ) -> ReadBatchResult: ...
+    def read(
+        self,
+        *,
+        ref: str | None = None,
+        refs: list[str | dict[str, Any]] | None = None,
+        section: str | None = None,
+        aspect: str | None = None,
+        digest: bool = False,
+    ) -> EntityRead | ReadBatchResult:
+        """One entity, or with ``refs`` a :class:`ReadBatchResult` (a job reads ``.results``)."""
+        sent = _read_args(ref, refs, section, aspect, digest=digest)
+        return _run(cast("Awaitable[EntityRead | ReadBatchResult]", self._entity.read(**sent)), self._job)
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         """One page of a type's entities. A thin name over ``ctx.graph.query``.
@@ -211,7 +228,20 @@ _BATCH_MODELS: dict[str, Any] = {
     "entity_create": CreateBatchResult,
     "entity_update": ChangeBatchResult,
     "entity_delete": ChangeBatchResult,
+    "entity_read": ReadBatchResult,
 }
+
+
+def _read_args(
+    ref: str | None, refs: list[str | dict[str, Any]] | None, section: str | None, aspect: str | None, *, digest: bool
+) -> dict[str, Any]:
+    """What a ctx ``read`` sends the verb, the same in both backends: the one ref or the refs, and the options said."""
+    sent: dict[str, Any] = {"ref": ref, "section": section} if refs is None else {"refs": refs, "section": section}
+    if aspect is not None:
+        sent["aspect"] = aspect
+    if digest:
+        sent["digest"] = True
+    return sent
 
 
 def _rehydrate(name: str, result: Any) -> Any:
@@ -280,8 +310,22 @@ class LoopbackCtx:
 
     # --- entity surface (same signatures as JobContext) ---------------------
 
-    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
-        return cast("EntityRead", self._call("entity_read", ref=ref, section=section))
+    @overload
+    def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, digest: bool = False) -> EntityRead: ...
+    @overload
+    def read(
+        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, digest: bool = False
+    ) -> ReadBatchResult: ...
+    def read(
+        self,
+        *,
+        ref: str | None = None,
+        refs: list[str | dict[str, Any]] | None = None,
+        section: str | None = None,
+        aspect: str | None = None,
+        digest: bool = False,
+    ) -> EntityRead | ReadBatchResult:
+        return cast("EntityRead | ReadBatchResult", self._call("entity_read", **_read_args(ref, refs, section, aspect, digest=digest)))
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)

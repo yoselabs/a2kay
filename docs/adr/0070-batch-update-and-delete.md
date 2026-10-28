@@ -19,7 +19,7 @@ per verb.
 ## Decision
 
 1. **A list form per verb, not a generic multi-call.** `update(items=[…])` and `delete(items=[…])`; the tool list
-   stays eight tools. (`find` and `read` are left for their own tickets.)
+   stays eight tools. (`find` followed in ADR 0071 and `read` in ADR 0074.)
 2. **Each item is a single call's arguments**: `ref` (required), `version` or `force`, and for `update` the rest
    (`title`, `parent`, `fields`, `add`, `remove`, `replace`, `body`, `edits`, `attach`, `body_file`, `transcript`). An
    argument no single call takes is refused on that item. An item runs as the ordinary verb, so every rule of the single

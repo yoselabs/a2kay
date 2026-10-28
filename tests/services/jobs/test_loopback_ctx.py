@@ -40,6 +40,7 @@ from a2kay.wire.models import (
     ItemRefusal,
     LinkRead,
     LinkRow,
+    ReadBatchResult,
     RefTitle,
     SearchHit,
     SearchPage,
@@ -255,6 +256,7 @@ _REFUSED = ItemRefusal(code="version_conflict", message="stale", hint="retry", d
 _CREATE_ITEMS = CreateBatchResult(results=[_CREATE, _REFUSED])
 _WRITE_ITEMS = ChangeBatchResult(results=[_WRITE, _REFUSED])
 _DELETE_ITEMS = ChangeBatchResult(results=[_DELETE, _REFUSED])
+_REFS = ReadBatchResult(results=[_READ, _REFUSED])
 _QUERIES = FindBatchResult(results=[_PAGE, FindPage(items=[], total=0, semantic="off"), _REFUSED])
 # Not valid UTF-8 and not ASCII: the bytes only survive the spoke if they travel as base64.
 _ATTACHMENT = AttachmentResult(ref="assessment/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
@@ -267,8 +269,8 @@ _SEARCH = SearchPage(
 class _FakeRouter:
     """Every router a JobContext wraps, answering each verb with its canned model."""
 
-    async def read(self, **_: Any) -> EntityRead:
-        return _READ
+    async def read(self, **sent: Any) -> EntityRead | ReadBatchResult:
+        return _REFS if "refs" in sent else _READ
 
     async def create(self, **sent: Any) -> CreateResult | CreateBatchResult:
         return _CREATE_ITEMS if "items" in sent else _CREATE
@@ -294,6 +296,7 @@ class _FakeRouter:
 
 _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
     ("read", "entity_read", _READ, lambda ctx: ctx.read(ref="assessment/c1")),
+    ("read refs", "entity_read", _REFS, lambda ctx: cast("Any", ctx).read(refs=["assessment/c1", {"ref": "note/n", "section": "plan"}])),
     ("list", "graph_query", _PAGE, lambda ctx: ctx.list(type_="note")),
     ("graph.query", "graph_query", _PAGE, lambda ctx: ctx.graph.query(type_="note", where={"status": "open"})),
     ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),

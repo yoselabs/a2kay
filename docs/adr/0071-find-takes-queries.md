@@ -62,4 +62,4 @@ arguments (a2kay-6x01.49).
 
 ## History
 
-- 2026-10-23: accepted with a2kay-6x01.49. `read(refs=[…])` is left for its own ticket.
+- 2026-10-23: accepted with a2kay-6x01.49. `read(refs=[…])` followed in ADR 0074.

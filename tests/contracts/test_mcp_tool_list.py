@@ -19,7 +19,9 @@ of ``list_tools()`` with unset members left out:
   defaults (``SNAPSHOT``); the budget moves up, the first raise:
   one call instead of hundreds pays for itself in the first filing job;
 - batch update and delete (ADR 0070): ``items`` on both, 13,766 B;
-- a batch find (ADR 0071): ``queries`` on find, 13,978 B (+212); the budget moves to 13,978 B.
+- a batch find (ADR 0071): ``queries`` on find, 13,978 B (+212); the budget moves to 13,978 B;
+- a batch read (ADR 0074): ``refs`` on read, 13,977 B (-1): paid for by shorter sentences on read and by leaving
+  ``"additionalProperties": true`` out of every schema (252 B); the budget does not move.
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.

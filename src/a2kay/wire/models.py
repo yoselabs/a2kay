@@ -683,6 +683,13 @@ class FindBatchResult(BaseModel):
     results: list[FindPage | ItemRefusal]
 
 
+class ReadBatchResult(BaseModel):
+    """What ``read(refs=…)`` returns: one entry per ref, in the order sent: the ref's
+    :class:`EntityRead`, or its :class:`ItemRefusal`."""
+
+    results: list[EntityRead | ItemRefusal]
+
+
 class FeedbackResult(BaseModel):
     """Result of a ``feedback`` write — the persisted friction report (feedback-loop).
 
@@ -1491,6 +1498,7 @@ __all__ = [
     "ProfileStaleness",
     "ProfileSuggestResult",
     "ProjectionInfo",
+    "ReadBatchResult",
     "RecentEntity",
     "ReconcileResult",
     "RefTitle",

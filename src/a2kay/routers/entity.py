@@ -62,7 +62,7 @@ from a2kay.core.vault_config import ROOT_KIND, read_vault_config
 from a2kay.core.version import partial, unseal
 from a2kay.core.write_plan import create_fields, members, own_keys, plan_update
 from a2kay.routers import _base as verb
-from a2kay.routers import entity_batch
+from a2kay.routers import entity_batch, read_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets
 from a2kay.services import addressing
@@ -101,6 +101,7 @@ from a2kay.wire.models import (
     DeleteResult,
     EntityRead,
     ItemRefusal,
+    ReadBatchResult,
     Sensitive,
     WriteResult,
 )
@@ -183,8 +184,7 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     # --- reads ------------------------------------------------------------
 
-    @verb.read()
-    @audited("entity.read")
+    @overload
     async def read(
         self,
         *,
@@ -193,16 +193,48 @@ class EntityRouter(EntityHelpers, verb.Router):
         aspect: str | None = None,
         digest: bool = False,
         sensitive: Sensitive | None = None,
-    ) -> EntityRead:
+        refs: None = None,
+    ) -> EntityRead: ...
+    @overload
+    async def read(
+        self,
+        *,
+        refs: list[str | dict[str, Any]],
+        ref: str | None = None,
+        section: str | None = None,
+        aspect: str | None = None,
+        digest: bool = False,
+        sensitive: Sensitive | None = None,
+    ) -> ReadBatchResult: ...
+    @verb.read()
+    @audited("entity.read")
+    async def read(
+        self,
+        *,
+        ref: str | None = None,
+        section: str | None = None,
+        aspect: str | None = None,
+        digest: bool = False,
+        sensitive: Sensitive | None = None,
+        refs: list[str | dict[str, Any]] | None = None,
+    ) -> EntityRead | ReadBatchResult:
         """Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
         {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more
-        with `find(backlinks_of=…, edge=…)`. Under 12 KB: past that the body is its opening and an outline of the
-        sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; "*" returns
+        with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its opening and an outline of the sections (id,
+        heading, chars). `section=<id>` returns that part alone, with ref, title and version; "*" is
         everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; "*" has every one. `digest=true`
-        returns the body's sha256, lines, chars and outline, not the body. A read showing less than the whole body has
-        a `~part` version: good for any update but a whole `body`. Private and restricted content is withheld;
-        `sensitive` opts in.
+        returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for
+        any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
+        `refs` (up to 100 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only
+        itself; options beside it are every ref's default, an item's own win.
         """
+        if refs is not None:
+            # An empty value is no default (one notion of absence, once, here); the options default every ref.
+            sent = {"ref": ref, "section": section, "aspect": aspect, "digest": digest or None, "sensitive": sensitive}
+            return await self._read_each(refs, {k: v for k, v in sent.items() if not is_empty(v)})
+        if ref is None:
+            msg = "invalid_argument: read takes a `ref`, or `refs`"
+            raise InvalidArgumentError(msg, details={"argument": "ref"})
         if digest and (section is not None or aspect is not None):
             msg = "invalid_argument: a digest describes the whole body; read a section or an aspect without it"
             raise InvalidArgumentError(
@@ -228,6 +260,20 @@ class EntityRouter(EntityHelpers, verb.Router):
         shown = [f.sensitivity for f in (schema.fields if schema is not None else ()) if f.sensitivity and f.name in view.fields]
         note_exposed([(view.ref, view.sensitivity), *((view.ref, level) for level in shown)])
         return view
+
+    async def _read_each(self, refs: Sequence[object], defaults: Mapping[str, Any]) -> ReadBatchResult:
+        """``read(refs=…)``: each ref an ordinary read of its own, one after another (ADR 0074). A refused
+        ref refuses only itself; a private or restricted one is withheld as a single read withholds it."""
+        outcomes: list[EntityRead | ItemRefusal] = []
+        for each in read_batch.plan(refs, defaults):
+            if each.refusal is not None:
+                outcomes.append(_refusal(each.refusal, details=True))
+                continue
+            try:
+                outcomes.append(cast("EntityRead", await self.read(**each.args)))
+            except A2KayError as exc:
+                outcomes.append(_refusal(exc, details=True))
+        return ReadBatchResult(results=outcomes)
 
     def _require_aspect(self, kind: str, aspect: str, section: str | None) -> None:
         """Refuse an ``aspect`` that does not attach to ``kind`` (naming the ones that do) or that comes with a ``section``."""

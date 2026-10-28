@@ -151,7 +151,6 @@
     "fields": {
      "anyOf": [
       {
-       "additionalProperties": true,
        "type": "object"
       },
       {
@@ -173,7 +172,6 @@
      "anyOf": [
       {
        "items": {
-        "additionalProperties": true,
         "type": "object"
        },
        "type": "array"
@@ -252,7 +250,6 @@
      "anyOf": [
       {
        "items": {
-        "additionalProperties": true,
         "type": "object"
        },
        "type": "array"
@@ -458,7 +455,6 @@
      "anyOf": [
       {
        "items": {
-        "additionalProperties": true,
         "type": "object"
        },
        "type": "array"
@@ -549,7 +545,6 @@
     "where": {
      "anyOf": [
       {
-       "additionalProperties": true,
        "type": "object"
       },
       {
@@ -632,7 +627,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more with `find(backlinks_of=…, edge=…)`. Under 12 KB: past that the body is its opening and an outline of the sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" returns everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A read showing less than the whole body has a `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.",
+  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its opening and an outline of the sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" is everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in. `refs` (up to 100 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only itself; options beside it are every ref's default, an item's own win.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -651,7 +646,34 @@
      "type": "boolean"
     },
     "ref": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "refs": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "object"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "section": {
      "anyOf": [
@@ -692,9 +714,6 @@
      ]
     }
    },
-   "required": [
-    "ref"
-   ],
    "type": "object"
   },
   "meta": {
@@ -718,7 +737,6 @@
     "add": {
      "anyOf": [
       {
-       "additionalProperties": true,
        "type": "object"
       },
       {
@@ -842,7 +860,6 @@
     "fields": {
      "anyOf": [
       {
-       "additionalProperties": true,
        "type": "object"
       },
       {
@@ -858,7 +875,6 @@
      "anyOf": [
       {
        "items": {
-        "additionalProperties": true,
         "type": "object"
        },
        "type": "array"
@@ -891,7 +907,6 @@
     "remove": {
      "anyOf": [
       {
-       "additionalProperties": true,
        "type": "object"
       },
       {

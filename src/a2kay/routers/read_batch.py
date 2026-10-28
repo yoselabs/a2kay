@@ -1,0 +1,67 @@
+"""A batch read, planned (ADR 0074): ``read(refs=[…])`` is several reads in one call.
+
+Nothing here reads the vault: :func:`plan` turns what an agent sent into one
+:class:`~a2kay.routers.entity_batch.Each` per ref, the arguments of one ordinary ``read`` (the call's own
+values under the item's), or the refusal the item already earned. The router runs each as the single
+call it is. A call-wide fault (no refs, too many, a ``ref`` beside them, a default no item takes)
+refuses the whole call.
+
+An item is a plain ref string, or an object: ``{"ref": …, "section": …}``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, cast
+
+from lean_wire import is_empty
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.routers.entity_batch import MAX_ITEMS, Each, invalid
+from a2kay.wire.models import Sensitive
+
+
+class _ReadItem(BaseModel):
+    """One ref as the wire sends it: a single ``read``'s arguments."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str | None = None
+    section: str | None = None
+    aspect: str | None = None
+    digest: bool = False
+    sensitive: Sensitive | None = None
+
+
+def plan(refs: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
+    """Each ref's :class:`Each`: ``defaults`` (the call's values beside ``refs``) under the item's own."""
+    if not refs or len(refs) > MAX_ITEMS:
+        msg = f"invalid_argument: refs takes 1 to {MAX_ITEMS} entries; send more in further calls"
+        raise InvalidArgumentError(msg, details={"argument": "refs", "value": len(refs)})
+    if "ref" in defaults:
+        msg = "invalid_argument: ref beside refs: send one `ref`, or `refs` each with its own"
+        raise InvalidArgumentError(msg, details={"argument": "ref"})
+    try:
+        _ReadItem.model_validate(defaults)
+    except ValidationError as exc:
+        refusal = invalid("", exc)
+        raise refusal from exc
+    return [_each(i, raw, defaults) for i, raw in enumerate(refs)]
+
+
+def _each(index: int, raw: object, shared: Mapping[str, Any]) -> Each:
+    item_: object = {"ref": raw} if isinstance(raw, str) else raw
+    if not isinstance(item_, Mapping):
+        return Each(index, refusal=InvalidArgumentError(f"invalid_argument: refs[{index}] is not a ref or an object"))
+    try:
+        item = _ReadItem.model_validate({**shared, **cast("Mapping[str, Any]", item_)})
+    except ValidationError as exc:
+        return Each(index, refusal=invalid(f"refs[{index}]", exc))
+    if item.ref is None or is_empty(item.ref):
+        msg = f"invalid_argument: refs[{index}] has no ref"
+        return Each(index, refusal=InvalidArgumentError(msg, details={"argument": f"refs[{index}].ref"}))
+    return Each(index, args={name: getattr(item, name) for name in item.model_fields_set})
+
+
+__all__ = ["plan"]

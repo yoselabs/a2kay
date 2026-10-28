@@ -287,13 +287,19 @@ def _one_line(fn: Callable[..., Any]) -> str:
 
 
 def _without_null_defaults(schema: object) -> object:
-    """``schema`` without ``"default": null``: an argument left out is ``None`` already, and the
-    note cost the tool list 15 bytes per optional argument, 600 of its 12,288 (a2kay-6x01.1)."""
+    """``schema`` without ``"default": null`` (an argument left out is ``None`` already; the note cost the
+    tool list 15 bytes per optional argument, 600 of its 12,288, a2kay-6x01.1) and without
+    ``"additionalProperties": true`` (JSON Schema's own default; 33 bytes on each free-form object)."""
     if isinstance(schema, dict):
-        return {k: _without_null_defaults(v) for k, v in cast("dict[str, object]", schema).items() if not (k == "default" and v is None)}
+        return {k: _without_null_defaults(v) for k, v in cast("dict[str, object]", schema).items() if not _is_implied(k, v)}
     if isinstance(schema, list):
         return [_without_null_defaults(v) for v in cast("list[object]", schema)]
     return schema
+
+
+def _is_implied(key: str, value: object) -> bool:
+    """A schema member that says what its absence says."""
+    return (key == "default" and value is None) or (key == "additionalProperties" and value is True)
 
 
 def _a2kay_version() -> str:
