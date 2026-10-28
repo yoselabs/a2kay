@@ -29,7 +29,6 @@ with ``embed.embed_query``). An a2kay a test starts as a child honours ``A2KAY_F
 from __future__ import annotations
 
 import math
-import os
 import platform
 import threading
 from dataclasses import dataclass
@@ -37,7 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services.search.embed import models_faked
+from a2kay.services.search.embed import available_cpus, models_faked
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -97,7 +96,8 @@ DEFAULT = "bge-reranker-v2-m3"
 
 #: onnxruntime's intra-op threads: the four the research measured, fewer on a smaller machine.
 #: More buys little on one ``find``'s ~50 pairs, and the CPU is shared with the embedder.
-THREADS = min(4, os.cpu_count() or 1)
+#: Counted over the CPUs the container may use (its quota), not the host's cores (``embed.available_cpus``).
+MAX_THREADS = 4
 #: XLM-RoBERTa's padding token; `tokenizers` pads with id 0 (its `<s>`) unless told.
 _PAD = "<pad>"
 
@@ -178,7 +178,7 @@ class LocalReranker:
         graph = Path(hf_hub_download(m.repo, m.graph_file(), cache_dir=hub_cache_dir(), local_files_only=self._offline))
         tok, pad_id = self._tokenizer_parsed()
         options = ort.SessionOptions()
-        options.intra_op_num_threads = THREADS
+        options.intra_op_num_threads = min(MAX_THREADS, available_cpus())
         options.inter_op_num_threads = 1
         session: Any = ort.InferenceSession(str(graph), options, providers=["CPUExecutionProvider"])
         return tok, session, frozenset(i.name for i in session.get_inputs()), pad_id

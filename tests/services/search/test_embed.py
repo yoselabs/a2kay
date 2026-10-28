@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import threading
 import time
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.search import embed
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_a_missing_model_surfaces_as_a_missing_asset(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,6 +79,37 @@ def test_a_query_that_arrives_during_a_batch_reports_its_wait_and_one_that_arriv
     assert timing.behind_batch
     assert timing.wait_ms >= 100
     assert not embed.activity.batch_in_flight
+
+
+@pytest.mark.parametrize(
+    ("files", "host_cpus", "expected"),
+    [
+        pytest.param({}, 8, 8, id="no-cgroup-files"),
+        pytest.param({"cpu.max": "max 100000\n"}, 8, 8, id="v2-unlimited"),
+        pytest.param({"cpu.max": "200000 100000\n"}, 16, 2, id="v2-two-cpus"),
+        pytest.param({"cpu.max": "150000 100000\n"}, 16, 2, id="v2-one-and-a-half-rounds-up"),
+        pytest.param({"cpu.max": "50000 100000\n"}, 16, 1, id="v2-half-a-cpu-is-one"),
+        pytest.param({"cpu.max": "800000 100000\n"}, 4, 4, id="v2-quota-above-the-host"),
+        pytest.param({"cpu.cfs_quota_us": "300000\n", "cpu.cfs_period_us": "100000\n"}, 16, 3, id="v1-three-cpus"),
+        pytest.param({"cpu.cfs_quota_us": "-1\n", "cpu.cfs_period_us": "100000\n"}, 8, 8, id="v1-unlimited"),
+        pytest.param({"cpu.max": "garbage"}, 8, 8, id="unreadable-quota-is-no-quota"),
+    ],
+)
+def test_the_cpus_a_container_may_use_are_its_cgroup_quota_not_the_hosts_cores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], host_cpus: int, expected: int
+) -> None:
+    """`os.cpu_count()` is the host's: under `cpus: 2` on 16 cores the embedder would start 8 spinning threads."""
+    for name, text in files.items():
+        _ = (tmp_path / name).write_text(text, encoding="utf-8")
+    monkeypatch.setattr("os.cpu_count", lambda: host_cpus)
+    assert embed.available_cpus(tmp_path) == expected
+
+
+def test_the_embedder_threads_are_half_of_the_cpus_the_container_may_use(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _ = (tmp_path / "cpu.max").write_text("400000 100000\n", encoding="utf-8")
+    monkeypatch.setattr("os.cpu_count", lambda: 32)
+    monkeypatch.setattr(embed, "CGROUP_DIR", tmp_path)
+    assert embed.embed_threads() == 2
 
 
 def test_a_long_batch_is_in_flight_but_a_query_is_not_behind_it_as_the_long_embedder_has_its_own_lock() -> None:

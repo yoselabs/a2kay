@@ -520,7 +520,8 @@ def test_another_verb_completes_while_a_cold_search_builds(tmp_path: Path, block
 # The polite pass (ADR 0073) --------------------------------------------------
 
 
-def test_the_background_pass_defaults_to_small_batches_and_half_the_cores(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_background_pass_defaults_to_small_batches_and_half_the_cores(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(embed, "CGROUP_DIR", tmp_path)  # no quota: the gate may itself run in a limited container
     assert search_warm.BACKGROUND_BATCH == 2
     for cpus, threads in ((1, 1), (2, 1), (8, 4), (9, 4)):
         monkeypatch.setattr("os.cpu_count", lambda cpus=cpus: cpus)
@@ -529,7 +530,8 @@ def test_the_background_pass_defaults_to_small_batches_and_half_the_cores(monkey
     assert embed.embed_threads() == 1
 
 
-def test_the_embedder_loads_with_its_threads_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_embedder_loads_with_its_threads_capped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(embed, "CGROUP_DIR", tmp_path)
     seen: list[dict[str, Any]] = []
     fake = type("Llama", (), {"__init__": lambda _self, **kw: seen.append(kw)})
     monkeypatch.setattr("llama_cpp.Llama", fake)

@@ -101,8 +101,12 @@ USER 1000:1000
 EXPOSE 8000
 STOPSIGNAL SIGTERM
 # A cold start clones the vault, pulls the models and indexes: failures inside the start
-# period do not count, and the probe runs every 5 s there so a ready server is seen at once.
-HEALTHCHECK --start-period=15m --start-interval=5s --interval=30s --timeout=10s --retries=3 \
-    CMD ["a2kay", "health", "--port", "8000"]
+# period do not count, and the probe runs every 5 s there so a ready server is seen at once (the first
+# success ends the period). 45 min, because an autoheal restarts a container the moment it reads
+# `unhealthy`, and a restart during a rebuild starts the rebuild over, for ever: the Mac's forced rebuild
+# is ~5 min to ready, so a 3 to 4 times slower VPS CPU plus a clone and a 1 GB model pull is 25 to 30 min
+# at worst. After ready, 5 misses 30 s apart (2.5 min, each allowed 15 s) are a hang, not a stall.
+HEALTHCHECK --start-period=45m --start-interval=5s --interval=30s --timeout=15s --retries=5 \
+    CMD ["a2kay", "health", "--port", "8000", "--timeout", "12"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["a2kay", "serve", "--transport", "http", "--host", "0.0.0.0", "--port", "8000"]

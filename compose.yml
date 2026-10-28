@@ -20,9 +20,23 @@ services:
       A2KAY_ALLOWED_HOSTS: ${A2KAY_ALLOWED_HOSTS:?the host names clients reach the server by; others are refused}
       # An empty vault volume is cloned from here; without it the server refuses to start on it.
       A2KAY_VAULT_REMOTE: ${A2KAY_VAULT_REMOTE:?the vault's git remote (ssh); an empty volume cannot be cloned}
-      # The deploy key (private, OpenSSH format) with write access to that one repository.
-      A2KAY_VAULT_SSH_KEY: ${A2KAY_VAULT_SSH_KEY:?the vault's deploy key; the clone and sync cannot reach the remote}
+      # The deploy key (private, OpenSSH format) with write access to that one repository, given as its text
+      # here or as the path of a file (a compose secret mounted by the deploy's overlay, never by this file).
+      # One of the two: both set is refused at start, neither makes the clone and every sync fail at the remote.
+      A2KAY_VAULT_SSH_KEY: ${A2KAY_VAULT_SSH_KEY:-}
+      A2KAY_VAULT_SSH_KEY_FILE: ${A2KAY_VAULT_SSH_KEY_FILE:-}
     restart: unless-stopped
+    # The server's stdout is its only log (`docker logs`); without a cap it grows until the disk is full.
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+    # Measured (docs/shared-server.md, Running on a VPS): ~3.1 GB resident with the embedder and both rerankers
+    # warm, ~4 GB at the peak of an index build. 6g leaves half as much again; no swap, so a runaway is killed
+    # (and restarted) instead of thrashing the box. CPU is left to the host: the server sizes its threads from the quota.
+    mem_limit: 6g
+    memswap_limit: 6g
     # SIGTERM, then this long for the server to close its sessions and its stores.
     stop_grace_period: 30s
 

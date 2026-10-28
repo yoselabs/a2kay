@@ -30,6 +30,7 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from anyembed import AnyEmbedError, LlamaCppEmbedder
@@ -54,10 +55,37 @@ DOCUMENT_PREFIX = "title: none | text: "
 LONG_MAX_TOKENS = 2048
 
 
+#: Where a container's CPU quota is written (cgroup v2: ``cpu.max``; v1: ``cpu.cfs_quota_us`` and ``cpu.cfs_period_us``).
+CGROUP_DIR = Path("/sys/fs/cgroup")
+
+
+def available_cpus(cgroup: Path | None = None) -> int:
+    """The CPUs this process may use: the host's cores, or the container's CPU quota (compose ``cpus:``) when lower.
+
+    ``os.cpu_count()`` is the host's, so under ``cpus: 2`` on a 16-core host a thread count taken from it starts
+    eight threads that spin-wait for two CPUs of quota. A quota is rounded up (1.5 CPUs is 2); a missing,
+    unlimited or unreadable one is no quota."""
+    host = os.cpu_count() or 1
+    folder = CGROUP_DIR if cgroup is None else cgroup
+    try:
+        quota, period = (folder / "cpu.max").read_text(encoding="utf-8").split()[:2]
+    except (OSError, ValueError):
+        try:
+            quota = (folder / "cpu.cfs_quota_us").read_text(encoding="utf-8").strip()
+            period = (folder / "cpu.cfs_period_us").read_text(encoding="utf-8").strip()
+        except OSError:
+            return host
+    try:
+        cpus = -(-int(quota) // int(period))
+    except (ValueError, ZeroDivisionError):
+        return host  # "max", "-1" or garbage: no quota
+    return host if cpus < 1 else min(host, cpus)
+
+
 def embed_threads() -> int:
-    """Threads the embedder computes with: half the CPUs, at least one, so the rerankers and a find keep the rest
-    (ADR 0073). The wheel would take all of them for a batch, and spin-wait against the rerankers."""
-    return max(1, (os.cpu_count() or 2) // 2)
+    """Threads the embedder computes with: half the CPUs it may use, at least one, so the rerankers and a find keep the
+    rest (ADR 0073). The wheel would take all of them for a batch, and spin-wait against the rerankers."""
+    return max(1, available_cpus() // 2)
 
 
 def _llama(**kwargs: Any) -> Any:

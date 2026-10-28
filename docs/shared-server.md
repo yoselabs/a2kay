@@ -218,7 +218,7 @@ docker exec a2kay a2kay token          # only in auth mode token
 200 when ready, 503 with the stage it waits for (cloning, pulling models, indexing n of m, a
 conflict lock) otherwise. `docker inspect --format '{{json .State.Health}}' a2kay` shows the last
 answers; `docker logs a2kay` shows the same stages as they start and end. A cold start (clone,
-model pull, index) has 15 minutes before a failing check counts.
+model pull, index) has 45 minutes before a failing check counts ("Running on a VPS" says why).
 
 The `search` block says how much of the index is embedded (ADR 0073), and is always there, zeroed until the first count:
 `search.coverage` is `total`, `embedded`, `pending`, `skipped` (chunks of a kind in `embed_skip`), `percent`
@@ -309,6 +309,98 @@ or `admin reindex` and rebuilt; delete the `.corrupt-*` files once you have look
 - force-push, or `git reset --hard` the vault against the remote, to "fix" a diverged vault: resolve the conflict and `a2kay sync`;
 - delete the vault volume to fix an index problem: the indexes are the config volume's, and `admin reindex` rebuilds them;
 - copy `embed-cache.sqlite` out of a running server without its `-wal` and `-shm` files.
+
+## Running on a VPS
+
+For a box with no GPU and no one watching. What `compose.yml` and the image already say, with the reasons.
+
+**Readiness.** Measured on the Mac with the 131k-chunk vault: the port listens 6 to 15 s after start and the
+server is ready 10 to 25 s after (a warm restart); a forced rebuild of the derived index takes about 5 min to
+ready and then about 2 min restoring the cached vectors; the first index build took 260 s; a loaded Mac adds
+about 85 s. Embedding without the cache costs hours, but it is background work: the server is ready, answers
+lexically, and `/healthz` `search.coverage` says how far it got. Count a slow VPS CPU at three to four times
+the Mac, plus the clone and a 1 GB model pull: 25 to 30 min to ready, from nothing, at worst.
+
+**Healthcheck.** One check, readiness: `a2kay health` is 0 only on a 200. Its start period is 45 min (the
+first success ends it, so a fast start is seen within 5 s), then 5 misses 30 s apart, each allowed 15 s,
+make the container `unhealthy`. Docker itself never restarts an unhealthy container (`restart:
+unless-stopped` acts on an exit; there is no `depends_on`), but a healer such as the homelab's autoheal does,
+and a restart during a rebuild starts the rebuild over: a start period shorter than the real rebuild is a
+loop that never finishes. The start period is the whole protection; a server that hangs in boot is therefore
+noticed after 45 min, not sooner. For a monitor that wants liveness apart from readiness, `/healthz` is
+answered by the process from its first second and its body carries `ready`, `stage` and `search.coverage`: any
+JSON answer, 200 or 503, is alive; only silence is not. (While the index rebuilds, a2kay-6x01.54, a loaded
+Mac has gone silent for up to 2 min: judge liveness over minutes.) A conflict lock after ready is a 503 too,
+and a restart does not clear it (the lock is git's `MERGE_HEAD`): the owner fixes the files and runs `a2kay sync`
+(ADR 0040), so an autoheal restart of a locked vault is a loop to avoid, not a repair.
+
+**Memory.** Resident, measured on the devbox (8 cores) with the real models in one process, 2026-10-28: 0.1 GB
+after the imports, 0.96 GB with the embedder loaded and 64 documents embedded, 1.56 GB with the small reranker
+warm, 3.07 GB with the main one warm and scoring 30 pairs (bge, int8). The vault's part is computed, not
+measured: the vectors (131k x 768 x 4 B = 0.4 GB, read by a scan, so page cache) and an index build's working
+set bring the peak to about 4 GB. Re-measure on the real vault with `ps -o rss` on the Mac's server. `compose.yml` sets `mem_limit: 6g` and `memswap_limit: 6g` (no
+swap): half as much again as the peak, and a box smaller than 8 GB is not for this server. At the limit the
+kernel kills the process (exit 137, `docker inspect` shows `OOMKilled`; nothing is logged first), `restart:
+unless-stopped` starts it again, and boot recovery commits what the kill left. The embed cache and the stores
+survive, so a repeat costs the rebuild, not the embedding.
+
+**CPU.** No `cpus:` is set. The embedder takes half the CPUs it may use (`n_threads` and `n_threads_batch`),
+onnxruntime takes at most four intra-op threads and one inter-op, so a find and the background embedding share
+the box. "May use" is the cgroup quota (`cpus:` of the overlay, `cpu.max`) when it is lower than the host's
+cores: a count from `os.cpu_count()` alone would start eight threads on a 16-core host that grants two.
+Reasonable: 4 vCPUs or more; 2 work, with a long first embed.
+
+**Logs.** Stdout is the only log: compose caps it at 5 files of 20 MB (`json-file`). The audit log
+(`audit.jsonl`) rotates at 5 MiB under the config home. Job run history (`runs.sqlite`) keeps the newest 1000
+runs of each job, cut when the scheduler starts. The vault's git history is not pruned and a2kay never runs
+`git gc` or `git lfs prune`: git's own auto-gc runs in the clone, and the LFS objects of every version of every
+attachment stay in `/data/vault/.git/lfs` (ADR 0040, 0041). Watch the volume; pruning is the owner's act.
+
+**Volumes to back up.** `vault` is a clone: its remote is the backup, provided the server has pushed (an
+unpushed commit is the one thing the volume holds alone; `docker exec a2kay a2kay sync` first). In `config`,
+keep the token and trust store (`a2kay token` is minted once; a new one means every client is reconfigured)
+and `a2kay/<instance>/embed-cache.sqlite`, which is hours of CPU; the other indexes rebuild in minutes. `models`
+is downloaded again, never backed up.
+
+**The deploy key as a secret.** `A2KAY_VAULT_SSH_KEY` is visible in `docker inspect`. Give the key as a file
+instead, in the deploy's overlay, and leave the variable out (both is refused):
+
+```yaml
+services:
+  a2kay:
+    environment:
+      A2KAY_VAULT_SSH_KEY_FILE: /run/secrets/vault_ssh_key
+    secrets: [vault_ssh_key]
+secrets:
+  vault_ssh_key:
+    file: ./secrets/vault_ssh_key   # on the host: owned by uid 1000, mode 0400
+```
+
+The server reads it at start, writes its own 0600 copy under the config home for ssh, and refuses an unreadable
+or empty file with the path. Compose ignores `uid` and `mode` for a file secret outside swarm, so the host file
+itself must be readable by uid 1000.
+
+**Upgrade and rollback.** An image upgrade is a deploy of a newer tag; the volumes carry over. When the new
+a2kay reads a newer vault format the server refuses to start and says `run a2kay migrate`. Migrations are
+one way: an older image refuses a vault in a newer format, so rolling the image back after a migration needs
+the vault back as it was. The order:
+
+1. Before the upgrade, with the old server still up: `docker exec a2kay a2kay sync`. `migrate` refuses a
+   vault with uncommitted changes, because it wants a commit to go back to.
+2. Deploy the new image; it refuses the old vault with the reason in `docker logs` and exits, and `restart`
+   keeps trying until the vault is migrated.
+3. Migrate in a one-off container of the new image on the same volumes, the server stopped:
+   `a2kay migrate`. When the format changes it first tags `HEAD` as `a2kay/pre-migrate-format-<old>-<utc>` and
+   says so. An interrupted run is finished by running it again with `--allow-dirty` (the stamp is written
+   last, so the vault still reads as needing it).
+4. Roll back: deploy the older image and `git reset --hard <tag>` in the volume's clone, before the server
+   syncs. Once the migrated state has been pushed, the remote has to go back to the tag's commit too: from a
+   laptop with write access, `git push --force <remote> <tag-commit>:<branch>`, with a2kay stopped. The tag is
+   local to the volume, so read its commit (`git -C /data/vault rev-parse <tag>`) before any volume is lost.
+
+**What the homelab owns.** The placement's `health_timeout_seconds` and `deploy_timeout_seconds` must outlast a
+first start (a warm one is under 30 s, a first one up to the 45 min above); autoheal must not be pointed at a
+container before its start period is over; the key as a secret file; the volumes' backup class.
 
 ## Boundaries (v1)
 
