@@ -29,6 +29,7 @@ OWN_COMMANDS: dict[str, str] = {
     "status": "Report whether the shared server is up, its version, and the vault history's state.",
     "health": "Print what the shared server waits for (its /healthz); exit 0 only when it is ready.",
     "models": "Pull the search models into the Hugging Face cache at their pinned revisions (`models pull`).",
+    "knowledge": "Create or refresh the knowledge folder: Vault/, Import/, AGENTS.md, CLAUDE.md and .mcp.json (safe to repeat).",
     "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
@@ -436,6 +437,54 @@ def _run_admin_reid(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
+def _run_knowledge(argv: list[str]) -> None:
+    """Create or refresh the knowledge folder (ADR 0046 §1). Usage: ``a2kay knowledge FOLDER``.
+
+    ``--server URL --token T`` points the folder at a remote server and leaves ``Vault/`` out;
+    ``--clone URL`` fills ``Vault/`` from the vault's repository, on a second machine.
+    Opens no store, so it is safe with a server up.
+    """
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.owner.knowledge_folder import KnowledgeFolderError, set_up  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay knowledge", description=OWN_COMMANDS["knowledge"])
+    parser.add_argument("folder", type=Path, help="the knowledge folder, e.g. ~/Knowledge")
+    parser.add_argument("--server", default=None, help="a remote server's MCP address; the folder then has no Vault/")
+    parser.add_argument("--token", default=None, help="the remote server's token (with --server)")
+    parser.add_argument("--clone", default=None, help="a git repository to clone into Vault/ when it is empty")
+    parser.add_argument("--host", default="127.0.0.1", help="the local server's address")
+    parser.add_argument("--port", type=int, default=8000, help="the local server's port")
+    parser.add_argument("--instance", default="default", help="the instance whose token and server name to use")
+    args = parser.parse_args(_own_args(argv, "knowledge"))
+    if args.server is not None and args.token is None:
+        print("a2kay: --server needs --token: the server's token", file=sys.stderr)
+        raise SystemExit(1)
+    if args.server is not None and args.clone is not None:
+        print("a2kay: --clone fills Vault/, which a remote server's folder does not have", file=sys.stderr)
+        raise SystemExit(1)
+    if args.server is None:
+        from a2kay.transport.endpoint import MCP_PATH  # noqa: PLC0415
+        from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
+
+        url = f"http://{args.host}:{args.port}{MCP_PATH}"
+        token = resolve_server_token(VaultLayout.resolve(args.instance))
+    else:
+        url, token = args.server, args.token
+    folder: Path = args.folder.expanduser()
+    try:
+        lines = set_up(folder, instance=args.instance, url=url, token=token, remote=args.server is not None, clone=args.clone)
+    except KnowledgeFolderError as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    print(f"a2kay: knowledge folder {folder}")
+    for line in lines:
+        print(f"  {line}")
+    if args.server is None and args.clone is None and not (folder / "Vault" / ".a2kay").exists():
+        print(f"a2kay: Vault/ has no vault yet: run `a2kay init --vault {folder / 'Vault'}`")
+
+
 def _run_owner_login_item(argv: list[str]) -> None:
     """Install/remove/report the macOS LaunchAgent that keeps the owner app always-on.
 
@@ -536,6 +585,7 @@ def main(argv: list[str] | None = None) -> None:
         "models": _run_models,
         "snippet": _run_snippet,
         "owner-login-item": _run_owner_login_item,
+        "knowledge": _run_knowledge,
     }
     if subcommand in native:
         native[subcommand](argv)

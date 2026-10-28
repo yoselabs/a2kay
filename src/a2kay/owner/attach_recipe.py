@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
 
 
-def _server_name(instance: str) -> str:
+def server_name(instance: str) -> str:
     """The `mcpServers` key: `a2kay` for the default instance, `a2kay-<instance>` else.
 
     A distinct key per instance lets two daemons (e.g. `default` + `work`) coexist in
@@ -41,7 +41,7 @@ def build_attach_entry(*, instance: str = "default", host: str = LOOPBACK, port:
     """
     return {
         "mcpServers": {
-            _server_name(instance): {
+            server_name(instance): {
                 "type": "http",
                 "url": f"http://{host}:{port}{MCP_PATH}",
                 "headers": {SERVER_TOKEN_HEADER: token},
@@ -74,4 +74,4 @@ def mcp_json_snippet(
     return json.dumps(entry, indent=2)
 
 
-__all__ = ["build_attach_entry", "mcp_json_snippet"]
+__all__ = ["build_attach_entry", "mcp_json_snippet", "server_name"]

@@ -1,0 +1,140 @@
+"""The knowledge folder — the one folder an agent session opens (ADR 0046 §1).
+
+```
+Knowledge/
+  AGENTS.md, CLAUDE.md   a2kay writes only its managed region
+  .mcp.json              the a2kay server: the local one, or a remote address
+  Vault/                 the vault; MCP only for agents (absent against a remote server)
+  Import/                put files here
+```
+
+Everything here is generated per machine and safe to repeat: a file the owner wrote is
+kept (the managed region is replaced between its markers, other `.mcp.json` servers stay),
+and an `a2kay` server entry the owner already has is not rewritten. Nothing is committed
+into the vault. Enforcement of "MCP only" (deny rules) is `a2kay-fmj1.2`, not this module.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+import git_porcelain as git
+from managed_region import replace_region
+
+from a2kay.owner.attach_recipe import server_name
+from a2kay.transport.server_token import SERVER_TOKEN_HEADER
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_START = "<!-- >>> a2kay (managed: edits between these markers are replaced) >>> -->"
+_END = "<!-- <<< a2kay <<< -->"
+
+#: What an agent opening the folder is told; the rule itself lives in the vault (ADR 0046 §2).
+_REGION = """\
+## Knowledge folder
+
+- `Vault/` is the knowledge base. Reach it only through the a2kay MCP server, reads included; never open its files directly.
+  Start with `intro`. A note worth finding later goes in the vault, under its project, else in the day's journal.
+- `Import/` is the hand-over queue: files the owner puts there are taken into the vault and moved to `Import/Imported/`
+  (a refused one to `Import/Failed/`, with the reason). Do not edit or delete in it.
+- Working files that are not knowledge (data, scratch, repros, builds) live in `~/Workspaces/<project>`, never here.
+"""
+
+
+class KnowledgeFolderError(Exception):
+    """The folder cannot be set up as asked (a clone that failed, a malformed `.mcp.json`)."""
+
+
+def _write_region(path: Path) -> str:
+    """Put the managed region in ``path``, keeping the owner's text around it."""
+    before = path.read_text(encoding="utf-8") if path.exists() else None
+    after = replace_region(before or "", _REGION, start_marker=_START, end_marker=_END)
+    if after == before:
+        return "kept"
+    path.write_text(after, encoding="utf-8")
+    return "created" if before is None else "updated"
+
+
+def _claude_md(root: Path) -> str:
+    """CLAUDE.md is AGENTS.md (a link); a CLAUDE.md the owner already has gets the region itself."""
+    link = root / "CLAUDE.md"
+    if link.is_symlink() or not link.exists():
+        if link.is_symlink() and link.resolve() == (root / "AGENTS.md").resolve():
+            return "kept"
+        if not link.exists():
+            link.symlink_to("AGENTS.md")
+            return "created"
+    return _write_region(link)
+
+
+def _load_mcp_json(path: Path) -> dict[str, Any]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except json.JSONDecodeError as exc:
+        msg = f"{path} is not valid JSON ({exc.msg}); fix or remove it, then run this again"
+        raise KnowledgeFolderError(msg) from exc
+
+
+def _mcp_json(root: Path, *, entry: dict[str, object], key: str) -> str:
+    """Add the server ``key`` to ``.mcp.json``; every other server, and an existing ``key``, is left alone."""
+    path = root / ".mcp.json"
+    doc = _load_mcp_json(path)
+    servers = doc.setdefault("mcpServers", {})
+    if key in servers:
+        return "kept"
+    servers[key] = entry
+    existed = path.exists()
+    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    path.chmod(0o600)  # the entry carries the server's token
+    return "updated" if existed else "created"
+
+
+def _vault(root: Path, *, clone: str | None) -> str:
+    """Make ``Vault/``; with ``clone``, fill it from that repository when it is still empty."""
+    vault = root / "Vault"
+    created = not vault.exists()
+    vault.mkdir(exist_ok=True)
+    if clone is not None and not any(vault.iterdir()):
+        try:
+            git.run_git(root, "clone", clone, vault.name)
+        except git.GitError as exc:
+            if created:
+                vault.rmdir()
+            msg = f"could not clone {clone} into {vault}: {exc}"
+            raise KnowledgeFolderError(msg) from exc
+        return "cloned"
+    return "created" if created else "kept"
+
+
+def set_up(
+    root: Path,
+    *,
+    instance: str,
+    url: str,
+    token: str,
+    remote: bool,
+    clone: str | None = None,
+) -> list[str]:
+    """Create or refresh the knowledge folder at ``root``; one ``"<what>: <state>"`` line per piece.
+
+    ``remote`` means the vault lives behind ``url`` (no ``Vault/`` here); otherwise ``Vault/`` is made,
+    and filled from ``clone`` (a second machine) when given.
+    """
+    lines: list[str] = []
+    _load_mcp_json(root / ".mcp.json")  # the one input that can fail: before anything is written
+    root.mkdir(parents=True, exist_ok=True)
+    if not remote:
+        lines.append(f"Vault/: {_vault(root, clone=clone)}")
+    import_dir = root / "Import"
+    lines.append(f"Import/: {'kept' if import_dir.exists() else 'created'}")
+    import_dir.mkdir(exist_ok=True)
+    lines.append(f"AGENTS.md: {_write_region(root / 'AGENTS.md')}")
+    lines.append(f"CLAUDE.md: {_claude_md(root)}")
+    entry: dict[str, object] = {"type": "http", "url": url, "headers": {SERVER_TOKEN_HEADER: token}}
+    lines.append(f".mcp.json: {_mcp_json(root, entry=entry, key=server_name(instance))}")
+    return lines
+
+
+__all__ = ["KnowledgeFolderError", "set_up"]
