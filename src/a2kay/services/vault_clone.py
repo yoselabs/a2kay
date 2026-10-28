@@ -4,7 +4,8 @@ A container starts with an empty vault volume. With ``A2KAY_VAULT_REMOTE`` set t
 clones it, LFS objects included, before it opens it; the clone keeps its upstream, so history
 sync starts as on any vault. Without a remote an empty folder is refused: a server never
 initialises a vault. ``A2KAY_VAULT_SSH_KEY`` is the deploy key the clone and every later
-fetch and push go over; the deployment delivers it as an environment variable.
+fetch and push go over; the deployment delivers it as an environment variable, or as a file
+(``A2KAY_VAULT_SSH_KEY_FILE``, a compose secret) so it stays out of ``docker inspect``.
 
 The shelf's git-porcelain has no clone: :func:`clone_vault` is the one place that runs it.
 """
@@ -17,17 +18,17 @@ import re
 import shlex
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 import git_porcelain as git
 import git_porcelain.lfs as git_lfs
 
-from a2kay.core.typed_errors import GitError, NotAVaultError
+from a2kay.core.typed_errors import GitError, InvalidArgumentError, NotAVaultError
 from a2kay.services.history import SERVER_COMMIT_CONFIG
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,8 @@ log = logging.getLogger(__name__)
 REMOTE_ENV = "A2KAY_VAULT_REMOTE"
 #: The private deploy key the clone, fetch and push go over: the key's text, not a path.
 SSH_KEY_ENV = "A2KAY_VAULT_SSH_KEY"
+#: The same key as a file's path (a compose secret, ``/run/secrets/...``), so it never sits in ``docker inspect``.
+SSH_KEY_FILE_ENV = "A2KAY_VAULT_SSH_KEY_FILE"
 
 #: github.com's ed25519 host key, as GitHub publishes it in "GitHub's SSH key fingerprints"
 #: (docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
@@ -57,7 +60,26 @@ class VaultSource:
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> VaultSource:
-        return cls(remote=environ.get(REMOTE_ENV, "").strip() or None, ssh_key=environ.get(SSH_KEY_ENV, "").strip() or None)
+        return cls(remote=environ.get(REMOTE_ENV, "").strip() or None, ssh_key=_key_from(environ))
+
+
+def _key_from(environ: Mapping[str, str]) -> str | None:
+    """The deploy key: the variable's text, or the text of the file ``A2KAY_VAULT_SSH_KEY_FILE`` names; both is refused."""
+    text, named = environ.get(SSH_KEY_ENV, "").strip(), environ.get(SSH_KEY_FILE_ENV, "").strip()
+    if not named:
+        return text or None
+    if text:
+        msg = f"set only one of {SSH_KEY_ENV} and {SSH_KEY_FILE_ENV}: both name the deploy key"
+        raise InvalidArgumentError(msg, hint=f"unset {SSH_KEY_ENV}; the file is the safer of the two")
+    try:
+        from_file = Path(named).read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        msg = f"{SSH_KEY_FILE_ENV} names {named}, which cannot be read: {exc.strerror or exc}"
+        raise InvalidArgumentError(msg, hint="mount the secret there, readable by uid 1000", details={"path": named}) from exc
+    if not from_file:
+        msg = f"{SSH_KEY_FILE_ENV} names {named}, which is empty"
+        raise InvalidArgumentError(msg, hint="the file holds the private key in OpenSSH format", details={"path": named})
+    return from_file
 
 
 def is_empty(vault: Path) -> bool:
@@ -161,6 +183,7 @@ __all__ = [
     "GITHUB_KNOWN_HOSTS",
     "REMOTE_ENV",
     "SSH_KEY_ENV",
+    "SSH_KEY_FILE_ENV",
     "VaultSource",
     "clone_vault",
     "install_deploy_key",

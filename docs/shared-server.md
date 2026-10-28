@@ -196,6 +196,7 @@ down gracefully (compose gives it 30 s).
 | `A2KAY_ALLOWED_HOSTS` | comma-separated host names the server answers to besides loopback (Host/Origin protection) |
 | `A2KAY_VAULT_REMOTE` | the vault's git remote over SSH; an empty vault volume is cloned from it, never initialised |
 | `A2KAY_VAULT_SSH_KEY` | a deploy key with write access to that one repository; the clone and every sync use it |
+| `A2KAY_VAULT_SSH_KEY_FILE` | the same key as the path of a file (a compose secret, `/run/secrets/...`), read at start; it keeps the key out of `docker inspect`. Set one of the two: both is refused, an unreadable or empty file is refused with its path |
 | `A2KAY_VAULT=/data/vault`, `A2KAY_CONFIG_HOME=/data/config`, `HF_HOME=/data/models` | the container's paths (image defaults) |
 | `A2KAY_HISTORY_REMOTE=auto` | sync pulls and pushes when the vault has an upstream (`off` keeps history local) |
 

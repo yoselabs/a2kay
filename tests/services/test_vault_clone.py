@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.vault_clone import GITHUB_KNOWN_HOSTS, VaultSource, install_deploy_key, is_empty
 
 if TYPE_CHECKING:
@@ -84,3 +85,32 @@ def test_only_a_missing_or_empty_folder_is_empty(tmp_path: Path, make: str, empt
     if make == "a file":
         _ = (vault / "README.md").write_text("x", encoding="utf-8")
     assert is_empty(vault) is empty
+
+
+def test_the_key_is_read_from_the_file_named_by_the_file_variant(tmp_path: Path) -> None:
+    secret = tmp_path / "deploy_key"
+    _ = secret.write_text(_KEY, encoding="utf-8")
+    source = VaultSource.from_env({"A2KAY_VAULT_REMOTE": "ssh://example.test/vault.git", "A2KAY_VAULT_SSH_KEY_FILE": str(secret)})
+    assert source == VaultSource("ssh://example.test/vault.git", _KEY.strip())
+
+
+def test_a_blank_file_variant_is_unset() -> None:
+    assert VaultSource.from_env({"A2KAY_VAULT_SSH_KEY_FILE": " "}).ssh_key is None
+    assert VaultSource.from_env({"A2KAY_VAULT_SSH_KEY_FILE": "", "A2KAY_VAULT_SSH_KEY": _KEY}).ssh_key == _KEY.strip()
+
+
+@pytest.mark.parametrize("make", ["missing", "empty"])
+def test_a_file_variant_that_names_nothing_usable_is_refused_with_its_path(tmp_path: Path, make: str) -> None:
+    secret = tmp_path / "deploy_key"
+    if make == "empty":
+        _ = secret.write_text("\n", encoding="utf-8")
+    with pytest.raises(InvalidArgumentError, match="A2KAY_VAULT_SSH_KEY_FILE") as refused:
+        _ = VaultSource.from_env({"A2KAY_VAULT_SSH_KEY_FILE": str(secret)})
+    assert str(secret) in str(refused.value)
+
+
+def test_both_variants_set_is_refused_rather_than_one_silently_winning(tmp_path: Path) -> None:
+    secret = tmp_path / "deploy_key"
+    _ = secret.write_text(_KEY, encoding="utf-8")
+    with pytest.raises(InvalidArgumentError, match="only one of"):
+        _ = VaultSource.from_env({"A2KAY_VAULT_SSH_KEY": _KEY, "A2KAY_VAULT_SSH_KEY_FILE": str(secret)})
