@@ -68,6 +68,11 @@ Feature: A restart embeds nothing and an edit embeds only what changed
     And the search index embeds every chunk
     Then the embedder computed nothing since the last check
 
+  Scenario: A reindex of an embedded index computes nothing
+    When the owner runs "a2kay admin reindex"
+    And the search index embeds every chunk
+    Then the embedder computed nothing since the last check
+
   Scenario: A new embedding model embeds everything once, and the restart after it nothing
     When the embedding model is replaced by "fabrikam/fake-embedder"
     And the server starts

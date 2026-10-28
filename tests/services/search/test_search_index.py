@@ -359,15 +359,17 @@ def test_embedded_rows_rank_on_the_vector_leg(tmp_path: Path) -> None:
     store.close()
 
 
-def test_update_file_writes_no_embedding(tmp_path: Path) -> None:
+def test_update_file_embeds_nothing_and_leaves_an_edited_chunk_pending(tmp_path: Path) -> None:
+    """The write never embeds; a rewrite with the same text keeps its vectors, an edit leaves that chunk to the pass."""
     v = _vault(tmp_path)
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.embed_pending()
     store.update_file(v, "note.md", _schemas())
-    assert {p.cid for p in store.pending(100)} == {
-        int(r[0]) for r in store._conn.execute("SELECT cid FROM search_chunks WHERE file = 'note.md'").fetchall()
-    }
+    assert store.pending(100) == []
+    (v / "note.md").write_text((v / "note.md").read_text() + "\nA new closing line.\n")
+    store.update_file(v, "note.md", _schemas())
+    assert 0 < len(store.pending(100)) <= len(store._conn.execute("SELECT cid FROM search_chunks WHERE file = 'note.md'").fetchall())
     store.close()
 
 

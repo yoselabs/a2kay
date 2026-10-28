@@ -759,8 +759,31 @@ class SearchStore:
         rows = {rel: self._chunk_rows(vault, rel, schemas, reader) for rel in rels}
         with self._write() as con:
             for rel, file_rows in rows.items():
+                kept = self._vectors_of(con, rel)
                 con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
                 con.executemany(_INSERT, [r.values() for r in file_rows])
+                if kept:
+                    self._restore_vectors(con, rel, kept)
+
+    @staticmethod
+    def _file_texts(con: sqlite3.Connection, rel: str, *, only_embedded: bool) -> list[tuple[int, str, bytes | None]]:
+        marked = " AND c.emb IS NOT NULL" if only_embedded else ""
+        rows: list[tuple[Any, ...]] = con.execute(
+            f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading, c.emb {_WITH_PARENT} WHERE c.file = ?{marked}",
+            [rel],
+        ).fetchall()
+        return [(int(r[0]), embed_text(str(r[1]), header(r[2], r[3], r[4], r[5])), r[6]) for r in rows]
+
+    def _vectors_of(self, con: sqlite3.Connection, rel: str) -> dict[str, bytes]:
+        """The vector of each embedded chunk of ``rel``, by the exact text it was computed from."""
+        return {text: emb for _cid, text, emb in self._file_texts(con, rel, only_embedded=True) if emb is not None}
+
+    def _restore_vectors(self, con: sqlite3.Connection, rel: str, kept: dict[str, bytes]) -> None:
+        """Give a rewritten file's chunks back the vector of any whose embed text (header and body) is unchanged."""
+        con.executemany(
+            "UPDATE search_chunks SET emb = ? WHERE cid = ?",
+            [(kept[text], cid) for cid, text, _ in self._file_texts(con, rel, only_embedded=False) if text in kept],
+        )
 
     def forget_files(self, is_gone: Callable[[str], bool]) -> None:
         """Drop the chunks of every file ``is_gone`` says is no longer in the vault: the end of a rebuild made file by file."""

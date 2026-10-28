@@ -475,3 +475,57 @@ def test_an_embed_skip_naming_no_declared_kind_is_warned_not_ignored(tmp_path: P
     warnings = [r.getMessage() for r in caplog.records if "embed_skip" in r.getMessage()]
     assert len(warnings) == 1
     assert warnings[0].endswith("embed_skip names no declared kind: inbxo, jrnl")
+
+
+_TWO_SECTIONS = "---\ntype: note\ntitle: {title}\n---\n## Tides\nThe tide tables are {tides}.\n\n## Cranes\nTwo cranes are down.\n"
+
+
+def _two_section_vault(tmp_path: Path) -> Components:
+    c = _notes_vault(tmp_path, {"alpha": 100})
+    _write(c.layout.vault_root, "Notes/harbor.md", _TWO_SECTIONS.format(title="Harbor", tides="wrong"))
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+    c.search.embed_pending()
+    assert c.search.semantic() is None
+    return c
+
+
+def test_a_reindex_slice_keeps_every_vector_whose_text_did_not_change(tmp_path: Path, model: _Counting) -> None:
+    """`admin reindex` rewrites the rows of every file (``update_files``): semantic never leaves ``None``."""
+    c = _two_section_vault(tmp_path)
+    model.texts.clear()
+    states: list[str | None] = []
+
+    for rel in ("Notes/alpha.md", "Notes/harbor.md"):
+        c.search.update_files(c.layout.vault_root, [rel], c.ontology.schemas)
+        states.append(c.search.semantic())
+    c.search.embed_pending()
+
+    assert states == [None, None]
+    assert model.texts == []
+    assert c.search.coverage().pending == 0
+
+
+def test_a_changed_section_loses_its_vector_and_its_siblings_keep_theirs(tmp_path: Path, model: _Counting) -> None:
+    c = _two_section_vault(tmp_path)
+    model.texts.clear()
+
+    _write(c.layout.vault_root, "Notes/harbor.md", _TWO_SECTIONS.format(title="Harbor", tides="fixed"))
+    c.search.update_files(c.layout.vault_root, ["Notes/harbor.md"], c.ontology.schemas)
+
+    assert [p.body for p in c.search.pending(10)] == ["## Tides\nThe tide tables are fixed."]
+    c.search.embed_pending()
+    assert len(model.texts) == 1
+
+
+def test_a_changed_context_header_loses_the_vector_of_every_chunk_it_heads(tmp_path: Path, model: _Counting) -> None:
+    """A retitle (or a kind change) alters the header, so the text, so the vector; other notes are untouched."""
+    c = _two_section_vault(tmp_path)
+    model.texts.clear()
+
+    _write(c.layout.vault_root, "Notes/harbor.md", _TWO_SECTIONS.format(title="Dock", tides="wrong"))
+    c.search.update_files(c.layout.vault_root, ["Notes/alpha.md", "Notes/harbor.md"], c.ontology.schemas)
+
+    assert {c.search.chunk(p.cid)["file"] for p in c.search.pending(10)} == {"Notes/harbor.md"}  # type: ignore[index]
+    c.search.embed_pending()
+    assert len(model.texts) == 3  # the title chunk and both sections
+    assert all("Dock" in t for t in model.texts)
