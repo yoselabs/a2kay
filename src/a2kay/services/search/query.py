@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Literal
 from a2kay.services.search import embed
 from a2kay.services.search.fuzzy import rrf, rrf_score
 from a2kay.services.search.match import boundary_pattern, parse, word_start
+from a2kay.services.search.stages import stage
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence
@@ -176,8 +177,10 @@ def tiers(store: SearchStore, query: str, *, visibility: Visibility) -> Tiers:
     term of ``query`` occurs."""
     parsed = parse(query)
     patterns = [boundary_pattern(t) for t in parsed.exact] + [_word_pattern(w) for w in parsed.words]
+    with stage("fts"):
+        matched = store.matches(parsed.words, parsed.exact, visibility=visibility)
     return Tiers(
-        text=store.matches(parsed.words, parsed.exact, visibility=visibility),
+        text=matched,
         patterns=patterns,
         exact_only=parsed.is_identifier or parsed.is_empty,
         lookup=len(parsed.words) == 1 and not parsed.exact,
@@ -243,7 +246,8 @@ def wants_vector(store: SearchStore, query: str, mode: SearchMode) -> bool:
 
 def _fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float], visibility: Visibility) -> list[GroupMatch]:
     """The text tier, reordered by RRF of its BM25 rank and its cosine rank."""
-    cos = store.cosine_by_key(qemb, [m.key for m in text], visibility=visibility)
+    with stage("vector"):
+        cos = store.cosine_by_key(qemb, [m.key for m in text], visibility=visibility)
     by_cos = sorted(text, key=lambda m: (-cos.get(m.key, 0.0), m.key))
     fused = dict(rrf([([m.key for m in ranking], 1.0) for ranking in (text, by_cos)]))
     return [replace(m, score=fused[m.key]) for m in sorted(text, key=lambda m: (-fused[m.key], m.key))]

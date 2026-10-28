@@ -25,6 +25,8 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from a2kay.services.search.stages import stage
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
@@ -106,15 +108,19 @@ def candidates(
     legs: list[tuple[list[int], float]] = []
     for i, (text, vector) in enumerate(zip(texts, vectors, strict=True)):
         weight = first if i == 0 else 1.0
-        legs.append(([cid for cid, _ in store.lex(text, POOL, visibility=visibility, within=within)], weight))
+        with stage("fts"):
+            legs.append(([cid for cid, _ in store.lex(text, POOL, visibility=visibility, within=within)], weight))
         if vector is not None:
-            legs.append(([cid for cid, _ in store.vec(vector, POOL, visibility=visibility, within=within)], weight))
+            with stage("vector"):
+                legs.append(([cid for cid, _ in store.vec(vector, POOL, visibility=visibility, within=within)], weight))
     if graph and SETTINGS.graph > 0:
-        best = store.best_by_key(vectors[0], [k for k in graph if within is None or k in within], visibility=visibility)
+        with stage("vector"):
+            best = store.best_by_key(vectors[0], [k for k in graph if within is None or k in within], visibility=visibility)
         legs.append(([best[k] for k in graph if k in best], SETTINGS.graph))
     legs += [(list(ranking), weight) for ranking, weight in extra]
-    fused = rrf(legs)
-    keys = store.keys_of([cid for cid, _ in fused])
+    with stage("fuse"):
+        fused = rrf(legs)
+        keys = store.keys_of([cid for cid, _ in fused])
     grouped: dict[str, list[int]] = {}
     scores: dict[str, float] = {}
     for cid, score in fused:  # best-first: the first chunk seen per key is its best
@@ -199,10 +205,12 @@ def _read(store: SearchStore, question: str, entities: Sequence[Related], model:
     from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
 
     cids = [cid for r in entities for cid in r.cids]
-    headers = store.headers(cids)
-    bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
-    passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
-    return dict(zip(cids, model_.score(question, passages, model), strict=True))
+    # The first stage and the main one are two stages of a find's timing line (stages.py).
+    with stage("rerank2" if model == SETTINGS.rerank else "rerank1", len(cids)):
+        headers = store.headers(cids)
+        bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
+        passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
+        return dict(zip(cids, model_.score(question, passages, model), strict=True))
 
 
 def _first_stage(

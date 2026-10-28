@@ -40,7 +40,7 @@ from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
-from a2kay.services.search import embed
+from a2kay.services.search import embed, stages
 from a2kay.wire.models import (
     BrokenRefRow,
     EdgeRow,
@@ -330,7 +330,7 @@ class GraphRouter(verb.Router):
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
             raise InvalidArgumentError(msg, details={"argument": "limit", "value": limit})
         # The background embedding pass waits while a find runs, the query's own embedding included (ADR 0073).
-        with self._retrieval.finds.running():
+        with self._retrieval.finds.running(), stages.recording():
             visibility = await visibility_for(sensitive)
             texts = _phrasings(text)
             vectors: list[list[float] | None] = []
@@ -340,7 +340,8 @@ class GraphRouter(verb.Router):
                 # Embed only a word text over embedded chunks, and off the loop: an id, date or
                 # phrase is matched whole and never loads the model.
                 for phrasing, wanted in zip(texts, wants, strict=True):
-                    vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
+                    with stages.stage("embed"):
+                        vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
             page = await self._retrieval.page(
                 schemas=self._validation.schemas(),
                 text=texts[0] if texts else None,

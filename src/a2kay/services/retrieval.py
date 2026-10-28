@@ -390,6 +390,8 @@ class Retrieval:
         is read off one frozen :class:`_Ranked` (the exact tiers) and the :class:`_Window`
         cut from it: nothing is counted at one moment and listed at another.
         """
+        from a2kay.services.search import stages  # noqa: PLC0415 — see `_exact`
+
         assert self._search is not None  # noqa: S101 — `_front` checked
         search = self._search
         vis = scope.visibility
@@ -416,6 +418,10 @@ class Retrieval:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
 
         def rows() -> FindPage:
+            with stages.stage("enrich"):
+                return enriched()
+
+        def enriched() -> FindPage:
             nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
             nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
             shown = (
@@ -568,17 +574,19 @@ class Retrieval:
         """A question's head: the top entities after the name rows, `text` and `related`
         alike, best first — fused from the keyword, dense, every-word-in-one-chunk, text-tier
         and graph legs, then reranked; each over what ``visibility`` and the filters admit."""
-        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+        from a2kay.services.search import fuzzy, stages  # noqa: PLC0415 — see `_exact`
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
         store = self._search
-        leg = (
-            graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
-            if fuzzy.SETTINGS.graph > 0
-            else GraphLeg()
-        )
+        with stages.stage("graph"):
+            leg = (
+                graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
+                if fuzzy.SETTINGS.graph > 0
+                else GraphLeg()
+            )
         texts = [m for m in base.matches if m.tier == "text"]
-        every_word = [cid for cid, _ in store.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
+        with stages.stage("fts"):
+            every_word = [cid for cid, _ in store.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
         own = [m.cids[0] for m in texts[:_TEXT_LEG] if m.cids]
         found = fuzzy.candidates(
             store,
