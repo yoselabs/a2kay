@@ -11,6 +11,7 @@ test via monkeypatch, never inherited from the developer's shell.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from typing import TYPE_CHECKING, Any
@@ -112,6 +113,13 @@ def test_partial_transfers_and_placeholders_are_skipped(tmp_path: Path, monkeypa
     assert reasons <= {"hidden_or_lock_file", "partial_or_placeholder"}
 
 
+def test_the_queue_folders_are_not_swept(tmp_path: Path, monkeypatch: Any) -> None:
+    w = _world(tmp_path, monkeypatch)
+    w.drop("Imported/old.png", b"PNG")
+    w.drop("Failed/old.sh", b"x")
+    assert w.sweep()["results"] == []
+
+
 def test_an_unsettled_file_waits_for_a_later_sweep(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     fresh = w.drop("scan.png", b"PNG", age_seconds=0)
@@ -125,7 +133,7 @@ def test_an_unsettled_file_waits_for_a_later_sweep(tmp_path: Path, monkeypatch: 
     assert w.sweep()["adopted"] == 1
 
 
-def test_oversized_and_disallowed_files_are_skipped(tmp_path: Path, monkeypatch: Any) -> None:
+def test_oversized_and_disallowed_files_move_to_failed_with_their_reason(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("evil.sh", b"#!/bin/sh")
     big = w.drop("huge.png", b"")
@@ -141,6 +149,18 @@ def test_oversized_and_disallowed_files_are_skipped(tmp_path: Path, monkeypatch:
         "evil.sh": "type_not_allowed",
         "huge.png": "too_large",
     }
+    assert sorted(p.name for p in (w.inbox / "Failed").iterdir()) == ["evil.sh", "evil.sh.reason.txt", "huge.png", "huge.png.reason.txt"]
+    assert "type_not_allowed" in (w.inbox / "Failed" / "evil.sh.reason.txt").read_text(encoding="utf-8")
+    assert [p.name for p in w.inbox.iterdir()] == ["Failed"]
+    assert w.sweep()["results"] == [], "a failed file is not swept again"
+
+
+def test_a_zero_byte_stub_waits_where_it_is(tmp_path: Path, monkeypatch: Any) -> None:
+    w = _world(tmp_path, monkeypatch)
+    stub = w.drop("scan.png", b"")
+    out = w.sweep()
+    assert [r["reason"] for r in out["results"]] == ["zero_byte"]
+    assert stub.is_file()
 
 
 # --- adoption ----------------------------------------------------------------
@@ -183,13 +203,29 @@ def test_adoption_is_audited(tmp_path: Path, monkeypatch: Any) -> None:
     assert "entity.create" in verbs, f"adoption left no audit trail: {verbs}"
 
 
-def test_the_source_file_is_never_consumed(tmp_path: Path, monkeypatch: Any) -> None:
-    """The drop folder is synced — deleting there propagates to the user's phone."""
+def test_a_taken_file_moves_to_imported_and_is_never_deleted(tmp_path: Path, monkeypatch: Any) -> None:
+    """The folder is synced: a delete would propagate to the owner's phone, a move inside it does not."""
     w = _world(tmp_path, monkeypatch)
     src = w.drop("scan.png", b"PNG")
-    w.sweep()
-    assert src.is_file()
-    assert src.read_bytes() == b"PNG"
+    out = w.sweep()
+    assert not src.exists()
+    assert (w.inbox / "Imported" / "scan.png").read_bytes() == b"PNG"
+    assert out["results"][0]["moved_to"] == "Imported/scan.png"
+
+
+def test_a_file_is_moved_only_after_its_item_is_committed(tmp_path: Path, monkeypatch: Any) -> None:
+    w = _world(tmp_path, monkeypatch)
+    src = w.drop("scan.png", b"PNG")
+
+    def refuse(**_: Any) -> None:
+        msg = "the vault refused the item"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(w.ctx, "create", refuse)
+    with contextlib.suppress(RuntimeError):
+        w.sweep()
+    assert src.read_bytes() == b"PNG", "a file whose item was not created stays where the owner put it"
+    assert not (w.inbox / "Imported").exists()
 
 
 # --- dedup -------------------------------------------------------------------
@@ -202,7 +238,7 @@ def test_re_running_the_sweep_adopts_nothing_new(tmp_path: Path, monkeypatch: An
 
     second = w.sweep()
     assert second["adopted"] == 0
-    assert [r["reason"] for r in second["results"]] == ["already_adopted"]
+    assert second["results"] == [], "the taken file left the folder"
     assert len(w.adopted()) == 1
 
 
@@ -215,7 +251,10 @@ def test_a_sync_conflict_copy_is_deduplicated_by_content(tmp_path: Path, monkeyp
     out = w.sweep()
     assert out["adopted"] == 1
     assert len(w.adopted()) == 1
-    assert sorted(r["reason"] for r in out["results"] if not r["adopted"]) == ["already_adopted"]
+    (item,) = _inbox_items(w)
+    (dup,) = (r for r in out["results"] if not r["adopted"])
+    assert (dup["reason"], dup["duplicate_of"]) == ("already_adopted", item.ref)
+    assert sorted(p.name for p in (w.inbox / "Imported").iterdir()) == ["report (1).pdf", "report.pdf"]
 
 
 def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatch: Any) -> None:
@@ -225,6 +264,7 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
     w.drop("scan.png", b"SECOND")  # same name, replaced content
     assert w.sweep()["adopted"] == 1
     assert len(w.adopted()) == 2, "different bytes are different inbox items"
+    assert sorted(p.name for p in (w.inbox / "Imported").iterdir()) == ["scan (2).png", "scan.png"], "a taken name is never overwritten"
 
 
 def _inbox_items(w: _World) -> list[EntityRead]:

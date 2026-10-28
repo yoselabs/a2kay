@@ -1,6 +1,7 @@
 @owner @scheduler @spec:attachment-inbox @spec:inbox-kind @spec:asks
 Feature: Turn a dropped file into an inbox item
-  The owner drops a file in the inbox folder; the sweep copies it into the vault as a new inbox item and asks what it is.
+  The owner drops a file in the Import folder; the sweep takes it into the vault as a new inbox item, asks what it is, and moves
+  the file to Imported/ (a refused file to Failed/ with its reason): the file leaving is the receipt.
 
   Background:
     Given a fresh vault served over MCP
@@ -11,7 +12,7 @@ Feature: Turn a dropped file into an inbox item
       Move the harbor.
       """
 
-  Scenario: A settled file becomes a new inbox item with an ask, and stays in the inbox
+  Scenario: A settled file becomes a new inbox item with an ask, and moves to Imported
     Given the owner puts the file "pier-photo.png" in the inbox containing:
       """
       PNG pier photo
@@ -21,7 +22,8 @@ Feature: Turn a dropped file into an inbox item
       {}
       """
     Then the result field "adopted" is "1"
-    And the inbox holds "pier-photo.png"
+    And the inbox holds no "pier-photo.png"
+    And the inbox holds "Imported/pier-photo.png"
     When the agent calls "find" with:
       """
       {"type": "inbox"}
@@ -44,10 +46,7 @@ Feature: Turn a dropped file into an inbox item
       {}
       """
     Then the result field "adopted" is "0"
-    And the result matches:
-      """
-      {"results": [{"name": "pier-photo.png", "reason": "already_adopted"}]}
-      """
+    And the inbox holds "Imported/pier-photo.png"
 
   Scenario: Without an inbox folder the sweep does nothing
     Given no inbox folder is set
@@ -62,7 +61,7 @@ Feature: Turn a dropped file into an inbox item
       """
     Then nothing is found
 
-  Scenario: Files the sweep must not take are skipped with the reason
+  Scenario: Files the sweep must not take: a refused one goes to Failed with its reason, a partial one waits
     Given the owner puts the file "tide-table.pdf.part" in the inbox containing:
       """
       half a download
@@ -87,6 +86,11 @@ Feature: Turn a dropped file into an inbox item
         ]
       }
       """
+    And the inbox holds "tide-table.pdf.part"
+    And the inbox holds no "install.sh"
+    And the inbox holds "Failed/install.sh"
+    And the inbox file "Failed/install.sh.reason.txt" contains "type_not_allowed"
+    And the inbox file "Failed/dredge-scan.png.reason.txt" contains "too_large"
 
   Scenario: A file still being written waits for a later sweep
     Given the inbox file "pier-photo.png" is still being written
@@ -98,6 +102,7 @@ Feature: Turn a dropped file into an inbox item
       """
       {"results": [{"name": "pier-photo.png", "reason": "not_settled"}]}
       """
+    And the inbox holds "pier-photo.png"
     When the owner puts the file "pier-photo.png" in the inbox containing:
       """
       PNG pier photo
@@ -108,7 +113,7 @@ Feature: Turn a dropped file into an inbox item
       """
     Then the result field "adopted" is "1"
 
-  Scenario: A sync tool's conflict copy of the same bytes is adopted once
+  Scenario: A sync tool's conflict copy of the same bytes is taken once, and the copy is linked to the item
     Given the owner puts the file "tide-table.pdf" in the inbox containing:
       """
       %PDF-1.4 tide table
@@ -124,8 +129,11 @@ Feature: Turn a dropped file into an inbox item
     Then the result field "adopted" is "1"
     And the result matches:
       """
-      {"results": [{"adopted": false, "reason": "already_adopted"}]}
+      {"results": [{"adopted": false, "reason": "already_adopted", "duplicate_of": "inbox/1"}]}
       """
+    And the inbox holds no "tide-table (1).pdf"
+    And the inbox holds "Imported/tide-table.pdf"
+    And the inbox holds "Imported/tide-table (1).pdf"
 
   # One title is one inbox item in the inbox (duplicate_entity): the second takes its digest's head.
   Scenario: Two different files dropped under one name become two inbox items
@@ -146,6 +154,8 @@ Feature: Turn a dropped file into an inbox item
       {}
       """
     Then the result field "adopted" is "1"
+    And the inbox holds "Imported/pier-photo.png"
+    And the inbox holds "Imported/pier-photo (2).png"
     When the agent calls "find" with:
       """
       {"type": "inbox"}
