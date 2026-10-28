@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import logging
 import re
@@ -104,3 +105,36 @@ def test_a_list_find_and_each_question_of_a_batch_log_their_own_line(c: Componen
         run(c.graph_router.query(type_="inbox"))
         run(c.graph_router.query(queries=[{"text": "alpha beta"}, {"text": "gamma delta"}]))
     assert sum(m.startswith("find: stages ") for m in caplog.messages) == 3
+
+
+def test_two_finds_at_once_keep_their_own_stage_numbers_even_across_a_worker_thread(caplog: pytest.LogCaptureFixture) -> None:
+    both_in = [asyncio.Event(), asyncio.Event()]
+
+    async def find(me: int, docs: int) -> None:
+        with stages.recording():
+            both_in[me].set()
+            await asyncio.gather(*(e.wait() for e in both_in))  # each is inside its recording while the other charges
+            await asyncio.to_thread(_charge, docs)
+
+    def _charge(docs: int) -> None:
+        with stages.stage("rerank1", docs):
+            pass
+
+    async def both() -> None:
+        await asyncio.gather(find(0, 3), find(1, 5))
+
+    with caplog.at_level(logging.INFO, logger="a2kay.startup"):
+        run(both())
+    docs = sorted(_fields(m)["rerank1_docs"] for m in caplog.messages if m.startswith("find: stages "))
+    assert docs == [3, 5]
+
+
+def test_a_stage_that_raises_still_logs_the_line_and_the_error_goes_on(caplog: pytest.LogCaptureFixture) -> None:
+    def refused() -> None:
+        with stages.recording(), stages.stage("fts"):
+            msg = "refused"
+            raise ValueError(msg)
+
+    with caplog.at_level(logging.INFO, logger="a2kay.startup"), pytest.raises(ValueError, match="refused"):
+        refused()
+    assert len([m for m in caplog.messages if m.startswith("find: stages ")]) == 1

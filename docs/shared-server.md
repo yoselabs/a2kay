@@ -109,6 +109,26 @@ a2kay status --port 8000
   then Restart." A respawn cannot win the single-writer lock, so the supervisor does **not**
   auto-restart it — quit the other owner first.
 
+### A slow find
+
+Each `find` with text writes one line to the server log (logger `a2kay.startup`, level INFO):
+
+```text
+find: stages embed_ms=31 fts_ms=45 vector_ms=178 fuse_ms=1 graph_ms=2 rerank1_docs=30 rerank1_ms=800 rerank2_docs=12 rerank2_ms=1500 enrich_ms=4 other_ms=40 total_ms=2601
+```
+
+Every key is always present (`0` for a stage the find did not run). The stages do not overlap, so they add up to
+`total_ms`; `other_ms` is what no stage claims (the index-built check, owner and name lookups, counts, the loop). A list
+find without text logs the line too, with zeros. Each question of a `queries=` batch logs its own. `rerank1` and `rerank2`
+are the small and the main cross-encoder, with the passages each read. The reply carries none of it.
+
+While the server is idle it keeps the models and the index warm: every 120 s with no find running or finished in that
+long, it embeds one query, scores one short pair per reranker, scans the vectors and reads the keywords (a fraction of a
+core-second, mostly the vector scan), so the first find after a long idle does not pay to bring them back.
+`A2KAY_KEEP_WARM` changes it: `off`, `false`, `no` or `0` stop it; a number of seconds sets the cadence (at least 10);
+unset, `on`, `true` or `yes` is 120. Any other value (`disabled`, a negative number) is logged as a warning at start and
+read as 120.
+
 ## 5. Keep it always-on (login item + self-heal)
 
 Install a2kay for the login item with `just install-owner` (or `scripts/install_owner.py`), never a bare

@@ -51,6 +51,13 @@ command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vaul
 `pending`, `skipped` by `embed_skip`, `percent`, the background `pass`, `batch_in_flight`, `last_query`) and one line in
 `a2kay status`; a find says only `semantic` (`off`, `partial`). Code: `Coverage`, `SearchStore.coverage`, `search_warm.status`.
 
+**Find stage line.** One INFO line per find on the `a2kay.startup` logger, `find: stages embed_ms= fts_ms= vector_ms= fuse_ms= graph_ms=
+rerank1_docs= rerank1_ms= rerank2_docs= rerank2_ms= enrich_ms= other_ms= total_ms=`: where the time went; `other_ms` is what no stage
+claims. Never in the reply. Code: `search/stages.py`; see `docs/shared-server.md`.
+
+**Keep-warm.** While idle (120 s with no find; `A2KAY_KEEP_WARM` changes or stops it), the search-warm service touches what a find
+reads (query embedding, one short pair per reranker, the vector scan, a keyword read) so the OS keeps it resident. Code: `search_warm.touch`.
+
 **Vault format.** One integer, `VAULT_FORMAT` (`a2kay.core.vault_format`), names the on-disk shape this a2kay reads; the
 vault records the one it is in at `.a2kay/vault-format.yml` (`format: N`). `a2kay init` writes it for a new vault, `a2kay migrate`
 as its last step. A vault in a newer format is neither served nor synced (a sync that would pull one stops before it writes, with an

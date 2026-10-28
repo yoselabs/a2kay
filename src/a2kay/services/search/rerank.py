@@ -281,6 +281,11 @@ def release(model: str = DEFAULT) -> None:
     _warming.discard(model)
 
 
+def warmed(model: str = DEFAULT) -> bool:
+    """Whether a warm-up loaded ``model`` and it has not failed since: the only state a keep-warm touch may score under."""
+    return model in _warmed and model not in _failed
+
+
 def warming(model: str = DEFAULT) -> bool:
     """Whether a warm-up holds the load of ``model`` (a ``find`` should not wait on it)."""
     return model in _warming

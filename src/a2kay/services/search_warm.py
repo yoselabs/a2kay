@@ -36,7 +36,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
+import sqlite3
 import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
@@ -76,21 +78,37 @@ LOG_EVERY = 60.0
 KEEP_WARM_ENV = "A2KAY_KEEP_WARM"
 #: Seconds between two touches, and the idle time before the first: a find is never slowed by one.
 KEEP_WARM_EVERY = 120.0
-_OFF = frozenset({"off", "0", "false", "no"})
+_OFF = frozenset({"off", "false", "no"})
 #: The short passage a touch scores: any text runs every layer of the model, which is what brings its weights back.
 _TOUCH_PASSAGE = "Robin Vale settled the Acme renewal."
 
 
+#: The shortest cadence: a touch scans every vector, so a smaller number would cost more than it saves.
+KEEP_WARM_FLOOR = 10.0
+_ON = frozenset({"on", "true", "yes"})
+
+
 def keep_warm_every(environ: Mapping[str, str] | None = None) -> float | None:
-    """Seconds between keep-warm touches from :data:`KEEP_WARM_ENV`; ``None`` when it is off."""
+    """Seconds between keep-warm touches from :data:`KEEP_WARM_ENV`; ``None`` when it is off.
+
+    Unset, empty or ``on``/``true``/``yes`` is the default. ``off``/``false``/``no`` and any zero (``0``, ``0.0``) are off.
+    A positive number is the cadence, at least :data:`KEEP_WARM_FLOOR`. Anything else (``disabled``, a negative number,
+    ``nan``) is a mistake that must not leave it silently on as if it had been read: one warning, and the default."""
     raw = (os.environ if environ is None else environ).get(KEEP_WARM_ENV, "").strip().lower()
     if raw in _OFF:
         return None
+    if not raw or raw in _ON:
+        return KEEP_WARM_EVERY
     try:
         seconds = float(raw)
     except ValueError:
+        seconds = float("nan")
+    if seconds == 0:
+        return None
+    if not math.isfinite(seconds) or seconds < 0:
+        log.warning("%s=%r is not off, on or a number of seconds; keep-warm runs every %.0fs", KEEP_WARM_ENV, raw, KEEP_WARM_EVERY)
         return KEEP_WARM_EVERY
-    return seconds if seconds > 0 else KEEP_WARM_EVERY
+    return max(seconds, KEEP_WARM_FLOOR)
 
 
 #: The keys of ``/healthz`` ``search.coverage``, in this order: the shape is fixed (a test pins it), zeroed until the first count.
@@ -214,13 +232,19 @@ def rerank_models() -> list[str]:
 
 def touch(store: SearchStore, models: list[str]) -> None:
     """Run what a ``find`` reads once and cheaply, so the OS keeps it resident: the query embedding, a short pair
-    through each loaded reranker, the vector scan (every embedding page) and a keyword read. Blocking: run it off the loop."""
+    through each reranker that warmed up, the vector scan (every embedding page) and a keyword read. Blocking: run it off the loop.
+
+    A short pair runs every layer, so it keeps the weights paged in; it does not keep the large activation buffers a
+    full-width batch allocates, which the first long find may still size again. A reranker whose warm-up load failed
+    (``find`` loads it on demand and fails loud there) is left alone, so a cadence never retries the load under its lock.
+    Nothing is touched while no chunk is embedded (``semantic`` off): there is no vector space to keep warm."""
+    if store.semantic() == "off":
+        return
     vector = embed.warm_query(_WARM_QUERY)
     for model in models:
-        if not rerank.warming(model):
+        if rerank.warmed(model):
             _ = rerank.score(_WARM_QUERY, [_TOUCH_PASSAGE], model)
-    if store.has_embeddings():
-        _ = store.vec(vector, 1, visibility=FULL)
+    _ = store.vec(vector, 1, visibility=FULL)
     _ = store.lex(_WARM_QUERY, 1, visibility=FULL)
 
 
@@ -335,6 +359,11 @@ class _KeepWarm:
         self._touched = self._clock()
         try:
             await to_thread_joined(lambda: touch(self._components.search, self._models))
+        except sqlite3.ProgrammingError:
+            # The store closed under a touch: serve is stopping. Expected, and not worth a traceback.
+            if not self._failing:
+                log.info("warm-up: the idle keep-warm stopped, the index is closed")
+            self._failing = True
         except Exception:
             if not self._failing:
                 log.exception("warm-up: the idle keep-warm failed; it tries again in %.0fs", every)
@@ -354,8 +383,8 @@ def make_search_warm_service(
 ) -> Callable[[Any], Coroutine[Any, Any, None]]:
     """Build the warm-up as one of serve's services: ``async def service(ctx)``.
 
-    ``keep_warm`` is the seconds between idle touches; ``None`` reads :data:`KEEP_WARM_ENV`."""
-    every = keep_warm if keep_warm is not None else keep_warm_every()
+    ``keep_warm`` is the seconds between idle touches, ``0`` for none; ``None`` reads :data:`KEEP_WARM_ENV`."""
+    every = (keep_warm or None) if keep_warm is not None else keep_warm_every()
 
     async def service(_ctx: Any) -> None:
         reset_state()
@@ -406,6 +435,7 @@ __all__ = [
     "GRACE",
     "KEEP_WARM_ENV",
     "KEEP_WARM_EVERY",
+    "KEEP_WARM_FLOOR",
     "SETTLE",
     "TICK",
     "embed_batch",
