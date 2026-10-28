@@ -659,18 +659,24 @@ class SearchStore:
         return {int(r[0]): header(r[1], r[2], r[3], r[4]) for r in rows}
 
     def fill(self, rows: Sequence[tuple[int, str, list[float]]]) -> None:
-        """Store ``(cid, body, vector)`` embeddings computed from :meth:`pending` rows.
+        """Store ``(cid, text, vector)`` embeddings computed from :meth:`pending` rows (``text`` is its embed text).
 
-        Matches the body as well as the cid. A cid freed by a delete may be handed to the
-        next insert; a vector lands only on a row holding the text it was computed from.
-        No FTS work: only ``emb`` changes, and the FTS triggers fire on insert and delete.
+        A cid freed by a delete may be handed to the next insert, and a retitle changes a chunk's
+        header under the same body: a vector lands only on a row whose embed text, read here in the
+        write transaction, is the one it was computed from. No FTS work: only ``emb`` changes.
         """
         if not rows:
             return
         with self._write() as con:
+            marks = ",".join("?" * len(rows))
+            found: list[tuple[Any, ...]] = con.execute(
+                f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} WHERE c.emb IS NULL AND c.cid IN ({marks})",
+                [cid for cid, _text, _vector in rows],
+            ).fetchall()
+            current = {int(r[0]): embed_text(str(r[1]), header(r[2], r[3], r[4], r[5])) for r in found}
             con.executemany(
-                "UPDATE search_chunks SET emb = ? WHERE cid = ? AND body = ? AND emb IS NULL",
-                [(_vec(vector), cid, body) for cid, body, vector in rows],
+                "UPDATE search_chunks SET emb = ? WHERE cid = ? AND emb IS NULL",
+                [(_vec(vector), cid) for cid, text, vector in rows if current.get(cid) == text],
             )
 
     def embed_pending(self, batch: int = EMBED_BATCH) -> int:
@@ -683,7 +689,7 @@ class SearchStore:
         done = 0
         while todo := self.pending(batch):
             vectors = self.vectors(todo)
-            self.fill([(p.cid, p.body, vectors[i]) for i, p in enumerate(todo)])
+            self.fill([(p.cid, p.text, vectors[i]) for i, p in enumerate(todo)])
             done += len(todo)
         self.settle_cache()
         return done
@@ -739,7 +745,9 @@ class SearchStore:
         return [replace(r, sens=max(level, known.get(r.node_uri, 0) if r.node_uri else 0), recency=recency) for r in rows]
 
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
-        """Replace just ``rel``'s chunks (delete + insert, ``emb = NULL``) in one transaction.
+        """Replace just ``rel``'s chunks (delete + insert) in one transaction.
+
+        A chunk whose embed text (header and body) is unchanged keeps its vector; the rest are ``emb = NULL``.
 
         The FTS triggers re-index exactly those rows, so the next read sees them — no
         dirty flag, no rebuild. Never embeds: ``embed_pending`` fills the vectors.

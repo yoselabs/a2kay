@@ -26,8 +26,10 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
 1. **Embed only what changed; keep the vectors in the config volume.** `search.sqlite` and
    `embed-cache.sqlite` stay in `derived_root` (the `config` volume): a restart and a recreate embed
    nothing, a rebuild reads the cache, an edit embeds the chunks whose text changed. A rewrite of a file
-   keeps the vector of every chunk whose header and body did not change (today `admin.reindex` and an
-   ontology change null them all and set `semantic` to `off` for about a minute per 131k chunks). Losing
+   keeps the vector of every chunk whose header and body did not change: `admin.reindex` and an
+   edit leave `semantic` unchanged for the chunks they did not touch, and an ontology or kind change
+   (which runs the same reindex) re-embeds only the chunks whose context header it alters. A fill lands
+   only on a chunk whose embed text is the one the vector was computed from. Losing
    the volume costs one full pass; that is stated for operators, not engineered around.
    The built marker names the model, dimension, schema version and FTS config, and deliberately not the
    chunking: a change to how notes are cut into chunks takes effect on the next rebuild or reindex and

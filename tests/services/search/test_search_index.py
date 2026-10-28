@@ -369,7 +369,9 @@ def test_update_file_embeds_nothing_and_leaves_an_edited_chunk_pending(tmp_path:
     assert store.pending(100) == []
     (v / "note.md").write_text((v / "note.md").read_text() + "\nA new closing line.\n")
     store.update_file(v, "note.md", _schemas())
-    assert 0 < len(store.pending(100)) <= len(store._conn.execute("SELECT cid FROM search_chunks WHERE file = 'note.md'").fetchall())
+    edited = store.pending(100)
+    assert len(edited) == 1
+    assert edited[0].body.endswith("A new closing line.")
     store.close()
 
 

@@ -162,7 +162,7 @@ async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = BACKGR
         return 0
     vectors = await to_thread_joined(lambda: store.vectors(todo))
     async with scope.guard:
-        store.fill([(p.cid, p.body, vectors[i]) for i, p in enumerate(todo)])
+        store.fill([(p.cid, p.text, vectors[i]) for i, p in enumerate(todo)])
     return len(todo)
 
 

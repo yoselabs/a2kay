@@ -129,7 +129,7 @@ def test_the_only_virtual_table_is_the_keyword_index_and_vectors_are_dim_float32
     virtual = store._conn.execute("SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE%'").fetchall()
     assert virtual == [("search_fts",)]
     row = store.pending(1)[0]
-    store.fill([(row.cid, row.body, [0.5] * embed.EMBED_DIM)])
+    store.fill([(row.cid, row.text, [0.5] * embed.EMBED_DIM)])
     assert store._conn.execute("SELECT length(emb) FROM search_chunks WHERE cid = ?", [row.cid]).fetchone() == (4 * embed.EMBED_DIM,)
     store.close()
 

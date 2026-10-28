@@ -529,3 +529,18 @@ def test_a_changed_context_header_loses_the_vector_of_every_chunk_it_heads(tmp_p
     c.search.embed_pending()
     assert len(model.texts) == 3  # the title chunk and both sections
     assert all("Dock" in t for t in model.texts)
+
+
+def test_a_fill_started_before_a_retitle_does_not_land_on_the_retitled_chunk(tmp_path: Path, model: _Counting) -> None:
+    """The body is unchanged, the header is not: a vector computed for the old header is not the new chunk's."""
+    c = _notes_vault(tmp_path, {"alpha": 100})
+    todo = [p for p in c.search.pending(10) if p.body.startswith("# Relay")]
+    assert todo
+    vectors = c.search.vectors(todo)  # the fill is in flight: computed, not yet stored
+
+    _write(c.layout.vault_root, "Notes/alpha.md", "---\ntype: note\ntitle: Renamed\n---\n# Relay\nThe alpha relay.\n")
+    c.search.update_files(c.layout.vault_root, ["Notes/alpha.md"], c.ontology.schemas)
+    c.search.fill([(p.cid, p.text, vectors[i]) for i, p in enumerate(todo)])
+
+    assert c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE title = 'Renamed'").fetchone() != (0,)
+    assert c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE title = 'Renamed' AND emb IS NOT NULL").fetchone() == (0,)
