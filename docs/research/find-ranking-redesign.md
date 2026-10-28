@@ -21,7 +21,7 @@ Probe, copy of the live vault, 8 paraphrased questions, 2 targets (one pass, que
 | AND inside one chunk | 0 hits for 7 of 8 queries — the tier empties, so the page becomes the related tier |  |
 
 The reranker moved the target down in 2 of 8 queries (fused #11 → #28, #5 → #10). Scripts:
-`~/Documents/Drop/kb-compare/probe_find.py`, `rank_variants.py` (real data, not in the repo).
+`~/Workspaces/kb-compare/probe_find.py`, `rank_variants.py` (real data, not in the repo).
 
 The retrieval eval (`evals/retrieval`, 378 fictional entities, no long word-soup documents) scores
 paraphrase at 0.84 and cannot see this (a2kay-p0h0.10).
@@ -84,7 +84,7 @@ failure again). Worth copying: Obsidian Copilot loads `[[note]]` mentions as a s
 ### 1.1 Real-vault eval, 40 questions (2026-10-07)
 
 40 questions over the vault copy, written by an agent that read each target (local only:
-`~/Documents/Drop/kb-compare/search-eval/`). Cells: top-1 / top-10 / top-20 of n, MRR@20. Local variants
+`~/Workspaces/kb-compare/search-eval/`). Cells: top-1 / top-10 / top-20 of n, MRR@20. Local variants
 have no graph leg; `served` does.
 
 | slice | served (today) | related | fused | fused+rr | vecgate (mem0) | vecgate+rr |

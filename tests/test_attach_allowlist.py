@@ -102,3 +102,35 @@ def test_a_symlink_refusal_names_where_it_resolves(c: Components, tmp_path: Path
     with pytest.raises(InvalidArgumentError) as err:
         _inbox(c, link)
     assert f"resolves to {(tmp_path / 'ssh-config.txt').resolve()}" in str(err.value)
+
+
+# --- the default folders: workspaces and downloads, no Drop -----------------------------------
+
+
+@pytest.fixture
+def home_c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Components:
+    """A server with no ``A2KAY_ATTACH_DIRS``: the defaults, against a throwaway home."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("A2KAY_ATTACH_DIRS", raising=False)
+    monkeypatch.delenv("A2KAY_INBOX_DIR", raising=False)
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
+
+
+@pytest.mark.parametrize("folder", ["Workspaces/acme-site", "Downloads"])
+def test_a_file_in_a_default_folder_is_attached(home_c: Components, tmp_path: Path, folder: str) -> None:
+    f = tmp_path / "home" / folder / "note.txt"
+    f.parent.mkdir(parents=True)
+    f.write_text("hello")
+    assert _inbox(home_c, f).ref.startswith("inbox/")
+
+
+@pytest.mark.parametrize("folder", ["Documents/Drop", "Documents/elsewhere"])
+def test_a_file_outside_the_default_folders_is_refused(home_c: Components, tmp_path: Path, folder: str) -> None:
+    f = tmp_path / "home" / folder / "note.txt"
+    f.parent.mkdir(parents=True)
+    f.write_text("hello")
+    with pytest.raises(InvalidArgumentError) as err:
+        _inbox(home_c, f)
+    assert "attachment_path_not_allowed" in str(err.value)

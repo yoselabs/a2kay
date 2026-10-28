@@ -20,7 +20,7 @@ do not measure how often it happens.
 
 ## 2. Three folders, three owners
 
-Every journey below touches three different places. The owner's setup today merges two of them.
+Every journey below touches three different places. The owner's setup on 2026-10-05 merged two of them; the "Today" column is that record, not the present (Drop is gone, see the amendment below).
 
 | Folder | Owned by | Holds | Today |
 |---|---|---|---|

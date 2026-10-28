@@ -23,7 +23,7 @@ server runs on; `attach.local_file` could store it, but only as an attachment, n
    whole body, so it is refused with the version of a partial read, as `body` is.
 2. **The same guard as `attach.local_file`, one policy for every path a client names** (ADR 0034 clause 1): the
    argument exists only on a same-host server (stdio, or a loopback bind) and is left out of the schema otherwise;
-   the path, after `..` and symlinks, must sit in the vault, an `A2KAY_ATTACH_DIRS` folder (default `~/Documents/Drop`
+   the path, after `..` and symlinks, must sit in the vault, an `A2KAY_ATTACH_DIRS` folder (default `~/Workspaces`
    and `~/Downloads`) or the inbox folder; a secret file's name is refused; a directory or device is refused before
    it is opened.
 3. **UTF-8 text up to 2 MiB.** The text becomes Markdown in the entity's own file, read and indexed whole. A binary

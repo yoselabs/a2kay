@@ -211,7 +211,7 @@ def _too_large(size: int) -> AttachmentTooLargeError:
 #: (attach-allowlist). Without a list the server read any file it could: one prompt-injected
 #: call put ``~/.ssh/config`` into a synced git vault, whose history keeps it after a delete.
 ATTACH_DIRS_ENV = "A2KAY_ATTACH_DIRS"
-_DEFAULT_ATTACH_DIRS = ("~/Documents/Drop", "~/Downloads")
+_DEFAULT_ATTACH_DIRS = ("~/Workspaces", "~/Downloads")
 
 
 def attach_roots(vault: Path) -> list[Path]:
