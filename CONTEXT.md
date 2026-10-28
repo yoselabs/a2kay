@@ -557,7 +557,7 @@ the item has no `id`, gives it its identity. A field of another kind holds them 
 `InlineKind`, `OntologyStore.inline_kinds`. No shipped plugin declares one; a vault or a plugin may (the tests use a fixture).
 
 ### inbox
-**Anything that arrived unclassified and waits to be triaged** — a file from the drop folder, a
+**Anything that arrived unclassified and waits to be triaged** — a file from the Import queue, a
 dictated idea, an inbox note — at `Inbox/{id}-{slug}.md` (ontology-v2; replaced `dropped_file`). It
 must leave: `absorbed` into a real entity (`absorbed_into`), `parked` for later, `triaged`, or
 `dropped`. The `adopt-inbox` job makes one per dropped file and asks the owner what it is; an answer

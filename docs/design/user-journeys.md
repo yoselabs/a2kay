@@ -32,6 +32,8 @@ Merging the inbox and the desk causes three of the failures in §4: sessions are
 agent scratch sits one level above an auto-ingesting folder, and agents put their own text output
 into the inbox.
 
+> **Amended 2026-10-28 (ADR 0046 section 3, owner):** Drop goes away. Its jobs split into Knowledge (the vault, through MCP), Import (the hand-over queue) and a workspace per project, `~/Workspaces/<project>` for every project, code or not (a plain folder the project entity names, not an entity kind; outside the vault's history and index). Desks, `Scratch/` and the "desk" folder below are superseded by that workspace; `Knowledge/` holds only `Vault/` and `Import/`.
+
 ## 3. Journeys
 
 ### J1 — Code repo session (client or team repo)

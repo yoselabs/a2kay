@@ -2,6 +2,8 @@
 
 > **Decided in ADR 0046** (`docs/adr/0046-knowledge-folder-and-repo-vaults.md`). This file is the design record behind it; where they differ, the ADR wins.
 
+> **Amended 2026-10-28 (ADR 0046 section 3, owner):** Drop goes away. Its jobs split into Knowledge (the vault, through MCP), Import (the hand-over queue) and a workspace per project, `~/Workspaces/<project>` for every project, code or not (a plain folder the project entity names, not an entity kind; outside the vault's history and index). Desks, `Scratch/` and the "desk" folder below are superseded by that workspace; `Knowledge/` holds only `Vault/` and `Import/`.
+
 2026-10-05. Status: **draft for the owner's decision.** Revised the same day: repo vaults per ADR 0042; §6 supersedes desk work files inside the vault. Companion to `user-journeys.md` (the
 journeys and gaps). This doc picks, for each question a user faces, the pattern most people
 already know from another tool, so nobody has to learn a new way of working.
