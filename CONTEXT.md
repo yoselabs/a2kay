@@ -58,6 +58,9 @@ claims. Never in the reply. Code: `search/stages.py`; see `docs/shared-server.md
 **Keep-warm.** While idle (120 s with no find; `A2KAY_KEEP_WARM` changes or stops it), the search-warm service touches what a find
 reads (query embedding, one short pair per reranker, the vector scan, a keyword read) so the OS keeps it resident. Code: `search_warm.touch`.
 
+**Switch interval.** `A2KAY_SWITCH_INTERVAL` (seconds, 0.0001 to 0.1; unset keeps CPython's 0.005) sets how long a thread holds the GIL
+before handing it on; an experiment for a loop starved by a worker. Code: `transport/switch_interval.py`.
+
 **Vault format.** One integer, `VAULT_FORMAT` (`a2kay.core.vault_format`), names the on-disk shape this a2kay reads; the
 vault records the one it is in at `.a2kay/vault-format.yml` (`format: N`). `a2kay init` writes it for a new vault, `a2kay migrate`
 as its last step. A vault in a newer format is neither served nor synced (a sync that would pull one stops before it writes, with an

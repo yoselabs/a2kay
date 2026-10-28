@@ -9,9 +9,11 @@ stage, in a thread, before it opens the vault.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import subprocess
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
@@ -20,9 +22,6 @@ from a2kay.transport import preimport
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.stage_log import STARTUP_LOGGER
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 #: Imported after ready in a profile of the real server, with real models (the model stack, then fastmcp's first-request modules).
 MODEL_STACK = ("onnxruntime", "llama_cpp")
 FIRST_REQUEST = (
@@ -30,6 +29,7 @@ FIRST_REQUEST = (
     "fastmcp.server.middleware.tool_injection",
     "fastmcp.server.tasks.routing",
     "fastmcp.server.tasks.handlers",
+    "fastmcp.apps.app",
 )
 
 
@@ -81,3 +81,14 @@ def test_the_imports_stage_runs_before_the_vault_opens_and_skips_the_model_stack
 
     assert tuple(loaded) == expected
     assert "imports" in stages
+
+
+def test_a_first_request_after_ready_imports_no_third_party_module(tmp_path: Path) -> None:
+    # A fresh interpreter, because only there is anything left to import: serve with fake models, then the
+    # first initialize, tools/list and tool calls over HTTP. A module they pull in is an import on the loop
+    # (a2kay-6x01.54); it belongs in `preimport.FIRST_REQUEST`.
+    probe = Path(__file__).with_name("_first_request_probe.py")
+    run = subprocess.run([sys.executable, str(probe), str(tmp_path)], capture_output=True, text=True, timeout=120, check=False)
+
+    assert run.returncode == 0, run.stderr[-2000:]
+    assert json.loads(run.stdout.splitlines()[-1]) == []

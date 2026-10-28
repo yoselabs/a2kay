@@ -31,6 +31,7 @@ FIRST_REQUEST = (
     "fastmcp.server.middleware.tool_injection",
     "fastmcp.server.tasks.routing",
     "fastmcp.server.tasks.handlers",
+    "fastmcp.apps.app",
 )
 
 
