@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import struct
 import threading
 import time
 from collections import Counter
@@ -214,6 +215,16 @@ _TRIGGERS = (
         f"INSERT INTO search_fts(search_fts, rowid, body) VALUES ('delete', old.cid, {fold_sql('old.body')}); END"
     ),
 )
+
+
+@dataclass(frozen=True)
+class CachedSlice:
+    """One read of the embedding cache for pending chunks: ``looked`` chunks asked about, the ``rows`` the cache gave back whole
+    (for :meth:`SearchStore.fill`), and ``damaged`` cache rows that could not be used (counted, left pending)."""
+
+    looked: int
+    rows: list[tuple[int, str, list[float]]]
+    damaged: int
 
 
 @dataclass(frozen=True)
@@ -621,26 +632,46 @@ class SearchStore:
                 out[i] = vector
         return out
 
-    def cached_vectors(
-        self, limit: int, offset: int = 0, breather: Breather | None = None
-    ) -> tuple[int, list[tuple[int, str, list[float]]]]:
-        """Read the embedding cache for the next ``limit`` pending chunks (after ``offset``): how many chunks were looked
-        at, and ``(cid, text, vector)`` for each the cache holds. Computes nothing and loads no model; safe in a worker
-        thread. The rows go to :meth:`fill`, which lands each only on the text it was read for."""
+    def cached_vectors(self, limit: int, offset: int = 0, breather: Breather | None = None) -> CachedSlice:
+        """Read the embedding cache for the next ``limit`` pending chunks (after ``offset``). Computes nothing and loads no
+        model; safe in a worker thread. A row the cache cannot give back whole (a blob that does not unpack, a vector of
+        another dimension) is skipped, counted in ``damaged`` and left pending, so the polite pass computes it. The rows go to
+        :meth:`fill`, which lands each only on the text it was read for."""
         if self.cache is None:
-            return 0, []
+            return CachedSlice(0, [], 0)
         todo = self.pending(limit, offset)
         rows: list[tuple[int, str, list[float]]] = []
+        damaged = 0
         for i in range(0, len(todo), _CACHE_READ):
             part = todo[i : i + _CACHE_READ]
-            rows += [
-                (p.cid, p.text, vector)
-                for p, vector in zip(part, self.cache.get(embed.MODEL_NAME, [p.text for p in part]), strict=True)
-                if vector is not None
-            ]
+            read, unreadable = self._cache_read(part)
+            damaged += unreadable
+            for p, vector in zip(part, read, strict=True):
+                if vector is None:
+                    continue
+                if len(vector) != embed.EMBED_DIM:
+                    damaged += 1
+                    continue
+                rows.append((p.cid, p.text, vector))
             if breather is not None:
                 breather.tick()  # unpacking vectors is pure Python holding the GIL: rest between reads so the loop answers
-        return len(todo), rows
+        return CachedSlice(len(todo), rows, damaged)
+
+    def _cache_read(self, part: Sequence[Pending]) -> tuple[list[list[float] | None], int]:
+        """The cache's vectors for ``part`` and how many it could not read: such a row is a miss, not an error for its neighbours."""
+        assert self.cache is not None  # noqa: S101 — `cached_vectors` checked
+        try:
+            return self.cache.get(embed.MODEL_NAME, [p.text for p in part]), 0
+        except (struct.error, ValueError):
+            out: list[list[float] | None] = []
+            bad = 0
+            for p in part:
+                try:
+                    out.extend(self.cache.get(embed.MODEL_NAME, [p.text]))
+                except (struct.error, ValueError):
+                    out.append(None)
+                    bad += 1
+            return out, bad
 
     def settle_cache(self) -> int:
         """After the first full pass over a build, drop the cached vectors that pass did not
@@ -682,15 +713,15 @@ class SearchStore:
         )
         return {int(r[0]): header(r[1], r[2], r[3], r[4]) for r in rows}
 
-    def fill(self, rows: Sequence[tuple[int, str, list[float]]]) -> None:
+    def fill(self, rows: Sequence[tuple[int, str, list[float]]]) -> int:
         """Store ``(cid, text, vector)`` embeddings computed from :meth:`pending` rows (``text`` is its embed text).
 
         A cid freed by a delete may be handed to the next insert, and a retitle changes a chunk's
         header under the same body: a vector lands only on a row whose embed text, read here in the
-        write transaction, is the one it was computed from. No FTS work: only ``emb`` changes.
+        write transaction, is the one it was computed from. No FTS work: only ``emb`` changes. Returns how many landed.
         """
         if not rows:
-            return
+            return 0
         with self._write() as con:
             marks = ",".join("?" * len(rows))
             found: list[tuple[Any, ...]] = con.execute(
@@ -698,10 +729,11 @@ class SearchStore:
                 [cid for cid, _text, _vector in rows],
             ).fetchall()
             current = {int(r[0]): embed_text(str(r[1]), header(r[2], r[3], r[4], r[5])) for r in found}
-            con.executemany(
+            landed = con.executemany(
                 "UPDATE search_chunks SET emb = ? WHERE cid = ? AND emb IS NULL",
                 [(_vec(vector), cid) for cid, text, vector in rows if current.get(cid) == text],
-            )
+            ).rowcount
+        return max(landed, 0)
 
     def embed_pending(self, batch: int = EMBED_BATCH) -> int:
         """Embed every row that has none, ``batch`` at a time; returns how many.

@@ -78,6 +78,9 @@ GRACE = 2.0
 #: Chunks per step of the cache restore: one cache read and one write transaction. Small enough that the guard is held
 #: for tens of milliseconds, large enough that 131k chunks are about a hundred transactions.
 RESTORE_SLICE = 1000
+#: Steps after which a restore that has put back under 1% of what it looked at stops (a cold cache): each step walks the pending
+#: index from its start, so an all-miss cache would cost more with every step.
+RESTORE_GIVE_UP = 2
 
 #: Seconds between two ``embedding n of m`` lines in the startup log.
 LOG_EVERY = 60.0
@@ -230,23 +233,32 @@ async def restore_cached(components: _WarmComponents, grace: float) -> None:
         return
     _pass.phase = "restoring"
     log.info("warm-up: restoring cached vectors, %d chunks a step", RESTORE_SLICE)
-    started, misses, restored = time.monotonic(), 0, 0
+    started, misses, restored, looked_all, damaged_all = time.monotonic(), 0, 0, 0, 0
     try:
         while True:
             await components.retrieval.finds.quiet(grace)
-            looked, rows = await to_thread_joined(partial(store.cached_vectors, RESTORE_SLICE, misses, Breather()))
-            if rows:
+            got = await to_thread_joined(partial(store.cached_vectors, RESTORE_SLICE, misses, Breather()))
+            landed = 0
+            if got.rows:
                 async with components.write_scope.guard:
-                    await to_thread_joined(partial(store.fill, rows))
-            misses, restored = misses + looked - len(rows), restored + len(rows)
+                    landed = await to_thread_joined(partial(store.fill, got.rows))
+            # What stayed pending (a miss, a damaged row, a fill that refused) is stepped over: every step moves the offset or ends.
+            misses, restored = misses + got.looked - landed, restored + landed
+            looked_all, damaged_all = looked_all + got.looked, damaged_all + got.damaged
             _ = await _pass.refresh(store)
-            if looked < RESTORE_SLICE:
+            if got.looked < RESTORE_SLICE:
+                break
+            if looked_all >= RESTORE_GIVE_UP * RESTORE_SLICE and restored * 100 < looked_all:
+                # A cold or foreign cache (a new model): walking all of it only to find nothing costs more with every step.
+                log.info("warm-up: the embedding cache holds almost nothing for this index; the pass embeds the rest")
                 break
             await asyncio.sleep(0)
     except Exception:
         log.exception("warm-up: restoring cached vectors failed; the pass embeds what is left")
     else:
         log.info("warm-up: restored %d cached vectors in %.1fs; %d need the model", restored, time.monotonic() - started, misses)
+        if damaged_all:
+            log.warning("warm-up: %d cached vectors were unreadable or of another dimension and were skipped", damaged_all)
     finally:
         _pass.phase = "waiting"
 
@@ -478,6 +490,7 @@ __all__ = [
     "KEEP_WARM_ENV",
     "KEEP_WARM_EVERY",
     "KEEP_WARM_FLOOR",
+    "RESTORE_GIVE_UP",
     "RESTORE_SLICE",
     "SETTLE",
     "TICK",

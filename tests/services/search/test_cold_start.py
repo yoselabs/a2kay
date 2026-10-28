@@ -1149,8 +1149,9 @@ def test_a_find_that_is_running_holds_back_the_cache_restore_until_it_ends(tmp_p
 
 def test_a_changed_chunk_text_is_not_given_the_cached_vector_of_its_old_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c, _computed = _bulk_index(tmp_path, monkeypatch, cached=lambda _i: True)
-    looked, rows = c.search.cached_vectors(10)
-    assert looked == len(rows) == 10
+    got = c.search.cached_vectors(10)
+    rows = got.rows
+    assert got.looked == len(rows) == 10
     with c.search._write() as con:  # the text changes between the read and the store
         con.execute("UPDATE search_chunks SET body = 'Edited fictional remark.' WHERE cid = ?", [rows[0][0]])
 
@@ -1158,3 +1159,52 @@ def test_a_changed_chunk_text_is_not_given_the_cached_vector_of_its_old_text(tmp
 
     assert c.search.pending(1)[0].cid == rows[0][0]  # still waiting for a vector of its new text
     assert len(c.search.pending(_BULK)) == _BULK - 9
+
+
+def test_a_restore_whose_fill_keeps_refusing_still_ends_and_leaves_the_chunks_to_the_polite_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c, _computed = _bulk_index(tmp_path, monkeypatch, cached=lambda _i: True)
+    steps = _counting(monkeypatch, SearchStore, "cached_vectors")
+    real = c.search.fill
+    monkeypatch.setattr(search_warm, "RESTORE_GIVE_UP", 10**6)  # the progress rule alone must end it, not the cold-cache exit
+    monkeypatch.setattr(c.search, "fill", lambda rows: 0 if len(rows) > search_warm.BACKGROUND_BATCH else real(rows))
+
+    run(asyncio.wait_for(search_warm.restore_cached(c, 0.0), 30))  # a restore that spins on the same rows never returns
+
+    assert len(steps) <= _BULK // _SLICE + 1
+    assert len(c.search.pending(_BULK + 1)) == _BULK  # nothing landed, nothing lost: all wait for the polite pass
+
+
+def test_a_cold_cache_is_given_up_after_two_steps_and_the_polite_pass_then_embeds_everything(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c, computed = _bulk_index(tmp_path, monkeypatch, cached=lambda _i: False)
+    steps = _counting(monkeypatch, SearchStore, "cached_vectors")
+    pendings = _counting(monkeypatch, SearchStore, "pending")
+
+    run(search_warm.restore_cached(c, 0.0))
+
+    assert len(steps) == search_warm.RESTORE_GIVE_UP  # not the whole index walked for nothing
+    assert len(pendings) <= search_warm.RESTORE_GIVE_UP + 1
+    assert len(c.search.pending(_BULK + 1)) == _BULK
+    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01, grace=0.0), lambda: not c.search.pending(1))
+    assert len(computed) == _BULK
+
+
+def test_a_damaged_or_wrong_sized_cache_row_is_skipped_and_the_good_rows_around_it_are_restored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from anyembed.cache import _hash  # noqa: PLC0415 — the cache's own key, to reach one row
+
+    c, _computed = _bulk_index(tmp_path, monkeypatch, cached=lambda _i: True)
+    assert c.search.cache is not None
+    first, second = c.search.pending(2)
+    _ = c.search.cache._conn.execute(
+        "UPDATE embedding_cache SET vector = x'0102' WHERE model_id = ? AND text_hash = ?", [embed.MODEL_NAME, _hash(first.text)]
+    )
+    c.search.cache.put(embed.MODEL_NAME, [second.text], [[0.5, 0.5, 0.5]])  # a vector of another dimension
+
+    run(search_warm.restore_cached(c, 0.0))
+
+    assert {p.cid for p in c.search.pending(_BULK)} == {first.cid, second.cid}  # only the two bad ones wait

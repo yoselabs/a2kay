@@ -50,7 +50,9 @@ does 8.5-8.9 chunks/s, the whole pipeline 2.7 at load 5. A restart and a rebuild
    polite pass: `RESTORE_SLICE` (1,000) chunks per step, read from the cache in a worker thread (resting between reads), stored in
    one transaction under the write guard, a running find first, the loop yielded between steps; `pass` says `restoring`. A cache hit
    needs no model, so it does not wait out the settle, the batch of 2 or the grace. Chunks the cache lacks fall through to the
-   polite pass below. Measured, 131,558 chunks all cached: the Mac's polite loop took ~9.7 min (~230 chunks/s); the restore 73 s (~1,800 chunks/s) on a free CPU,
+   polite pass below. A restore that has put back under 1% of the first 2,000 chunks it looked at stops (a cold or foreign cache: each
+   step walks the pending index from its start); a cache row that cannot be read or has another dimension is skipped and counted.
+   Measured, 131,558 chunks all cached: the Mac's polite loop took ~9.7 min (~230 chunks/s); the restore 73 s (~1,800 chunks/s) on a free CPU,
    2.3 min with a find every 3 s (this box, 8 CPUs; the old loop ran 122 chunks/s under the same finds).
 3. **The first full pass is background work and runs polite.** Batch of 2 (throughput does not depend on
    batch for llama.cpp), embedding threads set to half the CPUs (`n_threads` and `n_threads_batch`; the
