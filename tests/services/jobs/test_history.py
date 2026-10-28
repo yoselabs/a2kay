@@ -12,7 +12,7 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.history import PRUNE_EVERY, RunHistoryStore
 from a2kay.services.jobs.runner import JobRunResult
 
 if TYPE_CHECKING:
@@ -71,6 +71,24 @@ def test_opening_with_keep_drops_all_but_the_newest_runs_of_each_job(tmp_path: P
         assert last.error == "run 4"
         assert pruned.last_run_at("busy") == t0 + timedelta(minutes=4)
     assert (rows("busy"), rows("rare")) == (2, 1)
+
+
+def test_a_long_running_store_prunes_a_job_as_it_records_not_only_at_open(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    t0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
+    with RunHistoryStore.open(path, keep=3) as store:
+        for n in range(PRUNE_EVERY - 1):
+            at = t0 + timedelta(seconds=n)
+            store.record(_result(name="busy", error=f"run {n}"), started_at=at, finished_at=at)
+        with closing(sqlite3.connect(path)) as raw:
+            assert raw.execute("SELECT count(*) FROM job_runs").fetchone()[0] == PRUNE_EVERY - 1
+        at = t0 + timedelta(seconds=PRUNE_EVERY)
+        store.record(_result(name="busy", error="newest"), started_at=at, finished_at=at)
+        with closing(sqlite3.connect(path)) as raw:
+            assert raw.execute("SELECT count(*) FROM job_runs").fetchone()[0] == 3
+        last = store.last("busy")
+        assert last is not None
+        assert last.error == "newest"
 
 
 def test_last_returns_the_most_recent_row(tmp_path: Path) -> None:

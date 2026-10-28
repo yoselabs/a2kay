@@ -62,6 +62,27 @@ class VaultSource:
     def from_env(cls, environ: Mapping[str, str]) -> VaultSource:
         return cls(remote=environ.get(REMOTE_ENV, "").strip() or None, ssh_key=_key_from(environ))
 
+    def require_key_for_remote(self) -> None:
+        """Refuse an ssh remote with no deploy key: the clone and every sync would fail at the remote, late and obscurely.
+
+        An https or local remote needs none. The message names the variables, never the remote or any value."""
+        if self.remote is not None and self.ssh_key is None and _is_ssh(self.remote):
+            msg = (
+                f"{REMOTE_ENV} is an ssh remote and neither {SSH_KEY_ENV} nor {SSH_KEY_FILE_ENV} is set: "
+                "the clone and every sync could not log in"
+            )
+            raise InvalidArgumentError(msg, hint=f"set {SSH_KEY_FILE_ENV} to the deploy key's file (a compose secret), or {SSH_KEY_ENV}")
+
+
+def _is_ssh(remote: str) -> bool:
+    """True for the forms the VCS reaches over ssh: ``ssh://``, ``user@host:path`` and scp-like ``host:path``."""
+    if remote.startswith(("ssh://", "git+ssh://")):
+        return True
+    if "://" in remote or remote.startswith(("/", ".")):
+        return False
+    head, colon, _tail = remote.partition(":")
+    return bool(colon) and "/" not in head
+
 
 def _key_from(environ: Mapping[str, str]) -> str | None:
     """The deploy key: the variable's text, or the text of the file ``A2KAY_VAULT_SSH_KEY_FILE`` names; both is refused."""

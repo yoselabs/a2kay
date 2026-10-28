@@ -114,3 +114,25 @@ def test_both_variants_set_is_refused_rather_than_one_silently_winning(tmp_path:
     _ = secret.write_text(_KEY, encoding="utf-8")
     with pytest.raises(InvalidArgumentError, match="only one of"):
         _ = VaultSource.from_env({"A2KAY_VAULT_SSH_KEY": _KEY, "A2KAY_VAULT_SSH_KEY_FILE": str(secret)})
+
+
+@pytest.mark.parametrize(
+    "remote", ["ssh://user@example.test/acme/vault.git", "user@example.test:acme/vault.git", "example.test:acme/vault.git"]
+)
+def test_an_ssh_remote_without_a_key_is_refused_naming_both_variables(remote: str) -> None:
+    source = VaultSource.from_env({"A2KAY_VAULT_REMOTE": remote})
+    with pytest.raises(InvalidArgumentError) as refused:
+        source.require_key_for_remote()
+    text = str(refused.value)
+    assert "A2KAY_VAULT_SSH_KEY" in text
+    assert "A2KAY_VAULT_SSH_KEY_FILE" in text
+    assert remote not in text
+
+
+@pytest.mark.parametrize("remote", ["https://example.test/acme/vault.git", "/srv/vault.git", "file:///srv/vault.git", None])
+def test_a_remote_that_needs_no_key_is_accepted_without_one(remote: str | None) -> None:
+    VaultSource(remote=remote, ssh_key=None).require_key_for_remote()
+
+
+def test_an_ssh_remote_with_a_key_is_accepted() -> None:
+    VaultSource("user@example.test:acme/vault.git", _KEY).require_key_for_remote()

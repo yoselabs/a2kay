@@ -524,9 +524,9 @@ def test_the_background_pass_defaults_to_small_batches_and_half_the_cores(monkey
     monkeypatch.setattr(embed, "CGROUP_DIR", tmp_path)  # no quota: the gate may itself run in a limited container
     assert search_warm.BACKGROUND_BATCH == 2
     for cpus, threads in ((1, 1), (2, 1), (8, 4), (9, 4)):
-        monkeypatch.setattr("os.cpu_count", lambda cpus=cpus: cpus)
+        monkeypatch.setattr(embed, "host_cpus", lambda cpus=cpus: cpus)
         assert embed.embed_threads() == threads
-    monkeypatch.setattr("os.cpu_count", lambda: None)
+    monkeypatch.setattr(embed, "host_cpus", lambda: 1)
     assert embed.embed_threads() == 1
 
 
@@ -535,7 +535,7 @@ def test_the_embedder_loads_with_its_threads_capped(monkeypatch: pytest.MonkeyPa
     seen: list[dict[str, Any]] = []
     fake = type("Llama", (), {"__init__": lambda _self, **kw: seen.append(kw)})
     monkeypatch.setattr("llama_cpp.Llama", fake)
-    monkeypatch.setattr("os.cpu_count", lambda: 8)
+    monkeypatch.setattr(embed, "host_cpus", lambda: 8)
     embed._llama(model_path="m", embedding=True)
     embed._llama(model_path="m", vocab_only=True)
     assert (seen[0]["n_threads"], seen[0]["n_threads_batch"]) == (4, 4)  # both: n_threads_batch would take every core

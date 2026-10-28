@@ -97,7 +97,11 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
     A vault that is not under git, or already in this a2kay's format, is left alone."""
     if recorded == VAULT_FORMAT or not git.is_repo(vault):
         return
-    dirty = git.dirty_rels(vault)
+    try:
+        dirty = git.dirty_rels(vault)
+    except git.GitError as exc:
+        msg = f"a2kay: the vault is under version control but its state cannot be read ({exc}); is git installed? nothing was changed"
+        raise SystemExit(msg) from exc
     if dirty and not allow_dirty:
         shown = ", ".join(dirty[:5]) + (f" and {len(dirty) - 5} more" if len(dirty) > 5 else "")
         msg = (
@@ -106,7 +110,7 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
         )
         raise SystemExit(msg)
     try:
-        _ = git.head(vault)
+        head = git.head(vault)
     except git.GitError:
         say("the vault has no commit yet, so there is no state to tag")
         return
@@ -114,9 +118,21 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
     try:
         _ = git.run_git(vault, "tag", name, "HEAD")
     except git.GitError as exc:
+        # A retry within the same second finds its own tag: the same commit is the same rollback point.
+        if _tag_commit(vault, name) == head:
+            say(f"the vault's state is already tagged: {name}")
+            return
         msg = f"a2kay: could not tag the vault before migrating ({exc}); nothing was changed"
         raise SystemExit(msg) from exc
     say(f"tagged the vault's state before migrating: {name} (to roll back: git reset --hard {name}, with the previous a2kay)")
+
+
+def _tag_commit(vault: Path, name: str) -> str | None:
+    """The commit the tag ``name`` names, or ``None`` when there is no such tag."""
+    try:
+        return git.run_git(vault, "rev-parse", "--verify", "-q", f"refs/tags/{name}^{{commit}}").strip() or None
+    except git.GitError:
+        return None
 
 
 def _say(sentence: str) -> None:

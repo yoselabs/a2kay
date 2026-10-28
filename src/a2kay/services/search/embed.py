@@ -59,21 +59,35 @@ LONG_MAX_TOKENS = 2048
 CGROUP_DIR = Path("/sys/fs/cgroup")
 
 
+def host_cpus() -> int:
+    """The cores this process may be scheduled on: its affinity where the OS has one, else the machine's count."""
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
 def available_cpus(cgroup: Path | None = None) -> int:
-    """The CPUs this process may use: the host's cores, or the container's CPU quota (compose ``cpus:``) when lower.
+    """The CPUs this process may use: :func:`host_cpus`, or the container's CPU quota (compose ``cpus:``) when lower.
 
     ``os.cpu_count()`` is the host's, so under ``cpus: 2`` on a 16-core host a thread count taken from it starts
     eight threads that spin-wait for two CPUs of quota. A quota is rounded up (1.5 CPUs is 2); a missing,
-    unlimited or unreadable one is no quota."""
-    host = os.cpu_count() or 1
-    folder = CGROUP_DIR if cgroup is None else cgroup
+    unlimited or unreadable one is no quota. cgroup v2 keeps it in ``cpu.max`` at the root; v1 in
+    ``cpu/`` or ``cpu,cpuacct/`` under it."""
+    host = host_cpus()
+    root = CGROUP_DIR if cgroup is None else cgroup
+    quota = period = ""
     try:
-        quota, period = (folder / "cpu.max").read_text(encoding="utf-8").split()[:2]
+        quota, period = (root / "cpu.max").read_text(encoding="utf-8").split()[:2]
     except (OSError, ValueError):
-        try:
-            quota = (folder / "cpu.cfs_quota_us").read_text(encoding="utf-8").strip()
-            period = (folder / "cpu.cfs_period_us").read_text(encoding="utf-8").strip()
-        except OSError:
+        for folder in (root, root / "cpu", root / "cpu,cpuacct"):
+            try:
+                quota = (folder / "cpu.cfs_quota_us").read_text(encoding="utf-8").strip()
+                period = (folder / "cpu.cfs_period_us").read_text(encoding="utf-8").strip()
+                break
+            except OSError:
+                continue
+        else:
             return host
     try:
         cpus = -(-int(quota) // int(period))

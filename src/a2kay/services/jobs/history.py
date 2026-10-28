@@ -44,6 +44,9 @@ SCHEMA_VERSION = 1
 #: Runs kept per job when the scheduler opens the history: a year of an hourly job is 8760, so this
 #: is weeks of detail at a few KiB a row, not an archive.
 RUNS_KEPT_PER_JOB = 1000
+#: A store opened with ``keep`` prunes the job it just recorded for every this many inserts: a server that
+#: stays up for months is bounded too, not only at start.
+PRUNE_EVERY = 100
 
 _SCHEMA_SQL = (
     """CREATE TABLE IF NOT EXISTS job_runs (
@@ -77,30 +80,38 @@ class RunHistoryStore:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
+        self._keep: int | None = None
+        self._since_prune = 0
+
+    def _prune(self, name: str | None = None) -> None:
+        """Drop every run but the newest ``keep`` of ``name`` (of every job when ``None``)."""
+        self._conn.execute(
+            """
+            DELETE FROM job_runs WHERE rowid IN (
+                SELECT rowid FROM (
+                    SELECT rowid, row_number() OVER (PARTITION BY name ORDER BY finished_at DESC, rowid DESC) AS n
+                    FROM job_runs WHERE ?1 IS NULL OR name = ?1
+                ) WHERE n > ?2
+            )
+            """,
+            [name, self._keep],
+        )
 
     @classmethod
     def open(cls, path: Path | str, *, keep: int | None = None) -> RunHistoryStore:
         """Open the history at ``path``, creating its table.
 
         ``keep`` drops, per job, every run but the newest ``keep``: the scheduler (the one long-lived
-        writer) passes it at start, so an unattended server's history stays bounded. The newest run
+        writer) passes it at start, and the store prunes a job again every ``PRUNE_EVERY`` runs it records, so a server
+        that stays up for months stays bounded. The newest run
         of a job is what ``last`` and ``last_run_at`` read, so they never change."""
         store = cls(connect(path))
         try:
             for statement in _SCHEMA_SQL:
                 store._conn.execute(statement)
             if keep is not None:
-                store._conn.execute(
-                    """
-                    DELETE FROM job_runs WHERE rowid IN (
-                        SELECT rowid FROM (
-                            SELECT rowid, row_number() OVER (PARTITION BY name ORDER BY finished_at DESC, rowid DESC) AS n
-                            FROM job_runs
-                        ) WHERE n > ?
-                    )
-                    """,
-                    [keep],
-                )
+                store._keep = keep
+                store._prune()
         except BaseException:
             store.close()
             raise
@@ -139,6 +150,10 @@ class RunHistoryStore:
                 SCHEMA_VERSION,
             ],
         )
+        self._since_prune += 1
+        if self._keep is not None and self._since_prune >= PRUNE_EVERY:
+            self._since_prune = 0
+            self._prune(result.name)
 
     def last(self, name: str) -> RunRow | None:
         """The most recent run for ``name``, or None if it has never run."""
@@ -178,4 +193,4 @@ def _row_to_run(row: tuple[Any, ...]) -> RunRow:
     )
 
 
-__all__ = ["RUNS_KEPT_PER_JOB", "SCHEMA_VERSION", "RunHistoryStore", "RunRow"]
+__all__ = ["PRUNE_EVERY", "RUNS_KEPT_PER_JOB", "SCHEMA_VERSION", "RunHistoryStore", "RunRow"]

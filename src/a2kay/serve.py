@@ -472,6 +472,7 @@ class HttpServer:
         """The deployment's vault (ADR 0066 decision 3): its deploy key put in place, an empty
         folder cloned from ``A2KAY_VAULT_REMOTE`` (the ``cloning`` stage) or refused."""
         source = VaultSource.from_env(os.environ)
+        source.require_key_for_remote()
         layout = VaultLayout.resolve(self._instance, self._vault_root, self._config_root)
         if source.ssh_key is not None:
             # Into the process environment: git-porcelain builds every child's env from it and only

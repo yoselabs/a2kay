@@ -22,7 +22,7 @@ services:
       A2KAY_VAULT_REMOTE: ${A2KAY_VAULT_REMOTE:?the vault's git remote (ssh); an empty volume cannot be cloned}
       # The deploy key (private, OpenSSH format) with write access to that one repository, given as its text
       # here or as the path of a file (a compose secret mounted by the deploy's overlay, never by this file).
-      # One of the two: both set is refused at start, neither makes the clone and every sync fail at the remote.
+      # Both set is refused at start; neither is refused for an ssh remote (an https remote needs no key).
       A2KAY_VAULT_SSH_KEY: ${A2KAY_VAULT_SSH_KEY:-}
       A2KAY_VAULT_SSH_KEY_FILE: ${A2KAY_VAULT_SSH_KEY_FILE:-}
     restart: unless-stopped

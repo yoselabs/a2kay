@@ -196,7 +196,7 @@ down gracefully (compose gives it 30 s).
 | `A2KAY_ALLOWED_HOSTS` | comma-separated host names the server answers to besides loopback (Host/Origin protection) |
 | `A2KAY_VAULT_REMOTE` | the vault's git remote over SSH; an empty vault volume is cloned from it, never initialised |
 | `A2KAY_VAULT_SSH_KEY` | a deploy key with write access to that one repository; the clone and every sync use it |
-| `A2KAY_VAULT_SSH_KEY_FILE` | the same key as the path of a file (a compose secret, `/run/secrets/...`), read at start; it keeps the key out of `docker inspect`. Set one of the two: both is refused, an unreadable or empty file is refused with its path |
+| `A2KAY_VAULT_SSH_KEY_FILE` | the same key as the path of a file (a compose secret, `/run/secrets/...`), read at start; it keeps the key out of `docker inspect`. An ssh remote needs one of the two (an https remote needs none): neither is refused, both is refused, an unreadable or empty file is refused with its path |
 | `A2KAY_VAULT=/data/vault`, `A2KAY_CONFIG_HOME=/data/config`, `HF_HOME=/data/models` | the container's paths (image defaults) |
 | `A2KAY_HISTORY_REMOTE=auto` | sync pulls and pushes when the vault has an upstream (`off` keeps history local) |
 
@@ -322,7 +322,7 @@ lexically, and `/healthz` `search.coverage` says how far it got. Count a slow VP
 the Mac, plus the clone and a 1 GB model pull: 25 to 30 min to ready, from nothing, at worst.
 
 **Healthcheck.** One check, readiness: `a2kay health` is 0 only on a 200. Its start period is 45 min (the
-first success ends it, so a fast start is seen within 5 s), then 5 misses 30 s apart, each allowed 15 s,
+first success ends it, so a fast start is seen within 5 s), then 10 misses 30 s apart (about 5 min, 7 at the worst, each allowed 15 s),
 make the container `unhealthy`. Docker itself never restarts an unhealthy container (`restart:
 unless-stopped` acts on an exit; there is no `depends_on`), but a healer such as the homelab's autoheal does,
 and a restart during a rebuild starts the rebuild over: a start period shorter than the real rebuild is a
@@ -395,7 +395,7 @@ the vault back as it was. The order:
    last, so the vault still reads as needing it).
 4. Roll back: deploy the older image and `git reset --hard <tag>` in the volume's clone, before the server
    syncs. Once the migrated state has been pushed, the remote has to go back to the tag's commit too: from a
-   laptop with write access, `git push --force <remote> <tag-commit>:<branch>`, with a2kay stopped. The tag is
+   laptop with write access, `git push --force <remote> <tag-commit>:<branch>`, with a2kay stopped (a deliberate rollback, the one force-push the Backup section's "do not" does not mean). The tag is
    local to the volume, so read its commit (`git -C /data/vault rev-parse <tag>`) before any volume is lost.
 
 **What the homelab owns.** The placement's `health_timeout_seconds` and `deploy_timeout_seconds` must outlast a
