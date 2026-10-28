@@ -52,7 +52,6 @@ from a2kay.core.attachments import attachments_dir
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.sensitivity import rank
-from a2kay.core.sliced import Breather
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import VaultReader, entity_of, iter_indexable
@@ -70,6 +69,7 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
+    from a2kay.core.sliced import Breather
     from a2kay.core.uri import EntityURI
 
     #: The graph's effective rank of each uri it holds (``GraphStore.levels``).
@@ -397,8 +397,6 @@ class SearchStore:
         #: Told ``(done, total)`` files as a build walks the vault: serve's readiness stage
         #: (ADR 0066), set at composition. Called from the building thread.
         self.progress: Callable[[int, int], None] | None = None
-        #: Gives the GIL back while a build walks the vault (``Breather``); a test sets its own.
-        self.breather: Breather | None = None
 
     @classmethod
     def open(cls, path: Path | str, *, cache: Path | None = None) -> SearchStore:
@@ -558,9 +556,7 @@ class SearchStore:
         # The build writes nothing, so one folder -> container cache holds for all of it; a reader per
         # file, so no document is kept after its rows are made.
         containers: dict[str, EntityURI | None] = {}
-        breather = self.breather or Breather()
         for done, path in enumerate(paths, start=1):
-            breather.tick()  # the loop answers /healthz between files, not after the whole walk
             rel = str(path.relative_to(vault))
             file_rows = self._chunk_rows(vault, rel, schemas, VaultReader(vault, containers))
             if file_rows:

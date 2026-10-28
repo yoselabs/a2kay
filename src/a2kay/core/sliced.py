@@ -66,12 +66,10 @@ REST = 0.003
 class Breather:
     """A worker thread's pure-Python loop gives the GIL back on a schedule: call :meth:`tick` once per item.
 
-    The loop thread and a worker share one GIL, and a worker that parses and chunks files never releases it
-    but at the interpreter's 5 ms switch. A request that needs a dozen turns of the GIL (``/healthz``: accept,
-    read, write, each a syscall) then waits a dozen switches, and on a loaded machine far more: a rebuild of
-    7,676 items left ``/healthz`` unanswered for 119 s (client timeout 0.5 s). After ``work`` seconds of
-    running, :meth:`tick` sleeps ``rest``, which frees the GIL outright, so the loop gets a window to finish a
-    request. The cost is ``rest / work`` of the worker's time. Only for a thread: ``time.sleep`` on the loop
+    The loop thread and a worker share one GIL. After ``work`` seconds of running, :meth:`tick` sleeps ``rest``,
+    which frees the GIL outright, so the loop gets a window to finish a request. The cost is ``rest / work`` of
+    the worker's time. Used by the vector restore (``search_warm``), where loop stalls were measured; the build
+    has none (a2kay-6x01.67). Only for a thread: ``time.sleep`` on the loop
     would stop it. The clock and the sleep are parameters so a test drives it with neither.
     """
 

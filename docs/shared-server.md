@@ -130,11 +130,6 @@ core-second, mostly the vector scan), so the first find after a long idle does n
 unset, `on`, `true` or `yes` is 120. Any other value (`disabled`, a negative number) is logged as a warning at start and
 read as 120.
 
-`A2KAY_SWITCH_INTERVAL` is an experiment knob for a loop that starves while a worker thread runs (macOS): the seconds
-CPython lets a thread hold the GIL before handing it on, read once at start. Unset leaves CPython's default (0.005);
-try `0.001` or `0.0005` with a restart. A value that is not a number from 0.0001 to 0.1 is logged as a warning and the
-default stays. The start log says the interval in effect (`gil switch interval ...`).
-
 ## 5. Keep it always-on (login item + self-heal)
 
 Install a2kay for the login item with `just install-owner` (or `scripts/install_owner.py`), never a bare

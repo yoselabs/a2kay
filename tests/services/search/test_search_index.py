@@ -11,7 +11,6 @@ import pytest
 
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.sensitivity import FULL
-from a2kay.core.sliced import Breather
 from a2kay.services.search import embed
 from a2kay.services.search.fuzzy import rrf
 from a2kay.services.search.index import SearchStore, integrity_ok
@@ -387,19 +386,3 @@ def test_a_second_handle_opens_and_reads_while_a_write_is_in_flight(tmp_path: Pa
         other.close()
     assert store.lex("HNSW", 10, visibility=FULL) == []
     store.close()
-
-
-def test_a_build_gives_the_loop_the_gil_between_files_so_healthz_answers_while_it_runs(tmp_path: Path) -> None:
-    # A build is pure Python in a worker thread; without rests it held the GIL so that /healthz went
-    # unanswered for the whole rebuild of a large vault. Every file is a tick; a zero work time rests on each.
-    vault = tmp_path / "vault"
-    vault.mkdir()
-    for i in range(12):
-        (vault / f"note-{i}.md").write_text(f"# Note {i}\nRobin Vale met Acme about the Zephyr plan {i}.\n", encoding="utf-8")
-    rests: list[float] = []
-    store = SearchStore.open(tmp_path / "search.db")
-    store.breather = Breather(work=0.0, rest=0.0, sleep=rests.append)
-
-    _ = store.build(vault, _schemas())
-
-    assert len(rests) == 12

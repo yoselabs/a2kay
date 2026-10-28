@@ -55,7 +55,7 @@ from a2kay.services.search_warm import make_search_warm_service, rerank_models
 from a2kay.services.search_warm import status as search_status
 from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, install_deploy_key, is_empty, refuse_empty
 from a2kay.services.watcher import make_fs_watcher_service
-from a2kay.transport import preimport, switch_interval
+from a2kay.transport import preimport
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
@@ -409,7 +409,6 @@ class HttpServer:
                 "auth: a2kay serves in auth mode network (A2KAY_AUTH=network): no agent token is asked for; "
                 "the network this server sits on, and the login in front of it, are the only gate"
             )
-        _ = switch_interval.apply()
         log.info("listening on http://%s:%s, %s answers from now on", self._host, self._port, HEALTHZ_PATH)
         self.server.run()
         if self.gate.failure is not None:
