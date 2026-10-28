@@ -7,6 +7,8 @@ scheduler's "is this job due?" check, so it must survive a serve restart.
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -43,6 +45,32 @@ def test_record_then_last_roundtrips(tmp_path: Path) -> None:
     assert row.started_at == started
     assert row.finished_at == finished
     store.close()
+
+
+def test_opening_with_keep_drops_all_but_the_newest_runs_of_each_job(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    store = RunHistoryStore.open(path)
+    t0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
+    for minute in range(5):
+        at = t0 + timedelta(minutes=minute)
+        store.record(_result(name="busy", error=f"run {minute}"), started_at=at, finished_at=at)
+    store.record(_result(name="rare"), started_at=t0, finished_at=t0)
+    store.close()
+
+    def rows(name: str) -> int:
+        with closing(sqlite3.connect(path)) as raw:
+            return int(raw.execute("SELECT count(*) FROM job_runs WHERE name = ?", [name]).fetchone()[0])
+
+    with RunHistoryStore.open(path) as untouched:
+        assert untouched.last("busy") is not None
+    assert rows("busy") == 5
+
+    with RunHistoryStore.open(path, keep=2) as pruned:
+        last = pruned.last("busy")
+        assert last is not None
+        assert last.error == "run 4"
+        assert pruned.last_run_at("busy") == t0 + timedelta(minutes=4)
+    assert (rows("busy"), rows("rare")) == (2, 1)
 
 
 def test_last_returns_the_most_recent_row(tmp_path: Path) -> None:

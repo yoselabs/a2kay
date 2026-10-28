@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from due_schedule import schedule_is_due
 
-from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
 from a2kay.services.jobs.manifest import discover, missing_kinds
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
@@ -275,7 +275,7 @@ def make_job_trigger_service(
         spoke_url = ctx.internal_url
         if spoke_url is None:
             return
-        history = RunHistoryStore.open(components.layout.runs_db)
+        history = RunHistoryStore.open(components.layout.runs_db, keep=RUNS_KEPT_PER_JOB)
         spawner = JobSpawner(components.layout, components.leases, registered=components.ontology.names)
         scheduler = JobScheduler(
             layout=components.layout,

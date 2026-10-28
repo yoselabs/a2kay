@@ -4,7 +4,8 @@ Replaces the process-local ``_LAST_RUN`` dict: every job run (driven by the
 scheduler or by ``admin run_job``) appends one row, so ``job_status`` survives a
 serve restart and the scheduler's "is this job due?" check reads a durable
 ``last_run_at``. Opened once per process as the single writer, append-only at the
-application level (no UPDATE/DELETE).
+application level (no UPDATE); the scheduler's open drops each job's oldest runs
+beyond ``RUNS_KEPT_PER_JOB``.
 
 Schema v1::
 
@@ -40,6 +41,9 @@ if TYPE_CHECKING:
     from a2kay.services.jobs.runner import JobRunResult
 
 SCHEMA_VERSION = 1
+#: Runs kept per job when the scheduler opens the history: a year of an hourly job is 8760, so this
+#: is weeks of detail at a few KiB a row, not an archive.
+RUNS_KEPT_PER_JOB = 1000
 
 _SCHEMA_SQL = (
     """CREATE TABLE IF NOT EXISTS job_runs (
@@ -75,12 +79,28 @@ class RunHistoryStore:
         self._conn = conn
 
     @classmethod
-    def open(cls, path: Path | str) -> RunHistoryStore:
-        """Open the history at ``path``, creating its table."""
+    def open(cls, path: Path | str, *, keep: int | None = None) -> RunHistoryStore:
+        """Open the history at ``path``, creating its table.
+
+        ``keep`` drops, per job, every run but the newest ``keep``: the scheduler (the one long-lived
+        writer) passes it at start, so an unattended server's history stays bounded. The newest run
+        of a job is what ``last`` and ``last_run_at`` read, so they never change."""
         store = cls(connect(path))
         try:
             for statement in _SCHEMA_SQL:
                 store._conn.execute(statement)
+            if keep is not None:
+                store._conn.execute(
+                    """
+                    DELETE FROM job_runs WHERE rowid IN (
+                        SELECT rowid FROM (
+                            SELECT rowid, row_number() OVER (PARTITION BY name ORDER BY finished_at DESC, rowid DESC) AS n
+                            FROM job_runs
+                        ) WHERE n > ?
+                    )
+                    """,
+                    [keep],
+                )
         except BaseException:
             store.close()
             raise
@@ -158,4 +178,4 @@ def _row_to_run(row: tuple[Any, ...]) -> RunRow:
     )
 
 
-__all__ = ["SCHEMA_VERSION", "RunHistoryStore", "RunRow"]
+__all__ = ["RUNS_KEPT_PER_JOB", "SCHEMA_VERSION", "RunHistoryStore", "RunRow"]

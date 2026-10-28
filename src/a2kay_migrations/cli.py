@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import argparse
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import git_porcelain as git
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format
 from a2kay_migrations.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import legacy_marker, migrate_vault, plan_migration, rename_legacy_marker
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (idempotent)."
 
@@ -45,6 +52,11 @@ def run(argv: list[str]) -> None:
             "to `source` entities; only reports them unless --apply"
         ),
     )
+    parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="migrate a version-controlled vault that has uncommitted changes (to finish an interrupted migration)",
+    )
     parser.add_argument("--apply", action="store_true", help="with --extract-sources: create the entities (default: report only)")
     args = parser.parse_args(argv)
     if args.apply and not args.extract_sources:
@@ -64,6 +76,8 @@ def run(argv: list[str]) -> None:
         else:
             say("dry run: this folder is not a vault; nothing to migrate")
         return
+    if layout.is_vault() or legacy_marker(layout).is_file():
+        _tag_before_format_change(layout.vault_root, recorded, allow_dirty=args.allow_dirty, say=say)
     rename_legacy_marker(layout)
     if not layout.is_vault():
         msg = f"a2kay: {layout.vault_root} is not an a2kay vault (run `a2kay init`)"
@@ -72,6 +86,37 @@ def run(argv: list[str]) -> None:
     if args.extract_sources:
         extract_shared_sources(layout, say, apply=args.apply)
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
+
+
+def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty: bool, say: Callable[[str], None]) -> None:
+    """Before a run that changes the vault's format (a step no older a2kay can undo): refuse a version-controlled vault
+    with uncommitted changes, then tag its ``HEAD``, so a rollback has a named point (``git reset --hard <tag>``).
+
+    The refusal also covers the rerun of an interrupted migration, whose half-edited files are uncommitted:
+    ``--allow-dirty`` finishes it, and the tag it makes is the committed state from before the first attempt.
+    A vault that is not under git, or already in this a2kay's format, is left alone."""
+    if recorded == VAULT_FORMAT or not git.is_repo(vault):
+        return
+    dirty = git.dirty_rels(vault)
+    if dirty and not allow_dirty:
+        shown = ", ".join(dirty[:5]) + (f" and {len(dirty) - 5} more" if len(dirty) > 5 else "")
+        msg = (
+            f"a2kay: the vault has {len(dirty)} uncommitted change(s) ({shown}); commit or sync them first, so the migration "
+            "has a state to roll back to, or pass --allow-dirty (to finish a migration that was interrupted)"
+        )
+        raise SystemExit(msg)
+    try:
+        _ = git.head(vault)
+    except git.GitError:
+        say("the vault has no commit yet, so there is no state to tag")
+        return
+    name = f"a2kay/pre-migrate-format-{'none' if recorded is None else recorded}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+    try:
+        _ = git.run_git(vault, "tag", name, "HEAD")
+    except git.GitError as exc:
+        msg = f"a2kay: could not tag the vault before migrating ({exc}); nothing was changed"
+        raise SystemExit(msg) from exc
+    say(f"tagged the vault's state before migrating: {name} (to roll back: git reset --hard {name}, with the previous a2kay)")
 
 
 def _say(sentence: str) -> None:

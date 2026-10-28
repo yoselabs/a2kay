@@ -11,6 +11,7 @@ import pytest
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import kind_digest, read_ledger, seed_digest
 from a2kay.core.layout import PROMPT_STUB
+from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.migrate import _differences, migrate_vault, plan_migration, removed_concepts
 
 if TYPE_CHECKING:
@@ -52,6 +53,37 @@ def test_a_copy_that_predates_the_ledger_is_kept_and_named(tmp_path: Path) -> No
     _, said = _init(tmp_path)
     assert any("kept ontology/org.yml" in s and "fields.homepage not shipped" in s for s in said)
     assert "homepage" in org.read_text(encoding="utf-8")
+
+
+def test_a_run_interrupted_between_steps_leaves_the_vault_unstamped_and_a_rerun_completes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout, _ = _init(tmp_path)
+    org = layout.ontology_dir / "org.yml"
+    shipped = org.read_text(encoding="utf-8")
+    org.write_text(shipped.replace("  - name: country\n    type: string\n    required: false\n", ""), encoding="utf-8")
+    layout.shipped_ledger.write_text(f"org.yml: {kind_digest(org)}\n", encoding="utf-8")
+    write_format(layout.vault_root, 1)
+
+    def die(*_args: object, **_kwargs: object) -> None:
+        msg = "killed between two files"
+        raise RuntimeError(msg)
+
+    with monkeypatch.context() as patched:
+        patched.setattr("a2kay_migrations.migrate.migrate_provenance", die)
+        with pytest.raises(RuntimeError, match="killed"):
+            migrate_vault(layout, lambda _s: None)
+    # An early step's edit is on disk; the stamp, the last step, is not: the vault still says it needs migrating.
+    assert org.read_text(encoding="utf-8") == shipped
+    assert read_format(layout.vault_root) == 1
+
+    said: list[str] = []
+    migrate_vault(layout, said.append)
+    assert read_format(layout.vault_root) == VAULT_FORMAT
+    assert any("vault format 1 ->" in s for s in said)
+    again: list[str] = []
+    migrate_vault(layout, again.append)
+    assert again == []
 
 
 def test_naming_a_kind_a2kay_does_not_ship_is_said(tmp_path: Path) -> None:
