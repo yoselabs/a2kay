@@ -89,6 +89,11 @@ deferral.
   the unit tests; there are no separate spec documents.
 - The real vault (`~/Documents/Knowledge`) is **read-only** in any check; tests
   use throwaway vaults under `tmp_path`.
+- **No broken refs in the knowledge base.** After any migration or authoring batch, run a full reindex and
+  `a2kay graph validate_vault` (CLI only, not on MCP), and drive `broken_refs` to 0 before calling the batch done:
+  fix the anchor, create the target, or write an illustrative `[[...]]` in prose as code. A free-text citation is a
+  `source` entity or a plain markdown link, never a bare `[[...]]`. Zero is the bar, but today it is a process rule:
+  the engine only reports a dangling mention, it never refuses one.
 - **No real data in the repo — ever.** Fixtures, examples, specs, and docs use
   only anonymous, obviously-fictional stand-ins: never a real person's name, a
   real client/company, or private detail (contracts, salaries, addresses). Prefer
