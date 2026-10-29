@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
@@ -291,6 +291,9 @@ def index_vault(
             # after pass 2. Full reindex leaves this off and re-derives everything.
             if unchanged and changed_only:
                 continue
+            if unchanged and existing is not None:
+                # The file did not change but the rule that names it may have: a full walk brings its keys current.
+                store.sync_keys(replace(existing, title=str(title) if title else None, legal_name=legal_name, aliases=aliases))
             if not unchanged:
                 stamps = server_owned_frontmatter(entity)
                 when = domain_time(fields, schema, stamps.get("created"))

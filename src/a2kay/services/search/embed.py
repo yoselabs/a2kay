@@ -62,7 +62,8 @@ CGROUP_DIR = Path("/sys/fs/cgroup")
 def host_cpus() -> int:
     """The cores this process may be scheduled on: its affinity where the OS has one, else the machine's count."""
     try:
-        return max(1, len(os.sched_getaffinity(0)))
+        affinity: set[int] = getattr(os, "sched_getaffinity")(0)  # noqa: B009 — absent on macOS, so the type checker has no attribute to see
+        return max(1, len(affinity))
     except (AttributeError, OSError):
         return os.cpu_count() or 1
 

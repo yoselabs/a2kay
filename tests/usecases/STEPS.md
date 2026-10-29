@@ -206,6 +206,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the embedder counts the texts it computes` | implemented | wraps the embedder (the hash one underneath) with a counter; a text read back from the embed cache is not counted |
 | `the owner deletes the search index and keeps the embed cache` | implemented | stops the server and removes `search.sqlite` (and its WAL files); `embed-cache.sqlite` stays |
 | `the embed cache is emptied` | implemented | stops the server and removes `embed-cache.sqlite` |
+| `the graph index still holds "{key}" as a name of "{ref}"` | implemented | stops the server and writes one `node_key` row into the graph index by hand, as an older build's key rule left it |
 | `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, token, trust, history status, audit log |
 | `the owner notes the agent token` | implemented | runs `a2kay token` and remembers what it printed |
 | `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |

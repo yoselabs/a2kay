@@ -337,3 +337,14 @@ def output_json(agent: Agent) -> object:
     except json.JSONDecodeError as exc:
         msg = f"the output is not JSON: {agent.output}"
         raise AssertionError(msg) from exc
+
+
+@given(parsers.parse('the graph index still holds "{key}" as a name of "{ref}"'))
+def _graph_holds_stale_key(agent: Agent, key: str, ref: str) -> None:
+    # What a build older than the current key rule left: a row the unchanged file never rewrites. The server stops first.
+    import sqlite3  # noqa: PLC0415 — only this step opens the index by hand
+
+    agent.stop()
+    graph = Path(os.environ["A2KAY_CONFIG_HOME"]) / "a2kay" / "default" / "graph.sqlite"
+    with contextlib.closing(sqlite3.connect(graph)) as db, db:
+        db.execute("INSERT INTO node_key (node_uri, key, fold) VALUES (?, ?, ?)", [f"kay://entity/{ref}", key, key.casefold()])

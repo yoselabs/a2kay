@@ -607,6 +607,25 @@ class GraphStore:
 
     # --- nodes -------------------------------------------------------------
 
+    def sync_keys(self, node: Node) -> None:
+        """Rewrite what ``node`` answers to when the rule that derives it gave a different set.
+
+        Called by :meth:`upsert_node`, and by the indexer for a file whose content did not change:
+        the keys come from code (:func:`a2kay.core.uri.node_keys`), so a file the walk skips as
+        unchanged would otherwise keep the keys an older build gave it.
+        """
+        keys = frozenset() if node.derived_from else node_keys(node.type, node.id, node.title, node.aliases, node.legal_name)
+        old = self._keys_of(node.uri)
+        if keys != old:
+            self._exec("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
+            for key in sorted(keys):
+                self._exec("INSERT INTO node_key (node_uri, key, fold) VALUES (?, ?, ?)", [node.uri, key, _fold(key)])
+            # A reference naming any key this node gained or lost may now bind
+            # differently — to it, to nothing (a namesake makes it ambiguous), or to
+            # something else. Unbound by the next bind step, which binds it again.
+            self._changed_nodes.add(node.uri)
+            self._changed_keys |= keys | old
+
     def upsert_node(self, node: Node) -> None:
         self._upserted.add(node.uri)
         self._exec(
@@ -623,17 +642,7 @@ class GraphStore:
         # keys are an ART index, and the unchanged case is every re-index of a file whose
         # body moved and whose names did not. A derived node answers to nothing — an
         # inline item is never a link target.
-        keys = frozenset() if node.derived_from else node_keys(node.type, node.id, node.title, node.aliases, node.legal_name)
-        old = self._keys_of(node.uri)
-        if keys != old:
-            self._exec("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
-            for key in sorted(keys):
-                self._exec("INSERT INTO node_key (node_uri, key, fold) VALUES (?, ?, ?)", [node.uri, key, _fold(key)])
-            # A reference naming any key this node gained or lost may now bind
-            # differently — to it, to nothing (a namesake makes it ambiguous), or to
-            # something else. Unbound by the next bind step, which binds it again.
-            self._changed_nodes.add(node.uri)
-            self._changed_keys |= keys | old
+        self.sync_keys(node)
         # Rebuild this node's generic properties (generic-node-properties), same replace-all
         # lifecycle as node_key so filtering stays in lockstep with the frontmatter.
         self._exec("DELETE FROM node_prop WHERE node_uri = ?", [node.uri])

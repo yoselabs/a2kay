@@ -79,3 +79,14 @@ Feature: Repair derived state
       | search.sqlite      | truncated |
       | embed-cache.sqlite | corrupted |
       | embed-cache.sqlite | truncated |
+
+  # The graph's name keys come from code; a file whose content did not change is not re-upserted, so a key rule
+  # that changed (the identity profile answers only to its address) must still reach the unchanged files.
+  Scenario: Reindex drops a name an older build gave the identity profile
+    Given the owner runs "a2kay entity create --type person --id 7 --title 'Ada Quill'"
+    And the owner runs "a2kay entity create --type profile --id me --title 'Ada Quill'"
+    And the graph index still holds "Ada Quill" as a name of "profile/me"
+    When the owner runs "a2kay admin reindex"
+    And the owner runs "a2kay read 'Ada Quill'"
+    Then the exit code is "0"
+    And the output contains "person/7"
