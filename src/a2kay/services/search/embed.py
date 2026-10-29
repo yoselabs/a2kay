@@ -30,9 +30,9 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from any_proc.cpus import available_cpus
 from anyembed import AnyEmbedError, LlamaCppEmbedder
 from anyembed.testing import HashEmbedder
 
@@ -53,48 +53,6 @@ DOCUMENT_PREFIX = "title: none | text: "
 #: The longest document the long embedder reads whole: the model's own context. A chunk tops
 #: out near 1,200 tokens (a dense markdown table), so this covers every chunk with room left.
 LONG_MAX_TOKENS = 2048
-
-
-#: Where a container's CPU quota is written (cgroup v2: ``cpu.max``; v1: ``cpu.cfs_quota_us`` and ``cpu.cfs_period_us``).
-CGROUP_DIR = Path("/sys/fs/cgroup")
-
-
-def host_cpus() -> int:
-    """The cores this process may be scheduled on: its affinity where the OS has one, else the machine's count."""
-    try:
-        affinity: set[int] = getattr(os, "sched_getaffinity")(0)  # noqa: B009 — absent on macOS, so the type checker has no attribute to see
-        return max(1, len(affinity))
-    except (AttributeError, OSError):
-        return os.cpu_count() or 1
-
-
-def available_cpus(cgroup: Path | None = None) -> int:
-    """The CPUs this process may use: :func:`host_cpus`, or the container's CPU quota (compose ``cpus:``) when lower.
-
-    ``os.cpu_count()`` is the host's, so under ``cpus: 2`` on a 16-core host a thread count taken from it starts
-    eight threads that spin-wait for two CPUs of quota. A quota is rounded up (1.5 CPUs is 2); a missing,
-    unlimited or unreadable one is no quota. cgroup v2 keeps it in ``cpu.max`` at the root; v1 in
-    ``cpu/`` or ``cpu,cpuacct/`` under it."""
-    host = host_cpus()
-    root = CGROUP_DIR if cgroup is None else cgroup
-    quota = period = ""
-    try:
-        quota, period = (root / "cpu.max").read_text(encoding="utf-8").split()[:2]
-    except (OSError, ValueError):
-        for folder in (root, root / "cpu", root / "cpu,cpuacct"):
-            try:
-                quota = (folder / "cpu.cfs_quota_us").read_text(encoding="utf-8").strip()
-                period = (folder / "cpu.cfs_period_us").read_text(encoding="utf-8").strip()
-                break
-            except OSError:
-                continue
-        else:
-            return host
-    try:
-        cpus = -(-int(quota) // int(period))
-    except (ValueError, ZeroDivisionError):
-        return host  # "max", "-1" or garbage: no quota
-    return host if cpus < 1 else min(host, cpus)
 
 
 def embed_threads() -> int:

@@ -35,8 +35,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from any_proc.cpus import available_cpus
+
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services.search.embed import available_cpus, models_faked
+from a2kay.services.search.embed import models_faked
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -96,7 +98,7 @@ DEFAULT = "bge-reranker-v2-m3"
 
 #: onnxruntime's intra-op threads: the four the research measured, fewer on a smaller machine.
 #: More buys little on one ``find``'s ~50 pairs, and the CPU is shared with the embedder.
-#: Counted over the CPUs the container may use (its quota), not the host's cores (``embed.available_cpus``).
+#: Counted over the CPUs the container may use (its quota), not the host's cores (``available_cpus``).
 MAX_THREADS = 4
 #: XLM-RoBERTa's padding token; `tokenizers` pads with id 0 (its `<s>`) unless told.
 _PAD = "<pad>"
