@@ -31,6 +31,8 @@ _KIND_LABEL = {
     "infra": "Service unavailable",
     "bug": "Internal error",
 }
+#: The most of an error's other details its text carries; the MCP error text cuts at the same length.
+_DETAILS_CHARS = 2_000
 _SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
 
 
@@ -46,8 +48,20 @@ def render_error(exc: AppError) -> int:
     label = _KIND_LABEL.get(kind, "Error")
     envelope = exc.to_envelope_dict()
     print(f"{label} ({envelope['code']}): {envelope['message']}", file=sys.stderr)
+    details = dict(envelope.get("details") or {})
+    candidates = details.pop("candidates", None) or []
+    if candidates:
+        for key in ("field", "argument", "text"):
+            details.pop(key, None)  # the message names them
+    for candidate in candidates:
+        print(f"  {candidate.get('ref')}  {candidate.get('title') or ''}".rstrip(), file=sys.stderr)
     if envelope["hint"]:
         print(f"\nHint: {envelope['hint']}", file=sys.stderr)
+    if details:
+        text = json.dumps(details, ensure_ascii=False, default=str, separators=(",", ":"))
+        if len(text) > _DETAILS_CHARS:
+            text = text[:_DETAILS_CHARS] + "… (cut)"
+        print(f"Details: {text}", file=sys.stderr)
     code = getattr(type(exc), "cli_exit_code", None)
     if code is None:
         code = _KIND_EXIT.get(kind)
@@ -87,9 +101,22 @@ def exit_for(verb: tuple[str, str], payload: Any) -> int:
     return 0
 
 
-def print_server_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str) -> int:
+def print_notices(notices: list[str]) -> None:
+    """The notices a result carried, one stderr line each, after the result itself: stdout stays the verb's JSON."""
+    for notice in notices:
+        print(notice, file=sys.stderr)
+
+
+def print_server_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str, notices: list[str] | None = None) -> int:
     """Print what the server returned for ``verb`` and return the exit code, as the verb run
-    here would: an error envelope becomes its typed error, a result its JSON."""
+    here would: an error envelope becomes its typed error, a result its JSON. ``notices`` are
+    the text blocks after the result's own."""
+    code = _print_result(verb, is_error=is_error, structured=structured, text=text)
+    print_notices(notices or [])
+    return code
+
+
+def _print_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str) -> int:
     from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
 
     if is_error:
@@ -107,4 +134,4 @@ def print_server_result(verb: tuple[str, str], *, is_error: bool, structured: An
     return exit_for(verb, payload)
 
 
-__all__ = ["BUG_EXIT", "WORK_DOWN", "exit_for", "print_server_result", "render", "render_error"]
+__all__ = ["BUG_EXIT", "WORK_DOWN", "exit_for", "print_notices", "print_server_result", "render", "render_error"]

@@ -51,7 +51,10 @@ def run(argv: list[str]) -> int | None:
     except (ServerVersionSkewError, McpCallError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         return 1
-    return print_server_result((slug, leaf), is_error=result.is_error, structured=result.structured, text=result.text)
+    blocks = [str(block.get("text", "")) for block in result.content if block.get("type") == "text"]
+    return print_server_result(
+        (slug, leaf), is_error=result.is_error, structured=result.structured, text=blocks[0] if blocks else "", notices=blocks[1:]
+    )
 
 
 def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[FlagSpec]] | None:

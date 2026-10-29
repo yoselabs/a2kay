@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from a2kay.cli.render import WORK_DOWN, exit_for
+from a2kay.cli.render import WORK_DOWN, exit_for, print_server_result, render_error
+from a2kay.core.typed_errors import ReferencedRequiredError, UnknownSectionError, ambiguous_ref
+
+if TYPE_CHECKING:
+    import pytest
 
 _ADR = next((Path(__file__).parents[2] / "docs" / "adr").glob("0072-*.md"))
 _DOCTOR = ("graph", "doctor")
@@ -38,3 +43,37 @@ def test_a_work_down_warn_exits_0_and_any_other_warn_or_block_exits_1() -> None:
     assert exit_for(_DOCTOR, _report("near_duplicate", "warn")) == 1
     assert exit_for(_DOCTOR, _report("duplicate_alias", "block")) == 1
     assert exit_for(_DOCTOR, {"broken_refs": [{"link_text": "x"}]}) == 1
+
+
+def test_an_error_lists_its_candidates_one_ref_and_title_per_line(capsys: pytest.CaptureFixture[str]) -> None:
+    exc = ambiguous_ref("Acme", [{"ref": "person/51", "title": "Acme"}, {"ref": "project/50", "title": "Acme Dock"}], argument="ref")
+
+    assert render_error(exc) == 2
+
+    err = capsys.readouterr().err
+    assert "  person/51  Acme\n" in err
+    assert "  project/50  Acme Dock\n" in err
+    assert "Details:" not in err
+
+
+def test_an_error_prints_the_details_its_message_does_not_name(capsys: pytest.CaptureFixture[str]) -> None:
+    render_error(UnknownSectionError("unknown_section: x", details={"section": "x", "allowed": ["plan", "notes"]}))
+
+    assert 'Details: {"section":"x","allowed":["plan","notes"]}' in capsys.readouterr().err
+
+
+def test_long_details_are_cut(capsys: pytest.CaptureFixture[str]) -> None:
+    render_error(ReferencedRequiredError("referenced_required", details={"links": ["project/" + "x" * 50] * 100}))
+
+    err = capsys.readouterr().err
+    assert err.rstrip().endswith("… (cut)")
+    assert len(err) < 2_500
+
+
+def test_notices_go_to_stderr_after_the_result(capsys: pytest.CaptureFixture[str]) -> None:
+    code = print_server_result(("graph", "query"), is_error=False, structured=None, text='{"total":0}', notices=["2 open asks — look"])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out == '{"total":0}\n'
+    assert captured.err == "2 open asks — look\n"

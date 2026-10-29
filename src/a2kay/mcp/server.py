@@ -31,7 +31,7 @@ from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 from a2kay.core.call_context import trace_of, via_cli_endpoint
 from a2kay.core.lean_reply import lean, wire_json
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
-from a2kay.services.asks import AskNotices
+from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
 
@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     import mcp.types as mt
 
     from a2kay.app import Components
+    from a2kay.services.graph_store import GraphReads
 
 
 # Verbs carrying a server-reads-a-local-path param, and the param itself. Off-host
@@ -167,6 +168,27 @@ class AskNoticeMiddleware(Middleware):
     ) -> ToolResult:
         result = await call_next(context)
         line = self._notices.line(_session_of(context))
+        if line is not None:
+            result.content = [*result.content, TextContent(type="text", text=line)]
+        return result
+
+
+class CliAskNoticeMiddleware(Middleware):
+    """Append the open-asks count to a CLI call's result as a text block after its own.
+
+    A CLI call is one call long, so it has no session to remember a count in: every call
+    says it while an ask is open, and the CLI prints it on stderr.
+    """
+
+    def __init__(self, graph: GraphReads) -> None:
+        self._graph = graph
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        line = open_count_line(self._graph)
         if line is not None:
             result.content = [*result.content, TextContent(type="text", text=line)]
         return result
@@ -357,4 +379,5 @@ def build_cli_server(c: Components) -> FastMCP:
     server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(CliEndpointMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
+    server.add_middleware(CliAskNoticeMiddleware(c.graph))
     return server

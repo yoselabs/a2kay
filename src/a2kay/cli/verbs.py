@@ -31,8 +31,9 @@ from verb_cli import FlagJsonError, FlagSpec, flags_of, to_argparse
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
 from a2kay.cli.flags import forgive, kwargs_of
-from a2kay.cli.render import exit_for, print_server_result, render, render_error
+from a2kay.cli.render import exit_for, print_notices, print_server_result, render, render_error
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
+from a2kay.services.asks import open_count_line
 from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
 
 if TYPE_CHECKING:
@@ -134,8 +135,9 @@ def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments:
     except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         return 1
-    text = "".join(getattr(block, "text", "") for block in result.content)
-    return print_server_result(verb, is_error=result.is_error, structured=result.structured_content, text=text)
+    blocks = [getattr(block, "text", "") for block in result.content]
+    text = blocks[0] if blocks else ""
+    return print_server_result(verb, is_error=result.is_error, structured=result.structured_content, text=text, notices=blocks[1:])
 
 
 def _spoke_for_run(components: Any) -> Any:
@@ -202,14 +204,25 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
     try:
         router = next(r for r in components.routers if r.slug == verb[0])
-        result = asyncio.run(getattr(router, verb[1])(**kwargs))
-    except AppError as exc:
-        return render_error(exc)
+        try:
+            result = asyncio.run(getattr(router, verb[1])(**kwargs))
+        except AppError as exc:
+            code = render_error(exc)
+            print_notices(_open_asks_notice(components))
+            return code
+        notices = _open_asks_notice(components)
     finally:
         components.close()
     payload = _payload(result)
     print(render(payload))
+    print_notices(notices)
     return exit_for(verb, payload)
+
+
+def _open_asks_notice(components: Any) -> list[str]:
+    """The open-asks line an MCP result would carry, for the stderr of a verb run in this process."""
+    line = open_count_line(components.graph)
+    return [] if line is None else [line]
 
 
 if __name__ == "__main__":

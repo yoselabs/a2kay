@@ -56,6 +56,16 @@ Feature: Answer what the system asked
       """
     Then the result field "notices" has 0 items
 
+  Scenario: The owner at the command line is told of the open asks on stderr, not in the result
+    Given someone else calls "create" with:
+      """
+      {"type": "ask", "title": "Which project is scan.pdf about?", "fields": {"asked_by": "usecase", "options": ["Harbor migration", "Dock rebuild"]}}
+      """
+    When the owner runs "a2kay find type=project"
+    Then the exit code is "0"
+    And the output contains "1 open ask — intro(sections=['asks'], detail=true) lists them"
+    And the output field "total" is "2"
+
   Scenario: An answer that is not one of the options is refused and the ask stays open
     Given someone else calls "create" with:
       """

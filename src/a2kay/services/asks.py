@@ -92,8 +92,18 @@ class AskNotices:
             return _new_line(new)
         if asks and not state.counted:
             state.counted = True
-            return f"{len(asks)} open ask{'s' if len(asks) != 1 else ''} — intro(sections=['asks'], detail=true) lists them"
+            return _count_line(len(asks))
         return None
+
+
+def open_count_line(graph: GraphReads) -> str | None:
+    """The open-count notice with no session behind it, for a caller that is one call long (the CLI), or ``None``."""
+    asks = open_asks(graph)
+    return _count_line(len(asks)) if asks else None
+
+
+def _count_line(count: int) -> str:
+    return f"{count} open ask{'s' if count != 1 else ''} — intro(sections=['asks'], detail=true) lists them"
 
 
 def _new_line(new: list[OpenAsk]) -> str:
@@ -102,4 +112,4 @@ def _new_line(new: list[OpenAsk]) -> str:
     return f"{len(new)} new ask{'s' if len(new) != 1 else ''}: {named}{more}"
 
 
-__all__ = ["ASK_KIND", "AskNotices", "OpenAsk", "open_asks"]
+__all__ = ["ASK_KIND", "AskNotices", "OpenAsk", "open_asks", "open_count_line"]

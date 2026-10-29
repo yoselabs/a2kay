@@ -74,6 +74,20 @@ Feature: Open an entity by an old code or a name
     Then the call is refused with "ambiguous_ref"
     And the refusal suggests "person/51, project/50"
 
+  Scenario: At the command line the owner sees both candidates under the refusal
+    Given a person "Acme" with:
+      """
+      {"id": "51"}
+      """
+    And a project "Acme" with:
+      """
+      {"id": "50"}
+      """
+    When the owner runs "a2kay read Acme"
+    Then the exit code is "2"
+    And the output contains "person/51  Acme"
+    And the output contains "project/50  Acme"
+
   # The owner's person entity and the identity profile carry one name; a link by that name means the person.
   Scenario: The identity profile answers only to its address, so its name opens the person
     Given a person "Ada Quill" with:
