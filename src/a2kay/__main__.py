@@ -454,6 +454,11 @@ def _run_knowledge(argv: list[str]) -> None:
     parser.add_argument("--server", default=None, help="a remote server's MCP address; the folder then has no Vault/")
     parser.add_argument("--token", default=None, help="the remote server's token (with --server)")
     parser.add_argument("--clone", default=None, help="a git repository to clone into Vault/ when it is empty")
+    parser.add_argument(
+        "--user-settings",
+        action="store_true",
+        help="also add the vault's deny rules to ~/.claude/settings.json, so sessions opened outside the folder cannot read it either",
+    )
     parser.add_argument("--host", default="127.0.0.1", help="the local server's address")
     parser.add_argument("--port", type=int, default=8000, help="the local server's port")
     parser.add_argument("--instance", default="default", help="the instance whose token and server name to use")
@@ -473,8 +478,17 @@ def _run_knowledge(argv: list[str]) -> None:
     else:
         url, token = args.server, args.token
     folder: Path = args.folder.expanduser()
+    user_settings = Path.home() / ".claude" / "settings.json" if args.user_settings else None
     try:
-        lines = set_up(folder, instance=args.instance, url=url, token=token, remote=args.server is not None, clone=args.clone)
+        lines = set_up(
+            folder,
+            instance=args.instance,
+            url=url,
+            token=token,
+            remote=args.server is not None,
+            clone=args.clone,
+            user_settings=user_settings,
+        )
     except KnowledgeFolderError as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

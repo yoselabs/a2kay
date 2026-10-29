@@ -50,3 +50,47 @@ Feature: Set up the knowledge folder
     Then the exit code is "1"
     And the output contains "--token"
     And the home holds no "Knowledge"
+
+  # Claude Code: a Read deny also blocks Edit and Write on the path; deny rules merge into the sandbox, and
+  # `sandbox.filesystem.denyRead/denyWrite` hold at the OS level for every shell command. `//path` is absolute.
+  Scenario: The folder denies agents the vault's files, in the file tools and in the shell
+    When the owner runs "a2kay knowledge ~/Knowledge"
+    Then the home file "Knowledge/.claude/settings.json" contains "Read(//"
+    And the home file "Knowledge/.claude/settings.json" contains "Knowledge/Vault/**)"
+    And the home file "Knowledge/.claude/settings.json" contains "Edit(//"
+    And the home file "Knowledge/.claude/settings.json" contains "denyRead"
+    And the home file "Knowledge/.claude/settings.json" contains "denyWrite"
+    And the home file "Knowledge/.claude/settings.json" contains "Knowledge/Vault"
+
+  Scenario: The owner's own settings stay, and a repeat adds nothing twice
+    Given the owner puts the file "Knowledge/.claude/settings.json" in the home containing:
+      """
+      {"permissions": {"deny": ["Bash(rm *)"], "allow": ["Read(./Import/**)"]}, "model": "opus"}
+      """
+    When the owner runs "a2kay knowledge ~/Knowledge"
+    And the owner runs "a2kay knowledge ~/Knowledge"
+    Then the home file "Knowledge/.claude/settings.json" contains "Bash(rm *)"
+    And the home file "Knowledge/.claude/settings.json" contains "Read(./Import/**)"
+    And the home file "Knowledge/.claude/settings.json" contains "opus"
+    And the home file "Knowledge/.claude/settings.json" contains "Knowledge/Vault/**)"
+
+  Scenario: A folder for a remote server has no vault here, so nothing is denied
+    When the owner runs "a2kay knowledge ~/Knowledge --server https://kay.example.org/mcp/ --token remote-secret"
+    Then the home holds no "Knowledge/.claude/settings.json"
+
+  Scenario: Sessions opened anywhere else are covered when the owner asks for the user settings too
+    Given the owner puts the file ".claude/settings.json" in the home containing:
+      """
+      {"theme": "dark", "permissions": {"deny": ["Bash(curl *)"]}}
+      """
+    When the owner runs "a2kay knowledge ~/Knowledge --user-settings"
+    Then the output contains ".claude/settings.json"
+    And the home file ".claude/settings.json" contains "dark"
+    And the home file ".claude/settings.json" contains "Bash(curl *)"
+    And the home file ".claude/settings.json" contains "Knowledge/Vault/**)"
+    And the home file ".claude/settings.json" does not contain "enabled"
+    And the home file "Knowledge/.claude/settings.json" contains "enabled"
+
+  Scenario: Without the flag the user settings are never touched
+    When the owner runs "a2kay knowledge ~/Knowledge"
+    Then the home holds no ".claude/settings.json"

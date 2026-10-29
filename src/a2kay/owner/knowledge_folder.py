@@ -4,6 +4,7 @@
 Knowledge/
   AGENTS.md, CLAUDE.md   a2kay writes only its managed region
   .mcp.json              the a2kay server: the local one, or a remote address
+  .claude/settings.json  denies agents the files of Vault/ (file tools and shell); absent without a Vault/
   Vault/                 the vault; MCP only for agents (absent against a remote server)
   Import/                put files here
 ```
@@ -11,7 +12,8 @@ Knowledge/
 Everything here is generated per machine and safe to repeat: a file the owner wrote is
 kept (the managed region is replaced between its markers, other `.mcp.json` servers stay),
 and an `a2kay` server entry the owner already has is not rewritten. Nothing is committed
-into the vault. Enforcement of "MCP only" (deny rules) is `a2kay-fmj1.2`, not this module.
+into the vault. "MCP only" is enforced here (a2kay-fmj1.2) by deny rules and sandbox limits; Claude Code
+deny rules carry no custom message, so a message naming the MCP verb needs a hook (its own bead).
 """
 
 from __future__ import annotations
@@ -69,7 +71,7 @@ def _claude_md(root: Path) -> str:
     return _write_region(link)
 
 
-def _load_mcp_json(path: Path) -> dict[str, Any]:
+def _load_json_object(path: Path) -> dict[str, Any]:
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except json.JSONDecodeError as exc:
@@ -80,7 +82,7 @@ def _load_mcp_json(path: Path) -> dict[str, Any]:
 def _mcp_json(root: Path, *, entry: dict[str, object], key: str) -> str:
     """Add the server ``key`` to ``.mcp.json``; every other server, and an existing ``key``, is left alone."""
     path = root / ".mcp.json"
-    doc = _load_mcp_json(path)
+    doc = _load_json_object(path)
     servers = doc.setdefault("mcpServers", {})
     if key in servers:
         return "kept"
@@ -88,6 +90,35 @@ def _mcp_json(root: Path, *, entry: dict[str, object], key: str) -> str:
     existed = path.exists()
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     path.chmod(0o600)  # the entry carries the server's token
+    return "updated" if existed else "created"
+
+
+def _guard(path: Path, vault: Path, *, enable_sandbox: bool) -> str:
+    """Merge the vault's deny rules and sandbox limits into the Claude Code settings at ``path``.
+
+    Claude Code: a ``Read`` deny also blocks Edit and Write on the path (``Edit`` is added for NotebookEdit);
+    ``//path`` is an absolute path in a permission rule; ``sandbox.filesystem.denyRead/denyWrite`` hold at the OS
+    level for every shell command once the sandbox is on. ``enable_sandbox`` turns it on only where the file has not
+    said otherwise: the knowledge folder's own settings do, the user's never do (it would sandbox every project).
+    Everything else in the file, and what is already listed, stays."""
+    doc = _load_json_object(path)
+    before = json.dumps(doc, sort_keys=True)
+    deny: list[str] = doc.setdefault("permissions", {}).setdefault("deny", [])
+    for rule in (f"Read(/{vault}/**)", f"Edit(/{vault}/**)"):
+        if rule not in deny:
+            deny.append(rule)
+    sandbox = doc.setdefault("sandbox", {})
+    for key in ("denyRead", "denyWrite"):
+        listed: list[str] = sandbox.setdefault("filesystem", {}).setdefault(key, [])
+        if str(vault) not in listed:
+            listed.append(str(vault))
+    if enable_sandbox:
+        sandbox.setdefault("enabled", True)
+    if json.dumps(doc, sort_keys=True) == before:
+        return "kept"
+    existed = path.exists()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     return "updated" if existed else "created"
 
 
@@ -116,14 +147,20 @@ def set_up(
     token: str,
     remote: bool,
     clone: str | None = None,
+    user_settings: Path | None = None,
 ) -> list[str]:
     """Create or refresh the knowledge folder at ``root``; one ``"<what>: <state>"`` line per piece.
 
     ``remote`` means the vault lives behind ``url`` (no ``Vault/`` here); otherwise ``Vault/`` is made,
-    and filled from ``clone`` (a second machine) when given.
+    and filled from ``clone`` (a second machine) when given. ``user_settings`` (Claude Code's
+    ``~/.claude/settings.json``) also gets the vault's deny rules, for sessions opened outside this folder.
     """
     lines: list[str] = []
-    _load_mcp_json(root / ".mcp.json")  # the one input that can fail: before anything is written
+    if user_settings is not None and remote:
+        msg = "--user-settings guards a vault on this machine, and a remote server's folder has none"
+        raise KnowledgeFolderError(msg)
+    for path in (root / ".mcp.json", root / ".claude" / "settings.json", *([user_settings] if user_settings else [])):
+        _load_json_object(path)  # the inputs that can fail: before anything is written
     root.mkdir(parents=True, exist_ok=True)
     if not remote:
         lines.append(f"Vault/: {_vault(root, clone=clone)}")
@@ -134,6 +171,11 @@ def set_up(
     lines.append(f"CLAUDE.md: {_claude_md(root)}")
     entry: dict[str, object] = {"type": "http", "url": url, "headers": {SERVER_TOKEN_HEADER: token}}
     lines.append(f".mcp.json: {_mcp_json(root, entry=entry, key=server_name(instance))}")
+    if not remote:
+        vault = (root / "Vault").absolute()
+        lines.append(f".claude/settings.json: {_guard(root / '.claude' / 'settings.json', vault, enable_sandbox=True)}")
+        if user_settings is not None:
+            lines.append(f"{user_settings}: {_guard(user_settings, vault, enable_sandbox=False)}")
     return lines
 
 

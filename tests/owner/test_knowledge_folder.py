@@ -67,3 +67,25 @@ def test_an_existing_server_entry_is_not_rewritten(tmp_path: Path) -> None:
     assert ".mcp.json: kept" in _set_up(root, token="rotated")
     assert "rotated" not in (root / ".mcp.json").read_text(encoding="utf-8")
     assert (root / ".mcp.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_user_settings_need_a_vault_on_this_machine(tmp_path: Path) -> None:
+    with pytest.raises(KnowledgeFolderError, match="remote"):
+        set_up(
+            tmp_path / "Knowledge",
+            instance="default",
+            url="https://kay.example.org/mcp/",
+            token="t",
+            remote=True,
+            user_settings=tmp_path / "s.json",
+        )
+    assert not (tmp_path / "Knowledge").exists()
+
+
+def test_a_settings_file_that_is_not_json_stops_the_setup_before_anything_is_written(tmp_path: Path) -> None:
+    root = tmp_path / "Knowledge"
+    (root / ".claude").mkdir(parents=True)
+    (root / ".claude" / "settings.json").write_text("{nope", encoding="utf-8")
+    with pytest.raises(KnowledgeFolderError, match="not valid JSON"):
+        _set_up(root)
+    assert sorted(p.name for p in root.iterdir()) == [".claude"]
