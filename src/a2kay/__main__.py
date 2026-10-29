@@ -37,6 +37,7 @@ OWN_COMMANDS: dict[str, str] = {
     "health": "Print what the shared server waits for (its /healthz); exit 0 only when it is ready.",
     "models": "Pull the search models into the Hugging Face cache at their pinned revisions (`models pull`).",
     "knowledge": "Create or refresh the knowledge folder: Vault/, Import/, AGENTS.md, CLAUDE.md and .mcp.json (safe to repeat).",
+    "vault-guard": "The hook that refuses a file tool aimed at the vault and names the MCP verb (reads a tool call on stdin).",
     "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
@@ -448,6 +449,18 @@ def _run_admin_reid(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
+def _run_vault_guard(argv: list[str]) -> None:
+    """The PreToolUse hook ``a2kay knowledge`` puts in the folder's settings. Usage: ``a2kay vault-guard VAULT``."""
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.owner.vault_guard import run  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay vault-guard", description=OWN_COMMANDS["vault-guard"])
+    parser.add_argument("vault", type=Path, help="the vault folder whose files are refused")
+    args = parser.parse_args(_own_args(argv, "vault-guard"))
+    raise SystemExit(run(sys.stdin.read(), args.vault))
+
+
 def _run_knowledge(argv: list[str]) -> None:
     """Create or refresh the knowledge folder (ADR 0046 §1). Usage: ``a2kay knowledge FOLDER``.
 
@@ -611,6 +624,7 @@ def main(argv: list[str] | None = None) -> None:
         "snippet": _run_snippet,
         "owner-login-item": _run_owner_login_item,
         "knowledge": _run_knowledge,
+        "vault-guard": _run_vault_guard,
     }
     if subcommand in native:
         native[subcommand](argv)

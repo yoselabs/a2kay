@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -89,3 +90,18 @@ def test_a_settings_file_that_is_not_json_stops_the_setup_before_anything_is_wri
     with pytest.raises(KnowledgeFolderError, match="not valid JSON"):
         _set_up(root)
     assert sorted(p.name for p in root.iterdir()) == [".claude"]
+
+
+def test_the_vault_guard_hook_is_added_once_beside_the_owners_hooks(tmp_path: Path) -> None:
+    root = tmp_path / "Knowledge"
+    (root / ".claude").mkdir(parents=True)
+    own = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}
+    (root / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [own]}}), encoding="utf-8")
+
+    for _ in range(2):
+        set_up(root, instance="kay-demo", url="http://127.0.0.1:8000/mcp/", token="t", remote=False)
+
+    entries = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    assert entries[0] == own
+    assert len(entries) == 2
+    assert "vault-guard" in entries[1]["hooks"][0]["command"]

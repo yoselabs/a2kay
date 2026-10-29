@@ -62,6 +62,11 @@ Feature: Set up the knowledge folder
     And the home file "Knowledge/.claude/settings.json" contains "denyWrite"
     And the home file "Knowledge/.claude/settings.json" contains "Knowledge/Vault"
 
+  Scenario: A refused read says which a2kay verb to use instead
+    When the owner runs "a2kay knowledge ~/Knowledge"
+    Then the home file "Knowledge/.claude/settings.json" contains "PreToolUse"
+    And the home file "Knowledge/.claude/settings.json" contains "vault-guard"
+
   Scenario: The owner's own settings stay, and a repeat adds nothing twice
     Given the owner puts the file "Knowledge/.claude/settings.json" in the home containing:
       """

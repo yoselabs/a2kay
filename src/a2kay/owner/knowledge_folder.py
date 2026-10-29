@@ -13,18 +13,21 @@ Everything here is generated per machine and safe to repeat: a file the owner wr
 kept (the managed region is replaced between its markers, other `.mcp.json` servers stay),
 and an `a2kay` server entry the owner already has is not rewritten. Nothing is committed
 into the vault. "MCP only" is enforced here (a2kay-fmj1.2) by deny rules and sandbox limits; Claude Code
-deny rules carry no custom message, so a message naming the MCP verb needs a hook (its own bead).
+deny rules carry no custom message, so a PreToolUse hook (`a2kay vault-guard`) refuses first and names the MCP verb.
 """
 
 from __future__ import annotations
 
 import json
+import shlex
+import shutil
 from typing import TYPE_CHECKING, Any
 
 import git_porcelain as git
 from managed_region import replace_region
 
 from a2kay.owner.attach_recipe import server_name
+from a2kay.owner.vault_guard import MATCHER
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER
 
 if TYPE_CHECKING:
@@ -114,12 +117,22 @@ def _guard(path: Path, vault: Path, *, enable_sandbox: bool) -> str:
             listed.append(str(vault))
     if enable_sandbox:
         sandbox.setdefault("enabled", True)
+    _hook(doc, vault)
     if json.dumps(doc, sort_keys=True) == before:
         return "kept"
     existed = path.exists()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     return "updated" if existed else "created"
+
+
+def _hook(doc: dict[str, Any], vault: Path) -> None:
+    """Add the vault-guard PreToolUse hook to the settings ``doc``; the owner's own hooks, and a hook already there, stay."""
+    command = f"{shutil.which('a2kay') or 'a2kay'} vault-guard {shlex.quote(str(vault))}"
+    entries: list[dict[str, Any]] = doc.setdefault("hooks", {}).setdefault("PreToolUse", [])
+    if any(h.get("command") == command for e in entries for h in e.get("hooks", [])):
+        return
+    entries.append({"matcher": MATCHER, "hooks": [{"type": "command", "command": command}]})
 
 
 def _vault(root: Path, *, clone: str | None) -> str:
