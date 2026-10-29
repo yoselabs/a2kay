@@ -170,6 +170,57 @@ def _words(text: str) -> set[str]:
     return {canonical_id(word.casefold()) for word in cast("list[str]", _WORD.findall(text))}
 
 
+#: Words that join a name to nothing: a label sharing only these with a target does not name it.
+_STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "do",
+        "does",
+        "for",
+        "from",
+        "how",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "we",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "with",
+    ]
+)
+
+
+def _is_code(word: str) -> bool:
+    """A model number or SKU (``GQ800A``): letters and digits together."""
+    return len(word) >= 4 and any(c.isdigit() for c in word) and any(c.isalpha() for c in word)
+
+
+def _shares_a_name_word(label: str, names: Iterable[str]) -> bool:
+    """Whether ``label`` has a word, other than a stopword, that is a word of one of ``names``, or a code written
+    inside a longer code of theirs (``GQ800A`` in ``65GQ800A``: a part number carries its series and size)."""
+    mine = _words(label) - _STOPWORDS
+    theirs = set().union(*(_words(n) for n in names)) - _STOPWORDS
+    return bool(mine & theirs) or any(_is_code(w) and any(w in t for t in theirs) for w in mine)
+
+
 def _aliases(entity: Entity) -> list[str]:
     aliases = entity.fields.get("aliases")
     return [str(a) for a in cast("list[object]", aliases)] if isinstance(aliases, list) else []
@@ -295,14 +346,15 @@ def _label_finding(target: Entity, label: str, where: str, names: NameIndex, sch
     """A finding when ``label`` shows a link to ``target`` as something it is not.
 
     A label that is one of the target's names (title, alias, handle — ``ADR 0007`` for the seventh
-    decision of its project, ADR 0050) or its id is fine. One that shares no word with them, or that
-    is the name of another entity, is not: a label names the target, never its kind, status or source.
+    decision of its project, ADR 0050) or its id is fine. So is one with a word of theirs that is not a stopword,
+    or a model code written inside one of theirs (``GQ800A`` for ``65GQ800A``). One that shares no such word with
+    them, or that is the name of another entity, is not: a label names the target, never its kind, status or source.
     """
     ref = short_ref(target)
     if resolution_key(label) in name_keys(target, schema):
         return []
     known = names_of(target, schema)
-    shares = _words(label) & set().union(*(_words(n) for n in (*known, target.id)))
+    shares = _shares_a_name_word(label, (*known, target.id))
     elsewhere = sorted(names.holders(label) - {ref})
     if shares and not elsewhere:
         return []
@@ -313,7 +365,8 @@ def _label_finding(target: Entity, label: str, where: str, names: NameIndex, sch
     other = f"; {label!r} names {', '.join(elsewhere[:3])}" if elsewhere else ""
     reason = (
         f"{where}: [[{ref}|{label}]] — {label!r} is none of {ref}'s names ({held}){other}. A label names the target, "
-        f"not its kind, status or source: use one of its names, or add {label!r} to {ref}'s aliases if that is what it is called"
+        f"not its kind, status or source: it is one of its names, or shares a word with one (a model code counts inside a longer code, "
+        f"GQ800A in 65GQ800A). Use one of its names, or add {label!r} to {ref}'s aliases if that is what it is called"
     )
     return [Finding("link_label_mismatch", reason, field=where, facts={"target": ref, "label": label, "names": known})]
 

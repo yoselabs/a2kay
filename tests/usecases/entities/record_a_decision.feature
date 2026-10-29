@@ -368,10 +368,19 @@ Feature: Record a decision and link it to what it chose
         {"check": "link_label_mismatch", "field": "body", "target": "assessment/31", "label": "WBS", "names": ["Tide tables are wrong"]}
       ]}}
       """
-    And the refusal field "message" contains "use one of its names, or add 'WBS' to assessment/31's aliases"
+    And the refusal field "message" contains "shares a word with one"
+    And the refusal field "message" contains "Use one of its names, or add 'WBS' to assessment/31's aliases"
     When the agent calls "create" with:
       """
       {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Rests on [[assessment/32|Gauges are cheap]].\n"}
+      """
+    Then the result field "ref" is "decision/1"
+
+  @bug:a2kay-ba8o.13
+  Scenario: A label that shares a word of the target's title is accepted, whatever its other words
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Rests on [[assessment/32|cheap gauges]] and [[assessment/31|tide verdict]].\n"}
       """
     Then the result field "ref" is "decision/1"
 

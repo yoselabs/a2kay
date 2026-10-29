@@ -153,6 +153,26 @@ def test_a_lookalike_that_is_fine_is_not_reported(tmp_path: Path, files: dict[st
     assert _of(_doctor(tmp_path, files), check) == []
 
 
+@pytest.mark.parametrize(
+    ("title", "label", "refused"),
+    [
+        pytest.param("Buy Grundig 65GQ800A at 47,999", "GQ800A", False, id="a-model-code-inside-a-longer-code"),
+        pytest.param("Buy Grundig 65GQ800A at 47,999", "65gq800a", False, id="the-whole-code-in-other-case"),
+        pytest.param("Buy LG 65QNED70B6C", "LG verdict", False, id="a-name-word-and-a-word-of-the-author"),
+        pytest.param("Which 65-inch TV do we buy", "which TV", False, id="a-kind-word-beside-a-name-word"),
+        pytest.param("At 65 inch every set draws complaints", "price-band claim", True, id="no-word-of-the-title"),
+        pytest.param("Which 65-inch TV do we buy", "which", True, id="only-a-stopword-is-shared"),
+        pytest.param("Buy Grundig 65GQ800A", "GQ900B", True, id="another-model-code"),
+    ],
+)
+def test_a_label_is_accepted_when_it_shares_a_word_of_the_targets_names(tmp_path: Path, title: str, label: str, refused: bool) -> None:
+    files = {"Orgs/001-target/README.md": _org(title), "Orgs/002-source/README.md": _org("Source", f"See [[org/1|{label}]].\n")}
+
+    found = _of(_doctor(tmp_path, files), "link_label_mismatch")
+
+    assert bool(found) is refused
+
+
 def test_a_clean_entity_raises_no_content_finding(tmp_path: Path) -> None:
     report = _doctor(tmp_path, {"Orgs/001-acme/README.md": _org("Acme", "Works with [[org/1|Acme]].\n")})
 
