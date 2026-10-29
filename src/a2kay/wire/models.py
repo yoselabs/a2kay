@@ -815,7 +815,9 @@ class WalkResult(BaseModel):
 class BrokenRefRow(BaseModel):
     source_uri: str
     link_text: str | None = None
+    #: `not_found` (nothing answers to the text) or `ambiguous` (several do: `candidates` names them).
     reason: str = "not_found"
+    candidates: list[str] = []
 
 
 class MentionClusterRow(BaseModel):

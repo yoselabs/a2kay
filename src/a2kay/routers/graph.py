@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.entity import Entity
-    from a2kay.services.graph_store import GraphReads, GraphStore
+    from a2kay.services.graph_store import Edge, GraphReads, GraphStore
     from a2kay.services.validation import ValidationService
 
 _SUGGEST_LIMIT = 3
@@ -393,9 +393,17 @@ class GraphRouter(verb.Router):
         # A whole-vault walk: in a worker thread, or a vault of thousands holds the loop for seconds (a2kay-6x01.48).
         return await to_thread_joined(self._check_vault)
 
+    def _broken_row(self, edge: Edge) -> BrokenRefRow:
+        """A broken link as the report shows it: `ambiguous` with its candidates when several entities answer to the text."""
+        _, candidates = self._graph.resolve(edge.text or "", "unknown")
+        refs = sorted(uri.removeprefix("kay://entity/") for uri, _score in candidates)
+        if refs:
+            return BrokenRefRow(source_uri=edge.source_uri, link_text=edge.text, reason="ambiguous", candidates=refs)
+        return BrokenRefRow(source_uri=edge.source_uri, link_text=edge.text, reason="not_found")
+
     def _check_vault(self) -> ValidateVaultReport:
         broken = self._graph.broken_refs()
-        rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
+        rows = [self._broken_row(e) for e in broken]
         findings = self._validation.schema_consistency_findings()
         finding_rows = [
             SchemaFindingRow(

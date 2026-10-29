@@ -328,3 +328,17 @@ def test_a_new_kind_lives_under_a_kernel_kind_without_editing_it(tmp_path: Path)
     asyncio.run(entity.create(type_="project", id_="136", title="a2kay", body="Notes.\n"))
     out = asyncio.run(entity.create(type_="deal", parent="136", title="Pilot"))
     assert out.ref == "deal/pilot"
+
+
+def test_a_link_by_a_name_two_entities_answer_to_is_ambiguous_with_both_candidates_in_validate_vault(tmp_path: Path) -> None:
+    from tests._helpers import run  # noqa: PLC0415
+
+    entity, _, graph_router, _ = _setup(tmp_path)
+    run(entity.create(type_="person", id_="51", title="Acme", body="A person.\n"))
+    run(entity.create(type_="project", id_="1", title="Harbor", body="See [[Acme]].\n"))
+    run(entity.create(type_="project", id_="50", title="Acme", body="A project.\n"))  # the name is now ambiguous
+
+    (row,) = asyncio.run(graph_router.validate_vault()).broken_refs
+
+    assert (row.source_uri, row.link_text, row.reason) == ("kay://entity/project/1", "Acme", "ambiguous")
+    assert row.candidates == ["person/51", "project/50"]
