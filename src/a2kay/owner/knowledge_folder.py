@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING, Any
 import git_porcelain as git
 from managed_region import replace_region
 
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault_config import read_vault_config
 from a2kay.owner.attach_recipe import server_name
 from a2kay.owner.vault_guard import MATCHER
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER
@@ -126,6 +128,15 @@ def _guard(path: Path, vault: Path, *, enable_sandbox: bool) -> str:
     return "updated" if existed else "created"
 
 
+def _mcp_only(vault: Path) -> bool:
+    """Whether the vault's own config says agents reach it only through MCP (ADR 0046 section 2)."""
+    try:
+        return read_vault_config(vault).mcp_only
+    except InvalidArgumentError as exc:
+        msg = f"{vault}/.a2kay/config.yml: {exc}"
+        raise KnowledgeFolderError(msg) from exc
+
+
 def _hook(doc: dict[str, Any], vault: Path) -> None:
     """Add the vault-guard PreToolUse hook to the settings ``doc``; the owner's own hooks, and a hook already there, stay."""
     command = f"{shutil.which('a2kay') or 'a2kay'} vault-guard {shlex.quote(str(vault))}"
@@ -174,6 +185,8 @@ def set_up(
         raise KnowledgeFolderError(msg)
     for path in (root / ".mcp.json", root / ".claude" / "settings.json", *([user_settings] if user_settings else [])):
         _load_json_object(path)  # the inputs that can fail: before anything is written
+    if not remote and (root / "Vault").is_dir():
+        _mcp_only(root / "Vault")  # a vault config that cannot be read stops the setup before it writes
     root.mkdir(parents=True, exist_ok=True)
     if not remote:
         lines.append(f"Vault/: {_vault(root, clone=clone)}")
@@ -186,9 +199,12 @@ def set_up(
     lines.append(f".mcp.json: {_mcp_json(root, entry=entry, key=server_name(instance))}")
     if not remote:
         vault = (root / "Vault").absolute()
-        lines.append(f".claude/settings.json: {_guard(root / '.claude' / 'settings.json', vault, enable_sandbox=True)}")
-        if user_settings is not None:
-            lines.append(f"{user_settings}: {_guard(user_settings, vault, enable_sandbox=False)}")
+        if _mcp_only(vault):
+            lines.append(f".claude/settings.json: {_guard(root / '.claude' / 'settings.json', vault, enable_sandbox=True)}")
+            if user_settings is not None:
+                lines.append(f"{user_settings}: {_guard(user_settings, vault, enable_sandbox=False)}")
+        else:
+            lines.append(".claude/settings.json: not guarded (the vault's config.yml lets agents open its files: agent_access)")
     return lines
 
 

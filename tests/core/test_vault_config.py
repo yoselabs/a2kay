@@ -63,3 +63,28 @@ def test_embed_skip_that_is_not_a_list_of_kinds_is_refused(tmp_path: Path) -> No
 
     with pytest.raises(InvalidArgumentError, match="embed_skip"):
         read_vault_config(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "mcp_only"),
+    [
+        ("", True),
+        ("storage: icloud\n", True),
+        ("storage: repo\n", False),
+        ("agent_access: files\n", False),
+        ("storage: repo\nagent_access: mcp\n", True),
+    ],
+)
+def test_agents_reach_the_vault_only_through_mcp_unless_it_lives_in_a_repo_or_says_otherwise(
+    tmp_path: Path, text: str, mcp_only: bool
+) -> None:
+    (tmp_path / ".a2kay").mkdir()
+    (tmp_path / ".a2kay" / "config.yml").write_text(text, encoding="utf-8")
+    assert read_vault_config(tmp_path).mcp_only is mcp_only
+
+
+def test_an_unknown_agent_access_is_refused(tmp_path: Path) -> None:
+    (tmp_path / ".a2kay").mkdir()
+    (tmp_path / ".a2kay" / "config.yml").write_text("agent_access: sometimes\n", encoding="utf-8")
+    with pytest.raises(InvalidArgumentError):
+        read_vault_config(tmp_path)

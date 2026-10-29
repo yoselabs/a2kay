@@ -40,6 +40,9 @@ class VaultConfig(BaseModel):
     root: str | None = None
     #: How the vault keeps its history (ADR 0046 section 5); `git` unless the vault says otherwise.
     storage: Literal["git", "repo", "icloud", "dropbox", "syncthing"] = "git"
+    #: Whether agents may open the vault's files (`files`) or only reach it through MCP (`mcp`, ADR 0046 section 2);
+    #: unset means `mcp`, except for a vault inside a repository, whose files an agent works with anyway.
+    agent_access: Literal["mcp", "files"] | None = None
     #: Kinds whose notes are never embedded (searched by words only); default none (ADR 0073 clause 4). Read at start.
     embed_skip: tuple[str, ...] = ()
 
@@ -60,6 +63,11 @@ class VaultConfig(BaseModel):
             return tuple(value)
         msg = "embed_skip must be a list of kind names"
         raise ValueError(msg)
+
+    @property
+    def mcp_only(self) -> bool:
+        """Whether agents reach the vault only through MCP; the machine's guard (``a2kay knowledge``) is generated from it."""
+        return self.agent_access == "mcp" if self.agent_access is not None else self.storage != "repo"
 
     @property
     def root_id(self) -> str | None:
@@ -90,7 +98,7 @@ def read_vault_config(vault_root: Path) -> VaultConfig:
     try:
         return VaultConfig.model_validate(raw)
     except ValidationError as exc:
-        reasons = "; ".join(str(e["ctx"]["error"]) if "ctx" in e else f"{e['loc'][0]}: {e['msg']}" for e in exc.errors())
+        reasons = "; ".join(str(e["ctx"]["error"]) if "error" in e.get("ctx", {}) else f"{e['loc'][0]}: {e['msg']}" for e in exc.errors())
         msg = f"{path.name}: {reasons}"
         raise InvalidArgumentError(msg, details={"argument": path.name}) from exc
 

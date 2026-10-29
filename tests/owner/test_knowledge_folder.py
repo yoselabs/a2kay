@@ -105,3 +105,33 @@ def test_the_vault_guard_hook_is_added_once_beside_the_owners_hooks(tmp_path: Pa
     assert entries[0] == own
     assert len(entries) == 2
     assert "vault-guard" in entries[1]["hooks"][0]["command"]
+
+
+def test_a_vault_that_lets_agents_read_files_gets_no_guard(tmp_path: Path) -> None:
+    root = tmp_path / "Knowledge"
+    (root / "Vault" / ".a2kay").mkdir(parents=True)
+    (root / "Vault" / ".a2kay" / "config.yml").write_text("agent_access: files\n", encoding="utf-8")
+
+    lines = _set_up(root)
+
+    assert not (root / ".claude" / "settings.json").exists()
+    assert any("not guarded" in line for line in lines)
+
+
+def test_a_vault_that_says_mcp_only_is_guarded(tmp_path: Path) -> None:
+    root = tmp_path / "Knowledge"
+    (root / "Vault" / ".a2kay").mkdir(parents=True)
+    (root / "Vault" / ".a2kay" / "config.yml").write_text("storage: repo\nagent_access: mcp\n", encoding="utf-8")
+
+    _set_up(root)
+
+    assert "Read(" in (root / ".claude" / "settings.json").read_text(encoding="utf-8")
+
+
+def test_a_broken_vault_config_stops_the_setup(tmp_path: Path) -> None:
+    root = tmp_path / "Knowledge"
+    (root / "Vault" / ".a2kay").mkdir(parents=True)
+    (root / "Vault" / ".a2kay" / "config.yml").write_text("agent_access: sometimes\n", encoding="utf-8")
+
+    with pytest.raises(KnowledgeFolderError, match=r"config\.yml"):
+        _set_up(root)
