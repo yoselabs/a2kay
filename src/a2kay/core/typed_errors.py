@@ -490,6 +490,16 @@ class VaultFormatError(A2KayError):
     code = "vault_format"
 
 
+class StorageModeError(VaultFormatError):
+    """The vault's storage mode (``.a2kay/config.yml`` ``storage``, ADR 0046 section 5) contradicts where it lives:
+    a git vault inside a synced folder, git history inside a synced-folder vault, or a folder under another service
+    than the one the vault names. A vault format problem for every surface that already reports one (the CLI,
+    ``a2kay status``, the menu bar). ``details``: ``vault``, ``storage``, ``service``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "storage_mode"
+
+
 def ambiguous_ref(
     text: str, candidates: list[dict[str, Any]], *, field: str | None = None, argument: str | None = None
 ) -> AmbiguousRefError:

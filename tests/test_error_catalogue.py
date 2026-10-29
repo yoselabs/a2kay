@@ -72,6 +72,7 @@ OPERATOR = frozenset(
         "index_drift",
         "not_a_vault",
         "vault_format",
+        "storage_mode",
     }
 )
 CATALOGUE = CONSUMER | OPERATOR

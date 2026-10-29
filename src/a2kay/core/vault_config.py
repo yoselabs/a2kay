@@ -13,7 +13,7 @@ nest under it.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from ruamel.yaml import YAML
@@ -38,6 +38,8 @@ class VaultConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     root: str | None = None
+    #: How the vault keeps its history (ADR 0046 section 5); `git` unless the vault says otherwise.
+    storage: Literal["git", "repo", "icloud", "dropbox", "syncthing"] = "git"
     #: Kinds whose notes are never embedded (searched by words only); default none (ADR 0073 clause 4). Read at start.
     embed_skip: tuple[str, ...] = ()
 

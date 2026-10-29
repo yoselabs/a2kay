@@ -16,6 +16,7 @@ import logging
 import os
 import sqlite3
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sqlite_sidecar import is_corruption, prepare
@@ -25,7 +26,8 @@ from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import OwnerLock
-from a2kay.core.typed_errors import DerivedStoreDamagedError, NotAVaultError
+from a2kay.core.storage_mode import require_storage, sync_service
+from a2kay.core.typed_errors import DerivedStoreDamagedError, NotAVaultError, StorageModeError
 from a2kay.core.vault_config import read_vault_config
 from a2kay.core.vault_format import require_format, write_format
 from a2kay.core.write_guard import WriteGuard
@@ -54,7 +56,6 @@ from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-    from pathlib import Path
 
     from a2kay.routers._base import Router
 
@@ -141,6 +142,14 @@ def init_vault(
     ``a2kay migrate`` (:mod:`a2kay_migrations`), which core never imports.
     """
     layout = VaultLayout.resolve(instance, vault_root, config_root)
+    if not layout.is_vault() and (service := sync_service(layout.vault_root, Path.home())) is not None:
+        # A new vault keeps its history in git, and git does not belong in a synced folder. Synced-folder storage is
+        # designed but not built (a2kay-fmj1.5), so there is no mode to pick instead.
+        msg = (
+            f"this folder is inside a synced folder ({service}); a vault keeps its history in git, and git's FAQ says never to sync a "
+            "repository with a cloud service. Make the vault in a plain folder, such as ~/Knowledge/Vault."
+        )
+        raise StorageModeError(msg, details={"vault": str(layout.vault_root), "storage": "git", "service": service})
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
@@ -233,6 +242,7 @@ def build_components(
         msg = f"not a knowledge base: run `a2kay init` here first ({layout.vault_root})"
         raise NotAVaultError(msg, hint="run `a2kay init` in that folder", details={"vault": str(layout.vault_root)})
     require_format(layout.vault_root)
+    require_storage(layout.vault_root, read_vault_config(layout.vault_root).storage)
     layout.ensure_derived()
 
     ontology_store = OntologyStore.for_layout(layout)

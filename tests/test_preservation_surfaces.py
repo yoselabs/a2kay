@@ -124,6 +124,7 @@ _FROZEN_ERROR_TABLE = {
     "UnknownTypeError": ("unknown_type", "input"),
     "ValidationFailedError": ("validation_failed", "input"),
     "VaultFormatError": ("vault_format", "input"),
+    "StorageModeError": ("storage_mode", "input"),
     "VaultLockedError": ("vault_locked", "policy"),
     "VersionConflictError": ("version_conflict", "policy"),
     "PrivateWithheldError": ("private_withheld", "policy"),

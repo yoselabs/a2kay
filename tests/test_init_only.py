@@ -4,13 +4,10 @@ and writes nothing there (init-only-vaults D1-D3, D7)."""
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from a2kay.app import build_components, init_vault
 from tests._cli import CliRun, run_cli
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _tree(root: Path) -> dict[str, bytes]:
@@ -129,3 +126,28 @@ def test_opening_a_vault_writes_nothing_into_it(tmp_path: Path) -> None:
 
     assert done.returncode == 0, done.stderr
     assert _tree(folder) == before
+
+
+def test_init_in_a_synced_folder_refuses_and_writes_nothing(tmp_path: Path) -> None:
+    folder = Path.home() / "Dropbox" / "Vault"
+    folder.mkdir(parents=True)
+
+    done = _a2kay(tmp_path, "init", "--vault", str(folder))
+
+    assert done.returncode != 0
+    assert "synced folder (dropbox)" in done.stderr
+    assert not (folder / ".a2kay").exists()
+
+
+def test_a_vault_that_says_icloud_refuses_to_start_with_git_history(tmp_path: Path) -> None:
+    folder = tmp_path / "vault"
+    folder.mkdir()
+    assert _a2kay(tmp_path, "init", "--vault", str(folder)).returncode == 0
+    (folder / ".a2kay" / "config.yml").write_text("storage: icloud\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+
+    done = _a2kay(tmp_path, "admin", "health", "--vault", str(folder))
+
+    assert done.returncode != 0
+    assert "storage: icloud" in done.stderr
+    assert ".git" in done.stderr
