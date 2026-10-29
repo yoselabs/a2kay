@@ -64,6 +64,7 @@ def menu_model(
     reason: str | None = None,
     history_alerts: tuple[str, ...] = (),
     vault: Path | None = None,
+    storage: str = "git",
     inbox: Path | None = None,
     home: Path | None = None,
     clients: tuple[ClientStatus, ...] = (),
@@ -93,7 +94,7 @@ def menu_model(
         history_line=history,
         sync_enabled=state is DaemonState.up,
         skew_line=_SKEW_LINE if state is DaemonState.skewed else None,
-        vault_line=f"Vault: {_shown(vault, home)}",
+        vault_line=f"Vault: {_shown(vault, home)} · {storage}" if vault is not None else "Vault: —",
         inbox_line=f"Inbox: {_shown(inbox, home)}" if inbox is not None else "Inbox: off",
         client_lines=tuple(f"{c.name} {c.state}" for c in clients),
     )

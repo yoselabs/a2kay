@@ -70,17 +70,22 @@ def test_no_skew_line_unless_skewed() -> None:
         pytest.param(
             Path("/Users/robin/Documents/Knowledge"),
             Path("/Users/robin/Documents/Drop/Inbox"),
-            "Vault: ~/Documents/Knowledge",
+            "Vault: ~/Documents/Knowledge · git",
             "Inbox: ~/Documents/Drop/Inbox",
             id="vault_and_inbox_lines_use_the_home_tilde",
         ),
-        pytest.param(Path("/srv/vault"), None, "Vault: /srv/vault", "Inbox: off", id="no_inbox_reads_off"),
+        pytest.param(Path("/srv/vault"), None, "Vault: /srv/vault · git", "Inbox: off", id="no_inbox_reads_off"),
     ],
 )
 def test_vault_and_inbox_lines(vault: Path, inbox: Path | None, vault_line: str, inbox_line: str) -> None:
     model = menu_model(DaemonState.up, vault=vault, inbox=inbox, home=Path("/Users/robin"))
     assert model.vault_line == vault_line
     assert model.inbox_line == inbox_line
+
+
+def test_vault_line_names_the_storage_mode() -> None:
+    model = menu_model(DaemonState.up, vault=Path("/Users/robin/Knowledge/Vault"), storage="icloud", home=Path("/Users/robin"))
+    assert model.vault_line == "Vault: ~/Knowledge/Vault · icloud"
 
 
 def test_client_lines_follow_their_states() -> None:

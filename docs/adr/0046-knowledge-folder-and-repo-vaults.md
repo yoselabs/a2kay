@@ -29,7 +29,7 @@ updated: 2026-10-28
    `install-and-connect`). A second computer: one command clones the vault into `Vault/` and writes
    the rest. Against a remote server the same folder exists without `Vault/`.
 2. **Agents reach a personal vault only through MCP, reads included** (owner). The rule is written in
-   the vault (`Vault/.a2kay/config.toml`); its enforcement is generated per machine, never committed
+   the vault (`Vault/.a2kay/config.yml`); its enforcement is generated per machine, never committed
    into the vault (a cloned vault must not ship code that runs): `Knowledge/.claude/settings.json` for
    sessions opened there, the user-level settings for sessions opened anywhere else.
 3. **Drop goes away; its jobs are split three ways** (owner, 2026-10-28):
@@ -55,7 +55,7 @@ updated: 2026-10-28
    `Imported/`. The file leaving is the receipt, as in Paperless-ngx and DEVONthink. Never deleted:
    a delete propagates through sync. **Tested before it ships:** that iCloud and Drive carry a move
    inside the folder as a move.
-5. **How a vault stores and syncs is written in the vault** (owner): `Vault/.a2kay/config.toml`
+5. **How a vault stores and syncs is written in the vault** (owner): `Vault/.a2kay/config.yml`
    `storage = git | icloud | dropbox | syncthing | repo`. Detected when a vault is created (path under
    `~/Library/Mobile Documents`, `~/Library/CloudStorage/…`, a `.stfolder` marker); afterwards the
    vault's setting wins, and a mismatch refuses to start. A git vault inside a synced folder is

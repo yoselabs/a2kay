@@ -18,6 +18,8 @@ from pathlib import Path
 
 import rumps
 
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault_config import read_vault_config
 from a2kay.menubar.state_view import menu_model
 from a2kay.menubar.worker import Worker
 from a2kay.owner import login_item as owner_login_item
@@ -51,6 +53,16 @@ def _inbox_dir() -> Path | None:
     """The inbox folder this process runs with, so toggling start-at-login keeps it."""
     folder = os.environ.get("A2KAY_INBOX_DIR")
     return Path(folder) if folder else None
+
+
+def _storage_mode(vault: Path | None) -> str:
+    """How the vault keeps its history, for the menu line; a vault whose config cannot be read shows the default."""
+    if vault is None:
+        return "git"
+    try:
+        return read_vault_config(vault).storage
+    except InvalidArgumentError:
+        return "git"
 
 
 class MenuBarApp(rumps.App):
@@ -113,6 +125,7 @@ class MenuBarApp(rumps.App):
             reason=self._daemon.reason,
             history_alerts=self._daemon.history_alerts(),
             vault=self._daemon.vault_root,
+            storage=_storage_mode(self._daemon.vault_root),
             inbox=_inbox_dir(),
             home=Path.home(),
             clients=client_statuses(Path.home()),
