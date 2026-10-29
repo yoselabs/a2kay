@@ -252,6 +252,17 @@ _KEPT_FROM_THE_SHELL = frozenset({"A2KAY_UPDATE_SNAPSHOT"})
 
 
 @pytest.fixture(autouse=True)
+def _job_process_cap_ignores_the_machine_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A job's process cap is the user's running count at spawn plus a headroom. On a box several runs share, the
+    count grows between the spawn and the job's own threads, so a job failed with "can't start new thread" while
+    other suites ran. A test of a job asserts its result, not the host's load: the default headroom is large here.
+    A test of the cap itself sends its own `nproc` and is unaffected."""
+    from a2kay.services.jobs import runner  # noqa: PLC0415
+
+    monkeypatch.setattr(runner, "_DEFAULT_NPROC", 8192)
+
+
+@pytest.fixture(autouse=True)
 def _hermetic_env(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> None:
     """Every test runs with its own HOME and config home, git configured by the environment
     alone, no a2kay variable from the shell that started the run (but the snapshot switch), no LLM provider from the
