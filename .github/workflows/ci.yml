@@ -27,7 +27,7 @@ jobs:
       # `just guard`, `preset` and `blueprint` read the shelf clone (public repo).
       SHELF_HOME: ${{ github.workspace }}/../shelf
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
           # The whole history: `just secrets` (gitleaks) scans every commit, not only the checked-out one.
@@ -40,7 +40,7 @@ jobs:
       # would install another uv. Then the beads database from refs/dolt/data, so `beads-lint` judges the
       # beads as pushed. The repo is private and the runner has no SSH key: the sync remote's ssh URL is
       # rewritten to HTTPS with the job's token (contents: read covers it).
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           install_args: --locked
 
@@ -98,9 +98,9 @@ jobs:
     env:
       UV_PYTHON_PREFERENCE: only-managed
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           install_args: --locked
 
