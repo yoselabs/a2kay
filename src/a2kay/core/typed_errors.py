@@ -79,14 +79,19 @@ class VersionConflictError(A2KayError):
     """A write's ``version`` is not the entity's current one.
 
     ``details``: ``expected``, ``actual`` and ``current`` — the entity as a read returns
-    it, with its ``version``. Retryable: the caller re-applies its change to ``current``
-    and retries with ``current.version`` (or passes ``force=True``).
+    it, with its ``version``, but never its body: ``body_sha256`` stands for it. ``note``
+    appears when ``expected`` was a ``~part`` token sent without its suffix. Retryable: the
+    caller re-applies its change to ``current`` and retries with ``current.version`` (or
+    passes ``force=True``).
     """
 
     kind: ClassVar[ErrorKind] = "policy"
     code = "version_conflict"
     retryable = True
-    hint = "re-apply your change to details.current and retry with its version, or pass force=true"
+    hint = (
+        "re-read the body if needed, re-apply your change to details.current and retry with its version, "
+        "or pass force=true; a ~part version goes whole, suffix included"
+    )
 
     #: The entity as it is now, set by the store that refused the write. The verb puts it
     #: on the wire in ``details["current"]``, in the same shape a read returns.

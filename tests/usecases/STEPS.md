@@ -267,6 +267,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the call is refused with "{code}"` | implemented | the last call returned an error with this code |
 | `the refusal allows "{allowed}"` | implemented | `details.allowed` of that error |
 | `the refusal carries the current title "{title}"` | implemented | `details.current.title` of that error |
+| `the refusal carries the current digest but not the body` | implemented | `details.current` has `body_sha256` and no `body` |
 | `"{ref}" has attachment "{name}" of type "{media_type}"` | implemented | a fresh read of `ref` lists it |
 | `"{ref}" has {n} attachment(s)` | implemented | the attachment count on a fresh read |
 | `the results are "{refs}"` | implemented | the last `find` rows' refs, in order |

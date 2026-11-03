@@ -8,11 +8,13 @@ rows of `tests/routers/test_entity_args.py`; what a write and a read carry is pi
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core import frontmatter_io
+from a2kay.core import version as version_
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.typed_errors import VersionConflictError
@@ -145,15 +147,27 @@ def test_the_envelope_and_the_store_agree_on_an_attachments_projection(tmp_path:
 # --- the refusal ----------------------------------------------------------------------
 
 
-def test_a_version_conflict_carries_the_current_entity_in_the_reads_shape(tmp_path: Path) -> None:
+def test_a_version_conflict_carries_the_current_entity_without_its_body(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
     stale = _read(router).meta.version
     run(router.update(ref="project/7", version=stale, fields={"status": "moved-on"}))
     with pytest.raises(VersionConflictError) as exc:
         run(router.update(ref="project/7", version=stale, fields={"status": "mine"}))
     current = exc.value.details["current"]
-    assert current == _read(router).model_dump(mode="json")
+    now = _read(router).model_dump(mode="json")
+    assert "body" not in current
+    assert current["body_sha256"] == hashlib.sha256((now["body"] or "").encode()).hexdigest()
+    assert {k: v for k, v in current.items() if k != "body_sha256"} == {k: v for k, v in now.items() if k != "body"}
     assert current["meta"]["version"] == _read(router).meta.version
+
+
+def test_a_version_sent_as_a_part_token_without_its_suffix_is_named(tmp_path: Path) -> None:
+    router, _ = _router(tmp_path)
+    token = version_.partial(_read(router).meta.version)
+    with pytest.raises(VersionConflictError) as exc:
+        run(router.update(ref="project/7", version=token.removesuffix("~part"), fields={"status": "mine"}))
+    assert "~part" in exc.value.details["note"]
+    assert "~part" in (exc.value.hint or "")
 
 
 # --- unchanged-attachments-pass ---------------------------------------------------------

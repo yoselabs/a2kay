@@ -166,6 +166,14 @@ def _refusal_current(agent: Agent, title: str) -> None:
     assert agent.error["details"]["current"]["title"] == title
 
 
+@then("the refusal carries the current digest but not the body")
+def _refusal_current_digest(agent: Agent) -> None:
+    assert agent.error is not None
+    current = agent.error["details"]["current"]
+    assert "body" not in current, "a version_conflict never returns the body (a2kay-ba8o.25)"
+    assert len(current["body_sha256"]) == 64
+
+
 @then(parsers.parse('the refusal suggests "{values}"'))
 def _refusal_suggests(agent: Agent, values: str) -> None:
     assert agent.error is not None, f"the call was not refused: {agent.last}"

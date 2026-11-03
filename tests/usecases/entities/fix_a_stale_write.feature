@@ -35,6 +35,18 @@ Feature: Fix a stale write
       {"fields": {"horizon": "ongoing"}}
       """
 
+  @bug:a2kay-ba8o.25
+  Scenario: A stale update never returns the body, only its digest and what to re-read
+    Given the agent has read "project/7"
+    And someone else retitles "project/7" to "Harbor move"
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "version": "$version_read", "fields": {"horizon": "ongoing"}}
+      """
+    Then the call is refused with "version_conflict"
+    And the refusal carries the current title "Harbor move"
+    And the refusal carries the current digest but not the body
+
   @bug:a2kay-trxm
   Scenario Outline: A stale update is a version conflict whatever else it would be refused for
     Given the agent has read "project/7"
@@ -72,6 +84,7 @@ Feature: Fix a stale write
       """
     Then the call is refused with "version_conflict"
     And the refusal carries the current title "Harbor move"
+    And the refusal carries the current digest but not the body
     And the entity "project/7" field "title" is "Harbor move"
 
   @bug:a2kay-p0h0.83

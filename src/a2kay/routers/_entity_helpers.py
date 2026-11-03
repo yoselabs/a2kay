@@ -18,10 +18,12 @@ router supplies the ontology and graph it reads.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 from llm_wobble import is_double_escaped
 
+from a2kay.core import version as version_
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import server_owned_frontmatter
 from a2kay.core.schema import children_of, effective_fields
@@ -63,10 +65,27 @@ def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None
 
 
 def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads, visibility: Visibility) -> dict[str, Any]:
-    """The current entity as a ``version_conflict`` carries it — the read's shape, JSON-safe,
-    so the caller can redo its edit from the refusal without another read. Only what the
+    """The current entity as a ``version_conflict`` carries it: the read's shape without its body, which
+    is never in an error (a2kay-ba8o.25), and the body's ``body_sha256`` instead. The caller re-applies its
+    field edits to the fields shown, and re-reads the body with ``read(digest)`` or a section. Only what the
     caller may see (entity-sensitivity): an error payload is a response too."""
-    return current_view(entity, schema, graph, visibility=visibility)
+    view = current_view(entity, schema, graph, visibility=visibility)
+    body = view.pop("body", None)
+    view["body_sha256"] = hashlib.sha256((body or "").encode()).hexdigest()
+    return view
+
+
+def _name_a_cut_token(exc: VersionConflictError) -> None:
+    """A ``version`` that is a ``~part`` token with its suffix cut off is stale like any other, but the reason is
+    worth saying: read(digest) hands out the token whole, and only the whole token stands for the version."""
+    current = exc.details.get("current")
+    version = current.get("meta", {}).get("version") if isinstance(current, dict) else None
+    expected = exc.details.get("expected")
+    if isinstance(version, str) and isinstance(expected, str) and expected and version_.partial(version) == expected + version_.PARTIAL:
+        exc.details["note"] = (
+            f"the version sent is a {version_.PARTIAL} token without its {version_.PARTIAL}: send the token as read "
+            "returned it, or re-read and send meta.version"
+        )
 
 
 class EntityHelpers:
@@ -83,6 +102,7 @@ class EntityHelpers:
             if exc.current is not None:
                 schema = self._ontology.schemas.get(exc.current.type)
                 exc.details["current"] = conflict_current(exc.current, schema, self._graph, base_visibility(current_call()))
+                _name_a_cut_token(exc)
             raise
 
     # Set by EntityRouter.__init__ (declared here for the mixin's type checks).
