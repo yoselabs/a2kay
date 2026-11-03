@@ -178,3 +178,28 @@ Prompt asks four sections; each goes through grill, spec, tickets, tests first, 
 3. Three grills: provenance (F), sensitivity (G), stages (D1). R190 section 3 grills alongside.
 4. Weight (E), ingress (H), structure (I), R190 section 1 after re-baselining `a2kay-p9q`.
 5. Vault cleanup (J) from the vault session.
+
+## 8. Owner decisions, 2026-11-03
+
+The Mac server is the one in use, so it was stale against main; Sol is current. Commits approved and made.
+
+| topic | decision | bead |
+|---|---|---|
+| server build | update the Mac to main; show the build in `intro`; then re-check `.4`, `.9`, `.10` | `a2kay-p0h0.1` |
+| sensitivity | frozen, no new work, not removed (46 Python files, 106 references; person default private stays) | `a2kay-gem6` (deferred) |
+| profile Preferences | one pointer line in the connect text; body stays out; size guide | `a2kay-ba8o.19`, `.20` |
+| several transcripts of one call | merge into one file on attach, with a gap marker | `a2kay-71o7` |
+| names in transcripts | find-time alias expansion first; import-time normalisation to the entity title later | `a2kay-ba8o.33` |
+| call importer | build it; projects left empty; find unlinked calls with `where projects: null` (308 of 614 on Sol) | `a2kay-6x01.7`, `.32` |
+| mis-tagged calls | dry-run table in batches by event title; nothing auto-applied | `a2kay-ba8o.35` |
+| two writers | allowed; a same-entity conflict locks the knowledge base (ADR 0040) | `a2kay-ba8o.39` |
+| files in | scratchpads are attach roots; never upload file content through tokens | `a2kay-mfzm` |
+| `Import/` | doubted; decide whether it stays | `a2kay-ba8o.40` |
+| stages | needed; as a kind | `a2kay-ba8o.38` |
+| find on a miss | no rows; did-you-mean suggestions; withheld count | `a2kay-ba8o.7` |
+| `version_conflict` | never return the body | `a2kay-ba8o.25` |
+| tool definitions | re-baseline and pin the cap; tokens matter | `a2kay-p9q` |
+| R190 | health in `intro` yes; low-trust marker ok; run history is `runs.sqlite`, not duckdb | `a2kay-g0wf` |
+| unanswered | `.23`, `.30`, `.31`, `a2kay-df9l`, `.12`, gap-check scope: do not implement, ask | |
+
+Rule for every ticket: tests first, each test under 3.5 s, tokens matter, one ticket per commit.
