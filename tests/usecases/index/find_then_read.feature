@@ -120,6 +120,7 @@ Feature: Find, then read
     When the agent finds "tide"
     Then "project/11" is not among the results
     And the result field "withheld" is "1"
+    And the result field "withheld_kinds.project" is "1"
     When the agent calls "find" with:
       """
       {"text": "tide", "sensitive": {"level": "private", "reason": "the owner asked about salaries"}}
@@ -358,6 +359,25 @@ Feature: Find, then read
       {"type": "project"}
       """
     Then "project/7" is among the results
+
+  @bug:a2kay-ba8o.7
+  Scenario: A name that matches nothing says so and offers the closest names, not rows that merely sit near it in meaning
+    When the search index embeds every chunk
+    And the agent finds "Rovin"
+    Then the result field "total" is "0"
+    And the result field "items" is not set
+    And the result field "note" contains "no entity matches"
+    And the result field "did_you_mean.0.ref" is "person/robin"
+    And the result field "did_you_mean.0.name" is "Robin Vale"
+
+  @bug:a2kay-ba8o.7
+  Scenario: A name that matches nothing and is close to nothing offers no names
+    When the search index embeds every chunk
+    And the agent finds "Qqxzvk"
+    Then the result field "total" is "0"
+    And the result field "items" is not set
+    And the result field "note" contains "no entity matches"
+    And the result field "did_you_mean" is not set
 
   @bug:a2kay-6x01.37
   Scenario: A miss says nothing matched and lists what is nearest in meaning, marked related

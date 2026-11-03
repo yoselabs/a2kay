@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
@@ -62,7 +63,7 @@ from a2kay.services.query_filter import (
     filtered_fields,
 )
 from a2kay.services.suggest import closest
-from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
+from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, NameGuess, Neighbour, Passage, SearchHit
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -398,6 +399,9 @@ class Retrieval:
         base, allowed, found, counts_page = front
         withheld = base.withheld if not vis.admits("private") else 0
         question = _fills(base, found) if after is None else _filled(after)
+        # One word that matches nothing is a name that is not here: rows only close in meaning would read as answers (a2kay-ba8o.7).
+        name_miss = found.lookup and not base.matches
+        question = question and not name_miss
         related = 0
         if question:
             # One ranking of text and related rows: ranked (and reranked) on the first page,
@@ -432,6 +436,7 @@ class Retrieval:
             # A match deleted since the exact tiers were read is no row, and no match in the total either: the page
             # never counts more than it can show (a find is several hops, so a write can land between them).
             gone = sum(1 for m in win.matches if m.uri not in nodes_by_uri)
+            guesses: list[NameGuess] = self._names_near(text, vis) if name_miss else []
             return finish(
                 FindPage(
                     items=self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
@@ -440,10 +445,29 @@ class Retrieval:
                     related=related or None,
                     counts=counts_page,
                     withheld=withheld or None,
+                    withheld_kinds=dict(base.withheld_kinds) if withheld and base.withheld_kinds else None,
+                    note=f"no entity matches {text!r}" + ("; the closest names are in did_you_mean" if guesses else "")
+                    if name_miss
+                    else None,
+                    did_you_mean=guesses or None,
                 )
             )
 
         return await to_thread_joined(rows)
+
+    def _names_near(self, text: str, visibility: Visibility) -> list[NameGuess]:
+        """The titles and aliases closest to ``text``, one per entity, best first (``services.suggest``)."""
+        labels: dict[str, str] = {}
+        for node in self._graph.all_nodes(visibility=visibility):
+            if node.derived_from is not None or node.type in _UNSEARCHED:
+                continue
+            for i, name in enumerate(filter(None, (node.title or node.id, *node.aliases))):
+                labels[f"{node.uri}\x00{i}"] = name
+        out: dict[str, NameGuess] = {}
+        for key, _score in closest(text, labels):
+            uri = key.split("\x00", 1)[0]
+            out.setdefault(uri, NameGuess(ref=ref_of(uri), name=labels[key]))
+        return list(out.values())
 
     def _front(self, text: str, scope: _Scope, counts_on: Sequence[FacetOn], vector: list[float] | None) -> _Front:
         """The exact tiers of a text find and the counts over them: what its total is read off."""
@@ -538,7 +562,8 @@ class Retrieval:
             uri = owners[m.key][0]
             if uri not in matches:
                 matches[uri] = _Match(uri, "text", m.score, "", m.top or (m.best_cid,), m.hits)
-        return _Ranked.of(matches.values(), withheld=len(withheld - set(matches))), allowed, found
+        hidden = withheld - set(matches)
+        return _Ranked.of(matches.values(), withheld=len(hidden), kinds=(ref_of(uri).split("/", 1)[0] for uri in hidden)), allowed, found
 
     def _partial(self, text: str, allowed: set[str] | None, visibility: Visibility) -> tuple[_Match, ...]:
         """The entities holding most of a question's words, for when none holds them all:
@@ -1186,10 +1211,12 @@ class _Ranked:
 
     matches: tuple[_Match, ...]
     withheld: int = 0
+    withheld_kinds: tuple[tuple[str, int], ...] = ()
 
     @classmethod
-    def of(cls, matches: Iterable[_Match], *, withheld: int) -> _Ranked:
-        return cls(tuple(sorted(matches, key=lambda m: m.key)), withheld)
+    def of(cls, matches: Iterable[_Match], *, withheld: int, kinds: Iterable[str] = ()) -> _Ranked:
+        counted = sorted(Counter(kinds).items())
+        return cls(tuple(sorted(matches, key=lambda m: m.key)), withheld, tuple(counted))
 
     def uris(self) -> list[str]:
         return [m.uri for m in self.matches]

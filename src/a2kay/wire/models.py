@@ -336,6 +336,13 @@ class Facets(BaseModel):
         return _drop_none(handler(self), ("truncated",))
 
 
+class NameGuess(BaseModel):
+    """A did-you-mean: an entity whose title or alias is close to a name that matched nothing."""
+
+    ref: str
+    name: str
+
+
 class FindPage(Page[EntityRow]):
     """A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.
 
@@ -359,10 +366,17 @@ class FindPage(Page[EntityRow]):
     filter: dict[str, Any] | None = None
     semantic: Literal["off", "partial"] | None = None
     rerank: Literal["warming"] | None = None
+    #: ``withheld`` split by kind, so an agent can tell an absent name from one the call may not see.
+    withheld_kinds: dict[str, int] | None = None
+    #: A one-word text that matches nothing says so here, and lists no rows only close in meaning (a2kay-ba8o.7).
+    note: str | None = None
+    #: The closest titles and aliases to that word, best first, when any is close enough.
+    did_you_mean: list[NameGuess] | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("next_cursor", "related", "counts", "withheld", "undeclared", "filter", "semantic", "rerank"))
+        absent = ("next_cursor", "related", "counts", "withheld", "undeclared", "filter", "semantic", "rerank")
+        return _drop_none(handler(self), (*absent, "withheld_kinds", "note", "did_you_mean"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
