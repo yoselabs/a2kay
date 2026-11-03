@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Final
@@ -19,6 +20,22 @@ _PATH_ARG: Final = {"Read": "file_path", "Edit": "file_path", "Write": "file_pat
 #: The hook's ``matcher``: the tools above and the shell.
 MATCHER: Final = "|".join((*_PATH_ARG, "Bash"))
 _VERB: Final = {"Read": "read", "Edit": "update", "Write": "update", "NotebookEdit": "update", "Bash": "find"}
+
+
+#: ``NAME=value`` words that may precede a command.
+_ENV_WORDS = re.compile(r"""(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|[^\s'"]*)\s+)*""")
+#: What chains, redirects or substitutes: a command with any of them is not one a2kay command.
+_SHELL_SYNTAX = re.compile(r"[;&|<>`$()\n\r]")
+
+
+def _is_a2kay_command(command: str) -> bool:
+    """Whether ``command`` is one plain ``a2kay`` invocation (env words first, no chaining or substitution).
+    a2kay reads the vault itself and answers through its verbs, so naming the vault in its arguments (``--vault``,
+    ``A2KAY_VAULT=``) reaches nothing the guard protects. ``$VAR`` is refused too, which can name any file."""
+    if _SHELL_SYNTAX.search(command) is not None:
+        return False
+    words = _ENV_WORDS.sub("", command.strip(), count=1).split(None, 1)
+    return bool(words) and Path(words[0]).name == "a2kay"
 
 
 def _inside(raw: str, vault: Path, cwd: str) -> bool:
@@ -39,7 +56,7 @@ def decide(payload: dict[str, Any], vault: Path) -> str | None:
         hit = isinstance(raw, str) and _inside(raw, vault, cwd)
     elif tool == "Bash":
         command = args.get("command")
-        hit = isinstance(command, str) and str(vault) in command
+        hit = isinstance(command, str) and str(vault) in command and not _is_a2kay_command(command)
     else:
         return None
     if not hit:

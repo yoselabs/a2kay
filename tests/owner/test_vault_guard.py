@@ -36,6 +36,39 @@ def test_a_tool_aimed_at_the_vault_is_refused_naming_the_verb(payload: dict[str,
 
 
 @pytest.mark.parametrize(
+    "command",
+    [
+        f"A2KAY_VAULT={VAULT} a2kay status",
+        f"a2kay doctor --vault {VAULT}",
+        f"/home/robin/.local/bin/a2kay admin health --vault {VAULT}",
+        f"A2KAY_VAULT={VAULT} A2KAY_INSTANCE=demo a2kay status",
+        f"a2kay read --ref person/robin --vault '{VAULT}'",
+    ],
+)
+def test_the_a2kay_command_line_may_name_the_vault(command: str) -> None:
+    assert decide(_call("Bash", command=command), VAULT) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"a2kay status; cat {VAULT}/a.md",
+        f"a2kay status && cat {VAULT}/a.md",
+        f"a2kay status | tee {VAULT}/a.md",
+        f"a2kay status > {VAULT}/a.md",
+        f"a2kay status $(cat {VAULT}/a.md)",
+        f"a2kay status `cat {VAULT}/a.md`",
+        f"cat {VAULT}/a.md",
+        f"not-a2kay doctor {VAULT}",
+        f"A2KAY_VAULT={VAULT} cat {VAULT}/a.md",
+        f"a2kay status\ncat {VAULT}/a.md",
+    ],
+)
+def test_anything_else_in_a_command_that_names_the_vault_is_still_refused(command: str) -> None:
+    assert decide(_call("Bash", command=command), VAULT) is not None
+
+
+@pytest.mark.parametrize(
     "payload",
     [
         _call("Read", file_path="/home/robin/Knowledge/Import/scan.pdf"),
