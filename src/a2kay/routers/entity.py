@@ -354,13 +354,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         `type/id`, a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that
         expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder
         (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
-        is the target's title, alias or handle, never its kind, status or source. Safe to retry after a timeout: an
-        identical create within 15 minutes returns the first entity. Many in one commit: `items` (up to 100 creates),
+        is the target's title, alias or handle, never its kind, status or source. A retry within 15 min returns the
+        first. Many in one commit: `items` (up to 100 creates),
         and `type`, `parent`, `fields`, `attach` beside them are every item's default (an item's own win). A
         repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest;
         `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns
-        each item's result or refusal, in order. A conversation takes `transcript` text; one overlapping another of its
-        channel and thread is a conflict: update that.
+        each item's result or refusal, in order with ref_as; not atomic (a refusal blocks dependents).
+        A conversation takes `transcript` text; one overlapping another of its channel and thread is a conflict: update that.
         """
         if items is not None:
             shared = {"type": type_, "parent": parent, "fields": fields, "attach": attach}
@@ -449,7 +449,8 @@ class EntityRouter(EntityHelpers, verb.Router):
                 name = steps[i].ref_as
                 if isinstance(outcome, CreateResult) and name is not None:
                     refs[name] = outcome.ref
-        return CreateBatchResult.hoisting([outcomes[i] for i in range(len(steps))])
+        named = [outcomes[i].model_copy(update={"ref_as": steps[i].ref_as}) if steps[i].ref_as else outcomes[i] for i in range(len(steps))]
+        return CreateBatchResult.hoisting(named)
 
     async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool) -> CreateResult | ItemRefusal:
         """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was

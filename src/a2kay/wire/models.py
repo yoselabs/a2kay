@@ -621,8 +621,11 @@ class CreateResult(WriteResult):
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
     sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as")
 
+    #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
+    #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
+    ref_as: str | None = None
     emitted: list[str] = []
     candidates: list[Candidate] | None = None
     nearest: RefTitle | None = None
@@ -633,11 +636,13 @@ class ItemRefusal(_Lean):
     """One batch item that was not written: the refusal a single ``create`` of it would have
     returned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("hint", "details")
+    _OMIT: ClassVar[tuple[str, ...]] = ("hint", "details", "ref_as")
 
     code: str
     message: str
     hint: str | None = None
+    #: In a batch, the ``ref_as`` name of the item that was refused.
+    ref_as: str | None = None
     #: What the single call's refusal carries (``current`` of a stale write, ``links`` of a blocked delete); an
     #: ``update`` or ``delete`` batch fills it, a ``create`` batch leaves it out (ADR 0061).
     details: dict[str, Any] | None = None

@@ -30,6 +30,9 @@ Feature: File many entities in one call
       }
       """
     Then the result field "results.*.ref" is "source/quay-survey, observation/robin-gauge-3-reads-40-cm-high, observation/robin-berth-2-floods-at-spring-tide, assessment/1"
+    And the result field "results.0.ref_as" is "survey"
+    And the result field "results.1.ref_as" is "gauge"
+    And the result field "results.2.ref_as" is "berth"
     And the entity "observation/robin-gauge-3-reads-40-cm-high" matches:
       """
       {"ancestors": [{"ref": "project/7"}], "fields": {"date": "2026-10-09", "attributed_to": [{"ref": "person/robin"}], "derived_from": [{"ref": "source/quay-survey"}]}}
@@ -62,6 +65,7 @@ Feature: File many entities in one call
       }
       """
     Then the result field "results.0.ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "results.1.ref_as" is "berth"
     And the result field "results.1.code" is "validation_failed"
     And the result field "results.1.message" contains "derived_from"
     And the result field "results.2.code" is "dependency_failed"
