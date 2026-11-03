@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.services.content_checks import NEAR_DUPLICATE, near_duplicate_reason, title_overlap
 from a2kay.services.graph_store import CONTAINED_IN, anchor_of
-from a2kay.wire.models import Candidate, RefTitle
+from a2kay.wire.models import Candidate, Nearest
 
 if TYPE_CHECKING:
     from a2kay.core.entity import Entity
@@ -43,7 +43,7 @@ class NearMatches:
     of those found: a weak match is worth a number and its best, not five rows (a2kay-wl94.3)."""
 
     full: list[Candidate] = field(default_factory=list)
-    nearest: RefTitle | None = None
+    nearest: Nearest | None = None
     count: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -66,17 +66,15 @@ def _report(strong: list[Candidate], found: list[Candidate], notes: list[str]) -
     """The close ones in full; with none, the count of what was found and the best of it."""
     if strong:
         return NearMatches(full=strong, notes=notes)
-    nearest = RefTitle(ref=found[0].ref, title=found[0].title) if found else None
+    nearest = Nearest(ref=found[0].ref, title=found[0].title, score=found[0].score) if found else None
     return NearMatches(nearest=nearest, count=len(found), notes=notes)
 
 
-def candidates(
-    entity: Entity, schema: EntityType, graph: GraphReads, retrieval: Retrieval | None, *, visibility: Visibility
-) -> NearMatches:
-    """The near matches a create of ``entity`` reports, and the warnings they earn."""
-    novelty: NoveltySpec | None = schema.novelty
-    if novelty is None:
-        return NearMatches()
+def _sharing(
+    entity: Entity, novelty: NoveltySpec, graph: GraphReads, *, visibility: Visibility, skip: frozenset[str]
+) -> dict[str, set[str]]:
+    """The entities of the kind that share the new one's speaker, an ``about`` target or its parent, each with what
+    it shares; the new one itself and ``skip`` (as refs) are left out."""
     mine = str(entity.ref)
     out_edges = graph.outgoing(mine)
     shares: dict[str, set[str]] = {}
@@ -94,7 +92,28 @@ def candidates(
     parent = next((e.target_uri for e in out_edges if e.edge_type == CONTAINED_IN and e.target_uri), None)
     if parent is not None:
         gather(graph.match_uris(type_=entity.type, parent_uri=parent, transitive=False, visibility=visibility), _PARENT)
-    shares.pop(mine, None)
+    for uri in [u for u in shares if u == mine or anchor_of(u) in skip]:
+        del shares[uri]
+    return shares
+
+
+def candidates(
+    entity: Entity,
+    schema: EntityType,
+    graph: GraphReads,
+    retrieval: Retrieval | None,
+    *,
+    visibility: Visibility,
+    skip: frozenset[str] = frozenset(),
+) -> NearMatches:
+    """The near matches a create of ``entity`` reports, and the warnings they earn. ``skip``: uris that are
+    not matches (as refs), the siblings of the same batch call (a2kay-ba8o.15)."""
+    novelty: NoveltySpec | None = schema.novelty
+    if novelty is None:
+        return NearMatches()
+    mine = str(entity.ref)
+    out_edges = graph.outgoing(mine)
+    shares = _sharing(entity, novelty, graph, visibility=visibility, skip=skip)
     warm = retrieval is not None and retrieval.text_ready()
     notes = [] if warm else [_UNCHECKED]
     if not shares:

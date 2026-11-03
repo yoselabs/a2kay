@@ -155,6 +155,7 @@ Feature: Log an observation
     Then the result field "candidates" is not set
     And the result field "near_matches" is "1"
     And the result field "nearest.ref" is "observation/gauge-high"
+    And the result field "nearest.score" is "0.75"
 
   @bug:a2kay-wl94.3
   Scenario: candidates=false leaves the near matches out
@@ -203,6 +204,33 @@ Feature: Log an observation
       """
     Then the result field "results.*.ref" has 20 items
     And the result is under 7500 bytes
+
+  @bug:a2kay-ba8o.15
+  Scenario: Siblings of one call are not near matches of each other, and a shared date prefix is no likeness
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-14", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]},
+        "items": [
+          {"title": "2026-10-14: pump three failed", "body": "## Observed\npump three failed.\n"},
+          {"title": "2026-10-14: pump four failed", "body": "## Observed\npump four failed.\n"},
+          {"title": "2026-10-14: pump five failed", "body": "## Observed\npump five failed.\n"}
+        ]
+      }
+      """
+    Then the result field "results.*.ref" has 3 items
+    And the result field "results.1.candidates" is not set
+    And the result field "results.1.nearest" is not set
+    And the result field "results.1.near_matches" is not set
+    And the result field "results.2.candidates" is not set
+    And the result field "results.2.nearest" is not set
+    And the result field "results.2.near_matches" is not set
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "2026-10-21: lamp flickered nightly", "parent": "project/7", "fields": {"date": "2026-10-21", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nlamp flickered.\n"}
+      """
+    Then the result field "nearest" is not set
+    And the result field "near_matches" is not set
 
   @bug:a2kay-wl94.7
   Scenario: A speaker is swapped by replacing the set, which intro marks and the refusal points to

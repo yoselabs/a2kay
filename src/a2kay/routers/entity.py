@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
@@ -126,6 +127,8 @@ if TYPE_CHECKING:
 
 # CLI + internal-spoke surface: off the agent MCP surface, but on the HTTP ``api``
 # surface so in-process loopback jobs (ADR-0029) can invoke it over the internal spoke.
+#: The refs the batch call in flight has written so far: its siblings, never near matches of one another (a2kay-ba8o.15).
+_SIBLINGS: ContextVar[frozenset[str]] = ContextVar("a2kay_batch_siblings", default=frozenset())
 _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 #: How long a create stays the one a retry returns (mcp-wire-v2 D15).
@@ -405,7 +408,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
             # After the write, never instead of it: the server does not merge (ADR 0055).
-            near = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility)
+            near = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility, skip=_SIBLINGS.get())
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             ref=entity.ref.anchor,
@@ -446,12 +449,20 @@ class EntityRouter(EntityHelpers, verb.Router):
         later = {
             f"{s.create['type_']}/{s.create['id_']}": s.ref_as for s in steps if s.ref_as and s.create.get("id_") and s.create.get("type_")
         }
-        async with self._store.write():
-            for i in sequence:
-                outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates, later=later)
-                name = steps[i].ref_as
-                if isinstance(outcome, CreateResult) and name is not None:
-                    refs[name] = outcome.ref
+        written: set[str] = set()
+        token = _SIBLINGS.set(frozenset())
+        try:
+            async with self._store.write():
+                for i in sequence:
+                    outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates, later=later)
+                    if isinstance(outcome, CreateResult):
+                        written.add(f"{outcome.ref}")
+                        _SIBLINGS.set(frozenset(written))
+                    name = steps[i].ref_as
+                    if isinstance(outcome, CreateResult) and name is not None:
+                        refs[name] = outcome.ref
+        finally:
+            _SIBLINGS.reset(token)
         named = [outcomes[i].model_copy(update={"ref_as": steps[i].ref_as}) if steps[i].ref_as else outcomes[i] for i in range(len(steps))]
         return CreateBatchResult.hoisting(named)
 

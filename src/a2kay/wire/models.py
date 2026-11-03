@@ -626,6 +626,13 @@ class Candidate(_Lean):
     shares: list[str] = []
 
 
+class Nearest(RefTitle):
+    """The best of a create's weaker near matches: its ref and title, and ``score`` (0 to 1, how much its title
+    says the same words) so the caller can judge how near it is."""
+
+    score: float | None = None
+
+
 class CreateResult(WriteResult):
     """What ``create`` returns: the new entity's ref (its id minted when none was given),
     its version, and the companions created beside it as refs. A retried create returns
@@ -642,7 +649,7 @@ class CreateResult(WriteResult):
     ref_as: str | None = None
     emitted: list[str] = []
     candidates: list[Candidate] | None = None
-    nearest: RefTitle | None = None
+    nearest: Nearest | None = None
     near_matches: int | None = None
 
 

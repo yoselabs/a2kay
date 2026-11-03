@@ -61,6 +61,12 @@ def test_title_overlap_counts_shared_words_case_and_padding_aside() -> None:
     assert title_overlap("", "anything") == 0.0
 
 
+def test_a_leading_date_is_no_likeness_between_titles() -> None:
+    assert title_overlap("2026-10-14: pump three failed", "2026-10-21: lamp flickered nightly") == 0.0
+    assert title_overlap("2026-10-14: pump three failed", "2026-10-21: Pump three failed") == 1.0
+    assert title_overlap("2026-10-14", "2026-10-21") == 0.0
+
+
 def test_one_speakers_near_identical_titles_are_a_near_duplicate_unless_one_links_the_other() -> None:
     first = _remark("a", "Robin: gauge 3 reads 40 cm high", "robin")
     again = _remark("b", "Robin: gauge 3 still reads 40 cm high", "robin")

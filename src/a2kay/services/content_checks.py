@@ -576,9 +576,14 @@ def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType])
     return out
 
 
+#: A date a title opens with (``2026-10-14: ``): a filing habit that every title of a session shares, not a likeness.
+_LEADING_DATE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?\s*[:\-\u2013\u2014]?\s*")
+
+
 def title_overlap(first: str | None, second: str | None) -> float:
-    """How much two titles say the same words: the Jaccard overlap of their word sets, 0 to 1."""
-    a, b = _words(first or ""), _words(second or "")
+    """How much two titles say the same words: the Jaccard overlap of their word sets, 0 to 1. A date a title
+    opens with is left out of both (a2kay-ba8o.15): ``2026-10-14: pump failed`` and ``2026-10-21: lamp flickered`` share nothing."""
+    a, b = _words(_LEADING_DATE.sub("", first or "")), _words(_LEADING_DATE.sub("", second or ""))
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
