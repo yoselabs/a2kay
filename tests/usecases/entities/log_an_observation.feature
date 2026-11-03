@@ -284,6 +284,11 @@ Feature: Log an observation
       {"type": "observation", "title": "Robin: the port authority moved the dredging to 2026-10-19", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nThe dredging moved.\n"}
       """
     Then the result field "ref" is "observation/robin-the-port-authority-moved-the-dredging-to"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: \"they are gone\" about the berth cranes", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nThe cranes are gone.\n"}
+      """
+    Then the result field "ref" contains "robin-they-are-gone"
 
   @bug:a2kay-6x01.28
   Scenario: A batch refuses only the observation whose title leans on its context, and a rename to one is refused in update and in a batch of updates

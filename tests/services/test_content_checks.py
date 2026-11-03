@@ -42,6 +42,12 @@ def _remark(id_: str, title: str, *speakers: str, **more: object) -> Entity:
         ("The crane is here today", ["here", "today"]),
         ("Robin: that is the crane", []),
         ("Everything that matters is this", []),
+        ('Robin says "maybe I am blind but they are gone"', []),
+        ("Robin says \u201cthey are gone here\u201d", []),
+        ("Robin says \u2018they are gone\u2019", []),
+        ('Robin says "they are gone" and they left tomorrow', ["they", "tomorrow"]),
+        ('Robin says "they are gone', ["they"]),
+        ("It isn't clear they left", ["they"]),
     ],
 )
 def test_a_standalone_title_is_warned_for_each_word_that_leans_on_its_context(title: str, words: list[str]) -> None:

@@ -221,6 +221,11 @@ def _shares_a_name_word(label: str, names: Iterable[str]) -> bool:
     return bool(mine & theirs) or any(_is_code(w) and any(w in t for t in theirs) for w in mine)
 
 
+#: A quotation: straight double quotes, or curly double or single ones. A lone straight ``'`` is an apostrophe
+#: (``isn't``) and opens nothing; an unclosed quote is not a quotation.
+_QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019')
+
+
 def _aliases(entity: Entity) -> list[str]:
     aliases = entity.fields.get("aliases")
     return [str(a) for a in cast("list[object]", aliases)] if isinstance(aliases, list) else []
@@ -321,7 +326,8 @@ def _standalone_findings(entity: Entity, schema: EntityType) -> list[Finding]:
         value = entity.fields.get(spec.name)
         if not spec.standalone or not isinstance(value, str):
             continue
-        words = sorted({m.group(0).lower() for m in _DEICTIC.finditer(value)})
+        own = _QUOTED.sub(" ", value)  # what is quoted is someone's word, not the author's context
+        words = sorted({m.group(0).lower() for m in _DEICTIC.finditer(own)})
         if words:
             reason = (
                 f"{spec.name}: {value!r} leans on where it was said ({', '.join(words)}); "
