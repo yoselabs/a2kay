@@ -244,6 +244,29 @@ Feature: Log an observation
       """
     Then the call is refused with "invalid_argument"
 
+  @bug:a2kay-ba8o.1
+  Scenario: A refused excerpt says what was received, so a record spelled as the transcript file is not a dead end
+    Given a local file "gauge-call.transcript.md" containing:
+      """
+      [00:04] S2: Gauge 3 reads forty centimetres high.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "gauge-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "gauge-call.transcript.md", "at": "0:04", "quote": "Gauge 3 reads forty centimetres high."}]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "excerpts given, for gauge-call.transcript.md"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "no excerpts given"
+
   @bug:a2kay-6x01.28
   Scenario: An observation title that leans on its context is refused with what to name, and a title that reads alone is written
     When the agent calls "create" with:

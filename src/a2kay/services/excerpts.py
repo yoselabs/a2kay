@@ -129,6 +129,14 @@ def _escape_reasons(schema: EntityType) -> str:
     return ", ".join(spec.enum or ()) if spec is not None else ""
 
 
+def _received(name: str, items: Sequence[Mapping[str, Any]]) -> str:
+    """What the write got in ``name``, so a refusal never reads as if the excerpts were not seen."""
+    if not items:
+        return f"no {name} given"
+    records = dict.fromkeys(a if (a := _anchor(i.get("record"))) is not None else "no record" for i in items)
+    return f"{len(items)} {name} given, for {', '.join(records)}"
+
+
 def advice(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[Finding]:
     """``excerpt_missing`` for a cited record with something to quote and no excerpt, ``quote_not_found`` for a
     quote its text lacks. Needs ``names`` to read the records; without them there is nothing to say.
@@ -145,7 +153,8 @@ def advice(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[
     for anchor in () if escaped else dict.fromkeys(_cited(entity.fields)):
         if anchor not in excerpted and names.record_text(anchor) is not None:
             reason = (
-                f"{anchor}: holds text to point at and no {name} names the passage; add {name}: [{{record: {anchor}, at, quote}}], "
+                f"{anchor}: holds text to point at and no {name} names the passage ({_received(name, items)}); "
+                f"add {name}: [{{record: {anchor}, at, quote}}] in `fields`, "
                 f"or if none can be quoted say why in {NO_EXCERPT}: one of {_escape_reasons(schema)}"
             )
             out.append(Finding("excerpt_missing", reason, field=name, facts={"record": anchor}))
