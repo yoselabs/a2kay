@@ -18,6 +18,7 @@ import functools
 import inspect
 import json
 import logging
+import re
 from typing import TYPE_CHECKING, Any, cast, override
 
 from a2effect import UnexpectedDefect
@@ -271,9 +272,10 @@ def fastmcp_server_from_components(
         )
         fn = desc.fn if same_host or desc.mcp_name not in _LOCAL_PATH_VERBS else _without_nested_local_paths(desc.fn, desc.mcp_name)
         wrapped = _WIRE.guard(fn, drop_params=drop)
-        tool = FunctionTool.from_function(
-            wrapped, name=desc.mcp_name, description=_one_line(desc.fn), annotations=annotations, output_schema=None
-        )
+        description = _one_line(desc.fn)
+        if not same_host and desc.mcp_name in _LOCAL_PATH_VERBS:
+            description = _off_host_description(description)
+        tool = FunctionTool.from_function(wrapped, name=desc.mcp_name, description=description, annotations=annotations, output_schema=None)
         server.add_tool(tool.model_copy(update={"parameters": _without_null_defaults(tool.parameters)}))
     server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
@@ -306,6 +308,18 @@ def _one_line(fn: Callable[..., Any]) -> str:
     """A verb's docstring as its tool description, its line breaks spaces: a docstring wraps at the
     code's line length, and each break cost the tool list an escaped ``\\n`` of its budget."""
     return " ".join((inspect.getdoc(fn) or "").split())
+
+
+#: Said once, in place of the sentences that send an agent to arguments an off-host server does not offer.
+_OFF_HOST_NOTE = "This server cannot read your files: send text in `body` or `transcript`; a file goes in the Import folder."
+
+
+def _off_host_description(text: str) -> str:
+    """``text`` (a create or update description) without the mention of ``attach`` and ``body_file``, which
+    the schema leaves out off-host (:data:`_LOCAL_PATH_PARAMS`), and with the one note on where a file goes."""
+    kept = [s for s in re.split(r"(?<=[.;]) ", text) if "`body_file` reads it" not in s and not s.startswith("body_sha256 is then")]
+    plain = " ".join(kept).replace("`body` or `body_file`", "`body`").replace(", `attach` beside", " beside")
+    return f"{plain} {_OFF_HOST_NOTE}"
 
 
 def _without_null_defaults(schema: object) -> object:

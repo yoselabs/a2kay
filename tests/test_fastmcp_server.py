@@ -63,6 +63,25 @@ def test_tool_descriptions_name_only_tools_an_agent_can_call(tmp_path: Path) -> 
     assert {name: refs for name, refs in found.items() if refs} == {}
 
 
+def test_an_off_host_server_does_not_describe_arguments_it_does_not_offer(tmp_path: Path) -> None:
+    """a2kay-ba8o.35: a server that cannot read the caller's files leaves ``attach`` and ``body_file`` out of the schema,
+    so its descriptions must not send an agent to them; it says where a file goes instead. Same host: unchanged."""
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+    async def _described(*, same_host: bool) -> dict[str, str]:
+        async with Client(fastmcp_server_from_components(c, same_host=same_host)) as client:
+            return {t.name: t.description or "" for t in await client.list_tools()}
+
+    remote, local = asyncio.run(_described(same_host=False)), asyncio.run(_described(same_host=True))
+    for tool in ("create", "update"):
+        assert "body_file" not in remote[tool]
+        assert "`attach`" not in remote[tool]
+        assert "body_file" in local[tool]
+    assert "cannot read your files" in remote["create"]
+    assert "Import" in remote["create"]
+    assert "items" in remote["create"]
+
+
 def test_every_tool_has_a_description(tmp_path: Path) -> None:
     """The description is the verb's docstring; without one an agent sees only a name."""
     assert sorted(name for name, text in _descriptions(tmp_path).items() if not text.strip()) == []
