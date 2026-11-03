@@ -93,6 +93,24 @@ Feature: File many entities in one call
       """
     And the result field "results.2.code" is "invalid_argument"
     And the result field "results.2.message" contains "$quay"
+    And the result field "results.2.message" contains "within one call"
+    And the result field "results.2.hint" contains "the ref an earlier call returned"
+
+  @bug:a2kay-ba8o.26
+  Scenario: A body link to an item created later in the call is refused with the form that works
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "source_lost": "fixture"},
+        "items": [
+          {"title": "Robin: berth 2 floods", "body": "## Observed\nBerth 2 flooded; see [[observation/gauge-high]].\n"},
+          {"title": "Robin: gauge 3 reads high", "id": "gauge-high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.0.message" contains "[[$gauge]]"
+    And the result field "results.1.ref" is "observation/gauge-high"
 
   Scenario: Items that name each other are refused, with how to link them instead
     When the agent calls "create" with:

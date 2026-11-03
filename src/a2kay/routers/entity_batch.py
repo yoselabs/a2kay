@@ -273,8 +273,11 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     unknown = [n for n in needs if n not in named]
     if unknown:
         listed = ", ".join(f"${n}" for n in unknown)
-        msg = f"invalid_argument: items[{index}] names {listed}, which no item is given as its ref_as"
-        hint = "give the item it means ref_as, or write its ref (type/id)"
+        msg = (
+            f"invalid_argument: items[{index}] names {listed}, which no item is given as its ref_as; "
+            "a $name works within one call, not across calls"
+        )
+        hint = "give the item it means ref_as, or write its ref (type/id), the ref an earlier call returned"
         refusal = InvalidArgumentError(msg, hint=hint, details={"argument": f"items[{index}]", "value": unknown})
         return Step(index=index, ref_as=item.ref_as, refusal=refusal)
     return Step(index=index, ref_as=item.ref_as, create=create, needs=needs)
