@@ -70,3 +70,13 @@ reason = "writes the markdown vault plus sqlite/duckdb sidecars (graph, search, 
 claim = "llm-backed"
 decided_by = "agent"
 reason = "jobs call models through anyllm/anyembed and embeddings back hybrid search; optional, the core runs without a model"
+
+# onnxruntime (search) ships wheels for Python 3.11 to 3.14 only, so an uncapped range made
+# `uv tool install` on the Mac pick CPython 3.15 and fail to resolve. The cap goes when onnxruntime
+# publishes 3.15 wheels. Owner's yes, 2026-10-29.
+[[override]]
+id = "stack.python-uv.python-range"
+code = "not-supported"
+reason = "onnxruntime has no wheel for CPython 3.15; uv tool install picked 3.15 and failed to resolve"
+decided_by = "owner"
+expires = 2027-01-29

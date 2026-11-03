@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Personal knowledge base as an MCP application — ontology-driven, multi-instance."
 readme = "README.md"
 authors = [{ name = "Robin Vale" }]
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.15"  # onnxruntime ships no wheel for 3.15 yet; raise when it does
 license = "Apache-2.0"
 keywords = ["mcp", "knowledge-base", "pkm", "ontology"]
 classifiers = [
