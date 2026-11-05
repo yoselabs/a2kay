@@ -73,12 +73,31 @@ class Constitution:
     def then(self, other: Constitution) -> Constitution:
         """This constitution followed by ``other``: each scope's bodies joined, this one's first.
 
-        The plugins' rules ``then`` the vault's own: a kind's write-time slice carries both, in that order."""
-        bodies = [b for b in (self.global_body, other.global_body) if b]
+        The plugins' rules ``then`` the vault's own: a kind's write-time slice carries both, in that order.
+        A rule (a paragraph or a ``- `` item) ``other`` repeats word for word from this one is sent once."""
+        global_body = _join(self.global_body, other.global_body)
         sections = dict(self.sections)
         for scope, body in other.sections.items():
-            sections[scope] = f"{sections[scope]}\n\n{body}" if scope in sections else body
-        return Constitution(global_body="\n\n".join(bodies) or None, sections=sections)
+            sections[scope] = _join(sections.get(scope), body) or ""
+        return Constitution(global_body=global_body, sections={s: b for s, b in sections.items() if b})
+
+
+_UNIT_BREAK = re.compile(r"\n\s*\n|\n(?=- )")
+
+
+def _units(body: str) -> list[str]:
+    return [u for u in _UNIT_BREAK.split(body) if u.strip()]
+
+
+def _join(first: str | None, second: str | None) -> str | None:
+    """``first`` then the rules of ``second`` it does not already say."""
+    if not second:
+        return first or None
+    if not first:
+        return second
+    seen = {" ".join(u.split()) for u in _units(first)}
+    fresh = [u for u in _units(second) if " ".join(u.split()) not in seen]
+    return "\n\n".join([first, *fresh]) if fresh else first
 
 
 def parse(text: str) -> Constitution:

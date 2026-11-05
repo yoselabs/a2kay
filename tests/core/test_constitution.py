@@ -75,3 +75,14 @@ def test_a_heading_naming_several_fields_scopes_one_rule_to_each_and_delivers_it
     c = parse("## doc_type, source_type\n\nOne rule for two kinds.\n\n## strength\n\nrule B\n")
     assert c.sections["doc_type"] == c.sections["source_type"] == "One rule for two kinds."
     assert c.scoped_to({"doc_type", "source_type", "strength"}) == ["One rule for two kinds.", "rule B"]
+
+
+def test_then_drops_a_rule_the_vault_repeats_from_the_plugins() -> None:
+    """a2kay-ba8o.50: a vault file that copies a kernel rule must not send it twice."""
+    plugin = parse("## strength\n\n- **Decompose only on reference.** One piece.\n- **Strength describes the evidence.** A ladder.\n")
+    vault = parse("## strength\n\n- **Strength describes the evidence.** A ladder.\n- Own rule.\n\n## global\n\nOwn global.\n")
+    both = plugin.then(vault)
+    assert both.sections["strength"].count("Strength describes the evidence") == 1
+    assert both.sections["strength"].endswith("- Own rule.")
+    assert both.global_body == "Own global."
+    assert plugin.then(plugin).sections == plugin.sections

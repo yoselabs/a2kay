@@ -83,11 +83,12 @@ class MetaRouter(verb.Router):
         omit_base: bool = False,
         sections: list[str] | None = None,
         detail: bool = False,
+        brief: bool = False,
     ) -> IntroResult:
-        """Call this first. Who the owner is, the kinds by group, and how to find the parent to write under.
-        `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read it before
-        a kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields.
-        `sections` picks parts; `detail` says more. An absent key is empty.
+        """Call this first: the owner, the kinds, and the parent to write under.
+        `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read before
+        a kind's first create. A list sends a shared rule once; `omit_base` drops shared fields; `brief` keeps
+        only fields and rules. `sections` picks parts; `detail` says more. Absent means empty.
         """
         named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
         if named:
@@ -96,7 +97,8 @@ class MetaRouter(verb.Router):
             call = current_call()
             cli = call is None or call.principal == CLI_PRINCIPAL  # a terminal reads a route as a command, an agent as a call
             found = [
-                discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base, sent=sent, cli=cli) for k in named
+                discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base, sent=sent, cli=cli, brief=brief)
+                for k in named
             ]
             # One kind named as a string is `kind`; a list, even of one, is `kinds` in its order.
             return IntroResult(kinds=found) if isinstance(kind, list) else IntroResult(kind=found[0])
@@ -159,8 +161,8 @@ class MetaRouter(verb.Router):
         suggestion: str | None = None,
         kind: str = "ux",
     ) -> FeedbackResult:
-        """Report friction: a tool or response that was unhandy, confusing or missing. `situation`: what you were doing;
-        `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap or confusion.
+        """Report friction: a tool or reply that was unhandy, confusing or missing. `situation`: what you were doing;
+        `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap, confusion.
         """
         if self._feedback is None:  # unwired unit context — nothing to persist
             msg = "feedback store is not wired on this MetaRouter"

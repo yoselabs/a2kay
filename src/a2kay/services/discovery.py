@@ -249,6 +249,7 @@ def kind_structure(
     omit_base: bool = False,
     sent: set[str] | None = None,
     cli: bool = False,
+    brief: bool = False,
 ) -> KindStructure:
     """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
 
@@ -265,6 +266,9 @@ def kind_structure(
     in it is left out here, and the ones this kind adds are put in it (a2kay-wl94.4).
 
     ``routes`` are the calls the kind declares, spelled for the caller: a terminal reads ``cli``.
+
+    ``brief`` keeps the fields and the rules (id, body, conditions, ``must``, unique, the constitution slice)
+    and leaves out the prose around them: when to use, guidance, relatives, aspects, routes, placement.
     """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
@@ -272,7 +276,7 @@ def kind_structure(
         item = inline[kind]
         holders = sorted(s.name for s in schemas.values() for f in s.fields if f.node_kind == kind)
         fields = [field_definition(f) for f in item.fields]
-        return KindStructure(kind=kind, when_to_use=item.when_to_use, fields=fields, inline_in=holders or None)
+        return KindStructure(kind=kind, when_to_use="" if brief else item.when_to_use, fields=fields, inline_in=holders or None)
     schema = require_type(schemas, kind)
     parents = [KindLink(kind=p, when_to_use=schemas[p].when_to_use if p in schemas else "") for p in sorted(schema.parents)]
     children = [KindLink(kind=child, when_to_use=schemas[child].when_to_use) for child in children_of(kind, schemas.values())]
@@ -280,7 +284,11 @@ def kind_structure(
     if sent is not None:
         scoped = [body for body in scoped if body not in sent]
         sent.update(scoped)
-    return KindStructure(
+    attach = None if omit_base or brief else ATTACH_RULE
+    if attach is not None and sent is not None:  # the attach shape is the same for every kind: said once per call
+        attach = None if ATTACH_RULE in sent else attach
+        sent.add(ATTACH_RULE)
+    full = KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,
         guidance=" ".join(schema.guidance.split()) or None,
@@ -291,7 +299,7 @@ def kind_structure(
         rules=condition_rules(schema) or None,
         must=must_lines(schema) or None,
         unique=list(schema.unique) or None,
-        attach=None if omit_base else ATTACH_RULE,
+        attach=attach,
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
         fields=[
@@ -308,6 +316,18 @@ def kind_structure(
         or None,
         constitution="\n\n".join(scoped) or None,
         routes=[Route(ask=r.ask, call=cli_call(r) if cli else mcp_call(r)) for r in schema.routes] or None,
+    )
+    if not brief:
+        return full
+    return KindStructure(
+        kind=kind,
+        id=full.id,
+        body=full.body,
+        rules=full.rules,
+        must=full.must,
+        unique=full.unique,
+        fields=full.fields,
+        constitution=full.constitution,
     )
 
 

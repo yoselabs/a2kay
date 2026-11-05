@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import BaseModel
 
+from a2kay.core import constitution as constitution_mod
 from a2kay.core.call_context import Call, entered
 from a2kay.core.schema import EntityType
 from a2kay.core.sensitivity import FULL
@@ -406,3 +407,54 @@ def test_intro_kind_states_what_provenance_needs(tmp_path: Path) -> None:
         "at least one of derived_from, source_lost",
         "at most one of derived_from, source_lost",
     ]
+
+
+# --- a2kay-ba8o.50: intro says each thing once, and `brief` says only fields and rules ----------
+
+_NINE = ["conversation", "doc", "observation", "assessment", "decision", "question", "source", "project", "research"]
+_SAID_ONCE_SKIP = {"when_to_use", "id", "ask", "call"}  # a kind's own one-liner, and a route, may echo a neighbour's
+
+
+def _paragraphs(node: object, out: list[str] | None = None, key: str = "") -> list[str]:
+    out = [] if out is None else out
+    if isinstance(node, str) and key not in _SAID_ONCE_SKIP:
+        out.extend(" ".join(p.split()) for p in node.split("\n\n") if p.strip())
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            _paragraphs(v, out, k)
+    elif isinstance(node, list):
+        for v in node:
+            _paragraphs(v, out, key)
+    return out
+
+
+def test_no_paragraph_appears_twice_in_one_intro_result_even_when_the_vault_file_copies_the_kernel(tmp_path: Path) -> None:
+    meta, _e, layout, *_ = _setup(tmp_path)
+    kernel = constitution_mod.plugin_rules(("kernel",))
+    layout.constitution_path.write_text(
+        "\n\n".join(f"## {scope}\n\n{body}" for scope, body in kernel.sections.items()),  # the vault repeats the kernel's rules
+        encoding="utf-8",
+    )
+    for named in (_NINE, ["conversation"]):
+        out = run(meta.intro(kind=named))
+        said = _paragraphs(out.model_dump(exclude_none=True))
+        assert [p for p in said if len(p) > 60 and said.count(p) > 1] == []
+
+
+def test_the_nine_kinds_a_filing_session_reads_fit_in_a_size_pin(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    full = len(run(meta.intro(kind=_NINE)).model_dump_json(exclude_none=True).encode())
+    brief = len(run(meta.intro(kind=_NINE, brief=True)).model_dump_json(exclude_none=True).encode())
+    assert full < 29_500, full
+    assert brief < 21_000 and brief < full, brief
+
+
+def test_brief_is_fields_and_rules_only(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    kind = run(meta.intro(kind="observation", brief=True)).kind
+    assert kind is not None and kind.fields and kind.constitution and kind.body is not None
+    assert kind.when_to_use == "" and kind.guidance is None
+    assert kind.parents is None and kind.children is None and kind.routes is None and kind.attach is None
+    whole = run(meta.intro(kind="observation")).kind
+    assert whole is not None and whole.guidance and whole.when_to_use
+    assert [f.name for f in kind.fields] == [f.name for f in whole.fields]

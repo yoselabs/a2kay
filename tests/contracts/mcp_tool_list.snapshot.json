@@ -148,7 +148,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]` names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is removed, and the result names the entities touched. History keeps it. `items` (up to 100 of `ref`, `version`): many in one commit; `force` beside it is the default.",
+  "description": "Delete an entity. Refused while it holds children (move them first), or a `[[link]]` names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is removed; the result names the entities touched. `items` (up to 100 of `ref`, `version`): many in one commit; `force` beside it is the default.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -185,7 +185,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Report friction: a tool or response that was unhandy, confusing or missing. `situation`: what you were doing; `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap or confusion.",
+  "description": "Report friction: a tool or reply that was unhandy, confusing or missing. `situation`: what you were doing; `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap, confusion.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -354,10 +354,14 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Call this first. Who the owner is, the kinds by group, and how to find the parent to write under. `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read it before a kind's first create. A list sends a shared rule once; `omit_base` also drops the shared fields. `sections` picks parts; `detail` says more. An absent key is empty.",
+  "description": "Call this first: the owner, the kinds, and the parent to write under. `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read before a kind's first create. A list sends a shared rule once; `omit_base` drops shared fields; `brief` keeps only fields and rules. `sections` picks parts; `detail` says more. Absent means empty.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
+    "brief": {
+     "default": false,
+     "type": "boolean"
+    },
     "detail": {
      "default": false,
      "type": "boolean"

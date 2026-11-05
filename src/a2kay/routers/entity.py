@@ -993,9 +993,9 @@ class EntityRouter(EntityHelpers, verb.Router):
     async def delete(
         self, *, ref: str | None = None, version: str | None = None, force: bool = False, items: list[dict[str, Any]] | None = None
     ) -> DeleteResult | ChangeBatchResult:
-        """Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]`
+        """Delete an entity. Refused while it holds children (move them first), or a `[[link]]`
         names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is
-        removed, and the result names the entities touched. History keeps it. `items` (up to 100 of `ref`,
+        removed; the result names the entities touched. `items` (up to 100 of `ref`,
         `version`): many in one commit; `force` beside it is the default.
         """
         if items is not None:

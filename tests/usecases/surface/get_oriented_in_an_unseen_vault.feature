@@ -93,6 +93,19 @@ Feature: Get oriented in a vault I have never seen
     And the result field "kinds.1.constitution" is not set
     And the result field "kinds.2.constitution" does not contain "Decompose only on reference"
 
+  @bug:a2kay-ba8o.50
+  Scenario: A brief intro of kinds carries their fields and rules, not the prose around them
+    When the agent calls "intro" with:
+      """
+      {"kind": ["observation", "decision"], "brief": true}
+      """
+    Then the result field "kinds.0.fields.*.name" contains "nature"
+    And the result field "kinds.0.constitution" is set
+    And the result field "kinds.0.guidance" is not set
+    And the result field "kinds.0.children" is not set
+    And the result field "kinds.1.attach" is not set
+    And the result is under 7000 bytes
+
   Scenario: A vault with no owner profile says so and how to make one
     When the agent calls "intro" with:
       """
