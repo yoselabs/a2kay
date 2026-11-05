@@ -33,6 +33,33 @@ Feature: Read an attachment as Markdown
     Then the first result is "source/pier-brief"
     And the result field "items.0.passages.0.attachment" is "pier-brief.html"
 
+  @bug:a2kay-ba8o.42
+  Scenario Outline: The version an agent holds from before the projection job ran is still accepted after it
+    Given a local file "harbor-notes.txt" containing:
+      """
+      Berth five is closed.
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "source", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
+      """
+    Given the agent has read "source/pier-brief"
+    When the job "project-attachment" runs with:
+      """
+      {"node_uris": ["kay://entity/source/pier-brief"]}
+      """
+    And the agent calls "<verb>" with:
+      """
+      <arguments>
+      """
+    Then the result field "ref" is "source/pier-brief"
+
+    Examples:
+      | verb   | arguments                                                                                    |
+      | update | {"ref": "source/pier-brief", "version": "$version_read", "title": "Pier brief, May"}   |
+      | update | {"ref": "source/pier-brief", "version": "$version_read", "attach": "harbor-notes.txt"}       |
+      | delete | {"ref": "source/pier-brief", "version": "$version_read"}                                     |
+
   Scenario: Before the job has run, reading the attachment as text says its projection is pending
     When the agent calls "create" with:
       """

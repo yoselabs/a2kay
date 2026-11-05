@@ -25,7 +25,7 @@ a2kay keeps the partial-read token and turns the shelf's ``StaleVersionError`` i
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import any_frontmatter
 from any_frontmatter import (
@@ -49,19 +49,37 @@ if TYPE_CHECKING:
 SHORT = 8
 
 
+def _blind(frontmatter: Mapping[str, Any]) -> Mapping[str, Any]:
+    """``frontmatter`` without the projection state of its attachments.
+
+    A projection is written by the server seconds after the write that attached the file, so a
+    version that counted it would be stale the moment the caller got it: the first write sent with
+    the version a create returned always conflicted. What a version names is what an agent wrote."""
+    held = frontmatter.get("attachments")
+    if not isinstance(held, list):
+        return frontmatter
+    kept = [{k: v for k, v in e.items() if k != "projection"} if isinstance(e, dict) else e for e in cast("list[object]", held)]
+    return {**frontmatter, "attachments": kept}
+
+
+def _full(doc: Document) -> str:
+    """The shelf's whole hash of ``doc`` as it is on disk: projection state included."""
+    return any_frontmatter.compute_version(doc)
+
+
 def compute_version(doc: Document) -> str:
-    """The version of ``doc``: the first :data:`SHORT` hex of the shelf's hash."""
-    return any_frontmatter.compute_version(doc)[:SHORT]
+    """The version of ``doc``: the first :data:`SHORT` hex of the shelf's hash of what an agent wrote."""
+    return version_of(doc.frontmatter, doc.body)
 
 
 def version_of(frontmatter: Mapping[str, Any], body: str) -> str:
     """The version of a frontmatter mapping plus a body: :data:`SHORT` hex."""
-    return any_frontmatter.version_of(frontmatter, body)[:SHORT]
+    return any_frontmatter.version_of(_blind(frontmatter), body)[:SHORT]
 
 
 def version_of_file(path: Path) -> str:
     """The version of the file at ``path``: :data:`SHORT` hex."""
-    return any_frontmatter.version_of_file(path)[:SHORT]
+    return compute_version(any_frontmatter.read(path))
 
 
 def version_of_text(text: str) -> str:
@@ -75,11 +93,11 @@ def _expected(path: Path, given: str) -> str:
     a value no hash equals, so it fails the check like any stale version."""
     if len(given) == SHORT:
         try:
-            current = any_frontmatter.version_of_file(path)
+            doc = any_frontmatter.read(path)
         except FileNotFoundError:
             return f"!{given}"
-        if current[:SHORT] == given:
-            return current
+        if compute_version(doc) == given:
+            return _full(doc)
     return f"!{given}"
 
 
@@ -113,10 +131,13 @@ def split_partial(version: str) -> tuple[str, bool]:
     return version, False
 
 
-def _conflict(exc: StaleVersionError) -> VersionConflictError:
+def _conflict(exc: StaleVersionError, path: Path) -> VersionConflictError:
     """The one place the shelf's stale version becomes a2kay's ``version_conflict``."""
     expected = exc.expected.removeprefix("!")
-    actual = exc.actual[:SHORT] if exc.actual is not None else None
+    try:
+        actual = version_of_file(path) if exc.actual is not None else None
+    except FileNotFoundError:
+        actual = None
     return VersionConflictError(str(exc), details={"expected": expected, "actual": actual})
 
 
@@ -133,7 +154,7 @@ def check_precondition(path: Path, if_version: str | None, *, force: bool = Fals
     try:
         any_frontmatter.check_version(path, _expected(path, if_version))
     except StaleVersionError as exc:
-        raise _conflict(exc) from exc
+        raise _conflict(exc, path) from exc
 
 
 def write_with_precondition(
@@ -154,7 +175,7 @@ def write_with_precondition(
         expected = None if force or if_version is None else _expected(path, if_version)
         return write_checked(path, merge=merge, expected=expected, retries=retries)
     except StaleVersionError as exc:
-        raise _conflict(exc) from exc
+        raise _conflict(exc, path) from exc
 
 
 __all__ = [

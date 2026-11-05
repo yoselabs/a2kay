@@ -74,3 +74,16 @@ def test_a_version_is_8_hex_and_a_write_accepts_only_that_short_form(tmp_path: P
         check_precondition(path, full)
     check_precondition(path, short)
     write_with_precondition(path, merge=lambda cur: cur, if_version=short)
+
+
+def test_a_projection_changes_the_file_but_not_its_version(tmp_path: Path) -> None:
+    path = tmp_path / "e.md"
+    pending = {"name": "a.pdf", "sha256": "ab", "projection": {"status": "pending"}}
+    frontmatter_io.write(path, _doc({"id": "1", "attachments": [pending]}))
+    held = version_of_file(path)
+    done = {**pending, "projection": {"status": "done", "file": "a.pdf.md"}}
+    frontmatter_io.write(path, _doc({"id": "1", "attachments": [done]}))
+    assert version_of_file(path) == held
+    check_precondition(path, held)  # accepted: the projection is not what the caller wrote
+    frontmatter_io.write(path, _doc({"id": "2", "attachments": [done]}))
+    assert version_of_file(path) != held
