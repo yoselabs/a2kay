@@ -6,11 +6,13 @@ mcp-feedback r3 §5, r5: the server read any file it could, so one prompt-inject
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.services.files import attachments
 from a2kay.wire.models import Attach
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -134,3 +136,22 @@ def test_a_file_outside_the_default_folders_is_refused(home_c: Components, tmp_p
     with pytest.raises(InvalidArgumentError) as err:
         _inbox(home_c, f)
     assert "attachment_path_not_allowed" in str(err.value)
+
+
+# --- the agents' scratchpads (a2kay-mfzm) -----------------------------------------------------
+
+
+def test_a_scratchpad_is_a_root_and_the_refusal_names_it(c: Components, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pad = tmp_path / "claude-1" / "-proj" / "sess" / "scratchpad"
+    pad.mkdir(parents=True)
+    monkeypatch.setenv("A2KAY_ATTACH_SCRATCH_GLOBS", str(tmp_path / "claude-*" / "*" / "*" / "scratchpad"))
+    (pad / "a.txt").write_text("x")
+    assert _inbox(c, pad / "a.txt").ref.startswith("inbox/")
+    (tmp_path / "claude-1" / "-proj" / "sess" / "other.txt").write_text("x")  # beside the pad, not in it
+    with pytest.raises(InvalidArgumentError) as err:
+        _inbox(c, tmp_path / "claude-1" / "-proj" / "sess" / "other.txt")
+    assert str(pad.resolve()) in str(err.value.details)
+
+
+def test_the_default_scratchpad_pattern_is_claude_codes_and_not_all_of_tmp() -> None:
+    assert (f"/tmp/claude-{os.getuid()}/*/*/scratchpad",) == attachments._DEFAULT_SCRATCH_GLOBS  # noqa: S108

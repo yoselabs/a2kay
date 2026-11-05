@@ -188,6 +188,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{inbox} inbox folder is set` | implemented | sets, or unsets, the inbox folder the `adopt-inbox` job reads |
 | `a supervised server that {behaviour}` | implemented | the menu-bar supervisor over a fake child, a fake probe and the injected clock |
 | `a local file "{name}" outside the attach folders containing:` + docstring | implemented | a desk-side file in a folder the attach guard refuses |
+| `a local file "{name}" in an agent scratchpad containing:` + docstring | implemented | a file in a Claude-Code-shaped session scratchpad beside the desk; the scratchpad pattern is the only thing that allows it |
 | `a local file "{name}" of {size}` | implemented | a generated desk file: numbered lines from a template, or random bytes |
 
 ## Given or When: changes to the world, before or during the scenario

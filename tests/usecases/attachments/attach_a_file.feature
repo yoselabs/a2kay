@@ -58,6 +58,27 @@ Feature: Attach a file
     And the refusal field "message" contains "attachment_path_not_allowed"
     And "project/7" has 0 attachments
 
+  @bug:a2kay-mfzm
+  Scenario: A file in the agent's own scratchpad is attached with no copy step
+    Given a local file "screen.txt" in an agent scratchpad containing:
+      """
+      Error banner: quota exceeded.
+      """
+    When the agent attaches "screen.txt" to "project/7"
+    Then "project/7" has attachment "screen.txt" of type "text/plain"
+
+  @bug:a2kay-mfzm
+  Scenario: A file in the agent's scratchpad is also read as the body of a note
+    Given a local file "brief.md" in an agent scratchpad containing:
+      """
+      Scratch notes.
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "body_file": "brief.md"}
+      """
+    Then the entity "project/7" field "body" contains "Scratch notes."
+
   Scenario: A .jsonl transcript attaches as newline-delimited JSON and reads back as text
     Given a local file "standup.jsonl" containing:
       """

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from pytest_bdd import given, parsers, when
 
-from a2kay.services.files.attachments import ATTACH_DIRS_ENV
+from a2kay.services.files.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from a2kay.services.search import chunk, embed
 from a2kay.services.search import index as search_index
 from tests._vault import install_fixture_plugin
@@ -200,6 +200,17 @@ def _outside_file(agent: Agent, name: str, docstring: str) -> None:
     path = agent.elsewhere / name
     path.write_text(docstring + "\n")
     agent.local_paths[name] = path
+
+
+@given(parsers.parse('a local file "{name}" in an agent scratchpad containing:'))
+def _scratchpad_file(agent: Agent, name: str, docstring: str) -> None:
+    # An agent's session scratch folder, beside the desk: only its pattern lets the server read it.
+    pad = agent.elsewhere / "claude-1000" / "-home-agent-project" / "d769deaf-session" / "scratchpad"
+    pad.mkdir(parents=True)
+    agent.monkeypatch.setenv(ATTACH_DIRS_ENV, str(agent.files))
+    agent.monkeypatch.setenv(ATTACH_SCRATCH_GLOBS_ENV, str(agent.elsewhere / "claude-*" / "*" / "*" / "scratchpad"))
+    (pad / name).write_text(docstring + "\n")
+    agent.local_paths[name] = pad / name
 
 
 @given(parsers.re(r'a local file "(?P<name>[^"]+)" of (?P<count>\d+) lines like "(?P<template>[^"]+)"'))
