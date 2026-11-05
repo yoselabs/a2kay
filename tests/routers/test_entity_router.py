@@ -59,16 +59,15 @@ def test_create_research_seeds_a_dated_timeline_entry(vault: Vault) -> None:
     assert created_date in timeline_text
 
 
-def test_create_rejects_a_title_passed_in_fields(vault: Vault) -> None:
-    """`title` is its own argument; a `title` inside `fields` is a loud, immediate error
-    rather than one of the two silently winning (mcp-wire-v2 entity-crud)."""
-    router, layout = vault.entity_router(), vault.layout
+def test_create_takes_a_title_inside_fields_and_refuses_two_that_differ(vault: Vault) -> None:
+    """`title` beside `fields` or inside them is one thing; sent twice and different, neither silently wins."""
+    router = vault.entity_router()
+    run(router.create(type_="project", id_="137", fields={"title": "Example"}, body="Notes.\n"))
+    assert run(router.read(ref="project/137")).title == "Example"
     with pytest.raises(A2KayError) as exc:
-        run(router.create(type_="project", id_="137", title="Example", fields={"title": "Oops"}, body="Notes.\n"))
+        run(router.create(type_="project", id_="138", title="Example", fields={"title": "Oops"}, body="Notes.\n"))
     assert exc.value.code == "invalid_argument"
-    assert exc.value.details["argument"] == "fields"
-    assert "title" in exc.value.details["value"]
-    assert not (layout.vault_root / "Projects").exists()
+    assert exc.value.details["argument"] == "title"
 
 
 def test_create_id_collision_fails(vault: Vault) -> None:

@@ -68,7 +68,7 @@ from a2kay.core.write_plan import create_fields, members, own_keys, plan_update
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, read_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
-from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets
+from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets, split_title
 from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
@@ -316,7 +316,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         self,
         *,
         type_: str,
-        title: str,
+        title: str | None = None,
         id_: str | None = None,
         parent: str | None = None,
         fields: dict[str, Any] | None = None,
@@ -373,6 +373,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 single=(title, id_, body, body_file, transcript),
                 candidates=candidates,
             )
+        title, fields = split_title(title, fields)
         if type_ is None or title is None:
             msg = "invalid_argument: create takes `type` and `title`, or `items`"
             raise InvalidArgumentError(msg, details={"argument": "type" if type_ is None else "title"})

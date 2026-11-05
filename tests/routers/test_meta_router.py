@@ -338,8 +338,9 @@ def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
 #: kind (observation, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
 #: more rule section, and a kind past it says too much for one read. ADR 0055 spent it: observation
 #: carries its five tests (`## nature`) and its new fields at 5,044 B, after the document and inbox
-#: rules moved off `strength` to the fields only those kinds declare.
-_KIND_BUDGET = 5_120
+#: rules moved off `strength` to the fields only those kinds declare. ba8o.1 spent 80 B more: every
+#: kind that enforces excerpts lists `no_excerpt` beside `excerpts`, instead of a refusal naming it.
+_KIND_BUDGET = 5_200
 
 
 def test_every_kinds_contract_fits_its_budget(tmp_path: Path) -> None:

@@ -397,8 +397,9 @@ def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None)
 
 
 #: Escape fields a refusal names at the moment they are needed (``shadows``, ADR 0072): every kind has
-#: them, no kind's contract spends bytes on them (the per-kind budget is 5,120 B).
-ESCAPE_FIELDS = frozenset({"shadows", "no_excerpt"})
+#: them, no kind's contract spends bytes on them (the per-kind budget is 5,120 B). ``no_excerpt`` is not one: only the kinds that
+#: enforce excerpts declare it, and their contract lists it beside ``excerpts``.
+ESCAPE_FIELDS = frozenset({"shadows"})
 
 #: Where an inherited field comes from: the core ``base`` definition every kind inherits.
 _BASE = "base"

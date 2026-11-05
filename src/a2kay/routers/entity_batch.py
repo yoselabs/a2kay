@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from a2kay.core.typed_errors import A2KayError, DependencyFailedError, InvalidArgumentError
+from a2kay.routers.entity_args import split_title
 from a2kay.wire.models import Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ class _Item(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     type_: str | None = Field(default=None, alias="type")
-    title: str
+    title: str | None = None
     id_: str | None = Field(default=None, alias="id")
     parent: str | None = None
     fields: dict[str, Any] | None = None
@@ -242,6 +243,13 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
         item = _Item.model_validate(raw)
     except ValidationError as exc:
         return Step(index=index, refusal=invalid(f"items[{index}]", exc))
+    try:
+        title, own = split_title(item.title, item.fields)
+    except InvalidArgumentError as exc:
+        return Step(index=index, ref_as=item.ref_as, refusal=exc)
+    if title is None:
+        msg = f"invalid_argument: items[{index}].title field required"
+        return Step(index=index, ref_as=item.ref_as, refusal=InvalidArgumentError(msg, details={"argument": f"items[{index}].title"}))
     kind = item.type_ or shared.type_
     if kind is None:
         msg = f"invalid_argument: items[{index}] has no type, and the call names none"
@@ -250,7 +258,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     # A default that names the item itself is for the others: a parent's children, a source's claims.
     mine = {item.ref_as} if item.ref_as is not None else set()
     fields = {k: v for k, v in (shared.fields or {}).items() if k in takes and not mine & set(_names_in(v))}
-    for key, value in (item.fields or {}).items():
+    for key, value in (own or {}).items():
         if value is None:
             fields.pop(key, None)
         else:
@@ -261,7 +269,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     attach = item.attach if "attach" in item.model_fields_set else shared.attach
     create: dict[str, Any] = {
         "type_": kind,
-        "title": item.title,
+        "title": title,
         "id_": item.id_,
         "parent": parent,
         "fields": fields,

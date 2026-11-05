@@ -401,14 +401,25 @@ def valid_names(schema: EntityType, key: str) -> list[str]:
     return [*(f.name for f in schema.fields if not f.inherited and not f.aspects), *aspect]
 
 
+def _taken_by(key: str, kinds: Collection[EntityType]) -> str:
+    """``; kinds that take it: a, b`` for the kinds that declare ``key``, else nothing."""
+    names = sorted(k.name for k in kinds if any(f.name == key and not f.inherited for f in k.fields))
+    return f"; kinds that take {key}: {', '.join(names)}" if names else ""
+
+
 def _check_undeclared_fields(
-    schema: EntityType, frontmatter: dict[str, Any], child_kinds: Collection[str], installed: Collection[str] | None = None
+    schema: EntityType,
+    frontmatter: dict[str, Any],
+    child_kinds: Collection[str],
+    installed: Collection[str] | None = None,
+    kinds: Collection[EntityType] = (),
 ) -> list[Finding]:
     """A key that is no field of the kind and no key the server owns (strict-kind-fields).
 
     A key named after a child kind is ``relation_as_field``'s finding, not this one. A prefixed
     key of a plugin that is not installed is kept data (:func:`~a2kay.core.aspects.removed_keys`),
     not an undeclared field; ``installed`` of ``None`` is a caller that does not know the plugins.
+    A key some other kind declares says which (``kinds``), so ``no_excerpt`` on a note is not a dead end.
     """
     # `base` is read here too, not only merged by the store: a schema built by hand
     # (a test, a register payload) has not been through `OntologyStore.load`.
@@ -417,7 +428,7 @@ def _check_undeclared_fields(
     return [
         Finding(
             "undeclared_field",
-            f"{key}: {schema.name} declares no such field — declare it in the kind or leave it out",
+            f"{key}: {schema.name} declares no such field — declare it in the kind or leave it out{_taken_by(key, kinds)}",
             field=key,
             facts={"allowed": valid_names(schema, key)},
         )
@@ -1075,7 +1086,7 @@ class ValidationService:
             *_check_body_policy(schema, frontmatter, body),
             *_check_one_of(schema, frontmatter),
             *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
-            *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins()),
+            *_check_undeclared_fields(schema, frontmatter, child_kinds, self.installed_plugins(), self._schemas.values()),
             *_check_conditions(schema, frontmatter, body),
             *_check_exactly_one(schema, frontmatter),
             *_check_any_of(schema, frontmatter),

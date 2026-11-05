@@ -65,6 +65,19 @@ class Patch:
     removing: dict[str, Any]
 
 
+def split_title(title: str | None, fields: Mapping[str, Any] | None) -> tuple[str | None, dict[str, Any] | None]:
+    """A create's title wherever it was sent, and ``fields`` without it: beside ``fields`` or inside, both
+    spellings of one thing. Sent twice and different, it is refused; the call does not pick one."""
+    if fields is None or "title" not in fields:
+        return title, None if fields is None else dict(fields)
+    inner = fields["title"]
+    rest = {k: v for k, v in fields.items() if k != "title"}
+    if title is not None and inner != title:
+        msg = f"invalid_argument: title is given twice and differs ({title!r} beside fields, {inner!r} in fields); send it once"
+        raise InvalidArgumentError(msg, details={"argument": "title", "value": [title, inner]})
+    return (inner if isinstance(inner, str) else title), (rest if isinstance(inner, str) else dict(fields))
+
+
 def create_args(
     *,
     title: str,

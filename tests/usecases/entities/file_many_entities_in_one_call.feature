@@ -258,3 +258,28 @@ Feature: File many entities in one call
     And the result field "results.0.warnings" is not set
     And the result field "results.1.warnings" is not set
     And the result field "results.2.warnings" is not set
+
+  @bug:a2kay-ba8o.49
+  Scenario: A title is accepted beside the fields or inside them, in create and in an item, and two that differ are refused
+    When the agent calls "create" with:
+      """
+      {"type": "note", "fields": {"title": "Quay lamp notes"}, "body": "The lamp flickers.\n"}
+      """
+    Then the result field "ref" is "note/quay-lamp-notes"
+    When the agent calls "create" with:
+      """
+      {"type": "note", "title": "Quay lamp notes again", "fields": {"title": "Quay lamp notes again"}, "body": "The lamp flickers.\n"}
+      """
+    Then the result field "ref" is "note/quay-lamp-notes-again"
+    When the agent calls "create" with:
+      """
+      {"type": "note", "title": "One title", "fields": {"title": "Another title"}, "body": "The lamp flickers.\n"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "given twice and differs"
+    When the agent calls "create" with:
+      """
+      {"type": "note", "items": [{"fields": {"title": "Pier lamp notes"}, "body": "Dim.\n"}, {"title": "A", "fields": {"title": "B"}, "body": "Dim.\n"}]}
+      """
+    Then the result field "results.0.ref" is "note/pier-lamp-notes"
+    And the result field "results.1.message" contains "given twice and differs"

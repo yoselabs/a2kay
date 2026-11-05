@@ -7,8 +7,7 @@ file_pattern: "{parent_path}/observations/{yyyy}/{mm}/{slug}.md"
 root_pattern: "Observations/{yyyy}/{mm}/{slug}.md"
 when_to_use: "Dated and attributed: what was said, done or measured, true even if the words were wrong."
 guidance: >-
-  Body: Observed (its words), Why it matters, Caveats. `attributed_to`: who spoke or measured.
-  `excerpts` `at`: 1:02:33, #12, p.3.
+  Body: Observed, Why it matters, Caveats. `excerpts` `at`: 1:02:33, #12, p.3.
 shape: leaf
 time: date
 summary: [date, nature, strength, status]

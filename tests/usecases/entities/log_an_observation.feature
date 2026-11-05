@@ -585,6 +585,34 @@ Feature: Log an observation
       | assessment | "confidence": "high"               |
       | option     | "status": "proposed"               |
 
+  @bug:a2kay-ba8o.1
+  Scenario Outline: intro names the excerpt fields of every kind that enforces them, with the shape of an excerpt and the reasons
+    When the agent calls "intro" with:
+      """
+      {"kind": "<kind>"}
+      """
+    Then the result matches:
+      """
+      {"kind": {"fields": [{"name": "excerpts", "fields": [{"name": "record"}, {"name": "at"}, {"name": "quote"}]}, {"name": "no_excerpt", "enum": ["not_quotable", "translated", "paraphrased", "source_unavailable"]}]}}
+      """
+
+    Examples:
+      | kind        |
+      | observation |
+      | decision    |
+      | question    |
+      | assessment  |
+      | option      |
+
+  @bug:a2kay-ba8o.49
+  Scenario: A kind that does not take no_excerpt is refused with the kinds that do
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Gauge call", "fields": {"started_at": "2026-10-09T09:00:00Z", "no_excerpt": "paraphrased"}, "body": "## Summary\nGauge 3 is high.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "kinds that take no_excerpt: assessment, decision, observation, option, question"
+
   @bug:a2kay-6x01.28
   Scenario: A citation an update adds is refused without an excerpt, in update and in a batch of updates, and an old gap is not the update's to answer for
     Given a local file "gauge-call.transcript.md" containing:
