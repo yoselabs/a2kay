@@ -12,7 +12,9 @@ from typing import TYPE_CHECKING
 from rapidfuzz import fuzz, process
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
+
+    from a2kay.services.graph_store import Node
 
 #: Most suggestions offered.
 LIMIT = 3
@@ -34,4 +36,22 @@ def closest(text: str, choices: Mapping[str, str], *, limit: int = LIMIT) -> lis
     return [(key, round(score / 100.0, 3)) for _label, score, key in matches if score >= CUTOFF]
 
 
-__all__ = ["CUTOFF", "LIMIT", "closest"]
+#: Shortest id tail that is matched as a suffix: a shorter one ends too many ids to say anything.
+MIN_SUFFIX = 3
+
+
+def by_id_suffix(text: str, nodes: Iterable[Node], *, limit: int = LIMIT) -> list[Node]:
+    """The ``nodes`` whose id is the last segment of ``text`` or ends with it, the nearest first.
+
+    A ref or a placement path that names nothing often ends in the id of what was meant
+    (``person/robin/docs/rota`` for ``doc/harbor-rota``). An id equal to the tail ranks first, then
+    the shortest id that ends with it (the least extra), then by ref, so the order is stable.
+    """
+    tail = text.strip().rsplit("/", maxsplit=1)[-1].lower()
+    if len(tail) < MIN_SUFFIX:
+        return []
+    hits = [n for n in nodes if n.id.lower().endswith(tail)]
+    return sorted(hits, key=lambda n: (n.id.lower() != tail, len(n.id), n.anchor))[:limit]
+
+
+__all__ = ["CUTOFF", "LIMIT", "MIN_SUFFIX", "by_id_suffix", "closest"]

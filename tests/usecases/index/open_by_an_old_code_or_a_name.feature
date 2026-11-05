@@ -102,3 +102,118 @@ Feature: Open an entity by an old code or a name
     Then the result field "ref" is "person/7"
     When the agent reads "profile/me"
     Then the result field "ref" is "profile/me"
+
+  # A doc sits under People/robin/docs/rota.md, but its ref is doc/rota: a path spelling of it
+  # (the parent's type/id, the folders, the id) is an alias of the ref, and a miss lists the
+  # entities whose id ends the way the text does.
+  @bug:a2kay-ba8o.5
+  Scenario Outline: A placement path to a doc is an alias of its ref
+    Given a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
+    And a doc "Harbor rota" with:
+      """
+      {"id": "harbor-rota", "parent": "person/robin"}
+      """
+    When the agent reads "<path>"
+    Then the result field "ref" is "doc/harbor-rota"
+
+    Examples:
+      | path                                 |
+      | person/robin/docs/harbor-rota        |
+      | person/robin/harbor-rota             |
+
+  @bug:a2kay-ba8o.5
+  Scenario: A path under another parent does not resolve
+    Given a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
+    And a doc "Harbor rota" with:
+      """
+      {"id": "harbor-rota", "parent": "person/robin"}
+      """
+    When the agent reads "project/7/docs/harbor-rota"
+    Then the call is refused with "not_found"
+
+  @bug:a2kay-ba8o.5
+  Scenario: The path form addresses the entity in update and delete
+    Given a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
+    And a doc "Harbor rota" with:
+      """
+      {"id": "harbor-rota", "parent": "person/robin"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "person/robin/docs/harbor-rota", "title": "Dock rota"}
+      """
+    Then the entity "doc/harbor-rota" field "title" is "Dock rota"
+    When the agent calls "delete" with:
+      """
+      {"ref": "person/robin/docs/harbor-rota"}
+      """
+    Then "doc/harbor-rota" does not exist
+
+  @bug:a2kay-ba8o.5
+  Scenario: A link field holding the path form binds to the entity
+    Given a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
+    And a project "Dock rebuild" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And an option "Use tide gauges" with:
+      """
+      {"id": "9", "parent": "project/7"}
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"chooses": ["project/7/options/9"], "decided_by": "person/robin"}}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"chooses": [{"ref": "option/9", "title": "Use tide gauges"}]}}
+      """
+
+  @bug:a2kay-ba8o.5
+  Scenario: A miss lists the entities whose id ends like the text, the closest first
+    Given a doc "Harbor rota" with:
+      """
+      {"id": "harbor-rota"}
+      """
+    And a doc "Night rota" with:
+      """
+      {"id": "night-rota"}
+      """
+    And a doc "Immunizations" with:
+      """
+      {"id": "immunizations"}
+      """
+    When the agent reads "person/robin/docs/rota"
+    Then the call is refused with "not_found"
+    And the refusal suggests "doc/night-rota, doc/harbor-rota"
+    And the refusal field "details.candidates.0.ref" is "doc/night-rota"
+
+  @bug:a2kay-ba8o.5
+  Scenario: A title spelled like a path is still read as a name first
+    Given a person "Robin Vale" with:
+      """
+      {"id": "robin"}
+      """
+    And a doc "Harbor rota" with:
+      """
+      {"id": "harbor-rota", "parent": "person/robin"}
+      """
+    And a project "person/robin/harbor-rota" with:
+      """
+      {"id": "60"}
+      """
+    When the agent reads "person/robin/harbor-rota"
+    Then the result field "ref" is "project/60"

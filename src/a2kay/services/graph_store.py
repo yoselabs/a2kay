@@ -48,7 +48,7 @@ from sqlite_sidecar import connect, from_text, to_text, transaction
 
 from a2kay.core import scope as lexical
 from a2kay.core.sensitivity import FULL, Level, level_of
-from a2kay.core.uri import node_keys, resolution_key
+from a2kay.core.uri import canonical_id, node_keys, resolution_key
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
@@ -1551,7 +1551,42 @@ class GraphStore:
         """
         del source_type  # the scope arrives as `kinds`; kept for the RefResolver protocol
         key = resolution_key(link_text)
-        return self._choose(key, self._candidates(key, kinds), scope, {})
+        bound, several = self._choose(key, self._candidates(key, kinds), scope, {})
+        if bound is None and not several:
+            # Nothing answers to the text as a name: it may be a placement path (``person/robin/docs/rota``).
+            along = [u for u in self.along_path(key) if not kinds or u.split("/")[-2] in kinds]
+            return (along[0], []) if len(along) == 1 else (None, [(u, 1.0) for u in along])
+        return bound, several
+
+    @_whole
+    def along_path(self, text: str) -> list[str]:
+        """The uris a placement path spells: ``type/parent/…/id``, the entity ``id`` that sits under ``type/parent``.
+
+        A child is addressed by its own ``type/id``; the path its file sits at names the same entity by
+        the ancestor it hangs from (``person/robin/docs/rota`` is ``doc/rota`` under ``person/robin``) and
+        its id. The folders between are placement, not identity, and are ignored. Fewer than three
+        segments is no path: ``type/id`` is exact and a lone name is a name. Sorted; empty for no match.
+        """
+        parts = text.strip().split("/")
+        if len(parts) < 3 or not all(parts):
+            return []
+        head = resolution_key(f"{parts[0]}/{parts[1]}")
+        rows = self._all("SELECT uri FROM node WHERE id = ? AND derived_from IS NULL ORDER BY uri", [canonical_id(parts[-1])])
+        parents: dict[str, str] = {}
+        found: list[str] = []
+        for (uri,) in rows:
+            ref = anchor_of(uri)
+            seen = {ref}
+            while ref:
+                self._learn_parents([ref], parents)
+                ref = parents.get(ref, "")
+                if ref in seen:
+                    break
+                seen.add(ref)
+                if ref == head:
+                    found.append(uri)
+                    break
+        return found
 
     def _candidates(self, key: str, kinds: Collection[str] | None) -> list[str]:
         sql = "SELECT DISTINCT k.node_uri FROM node_key k"
@@ -1895,6 +1930,7 @@ class GraphReads(Protocol):
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
     def nodes_at_uris(self, uris: Sequence[str], *, visibility: Visibility) -> list[Node]: ...
     def nodes_named(self, text: str, *, visibility: Visibility) -> list[Node]: ...
+    def along_path(self, text: str) -> list[str]: ...
     def recent_nodes(self, *, limit: int, visibility: Visibility) -> list[tuple[Node, str | None]]: ...
     def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
     def query_nodes(

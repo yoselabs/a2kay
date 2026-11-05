@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, ambiguous_ref
 from a2kay.core.uri import EntityURI, parse, parse_anchor
+from a2kay.services.suggest import by_id_suffix
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -49,6 +50,9 @@ def resolve(
     if anchor is not None:
         return anchor
     named = [n for n in graph.nodes_named(stripped, visibility=visibility) if n.derived_from is None]
+    if not named:
+        # No name: a placement path (``person/robin/docs/rota``) is an alias of the ref of the entity it spells.
+        named = [n for n in graph.nodes_at_uris(graph.along_path(stripped), visibility=visibility) if n.derived_from is None]
     bound, several = graph.pick([n.uri for n in named], scope)
     if bound is not None:
         return parse(bound)
@@ -56,8 +60,7 @@ def resolve(
         by_uri = {n.uri: n for n in named}
         candidates = [{"ref": by_uri[u].anchor, "title": by_uri[u].title} for u in several[:CANDIDATES_SHOWN]]
         raise ambiguous_ref(stripped, candidates, argument=argument)
-    msg = f"not_found: no entity answers to {stripped!r}"
-    raise NotFoundError(msg, hint=NOT_FOUND_HINT, details={"ref": stripped})
+    raise _not_found(graph, stripped, visibility)
 
 
 def resolve_existing(
@@ -67,8 +70,18 @@ def resolve_existing(
     found = resolve(graph, text, kinds=kinds, argument=argument, visibility=visibility, scope=scope)
     if graph.get_node(str(found)) is None:
         msg = f"not_found: {found.type}/{found.id}"
-        raise NotFoundError(msg, hint=NOT_FOUND_HINT, details={"ref": f"{found.type}/{found.id}"})
+        raise _not_found(graph, found.anchor, visibility, message=msg)
     return found
+
+
+def _not_found(graph: GraphReads, text: str, visibility: Visibility, *, message: str | None = None) -> NotFoundError:
+    """``not_found`` for ``text``, with the entities whose id ends the way the text does, the nearest first."""
+    near = by_id_suffix(text, [n for n in graph.all_nodes(visibility=visibility) if n.derived_from is None])
+    details: dict[str, object] = {"ref": text}
+    if near:
+        details["candidates"] = [{"ref": n.anchor, "title": n.title} for n in near]
+    msg = message or f"not_found: no entity answers to {text!r}"
+    return NotFoundError(msg, hint=NOT_FOUND_HINT, details=details)
 
 
 def ref_of(uri: str) -> str:
