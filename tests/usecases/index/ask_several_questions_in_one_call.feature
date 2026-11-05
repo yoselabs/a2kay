@@ -117,6 +117,70 @@ Feature: Ask several questions in one call
       | {"cursor": "", "queries": [{"text": "quay"}]}                                                                                                                                                                    | cursor beside queries |
       | {"cursor": "x", "queries": [{"text": "quay"}]}                                                                                                                                                                        | cursor beside queries |
 
+  @bug:a2kay-ba8o.10
+  Scenario Outline: A queries that is not a list of questions is refused with the shape, never run as one unfiltered find
+    When the agent calls "find" with:
+      """
+      <call>
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "queries"
+
+    Examples:
+      | call                                                       |
+      | {"queries": {"text": "quay", "type": "project"}}           |
+      | {"queries": "quay budget"}                                 |
+
+  @bug:a2kay-ba8o.10
+  Scenario Outline: A question that is neither text nor an object refuses the call, naming queries
+    When the agent calls "find" with:
+      """
+      <call>
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "queries"
+
+    Examples:
+      | call                                          |
+      | {"queries": [["tide", "tables"]]}             |
+      | {"queries": ["tide", 7]}                      |
+      | {"queries": [null, {"text": "quay"}]}         |
+
+  @bug:a2kay-ba8o.10
+  Scenario: A question with a key a find does not take refuses itself, naming it, and the others still answer
+    When the agent calls "find" with:
+      """
+      {"queries": [{"text": "quay", "rows_compact": true}, {"text": "quay", "type": "project", "colour": "red"}, {"text": "quay budget"}]}
+      """
+    Then the result field "results.0.code" is "invalid_argument"
+    And the result field "results.0.message" contains "queries[0].rows_compact"
+    And the result field "results.1.message" contains "queries[1].colour"
+    And the result field "results.2.items.0.ref" is "project/9"
+
+  @bug:a2kay-ba8o.27
+  Scenario Outline: A text that reads OR between words is refused with queries, in find and in each question
+    When the agent calls "find" with:
+      """
+      <call>
+      """
+    Then the refusal field "message" contains "queries"
+
+    Examples:
+      | call                                          |
+      | {"text": "Robin OR Sam", "type": "person"}   |
+      | {"text": ["tide tables", "Robin OR Sam"]}     |
+
+  @bug:a2kay-ba8o.27
+  Scenario: A question whose text reads OR is refused for itself, naming queries
+    When the agent calls "find" with:
+      """
+      {"queries": [{"text": "tide OR quay"}, "tide OR quay", {"text": "quay budget"}]}
+      """
+    Then the result field "results.0.code" is "invalid_argument"
+    And the result field "results.0.message" contains "queries"
+    And the result field "results.1.code" is "invalid_argument"
+    And the result field "results.2.items.0.ref" is "project/9"
+
   Scenario: A default that every question trips refuses each question, not the call
     When the agent calls "find" with:
       """

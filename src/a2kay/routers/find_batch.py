@@ -80,7 +80,7 @@ def _ask(index: int, raw: object, shared: Mapping[str, Any]) -> Ask:
     if isinstance(raw, str):
         raw = {"text": raw}
     if not isinstance(raw, Mapping):
-        msg = f"invalid_argument: queries[{index}] is not an object"
+        msg = f'invalid_argument: queries[{index}] is not text or an object; a question is words, or {{"text": words, ...}}'
         return Ask(index, refusal=InvalidArgumentError(msg))
     try:
         question = _Question.model_validate({**shared, **cast("Mapping[str, Any]", raw)})

@@ -59,9 +59,11 @@ def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: 
         ({"text": ""}, "queries[0] has no text"),
         ({"text": "a", "colour": "red"}, "queries[0].colour is not an argument an item takes"),
         ({"text": "a", "limit": "many"}, "queries[0].limit"),
-        (7, "queries[0] is not an object"),
+        (7, "queries[0] is not text or an object"),
+        (["a", "b"], "queries[0] is not text or an object"),
+        (None, "queries[0] is not text or an object"),
     ],
-    ids=["no text", "an empty list", "an empty string", "unknown argument", "wrong type", "not an object"],
+    ids=["no text", "an empty list", "an empty string", "unknown argument", "wrong type", "not an object", "a nested list", "null"],
 )
 def test_a_fault_in_one_question_refuses_that_question(question: Any, message: str) -> None:
     (ask,) = plan([question], {})

@@ -10,6 +10,7 @@ exact-id per ADR 0006.
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
@@ -615,6 +616,10 @@ def _refusal(exc: A2KayError) -> ItemRefusal:
     return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint, details=exc.details or None)
 
 
+#: An upper-case OR between words: an agent's boolean, which text search does not have (a2kay-ba8o.27).
+_READS_OR = re.compile(r"\S\s+OR\s+\S")
+
+
 def _phrasings(text: str | list[str] | None) -> list[str]:
     """``text`` as its phrasings, the question first: stripped, blanks and repeats dropped.
 
@@ -623,6 +628,13 @@ def _phrasings(text: str | list[str] | None) -> list[str]:
         return []
     raw = [text] if isinstance(text, str) else text
     out = list(dict.fromkeys(t.strip() for t in raw if t.strip()))
+    for phrasing in out:
+        if _READS_OR.search(phrasing) and '"' not in phrasing:
+            msg = (
+                f"invalid_argument: text {phrasing!r} reads OR as a word, there is no boolean OR; "
+                'ask each side as its own question: find(queries=["Robin", "Sam"])'
+            )
+            raise InvalidArgumentError(msg, details={"argument": "text"})
     if raw and not out:
         msg = "invalid_argument: text is blank; give words to look for, or leave text out to list by kind, where or links"
         raise InvalidArgumentError(msg, details={"argument": "text"})
