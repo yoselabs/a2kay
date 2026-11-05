@@ -720,3 +720,33 @@ Feature: File a conversation and link the project it was about
       {"ref": "conversation/2026-10-01_08-15-00Z", "transcript": "[08:15:00] robin: Are the cranes booked?\n[12:00:00] sam: Booked for Friday.\n[17:00:00] robin: Thanks.\n[17:05:00] sam: Welcome."}
       """
     Then the result field "changed" is "true"
+
+  @spec:low-trust
+  Scenario: A record an importer files is marked low-trust, and only the owner takes the mark off
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Forwarded vendor mail", "fields": {"trust": "low", "origin": "mail import"}}
+      """
+    Then the entity "source/forwarded-vendor-mail" matches:
+      """
+      {"fields": {"trust": "low"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "inbox", "title": "Imported voice note", "fields": {"trust": "low"}}
+      """
+    Then the entity "inbox/1" matches:
+      """
+      {"fields": {"trust": "low"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "inbox/1", "fields": {"trust": null}, "force": true, "version": "x"}
+      """
+    Then the call is refused with "trust_raise"
+    And the refusal field "hint" contains "owner"
+    When the agent calls "update" with:
+      """
+      {"ref": "inbox/1", "fields": {"trust": "low"}, "force": true, "version": "x"}
+      """
+    Then the result field "changed" is "false"

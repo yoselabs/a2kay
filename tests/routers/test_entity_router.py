@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import A2KayError
+from a2kay.core.call_context import Call, entered
+from a2kay.core.typed_errors import A2KayError, TrustRaiseError
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import decider, latest, run
 from tests._vault import add_timeline_companion
@@ -283,3 +284,17 @@ def test_a_warning_the_write_earned_comes_back_in_the_result(vault: Vault) -> No
     version = run(router.read(ref=made.ref, section="*")).meta.version
     changed = run(router.update(ref=made.ref, version=version, title="Tide log, east berth"))
     assert any(w.startswith("body_policy:") for w in changed.warnings)
+
+
+def test_a_low_trust_mark_is_set_by_anyone_and_removed_only_by_the_owner(vault: Vault) -> None:
+    """An agent may mark a record low-trust; taking the mark off is the owner's (no call context = the owner's CLI)."""
+    router = vault.entity_router()
+    made = run(router.create(type_="inbox", title="Imported page", fields={"trust": "low"}))
+    own = run(router.create(type_="inbox", title="Own notes"))
+    assert run(router.read(ref=made.ref)).fields["trust"] == "low"
+    with entered(Call(principal="mcp")):
+        assert run(router.update(ref=own.ref, version=own.version, fields={"trust": "low"})).changed
+        with pytest.raises(TrustRaiseError):
+            run(router.update(ref=made.ref, version=made.version, fields={"trust": None}))
+    run(router.update(ref=made.ref, version=made.version, fields={"trust": None}))
+    assert "trust" not in run(router.read(ref=made.ref)).fields

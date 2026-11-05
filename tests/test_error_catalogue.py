@@ -55,6 +55,7 @@ CONSUMER = frozenset(
         "consent_limit",
         "reply_too_large",
         "sensitivity_lower",
+        "trust_raise",
     }
 )
 OPERATOR = frozenset(
@@ -128,6 +129,7 @@ def test_the_consumer_subset_is_the_specs() -> None:
         "consent_limit",
         "reply_too_large",
         "sensitivity_lower",
+        "trust_raise",
         "dependency_failed",
         "conflict",
         "index_building",

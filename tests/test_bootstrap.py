@@ -177,7 +177,7 @@ def test_bootstrap_writes_the_owners_constitution_stub_and_copies_no_kernel_rule
     assert layout.constitution_path.read_text(encoding="utf-8") == CONSTITUTION_STUB
     assert constitution.read(layout.constitution_path).is_empty
     shipped = constitution.plugin_rules(["kernel"])
-    assert set(shipped.sections) == {"strength", "evidence", "doc_type", "source_type", "absorbed_into", "nature"}
+    assert set(shipped.sections) == {"strength", "evidence", "doc_type", "source_type", "absorbed_into", "nature", "trust"}
     assert "felt < asserted < reported < documented < measured" in shipped.sections["strength"]
     assert (shipped.global_body or "").startswith("An observation is dated and attributed")
 

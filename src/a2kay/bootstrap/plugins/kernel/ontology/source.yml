@@ -38,3 +38,8 @@ fields:
     type: enum[felt < asserted < reported < documented < measured]
     required: false
     default: reported
+  # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
+  - name: trust
+    type: string
+    required: false
+    enum: [low]

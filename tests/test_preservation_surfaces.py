@@ -134,6 +134,7 @@ _FROZEN_ERROR_TABLE = {
     "ConsentLimitError": ("consent_limit", "policy"),
     "ReplyTooLargeError": ("reply_too_large", "policy"),
     "SensitivityLowerError": ("sensitivity_lower", "policy"),
+    "TrustRaiseError": ("trust_raise", "policy"),
 }
 
 # The envelope keys the agent surface serializes (envelope v2). If a swap changes this

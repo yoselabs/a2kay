@@ -56,6 +56,7 @@ from a2kay.core.typed_errors import (
     ReplyTooLargeError,
     SecretFileNameError,
     SensitivityLowerError,
+    TrustRaiseError,
     ValidationFailedError,
     VersionConflictError,
 )
@@ -1217,6 +1218,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         as high. Raising is always allowed: without this, unmarking would be the way out.
         """
         ref = current.ref.anchor
+        if current.fields.get("trust") == "low" and "trust" in sent and sent["trust"] != "low":
+            msg = f"trust_raise: {ref} is low-trust; an agent cannot take the mark off"
+            raise TrustRaiseError(msg, details={"ref": ref})
         own = rank(parse_level(current.fields.get("sensitivity")))
         if "sensitivity" in sent:
             new_own = 0 if sent["sensitivity"] is None else rank(parse_level(sent["sensitivity"]) or "restricted")

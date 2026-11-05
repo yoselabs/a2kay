@@ -327,6 +327,15 @@ class SensitivityLowerError(A2KayError):
     hint = "only the owner lowers a sensitivity mark, from the a2kay CLI"
 
 
+class TrustRaiseError(A2KayError):
+    """An agent's write would take the ``low`` trust mark off a record an importer filed.
+    ``details``: ``ref``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "trust_raise"
+    hint = "only the owner takes a low-trust mark off, from the a2kay CLI"
+
+
 class InvalidArgumentError(A2KayError, ValueError):
     """A parameter's value is outside its valid set or malformed. ``details``:
     ``argument``, ``allowed`` (when there is a set), ``value`` (when it helps).

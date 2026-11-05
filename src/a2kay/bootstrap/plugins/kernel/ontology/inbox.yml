@@ -4,7 +4,7 @@ id: {type: number}
 file_pattern: "Inbox/{id}-{slug}.md"
 when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."
 guidance: >-
-  Keep what arrived as it arrived. When it is triaged, set `status` and, when it
+  Keep what arrived as it arrived. Triage sets `status` and, when it
   became something, `absorbed_into`.
 shape: leaf
 time: arrived_at
@@ -38,6 +38,11 @@ fields:
   - name: arrived_at
     type: datetime
     required: false
+  # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
+  - name: trust
+    type: string
+    required: false
+    enum: [low]
 conditions:
   - when: {status: absorbed}
     require: [absorbed_into]
