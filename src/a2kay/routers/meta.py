@@ -85,7 +85,7 @@ class MetaRouter(verb.Router):
         detail: bool = False,
         brief: bool = False,
     ) -> IntroResult:
-        """Call this first: the owner, the kinds, and the parent to write under.
+        """Call this first: the owner, the kinds, and find the parent to write under.
         `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read before
         a kind's first create. A list sends a shared rule once; `omit_base` drops shared fields; `brief` keeps
         only fields and rules. `sections` picks parts; `detail` says more. Absent means empty.
