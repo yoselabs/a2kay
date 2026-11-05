@@ -372,11 +372,13 @@ class FindPage(Page[EntityRow]):
     note: str | None = None
     #: The closest titles and aliases to that word, best first, when any is close enough.
     did_you_mean: list[NameGuess] | None = None
+    #: A several-word text that matches nothing: per word, how many items hold it (0: the vault does not know it).
+    words: dict[str, int] | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
         absent = ("next_cursor", "related", "counts", "withheld", "undeclared", "filter", "semantic", "rerank")
-        return _drop_none(handler(self), (*absent, "withheld_kinds", "note", "did_you_mean"))
+        return _drop_none(handler(self), (*absent, "withheld_kinds", "note", "did_you_mean", "words"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword

@@ -59,7 +59,7 @@ def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: 
         ({"text": ""}, "queries[0] has no text"),
         ({"text": "a", "colour": "red"}, "queries[0].colour is not an argument an item takes"),
         ({"text": "a", "limit": "many"}, "queries[0].limit"),
-        ("a", "queries[0] is not an object"),
+        (7, "queries[0] is not an object"),
     ],
     ids=["no text", "an empty list", "an empty string", "unknown argument", "wrong type", "not an object"],
 )
@@ -67,6 +67,20 @@ def test_a_fault_in_one_question_refuses_that_question(question: Any, message: s
     (ask,) = plan([question], {})
     assert ask.refusal is not None
     assert message in str(ask.refusal)
+
+
+def test_a_plain_string_is_a_question_with_that_text() -> None:
+    (ask,) = plan(["tide tables"], {"limit": 2})
+    assert ask.refusal is None
+    assert ask.args["text"] == "tide tables"
+    assert ask.args["limit"] == 2
+    assert ask.args["rows"] == "compact"
+
+
+def test_an_empty_plain_string_is_refused_as_a_question_without_text() -> None:
+    (ask,) = plan([""], {})
+    assert ask.refusal is not None
+    assert "queries[0] has no text" in str(ask.refusal)
 
 
 def test_a_questions_own_values_win_and_rows_are_compact_unless_said() -> None:
@@ -98,7 +112,8 @@ def test_every_question_ranks_as_the_find_of_its_own(tmp_path: Path) -> None:
     for title, body in _VAULT.items():
         run(c.entity_router.create(type_="project", title=title, body=f"## Notes\n{body}\n"))
     run(c.retrieval.ensure_search(c.write_scope.guard))
-    batch = run(c.graph_router.query(queries=[{"text": q} for q in _QUESTIONS]))
+    asked: list[dict[str, Any] | str] = [{"text": q} for q in _QUESTIONS]
+    batch = run(c.graph_router.query(queries=asked))
     assert isinstance(batch, FindBatchResult)
     for question, answer in zip(_QUESTIONS, batch.results, strict=True):
         single = run(c.graph_router.query(text=question, rows="compact"))

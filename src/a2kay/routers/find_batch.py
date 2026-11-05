@@ -77,6 +77,8 @@ def plan(queries: Sequence[object], defaults: Mapping[str, Any]) -> list[Ask]:
 
 
 def _ask(index: int, raw: object, shared: Mapping[str, Any]) -> Ask:
+    if isinstance(raw, str):
+        raw = {"text": raw}
     if not isinstance(raw, Mapping):
         msg = f"invalid_argument: queries[{index}] is not an object"
         return Ask(index, refusal=InvalidArgumentError(msg))

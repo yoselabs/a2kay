@@ -38,6 +38,15 @@ Feature: Ask several questions in one call
     And the result field "results.0.items.0.passages" is not set
     And the result field "results.0.items.0.match" is "text"
 
+  @bug:a2kay-ba8o.43
+  Scenario: A question may be plain words, as well as an object with text
+    When the agent calls "find" with:
+      """
+      {"queries": ["tide tables", {"text": "quay budget"}]}
+      """
+    Then the result field "results.0.items.0.ref" is "project/7"
+    And the result field "results.1.items.0.ref" is "project/9"
+
   Scenario: What is said beside queries is every question's default, and a question's own wins
     When the agent calls "find" with:
       """

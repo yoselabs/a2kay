@@ -279,7 +279,7 @@ class GraphRouter(verb.Router):
         transitive: bool = True,
         sensitive: Sensitive | None = None,
         rows: Literal["full", "compact"] | None = None,
-        queries: list[dict[str, Any]],
+        queries: list[dict[str, Any] | str],
     ) -> FindBatchResult: ...
     @verb.read(mcp_name="find")
     @audited("graph.query")
@@ -302,7 +302,7 @@ class GraphRouter(verb.Router):
         transitive: bool = True,
         sensitive: Sensitive | None = None,
         rows: Literal["full", "compact"] | None = None,
-        queries: list[dict[str, Any]] | None = None,
+        queries: list[dict[str, Any] | str] | None = None,
     ) -> FindPage | FindBatchResult:
         """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
         first; ids, dates, "quoted phrases" and one word are looked up whole. A row's match is name, text (every word),
@@ -312,12 +312,12 @@ class GraphRouter(verb.Router):
         `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
         "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; "@live" matches a status class; {"due":
         null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
-        Rows go by kind, id; `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
+        `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
         their values to each row; `rows` "compact" is ref, title, status (a text row adds type, match, missing). A text
         page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.
-        `queries`: ≤10 questions, one result each, compact rows; other values are their defaults.
+        `queries`: ≤10 questions, text or object; compact rows; others are defaults.
         """
         if queries is not None:
             sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}

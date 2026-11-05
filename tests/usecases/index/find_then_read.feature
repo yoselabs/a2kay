@@ -385,3 +385,40 @@ Feature: Find, then read
     And the agent finds "qqxzvk flarb"
     Then the result field "total" is "0"
     And the result field "items.0.match" is "related"
+
+  @bug:a2kay-ba8o.43
+  Scenario: A several-word text that matches nothing says which word the vault does not know and what to do
+    When the search index embeds every chunk
+    And the agent finds "harbor zzqxv"
+    Then the result field "total" is "0"
+    And the result field "words.harbor" is "1"
+    And the result field "words.zzqxv" is "0"
+    And the result field "note" contains "zzqxv"
+    And the result field "note" contains "close in meaning only"
+    And the result field "note" contains "drop"
+    And the result field "items.0.match" is "related"
+
+  @bug:a2kay-ba8o.43
+  Scenario: Words the vault knows singly but never together are said to be known
+    When the search index embeds every chunk
+    And the agent finds "harbor vale"
+    Then the result field "total" is "0"
+    And the result field "words.harbor" is "1"
+    And the result field "words.vale" is "1"
+    And the result field "note" contains "no item holds them all"
+
+  @bug:a2kay-ba8o.43
+  Scenario: A text with matches carries no word counts
+    When the agent finds "harbor"
+    Then the result field "words" is not set
+    And the result field "note" is not set
+
+  @bug:a2kay-ba8o.43
+  Scenario: An exact name or alias of a person ranks before a doc that holds the same name
+    Given a doc "Robin Vale" with id "rv" and body:
+      """
+      ## Plan
+      Robin Vale.
+      """
+    When the agent finds "Robin Vale"
+    Then the first result is "person/robin"

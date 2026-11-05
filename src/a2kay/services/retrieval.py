@@ -77,6 +77,11 @@ if TYPE_CHECKING:
     from a2kay.services.search.query import Hit, Results, Tiers
     from a2kay.wire.models import SearchMatch, SearchMode
 
+#: A person or an organization whose title or alias is the text is the answer to a name lookup: it ranks before
+#: any other entity of that name (a2kay-ba8o.43). The bonus keeps the exact-over-prefix order of the name scores.
+_PEOPLE_KINDS = frozenset({"person", "org"})
+_PEOPLE_BONUS = 0.5
+
 #: Kinds search never returns (an ask is a question waiting for the owner).
 _UNSEARCHED = frozenset({ASK_KIND})
 #: The columns a `find` was asked to put on each row (`fields=[…]`): each a prop or a link field.
@@ -402,6 +407,7 @@ class Retrieval:
         # One word that matches nothing is a name that is not here: rows only close in meaning would read as answers (a2kay-ba8o.7).
         name_miss = found.lookup and not base.matches
         question = question and not name_miss
+        multi_miss = not found.lookup and not found.exact_only and not base.matches and after is None
         related = 0
         if question:
             # One ranking of text and related rows: ranked (and reranked) on the first page,
@@ -437,6 +443,7 @@ class Retrieval:
             # never counts more than it can show (a find is several hops, so a write can land between them).
             gone = sum(1 for m in win.matches if m.uri not in nodes_by_uri)
             guesses: list[NameGuess] = self._names_near(text, vis) if name_miss else []
+            words: dict[str, int] = self._word_counts(text, allowed, vis) if multi_miss else {}
             return finish(
                 FindPage(
                     items=self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
@@ -446,14 +453,26 @@ class Retrieval:
                     counts=counts_page,
                     withheld=withheld or None,
                     withheld_kinds=dict(base.withheld_kinds) if withheld and base.withheld_kinds else None,
-                    note=f"no entity matches {text!r}" + ("; the closest names are in did_you_mean" if guesses else "")
-                    if name_miss
-                    else None,
+                    note=_miss_note(text, guesses, words, rows=bool(win.matches)) if name_miss or words else None,
                     did_you_mean=guesses or None,
+                    words=words or None,
                 )
             )
 
         return await to_thread_joined(rows)
+
+    def _word_counts(self, text: str, allowed: set[str] | None, visibility: Visibility) -> dict[str, int]:
+        """Per word of ``text`` that constrains a search, how many entities hold it (0: not known here)."""
+        from a2kay.services.search.match import parse  # noqa: PLC0415 — see `_exact`
+
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        out: dict[str, int] = {}
+        for word in parse(text).words:
+            found = self._search.matches([word], [], visibility=visibility)
+            owners = self._owners([m.key for m in found], visibility)
+            holders = {o[0] for o in owners.values() if allowed is None or o[0] in allowed}
+            out[word] = len(holders)
+        return out
 
     def _names_near(self, text: str, visibility: Visibility) -> list[NameGuess]:
         """The titles and aliases closest to ``text``, one per entity, best first (``services.suggest``)."""
@@ -531,7 +550,7 @@ class Retrieval:
         found = tiered.tiers(self._search, text, visibility=wide)
         as_ref = resolution_key(text).lower()
         names = [
-            (n, 3.0 if n.anchor.lower() == as_ref else 2.0)
+            (n, (3.0 if n.anchor.lower() == as_ref else 2.0) + (_PEOPLE_BONUS if n.type in _PEOPLE_KINDS else 0.0))
             for n in self._graph.nodes_named(text, visibility=wide)
             if n.derived_from is None and n.type not in _UNSEARCHED
         ]
@@ -1270,6 +1289,23 @@ def _blend(base: _Ranked, head: Sequence[_Match]) -> _Ranked:
     ranked = [replace(m, band=1, score=float(len(head) - i)) for i, m in enumerate(head)]
     after = [replace(m, band=2) for m in base.matches if m.tier == "text" and m.uri not in shown]
     return _Ranked.of([*names, *ranked, *after], withheld=base.withheld)
+
+
+def _miss_note(text: str, guesses: Sequence[NameGuess], words: Mapping[str, int], *, rows: bool) -> str:
+    """What a text that matched nothing tells the agent: that nothing matches, which words the vault
+    does not know, what to do, and that any related row is close in meaning only."""
+    if not words:
+        return f"no entity matches {text!r}" + ("; the closest names are in did_you_mean" if guesses else "")
+    unknown = [w for w, n in words.items() if n == 0]
+    why = (
+        f"{', '.join(map(repr, unknown))} match{'es' if len(unknown) == 1 else ''} no item"
+        if unknown
+        else "each word is in some item but no item holds them all"
+    )
+    todo = "drop that word, search by name" if unknown else "search fewer words, by name"
+    todo += ", or filter with type or where"
+    tail = "; rows marked related are close in meaning only, not matches" if rows else ""
+    return f"no entity matches {text!r}: {why}; to look further {todo}{tail}"
 
 
 def _partial_first(partial: Sequence[_Match], head: Sequence[_Match]) -> tuple[_Match, ...]:

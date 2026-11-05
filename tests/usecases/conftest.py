@@ -279,7 +279,7 @@ class Agent:
         """
         if (
             tool == "find"
-            and (args.get("text") or any(isinstance(q, dict) and q.get("text") for q in args.get("queries") or []))
+            and (args.get("text") or any(q.get("text") if isinstance(q, dict) else q for q in args.get("queries") or []))
             and not self.extra.get("cold_index")
         ):
             self.warm_index()
