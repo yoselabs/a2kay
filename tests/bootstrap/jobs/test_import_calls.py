@@ -1,0 +1,167 @@
+"""The bundled import-calls job: reading a recorder transcript, and filing one file through a ctx.
+
+The scenarios in `tests/usecases/jobs/import_recorded_calls.feature` run the job over the real routers;
+here are the reader's edges (front matter spellings, calendar choice) and the single-file entry a
+watcher will call. All text is fictional: Robin Vale, Sam, Acme, Contoso.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, override
+
+import pytest
+
+from a2kay.bootstrap.jobs import import_calls as job
+from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
+from a2kay.wire.models import AttachmentInfo, CreateResult, EntityMeta, EntityRead
+from tests._helpers import FakeCtxBase
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def recording(*, status: str = "ok", recorded_at: str = "'2026-10-06T10:00:00Z'", calendar: str = "calendar: []", extra: str = "") -> str:
+    return (
+        "---\ntranscript_version: 2\nkind: call\nsession_id: 2026-10-06_10-00-00Z\n"
+        f"recorded_at: {recorded_at}\ntz: UTC\nstatus: {status}\n"
+        "audio:\n  mic: 2026-10-06_10-00-00Z_mic.wav\n  system: null\n  duration_sec: 1800\n"
+        f"speakers:\n  me: microphone\n  others: system\n{calendar}\n"
+        "transcribed_at: '2026-10-06T11:00:00Z'\ntranscriber: parakeet\ntranscriber_runtime: fluidaudio\n"
+        f"{extra}---\n\n[00:04] others: Sam here.\n"
+    )
+
+
+class _Ctx(FakeCtxBase):
+    def __init__(self, held: list[str] | None = None) -> None:
+        self.held = held
+        self.created: list[dict[str, Any]] = []
+
+    @override
+    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+        if self.held is None:
+            msg = "no such conversation"
+            raise NotFoundError(msg)
+        attachments = [AttachmentInfo(name="t.md", media_type="text/markdown", size=1, role="transcript", sha256=h) for h in self.held]
+        return EntityRead(
+            ref=ref, type="conversation", id=ref.split("/")[1], title="t", body="", meta=EntityMeta(version="v1", attachments=attachments)
+        )
+
+    @override
+    def create(self, **kwargs: Any) -> CreateResult:
+        self.created.append(kwargs)
+        return CreateResult(ref=f"conversation/{kwargs['id_']}", version="v1")
+
+
+def test_a_recording_reads_through_unknown_keys_and_a_bare_timestamp() -> None:
+    read = job.parse_recording(recording(recorded_at="2026-10-06T10:00:00Z", extra="people: [Robin Vale]\nenricher: later\n"))
+    assert read.started_at == datetime(2026, 10, 6, 10, 0, tzinfo=UTC)
+    assert (read.id, read.duration_sec, read.mic, read.system) == ("2026-10-06_10-00-00Z", 1800, "2026-10-06_10-00-00Z_mic.wav", None)
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("just a note\n", "does not start with ---"),
+        ("---\nkind: call\n", "never closed"),
+        ("---\nkind: [oops\n---\n", "not valid YAML"),
+        ("---\n- a\n- b\n---\n", "not a mapping"),
+        ("---\nkind: note\ntranscript_version: 2\n---\n", "not 'call'"),
+        ("---\nkind: call\n---\n", "transcript_version"),
+        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2 is read"),
+        ("---\nkind: call\ntranscript_version: 2\n---\n", "recorded_at is missing"),
+        ("---\nkind: call\ntranscript_version: 2\nrecorded_at: later\n---\n", "not an ISO 8601 instant"),
+    ],
+)
+def test_a_file_that_is_not_a_v2_recording_is_unreadable_and_says_why(text: str, why: str) -> None:
+    with pytest.raises(job.UnreadableRecording, match=why):
+        job.parse_recording(text)
+
+
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        ([], None),
+        ([("Acme sync", -60, 600)], "Acme sync"),
+        # The recording is 0..1800: the second meeting covers more of it.
+        ([("Acme sync", -60, 300), ("Contoso review", 300, 1800)], "Contoso review"),
+        # A tie goes to the first.
+        ([("Acme sync", 0, 900), ("Contoso review", 900, 1800)], "Acme sync"),
+        # Outside the recording altogether still names it, rather than dropping the only title.
+        ([("Acme sync", 4000, 5000)], "Acme sync"),
+    ],
+)
+def test_the_event_title_is_the_meeting_covering_most_of_the_recording(
+    entries: list[tuple[str, float, float]], expected: str | None
+) -> None:
+    calendar = "calendar:\n" + "".join(
+        f"  - title: '{t}'\n    scheduled_start_sec: {a}\n    scheduled_end_sec: {b}\n" for t, a, b in entries
+    )
+    assert job.covering_event(job.parse_recording(recording(calendar=calendar if entries else "calendar: []"))) == expected
+
+
+def test_a_calendar_entry_without_a_title_or_offsets_is_ignored() -> None:
+    calendar = "calendar:\n  - title: ''\n    scheduled_start_sec: 0\n    scheduled_end_sec: 5\n  - title: Acme sync\n  - just text"
+    assert job.parse_recording(recording(calendar=calendar)).calendar == ()
+
+
+def test_one_file_is_filed_with_the_transcript_attached_and_nothing_guessed(tmp_path: Path) -> None:
+    path = tmp_path / "2026-10-06" / "2026-10-06_10-00-00Z.md"
+    path.parent.mkdir()
+    path.write_text(recording(), encoding="utf-8")
+    ctx = _Ctx()
+    row = job.import_call(ctx, path, folder=tmp_path)
+    assert row == {"file": "2026-10-06/2026-10-06_10-00-00Z.md", "ref": "conversation/2026-10-06_10-00-00Z", "outcome": "imported"}
+    (made,) = ctx.created
+    assert made["fields"]["trust"] == "low"
+    assert not {"projects", "people", "companies", "participants"} & set(made["fields"])
+    assert made["attach"].role == "transcript"
+    assert [r["file"] for r in made["fields"]["records"]] == ["2026-10-06_10-00-00Z_mic.wav", "2026-10-06_10-00-00Z.md"]
+
+
+def test_a_known_digest_is_unchanged_and_another_is_changed_and_neither_writes(tmp_path: Path) -> None:
+    import hashlib  # noqa: PLC0415
+
+    path = tmp_path / "r.md"
+    path.write_text(recording(), encoding="utf-8")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    same, other = _Ctx(held=[digest]), _Ctx(held=["0" * 64])
+    assert job.import_call(same, path)["outcome"] == "unchanged"
+    assert job.import_call(other, path)["outcome"] == "changed"
+    assert same.created == other.created == []
+
+
+def test_a_failed_transcription_is_skipped_with_its_reason(tmp_path: Path) -> None:
+    path = tmp_path / "r.md"
+    path.write_text(recording(status="failed", extra="failure_reason: model_unavailable\n"), encoding="utf-8")
+    ctx = _Ctx()
+    assert job.import_call(ctx, path)["reason"] == "status failed (model_unavailable)"
+    assert ctx.created == []
+
+
+def test_a_file_that_is_not_utf8_is_failed_not_raised(tmp_path: Path) -> None:
+    path = tmp_path / "r.md"
+    path.write_bytes(b"---\n\xff\xfe\n---\n")
+    assert job.import_call(_Ctx(), path)["outcome"] == "failed"
+
+
+def test_the_folder_is_the_argument_else_the_environment_and_a_missing_one_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.setenv(job.CALLS_ENV, str(tmp_path))
+    assert job.calls_folder({}) == tmp_path
+    assert job.calls_folder({"folder": str(other)}) == other
+    with pytest.raises(InvalidArgumentError, match="does not exist"):
+        job.calls_folder({"folder": str(tmp_path / "nope")})
+    monkeypatch.delenv(job.CALLS_ENV)
+    with pytest.raises(InvalidArgumentError, match=job.CALLS_ENV):
+        job.calls_folder({"folder": "  "})
+
+
+def test_the_recorders_hidden_staging_folder_is_never_read(tmp_path: Path) -> None:
+    for name in ("2026-10-06/a.md", ".inprogress/2026-10-06_10-00-00Z/b.md", "2026-10-05/c.md", "2026-10-05/c.json"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    assert [str(p.relative_to(tmp_path)) for p in job.recordings(tmp_path)] == ["2026-10-05/c.md", "2026-10-06/a.md"]

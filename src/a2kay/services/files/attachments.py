@@ -231,6 +231,8 @@ def attach_roots(vault: Path) -> list[Path]:
     dirs = raw.split(os.pathsep) if raw else list(_DEFAULT_ATTACH_DIRS)
     if inbox := os.environ.get("A2KAY_INBOX_DIR"):
         dirs.append(inbox)
+    if calls := os.environ.get("A2KAY_CALLS_DIR"):  # the recorder's folder, read by the import-calls job
+        dirs.append(calls)
     raw_globs = os.environ.get(ATTACH_SCRATCH_GLOBS_ENV)
     globs = raw_globs.split(os.pathsep) if raw_globs else list(_DEFAULT_SCRATCH_GLOBS)
     scratch = [d.resolve() for g in globs if g.strip() for d in _expand(Path(g).expanduser()) if d.is_dir()]

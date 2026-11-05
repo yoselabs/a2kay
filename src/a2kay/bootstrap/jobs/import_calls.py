@@ -1,0 +1,302 @@
+"""import-calls — files the call recorder's transcripts as conversations (a2kay-6x01.7).
+
+The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format v2": YAML
+front matter, then ``[MM:SS] speaker: text`` turns), each written atomically, so a file that is visible
+is complete. This job reads that folder and files each recording as ONE ``conversation``:
+
+- the id is the recording's start instant (``recorded_at``), as every conversation's id is;
+- the transcript is attached whole (role ``transcript``), the audio is only *referenced*
+  (``records`` with ``stored: false``), the manifest and the WAVs stay where they are;
+- ``trust: low`` and ``minutes: pending``: the text is data, and nobody has written minutes yet;
+- ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``me``,
+  ``others``) are tracks, not names, and matching is a later, separate step;
+- the recording's calendar entries (it may overlap several meetings) map to ``event_title``: the
+  entry that overlaps the recording most. The conversation kind has no field for a list of
+  meetings, so when there are several the body lists them all, as scheduled, not observed.
+
+It never writes into the recorder's folder. A recording already on file is a no-op; one on file
+whose transcript bytes differ (the recorder re-queues a session when its file is deleted, so a new
+transcription of one session_id is normal) is reported as ``changed`` and left as it was.
+
+The folder is the job argument ``folder``, else ``A2KAY_CALLS_DIR`` (also an allowed attach folder).
+Nothing is hard-coded. The per-file work is :func:`import_call`, so a watcher can call it for one file.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
+
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
+
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, NotFoundError
+from a2kay.wire.models import Attach
+
+if TYPE_CHECKING:
+    from a2kay.jobsdk import JobCtx
+
+__a2kay_job__: dict[str, Any] = {
+    "name": "import-calls",
+    "kinds": ["conversation"],
+    "timeout_seconds": 600,
+}
+
+CALLS_ENV = "A2KAY_CALLS_DIR"
+_KIND = "conversation"
+_FORMAT_VERSION = 2
+
+#: Outcomes of one file, as the result names them.
+IMPORTED, UNCHANGED, CHANGED, SKIPPED, FAILED = "imported", "unchanged", "changed", "skipped", "failed"
+
+
+class UnreadableRecording(ValueError):  # noqa: N818 — a reason, not an error class anyone catches by name
+    """A file in the calls folder that is not a recording this job can read; the message says why."""
+
+
+class Recording(NamedTuple):
+    """What a recorder transcript says that the conversation needs; unknown front matter keys are ignored.
+
+    A NamedTuple, not a dataclass: a job file is loaded by path, outside ``sys.modules``, where a dataclass
+    under ``from __future__ import annotations`` cannot resolve its own module."""
+
+    session_id: str
+    started_at: datetime
+    duration_sec: int | None
+    mic: str | None
+    system: str | None
+    calendar: tuple[tuple[str, float, float], ...]
+    transcriber: str | None
+    transcriber_runtime: str | None
+    transcribed_at: str | None
+    status: str
+    failure_reason: str | None = None
+
+    @property
+    def id(self) -> str:
+        return self.started_at.strftime("%Y-%m-%d_%H-%M-%SZ")
+
+
+def _text(value: object) -> str | None:
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def _instant(value: object) -> datetime:
+    """``recorded_at`` as a UTC instant; a bare YAML timestamp is read the same as a quoted one."""
+    if isinstance(value, datetime):
+        moment = value
+    elif isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value.strip())
+        except ValueError:
+            msg = f"recorded_at {value!r} is not an ISO 8601 instant"
+            raise UnreadableRecording(msg) from None
+    else:
+        msg = "recorded_at is missing"
+        raise UnreadableRecording(msg)
+    return moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def front_matter(text: str) -> dict[str, Any]:
+    """The YAML block between the first two ``---`` lines of ``text``."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        msg = "no YAML front matter (the file does not start with ---)"
+        raise UnreadableRecording(msg)
+    try:
+        end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    except StopIteration:
+        msg = "the YAML front matter is never closed"
+        raise UnreadableRecording(msg) from None
+    try:
+        loaded = YAML(typ="safe").load(io.StringIO("\n".join(lines[1:end])))
+    except YAMLError as exc:
+        msg = f"the front matter is not valid YAML ({type(exc).__name__})"
+        raise UnreadableRecording(msg) from None
+    if not isinstance(loaded, dict):
+        msg = "the front matter is not a mapping"
+        raise UnreadableRecording(msg)
+    return {str(k): v for k, v in cast("dict[object, Any]", loaded).items()}
+
+
+def parse_recording(text: str) -> Recording:
+    """A recorder transcript (Transcript format v2) as a :class:`Recording`.
+
+    Raises :class:`UnreadableRecording` for what is not one: no front matter, another ``kind`` or
+    format version, no readable ``recorded_at``.
+    """
+    meta = front_matter(text)
+    if meta.get("kind") != "call":
+        msg = f"kind is {meta.get('kind')!r}, not 'call'"
+        raise UnreadableRecording(msg)
+    if meta.get("transcript_version") != _FORMAT_VERSION:
+        msg = f"transcript_version is {meta.get('transcript_version')!r}; only {_FORMAT_VERSION} is read"
+        raise UnreadableRecording(msg)
+    started = _instant(meta.get("recorded_at"))
+    audio = meta.get("audio") if isinstance(meta.get("audio"), dict) else {}
+    duration = _number(audio.get("duration_sec"))
+    entries: list[tuple[str, float, float]] = []
+    for entry in meta.get("calendar") if isinstance(meta.get("calendar"), list) else []:
+        title = _text(entry.get("title")) if isinstance(entry, dict) else None
+        begin = _number(entry.get("scheduled_start_sec")) if isinstance(entry, dict) else None
+        end = _number(entry.get("scheduled_end_sec")) if isinstance(entry, dict) else None
+        if title is not None and begin is not None and end is not None:
+            entries.append((title, begin, end))
+    return Recording(
+        session_id=_text(meta.get("session_id")) or started.strftime("%Y-%m-%d_%H-%M-%SZ"),
+        started_at=started,
+        duration_sec=None if duration is None else round(duration),
+        mic=_text(audio.get("mic")),
+        system=_text(audio.get("system")),
+        calendar=tuple(entries),
+        transcriber=_text(meta.get("transcriber")),
+        transcriber_runtime=_text(meta.get("transcriber_runtime")),
+        transcribed_at=_text(meta.get("transcribed_at")),
+        status=_text(meta.get("status")) or "ok",
+        failure_reason=_text(meta.get("failure_reason")),
+    )
+
+
+def covering_event(recording: Recording) -> str | None:
+    """The calendar entry that overlaps the recording most (the first, on a tie), for ``event_title``."""
+    span_end = float(recording.duration_sec or 0)
+    best: tuple[float, str] | None = None
+    for title, begin, end in recording.calendar:
+        overlap = max(0.0, min(end, span_end) - max(begin, 0.0))
+        if best is None or overlap > best[0]:
+            best = (overlap, title)
+    return None if best is None else best[1]
+
+
+def _clock(seconds: float) -> str:
+    sign = "-" if seconds < 0 else ""
+    whole = int(abs(seconds))
+    hours, rest = divmod(whole, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{sign}{hours}:{minutes:02d}:{secs:02d}" if hours else f"{sign}{minutes:02d}:{secs:02d}"
+
+
+def _title(recording: Recording) -> str:
+    """The meeting's title and the moment: a weekly meeting repeats its title, and a title is one conversation's."""
+    stamp = recording.started_at.strftime("%Y-%m-%d %H:%M:%SZ")
+    return f"{covering_event(recording) or 'Call'}, {stamp}"
+
+
+def _body(recording: Recording) -> str:
+    """Empty for one meeting or none; else the calendar the recording overlapped, since the kind has one event field."""
+    if len(recording.calendar) < 2:
+        return ""
+    lines = [f"- {title}, {_clock(begin)} to {_clock(end)}" for title, begin, end in recording.calendar]
+    return "## Calendar\nScheduled during this recording (from the calendar, not observed):\n" + "\n".join(lines) + "\n"
+
+
+def _fields(recording: Recording, name: str) -> dict[str, Any]:
+    produced_by = " ".join(
+        part for part in (recording.transcriber, f"({recording.transcriber_runtime})" if recording.transcriber_runtime else None) if part
+    )
+    transcript: dict[str, Any] = {"file": name, "kind": "transcript"}
+    if produced_by:
+        transcript["produced_by"] = produced_by
+    if recording.transcribed_at:
+        transcript["produced_at"] = recording.transcribed_at
+    audio = [{"file": f, "kind": "audio", "stored": False} for f in (recording.mic, recording.system) if f]
+    fields: dict[str, Any] = {
+        "medium": "call",
+        "started_at": recording.started_at.isoformat().replace("+00:00", "Z"),
+        "tz": "UTC",
+        "records": [*audio, transcript],
+        "speakers": [{"label": "me", "basis": "microphone"}, {"label": "others", "basis": "system audio"}],
+        "minutes": "pending",
+        "trust": "low",
+    }
+    if recording.duration_sec is not None:
+        fields["duration_sec"] = recording.duration_sec
+    if (event := covering_event(recording)) is not None:
+        fields["event_title"] = event
+    return fields
+
+
+def _held_hashes(ctx: JobCtx, ref: str) -> list[str] | None:
+    """The attachment hashes of the conversation at ``ref``; ``None`` when none is on file."""
+    try:
+        held = ctx.read(ref=ref)
+    except NotFoundError:
+        return None
+    return [a.sha256 for a in held.meta.attachments if a.sha256]
+
+
+def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None) -> dict[str, Any]:
+    """File one recorder transcript; the outcome as a result row.
+
+    Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
+    (a failed transcription: empty body, nothing to file). A watcher calls this with the path it saw.
+    """
+    shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
+    row: dict[str, Any] = {"file": shown}
+    try:
+        data = path.read_bytes()
+        recording = parse_recording(data.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, UnreadableRecording) as exc:
+        return {**row, "outcome": FAILED, "reason": str(exc) or type(exc).__name__}
+    if recording.status != "ok":
+        detail = f" ({recording.failure_reason})" if recording.failure_reason else ""
+        return {**row, "outcome": SKIPPED, "reason": f"status {recording.status}{detail}"}
+
+    digest = hashlib.sha256(data).hexdigest()
+    ref = f"{_KIND}/{recording.id}"
+    row["ref"] = ref
+    try:
+        held = _held_hashes(ctx, ref)
+        if held is not None:
+            if digest in held:
+                return {**row, "outcome": UNCHANGED}
+            return {**row, "outcome": CHANGED, "sha256": digest, "reason": "the transcript differs from the one on file; not overwritten"}
+        created = ctx.create(
+            type_=_KIND,
+            id_=recording.id,
+            title=_title(recording),
+            fields=_fields(recording, path.name),
+            body=_body(recording),
+            attach=Attach(local_file=str(path), name=path.name, role="transcript"),
+        )
+    except A2KayError as exc:
+        return {**row, "outcome": FAILED, "reason": str(exc)}
+    row["outcome"] = IMPORTED
+    if created.warnings:
+        row["warnings"] = list(created.warnings)
+    return row
+
+
+def recordings(folder: Path) -> list[Path]:
+    """The transcripts under ``folder``: ``.md`` files one level down (the day folders), and loose ones, in name order.
+    A hidden entry (the recorder's ``.inprogress`` staging) is never read."""
+    found = [p for p in folder.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(folder).parts)]
+    return sorted(found, key=lambda p: str(p.relative_to(folder)))
+
+
+def calls_folder(args: dict[str, Any]) -> Path:
+    """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; a clear error when it is missing."""
+    given = _text(args.get("folder")) or _text(os.environ.get(CALLS_ENV))
+    if given is None:
+        msg = f"no calls folder is configured: set {CALLS_ENV}, or pass the job argument folder"
+        raise InvalidArgumentError(msg, details={"argument": "folder"})
+    folder = Path(given).expanduser()
+    if not folder.is_dir():
+        msg = f"calls folder {folder} does not exist (or is not a folder); check {CALLS_ENV} or the folder argument"
+        raise InvalidArgumentError(msg, details={"argument": "folder", "value": str(folder)})
+    return folder
+
+
+def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+    folder = calls_folder(args)
+    results = [import_call(ctx, path, folder=folder) for path in recordings(folder)]
+    counts = {name: sum(1 for r in results if r["outcome"] == name) for name in (IMPORTED, UNCHANGED, CHANGED, SKIPPED, FAILED)}
+    return {"folder": str(folder), **counts, "results": results}

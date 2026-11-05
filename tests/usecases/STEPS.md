@@ -137,14 +137,14 @@ A parameter not listed here is free text. A listed one takes only these values.
 |---|---|
 | `{actor}` | `the agent`, `someone else` |
 | `{who}` | `the owner`, `another machine` |
-| `{place}` | `vault`, `config home`, `home`, `inbox`, `attachment` (path `<ref>/<name>`) |
+| `{place}` | `vault`, `config home`, `home`, `inbox`, `calls folder`, `attachment` (path `<ref>/<name>`) |
 | `{file_state}` | `deleted`, `corrupted`, `truncated`, `over the size cap`, `still being written`, `a git-lfs pointer` |
 | `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
 | `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `over HTTP from this process, and it refuses to start`, `with its job runtime` |
 | `{model_cache}` | `is empty`, `holds the pinned models` |
 | `{model_hub}` | `serves the pinned models`, `fails with "<reason>"` |
 | `{remote_state}` | `shared with another machine`, `removed`, `turned off`, `unreachable` |
-| `{inbox}` | `an`, `no` |
+| `{inbox}` | `an`, `a`, `no` (with `inbox` or `calls`) |
 | `{behaviour}` | `comes up`, `dies on every start` |
 | `{size}` | `<n> lines like "<template>"`, `<n> MiB of random bytes` |
 | `{scheduler_step}` | `ticks` (one tick, then wait for the runs), `finishes its runs` (wait, no tick) |
@@ -185,7 +185,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |
 | `the vault's remote is {remote_state}` | implemented | a bare remote cloned by another machine; or the remote removed; or history sync off; or a remote that never answers |
 | `A2KAY_VAULT_REMOTE names a remote another machine pushed a vault to` | implemented | a vault (`a2kay init`, project `8`, a binary attachment through LFS) committed on another machine and pushed to a bare remote; `A2KAY_VAULT_REMOTE` names it, for a server to clone an empty vault folder from (ADR 0066) |
-| `{inbox} inbox folder is set` | implemented | sets, or unsets, the inbox folder the `adopt-inbox` job reads |
+| `{inbox} {inbox or calls} folder is set` | implemented | sets, or unsets, the inbox folder the `adopt-inbox` job reads (`A2KAY_INBOX_DIR`) or the calls folder the `import-calls` job reads (`A2KAY_CALLS_DIR`) |
 | `a supervised server that {behaviour}` | implemented | the menu-bar supervisor over a fake child, a fake probe and the injected clock |
 | `a local file "{name}" outside the attach folders containing:` + docstring | implemented | a desk-side file in a folder the attach guard refuses |
 | `a local file "{name}" in an agent scratchpad containing:` + docstring | implemented | a file in a Claude-Code-shaped session scratchpad beside the desk; the scratchpad pattern is the only thing that allows it |

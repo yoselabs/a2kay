@@ -55,6 +55,7 @@ BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (
     "project_attachment",
     "adopt_inbox",
     "match_evidence",
+    "import_calls",
 )
 
 _yaml = YAML(typ="safe")

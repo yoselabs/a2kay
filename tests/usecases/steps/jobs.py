@@ -23,6 +23,7 @@ import httpx
 from pytest_bdd import given, parsers, then, when
 
 from a2kay.core.layout import VaultLayout
+from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover
@@ -152,6 +153,7 @@ def _load_job(agent: Agent, name: str) -> Any:
     raise AssertionError(msg)
 
 
+@given(parsers.parse('the job "{name}" runs with:'))
 @when(parsers.parse('the job "{name}" runs with:'))
 def _job_runs(agent: Agent, name: str, docstring: str) -> None:
     agent.session()  # the server is up, as it is whenever a job runs
@@ -167,7 +169,11 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
     )
     args = json.loads(docstring)
     takes_args = len(inspect.signature(module.run).parameters) > 1
-    out = module.run(ctx, args) if takes_args else module.run(ctx)
+    try:
+        out = module.run(ctx, args) if takes_args else module.run(ctx)
+    except A2KayError as exc:  # what a run records as the job's error: the refusal the owner reads
+        agent.last, agent.error = None, {"code": exc.code, "message": str(exc)}
+        return
     agent.last, agent.error = out, None
 
 
@@ -203,14 +209,15 @@ def _at_most(agent: Agent, n: str, names: str) -> None:
         assert inside <= int(n), f"{inside} runs overlap at {start}: {spans}"
 
 
-@given(parsers.re(r"(?P<inbox>an|no) inbox folder is set"))
-def _inbox(agent: Agent, inbox: str) -> None:
+@given(parsers.re(r"(?P<inbox>an|no|a) (?P<which>inbox|calls) folder is set"))
+def _inbox(agent: Agent, inbox: str, which: str) -> None:
+    variable, name = ("A2KAY_INBOX_DIR", "Inbox") if which == "inbox" else ("A2KAY_CALLS_DIR", "Calls")
     if inbox == "no":
-        agent.monkeypatch.delenv("A2KAY_INBOX_DIR", raising=False)
+        agent.monkeypatch.delenv(variable, raising=False)
         return
-    folder = agent.root / "Inbox"
+    folder = agent.root / name
     folder.mkdir(exist_ok=True)
-    agent.monkeypatch.setenv("A2KAY_INBOX_DIR", str(folder))
+    agent.monkeypatch.setenv(variable, str(folder))
 
 
 @when(parsers.parse('the owner answers the ask "{title}" with "{answer}"'))

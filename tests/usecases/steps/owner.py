@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 #: Old enough that the inbox sweep counts a dropped file as settled.
 _SETTLED_SECONDS = 3600
-_PLACE = r"(?P<place>vault|config home|home|inbox|attachment)"
+_PLACE = r"(?P<place>vault|config home|home|inbox|calls folder|attachment)"
 #: How long one owner command may take before the step fails instead of hanging.
 
 
@@ -46,6 +46,8 @@ def place_root(agent: Agent, place: str) -> Path:
         return Path(os.environ["HOME"])
     if place == "inbox":
         return Path(os.environ["A2KAY_INBOX_DIR"])
+    if place == "calls folder":
+        return Path(os.environ["A2KAY_CALLS_DIR"])
     return agent.c.layout.vault_root
 
 

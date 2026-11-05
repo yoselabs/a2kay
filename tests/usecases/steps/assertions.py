@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 _SUBJECT = (
     r'the (?P<subject>result|refusal|entity "[^"]+"|tool list|output|exit code|spoke status|server status|server log'
     r'|server start count|menu bar|job "[^"]+" run count|last run of "[^"]+"|fake "[^"]+" log'
-    r'|(?:vault|config home|home|inbox|attachment) file "[^"]+")'
+    r'|(?:vault|config home|home|inbox|calls folder|attachment) file "[^"]+")'
     r'(?: field "(?P<path>[^"]*)")?'
 )
 _OP = r"(?P<op>is not|is more than|is|does not contain|contains|starts with|ends with)"

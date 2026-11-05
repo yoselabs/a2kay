@@ -1,0 +1,297 @@
+@owner @spec:call-import
+Feature: Import recorded calls from the recorder's folder
+  The call recorder publishes one transcript per recording (Transcript format v2) under a calls folder,
+  a day folder each. The `import-calls` job files each recording as one conversation keyed by its start,
+  with the transcript attached, the audio only referenced, no project guessed, and everything marked
+  `trust: low`. It never writes into the recorder's folder. Run again it imports nothing; a recording
+  whose transcript changed is reported, not overwritten.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a calls folder is set
+    And the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-10-06_10-00-00Z
+      recorded_at: '2026-10-06T10:00:00Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-10-06_10-00-00Z_mic.wav
+        system: 2026-10-06_10-00-00Z_system.wav
+        duration_sec: 3600
+      speakers:
+        me: microphone
+        others: system
+      calendar:
+        - title: 'Acme harbor sync'
+          scheduled_start_sec: -60
+          scheduled_end_sec: 1800
+        - title: 'Contoso crane review'
+          scheduled_start_sec: 1800
+          scheduled_end_sec: 3600
+      people: [Robin Vale]
+      transcribed_at: '2026-10-06T11:05:00Z'
+      transcriber: parakeet-tdt-0.6b-v3
+      transcriber_runtime: fluidaudio-0.15.6
+      ---
+
+      [00:04] others: Sam here, the cranes are booked for Friday.
+
+      [00:09] me: Good, Fabrikam confirmed the berth.
+
+      --- scheduled: Contoso crane review at [30:00] (calendar; actual transition not detected) ---
+
+      [30:12] others: Moving on to the crane review.
+
+      ---
+      Times are relative to the start of the recording. Recording timezone: UTC.
+      """
+
+  Scenario: A recording becomes one conversation, marked low trust, with the audio referenced and nothing guessed
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "1"
+    And the result matches:
+      """
+      {"results": [{"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "imported", "ref": "conversation/2026-10-06_10-00-00Z"}]}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {
+        "title": "Acme harbor sync, 2026-10-06 10:00:00Z",
+        "fields": {
+          "medium": "call",
+          "trust": "low",
+          "minutes": "pending",
+          "event_title": "Acme harbor sync",
+          "duration_sec": 3600,
+          "records": [
+            {"file": "2026-10-06_10-00-00Z_mic.wav", "kind": "audio", "stored": false},
+            {"file": "2026-10-06_10-00-00Z_system.wav", "kind": "audio", "stored": false},
+            {"file": "2026-10-06_10-00-00Z.md", "kind": "transcript", "produced_by": "parakeet-tdt-0.6b-v3 (fluidaudio-0.15.6)"}
+          ],
+          "speakers": [{"label": "me", "basis": "microphone"}, {"label": "others", "basis": "system audio"}]
+        },
+        "meta": {"attachments": [{"name": "2026-10-06_10-00-00Z.md", "role": "transcript"}]}
+      }
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.projects" is not set
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.people" is not set
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "Contoso crane review"
+    And "conversation/2026-10-06_10-00-00Z" has 1 attachment
+    And the calls folder holds "2026-10-06/2026-10-06_10-00-00Z.md"
+
+  Scenario: The call it filed is found by what was said in it
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the agent finds "berth"
+    Then the first result is "conversation/2026-10-06_10-00-00Z"
+
+  Scenario: Run again, the job imports nothing and files nothing twice
+    Given the job "import-calls" runs with:
+      """
+      {}
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "0"
+    And the result field "unchanged" is "1"
+    And the result field "results.*.outcome" is "unchanged"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation"}
+      """
+    Then the results are "conversation/2026-10-06_10-00-00Z"
+
+  Scenario: The same recording with a different transcript is reported as changed and the one on file stays as it was
+    Given the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-10-06_10-00-00Z
+      recorded_at: '2026-10-06T10:00:00Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-10-06_10-00-00Z_mic.wav
+        system: null
+        duration_sec: 3600
+      speakers:
+        me: microphone
+        others: system
+      calendar: []
+      transcribed_at: '2026-10-07T08:00:00Z'
+      transcriber: parakeet-tdt-0.6b-v3
+      transcriber_runtime: fluidaudio-0.15.6
+      ---
+
+      [00:04] others: A better transcription of the same recording.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "0"
+    And the result field "changed" is "1"
+    And the result matches:
+      """
+      {"results": [{"outcome": "changed", "ref": "conversation/2026-10-06_10-00-00Z"}]}
+      """
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.md" contains "the cranes are booked for Friday"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.md" does not contain "A better transcription"
+
+  Scenario: Two recordings in one day folder are two conversations, and a repeating meeting title does not collide
+    Given the owner puts the file "2026-10-06/2026-10-06_15-30-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-10-06_15-30-00Z
+      recorded_at: '2026-10-06T15:30:00Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-10-06_15-30-00Z_mic.wav
+        system: 2026-10-06_15-30-00Z_system.wav
+        duration_sec: 900
+      speakers:
+        me: microphone
+        others: system
+      calendar:
+        - title: 'Acme harbor sync'
+          scheduled_start_sec: 0
+          scheduled_end_sec: 900
+      transcribed_at: '2026-10-06T16:00:00Z'
+      transcriber: parakeet-tdt-0.6b-v3
+      transcriber_runtime: fluidaudio-0.15.6
+      ---
+
+      [00:03] others: Sam asks whether the lift passed inspection.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "2"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "order": "when"}
+      """
+    Then the results are "conversation/2026-10-06_10-00-00Z, conversation/2026-10-06_15-30-00Z"
+
+  Scenario: A recording whose transcription failed is skipped and named, and the others still import
+    Given the owner puts the file "2026-10-07/2026-10-07_09-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-10-07_09-00-00Z
+      recorded_at: '2026-10-07T09:00:00Z'
+      tz: UTC
+      status: failed
+      failure_reason: model_unavailable
+      audio:
+        mic: 2026-10-07_09-00-00Z_mic.wav
+        system: null
+        duration_sec: 120
+      speakers:
+        me: microphone
+        others: system
+      calendar: []
+      transcribed_at: '2026-10-07T09:10:00Z'
+      transcriber: parakeet-tdt-0.6b-v3
+      transcriber_runtime: fluidaudio-0.15.6
+      ---
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "1"
+    And the result field "skipped" is "1"
+    And the result matches:
+      """
+      {"results": [
+        {"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "imported"},
+        {"file": "2026-10-07/2026-10-07_09-00-00Z.md", "outcome": "skipped", "reason": "status failed (model_unavailable)"}
+      ]}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "conversation"}
+      """
+    Then the results are "conversation/2026-10-06_10-00-00Z"
+
+  Scenario: A file the job cannot read is named and the rest of the folder still imports
+    Given the owner puts the file "2026-10-05/2026-10-05_08-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      recorded_at: [unclosed
+      ---
+
+      [00:01] me: half a file
+      """
+    And the owner puts the file "2026-10-05/notes.md" in the calls folder containing:
+      """
+      Just a note somebody left in the folder.
+      """
+    And the owner puts the file "2026-10-05/2026-10-05_07-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-10-05_07-00-00Z
+      recorded_at: 'yesterday morning'
+      status: ok
+      ---
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "1"
+    And the result field "failed" is "3"
+    And the result matches:
+      """
+      {"results": [
+        {"file": "2026-10-05/2026-10-05_07-00-00Z.md", "outcome": "failed"},
+        {"file": "2026-10-05/2026-10-05_08-00-00Z.md", "outcome": "failed"},
+        {"file": "2026-10-05/notes.md", "outcome": "failed"},
+        {"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "imported"}
+      ]}
+      """
+
+  Scenario: A calls folder that is not there is a clear error, and so is none configured
+    Given the owner sets "A2KAY_CALLS_DIR" to "/nonexistent/Calls" in the environment
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the refusal field "message" contains "calls folder /nonexistent/Calls does not exist"
+    Given no calls folder is set
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the refusal field "message" contains "A2KAY_CALLS_DIR"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation"}
+      """
+    Then nothing is found
