@@ -67,6 +67,10 @@ _ESCAPED_QUOTE = re.compile(r'(?<!\\)\\"')
 #: Two titles whose word sets overlap this much (Jaccard) say one thing (ADR 0055).
 NEAR_DUPLICATE = 0.6
 
+#: The five tests of an observation, in one line, for the refusals and warnings that apply them (a2kay-ba8o.52).
+#: The whole rule is in ``intro(kind="observation")``.
+OBSERVATION_RULE = "observation tests, in order: act (who said, did or measured what, when), task, one point, new, bears; see intro"
+
 
 @dataclass(frozen=True)
 class ContentFinding:
@@ -331,7 +335,7 @@ def _standalone_findings(entity: Entity, schema: EntityType) -> list[Finding]:
         if words:
             reason = (
                 f"{spec.name}: {value!r} leans on where it was said ({', '.join(words)}); "
-                "name who and what, and give the date, so it reads alone"
+                f"name who and what, and give the date, so it reads alone ({OBSERVATION_RULE})"
             )
             out.append(Finding("unresolved_deictic", reason, field=spec.name, facts={"words": words}))
     return out
@@ -608,7 +612,7 @@ def near_duplicate_reason(other: str, novelty: NoveltySpec) -> str:
     seen = f" and set {novelty.seen}" if novelty.seen else ""
     return (
         f"{other} has the same {novelty.speaker} and nearly this title; if it is the same point, update that one "
-        f"instead (add this record to its derived_from{seen}) and retire this one"
+        f"instead (add this record to its derived_from{seen}) and retire this one ({OBSERVATION_RULE})"
     )
 
 

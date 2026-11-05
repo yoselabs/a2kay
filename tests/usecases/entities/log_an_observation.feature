@@ -108,6 +108,7 @@ Feature: Log an observation
       {"candidates": [{"ref": "observation/gauge-high", "date": "2026-10-09", "attributed_to": ["person/robin"], "shares": ["attributed_to", "parent"]}]}
       """
     And the result field "warnings" contains "near_duplicate: observation/gauge-high"
+    And the result field "warnings" contains "task, one point, new, bears"
     And the result field "warnings" contains "add this record to its derived_from and set last_seen"
     And the entity "observation/gauge-high" matches:
       """
@@ -307,6 +308,7 @@ Feature: Log an observation
       {"details": {"findings": [{"check": "unresolved_deictic", "field": "title", "words": ["next week", "they"]}]}}
       """
     And the refusal field "message" contains "name who and what"
+    And the refusal field "message" contains "task, one point, new, bears"
     When the agent calls "create" with:
       """
       {"type": "observation", "title": "Robin: the port authority moved the dredging to 2026-10-19", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"]}, "body": "## Observed\nThe dredging moved.\n"}
