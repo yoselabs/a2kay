@@ -36,6 +36,7 @@ Feature: Get oriented in a vault I have never seen
     And the result field "groups.2.kinds" contains "project"
     And the result field "find_first" contains "find(type="
     And the result field "next" contains "intro(kind=["
+    And the result field "build" is set
     And the result field "map" is not set
     And the result field "ontology" is not set
     When the agent calls "intro" with:

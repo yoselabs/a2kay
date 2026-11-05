@@ -1445,9 +1445,12 @@ class IntroResult(_Lean):
         "asks",
         "kind",
         "kinds",
+        "build",
     )
 
     copilot: CopilotSection | None = None
+    #: The code this server runs (``version+count.gsha``): a tool list older than the repo shows here (a2kay-p0h0.1).
+    build: str | None = None
     user: UserSection | None = None
     #: The kinds by group, names only: choosing one is ``intro(kind=…)``'s to explain.
     groups: list[GroupLine] | None = None

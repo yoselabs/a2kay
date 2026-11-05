@@ -134,7 +134,7 @@ def test_l0_manifest_fits_the_budget(tmp_path: Path) -> None:
 def test_l0_carries_no_count_recent_stat_scope_or_engine_rule(tmp_path: Path) -> None:
     """What the evidence says no agent used: nothing in L0 grows with the vault (ADR 0068)."""
     wire = json.loads(_loaded_intro(tmp_path).model_dump_json())
-    assert set(wire) <= {"user", "groups", "find_first", "constitution", "next", "copilot", "skills", "asks"}
+    assert set(wire) <= {"user", "groups", "find_first", "constitution", "next", "copilot", "skills", "asks", "build"}
     for gone in ("map", "ontology", "empty", "stats"):
         assert gone not in wire
     assert set(wire.get("constitution", {})) <= {"plugin_rules", "vault_rules"}

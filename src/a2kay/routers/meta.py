@@ -23,6 +23,7 @@ from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
+from a2kay.transport.version import build_identity
 from a2kay.wire.models import FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
@@ -120,6 +121,7 @@ class MetaRouter(verb.Router):
             result.groups = discovery.groups_section(self._ontology)
         if "guide" in wanted:
             result.find_first, result.next = discovery.FIND_FIRST, discovery.NEXT
+            result.build = build_identity()
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, self._ontology.installed_plugins(), detail=detail)
         if "skills" in wanted:
