@@ -97,20 +97,67 @@ Feature: File many entities in one call
     And the result field "results.2.hint" contains "the ref an earlier call returned"
 
   @bug:a2kay-ba8o.26
-  Scenario: A body link to an item created later in the call is refused with the form that works
+  Scenario: Two items whose bodies link each other are refused, with how to link them instead
     When the agent calls "create" with:
       """
       {
         "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "source_lost": "fixture"},
         "items": [
-          {"title": "Robin: berth 2 floods", "body": "## Observed\nBerth 2 flooded; see [[observation/gauge-high]].\n"},
-          {"title": "Robin: gauge 3 reads high", "id": "gauge-high", "ref_as": "gauge", "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+          {"title": "Robin: berth 2 floods", "id": "berth-floods", "body": "## Observed\nBerth 2 flooded; see [[observation/gauge-high]].\n"},
+          {"title": "Robin: gauge 3 reads high", "id": "gauge-high", "body": "## Observed\nGauge 3 read 40 cm high; see [[observation/berth-floods]].\n"}
+        ]
+      }
+      """
+    Then the result field "results.*.code" is "dependency_failed, dependency_failed"
+    And the result field "results.0.hint" contains "update"
+
+  @bug:a2kay-ba8o.37
+  Scenario: A body link to the explicit id of an item later in the call is written after it, with no ref_as
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "source_lost": "fixture"},
+        "items": [
+          {"title": "Robin: berth 2 floods", "id": "berth-floods", "body": "## Observed\nBerth 2 flooded; see [[observation/gauge-high|the gauge]].\n"},
+          {"title": "Robin: gauge 3 reads high", "id": "gauge-high", "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "observation/berth-floods"
+    And the result field "results.1.ref" is "observation/gauge-high"
+
+  @bug:a2kay-ba8o.37
+  Scenario: A parent and a link field naming the explicit id of an item later in the call are written after it
+    When the agent calls "create" with:
+      """
+      {
+        "items": [
+          {"type": "observation", "title": "Robin: berth 2 floods", "id": "berth-floods", "parent": "project/7",
+           "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "source_lost": "fixture"}, "body": "## Observed\nBerth 2 flooded.\n"},
+          {"type": "assessment", "title": "The quay needs raising", "parent": "project/7",
+           "fields": {"source_lost": "fixture", "evidence": ["observation/berth-floods"]}, "body": "## Why\nIt floods.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "observation/berth-floods"
+    And the result field "results.1.ref" is "assessment/1"
+
+  @bug:a2kay-ba8o.37
+  Scenario: An item that names a refused item says its own refusal as well
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "source_lost": "fixture"},
+        "items": [
+          {"title": "Robin: the berth floods", "ref_as": "berth", "fields": {"date": "not a date"}, "body": "## Observed\nBerth 2 flooded.\n"},
+          {"type": "assessment", "title": "The quay needs raising", "fields": {"evidence": ["$berth"], "expires": "next tuesday-ish"}, "body": "## Why\nIt floods.\n"}
         ]
       }
       """
     Then the result field "results.0.code" is "validation_failed"
-    And the result field "results.0.message" contains "[[$gauge]]"
-    And the result field "results.1.ref" is "observation/gauge-high"
+    And the result field "results.1.code" is "dependency_failed"
+    And the result field "results.1.message" contains "$berth"
+    And the result field "results.1.message" contains "expires"
 
   Scenario: Items that name each other are refused, with how to link them instead
     When the agent calls "create" with:

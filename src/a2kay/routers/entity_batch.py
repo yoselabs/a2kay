@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -36,6 +36,7 @@ _NAME = r"[A-Za-z_][A-Za-z0-9_-]*"
 _WHOLE = re.compile(rf"\$({_NAME})")
 _WIKILINK = re.compile(rf"\[\[\$({_NAME})([|#][^\]]*)?\]\]")
 _REF_AS = re.compile(_NAME)
+_BODY_LINK = re.compile(r"\[\[([^\]|#]+)")
 
 
 class _Item(BaseModel):
@@ -114,6 +115,8 @@ class Step:
     ref_as: str | None = None
     create: dict[str, Any] = field(default_factory=dict[str, Any])
     needs: tuple[str, ...] = ()
+    #: The items of the same call whose explicit ``type/id`` this item's body links: written first (a2kay-ba8o.37).
+    after: tuple[int, ...] = ()
     refusal: A2KayError | None = None
 
 
@@ -127,7 +130,20 @@ def plan(items: Sequence[object], defaults: Mapping[str, Any] | None, declared: 
     named = _names(items)
     steps = [_step(i, raw, shared, named, declared) for i, raw in enumerate(items)]
     _refuse_unused_defaults(shared, steps, declared)
-    return steps
+    return _after_linked(steps)
+
+
+def _after_linked(steps: list[Step]) -> list[Step]:
+    """Each step with ``after`` set: a body link ``[[type/id]]`` to another item's explicit id waits for that item, so the
+    link resolves. Only the body: a parent or a link field naming an item not written yet waits on its own."""
+    ids = {f"{s.create['type_']}/{s.create['id_']}".lower(): s.index for s in steps if s.create and s.create.get("id_")}
+    out: list[Step] = []
+    for s in steps:
+        body = str(s.create.get("body") or "")
+        linked = {ids[k] for k in (str(m.group(1)).strip().lower() for m in _BODY_LINK.finditer(body)) if k in ids}
+        linked.discard(s.index)
+        out.append(replace(s, after=tuple(sorted(linked))) if linked else s)
+    return out
 
 
 def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
@@ -166,7 +182,7 @@ def order(steps: Sequence[Step]) -> tuple[list[int], dict[int, A2KayError]]:
     """The indexes in an order where each item follows every item it names, earliest first
     where there is a choice; and the refusal of each item caught in a loop of names."""
     by_name = {s.ref_as: s.index for s in steps if s.ref_as is not None}
-    waiting = {s.index: {by_name[n] for n in s.needs if n in by_name} for s in steps}
+    waiting = {s.index: {by_name[n] for n in s.needs if n in by_name} | set(s.after) for s in steps}
     done: list[int] = []
     while ready := [i for i, needs in sorted(waiting.items()) if not needs]:
         for i in ready:
@@ -176,10 +192,9 @@ def order(steps: Sequence[Step]) -> tuple[list[int], dict[int, A2KayError]]:
             needs.difference_update(ready)
     looped: dict[int, A2KayError] = {}
     for i in sorted(waiting):
-        names = [n for n in steps[i].needs if by_name.get(n) in waiting]
+        names = [f"${n}" for n in steps[i].needs if by_name.get(n) in waiting] + [f"items[{j}]" for j in steps[i].after if j in waiting]
         msg = (
-            f"dependency_failed: items[{i}] and the items it names through {', '.join(f'${n}' for n in names)} name each other, "
-            "so none can be written first"
+            f"dependency_failed: items[{i}] and the items it names through {', '.join(names)} name each other, so none can be written first"
         )
         hint = "create them without one of those links, then add it with update"
         looped[i] = DependencyFailedError(msg, hint=hint, details={"item": i, "needs": names})
@@ -198,6 +213,11 @@ def bind(value: Any, refs: Mapping[str, str]) -> Any:
     if isinstance(value, dict):
         return {k: bind(v, refs) for k, v in cast("dict[str, Any]", value).items()}
     return value
+
+
+def without_names(fields: Mapping[str, Any], names: Sequence[str]) -> dict[str, Any]:
+    """``fields`` less each field whose value names one of ``names`` as ``$name``."""
+    return {k: v for k, v in fields.items() if not set(names) & set(_names_in(v))}
 
 
 def _names_in(value: Any) -> list[str]:
@@ -316,4 +336,4 @@ def invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
     return InvalidArgumentError(msg, details={"argument": at})
 
 
-__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "invalid", "order", "plan", "plan_each"]
+__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "invalid", "order", "plan", "plan_each", "without_names"]

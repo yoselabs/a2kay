@@ -447,15 +447,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         sequence, looped = entity_batch.order(steps)
         outcomes: dict[int, CreateResult | ItemRefusal] = {i: _refusal(e) for i, e in looped.items()}
         refs: dict[str, str] = {}
-        later = {
-            f"{s.create['type_']}/{s.create['id_']}": s.ref_as for s in steps if s.ref_as and s.create.get("id_") and s.create.get("type_")
-        }
         written: set[str] = set()
         token = _SIBLINGS.set(frozenset())
         try:
             async with self._store.write():
                 for i in sequence:
-                    outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates, later=later)
+                    outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates)
                     if isinstance(outcome, CreateResult):
                         written.add(f"{outcome.ref}")
                         _SIBLINGS.set(frozenset(written))
@@ -467,9 +464,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         named = [outcomes[i].model_copy(update={"ref_as": steps[i].ref_as}) if steps[i].ref_as else outcomes[i] for i in range(len(steps))]
         return CreateBatchResult.hoisting(named)
 
-    async def _create_step(
-        self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool, later: Mapping[str, str | None]
-    ) -> CreateResult | ItemRefusal:
+    async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool) -> CreateResult | ItemRefusal:
         """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was
         not written."""
         if step.refusal is not None:
@@ -477,7 +472,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         missing = [n for n in step.needs if n not in refs]
         if missing:
             listed = ", ".join(f"${n}" for n in missing)
-            msg = f"dependency_failed: items[{step.index}] names {listed}, which was not created"
+            msg = f"dependency_failed: items[{step.index}] names {listed}, which was not created" + self._own_findings(step, missing)
             hint = "fix the item it names, then send both again"
             return _refusal(DependencyFailedError(msg, hint=hint, details={"item": step.index, "needs": missing}))
         sent: dict[str, Any] = entity_batch.bind(step.create, refs)
@@ -494,7 +489,16 @@ class EntityRouter(EntityHelpers, verb.Router):
                 candidates=candidates,
             )
         except A2KayError as exc:
-            return _refusal(exc, forward=[f"[[{ref}]] is [[${name}]]" for ref, name in later.items() if name and f"[[{ref}" in str(exc)])
+            return _refusal(exc)
+
+    def _own_findings(self, step: entity_batch.Step, missing: Sequence[str]) -> str:
+        """What is wrong with a blocked item itself, said beside the ``$name`` it waits on: the values that fit no field,
+        checked over the fields that name none of the ``missing`` (a2kay-ba8o.37). Empty when there is nothing."""
+        kind = str(step.create["type_"])
+        given = entity_batch.without_names(step.create["fields"], missing)
+        sent = create_fields(self._schema(kind), str(step.create["title"]), given, now=datetime.now(UTC))
+        findings = [*self._validation.removed_plugin_fields(kind, sent), *self._validation.validate_input(kind, sent)]
+        return f"; its own: {'; '.join(f'{f.check}:{f.reason}' for f in findings)}" if findings else ""
 
     async def _change_each(
         self, items: Sequence[object], defaults: Mapping[str, Any], verb_: Literal["update", "delete"]
@@ -1471,12 +1475,10 @@ def _deduplicated(entity: Entity) -> CreateResult:
     )
 
 
-def _refusal(exc: A2KayError, *, details: bool = False, forward: Sequence[str] = ()) -> ItemRefusal:
+def _refusal(exc: A2KayError, *, details: bool = False) -> ItemRefusal:
     """A batch item's refusal: the error a single call would have returned; a create batch leaves out its
-    ``details``, an update or delete batch keeps them (ADR 0070), as bounded as the single call's. ``forward``
-    names the links to items of the same call that the body should write as ``[[$name]]`` (a2kay-ba8o.26)."""
-    message = str(exc) + (f". In a batch, link an item of this call as [[$ref_as]]: {'; '.join(forward)}" if forward else "")
-    return ItemRefusal(code=exc.code, message=message, hint=exc.hint, details=exc.details or None if details else None)
+    ``details``, an update or delete batch keeps them (ADR 0070), as bounded as the single call's."""
+    return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint, details=exc.details or None if details else None)
 
 
 @contextlib.contextmanager
