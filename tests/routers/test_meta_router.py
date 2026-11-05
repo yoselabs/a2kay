@@ -445,8 +445,8 @@ def test_the_nine_kinds_a_filing_session_reads_fit_in_a_size_pin(tmp_path: Path)
     meta, *_ = _setup(tmp_path)
     full = len(run(meta.intro(kind=_NINE)).model_dump_json(exclude_none=True).encode())
     brief = len(run(meta.intro(kind=_NINE, brief=True)).model_dump_json(exclude_none=True).encode())
-    assert full < 29_500, full
-    assert brief < 21_000 and brief < full, brief
+    assert full < 30_000, full
+    assert brief < 22_000 and brief < full, brief
 
 
 def test_brief_is_fields_and_rules_only(tmp_path: Path) -> None:

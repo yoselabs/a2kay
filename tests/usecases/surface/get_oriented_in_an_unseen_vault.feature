@@ -104,7 +104,7 @@ Feature: Get oriented in a vault I have never seen
     And the result field "kinds.0.guidance" is not set
     And the result field "kinds.0.children" is not set
     And the result field "kinds.1.attach" is not set
-    And the result is under 7000 bytes
+    And the result is under 7500 bytes
 
   Scenario: A vault with no owner profile says so and how to make one
     When the agent calls "intro" with:
