@@ -324,13 +324,26 @@ def _off_host_description(text: str) -> str:
 
 def _without_null_defaults(schema: object) -> object:
     """``schema`` without ``"default": null`` (an argument left out is ``None`` already; the note cost the
-    tool list 15 bytes per optional argument, 600 of its 12,288, a2kay-6x01.1) and without
-    ``"additionalProperties": true`` (JSON Schema's own default; 33 bytes on each free-form object)."""
+    tool list 15 bytes per optional argument, 600 of its 12,288, a2kay-6x01.1), without
+    ``"additionalProperties": true`` (JSON Schema's own default; 33 bytes on each free-form object) and without
+    the ``null`` alternative of an optional argument (an argument left out is ``None`` already, and the
+    function still accepts an explicit null; 28 bytes on each of the ~50, a2kay-p9q)."""
     if isinstance(schema, dict):
-        return {k: _without_null_defaults(v) for k, v in cast("dict[str, object]", schema).items() if not _is_implied(k, v)}
+        members = cast("dict[str, object]", schema)
+        alternatives = members.get("anyOf")
+        if isinstance(alternatives, list):
+            kept = [a for a in cast("list[object]", alternatives) if a != _NULL]
+            if len(kept) < len(alternatives):
+                rest = {k: v for k, v in members.items() if k != "anyOf"}
+                merged = kept[0] if len(kept) == 1 else {"anyOf": kept}
+                return _without_null_defaults({**cast("dict[str, object]", merged), **rest} if isinstance(merged, dict) else rest)
+        return {k: _without_null_defaults(v) for k, v in members.items() if not _is_implied(k, v)}
     if isinstance(schema, list):
         return [_without_null_defaults(v) for v in cast("list[object]", schema)]
     return schema
+
+
+_NULL: dict[str, str] = {"type": "null"}
 
 
 def _is_implied(key: str, value: object) -> bool:

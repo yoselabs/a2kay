@@ -23,6 +23,9 @@ of ``list_tools()`` with unset members left out:
 - a batch read (ADR 0074): ``refs`` on read, 13,976 B (-2): paid for by shorter sentences on read and by leaving
   ``"additionalProperties": true`` out of every schema (252 B); the budget does not move.
 
+- the trim (a2kay-p9q): the ``null`` alternative of an optional argument left out of every schema (28 B on each),
+  the schema docstrings of ``attach`` and ``sensitive`` shortened, 12,288 B; the budget goes back down to it.
+
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
 """
@@ -45,7 +48,7 @@ if TYPE_CHECKING:
 
 SNAPSHOT = Path(__file__).parent / "mcp_tool_list.snapshot.json"
 #: The budget every agent context pays for a2kay's tool list.
-BUDGET = 13_978
+BUDGET = 12_288
 
 #: (readOnly, destructive, idempotent) per tool — design D6. openWorld is false for all.
 HINTS: dict[str, tuple[bool, bool, bool]] = {
@@ -173,3 +176,16 @@ def test_free_form_objects_still_accept_any_key_through_the_real_validator(tmp_p
         assert code not in {"unknown_argument", "invalid_argument_wire"}, (name, args, data)
         if "queries" in args or "refs" in args or "items" in args:
             assert not result.is_error, (name, data)
+
+
+def test_no_argument_advertises_a_null_alternative_yet_an_explicit_null_is_still_accepted(tmp_path: Path) -> None:
+    """The schemas say an optional argument is its type, not its type or null (28 B each, a2kay-p9q); a client that
+    sends null for an argument it does not use is still served."""
+    c = components(tmp_path)
+    assert '{"type":"null"}' not in compact([t["inputSchema"] for t in tool_list(c)])
+
+    async def _call() -> Any:
+        async with Client(fastmcp_server_from_components(c)) as client:
+            return await client.call_tool("find", {"text": None, "type": "note", "limit": None})
+
+    assert not asyncio.run(_call()).is_error

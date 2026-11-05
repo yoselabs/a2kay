@@ -15,24 +15,10 @@
      "type": "string"
     },
     "lines": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "name": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "ref": {
      "type": "string"
@@ -65,30 +51,16 @@
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file in the vault or an attach folder to store.\n\n`name` defaults to its basename, `role` is what it is (a conversation's `transcript`).",
+       "description": "A file to store; `role` is what it is (a conversation's `transcript`).",
        "properties": {
         "local_file": {
          "type": "string"
         },
         "media_type": {
-         "anyOf": [
-          {
-           "type": "string"
-          },
-          {
-           "type": "null"
-          }
-         ]
+         "type": "string"
         },
         "name": {
-         "anyOf": [
-          {
-           "type": "string"
-          },
-          {
-           "type": "null"
-          }
-         ]
+         "type": "string"
         },
         "role": {
          "default": "supporting",
@@ -102,21 +74,11 @@
       },
       {
        "type": "string"
-      },
-      {
-       "type": "null"
       }
      ]
     },
     "body": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "body_file": {
      "anyOf": [
@@ -138,9 +100,6 @@
       },
       {
        "type": "string"
-      },
-      {
-       "type": "null"
       }
      ]
     },
@@ -149,77 +108,28 @@
      "type": "boolean"
     },
     "fields": {
-     "anyOf": [
-      {
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "object"
     },
     "id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "items": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "object"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
     },
     "parent": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "title": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "transcript": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "type": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     }
    },
    "type": "object"
@@ -247,37 +157,16 @@
      "type": "boolean"
     },
     "items": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "object"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
     },
     "ref": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "version": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     }
    },
    "type": "object"
@@ -311,14 +200,7 @@
      "type": "string"
     },
     "suggestion": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     }
    },
    "required": [
@@ -346,165 +228,74 @@
    "additionalProperties": false,
    "properties": {
     "aspect": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "backlinks_of": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "counts": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     },
     "cursor": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "edge": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "fields": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     },
     "limit": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "integer"
     },
     "order": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "outgoing_of": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "parent": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "queries": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "object"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
     },
     "rows": {
-     "anyOf": [
-      {
+     "enum": [
+      "full",
+      "compact"
+     ],
+     "type": "string"
+    },
+    "sensitive": {
+     "additionalProperties": false,
+     "description": "Only when the user asked; restricted asks them to approve.",
+     "properties": {
+      "level": {
        "enum": [
-        "full",
-        "compact"
+        "private",
+        "restricted"
        ],
        "type": "string"
       },
-      {
-       "type": "null"
+      "reason": {
+       "type": "string"
       }
-     ]
-    },
-    "sensitive": {
-     "anyOf": [
-      {
-       "additionalProperties": false,
-       "description": "Opt in to private or restricted content, only when the user asked; restricted asks the user to approve.",
-       "properties": {
-        "level": {
-         "enum": [
-          "private",
-          "restricted"
-         ],
-         "type": "string"
-        },
-        "reason": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "level",
-        "reason"
-       ],
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     },
+     "required": [
+      "level",
+      "reason"
+     ],
+     "type": "object"
     },
     "text": {
      "anyOf": [
@@ -516,9 +307,6 @@
         "type": "string"
        },
        "type": "array"
-      },
-      {
-       "type": "null"
       }
      ]
     },
@@ -536,21 +324,11 @@
         "type": "string"
        },
        "type": "array"
-      },
-      {
-       "type": "null"
       }
      ]
     },
     "where": {
-     "anyOf": [
-      {
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "object"
     }
    },
    "type": "object"
@@ -587,9 +365,6 @@
         "type": "string"
        },
        "type": "array"
-      },
-      {
-       "type": "null"
       }
      ]
     },
@@ -598,17 +373,10 @@
      "type": "boolean"
     },
     "sections": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     }
    },
    "type": "object"
@@ -632,86 +400,51 @@
    "additionalProperties": false,
    "properties": {
     "aspect": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "digest": {
      "default": false,
      "type": "boolean"
     },
     "ref": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "refs": {
-     "anyOf": [
-      {
-       "items": {
-        "anyOf": [
-         {
-          "type": "string"
-         },
-         {
-          "type": "object"
-         }
-        ]
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
        },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+       {
+        "type": "object"
+       }
+      ]
+     },
+     "type": "array"
     },
     "section": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "sensitive": {
-     "anyOf": [
-      {
-       "additionalProperties": false,
-       "description": "Opt in to private or restricted content, only when the user asked; restricted asks the user to approve.",
-       "properties": {
-        "level": {
-         "enum": [
-          "private",
-          "restricted"
-         ],
-         "type": "string"
-        },
-        "reason": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "level",
-        "reason"
+     "additionalProperties": false,
+     "description": "Only when the user asked; restricted asks them to approve.",
+     "properties": {
+      "level": {
+       "enum": [
+        "private",
+        "restricted"
        ],
-       "type": "object"
+       "type": "string"
       },
-      {
-       "type": "null"
+      "reason": {
+       "type": "string"
       }
-     ]
+     },
+     "required": [
+      "level",
+      "reason"
+     ],
+     "type": "object"
     }
    },
    "type": "object"
@@ -735,43 +468,22 @@
    "additionalProperties": false,
    "properties": {
     "add": {
-     "anyOf": [
-      {
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "object"
     },
     "attach": {
      "anyOf": [
       {
        "additionalProperties": false,
-       "description": "A file in the vault or an attach folder to store.\n\n`name` defaults to its basename, `role` is what it is (a conversation's `transcript`).",
+       "description": "A file to store; `role` is what it is (a conversation's `transcript`).",
        "properties": {
         "local_file": {
          "type": "string"
         },
         "media_type": {
-         "anyOf": [
-          {
-           "type": "string"
-          },
-          {
-           "type": "null"
-          }
-         ]
+         "type": "string"
         },
         "name": {
-         "anyOf": [
-          {
-           "type": "string"
-          },
-          {
-           "type": "null"
-          }
-         ]
+         "type": "string"
         },
         "role": {
          "default": "supporting",
@@ -785,21 +497,11 @@
       },
       {
        "type": "string"
-      },
-      {
-       "type": "null"
       }
      ]
     },
     "body": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "body_file": {
      "anyOf": [
@@ -821,141 +523,68 @@
       },
       {
        "type": "string"
-      },
-      {
-       "type": "null"
       }
      ]
     },
     "edits": {
-     "anyOf": [
-      {
-       "items": {
-        "additionalProperties": false,
-        "properties": {
-         "new_string": {
-          "type": "string"
-         },
-         "old_string": {
-          "type": "string"
-         },
-         "replace_all": {
-          "default": false,
-          "type": "boolean"
-         }
-        },
-        "required": [
-         "old_string",
-         "new_string"
-        ],
-        "type": "object"
+     "items": {
+      "additionalProperties": false,
+      "properties": {
+       "new_string": {
+        "type": "string"
        },
-       "type": "array"
+       "old_string": {
+        "type": "string"
+       },
+       "replace_all": {
+        "default": false,
+        "type": "boolean"
+       }
       },
-      {
-       "type": "null"
-      }
-     ]
+      "required": [
+       "old_string",
+       "new_string"
+      ],
+      "type": "object"
+     },
+     "type": "array"
     },
     "fields": {
-     "anyOf": [
-      {
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "object"
     },
     "force": {
      "default": false,
      "type": "boolean"
     },
     "items": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "object"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
     },
     "parent": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "ref": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "remove": {
-     "anyOf": [
-      {
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "object"
     },
     "replace": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     },
     "title": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "transcript": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     },
     "version": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "string"
     }
    },
    "type": "object"

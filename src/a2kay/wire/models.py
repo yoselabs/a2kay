@@ -771,10 +771,7 @@ class AttachmentResult(_Lean):
 
 
 class Attach(BaseModel):
-    """A file in the vault or an attach folder to store.
-
-    `name` defaults to its basename, `role` is what it is (a conversation's `transcript`).
-    """
+    """A file to store; `role` is what it is (a conversation's `transcript`)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -806,7 +803,7 @@ class BodyEdit(BaseModel):
 
 
 class Sensitive(BaseModel):
-    """Opt in to private or restricted content, only when the user asked; restricted asks the user to approve."""
+    """Only when the user asked; restricted asks them to approve."""
 
     model_config = ConfigDict(extra="forbid")
 
