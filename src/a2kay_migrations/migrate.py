@@ -28,6 +28,8 @@ Steps:
 - A judgement names its record or says it is lost (ADR 0065 item 7, ``provenance.py``): each decision, question, assessment
   and option the provenance rule would refuse gets ``source_lost: "predates provenance fields (format 7)"``, one added
   line; nothing else in a file or any other entity moves.
+- Action items in the grammar (ADR 0075, ``action_items.py``): every conversation's Action items section becomes
+  ``- [ ] (owner) text`` lines, none dropped; a guess (owner not named, a line that was prose) is named in the ledger.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -99,6 +101,7 @@ from a2kay.core.attachments import is_text_name
 from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
+from a2kay_migrations.action_items import migrate_action_items
 from a2kay_migrations.constitution import split_constitution
 from a2kay_migrations.conversations import migrate_conversations
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
@@ -245,6 +248,7 @@ def migrate_vault(
     migrate_records(layout, say)
     migrate_observations(layout, say)
     migrate_provenance(layout, say)
+    migrate_action_items(layout, say)
     _retired_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
     _record_format(layout, say)
