@@ -1243,3 +1243,52 @@ Feature: Migrate an older vault
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (me) make the slide"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others — Acme (Ana/Mira)) Send the deck"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "ended_at estimated: no times."
+
+  @spec:vault-format
+  Scenario: Migrate files an ask for a first name that fits two participants, and a second run finds nothing to change
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 7
+      """
+    And the owner puts the file "Profile/me.md" in the vault containing:
+      """
+      ---
+      title: Robin Vale
+      ---
+      Me.
+      """
+    And the owner puts the file "People/robin-vale/README.md" in the vault containing:
+      """
+      ---
+      type: person
+      title: Robin Vale
+      aliases: [Robin]
+      ---
+      """
+    And the owner puts the file "People/robin-quill/README.md" in the vault containing:
+      """
+      ---
+      type: person
+      title: Robin Quill
+      ---
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      title: Harbor weekly
+      type: conversation
+      started_at: '2026-10-06T10:00:00Z'
+      participants: [Robin Vale, Robin Quill]
+      ---
+      ## Action items
+
+      - Robin: send the tide report
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "1 unresolved"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others — Robin, unresolved) send the tide report"
+    And the vault file "Asks/001-which-robin-owns-2026-10-06-10-00-00z.md" contains "asked_by: migrate"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "nothing to migrate"

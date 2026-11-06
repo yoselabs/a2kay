@@ -89,6 +89,7 @@ _NAMED_LINES = 300
 _NOBODY = Owner()
 _ASK_YAML = YAML(typ="safe")
 _ASK_YAML.default_flow_style = False
+_ASK_YAML.indent(mapping=2, sequence=4, offset=2)  # the way the vault's own writer lays a list out
 _ASK_YAML.allow_unicode = True
 
 

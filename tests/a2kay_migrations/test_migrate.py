@@ -198,3 +198,22 @@ def test_nothing_init_ships_teaches_a_removed_concept() -> None:
 )
 def test_removed_concepts_names_each_stale_term(text: str, removed: int) -> None:
     assert len(removed_concepts(text)) == removed
+
+
+def test_a_dry_run_shows_the_diff_of_each_file_it_would_change_when_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    layout, _ = _init(tmp_path)
+    note = layout.vault_root / "Conversations/2026/10/2026-10-06_10-00-00Z.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(
+        "---\ntype: conversation\ntitle: A\nstarted_at: '2026-10-06T10:00:00Z'\n---\n## Action items\nNone.\n", encoding="utf-8"
+    )
+    quiet: list[str] = []
+    plan_migration(layout, quiet.append)
+    assert any(s.startswith("would change Conversations/") for s in quiet)
+    assert not any(s.strip() == "-None." for s in quiet)
+    monkeypatch.setenv("A2KAY_MIGRATE_DIFF", "1")
+    shown: list[str] = []
+    plan_migration(layout, shown.append)
+    assert any(s.strip() == "-None." for s in shown)
+    assert any(s.strip() == "+_(none)_" for s in shown)
+    assert note.read_text(encoding="utf-8").endswith("None.\n")

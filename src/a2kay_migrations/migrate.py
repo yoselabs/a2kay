@@ -71,7 +71,9 @@ Steps:
 
 from __future__ import annotations
 
+import difflib
 import io
+import os
 import re
 import shutil
 import tempfile
@@ -287,8 +289,17 @@ def plan_migration(
     moves = [(rel, f"would remove {rel}") for rel in before.keys() - after.keys()]
     moves += [(rel, f"would write {rel}") for rel in after.keys() - before.keys()]
     moves += [(rel, f"would change {rel}") for rel in before.keys() & after.keys() if before[rel] != after[rel]]
-    for _rel, sentence in sorted(moves):
+    for rel, sentence in sorted(moves):
         say(sentence)
+        if os.environ.get("A2KAY_MIGRATE_DIFF") and rel in before and rel in after:
+            for row in difflib.unified_diff(
+                before[rel].decode("utf-8", "replace").splitlines(),
+                after[rel].decode("utf-8", "replace").splitlines(),
+                "before",
+                "after",
+                lineterm="",
+            ):
+                say(f"    {row}")
     say("dry run: nothing was written" if moves or said else "dry run: nothing to migrate")
 
 
