@@ -633,6 +633,17 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the output does not contain "added the kind task"
 
+  Scenario: Migrate adds a bundled job the vault lacks, never touches one it holds, and says job trust must be granted again
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/jobs/import_calls.py" is deleted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "added 1 bundled job(s) to .a2kay/jobs: import_calls"
+    And the output contains "a2kay admin trust_vault"
+    And the vault holds ".a2kay/jobs/import_calls.py"
+    When the owner runs "a2kay migrate"
+    Then the output does not contain "added 1 bundled job"
+
   @bug:a2kay-fk9u
   Scenario: Migrate reports a job copy that differs from the shipped one, and refreshes it on request
     Given the owner runs "a2kay init"

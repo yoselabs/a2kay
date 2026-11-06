@@ -252,6 +252,7 @@ def migrate_vault(
     migrate_provenance(layout, say)
     migrate_action_items(layout, say)
     _retired_jobs(layout, say)
+    _missing_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
     _record_format(layout, say)
 
@@ -338,11 +339,30 @@ def _retired_jobs(layout: VaultLayout, say: Callable[[str], None]) -> None:
         )
 
 
+def _missing_jobs(layout: VaultLayout, say: Callable[[str], None]) -> None:
+    """Add each bundled job the vault lacks (``import_calls`` for a vault made before it shipped); one it holds is never touched."""
+    shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
+    added = [
+        name
+        for name in BOOTSTRAP_JOB_NAMES
+        if name not in RETIRED_JOBS and (shipped / f"{name}.py").is_file() and not (layout.jobs_dir / f"{name}.py").exists()
+    ]
+    if not added:
+        return
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    for name in added:
+        shutil.copyfile(shipped / f"{name}.py", layout.jobs_dir / f"{name}.py")
+    say(
+        f"added {len(added)} bundled job(s) to .a2kay/jobs: {', '.join(added)}. "
+        "A changed job set invalidates job trust, so grant it again: `a2kay admin trust_vault`"
+    )
+
+
 def _stale_jobs(layout: VaultLayout, say: Callable[[str], None], *, refresh: bool) -> None:
     """Report (or, under ``refresh``, replace) each bundled job's copy in the vault that differs from the shipped job.
 
-    Only the jobs a2kay ships are compared, and only those the vault holds: the owner's own jobs, and a bundled
-    job the vault chose not to install, are not this step's business.
+    Only the jobs a2kay ships are compared, and only those the vault holds: the owner's own jobs are not this step's
+    business, and a bundled job the vault lacks is added by :func:`_missing_jobs`.
     """
     shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
     stale = [
