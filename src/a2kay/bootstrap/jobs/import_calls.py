@@ -1,6 +1,6 @@
 """import-calls — files the call recorder's transcripts as conversations (a2kay-6x01.7).
 
-The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format v2": YAML
+The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format" v2 and v3: YAML
 front matter, then ``[MM:SS] speaker: text`` turns), each written atomically, so a file that is visible
 is complete. This job reads that folder and files each recording as ONE ``conversation``:
 
@@ -48,7 +48,9 @@ __a2kay_job__: dict[str, Any] = {
 
 CALLS_ENV = "A2KAY_CALLS_DIR"
 _KIND = "conversation"
-_FORMAT_VERSION = 2
+#: The recorder's transcript formats this job reads. v3 adds diarized tracks (``S1``, ``S2``) of the system audio.
+_FORMAT_VERSIONS = (2, 3)
+_DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
 
 #: Outcomes of one file, as the result names them.
 IMPORTED, UNCHANGED, CHANGED, SKIPPED, FAILED = "imported", "unchanged", "changed", "skipped", "failed"
@@ -75,6 +77,8 @@ class Recording(NamedTuple):
     transcribed_at: str | None
     status: str
     failure_reason: str | None = None
+    #: The recorder's tracks as ``(label, basis)``: ``me`` and ``others``, and in v3 each diarized ``S<n>``. Never a person.
+    speakers: tuple[tuple[str, str], ...] = _DEFAULT_SPEAKERS
 
     @property
     def id(self) -> str:
@@ -137,8 +141,8 @@ def parse_recording(text: str) -> Recording:
     if meta.get("kind") != "call":
         msg = f"kind is {meta.get('kind')!r}, not 'call'"
         raise UnreadableRecording(msg)
-    if meta.get("transcript_version") != _FORMAT_VERSION:
-        msg = f"transcript_version is {meta.get('transcript_version')!r}; only {_FORMAT_VERSION} is read"
+    if meta.get("transcript_version") not in _FORMAT_VERSIONS:
+        msg = f"transcript_version is {meta.get('transcript_version')!r}; only {' and '.join(map(str, _FORMAT_VERSIONS))} are read"
         raise UnreadableRecording(msg)
     started = _instant(meta.get("recorded_at"))
     audio = meta.get("audio") if isinstance(meta.get("audio"), dict) else {}
@@ -162,7 +166,25 @@ def parse_recording(text: str) -> Recording:
         transcribed_at=_text(meta.get("transcribed_at")),
         status=_text(meta.get("status")) or "ok",
         failure_reason=_text(meta.get("failure_reason")),
+        speakers=_tracks(meta.get("speakers")),
     )
+
+
+def _tracks(raw: object) -> tuple[tuple[str, str], ...]:
+    """The recorder's ``speakers`` map as tracks. ``me`` is the microphone and ``others`` the system audio, as before; any
+    other label (``S1``, ``S2``) is a diarized part of the system audio, i.e. of the others, and names no one."""
+    if not isinstance(raw, dict) or not raw:
+        return _DEFAULT_SPEAKERS
+    tracks: list[tuple[str, str]] = []
+    for label in cast("dict[object, object]", raw):
+        name = str(label)
+        if name == "me":
+            tracks.append((name, "microphone"))
+        elif name == "others":
+            tracks.append((name, "system audio"))
+        else:
+            tracks.append((name, "system audio, a diarized track of others"))
+    return tuple(tracks)
 
 
 def covering_event(recording: Recording) -> str | None:
@@ -213,7 +235,7 @@ def _fields(recording: Recording, name: str) -> dict[str, Any]:
         "started_at": recording.started_at.isoformat().replace("+00:00", "Z"),
         "tz": "UTC",
         "records": [*audio, transcript],
-        "speakers": [{"label": "me", "basis": "microphone"}, {"label": "others", "basis": "system audio"}],
+        "speakers": [{"label": label, "basis": basis} for label, basis in recording.speakers],
         "minutes": "pending",
         "trust": "low",
     }

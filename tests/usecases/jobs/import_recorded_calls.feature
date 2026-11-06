@@ -295,3 +295,60 @@ Feature: Import recorded calls from the recorder's folder
       {"type": "conversation"}
       """
     Then nothing is found
+
+  Scenario: A recording in the recorder's third format is read too, its diarized tracks kept as tracks of the others and no one named
+    Given the owner puts the file "2026-11-05/2026-11-05_09-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      session_id: 2026-11-05_09-00-00Z
+      recorded_at: '2026-11-05T09:00:00Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-11-05_09-00-00Z_mic.wav
+        system: 2026-11-05_09-00-00Z_system.wav
+        duration_sec: 900
+      speakers:
+        me: microphone
+        others: system
+        S1: system
+        S2: system
+      calendar: []
+      diarizer: fake-diarizer
+      transcribed_at: '2026-11-05T09:20:00Z'
+      transcriber: fake-transcriber
+      transcriber_runtime: fake-runtime
+      ---
+
+      [00:03] S1: The berth is free on Monday.
+
+      [00:08] S2: Then we book it.
+
+      [00:11] me: Agreed.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "2"
+    And the entity "conversation/2026-11-05_09-00-00Z" matches:
+      """
+      {
+        "fields": {
+          "medium": "call",
+          "trust": "low",
+          "duration_sec": 900,
+          "speakers": [
+            {"label": "me", "basis": "microphone"},
+            {"label": "others", "basis": "system audio"},
+            {"label": "S1", "basis": "system audio, a diarized track of others"},
+            {"label": "S2", "basis": "system audio, a diarized track of others"}
+          ]
+        },
+        "meta": {"attachments": [{"name": "2026-11-05_09-00-00Z.md", "role": "transcript"}]}
+      }
+      """
+    And the entity "conversation/2026-11-05_09-00-00Z" field "fields.people" is not set
+    And the entity "conversation/2026-11-05_09-00-00Z" field "fields.participants" is not set

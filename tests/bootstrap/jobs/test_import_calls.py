@@ -68,7 +68,7 @@ def test_a_recording_reads_through_unknown_keys_and_a_bare_timestamp() -> None:
         ("---\n- a\n- b\n---\n", "not a mapping"),
         ("---\nkind: note\ntranscript_version: 2\n---\n", "not 'call'"),
         ("---\nkind: call\n---\n", "transcript_version"),
-        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2 is read"),
+        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2 and 3 are read"),
         ("---\nkind: call\ntranscript_version: 2\n---\n", "recorded_at is missing"),
         ("---\nkind: call\ntranscript_version: 2\nrecorded_at: later\n---\n", "not an ISO 8601 instant"),
     ],
@@ -165,3 +165,20 @@ def test_the_recorders_hidden_staging_folder_is_never_read(tmp_path: Path) -> No
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("x", encoding="utf-8")
     assert [str(p.relative_to(tmp_path)) for p in job.recordings(tmp_path)] == ["2026-10-05/c.md", "2026-10-06/a.md"]
+
+
+def test_a_v3_recording_keeps_its_diarized_tracks_as_tracks_of_the_others_and_a_v2_keeps_its_two() -> None:
+    v3 = (
+        recording(extra="")
+        .replace("transcript_version: 2", "transcript_version: 3")
+        .replace(
+            "speakers:\n  me: microphone\n  others: system\n", "speakers:\n  me: microphone\n  others: system\n  S1: system\n  S2: system\n"
+        )
+    )
+    assert job.parse_recording(v3).speakers == (
+        ("me", "microphone"),
+        ("others", "system audio"),
+        ("S1", "system audio, a diarized track of others"),
+        ("S2", "system audio, a diarized track of others"),
+    )
+    assert job.parse_recording(recording()).speakers == (("me", "microphone"), ("others", "system audio"))
