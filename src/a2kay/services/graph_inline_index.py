@@ -17,13 +17,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from a2kay.core.link import Link, iter_links
+from a2kay.core.action_items import parse_section
+from a2kay.core.link import Link, iter_links, parse_link
+from a2kay.core.sections import section
 from a2kay.core.uri import inline_uri
 from a2kay.services.graph_edge_rules import emit_ref
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
+    from datetime import datetime
 
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.services.graph_store import GraphWrites
@@ -41,6 +44,8 @@ class InlineItem:
     #: What the item is known by on its owner: ``#<id>`` when it authors one, else its
     #: key value. Its uri hashes this, and the owner → item edge is keyed by it.
     identity: str
+    #: The span the item is dated by (its owner's, for a row derived from a body); ``None`` for an authored item.
+    when: tuple[datetime, datetime, str] | None = None
 
 
 def inline_fields(schema: EntityType | None) -> tuple[FieldSpec, ...]:
@@ -60,6 +65,8 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
     """
     items: dict[str, InlineItem] = {}
     for spec in inline_fields(schema):
+        if spec.derived:
+            continue  # built from the body (see :func:`action_item_rows`), never read from frontmatter
         kind, key = cast("str", spec.node_kind), cast("str", spec.item_key)
         raw = fm.get(spec.name)
         if not isinstance(raw, list):
@@ -115,4 +122,42 @@ def index_item_edges(owner_uri: str, item: InlineItem, store: GraphWrites) -> in
     return emitted
 
 
-__all__ = ["InlineItem", "emit_link", "index_item_edges", "inline_fields", "inline_items", "link_values"]
+__all__ = ["InlineItem", "action_item_rows", "emit_link", "index_item_edges", "inline_fields", "inline_items", "link_values"]
+
+
+def action_item_rows(
+    owner_uri: str,
+    schema: EntityType | None,
+    fm: Mapping[str, Any],
+    body: str,
+    when: tuple[datetime, datetime, str] | None,
+) -> list[InlineItem]:
+    """One row per line of the owner's Action items section (ADR 0075), a pure function of its body and frontmatter.
+
+    Two lines with the same text are one row. A section the grammar cannot read yields the lines it can: the write
+    rule keeps the rest out, and the doctor reports a file that arrived with one.
+    """
+    spec = next((f for f in inline_fields(schema) if f.derived), None)
+    if spec is None or schema is None or schema.action_items is None:
+        return []
+    found = section(body, schema.action_items)
+    if found is None:
+        return []
+    owner_ref = owner_uri.removeprefix("kay://entity/")
+    conversation = parse_link(f"[[{owner_ref}]]", {owner_ref.partition("/")[0]})
+    rows: dict[str, InlineItem] = {}
+    for item in parse_section(found).items:
+        values: dict[str, Any] = {
+            "text": item.text,
+            "status": "done" if item.state == "done" else "open",
+            "owed_by": item.owner,
+            "line_key": item.key,
+            "conversation": conversation,
+            "started_at": fm.get("started_at"),
+            "projects": fm.get("projects"),
+            "trust": fm.get("trust"),
+            "due": item.due,
+        }
+        uri = inline_uri(spec.node_kind or "", owner_uri, item.text)
+        rows[uri] = InlineItem(uri, spec.node_kind or "", spec, item.text, values, item.text, when)
+    return list(rows.values())

@@ -59,7 +59,15 @@ from a2kay.services.content_checks import body_digest
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored, read_entity
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
-from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items, link_values
+from a2kay.services.graph_inline_index import (
+    InlineItem,
+    action_item_rows,
+    emit_link,
+    index_item_edges,
+    inline_fields,
+    inline_items,
+    link_values,
+)
 from a2kay.services.graph_store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
@@ -352,6 +360,9 @@ def index_vault(
                 with store.transaction():
                     store.delete_derived_from(uri)
                     items = inline_items(uri, schema, fields)
+                    items += action_item_rows(
+                        uri, schema, fields, entity.body, domain_time(fields, schema, server_owned_frontmatter(entity).get("created"))
+                    )
                     for item in items:
                         store.upsert_node(
                             Node(
@@ -364,6 +375,9 @@ def index_vault(
                                 props=_frontmatter_props(dict(item.values), item.field.fields),
                                 # An item of a field declared sensitive is at least that level.
                                 sensitivity_own=rank(item.field.sensitivity),
+                                when_lo=item.when[0] if item.when else None,
+                                when_hi=item.when[1] if item.when else None,
+                                when_source=item.when[2] if item.when else None,
                             ),
                         )
             discovered.append((uri, fields, entity.body, items, schema))

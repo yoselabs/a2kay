@@ -1,0 +1,37 @@
+name: action_item
+storage: inline
+key: text
+when_to_use: >-
+  One line of a conversation's Action items, derived from its minutes: never written, found with `find`
+  (`status` open or done, `owed_by`, `due`, the `conversation` and its date `started_at`).
+fields:
+  - name: text
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: true
+    enum: [open, done]
+    classes: {live: [open], done: [done]}
+  - name: owed_by
+    type: string
+    required: true
+  - name: due
+    type: datetime
+    required: false
+  - name: line_key
+    type: string
+    required: true
+  - name: conversation
+    type: link[conversation]
+    required: true
+  - name: started_at
+    type: datetime
+    required: false
+  - name: projects
+    type: set[link[project]]
+    required: false
+  - name: trust
+    type: string
+    required: false
+    enum: [low]
