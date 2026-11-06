@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---", re.DOTALL)
 _PERSON = re.compile(r"^type:[ \t]*['\"]?person['\"]?[ \t]*$", re.MULTILINE)
-_TITLE = re.compile(r"^title:[ \t]*['\"]?(?P<value>.*?)['\"]?[ \t]*$", re.MULTILINE)
 _YAML = YAML(typ="safe")
 
 Verdict = Literal["me", "other", "unsure"]
@@ -45,24 +44,31 @@ class Owner:
     def judge(self, label: str) -> Verdict:
         """Is ``label`` the owner (``me``), someone else, or too ambiguous to say (``unsure``)?"""
         said = tokens(label)
-        for full in self.names:
-            if not said or len(said) > len(full):
-                continue
-            if not all(a == b or (len(a) == 1 and b.startswith(a)) for a, b in zip(said, full, strict=False)):
-                continue
-            if len(said) == 1 and len(full) > 1 and said[0] in self.rivals:
-                return "unsure"
-            return "me"
-        return "other"
+        verdicts = {self._match(said, full) for full in self.names} if said else set()
+        return "me" if "me" in verdicts else "unsure" if "unsure" in verdicts else "other"
+
+    def _match(self, said: tuple[str, ...], full: tuple[str, ...]) -> Verdict:
+        if len(said) > len(full) or not all(a == b or (len(a) == 1 and b.startswith(a)) for a, b in zip(said, full, strict=False)):
+            return "other"
+        return "unsure" if len(said) == 1 and len(full) > 1 and said[0] in self.rivals else "me"
 
 
 def load_owner(layout: VaultLayout) -> Owner:
-    """The owner from ``A2KAY_MIGRATE_OWNER_NAMES`` if set, else from the vault's profile; empty when neither says."""
+    """The owner from ``A2KAY_MIGRATE_OWNER_NAMES`` if set, else from the vault's profile and the person it names.
+
+    The person is the one whose title is the profile's title: its aliases (``Denis``, ``DT``) are the owner's too.
+    """
     forced = [n for n in (p.strip() for p in os.environ.get("A2KAY_MIGRATE_OWNER_NAMES", "").split(",")) if n]
     names = forced or _profile_names(layout.vault_root / "Profile" / "me.md")
+    people = _people(layout.vault_root)
+    if not forced:
+        mine = {tokens(n) for n in names}
+        for title, aliases in people:
+            if tokens(title) in mine:
+                names = [*names, *aliases]
     full = tuple(sorted({t for t in map(tokens, names) if t}))
-    own_titles = set(full)
-    rivals = {t[0] for t in _person_titles(layout.vault_root) if t and t not in own_titles}
+    own = set(full)
+    rivals = {tokens(title)[0] for title, _ in people if tokens(title) and tokens(title) not in own}
     return Owner(full, frozenset(rivals))
 
 
@@ -91,8 +97,9 @@ def _profile_names(profile: Path) -> list[str]:
     return found
 
 
-def _person_titles(vault_root: Path) -> list[tuple[str, ...]]:
-    out: list[tuple[str, ...]] = []
+def _people(vault_root: Path) -> list[tuple[str, list[str]]]:
+    """Every person's title and aliases."""
+    out: list[tuple[str, list[str]]] = []
     for path in sorted(vault_root.rglob("README.md")):
         if any(part.startswith(".") for part in path.relative_to(vault_root).parts):
             continue
@@ -102,7 +109,11 @@ def _person_titles(vault_root: Path) -> list[tuple[str, ...]]:
             continue
         if card is None or not _PERSON.search(card["front"]):
             continue
-        title = _TITLE.search(card["front"])
-        if title is not None:
-            out.append(tokens(title["value"]))
+        try:
+            raw: object = _YAML.load(card["front"])
+        except YAMLError:
+            continue
+        if isinstance(raw, dict) and isinstance(raw.get("title"), str):
+            aliases = raw.get("aliases")
+            out.append((raw["title"], [a for a in aliases if isinstance(a, str)] if isinstance(aliases, list) else []))
     return out

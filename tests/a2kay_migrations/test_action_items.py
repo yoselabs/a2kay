@@ -242,7 +242,8 @@ def test_an_unowned_item_takes_the_speaker_label_above_it() -> None:
 
 _METADATA = (
     "---\ntype: conversation\ntitle: M\nstarted_at: '2026-10-10T10:00:00Z'\n---\n"
-    "## Summary\nS.\n\n## Action items\n\nended_at estimated: no times.\n**Robin:**\n- send the deck\n- [ ] (others) Chase\n"
+    "## Summary\nS.\n\n## Action items\n\nended_at estimated: no times.\n---\n> Source: a transcript.\n"
+    "**Robin:**\n- send the deck\n- [ ] (others) Chase\n"
 )
 
 
@@ -255,6 +256,7 @@ def test_metadata_and_a_speaker_label_leave_the_section_and_the_label_owns_the_i
     section = text[text.index("## Action items") :]
     assert "ended_at estimated: no times." in text[: text.index("## Action items")]
     assert "**Robin:**" in text[: text.index("## Action items")]
+    assert "---\n> Source: a transcript." in text[: text.index("## Action items")]
     assert parse_section(section).unparsed == []
     assert [i.owner for i in parse_section(section).items] == ["me", "others"]
     assert any("moved above the section" in sentence for sentence in said)
@@ -278,3 +280,19 @@ def test_the_environment_overrides_the_profile(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setenv("A2KAY_MIGRATE_OWNER_NAMES", "Mira Okoye, Mira")
     owner = load_owner(layout)
     assert (owner.judge("Mira"), owner.judge("Robin Vale")) == ("me", "other")
+
+
+def test_the_aliases_of_the_owners_own_person_are_the_owners_and_beat_a_rival_first_name(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, "Profile/me.md", "---\ntitle: Robin Vale\n---\nMe.\n")
+    _put(layout, "People/robin-vale/README.md", "---\ntype: person\ntitle: Robin Vale\naliases: [Robin, RV]\n---\n")
+    _put(layout, "People/robin-quill/README.md", "---\ntype: person\ntitle: Robin Quill\n---\n")
+    owner = load_owner(layout)
+    assert [owner.judge(n) for n in ("Robin", "RV", "Robin Quill")] == ["me", "me", "other"]
+
+
+def test_a_word_that_names_a_goal_is_not_a_person_under_a_speaker_label() -> None:
+    assert normalise_line("- Target: ready by Friday", _OWNER, "Robin") == (
+        "- [ ] (me) Target: ready by Friday",
+        "owner from the speaker label above",
+    )

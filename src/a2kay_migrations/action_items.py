@@ -45,9 +45,33 @@ _LABEL_SPLIT = re.compile(r"\s*(?:/|,|&|\band\b)\s*")
 _LABEL_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\b.*$")
 _MORE_LABELS = re.compile(rf"(?<=[.;])\s+(?={_NAME}:\s)")
 #: Words before a colon that are a heading of the sentence, not a person.
-_NOT_PEOPLE = frozenset({"open", "everyone", "all", "anyone", "both", "team", "note", "notes", "todo", "tbd", "question", "none", "others"})
+_NOT_PEOPLE = frozenset(
+    {
+        "open",
+        "everyone",
+        "all",
+        "anyone",
+        "both",
+        "team",
+        "note",
+        "notes",
+        "todo",
+        "tbd",
+        "question",
+        "none",
+        "others",
+        "target",
+        "status",
+        "context",
+        "goal",
+        "deadline",
+        "next",
+        "source",
+        "summary",
+    }
+)
 _SPEAKER = re.compile(rf"^\s*(?:\*\*(?P<bold>{_NAME}):?\*\*:?|(?P<plain>{_NAME}):)\s*$")
-_KEY_LINE = re.compile(r"^\s*[a-z]+_[a-z_]+\b")
+_KEY_LINE = re.compile(r"^\s*(?:[a-z]+_[a-z_]+\b|(?:-{3,}|\*{3,})\s*$|>|\||<!--)")
 _DATE = re.compile(r"\s*📅\s*(?P<date>\d{4}-\d{2}-\d{2})\s*$")
 _STRAY_DATE = re.compile(r"\s*📅\s*(?P<words>.*)$")
 _NONE = re.compile(r"^\s*(?:[-*+]\s+)?(?:_\(none\)_|\(none\)|none\.?)\s*$", re.IGNORECASE)
