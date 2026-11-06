@@ -142,6 +142,8 @@ META_SCHEMA: dict[str, Any] = {
             "additionalProperties": False,
             "properties": {"speaker": {"type": "string", "minLength": 1}, "seen": {"type": "string", "minLength": 1}},
         },
+        # The body section holding action items in the grammar (ADR 0075).
+        "action_items": {"type": "string", "minLength": 1},
         # Exactly one of several fields has content (ADR 0062).
         "exactly_one": {
             "type": "array",

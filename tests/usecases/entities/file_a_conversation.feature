@@ -304,8 +304,9 @@ Feature: File a conversation and link the project it was about
       """
       {"type": "conversation", "title": "Crane booking thread", "fields": {"medium": "chat", "thread": "cranes", "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T09:00:00Z", "minutes": "pending"}}
       """
-    And the agent has read "conversation/2026-10-06_10-00-00Z"
-    When the agent calls "update" with:
+    When the background file watcher runs once
+    And the agent reads "conversation/2026-10-06_10-00-00Z"
+    And the agent calls "update" with:
       """
       {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "fields": {"medium": "email", "ended_at": "2026-10-06T11:00:00Z"}}
       """
@@ -750,3 +751,63 @@ Feature: File a conversation and link the project it was about
       {"ref": "inbox/1", "fields": {"trust": "low"}, "force": true, "version": "x"}
       """
     Then the result field "changed" is "false"
+
+  Scenario: Minutes with action items in the format are filed, and so are minutes with none
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-09\n- [x] (others — Ana Ortiz) Book the pilot boat\n"}
+      """
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor sync", "id": "2026-10-07_10-00-00Z", "fields": {"started_at": "2026-10-07T10:00:00Z"}, "body": "## Summary\nNothing to do.\n\n## Action items\n_(none)_\n"}
+      """
+    Then the result field "ref" is "conversation/2026-10-07_10-00-00Z"
+
+  Scenario Outline: An action item line outside the format is refused, naming the line and the format that is good
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n<line>\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "action_item_line", "field": "body"}]}}
+      """
+    And the refusal field "message" contains "- [ ] (owner) text"
+
+    Examples:
+      | line                             |
+      | - Doron sends the deck           |
+      | - [ ] Send the tide report       |
+      | - [ ] (me) Send it 📅 tomorrow   |
+
+  Scenario: Minutes already filed with a bad line cannot be changed until the line is mended
+    Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Harbor weekly
+      started_at: 2026-10-06T10:00:00Z
+      ---
+      ## Summary
+      Ship on Friday.
+
+      ## Action items
+      - Send the tide report
+      """
+    When the background file watcher runs once
+    And the agent reads "conversation/2026-10-06_10-00-00Z"
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Summary\nShip on Saturday.\n\n## Action items\n- Send the tide report\n"}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Summary\nShip on Friday.\n\n## Action items\n- [x] (me) Send the tide report\n"}
+      """
+    Then the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {"title": "Harbor weekly"}
+      """

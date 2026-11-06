@@ -31,8 +31,11 @@ file for every detected item (about seven in ten would record "nothing").
    `live: [open, doing]` and `done: [done, dropped]`. "Blocked" and "waiting on you" are views over links and
    `waiting_on`, not states. A task may sit at the root, under a project or under a research.
 2. **An action item is a line in the call's minutes until the owner files it.** The lines keep an enforced
-   grammar, readable by Obsidian Tasks (`- [ ] (owner) text`, `[x]` for done). The engine refuses a new line
-   outside the grammar when it writes; the indexer never refuses a file, it marks the section unparsed.
+   grammar, readable by Obsidian Tasks (`- [ ] (owner) text`, `[x]` for done, an optional `📅 YYYY-MM-DD`;
+   `_(none)_` for no items). **A write whose Action items section holds a line outside the grammar is refused**,
+   naming the line and the format, whether the line is new or was there before: a write never lands with an
+   item nobody can read, so none is lost. The doctor reports the same rule over files that arrived without a
+   write. Bodies written before the rule are normalised by the backfill (a2kay-ww3h.4), not let through.
 3. **Pending items are derived** from the lines by the index. No file exists for a pending item.
 4. **A decision is stored per line.** The conversation carries `actions_reviewed`, a map from the hash of the
    normalised line to `confirmed | waiting | done | not_mine | dismissed`. A changed line is a new line; an unchanged
@@ -60,3 +63,4 @@ file for every detected item (about seven in ten would record "nothing").
 ## History
 
 - 2026-11-06: decided by the owner after an adversarial review of four designs (a2kay-ww3h). Step 1, the kind, shipped first.
+- 2026-11-06: the owner chose to refuse every bad line on write, old bodies included, over letting legacy lines through or listing them as work to do later ("writes should never succeed if there is a problem with the format"). The backfill is therefore urgent: until it runs, an update to a call with a plain-bullet section is refused with the fix.

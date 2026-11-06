@@ -118,6 +118,8 @@ CheckName = Literal[
     "novelty_unchecked",
     "composition_unknown_type",
     "pattern_cardinality_mismatch",
+    # A line in a kind's action-items section is outside the grammar (ADR 0075): refused at write, reported by the doctor.
+    "action_item_line",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -470,6 +472,9 @@ class EntityType(_Spec):
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     #: Whether a create looks for near matches, and by which speaker field (ADR 0055); ``None``: it does not.
     novelty: NoveltySpec | None = None
+    #: The id of the body section that holds action items in the grammar of :mod:`a2kay.core.action_items`
+    #: (``action-items``); a line there outside the grammar is refused at write (ADR 0075). ``None``: the kind has none.
+    action_items: str | None = None
     # One-line trigger describing when an agent should reach for this type
     # (lean-ontology D-4). The meta-schema requires it non-empty on every type;
     # its sole consumer is the discovery ``intro`` verb (type menu). Defaults to
