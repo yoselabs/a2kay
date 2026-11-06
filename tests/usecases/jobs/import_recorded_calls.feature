@@ -477,6 +477,39 @@ Feature: Import recorded calls from the recorder's folder
     And the result field "changed" is "1"
     And "conversation/2026-10-06_10-00-00Z" has 1 attachment
 
+  Scenario: The microphone track is the owner: me names the owner's person, taken from the profile and nothing else
+    Given a profile "Robin Vale" with id "me" and body:
+      """
+      Runs the ops team.
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "robin-vale", "title": "Robin Vale"}
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "owner" is "person/robin-vale"
+    And the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {"fields": {"speakers": [{"label": "me", "basis": "microphone", "person": {"ref": "person/robin-vale"}}, {"label": "others", "basis": "system audio"}]}}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.speakers.1.person" is not set
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "unchanged" is "1"
+
+  Scenario: With no profile or no one person of the owner's name, me keeps no person and the result says there was no owner
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "owner" is not set
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.speakers.0.person" is not set
+
   Scenario: A calendar title with link markup is filed as plain text and the recorder's own words stay in the body
     Given the owner puts the file "2026-07-27/2026-07-27_13-32-22Z.md" in the calls folder containing:
       """

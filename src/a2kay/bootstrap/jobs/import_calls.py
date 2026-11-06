@@ -8,8 +8,10 @@ is complete. This job reads that folder and files each recording as ONE ``conver
 - the transcript is attached whole (role ``transcript``), the audio is only *referenced*
   (``records`` with ``stored: false``), the manifest and the WAVs stay where they are;
 - ``trust: low`` and ``minutes: pending``: the text is data, and nobody has written minutes yet;
-- ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``me``,
-  ``others``) are tracks, not names, and matching is a later, separate step;
+- ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``others``, ``S1``)
+  are tracks, not names, and matching is a later, separate step. The one label that is a person is ``me``, the
+  microphone: it is the owner, named from ``Profile/me`` (its title or legal name) when exactly one person
+  of the vault has that title, and left without a person otherwise;
 - the recording's calendar entries (it may overlap several meetings) map to ``event_title``: the
   entry that overlaps the recording most. The conversation kind has no field for a list of
   meetings, so when there are several the body lists them all, as scheduled, not observed.
@@ -253,7 +255,7 @@ def _body(recording: Recording) -> str:
     return f"## Calendar\n{head}\n" + "\n".join(lines) + "\n"
 
 
-def _fields(recording: Recording, name: str) -> dict[str, Any]:
+def _fields(recording: Recording, name: str, owner: str | None = None) -> dict[str, Any]:
     produced_by = " ".join(
         part for part in (recording.transcriber, f"({recording.transcriber_runtime})" if recording.transcriber_runtime else None) if part
     )
@@ -268,7 +270,10 @@ def _fields(recording: Recording, name: str) -> dict[str, Any]:
         "started_at": recording.started_at.isoformat().replace("+00:00", "Z"),
         "tz": "UTC",
         "records": [*audio, transcript],
-        "speakers": [{"label": label, "basis": basis} for label, basis in recording.speakers],
+        "speakers": [
+            {"label": label, "basis": basis, **({"person": f"[[{owner}]]"} if owner and label == "me" else {})}
+            for label, basis in recording.speakers
+        ],
         "minutes": "pending",
         "trust": "low",
     }
@@ -324,7 +329,29 @@ def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, di
     return {"outcome": CHANGED, "sha256": digest, "reason": "the transcript differs from the one on file; not overwritten"}
 
 
-def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_new: bool = False) -> dict[str, Any]:
+def owner_person(ctx: JobCtx) -> str | None:
+    """The ref of the person the owner is: the one person whose title is the profile's title or legal name.
+
+    Deterministic and never a guess: no profile, no such person, or two of them give ``None``."""
+    try:
+        profile = ctx.read(ref="profile/me")
+    except NotFoundError:
+        return None
+    names = {n.casefold() for n in (_text(profile.title), _text(profile.fields.get("legal_name"))) if n}
+    found: list[str] = []
+    cursor: str | None = None
+    while True:
+        page = ctx.graph.query(type_="person", limit=200, cursor=cursor)
+        found += [row.ref for row in page.items if (row.title or "").strip().casefold() in names]
+        cursor = page.next_cursor
+        if not cursor:
+            break
+    return found[0] if len(found) == 1 else None
+
+
+def import_call(
+    ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_new: bool = False, owner: str | None = None
+) -> dict[str, Any]:
     """File one recorder transcript; the outcome as a result row.
 
     Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
@@ -354,7 +381,7 @@ def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_n
             type_=_KIND,
             id_=recording.id,
             title=_title(recording),
-            fields=_fields(recording, path.name),
+            fields=_fields(recording, path.name, owner),
             body=_body(recording),
             attach=Attach(local_file=str(path), name=path.name, role="transcript"),
         )
@@ -393,11 +420,12 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         msg = "limit is a whole number of re-transcriptions to attach, 0 or more"
         raise InvalidArgumentError(msg, details={"argument": "limit"})
     results: list[dict[str, Any]] = []
+    owner = owner_person(ctx)
     for path in recordings(folder):
-        row = import_call(ctx, path, folder=folder, attach_new=attach and (budget is None or budget > 0))
+        row = import_call(ctx, path, folder=folder, attach_new=attach and (budget is None or budget > 0), owner=owner)
         if row["outcome"] == RETRANSCRIBED and budget is not None:
             budget -= 1
         results.append(row)
     names = (IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED)
     counts = {name: sum(1 for r in results if r["outcome"] == name) for name in names}
-    return {"folder": str(folder), **counts, "results": results}
+    return {"folder": str(folder), **({"owner": owner} if owner else {}), **counts, "results": results}
