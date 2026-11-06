@@ -296,3 +296,78 @@ def test_a_word_that_names_a_goal_is_not_a_person_under_a_speaker_label() -> Non
         "- [ ] (me) Target: ready by Friday",
         "owner from the speaker label above",
     )
+
+
+# --- a bare first name is settled by who took part -------------------------------------------------------------------
+
+
+def _people_vault(tmp_path: Path) -> VaultLayout:
+    layout = _vault(tmp_path)
+    _put(layout, "Profile/me.md", "---\ntitle: Robin Vale\n---\nMe.\n")
+    _put(layout, "People/robin-vale/README.md", "---\ntype: person\ntitle: Robin Vale\naliases: [Robin]\n---\n")
+    _put(layout, "People/robin-quill/README.md", "---\ntype: person\ntitle: Robin Quill\n---\n")
+    _put(layout, "People/mira-okoye/README.md", "---\ntype: person\ntitle: Mira Okoye\n---\n")
+    return layout
+
+
+def _call(extra: str, items: str) -> str:
+    return f"---\ntype: conversation\ntitle: T\nstarted_at: '2026-10-06T10:00:00Z'\n{extra}---\n## Action items\n{items}\n"
+
+
+@pytest.mark.parametrize(
+    ("extra", "line", "owner", "flag", "tier"),
+    [
+        # the only participant it fits is the owner: me, sure
+        ("participants: [Robin Vale, Mira Okoye]\n", "- Robin: send it", "me", None, "high"),
+        # a person in the people edge counts too, with or without a participant name
+        ("people: ['[[person/robin-vale|Robin Vale]]']\n", "- Robin: send it", "me", None, "high"),
+        # the only one is someone else: named, flagged
+        (
+            "participants: [Robin Vale, Mira Okoye]\n",
+            "- Mira: send it",
+            "others — Mira Okoye",
+            "could be the owner assigned in absence",
+            "medium",
+        ),
+        # a silent attendee is a participant
+        (
+            "participants: [Mira Okoye]\npeople: ['[[person/robin-quill|Robin Quill]]']\n",
+            "- Robin: send it",
+            "others — Robin Quill",
+            "could be the owner assigned in absence",
+            "medium",
+        ),
+        # the owner is an alias of the name and nobody at the table fits: assumed me, low
+        ("participants: [Mira Okoye]\n", "- Robin: send it", "me", "assumed: not a participant", "low"),
+        ("", "- Robin: send it", "me", "assumed: not a participant", "low"),
+    ],
+)
+def test_a_bare_first_name_is_settled_by_the_participants(
+    tmp_path: Path, *, extra: str, line: str, owner: str, flag: str | None, tier: str
+) -> None:
+    layout = _people_vault(tmp_path)
+    _put(layout, _NOTE, _call(extra, line))
+    said = _run(layout)
+    parsed = parse_section(_read(layout, _NOTE))
+    assert [i.owner for i in parsed.items] == [owner]
+    ledger = "\n".join(said)
+    assert (flag in ledger) if flag else ("could be the owner" not in ledger and "assumed" not in ledger)
+    assert f"1 {tier}" in ledger
+
+
+def test_a_name_that_fits_the_owner_and_another_participant_is_asked_not_guessed(tmp_path: Path) -> None:
+    layout = _people_vault(tmp_path)
+    _put(layout, _NOTE, _call("participants: [Robin Vale, Robin Quill]\n", "- Robin: send it"))
+    said = _run(layout)
+    assert "- [ ] (others — Robin, unresolved) send it" in _read(layout, _NOTE)
+    assert any("1 unresolved" in sentence and "1 ask(s)" in sentence for sentence in said)
+    asks = sorted((layout.vault_root / "Asks").glob("*.md"))
+    assert len(asks) == 1
+    text = asks[0].read_text(encoding="utf-8")
+    assert "asked_by: migrate" in text
+    assert "- Robin Vale" in text
+    assert "- Robin Quill" in text
+    assert "[[conversation/2026-10-06_10-00-00Z]]" in text
+    assert "send it" in text
+    assert _run(layout) == []
+    assert len(sorted((layout.vault_root / "Asks").glob("*.md"))) == 1
