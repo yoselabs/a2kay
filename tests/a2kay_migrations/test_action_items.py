@@ -383,3 +383,16 @@ def test_a_guessed_line_in_the_ledger_shows_what_it_became_and_what_to_judge_it_
     ledger = "\n".join(_run(layout))
     assert "`- Robin: no more requests` -> (others — Robin, unresolved) [candidates: Robin Vale, Robin Quill]" in ledger
     assert "`- Robin: send it` -> (me) [participants: Mira Okoye]" in ledger
+
+
+def test_the_whole_ledger_lists_every_bare_name_decision_the_flagged_ones_leave_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = _people_vault(tmp_path)
+    _put(layout, _NOTE, _call("participants: [Robin Vale, Mira Okoye]\n", "- Robin/Mira: hand over\n- Mira: send it"))
+    assert not any(sentence.startswith("conversation/") for sentence in _run(layout))
+    _put(layout, _NOTE, _call("participants: [Robin Vale, Mira Okoye]\n", "- Robin/Mira: hand over\n- Mira: send it"))
+    monkeypatch.setenv("A2KAY_MIGRATE_LEDGER", "all")
+    ledger = "\n".join(_run(layout))
+    assert "Robin high, Mira medium: `- Robin/Mira: hand over` -> (me + Mira Okoye)" in ledger
+    assert "Mira medium: `- Mira: send it` -> (others — Mira Okoye)" in ledger

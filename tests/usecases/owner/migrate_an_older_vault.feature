@@ -623,6 +623,16 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the output does not contain "added the kind org"
 
+  Scenario: Migrate gives a vault already in the current format every kind the kernel gained, task included
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/ontology/task.yml" is deleted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "added the kind task"
+    And the vault holds ".a2kay/ontology/task.yml"
+    When the owner runs "a2kay migrate"
+    Then the output does not contain "added the kind task"
+
   @bug:a2kay-fk9u
   Scenario: Migrate reports a job copy that differs from the shipped one, and refreshes it on request
     Given the owner runs "a2kay init"

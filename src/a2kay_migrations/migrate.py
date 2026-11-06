@@ -516,12 +516,19 @@ def _shipped(kind: str) -> Path:
 
 
 def _add_new_kernel_kinds(layout: VaultLayout, tally: _Tally) -> None:
-    """Give a vault made from the kernel before ``org`` joined it the kind file; a vault that has one keeps it."""
-    target = layout.ontology_dir / "org.yml"
-    if target.exists() or "kernel" not in _installed_plugins(layout):
+    """Give a kernel vault each kind file the kernel gained since the vault was made (``org``, ``task``, ...).
+
+    A vault that has the file keeps it (``_refresh_shipped_kinds`` brings an unedited copy up to date).
+    """
+    installed = _installed_plugins(layout)
+    if "kernel" not in installed:
         return
-    atomic_write_text(target, _shipped("org").read_text(encoding="utf-8"))
-    tally.notes.append("added the kind org, which the kernel plugin now ships")
+    for name, source in sorted(shipped_ontology(installed).items()):
+        target = layout.ontology_dir / name
+        if target.exists():
+            continue
+        atomic_write_text(target, source.read_text(encoding="utf-8"))
+        tally.notes.append(f"added the kind {name.removesuffix('.yml')}, which the kernel plugin now ships")
 
 
 def _installed_plugins(layout: VaultLayout) -> list[str]:

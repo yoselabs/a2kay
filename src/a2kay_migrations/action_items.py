@@ -20,6 +20,7 @@ only, so nothing else in a hand-written note moves; a second run changes nothing
 from __future__ import annotations
 
 import io
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -99,6 +100,7 @@ class Scene:
     tiers: Counter[str] = field(default_factory=Counter)
     asks: list[tuple[str, str, tuple[Person, ...]]] = field(default_factory=list)  # (the line, the bare name, who it fits)
     line: str = ""
+    decided: list[str] = field(default_factory=list)  # each bare name settled on the line being read, with its tier
     detail: list[str] = field(default_factory=list)  # what the owner needs to judge the line being read
 
 
@@ -192,10 +194,12 @@ def _owners(names: list[str], owner: Owner, scene: Scene | None) -> tuple[str, l
     mine: list[str] = []
     others: list[str] = []
     flags: list[str] = []
+    unsettled = False  # a name only the sentence gave
     for name in names:
         found = owner.resolve(name, scene.members) if scene is not None else None
         if found is not None and found.tier != "none":
             scene.tiers[found.tier] += 1  # type: ignore[union-attr]  # a result implies a scene
+            scene.decided.append(f"{name} {found.tier}")  # type: ignore[union-attr]
             if found.tier in {"high", "low"}:
                 mine.append(name)
                 if found.tier == "low":
@@ -212,13 +216,14 @@ def _owners(names: list[str], owner: Owner, scene: Scene | None) -> tuple[str, l
                 scene.asks.append((scene.line, name, found.candidates))  # type: ignore[union-attr]
             continue
         verdict = owner.judge(name)
+        unsettled = unsettled or verdict != "me"
         (mine if verdict == "me" else others).append(name)
         if verdict == "unsure":
             flags.append("name could be the owner or another person")
     flags = list(dict.fromkeys(flags))
     if mine:
         return "me" + "".join(f" + {o}" for o in others), flags
-    return "others — " + " + ".join(others), flags or ["owner taken from the sentence"]
+    return "others — " + " + ".join(others), flags or (["owner taken from the sentence"] if unsettled else [])
 
 
 def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> None:
@@ -227,6 +232,8 @@ def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> Non
     notes = 0
     lines = 0
     asked = 0
+    everything = os.environ.get("A2KAY_MIGRATE_LEDGER") == "all"
+    every: list[str] = []
     tiers: Counter[str] = Counter()
     flagged: list[str] = []
     for path in _conversation_files(layout.vault_root):
@@ -243,6 +250,8 @@ def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> Non
         lines += len(rewrites)
         ref = f"conversation/{path.stem}"
         flagged.extend(f"{ref}: {r.flag}: `{r.old.strip()}`{r.outcome}" for r in rewrites if r.flag is not None)
+        if everything:
+            every.extend(f"{ref}: {r.decided}: `{r.old.strip()}`{r.outcome}" for r in rewrites if r.decided)
     if not notes:
         return
     if not owner.names:
@@ -257,6 +266,8 @@ def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> Non
             + ", ".join(f"{tiers[t]} {t}" for t in ("high", "medium", "low", "unresolved"))
             + f"; {asked} ask(s) filed for the unresolved"
         )
+    for sentence in every:
+        say(sentence)
     for sentence in flagged[:_NAMED_LINES]:
         say(sentence)
     if len(flagged) > _NAMED_LINES:
@@ -349,9 +360,10 @@ def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[Rewrite]]
             rewrites.append(Rewrite(body, "moved above the section: not an item"))
             continue
         scene.detail.clear()
+        scene.decided.clear()
         new, flag = normalise_line(body, owner, label, scene)
         if new != body:
-            rewrites.append(Rewrite(body, flag, _outcome(new, scene.detail)))
+            rewrites.append(Rewrite(body, flag, _outcome(new, scene.detail), ", ".join(scene.decided)))
         kept.append(new + ending)
     gap = [*moved, "\n"] if moved else []
     return "".join([*lines[:start], *gap, lines[start], *kept]), rewrites
@@ -363,6 +375,7 @@ class Rewrite(NamedTuple):
     old: str
     flag: str | None
     outcome: str = ""
+    decided: str = ""
 
 
 def _is_note(body: str) -> bool:
