@@ -20,6 +20,7 @@ _SECTION = "## Action items\n"
         ("- [ ] (others) Hand over the buoys", "open", "others", "Hand over the buoys", None),
         ("- [ ] (others — Robin Vale) Book the pilot boat", "open", "others — Robin Vale", "Book the pilot boat", None),
         ("- [ ] (others - Acme) Name a contact", "open", "others - Acme", "Name a contact", None),
+        ("- [ ] (others — Acme (Ana/Mira)) Send the deck", "open", "others — Acme (Ana/Mira)", "Send the deck", None),
         ("- [ ] (me + Robin) Brainstorm uses", "open", "me + Robin", "Brainstorm uses", None),
         ("- [ ] (me) Send the report 📅 2026-11-12", "open", "me", "Send the report", "2026-11-12"),
         ("* [ ] (me) Star bullet", "open", "me", "Star bullet", None),

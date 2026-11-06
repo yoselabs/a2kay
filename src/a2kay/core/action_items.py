@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 #: ``- [ ] (owner) text`` — a ``-`` or ``*`` bullet, a box, a parenthesised owner, the text.
-_ITEM = re.compile(r"^\s*[-*]\s+\[(?P<box>[ xX])\]\s+\((?P<owner>[^()]+)\)\s+(?P<rest>\S.*?)\s*$")
+_ITEM = re.compile(r"^\s*[-*]\s+\[(?P<box>[ xX])\]\s+\((?P<owner>(?:[^()]|\([^()]*\))+)\)\s+(?P<rest>\S.*?)\s*$")
 #: A trailing ``📅 2026-11-12``.
 _DUE = re.compile(r"\s*📅\s*(?P<date>\d{4}-\d{2}-\d{2})\s*$")
 #: A line that only says there is nothing to do.

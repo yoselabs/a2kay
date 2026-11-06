@@ -14,6 +14,7 @@ import pytest
 from a2kay.app import init_vault
 from a2kay.core.action_items import parse_section
 from a2kay_migrations.action_items import migrate_action_items, normalise_line
+from a2kay_migrations.owner_names import Owner, load_owner
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,8 +45,8 @@ _NOTE = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
         ("- Ana Ortiz: send the tide report", "- [ ] (others — Ana Ortiz) send the tide report", "owner taken from the sentence"),
         (
             "- Doron: bullet list of insights. Denis: progress slide",
-            "- [ ] (others — Doron) bullet list of insights. Denis: progress slide",
-            "owner taken from the sentence",
+            "- [ ] (others — Doron) bullet list of insights.\n- [ ] (others — Denis) progress slide",
+            "split into 2 items; owner taken from the sentence; owner taken from the sentence",
         ),
         # prose is kept as an item, flagged
         ("Send the tide report on Friday", "- [ ] (others) Send the tide report on Friday", "was prose"),
@@ -163,16 +164,6 @@ def test_a_heading_that_is_not_action_items_is_not_touched(tmp_path: Path) -> No
     assert _read(layout, "Conversations/2026/10/2026-10-09_10-00-00Z.md") == text
 
 
-def test_a_name_the_owner_gave_is_me_and_not_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert normalise_line("- Ana Ortiz: send it", frozenset({"ana ortiz"})) == ("- [ ] (me) send it", None)
-    monkeypatch.setenv("A2KAY_MIGRATE_OWNER_NAMES", "Ana Ortiz, Ana")
-    layout = _vault(tmp_path)
-    _put(layout, _NOTE, _LEGACY)
-    said = _run(layout)
-    assert "- [ ] (me) book the pilot boat" in _read(layout, _NOTE)
-    assert not any("owner taken from the sentence" in sentence for sentence in said)
-
-
 @pytest.mark.parametrize(
     "line",
     [
@@ -200,3 +191,90 @@ def test_whatever_a_line_is_the_result_parses_as_one_item(line: str) -> None:
 def test_a_code_block_in_the_section_is_neither_item_nor_unparsed() -> None:
     parsed = parse_section("## Action items\n- [ ] (me) a\n```\ncode\n```\n")
     assert (len(parsed.items), parsed.unparsed) == (1, [])
+
+
+_OWNER = Owner(names=(("robin", "vale"), ("robin",)), rivals=frozenset({"mira"}))
+_AMBIGUOUS = Owner(names=(("robin", "vale"),), rivals=frozenset({"robin"}))
+
+
+@pytest.mark.parametrize(
+    ("line", "expected", "flag"),
+    [
+        # the owner's names: whole, initials, a slash list, a trailing date
+        ("- Robin: send it", "- [ ] (me) send it", None),
+        ("- Robin V.: send it", "- [ ] (me) send it", None),
+        ("- Robin Vale: send it", "- [ ] (me) send it", None),
+        ("- Robin/Mira: hand it over", "- [ ] (me + Mira) hand it over", None),
+        ("- Robin / Ilya / Mira: find the study", "- [ ] (me + Ilya + Mira) find the study", None),
+        ("- Mira / Ilya: find the study", "- [ ] (others — Mira + Ilya) find the study", "owner taken from the sentence"),
+        ("- Robin, 2026-10-19 evening: clean the deck", "- [ ] (me) clean the deck (2026-10-19 evening)", None),
+        # a word that is no person
+        ("- Open: whether to meet before the call", "- [ ] (others) Open: whether to meet before the call", "owner not named"),
+        ("- Everyone: add inputs", "- [ ] (others) Everyone: add inputs", "owner not named"),
+        # another person's name is never me; the owner named in the text stays out of the label
+        ("- Mira: artefacts from Robin", "- [ ] (others — Mira) artefacts from Robin", "owner taken from the sentence"),
+        ("- Ilya: send it (asked by Robin)", "- [ ] (others — Ilya) send it (asked by Robin)", "owner taken from the sentence"),
+        # two Name: parts are two items
+        (
+            "- Mira: bullet list of insights. Robin: progress slide, milestones slide",
+            "- [ ] (others — Mira) bullet list of insights.\n- [ ] (me) progress slide, milestones slide",
+            "split into 2 items; owner taken from the sentence",
+        ),
+        # nested parentheses in an owner are in the grammar
+        ("- [ ] (others — Acme (Ana/Mira)) Send the deck", "- [ ] (others — Acme (Ana/Mira)) Send the deck", None),
+    ],
+)
+def test_the_owner_is_read_from_the_label_by_the_owners_names(line: str, expected: str, flag: str | None) -> None:
+    assert normalise_line(line, _OWNER) == (expected, flag)
+
+
+def test_a_first_name_another_person_shares_is_reported_and_not_guessed() -> None:
+    assert normalise_line("- Robin: send it", _AMBIGUOUS) == (
+        "- [ ] (others — Robin) send it",
+        "name could be the owner or another person",
+    )
+    assert normalise_line("- Robin Vale: send it", _AMBIGUOUS) == ("- [ ] (me) send it", None)
+
+
+def test_an_unowned_item_takes_the_speaker_label_above_it() -> None:
+    assert normalise_line("- send the deck", _OWNER, "Robin") == ("- [ ] (me) send the deck", "owner from the speaker label above")
+
+
+_METADATA = (
+    "---\ntype: conversation\ntitle: M\nstarted_at: '2026-10-10T10:00:00Z'\n---\n"
+    "## Summary\nS.\n\n## Action items\n\nended_at estimated: no times.\n**Robin:**\n- send the deck\n- [ ] (others) Chase\n"
+)
+
+
+def test_metadata_and_a_speaker_label_leave_the_section_and_the_label_owns_the_items_under_it(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _NOTE, _METADATA)
+    _put(layout, "Profile/me.md", "---\ntitle: Robin Vale\naliases: [Robin]\n---\nMe.\n")
+    said = _run(layout)
+    text = _read(layout, _NOTE)
+    section = text[text.index("## Action items") :]
+    assert "ended_at estimated: no times." in text[: text.index("## Action items")]
+    assert "**Robin:**" in text[: text.index("## Action items")]
+    assert parse_section(section).unparsed == []
+    assert [i.owner for i in parse_section(section).items] == ["me", "others"]
+    assert any("moved above the section" in sentence for sentence in said)
+    assert _run(layout) == []
+
+
+def test_the_owners_names_come_from_the_profile_and_another_persons_first_name_is_a_rival(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, "Profile/me.md", "---\ntitle: Robin Vale\naliases: [Rob V.]\n---\nMe.\n")
+    _put(layout, "People/robin-quill/README.md", "---\ntype: person\ntitle: Robin Quill\n---\n")
+    owner = load_owner(layout)
+    assert owner.judge("Rob V.") == "me"
+    assert owner.judge("Robin Vale") == "me"
+    assert owner.judge("Robin") == "unsure"
+    assert owner.judge("Robin Quill") == "other"
+
+
+def test_the_environment_overrides_the_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, "Profile/me.md", "---\ntitle: Robin Vale\n---\n")
+    monkeypatch.setenv("A2KAY_MIGRATE_OWNER_NAMES", "Mira Okoye, Mira")
+    owner = load_owner(layout)
+    assert (owner.judge("Mira"), owner.judge("Robin Vale")) == ("me", "other")

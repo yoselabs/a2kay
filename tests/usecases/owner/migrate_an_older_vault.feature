@@ -1191,3 +1191,45 @@ Feature: Migrate an older vault
     And the output contains "conversation/2026-10-06_10-00-00Z: owner not named"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others — Ana Ortiz) book the pilot boat"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others) Chase the buoys"
+
+  @spec:vault-format
+  Scenario: Migrate reads the owner's names from the profile, splits a two-owner line, and moves metadata out of the Action items
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 7
+      """
+    And the owner puts the file "Profile/me.md" in the vault containing:
+      """
+      ---
+      title: Robin Vale
+      aliases: [Robin, Rob V.]
+      ---
+      Me.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      title: Harbor weekly
+      type: conversation
+      started_at: '2026-10-06T10:00:00Z'
+      ---
+      ## Action items
+
+      ended_at estimated: no times.
+      - Rob V.: offered a harness
+      - Robin / Mira: hand over the buoys
+      - Open: whether to meet
+      - Everyone: add inputs
+      - Mira: write the insights. Robin: make the slide
+      - [ ] (others — Acme (Ana/Mira)) Send the deck
+      """
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (me) offered a harness"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (me + Mira) hand over the buoys"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others) Open: whether to meet"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others) Everyone: add inputs"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (me) make the slide"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others — Acme (Ana/Mira)) Send the deck"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "ended_at estimated: no times."
