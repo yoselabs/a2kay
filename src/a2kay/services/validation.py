@@ -173,6 +173,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A first name in a person-names field that several persons answer to (ADR 0076): the writer means one of them, and a
     # task or a quote filed under the wrong Denis is the silent error this kind of record exists to prevent. Block.
     "ambiguous_name": "block",
+    # A track label (me, others, S1) nobody has matched to a person (ADR 0076): the recorder cannot know, so the write lands with advice.
+    "unmatched_speaker": "warn",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 

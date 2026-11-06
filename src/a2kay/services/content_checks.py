@@ -321,6 +321,7 @@ def entity_findings(
     out.extend(_standalone_findings(entity, schema))
     out.extend(_action_item_findings(entity, schema))
     out.extend(_ambiguous_name_findings(entity, schema, names, held))
+    out.extend(_unmatched_speaker_findings(entity, schema))
     out.extend(excerpt_advice(entity, schema, names))
     return out
 
@@ -374,6 +375,27 @@ def _ambiguous_name_findings(entity: Entity, schema: EntityType, names: NameInde
                 f"(the title of their person entity), for example {min(candidates.values())!r}"
             )
             out.append(Finding("ambiguous_name", reason, field=spec.name, facts={"name": name, "candidates": sorted(candidates)}))
+    return out
+
+
+def _unmatched_speaker_findings(entity: Entity, schema: EntityType) -> list[Finding]:
+    """``unmatched_speaker``: a list of items that each name who a label is (an inline kind with a ``person`` link) holds
+    labels with no person (ADR 0076). Advice: the recorder cannot know who ``S1`` is, so the write lands and is told how."""
+    out: list[Finding] = []
+    for spec in schema.fields:
+        items = entity.fields.get(spec.name)
+        names_who = any(f.name == "person" and f.link_target == "person" for f in spec.fields or ())
+        if spec.node_kind is None or not isinstance(items, list) or not names_who:
+            continue
+        rows = [cast("Mapping[str, Any]", i) for i in cast("list[object]", items) if isinstance(i, dict)]
+        labels = [str(row["label"]) for row in rows if row.get("label") and not row.get("person")]
+        if labels:
+            shown = ", ".join(labels)
+            reason = (
+                f"{spec.name}: {shown} not matched to a person; set `person` on each to the person entity "
+                "(`[[person/id]]`) once you know who it is. `me` is the owner"
+            )
+            out.append(Finding("unmatched_speaker", reason, field=spec.name, facts={"labels": labels}))
     return out
 
 

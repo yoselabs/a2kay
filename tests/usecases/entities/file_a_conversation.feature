@@ -871,6 +871,24 @@ Feature: File a conversation and link the project it was about
       {"details": {"findings": [{"check": "ambiguous_name", "field": "participants"}]}}
       """
 
+  Scenario: Tracks nobody has matched to a person are filed with a warning that says how to assign them, and matched ones are not warned about
+    Given the agent calls "create" with:
+      """
+      {"type": "person", "id": "ana-ortiz", "title": "Ana Ortiz"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "speakers": [{"label": "me", "basis": "microphone"}, {"label": "S1", "basis": "system audio, a diarized track of others"}, {"label": "Ana", "person": "[[person/ana-ortiz]]"}]}}
+      """
+    Then the result field "warnings" contains "unmatched_speaker"
+    And the result field "warnings" contains "me, S1"
+    And the result field "warnings" contains "speakers"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor sync", "id": "2026-10-07_10-00-00Z", "fields": {"started_at": "2026-10-07T10:00:00Z", "minutes": "pending", "speakers": [{"label": "Ana", "person": "[[person/ana-ortiz]]"}]}}
+      """
+    Then the result field "warnings" does not contain "unmatched_speaker"
+
   Scenario: Minutes already filed with a bad line cannot be changed until the line is mended
     Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
       """
