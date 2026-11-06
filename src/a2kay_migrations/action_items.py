@@ -23,7 +23,7 @@ import io
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ruamel.yaml import YAML
 
@@ -75,6 +75,8 @@ _NOT_PEOPLE = frozenset(
         "summary",
     }
 )
+#: A ``Word:`` that heads a note (``Target: ready by Friday``), so the line is no item at all.
+_NOT_ITEMS = frozenset({"target", "status", "context", "goal", "deadline", "next", "source", "summary"})
 _SPEAKER = re.compile(rf"^\s*(?:\*\*(?P<bold>{_NAME}):?\*\*:?|(?P<plain>{_NAME}):)\s*$")
 _KEY_LINE = re.compile(r"^\s*(?:[a-z]+_[a-z_]+\b|(?:-{3,}|\*{3,})\s*$|>|\||<!--)")
 _DATE = re.compile(r"\s*📅\s*(?P<date>\d{4}-\d{2}-\d{2})\s*$")
@@ -97,6 +99,7 @@ class Scene:
     tiers: Counter[str] = field(default_factory=Counter)
     asks: list[tuple[str, str, tuple[Person, ...]]] = field(default_factory=list)  # (the line, the bare name, who it fits)
     line: str = ""
+    detail: list[str] = field(default_factory=list)  # what the owner needs to judge the line being read
 
 
 def normalise_line(line: str, owner: Owner = _NOBODY, label: str | None = None, scene: Scene | None = None) -> tuple[str, str | None]:
@@ -197,18 +200,22 @@ def _owners(names: list[str], owner: Owner, scene: Scene | None) -> tuple[str, l
                 mine.append(name)
                 if found.tier == "low":
                     flags.append("assumed: not a participant")
+                    scene.detail.append("participants: " + (", ".join(m.title for m in scene.members) or "none recorded"))  # type: ignore[union-attr]
             elif found.tier == "medium":
                 others.append(found.who)
-                flags.append("could be the owner assigned in absence")
+                if owner.judge(name) != "other":  # the name could also be the owner's: a unique other first name is silent
+                    flags.append("could be the owner assigned in absence")
             else:
                 others.append(f"{name}, unresolved")
                 flags.append("unresolved: asked the owner")
+                scene.detail.append("candidates: " + ", ".join(c.title for c in found.candidates))  # type: ignore[union-attr]
                 scene.asks.append((scene.line, name, found.candidates))  # type: ignore[union-attr]
             continue
         verdict = owner.judge(name)
         (mine if verdict == "me" else others).append(name)
         if verdict == "unsure":
             flags.append("name could be the owner or another person")
+    flags = list(dict.fromkeys(flags))
     if mine:
         return "me" + "".join(f" + {o}" for o in others), flags
     return "others — " + " + ".join(others), flags or ["owner taken from the sentence"]
@@ -235,7 +242,7 @@ def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> Non
         notes += 1
         lines += len(rewrites)
         ref = f"conversation/{path.stem}"
-        flagged.extend(f"{ref}: {flag}: `{line.strip()}`" for line, flag in rewrites if flag is not None)
+        flagged.extend(f"{ref}: {r.flag}: `{r.old.strip()}`{r.outcome}" for r in rewrites if r.flag is not None)
     if not notes:
         return
     if not owner.names:
@@ -303,7 +310,7 @@ def _conversation_files(vault_root: Path) -> list[Path]:
     return out
 
 
-def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[tuple[str, str | None]]]:
+def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[Rewrite]]:
     """``text`` with the Action items section normalised, and each line that changed (the old line, its flag).
 
     A line that is no item at all (``**Denis:**``, ``ended_at estimated: …``) moves to just above the heading, so the
@@ -314,7 +321,7 @@ def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[tuple[str
     if start is None:
         return text, []
     level = len(_HEADING.match(lines[start])["hashes"])  # type: ignore[index]  # _section_start matched this line
-    rewrites: list[tuple[str, str | None]] = []
+    rewrites: list[Rewrite] = []
     moved: list[str] = []
     kept: list[str] = []
     fenced = False
@@ -337,16 +344,36 @@ def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[tuple[str
         speaker = _SPEAKER.match(body)
         if speaker is not None:
             label = speaker["bold"] or speaker["plain"]
-        if speaker is not None or (_LEAD.match(body) is None and _KEY_LINE.match(body)):
+        if speaker is not None or (_LEAD.match(body) is None and _KEY_LINE.match(body)) or _is_note(body):
             moved.append(raw if raw.endswith("\n") else raw + "\n")
-            rewrites.append((body, "moved above the section: not an item"))
+            rewrites.append(Rewrite(body, "moved above the section: not an item"))
             continue
+        scene.detail.clear()
         new, flag = normalise_line(body, owner, label, scene)
         if new != body:
-            rewrites.append((body, flag))
+            rewrites.append(Rewrite(body, flag, _outcome(new, scene.detail)))
         kept.append(new + ending)
     gap = [*moved, "\n"] if moved else []
     return "".join([*lines[:start], *gap, lines[start], *kept]), rewrites
+
+
+class Rewrite(NamedTuple):
+    """A line that changed: the old line, what was guessed, and what it became (the owners, and what to judge it by)."""
+
+    old: str
+    flag: str | None
+    outcome: str = ""
+
+
+def _is_note(body: str) -> bool:
+    """A ``Target: …`` line: a note under the heading, not a commitment."""
+    found = _LABEL.match(_LEAD.sub("", body, count=1).strip())
+    return found is not None and str(found["label"]).strip().casefold() in _NOT_ITEMS
+
+
+def _outcome(new: str, detail: list[str]) -> str:
+    owners = " | ".join(f"({i.owner})" for i in parse_section(new).items)
+    return f" -> {owners}" + (f" [{'; '.join(detail)}]" if detail else "")
 
 
 def _section_start(lines: list[str]) -> int | None:

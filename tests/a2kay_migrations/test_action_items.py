@@ -291,11 +291,13 @@ def test_the_aliases_of_the_owners_own_person_are_the_owners_and_beat_a_rival_fi
     assert [owner.judge(n) for n in ("Robin", "RV", "Robin Quill")] == ["me", "me", "other"]
 
 
-def test_a_word_that_names_a_goal_is_not_a_person_under_a_speaker_label() -> None:
-    assert normalise_line("- Target: ready by Friday", _OWNER, "Robin") == (
-        "- [ ] (me) Target: ready by Friday",
-        "owner from the speaker label above",
-    )
+def test_a_target_note_under_a_speaker_label_is_no_item_and_leaves_the_section(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _NOTE, _call("", "**Robin:**\n- send the deck\n- Target: ready by Friday"))
+    _run(layout)
+    text = _read(layout, _NOTE)
+    assert text.index("Target: ready") < text.index("## Action items")
+    assert [i.text for i in parse_section(text[text.index("## Action items") :]).items] == ["send the deck"]
 
 
 # --- a bare first name is settled by who took part -------------------------------------------------------------------
@@ -326,7 +328,7 @@ def _call(extra: str, items: str) -> str:
             "participants: [Robin Vale, Mira Okoye]\n",
             "- Mira: send it",
             "others — Mira Okoye",
-            "could be the owner assigned in absence",
+            None,
             "medium",
         ),
         # a silent attendee is a participant
@@ -371,3 +373,13 @@ def test_a_name_that_fits_the_owner_and_another_participant_is_asked_not_guessed
     assert "send it" in text
     assert _run(layout) == []
     assert len(sorted((layout.vault_root / "Asks").glob("*.md"))) == 1
+
+
+def test_a_guessed_line_in_the_ledger_shows_what_it_became_and_what_to_judge_it_by(tmp_path: Path) -> None:
+    layout = _people_vault(tmp_path)
+    _put(layout, _NOTE, _call("participants: [Robin Vale, Robin Quill, Mira Okoye]\n", "- Robin: no more requests"))
+    other = "Conversations/2026/10/2026-10-07_10-00-00Z.md"
+    _put(layout, other, _call("participants: [Mira Okoye]\n", "- Robin: send it"))
+    ledger = "\n".join(_run(layout))
+    assert "`- Robin: no more requests` -> (others — Robin, unresolved) [candidates: Robin Vale, Robin Quill]" in ledger
+    assert "`- Robin: send it` -> (me) [participants: Mira Okoye]" in ledger
