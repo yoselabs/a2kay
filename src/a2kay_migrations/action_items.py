@@ -77,7 +77,10 @@ def normalise_line(line: str, me: frozenset[str] = frozenset()) -> tuple[str, st
             flags.append("date was not a date")
     if was_prose:
         flags = ["was prose"]
-    return f"- [{'x' if done else ' '}] ({owner}) {rest}{due}", ", ".join(flags) or None
+    if not rest.strip():
+        rest = "(no text)"
+        flags.append("no text")
+    return f"- [{'x' if done else ' '}] ({owner}) {rest.strip()}{due}", ", ".join(flags) or None
 
 
 def _owner(rest: str, me: frozenset[str]) -> tuple[str, str, list[str]]:

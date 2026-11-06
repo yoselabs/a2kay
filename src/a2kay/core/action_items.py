@@ -26,6 +26,7 @@ _DUE = re.compile(r"\s*📅\s*(?P<date>\d{4}-\d{2}-\d{2})\s*$")
 #: A line that only says there is nothing to do.
 _NONE = re.compile(r"^\s*(?:_\(none\)_|none\.?)\s*$", re.IGNORECASE)
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
+_FENCE = re.compile(r"^\s{0,3}(```|~~~)")
 _SPACE = re.compile(r"\s+")
 _KEY_LENGTH = 12
 _EDGE_PUNCTUATION = " \t.,;:!?"
@@ -62,8 +63,12 @@ def parse_section(section: str) -> ParsedSection:
     items: list[ActionItem] = []
     unparsed: list[str] = []
     none = False
+    fenced = False
     for line in section.splitlines():
-        if not line.strip() or _HEADING.match(line):
+        if _FENCE.match(line):
+            fenced = not fenced  # a code block is no item and no stray line
+            continue
+        if fenced or not line.strip() or _HEADING.match(line):
             continue
         if _NONE.match(line):
             none = True

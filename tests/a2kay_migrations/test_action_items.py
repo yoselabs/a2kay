@@ -171,3 +171,32 @@ def test_a_name_the_owner_gave_is_me_and_not_flagged(tmp_path: Path, monkeypatch
     said = _run(layout)
     assert "- [ ] (me) book the pilot boat" in _read(layout, _NOTE)
     assert not any("owner taken from the sentence" in sentence for sentence in said)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- [ ] (a) ",
+        "- (a)",
+        "- [ ] (bob)",
+        "- [x]",
+        "- 📅",
+        "- [ ] 📅 2026-11-12",
+        "- (me) 📅 2026-11-12",
+        "- Bob: 📅 2026-01-01",
+        "| who | what |",
+        "|---|---|",
+        "> quote",
+        "<!-- c -->",
+        "---",
+    ],
+)
+def test_whatever_a_line_is_the_result_parses_as_one_item(line: str) -> None:
+    new, _ = normalise_line(line)
+    parsed = parse_section(new)
+    assert (len(parsed.items), parsed.unparsed) == (1, [])
+
+
+def test_a_code_block_in_the_section_is_neither_item_nor_unparsed() -> None:
+    parsed = parse_section("## Action items\n- [ ] (me) a\n```\ncode\n```\n")
+    assert (len(parsed.items), parsed.unparsed) == (1, [])
