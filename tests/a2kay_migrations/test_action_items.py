@@ -161,3 +161,13 @@ def test_a_heading_that_is_not_action_items_is_not_touched(tmp_path: Path) -> No
     _put(layout, "Conversations/2026/10/2026-10-09_10-00-00Z.md", text)
     assert _run(layout) == []
     assert _read(layout, "Conversations/2026/10/2026-10-09_10-00-00Z.md") == text
+
+
+def test_a_name_the_owner_gave_is_me_and_not_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert normalise_line("- Ana Ortiz: send it", frozenset({"ana ortiz"})) == ("- [ ] (me) send it", None)
+    monkeypatch.setenv("A2KAY_MIGRATE_OWNER_NAMES", "Ana Ortiz, Ana")
+    layout = _vault(tmp_path)
+    _put(layout, _NOTE, _LEGACY)
+    said = _run(layout)
+    assert "- [ ] (me) book the pilot boat" in _read(layout, _NOTE)
+    assert not any("owner taken from the sentence" in sentence for sentence in said)

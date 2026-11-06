@@ -19,6 +19,7 @@ only, so nothing else in a hand-written note moves; a second run changes nothing
 
 from __future__ import annotations
 
+import os
 import re
 from typing import TYPE_CHECKING, Final
 
@@ -46,8 +47,11 @@ NONE_LINE: Final = "_(none)_"
 _NAMED_LINES = 300
 
 
-def normalise_line(line: str) -> tuple[str, str | None]:
-    """The line in the grammar, and what the step had to guess to get it there (``None``: nothing)."""
+def normalise_line(line: str, me: frozenset[str] = frozenset()) -> tuple[str, str | None]:
+    """The line in the grammar, and what the step had to guess to get it there (``None``: nothing).
+
+    ``me`` holds the case-folded names of the vault's owner: ``Denis: send it`` is then ``(me)``, no guess to flag.
+    """
     if not line.strip():
         return line, None
     if _NONE.match(line):
@@ -60,18 +64,7 @@ def normalise_line(line: str) -> tuple[str, str | None]:
     done = box is not None and box["mark"] in "xX" and box["mark"] != ""
     if box is not None:
         rest = rest[box.end() :]
-    flags: list[str] = []
-    owner_match = _OWNER.match(rest)
-    if owner_match is not None:
-        owner, rest = owner_match["owner"].strip(), rest[owner_match.end() :]
-    else:
-        named = _NAMED.match(rest)
-        if named is not None:
-            owner, rest = f"others — {named['name']}", named["text"]
-            flags.append("owner taken from the sentence")
-        else:
-            owner = "others"
-            flags.append("owner not named")
+    owner, rest, flags = _owner(rest, me)
     due = ""
     dated = _DATE.search(rest)
     if dated is not None:
@@ -87,14 +80,29 @@ def normalise_line(line: str) -> tuple[str, str | None]:
     return f"- [{'x' if done else ' '}] ({owner}) {rest}{due}", ", ".join(flags) or None
 
 
+def _owner(rest: str, me: frozenset[str]) -> tuple[str, str, list[str]]:
+    """The owner of a line's remaining text, the text after it, and the guess made (if any)."""
+    owner_match = _OWNER.match(rest)
+    if owner_match is not None:
+        return owner_match["owner"].strip(), rest[owner_match.end() :], []
+    named = _NAMED.match(rest)
+    if named is None:
+        return "others", rest, ["owner not named"]
+    name, text = str(named["name"]), str(named["text"])
+    if name.casefold() in me:
+        return "me", text, []
+    return f"others — {name}", text, ["owner taken from the sentence"]
+
+
 def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> None:
     """Rewrite the Action items section of every conversation in the vault, saying what was changed and what was guessed."""
+    me = _owner_names()
     notes = 0
     lines = 0
     flagged: list[str] = []
     for path in _conversation_files(layout.vault_root):
         text = path.read_text(encoding="utf-8")
-        changed, rewrites = _rewrite(text)
+        changed, rewrites = _rewrite(text, me)
         if not rewrites:
             continue
         path.write_text(changed, encoding="utf-8")
@@ -114,6 +122,11 @@ def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> Non
         say(f"... and {len(flagged) - _NAMED_LINES} more flagged line(s)")
 
 
+def _owner_names() -> frozenset[str]:
+    """The owner's names from ``A2KAY_MIGRATE_OWNER_NAMES`` (comma-separated), case-folded; none when unset."""
+    return frozenset(n.strip().casefold() for n in os.environ.get("A2KAY_MIGRATE_OWNER_NAMES", "").split(",") if n.strip())
+
+
 def _conversation_files(vault_root: Path) -> list[Path]:
     out: list[Path] = []
     for path in sorted(vault_root.rglob("*.md")):
@@ -129,7 +142,7 @@ def _conversation_files(vault_root: Path) -> list[Path]:
     return out
 
 
-def _rewrite(text: str) -> tuple[str, list[tuple[str, str | None]]]:
+def _rewrite(text: str, me: frozenset[str]) -> tuple[str, list[tuple[str, str | None]]]:
     """``text`` with the Action items section normalised, and each line that changed (the old line, its flag)."""
     lines = text.splitlines(keepends=True)
     start = _section_start(lines)
@@ -150,7 +163,7 @@ def _rewrite(text: str) -> tuple[str, list[tuple[str, str | None]]]:
             break
         if fenced or heading is not None:
             continue
-        new, flag = normalise_line(body)
+        new, flag = normalise_line(body, me)
         if new != body:
             lines[i] = new + ending
             rewrites.append((body, flag))
