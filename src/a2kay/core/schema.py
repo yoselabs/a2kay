@@ -120,6 +120,8 @@ CheckName = Literal[
     "pattern_cardinality_mismatch",
     # A line in a kind's action-items section is outside the grammar (ADR 0075): refused at write, reported by the doctor.
     "action_item_line",
+    # A person named by a first name more than one person answers to, in a field that holds person names (ADR 0076): refused at write.
+    "ambiguous_name",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -168,6 +170,9 @@ class FieldSpec(_Spec):
     # The value must read on its own, away from where it was written (ADR 0055): a pronoun or a
     # relative date in it (``they``, ``next week``) earns an ``unresolved_deictic`` finding (ADR 0072).
     standalone: bool | None = None
+    # The strings are names of persons (a conversation's ``participants``): a first name that more than one person
+    # answers to is an ``ambiguous_name`` (ADR 0076), so the writer gives the full name.
+    person_names: bool | None = None
     # The inline kind's ``key`` (ADR 0038): the item field that titles each item and,
     # without an ``id``, gives it its identity. In memory only, set with ``fields``.
     item_key: str | None = Field(default=None, exclude=True)

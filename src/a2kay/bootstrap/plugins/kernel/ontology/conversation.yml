@@ -69,6 +69,7 @@ fields:
   - name: participants
     type: set[string]
     required: false
+    person_names: true
   # Who and what the conversation involved, matched: each value is an edge named by its field.
   - name: projects
     type: set[link[project]]

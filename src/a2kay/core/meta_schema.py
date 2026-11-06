@@ -56,6 +56,8 @@ _field_item: dict[str, Any] = {
         "hint": {"type": "string", "minLength": 1},
         # The value must read on its own: no pronoun or relative date (ADR 0055).
         "standalone": {"type": "boolean"},
+        # The strings are person names: a first name that several persons answer to is refused (ADR 0076).
+        "person_names": {"type": "boolean"},
         # Nested sub-fields for object / list[object] types; each item is itself a
         # field definition (recursive).
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},

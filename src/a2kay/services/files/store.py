@@ -9,6 +9,7 @@ in this package, and nowhere above it (ADR 0036).
 from __future__ import annotations
 
 import contextlib
+import copy
 import functools
 import shutil
 from datetime import UTC, datetime
@@ -302,6 +303,8 @@ class VaultEntityStore:
 
         def merge(doc: Document) -> Document:
             before = unwritten(ref.type, doc, self._ontology.schemas)
+            # `patched` merges into the document's lists in place: the entity as stored must not move with it.
+            before = before.model_copy(update={"fields": copy.deepcopy(dict(before.fields))})
             out = patched(doc, changing=True)
             # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
@@ -667,6 +670,10 @@ class _StoredNames:
 
     def holders(self, name: str) -> set[str]:
         return {node.anchor for node in self._graph.nodes_named(name, visibility=FULL)}
+
+    def first_name_holders(self, first_name: str) -> dict[str, str]:
+        nodes = self._graph.nodes_prefixed(f"{first_name} ", visibility=FULL, limit=None)
+        return {node.anchor: node.title or node.anchor for node in nodes if node.type == "person"}
 
     def record_text(self, ref: str) -> RecordText | None:
         try:

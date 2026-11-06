@@ -123,7 +123,7 @@ Feature: File a conversation and link the project it was about
         "type": "conversation",
         "title": "Harbor weekly",
         "id": "2026-10-06_10-00-00Z",
-        "fields": {"started_at": "2026-10-06T10:00:00Z", "participants": ["Ana Ortiz", "Ben Ruiz"]},
+        "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Ana Ortiz", "Ben Ruiz"]},
         "body": "## Summary\nWe ship on Friday.\n",
         "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}
       }
@@ -147,7 +147,7 @@ Feature: File a conversation and link the project it was about
         "type": "conversation",
         "title": "Harbor weekly, from the calendar",
         "id": "2026-10-06_10-00-01Z",
-        "fields": {"started_at": "2026-10-06T10:00:00Z", "participants": ["ben ruiz", "Cleo Park"]},
+        "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["ben ruiz", "Cleo Park"]},
         "body": "## Summary\nThe same call, from the invite.\n"
       }
       """
@@ -158,7 +158,7 @@ Feature: File a conversation and link the project it was about
         "type": "conversation",
         "title": "Same hour, other people",
         "id": "2026-10-06_10-00-02Z",
-        "fields": {"started_at": "2026-10-06T10:00:00Z", "participants": ["Dev Rao"]},
+        "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Dev Rao"]},
         "body": "## Summary\nAnother call at the same instant.\n"
       }
       """
@@ -781,6 +781,95 @@ Feature: File a conversation and link the project it was about
       | - Doron sends the deck           |
       | - [ ] Send the tide report       |
       | - [ ] (me) Send it 📅 tomorrow   |
+
+  Scenario Outline: A participant named by a first name that more than one person answers to is refused, naming who it could be
+    Given the agent calls "create" with:
+      """
+      {"type": "person", "id": "denis-tomilin", "title": "Denis Tomilin"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "denis-shipilov", "title": "Denis Shipilov"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "gregg-kravatz", "title": "Gregg Kravatz"}
+      """
+    When the agent calls "<verb>" with:
+      """
+      <args>
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "ambiguous_name", "field": "participants"}]}}
+      """
+    And the refusal field "message" contains "Denis Tomilin"
+    And the refusal field "message" contains "Denis Shipilov"
+
+    Examples:
+      | verb   | args |
+      | create | {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Denis", "Ana Ortiz"]}} |
+
+  Scenario: A participant named in full, by a first name only one person has, or by no one in the vault is filed
+    Given the agent calls "create" with:
+      """
+      {"type": "person", "id": "denis-tomilin", "title": "Denis Tomilin"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "denis-shipilov", "title": "Denis Shipilov"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "gregg-kravatz", "title": "Gregg Kravatz"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Denis Tomilin", "Gregg", "Sam Nobody"]}}
+      """
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
+
+  Scenario: A first name already in the participants does not block an unrelated change, but adding one that is ambiguous is refused
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Denis"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "denis-tomilin", "title": "Denis Tomilin"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "denis-shipilov", "title": "Denis Shipilov"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"event_title": "Harbor weekly"}}
+      """
+    Then the result field "changed" is "true"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "add": {"participants": ["Denis"]}, "fields": {"event_title": "Harbor"}}
+      """
+    Then the result field "changed" is "true"
+    When the agent calls "create" with:
+      """
+      {"type": "person", "id": "sam-ames", "title": "Sam Ames"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "id": "sam-bell", "title": "Sam Bell"}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"participants": ["Denis", "Sam"]}, "replace": ["participants"]}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "ambiguous_name", "field": "participants"}]}}
+      """
 
   Scenario: Minutes already filed with a bad line cannot be changed until the line is mended
     Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:

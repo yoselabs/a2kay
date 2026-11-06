@@ -170,6 +170,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # An action item line outside the grammar (ADR 0075): a task lost in a line nobody can read is the data loss this kind exists to
     # prevent, so no write lands with one, old body or new. Block.
     "action_item_line": "block",
+    # A first name in a person-names field that several persons answer to (ADR 0076): the writer means one of them, and a
+    # task or a quote filed under the wrong Denis is the silent error this kind of record exists to prevent. Block.
+    "ambiguous_name": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 

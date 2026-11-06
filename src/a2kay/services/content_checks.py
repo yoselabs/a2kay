@@ -103,6 +103,10 @@ class NameIndex(Protocol):
 
     def holders(self, name: str) -> set[str]: ...
 
+    def first_name_holders(self, first_name: str) -> dict[str, str]:
+        """The persons whose name starts with ``first_name`` and goes on: ``{type/id: title}``, for the ambiguous-name rule."""
+        ...
+
     def record_text(self, ref: str) -> RecordText | None:
         """What the record at ``type/id`` offers to quote (ADR 0065); ``None`` when it has no transcript or projection."""
         ...
@@ -124,6 +128,14 @@ class EntityNames:
 
     def holders(self, name: str) -> set[str]:
         return self._owner.get(resolution_key(name).casefold(), set())
+
+    def first_name_holders(self, first_name: str) -> dict[str, str]:
+        key = resolution_key(first_name).casefold() + " "
+        return {
+            ref: entity.title or ref
+            for ref, entity in self._by_ref.items()
+            if entity.type == "person" and any(n.casefold().startswith(key) for n in names_of(entity, None))
+        }
 
     def record_text(self, ref: str) -> RecordText | None:
         """The text of a walked record's transcript or written projection; ``folders`` maps a ref to its attachments folder."""
@@ -308,6 +320,7 @@ def entity_findings(
     out.extend(_extra_findings(entity, schema, item_list))
     out.extend(_standalone_findings(entity, schema))
     out.extend(_action_item_findings(entity, schema))
+    out.extend(_ambiguous_name_findings(entity, schema, names, held))
     out.extend(excerpt_advice(entity, schema, names))
     return out
 
@@ -336,6 +349,41 @@ def _action_item_findings(entity: Entity, schema: EntityType) -> list[Finding]:
         "the owner is `me`, `others` or `others — Name`), or write `_(none)_` when there are none."
     )
     return [Finding("action_item_line", reason, field="body", facts={"lines": unparsed, "format": ACTION_ITEM_FORMAT})]
+
+
+def _ambiguous_name_findings(entity: Entity, schema: EntityType, names: NameIndex | None, held: Entity | None) -> list[Finding]:
+    """``ambiguous_name``: a value of a ``person_names`` field is one first name that more than one person answers to
+    (ADR 0076). A write is judged on the values it adds; the doctor, which passes no ``held``, on every one."""
+    if names is None:
+        return []
+    out: list[Finding] = []
+    for spec in schema.fields:
+        value = entity.fields.get(spec.name)
+        if not spec.person_names or not isinstance(value, (list, tuple, set, frozenset)):
+            continue
+        before = _strings(held.fields.get(spec.name)) if held is not None else set()
+        for name in sorted(_strings(value) - before):
+            if len(name.split()) != 1:
+                continue
+            candidates = names.first_name_holders(name)
+            if len(candidates) < _AMBIGUOUS:
+                continue
+            shown = ", ".join(sorted(candidates.values())[:_NAMED_LINES])
+            reason = (
+                f"{spec.name}: {name!r} could be {shown}; write the full name of the person who took part "
+                f"(the title of their person entity), for example {min(candidates.values())!r}"
+            )
+            out.append(Finding("ambiguous_name", reason, field=spec.name, facts={"name": name, "candidates": sorted(candidates)}))
+    return out
+
+
+#: How many persons make a first name ambiguous.
+_AMBIGUOUS = 2
+
+
+def _strings(value: object) -> set[str]:
+    items: Iterable[object] = value if isinstance(value, (list, tuple, set, frozenset)) else ()
+    return {i.strip() for i in items if isinstance(i, str) and i.strip()}
 
 
 def plain_quotes(body: str) -> str:
