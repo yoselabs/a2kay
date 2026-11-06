@@ -352,3 +352,109 @@ Feature: Import recorded calls from the recorder's folder
       """
     And the entity "conversation/2026-11-05_09-00-00Z" field "fields.people" is not set
     And the entity "conversation/2026-11-05_09-00-00Z" field "fields.participants" is not set
+
+  Scenario: A calendar title with link markup is filed as plain text and the recorder's own words stay in the body
+    Given the owner puts the file "2026-07-27/2026-07-27_13-32-22Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-07-27_13-32-22Z
+      recorded_at: '2026-07-27T13:32:22Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-07-27_13-32-22Z_mic.wav
+        system: null
+        duration_sec: 600
+      speakers:
+        me: microphone
+        others: system
+      calendar:
+        - title: 'Catch-up: w|s for DATA'
+          scheduled_start_sec: -60
+          scheduled_end_sec: 600
+      transcribed_at: '2026-07-27T13:32:22Z'
+      transcriber: parakeet-tdt-0.6b-v3
+      transcriber_runtime: fluidaudio-0.15.6
+      ---
+
+      [00:04] others: Hello there.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "failed" is "0"
+    And the entity "conversation/2026-07-27_13-32-22Z" matches:
+      """
+      {"title": "Catch-up: w s for DATA, 2026-07-27 13:32:22Z", "fields": {"event_title": "Catch-up: w s for DATA"}}
+      """
+    And the entity "conversation/2026-07-27_13-32-22Z" field "body" contains "`Catch-up: w|s for DATA`"
+
+  Scenario: A recording whose id the owner deleted is skipped and named, never filed again
+    Given a conversation "Catch-up" with:
+      """
+      {"id": "2026-04-29_14-00-59Z", "fields": {"started_at": "2026-04-29T14:00:59Z"}}
+      """
+    When the agent calls "delete" with:
+      """
+      {"ref": "conversation/2026-04-29_14-00-59Z"}
+      """
+    And the owner puts the file "2026-04-29/2026-04-29_14-00-59.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 2
+      kind: call
+      session_id: 2026-04-29_14-00-59
+      recorded_at: '2026-04-29T14:00:59Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-04-29_14-00-59_mic.wav
+        system: null
+        duration_sec: 600
+      speakers:
+        me: microphone
+        others: system
+calendar: []
+      transcribed_at: '2026-04-29T14:00:59Z'
+      transcriber: parakeet-tdt-0.6b-v3
+      transcriber_runtime: fluidaudio-0.15.6
+      ---
+
+      [00:04] others: Hello there.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "failed" is "0"
+    And the result matches:
+      """
+      {"results": [
+        {"file": "2026-04-29/2026-04-29_14-00-59.md", "outcome": "skipped", "reason": "id was deleted by the owner"},
+        {"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "imported"}
+      ]}
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "skipped" is "1"
+    And the result field "failed" is "0"
+
+  Scenario: A recording whose conversation is private or restricted is skipped and named, not failed
+    Given a conversation "Private call" with:
+      """
+      {"id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "sensitivity": "private"}}
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "failed" is "0"
+    And the result matches:
+      """
+      {"results": [{"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "skipped", "reason": "private or restricted, needs the owner"}]}
+      """

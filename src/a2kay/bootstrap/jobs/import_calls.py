@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -34,7 +35,15 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, NotFoundError
+from a2kay.core.typed_errors import (
+    A2KayError,
+    ConsentDeclinedError,
+    IdExistsError,
+    InvalidArgumentError,
+    NotFoundError,
+    PrivateWithheldError,
+    RestrictedError,
+)
 from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
@@ -187,6 +196,14 @@ def _tracks(raw: object) -> tuple[tuple[str, str], ...]:
     return tuple(tracks)
 
 
+_LINK_MARKUP = re.compile(r"\[\[|\]\]|\]\(|[|\[\]]")
+
+
+def _plain(title: str) -> str:
+    """A calendar title as plain text: link markup (``|``, ``[[``, ``]]``) becomes a space, as a title's rule asks."""
+    return " ".join(_LINK_MARKUP.sub(" ", title).split())
+
+
 def covering_event(recording: Recording) -> str | None:
     """The calendar entry that overlaps the recording most (the first, on a tie), for ``event_title``."""
     span_end = float(recording.duration_sec or 0)
@@ -209,15 +226,23 @@ def _clock(seconds: float) -> str:
 def _title(recording: Recording) -> str:
     """The meeting's title and the moment: a weekly meeting repeats its title, and a title is one conversation's."""
     stamp = recording.started_at.strftime("%Y-%m-%d %H:%M:%SZ")
-    return f"{covering_event(recording) or 'Call'}, {stamp}"
+    event = covering_event(recording)
+    return f"{_plain(event) if event else 'Call'}, {stamp}"
 
 
 def _body(recording: Recording) -> str:
-    """Empty for one meeting or none; else the calendar the recording overlapped, since the kind has one event field."""
-    if len(recording.calendar) < 2:
+    """Empty for one plain-titled meeting or none; else the calendar the recording overlapped, since the kind has one event
+    field, and the recorder's own words for a title that had to be made plain (in code, so its markup is no link)."""
+    event = covering_event(recording)
+    changed = event is not None and _plain(event) != event
+    if len(recording.calendar) < 2 and not changed:
         return ""
-    lines = [f"- {title}, {_clock(begin)} to {_clock(end)}" for title, begin, end in recording.calendar]
-    return "## Calendar\nScheduled during this recording (from the calendar, not observed):\n" + "\n".join(lines) + "\n"
+    lines = [
+        f"- {f'`{title}`' if _plain(title) != title else title}, {_clock(begin)} to {_clock(end)}"
+        for title, begin, end in recording.calendar
+    ]
+    head = "Scheduled during this recording (from the calendar, not observed):"
+    return f"## Calendar\n{head}\n" + "\n".join(lines) + "\n"
 
 
 def _fields(recording: Recording, name: str) -> dict[str, Any]:
@@ -242,7 +267,7 @@ def _fields(recording: Recording, name: str) -> dict[str, Any]:
     if recording.duration_sec is not None:
         fields["duration_sec"] = recording.duration_sec
     if (event := covering_event(recording)) is not None:
-        fields["event_title"] = event
+        fields["event_title"] = _plain(event)
     return fields
 
 
@@ -255,11 +280,21 @@ def _held_hashes(ctx: JobCtx, ref: str) -> list[str] | None:
     return [a.sha256 for a in held.meta.attachments if a.sha256]
 
 
+def _refusal(exc: A2KayError) -> dict[str, str]:
+    """What a refusal of one file means: ``skipped`` when nothing is owed (the owner deleted its id, or the conversation is private or
+    restricted), so a rerun is quiet; else ``failed`` with the vault's words."""
+    if isinstance(exc, IdExistsError) and "belonged to a deleted entity" in str(exc):  # an id is never given out twice
+        return {"outcome": SKIPPED, "reason": "id was deleted by the owner"}
+    if isinstance(exc, PrivateWithheldError | RestrictedError | ConsentDeclinedError):
+        return {"outcome": SKIPPED, "reason": "private or restricted, needs the owner"}
+    return {"outcome": FAILED, "reason": str(exc)}
+
+
 def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None) -> dict[str, Any]:
     """File one recorder transcript; the outcome as a result row.
 
     Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
-    (a failed transcription: empty body, nothing to file). A watcher calls this with the path it saw.
+    (a failed transcription: empty body, nothing to file; or see :func:`_refusal`). A watcher calls this with the path it saw.
     """
     shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
     row: dict[str, Any] = {"file": shown}
@@ -290,7 +325,7 @@ def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None) -> dict[
             attach=Attach(local_file=str(path), name=path.name, role="transcript"),
         )
     except A2KayError as exc:
-        return {**row, "outcome": FAILED, "reason": str(exc)}
+        return {**row, **_refusal(exc)}
     row["outcome"] = IMPORTED
     if created.warnings:
         row["warnings"] = list(created.warnings)
