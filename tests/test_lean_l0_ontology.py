@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
     from a2kay.routers.entity import EntityRouter
 
-# MEASURED, not estimated, on the fixture `_loaded_intro` builds: 19 kinds, 6 projects, an owner profile of ~250
+# MEASURED, not estimated, on the fixture `_loaded_intro` builds: 20 kinds, 6 projects, an owner profile of ~250
 # chars and a vault `## global` of ~350. The first intro was 6,484 there (a2kay-6x01.23): counts, recents, routes,
 # the admission ladder, scopes, stats and a stock copilot paragraph beside the kinds. ADR 0068 cut it to the owner,
 # the kinds by group (names only), a find-first line, the kernel brief and a pointer. The ceiling is that size plus a
@@ -109,12 +109,12 @@ _VAULT_GLOBAL = "Harbour notes name the berth first. A tide table is measured, n
 
 
 def _loaded(tmp_path: Path) -> tuple[IntroResult, list[str]]:
-    """The first intro of a realistic vault: 19 kinds, 6 projects (a recents list would show 2 of them), an owner profile and global."""
+    """The first intro of a realistic vault: 20 kinds, 6 projects (a recents list would show 2 of them), an owner profile and global."""
     meta, entity = _setup(tmp_path)
     layout, ontology = meta._layout, meta._ontology
-    (layout.ontology_dir / "note.yml").unlink()  # the test-only kind: the vault is the 19 the product ships
+    (layout.ontology_dir / "note.yml").unlink()  # the test-only kind: the vault is the 20 the product ships
     ontology.load()
-    assert len(ontology.schemas) == 19
+    assert len(ontology.schemas) == 20
     for i in range(6):
         run(entity.create(type_="project", id_=str(i + 1), title=f"Project {i}", body="Notes.\n"))
     run(entity.create(type_="profile", id_="me", title="Robin Vale", body=_PROFILE[:250] + "\n", fields={"aliases": ["rv"]}))

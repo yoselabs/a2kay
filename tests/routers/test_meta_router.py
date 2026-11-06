@@ -103,7 +103,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     assert out.ontology is not None
     # kernel's 15 kinds (10 original + list/list_item/journal/stage
     # + dropped_file) + k's 3 additions (scoping_doc, profile, org) = 18.
-    assert len(out.ontology) == 20
+    assert len(out.ontology) == 21
     for kind in out.ontology:
         assert kind.when_to_use, f"{kind.name} missing when_to_use trigger"
         assert kind.when_to_use == ontology.get(kind.name).when_to_use

@@ -1,0 +1,62 @@
+---
+id: 0075
+title: A task is a commitment; an action item is a line in the call until the owner files it
+statement: A task is a kind the owner files from a call's action-item line; the lines stay text, each line's review decision is stored on the call, and every task list is a query.
+concerns: [ontology]
+status: accepted
+decided_by: owner
+updated: 2026-11-06
+---
+
+# 0075 — A task is a commitment; an action item is a line in the call until the owner files it
+
+## Context
+
+The owner loses action items that calls produce (633 conversations, 424 with an `Action items` section, 201
+without minutes yet). The sections are written by several legacy processes and follow no enforced format: about
+five in eight sampled use `- [ ] (owner) text`, the rest are plain bullets, `_(none)_` or a differently named
+heading. Until now a task could only be a `list_item` under a project, with a free-text status.
+
+The owner wants: nothing lost, a day-one review of this year's calls, tasks seen from a call, a project, a day or a
+week, and no vault of thousands of files saying "this was nothing". Hermes models a task as a row with a
+dispatcher; Jira as an issue with a workflow; Obsidian Tasks as a checkbox line with no identity beyond the
+line; GBrain stores an open loop as an index row and has no task page type. Three designs were refused on
+analysis (Opus, 2026-11-05/06): a minted id written into the minutes (a fuller version replaces the body and
+wipes it), a content hash as identity with the owner's decisions hung on it (rewording orphans them), and a task
+file for every detected item (about seven in ten would record "nothing").
+
+## Decision
+
+1. **A `task` kind** (group `work`, leaf, numeric id). Statuses `open`, `doing`, `done`, `dropped`; classes
+   `live: [open, doing]` and `done: [done, dropped]`. "Blocked" and "waiting on you" are views over links and
+   `waiting_on`, not states. A task may sit at the root, under a project or under a research.
+2. **An action item is a line in the call's minutes until the owner files it.** The lines keep an enforced
+   grammar, readable by Obsidian Tasks (`- [ ] (owner) text`, `[x]` for done). The engine refuses a new line
+   outside the grammar when it writes; the indexer never refuses a file, it marks the section unparsed.
+3. **Pending items are derived** from the lines by the index. No file exists for a pending item.
+4. **A decision is stored per line.** The conversation carries `actions_reviewed`, a map from the hash of the
+   normalised line to `confirmed | waiting | done | not_mine | dismissed`. A changed line is a new line; an unchanged
+   line keeps its decision. Confirming creates a task whose `sources` hold `{conversation, line_key, quote}`; a
+   second confirm of the same pair returns the existing task. Review verbs take the conversation's version and
+   refuse a stale line.
+5. **Every list of tasks is a query** (pending, waiting on others, to review, today, per project, per call). A
+   view has no storage of its own.
+6. **Trust.** A task with a low-trust source is `trust: low`, its quote is data, and only the owner raises it.
+   A transcript cannot confirm an item.
+7. **Urgency** is `today | soon | week | later`, default `soon` (within two days), set by a person or an agent
+   asked to; inference waits.
+8. **A tick on a line whose task is still open is a done-signal suggestion** the owner confirms, never a status change.
+
+## Consequences
+
+- The first ticket is the kind and its views for hand-made tasks; the grammar, the derived rows, the review verbs,
+  the backfill migration (an isolated package) and a minutes-writing job (needs the spend cap, a2kay-g0wf.1) follow.
+- A body replacement cannot lose a decision, and a task whose source line disappeared is shown as such.
+- Reversal: lines to a typed field, or a field to lines, is mechanical. Renaming `task` or its link fields rewrites
+  every task file, so those names are settled here.
+- Nudging, incubation, a board screen, recurrence and `owner` as a link to a person are out of this decision.
+- Supersedes the open question of a2kay-6x01.12 and gives a2kay-6x01.70 its answer.
+
+## History
+
+- 2026-11-06: decided by the owner after an adversarial review of four designs (a2kay-ww3h). Step 1, the kind, shipped first.

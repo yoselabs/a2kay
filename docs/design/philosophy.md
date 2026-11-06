@@ -22,6 +22,13 @@ It is not a memory feature, not a chat assistant, not a notes app. It is the
 *layer that survives every vendor*, *reaches every AI*, and *runs real compute
 none of them will* — the durable spine your career context hangs on.
 
+It is a **storage layer with an API built for generative use**: finding and
+searching the data must be easy for an agent, which is why there is a graph, an
+index and retrieval. So a thing is stored once, and every way of looking at it
+(a call, a project, a day, a week, a board) is a query over the same data, never
+a second copy with its own state. A feature that needs a "view" does not get its
+own storage (owner, 2026-11-06, while designing the task kind).
+
 ---
 
 ## 2. The layer model (the anti-panic device)

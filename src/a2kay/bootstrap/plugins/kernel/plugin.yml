@@ -26,6 +26,7 @@ kinds:
   - experiment
   - list
   - list_item
+  - task
   - org
   - inbox
   - journal

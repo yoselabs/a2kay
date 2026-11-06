@@ -1,0 +1,175 @@
+@agent @spec:task-kind @spec:entity-crud @spec:ontology-engine @spec:validation-service
+Feature: Track a task from open to done
+  A task is a commitment someone owes. It is filed by hand here (ADR 0075); what it does
+  by default, what it refuses, and the questions an agent asks of the live ones.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+
+  Scenario: A task with only a title is open, soon, and sits at the root
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "body": "The report the harbour master asked for.\n"}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"fields": {"status": "open", "urgency": "soon"}}
+      """
+
+  Scenario: A task sits under a project
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "parent": "project/7", "body": "The report.\n"}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"ancestors": [{"ref": "project/7"}]}
+      """
+
+  Scenario: A task is not filed under a conversation
+    Given a conversation "Call with the harbour master" with:
+      """
+      {"id": "2026-09-30_15-30-00Z", "fields": {"medium": "call"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "parent": "conversation/2026-09-30_15-30-00Z", "body": "The report.\n"}
+      """
+    Then the call is refused with "child_type_not_permitted"
+
+  Scenario Outline: A value outside the closed sets is refused with the values that are allowed
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "fields": {<field>}, "body": "The report.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal suggests "<allowed>"
+
+    Examples:
+      | field               | allowed                      |
+      | "status": "blocked" | open, doing, done, dropped   |
+      | "urgency": "asap"   | today, soon, week, later     |
+
+  Scenario: A due date that is not a date is refused
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "fields": {"due": "tomorrow"}, "body": "The report.\n"}
+      """
+    Then the call is refused with "validation_failed"
+
+  Scenario: A task can name the conversation it came from, and nothing else
+    Given a conversation "Call with the harbour master" with:
+      """
+      {"id": "2026-09-30_15-30-00Z", "fields": {"medium": "call"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "fields": {"sources": ["conversation/2026-09-30_15-30-00Z"]}, "body": "The report.\n"}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"fields": {"sources": [{"ref": "conversation/2026-09-30_15-30-00Z"}]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Chase the tide report", "fields": {"sources": ["project/7"]}, "body": "Chase.\n"}
+      """
+    Then the call is refused with "link_target_kind"
+
+  Scenario: The live tasks leave the live set when they are done or dropped
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "body": "One.\n"}
+      """
+    And a task "Book the pilot boat" with:
+      """
+      {"id": "2", "body": "Two.\n"}
+      """
+    And a task "Order the buoys" with:
+      """
+      {"id": "3", "body": "Three.\n"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "task/1", "fields": {"status": "doing"}}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "task/2", "fields": {"status": "done"}}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "task/3", "fields": {"status": "dropped"}}
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "task", "where": {"status": "@live"}, "rows": "compact"}
+      """
+    Then the results are "task/1"
+
+  Scenario: Tasks waiting on someone else are the live ones that name who
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "body": "One.\n"}
+      """
+    And a task "Book the pilot boat" with:
+      """
+      {"id": "2", "fields": {"waiting_on": "the harbour master"}, "body": "Two.\n"}
+      """
+    And a task "Order the buoys" with:
+      """
+      {"id": "3", "fields": {"waiting_on": "the supplier", "status": "done"}, "body": "Three.\n"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "where": {"status": "@live", "waiting_on!=": null}, "rows": "compact"}
+      """
+    Then the results are "task/2"
+
+  Scenario: What is urgent today is the live tasks marked today or soon
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "fields": {"urgency": "today"}, "body": "One.\n"}
+      """
+    And a task "Book the pilot boat" with:
+      """
+      {"id": "2", "body": "Two.\n"}
+      """
+    And a task "Order the buoys" with:
+      """
+      {"id": "3", "fields": {"urgency": "later"}, "body": "Three.\n"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "where": {"status": "@live", "urgency": "@now"}, "rows": "compact"}
+      """
+    Then "task/3" is not among the results
+    And "task/1" is among the results
+    And "task/2" is among the results
+
+  Scenario: The tasks of one project are the ones filed under it
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "parent": "project/7", "body": "One.\n"}
+      """
+    And a task "Order the buoys" with:
+      """
+      {"id": "2", "body": "Two.\n"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "parent": "project/7", "rows": "compact"}
+      """
+    Then the results are "task/1"
+
+  Scenario: The kind's contract tells an agent what to ask
+    When the agent calls "intro" with:
+      """
+      {"kind": "task"}
+      """
+    Then the result field "kind.when_to_use" contains "commitment"
