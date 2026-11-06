@@ -353,6 +353,130 @@ Feature: Import recorded calls from the recorder's folder
     And the entity "conversation/2026-11-05_09-00-00Z" field "fields.people" is not set
     And the entity "conversation/2026-11-05_09-00-00Z" field "fields.participants" is not set
 
+  Scenario: A re-transcription is attached beside the old transcript on request, and the conversation's own words stay as they are
+    Given the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Minutes\nThe berth is booked.\n"}
+      """
+    And the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      session_id: 2026-10-06_10-00-00Z
+      recorded_at: '2026-10-06T10:00:00Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-10-06_10-00-00Z_mic.wav
+        system: 2026-10-06_10-00-00Z_system.wav
+        duration_sec: 3600
+      speakers:
+        me: microphone
+        others: system
+        S1: system
+        S2: system
+      calendar: []
+      diarizer: fake-diarizer
+      transcribed_at: '2026-11-05T09:20:00Z'
+      transcriber: fake-transcriber
+      transcriber_runtime: fake-runtime
+      ---
+
+      [00:03] S1: The berth is free on Monday.
+
+      [00:08] S2: Then we book it.
+      """
+    When the job "import-calls" runs with:
+      """
+      {"retranscribed": "attach"}
+      """
+    Then the result field "retranscribed" is "1"
+    And the result field "changed" is "0"
+    And the result matches:
+      """
+      {"results": [{"outcome": "retranscribed", "ref": "conversation/2026-10-06_10-00-00Z"}]}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {
+        "title": "Acme harbor sync, 2026-10-06 10:00:00Z",
+        "fields": {
+          "records": [
+            {"file": "2026-10-06_10-00-00Z_mic.wav", "kind": "audio", "stored": false},
+            {"file": "2026-10-06_10-00-00Z_system.wav", "kind": "audio", "stored": false},
+            {"file": "2026-10-06_10-00-00Z.md", "kind": "transcript", "produced_by": "parakeet-tdt-0.6b-v3 (fluidaudio-0.15.6)"},
+            {"file": "2026-10-06_10-00-00Z.v3.md", "kind": "transcript", "produced_by": "fake-transcriber (fake-runtime)", "produced_at": "2026-11-05T09:20:00Z"}
+          ],
+          "speakers": [
+            {"label": "me", "basis": "microphone"},
+            {"label": "others", "basis": "system audio"},
+            {"label": "S1", "basis": "system audio, a diarized track of others"},
+            {"label": "S2", "basis": "system audio, a diarized track of others"}
+          ]
+        },
+        "meta": {"attachments": [
+          {"name": "2026-10-06_10-00-00Z.md", "role": "transcript"},
+          {"name": "2026-10-06_10-00-00Z.v3.md", "role": "transcript"}
+        ]}
+      }
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "The berth is booked."
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.md" contains "the cranes are booked for Friday"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.v3.md" contains "Then we book it."
+    When the job "import-calls" runs with:
+      """
+      {"retranscribed": "attach"}
+      """
+    Then the result field "unchanged" is "1"
+    And the result field "retranscribed" is "0"
+
+  Scenario: Without the argument a re-transcription is still only reported, and a limit stops the attaching after that many
+    Given the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      session_id: 2026-10-06_10-00-00Z
+      recorded_at: '2026-10-06T10:00:00Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: null
+        system: null
+        duration_sec: 3600
+      speakers:
+        me: microphone
+        S1: system
+      calendar: []
+      transcribed_at: '2026-11-05T09:20:00Z'
+      transcriber: fake-transcriber
+      ---
+
+      [00:03] S1: A newer text.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "changed" is "1"
+    And "conversation/2026-10-06_10-00-00Z" has 1 attachment
+    When the job "import-calls" runs with:
+      """
+      {"retranscribed": "attach", "limit": 0}
+      """
+    Then the result field "retranscribed" is "0"
+    And the result field "changed" is "1"
+    And "conversation/2026-10-06_10-00-00Z" has 1 attachment
+
   Scenario: A calendar title with link markup is filed as plain text and the recorder's own words stay in the body
     Given the owner puts the file "2026-07-27/2026-07-27_13-32-22Z.md" in the calls folder containing:
       """

@@ -16,7 +16,11 @@ is complete. This job reads that folder and files each recording as ONE ``conver
 
 It never writes into the recorder's folder. A recording already on file is a no-op; one on file
 whose transcript bytes differ (the recorder re-queues a session when its file is deleted, so a new
-transcription of one session_id is normal) is reported as ``changed`` and left as it was.
+transcription of one session_id is normal) is reported as ``changed`` and left as it was. With the job argument
+``retranscribed: "attach"`` the new transcript is instead attached *beside* the old one (``<id>.v<n>.md``, role
+``transcript``): one more ``records`` entry and the diarized tracks the conversation lacks, nothing else (not the
+minutes, title, participants, projects or trust), and the old attachment keeps its name. ``limit`` caps how many
+are attached in one run, so a vault takes them in batches.
 
 The folder is the job argument ``folder``, else ``A2KAY_CALLS_DIR`` (also an allowed attach folder).
 Nothing is hard-coded. The per-file work is :func:`import_call`, so a watcher can call it for one file.
@@ -48,6 +52,7 @@ from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
+    from a2kay.wire.models import EntityRead
 
 __a2kay_job__: dict[str, Any] = {
     "name": "import-calls",
@@ -62,7 +67,7 @@ _FORMAT_VERSIONS = (2, 3)
 _DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
 
 #: Outcomes of one file, as the result names them.
-IMPORTED, UNCHANGED, CHANGED, SKIPPED, FAILED = "imported", "unchanged", "changed", "skipped", "failed"
+IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED = "imported", "unchanged", "changed", "retranscribed", "skipped", "failed"
 
 
 class UnreadableRecording(ValueError):  # noqa: N818 — a reason, not an error class anyone catches by name
@@ -86,6 +91,8 @@ class Recording(NamedTuple):
     transcribed_at: str | None
     status: str
     failure_reason: str | None = None
+    #: The recorder's transcript format version, named in the attachment of a re-transcription.
+    version: int = 2
     #: The recorder's tracks as ``(label, basis)``: ``me`` and ``others``, and in v3 each diarized ``S<n>``. Never a person.
     speakers: tuple[tuple[str, str], ...] = _DEFAULT_SPEAKERS
 
@@ -175,6 +182,7 @@ def parse_recording(text: str) -> Recording:
         transcribed_at=_text(meta.get("transcribed_at")),
         status=_text(meta.get("status")) or "ok",
         failure_reason=_text(meta.get("failure_reason")),
+        version=int(meta["transcript_version"]),
         speakers=_tracks(meta.get("speakers")),
     )
 
@@ -271,13 +279,29 @@ def _fields(recording: Recording, name: str) -> dict[str, Any]:
     return fields
 
 
-def _held_hashes(ctx: JobCtx, ref: str) -> list[str] | None:
-    """The attachment hashes of the conversation at ``ref``; ``None`` when none is on file."""
+def _held(ctx: JobCtx, ref: str) -> EntityRead | None:
+    """The conversation at ``ref``; ``None`` when none is on file."""
     try:
-        held = ctx.read(ref=ref)
+        return ctx.read(ref=ref)
     except NotFoundError:
         return None
-    return [a.sha256 for a in held.meta.attachments if a.sha256]
+
+
+def _attach_beside(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path) -> None:
+    """Attach the new transcript beside the ones on file and add only what it brings: its ``records`` entry and the
+    diarized tracks the conversation lacks. Everything else the conversation holds is left as it is."""
+    name = f"{recording.id}.v{recording.version}.md"
+    records = [dict(r) for r in cast("list[dict[str, Any]]", held.fields.get("records") or [])]
+    fresh = cast("dict[str, Any]", _fields(recording, name)["records"][-1])
+    speakers = [dict(s) for s in cast("list[dict[str, Any]]", held.fields.get("speakers") or [])]
+    seen = {str(s.get("label")) for s in speakers}
+    speakers += [{"label": label, "basis": basis} for label, basis in recording.speakers if label not in seen]
+    ctx.update(
+        ref=held.ref,
+        version=held.meta.version,
+        fields={"records": [*records, fresh], "speakers": speakers},
+        attach=Attach(local_file=str(path), name=name, role="transcript"),
+    )
 
 
 def _refusal(exc: A2KayError) -> dict[str, str]:
@@ -290,11 +314,23 @@ def _refusal(exc: A2KayError) -> dict[str, str]:
     return {"outcome": FAILED, "reason": str(exc)}
 
 
-def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None) -> dict[str, Any]:
+def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str, *, attach_new: bool) -> dict[str, Any]:
+    """The outcome for a recording whose conversation is already on file."""
+    if digest in [a.sha256 for a in held.meta.attachments if a.sha256]:
+        return {"outcome": UNCHANGED}
+    if attach_new:
+        _attach_beside(ctx, held, recording, path)
+        return {"outcome": RETRANSCRIBED, "sha256": digest}
+    return {"outcome": CHANGED, "sha256": digest, "reason": "the transcript differs from the one on file; not overwritten"}
+
+
+def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_new: bool = False) -> dict[str, Any]:
     """File one recorder transcript; the outcome as a result row.
 
     Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
     (a failed transcription: empty body, nothing to file; or see :func:`_refusal`). A watcher calls this with the path it saw.
+    ``attach_new`` attaches a different transcript of a recording on file beside the old one (``retranscribed``),
+    instead of reporting ``changed``.
     """
     shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
     row: dict[str, Any] = {"file": shown}
@@ -311,11 +347,9 @@ def import_call(ctx: JobCtx, path: Path, *, folder: Path | None = None) -> dict[
     ref = f"{_KIND}/{recording.id}"
     row["ref"] = ref
     try:
-        held = _held_hashes(ctx, ref)
+        held = _held(ctx, ref)
         if held is not None:
-            if digest in held:
-                return {**row, "outcome": UNCHANGED}
-            return {**row, "outcome": CHANGED, "sha256": digest, "reason": "the transcript differs from the one on file; not overwritten"}
+            return {**row, **_on_file(ctx, held, recording, path, digest, attach_new=attach_new)}
         created = ctx.create(
             type_=_KIND,
             id_=recording.id,
@@ -354,6 +388,16 @@ def calls_folder(args: dict[str, Any]) -> Path:
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     folder = calls_folder(args)
-    results = [import_call(ctx, path, folder=folder) for path in recordings(folder)]
-    counts = {name: sum(1 for r in results if r["outcome"] == name) for name in (IMPORTED, UNCHANGED, CHANGED, SKIPPED, FAILED)}
+    attach, budget = args.get("retranscribed") == "attach", args.get("limit")
+    if budget is not None and (isinstance(budget, bool) or not isinstance(budget, int) or budget < 0):
+        msg = "limit is a whole number of re-transcriptions to attach, 0 or more"
+        raise InvalidArgumentError(msg, details={"argument": "limit"})
+    results: list[dict[str, Any]] = []
+    for path in recordings(folder):
+        row = import_call(ctx, path, folder=folder, attach_new=attach and (budget is None or budget > 0))
+        if row["outcome"] == RETRANSCRIBED and budget is not None:
+            budget -= 1
+        results.append(row)
+    names = (IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED)
+    counts = {name: sum(1 for r in results if r["outcome"] == name) for name in names}
     return {"folder": str(folder), **counts, "results": results}
