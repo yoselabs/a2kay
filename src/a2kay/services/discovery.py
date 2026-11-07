@@ -25,7 +25,7 @@ from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.link import Link
 from a2kay.core.plugin_groups import plugin_groups
 from a2kay.core.routes import cli_call, mcp_call
-from a2kay.core.schema import children_of
+from a2kay.core.schema import PROVENANCE_FIELDS, children_of
 from a2kay.core.sensitivity import FULL, level_of
 from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
 from a2kay.services.asks import open_asks
@@ -382,12 +382,24 @@ def condition_rules(schema: EntityType) -> list[str]:
 
 def must_lines(schema: EntityType) -> list[str]:
     """What a write needs across several fields, one short line per rule (ADR 0062, 0065): the ``exactly_one``,
-    ``any_of`` and ``at_most_one`` rules of the kind, which no field's ``required`` can say."""
+    ``any_of`` and ``at_most_one`` rules of the kind, which no field's ``required`` can say, and its anchored rule
+    as one line."""
     return [
         *(f"exactly one of {', '.join(r.fields)}" for r in schema.exactly_one),
         *(f"at least one of {', '.join(r.fields)}" for r in schema.any_of),
         *(f"at most one of {', '.join(r.fields)}" for r in schema.at_most_one),
+        *_anchor_lines(schema),
     ]
+
+
+def _anchor_lines(schema: EntityType) -> list[str]:
+    """The anchored rule of a kind (``EntityType.anchors``) in one line: when the anchors are the record and its
+    loss, exactly one of them; with more, at least one, and still not both of the pair."""
+    if not schema.anchors:
+        return []
+    if schema.anchors == PROVENANCE_FIELDS:
+        return [f"exactly one of {', '.join(PROVENANCE_FIELDS)}"]
+    return [f"at least one of {', '.join(schema.anchors)}; not both {' and '.join(PROVENANCE_FIELDS)}"]
 
 
 #: How a file is attached to an entity, and how a binary one is read: the same for every kind,

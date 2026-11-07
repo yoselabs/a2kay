@@ -118,6 +118,15 @@ def migrate_observations(layout: VaultLayout, say: Callable[[str], None]) -> Non
 # --- the kind file -------------------------------------------------------------------------
 
 
+_EXACTLY_ONE_SOURCE = [
+    {
+        "fields": ["derived_from", "source_lost"],
+        "hint": "cite the record it came from (for a dictation, file the dictation as an inbox item or doc first and cite it); "
+        "if no record exists any more, say so in source_lost, a short plain-text reason",
+    }
+]
+
+
 def _kind_file(layout: VaultLayout, tally: _Tally) -> None:
     path = layout.ontology_dir / f"{KIND}.yml"
     doc = _load(path) if path.is_file() else None
@@ -153,8 +162,9 @@ def _kind_file(layout: VaultLayout, tally: _Tally) -> None:
     if "novelty" not in doc and "novelty" in shipped:
         doc.insert(list(doc).index("fields"), "novelty", shipped["novelty"])
         tally.kind_file.append("novelty")
-    if "exactly_one" not in doc and "exactly_one" in shipped:
-        doc.insert(list(doc).index("fields"), "exactly_one", shipped["exactly_one"])
+    if "exactly_one" not in doc and "anchors" not in doc:
+        # Frozen at this format: the shipped kind now says the same as `anchors`, but this step must not move with it.
+        doc.insert(list(doc).index("fields"), "exactly_one", _EXACTLY_ONE_SOURCE)
         tally.kind_file.append("exactly_one source")
     if tally.kind_file:
         _dump(path, doc)

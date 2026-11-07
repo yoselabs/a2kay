@@ -13,7 +13,9 @@ from a2kay.services.validation import (
     Finding,
     RefResolver,
     ValidationService,
+    basis_findings,
 )
+from tests.conftest import build_vault
 
 
 def _project_schema(**overrides: Severity) -> EntityType:
@@ -188,3 +190,41 @@ def test_every_produced_check_code_is_declared_with_a_severity() -> None:
     assert all(f"{code}: " in source for code in _PREFIXED)
     assert (_produced_check_codes() | set(_PREFIXED)) - declared == set()
     assert declared == set(DEFAULT_SEVERITY)
+
+
+# --- the anchor matrix: what a claim kind needs to stand on (ADR 0062, 0065) ----------------------------------
+
+_ANCHORS = ("evidence", "derived_from", "source_lost", "blocks", "positions")
+_ANCHORS_OF = {
+    "observation": {"derived_from", "source_lost"},
+    "decision": {"derived_from", "source_lost"},
+    "question": {"derived_from", "source_lost", "blocks", "positions"},
+    "assessment": {"evidence", "derived_from", "source_lost"},
+    "option": {"evidence", "derived_from", "source_lost"},
+}
+
+
+def _stands(kind: str, held: frozenset[str]) -> bool:
+    """Which combinations of anchor fields a write is accepted with, written out per kind.
+
+    Never both of ``derived_from`` and ``source_lost``, on any kind; then at least one of the kind's anchors:
+    an observation and a decision, a record or its loss; an assessment and an option, also their evidence;
+    a question, also what it blocks or the positions it weighs (a2kay-ba8o.31)."""
+    return not {"derived_from", "source_lost"} <= held and bool(_ANCHORS_OF[kind] & held)
+
+
+def test_every_claim_kind_accepts_and_refuses_the_anchor_combinations_it_always_did(tmp_path: Path) -> None:
+    store = build_vault(tmp_path).ontology
+    wrong = [
+        (kind, sorted(held))
+        for kind in _ANCHORS_OF
+        for mask in range(2 ** len(_ANCHORS))
+        if (held := frozenset(a for i, a in enumerate(_ANCHORS) if mask >> i & 1))
+        and (not basis_findings(store.get(kind), {name: ["x"] for name in held})) != _stands(kind, held)
+    ]
+    assert wrong == []
+
+
+def test_the_empty_combination_is_refused_on_every_claim_kind(tmp_path: Path) -> None:
+    store = build_vault(tmp_path).ontology
+    assert all(basis_findings(store.get(kind), {}) for kind in _ANCHORS_OF)

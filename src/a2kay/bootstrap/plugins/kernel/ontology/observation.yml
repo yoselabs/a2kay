@@ -83,9 +83,8 @@ fields:
   - name: stage
     type: string
     required: false
-exactly_one:
-  - fields: [derived_from, source_lost]
-    hint: "cite the record it came from (for a dictation, file the dictation as an inbox item or doc first and cite it); if no record exists any more, say so in source_lost, a short plain-text reason"
+# What the claim stands on (ADR 0062, 0065): one rule for every claim kind, its hint in the code.
+anchors: [derived_from, source_lost]
 conditions:
   - when: {status: superseded}
     require: [superseded_by]

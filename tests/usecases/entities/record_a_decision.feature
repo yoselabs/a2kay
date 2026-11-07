@@ -481,11 +481,37 @@ Feature: Record a decision and link it to what it chose
       """
 
     Examples:
-      | kind       | own                          |
+      | kind        | own                          |
+      | observation | "date": "2026-10-09"         |
       | decision   | "decided_by": "person/robin" |
       | question   | "kind": "blocking"           |
       | assessment | "confidence": "low"          |
       | option     | "status": "proposed"         |
+
+  @bug:a2kay-ba8o.31
+  Scenario Outline: A question that rests on what it blocks or the positions it weighs needs no record
+    When the agent calls "create" with:
+      """
+      {"type": "question", "title": "Which gauge do we trust?", "parent": "project/7", "fields": {"kind": "<kind>", <anchor>}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "question/"
+
+    Examples:
+      | kind     | anchor                       |
+      | blocking | "blocks": ["assessment/31"]  |
+      | tension  | "positions": ["assessment/31"] |
+
+  @bug:a2kay-ba8o.31
+  Scenario: A question that rests on what it blocks may not also cite a record and say it is lost
+    Given a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "question", "title": "Which gauge do we trust?", "parent": "project/7", "fields": {"kind": "blocking", "blocks": ["assessment/31"], "derived_from": ["source/tide-log"], "source_lost": "gone"}, "body": "Notes.\n"}
+      """
+    Then the call is refused with "validation_failed"
 
   Scenario: Evidence stands in for a record on an assessment and an option, not on a decision
     Given an observation "Gauge 3 drifted" with:

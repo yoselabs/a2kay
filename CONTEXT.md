@@ -612,8 +612,10 @@ containers  project · research · person · org
 ```
 
 ### source
-**A document someone else wrote that we read** — a paper, an article, a vendor page, a file a client
-handed over. One per document (`url` is unique); never holds our conclusions.
+**A document someone else wrote that we read, or a tool run** — a paper, an article, a vendor page, a file a
+client handed over; or the result of a query an agent ran (`trust: low`, no author: the query in `title`, the
+tool and session in `origin`; agents and jobs are strings, never entities). One per document (`url` is unique,
+so a run has none); never holds our conclusions.
 
 ### conversation
 **People talking**: a call, a meeting, a chat thread or an email thread, its `medium` (default `call`;
@@ -654,9 +656,14 @@ simulated), never its force. Filed under the month it happened. A fact about an 
 ### judgement's record
 **A decision, question, assessment or option names where it was decided, asked or stated** in `derived_from`
 (a conversation, source, doc, inbox item, journal or experiment), or says in `source_lost` why there is none; an
-assessment or option may instead stand on its `evidence`. Never both `derived_from` and `source_lost`. The kind
-declares it as `any_of` (at least one field has content) and `at_most_one` (ADR 0065); a write is refused and the
-doctor reports the same. When the rule does not fit what is being filed, the agent calls `feedback`.
+assessment or option may instead stand on its `evidence`, and a question on what it `blocks` or the `positions` it
+weighs. Never both `derived_from` and `source_lost`. An observation follows the same rule over the two. A kind lists
+its fields in `anchors`, one rule with one hint for every claim kind (ADR 0062, 0065); a write is refused and the
+doctor reports the same. A statement made to an agent in a live chat is cited through the session, which the
+agent files once as a `medium: chat` conversation with the owner's turns verbatim and its record marked
+`produced_by: agent:<name>`; a harness-built version may later replace it by update. Nothing stops a bad agent
+writing "the owner said X": the agent is always the source. When the rule does not fit what is being filed, the
+agent calls `feedback`.
 
 ### excerpt
 **The passage of a cited record that an observation, decision, question, assessment or option rests on:**

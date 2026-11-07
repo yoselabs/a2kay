@@ -109,6 +109,10 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
             },
             id="nested-fields",
         ),
+        pytest.param(
+            {**_DOC, "fields": [{"name": "derived_from"}, {"name": "source_lost"}], "anchors": ["derived_from", "source_lost"]},
+            id="anchors-the-kind-declares",
+        ),
     ],
 )
 def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> None:
@@ -151,6 +155,11 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
             {**_DOC, "body": "expected", "fields": [{"name": "status"}], "conditions": [{"when": {"status": "x"}, "body": "empty"}]},
             "conditions.0.body",
             id="a-condition-body-other-than-optional",
+        ),
+        pytest.param(
+            {**_DOC, "fields": [{"name": "derived_from"}], "anchors": ["derived_from", "source_lost"]},
+            "anchors:'source_lost'",
+            id="an-anchor-the-kind-does-not-declare",
         ),
     ],
 )

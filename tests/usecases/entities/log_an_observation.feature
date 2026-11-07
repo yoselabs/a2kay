@@ -58,9 +58,8 @@ Feature: Log an observation
       {"details": {"findings": [{"check": "required_field", "field": "derived_from"}]}}
       """
     And the refusal field "message" contains "derived_from or source_lost"
-    And the refusal field "message" contains "cite the record it came from"
-    And the refusal field "message" contains "file the dictation as an inbox item or doc first"
-    And the refusal field "message" contains "source_lost, a short plain-text reason"
+    And the refusal field "message" contains "cite the record it came from in derived_from"
+    And the refusal field "message" contains "say in source_lost why none exists"
 
   Scenario: An observation whose source is lost says so and is written
     When the agent calls "create" with:
@@ -79,8 +78,53 @@ Feature: Log an observation
       {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["source/tide-report"], "source_lost": "gauge log lost"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
       """
     Then the call is refused with "validation_failed"
-    And the refusal field "message" contains "exactly one of derived_from or source_lost"
-    And the refusal field "message" contains "if you have a source, cite it"
+    And the refusal field "message" contains "one of derived_from or source_lost, not both"
+
+  @bug:a2kay-ba8o.23
+  Scenario: A statement made to the agent in a live chat is cited through the session filed once as a chat conversation
+    Given a local file "2026-11-07_09-00-00Z.chat.md" containing:
+      """
+      [2026-11-07 09:00] owner: The berth survey is final, nobody edits it after Friday.
+      [2026-11-07 09:01] agent: Noted.
+      """
+    And a conversation "Chat with the agent about the berth survey" with:
+      """
+      {"id": "2026-11-07_09-00-00Z", "fields": {"medium": "chat", "channel": "Claude Code", "thread": "session-harbor", "started_at": "2026-11-07T09:00:00Z", "ended_at": "2026-11-07T09:01:00Z", "records": [{"file": "2026-11-07_09-00-00Z.chat.md", "kind": "chat", "produced_by": "agent:claude-code"}], "minutes": "pending"}, "attach": {"local_file": "2026-11-07_09-00-00Z.chat.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: the berth survey is final and frozen after Friday", "parent": "project/7", "fields": {"date": "2026-11-07", "nature": "said", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-11-07_09-00-00Z"], "excerpts": [{"record": "conversation/2026-11-07_09-00-00Z", "at": "#1", "quote": "The berth survey is final"}]}, "body": "## Observed\nThe survey is final.\n"}
+      """
+    Then the result field "ref" contains "observation/robin-the-berth-survey-is-final"
+    And the entity "conversation/2026-11-07_09-00-00Z" matches:
+      """
+      {"fields": {"medium": "chat", "records": [{"file": "2026-11-07_09-00-00Z.chat.md", "kind": "chat", "produced_by": "agent:claude-code"}]}}
+      """
+
+  @bug:a2kay-ba8o.30
+  Scenario Outline: A tool run is a low-trust source, cited by an observation whose author is an org or nobody
+    Given an org "Acme Registry" with:
+      """
+      {"id": "acme-registry"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Certificate log query: harbor.example", "fields": {"trust": "low", "origin": "tool run: ct-search, session harbor", "note": "query: harbor.example"}}
+      """
+    Then the entity "source/certificate-log-query-harbor-example" matches:
+      """
+      {"fields": {"trust": "low", "origin": "tool run: ct-search, session harbor"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "The registry lists three certificates for harbor.example", "parent": "project/7", "fields": {"date": "2026-11-07", "nature": "observed", <author>"derived_from": ["source/certificate-log-query-harbor-example"]}, "body": "## Observed\nThree certificates.\n"}
+      """
+    Then the result field "ref" contains "observation/the-registry-lists-three"
+
+    Examples:
+      | author                              |
+      | "attributed_to": ["org/acme-registry"], |
+      |                                     |
 
   Scenario: A source that is not a record is refused with the kinds that are
     When the agent calls "create" with:

@@ -172,6 +172,8 @@ META_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        # The fields a claim stands on (ADR 0062, 0065): one rule, expanded by the kind model.
+        "anchors": {"type": "array", "items": {"type": "string"}, "minItems": 2},
         # No more than one of several fields has content (ADR 0065).
         "at_most_one": {
             "type": "array",
@@ -242,6 +244,7 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_exactly_one_reasons(raw))
     reasons.extend(_field_set_rule_reasons(raw, "any_of"))
     reasons.extend(_field_set_rule_reasons(raw, "at_most_one"))
+    reasons.extend(_anchors_reasons(raw))
     reasons.extend(_unique_reasons(raw))
     reasons.extend(_time_reasons(raw))
     reasons.extend(_summary_reasons(raw))
@@ -334,6 +337,15 @@ def _field_set_rule_reasons(raw: dict[str, Any], key: str) -> list[str]:
         if isinstance(listed, list):
             reasons.extend(f"{key}.{i}:{n!r} is not a field of this kind" for n in cast("list[object]", listed) if n not in names)
     return reasons
+
+
+def _anchors_reasons(raw: dict[str, Any]) -> list[str]:
+    """The ``anchors`` list names only fields the kind declares."""
+    listed = raw.get("anchors")
+    if not isinstance(listed, list):
+        return []
+    names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
+    return [f"anchors:{n!r} is not a field of this kind" for n in cast("list[object]", listed) if n not in names]
 
 
 def _condition_reasons(raw: dict[str, Any]) -> list[str]:

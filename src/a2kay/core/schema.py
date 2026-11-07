@@ -429,6 +429,17 @@ class AtMostOne(_Spec):
         return written
 
 
+#: The two fields of an anchor set that name where a claim came from: a record, or why none exists.
+#: A claim holds at most one of them (ADR 0062, 0065).
+PROVENANCE_FIELDS = ("derived_from", "source_lost")
+
+#: The one refusal hint of the anchored rule, for every claim kind that declares ``anchors``.
+ANCHOR_HINT = (
+    "cite the record it came from in derived_from (a conversation, doc, source, inbox item), or say in source_lost "
+    "why none exists; if this does not fit what you file, call feedback naming the rule"
+)
+
+
 class EntityType(_Spec):
     """Full in-memory shape of an ontology type — and the shape of its ``.yml`` file.
 
@@ -466,6 +477,10 @@ class EntityType(_Spec):
     any_of: tuple[AnyOf, ...] = ()
     #: Sets of fields of which no more than one may have content — see :class:`AtMostOne`.
     at_most_one: tuple[AtMostOne, ...] = ()
+    #: The fields a claim of this kind may stand on (ADR 0062, 0065): at least one has content, and of
+    #: ``derived_from`` / ``source_lost`` no more than one. One rule for every claim kind, with one hint
+    #: (:data:`ANCHOR_HINT`); read the effective rules from :attr:`any_of_rules` and :attr:`at_most_one_rules`.
+    anchors: tuple[str, ...] = ()
     #: Fields no two entities of this kind may share a value of (a source's ``url``).
     unique: tuple[str, ...] = ()
     #: The ``datetime`` field(s) holding when it happened — the kind's domain time
@@ -521,6 +536,17 @@ class EntityType(_Spec):
             msg = f"{self.name}: root_pattern places an entity with no parent, so it cannot use {{parent_path}}"
             raise ValueError(msg)
         return self
+
+    @property
+    def any_of_rules(self) -> tuple[AnyOf, ...]:
+        """The ``any_of`` rules in force: the declared ones, then the anchored rule when the kind has anchors."""
+        return (*self.any_of, AnyOf(fields=self.anchors, hint=ANCHOR_HINT)) if self.anchors else self.any_of
+
+    @property
+    def at_most_one_rules(self) -> tuple[AtMostOne, ...]:
+        """The ``at_most_one`` rules in force: the declared ones, then the provenance pair when the kind anchors on both."""
+        pair = tuple(name for name in PROVENANCE_FIELDS if name in self.anchors)
+        return (*self.at_most_one, AtMostOne(fields=pair)) if len(pair) == len(PROVENANCE_FIELDS) else self.at_most_one
 
     @property
     def body_policy(self) -> BodyPolicy:

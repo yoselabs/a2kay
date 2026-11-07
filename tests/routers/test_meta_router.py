@@ -399,13 +399,18 @@ def test_intro_kind_states_what_provenance_needs(tmp_path: Path) -> None:
     for kind, schema in ontology.schemas.items():
         out = run(meta.intro(kind=kind)).kind
         assert out is not None
-        assert (out.must is None) == (not [*schema.exactly_one, *schema.any_of, *schema.at_most_one]), kind
+        assert (out.must is None) == (not [*schema.exactly_one, *schema.any_of_rules, *schema.at_most_one_rules]), kind
     observation = run(meta.intro(kind="observation")).kind
     decision = run(meta.intro(kind="decision")).kind
     assert observation is not None and observation.must == ["exactly one of derived_from, source_lost"]
-    assert decision is not None and decision.must == [
-        "at least one of derived_from, source_lost",
-        "at most one of derived_from, source_lost",
+    question = run(meta.intro(kind="question")).kind
+    assessment = run(meta.intro(kind="assessment")).kind
+    assert decision is not None and decision.must == ["exactly one of derived_from, source_lost"]
+    assert question is not None and question.must == [
+        "at least one of derived_from, source_lost, blocks, positions; not both derived_from and source_lost"
+    ]
+    assert assessment is not None and assessment.must == [
+        "at least one of evidence, derived_from, source_lost; not both derived_from and source_lost"
     ]
 
 

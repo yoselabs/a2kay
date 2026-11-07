@@ -5,7 +5,7 @@ statement: judgements cite a record or say source_lost; entities carry excerpts 
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-10-20
+updated: 2026-11-07
 ---
 
 # 0065 — A judgement names its record; an excerpt names the passage; a conversation goes in finished
@@ -80,3 +80,13 @@ real cause, which may be the ontology, the API or the instructions, and is often
 
 - 2026-10-20: accepted by the owner, strict on all four kinds (a2kay-6x01.9, a2kay-wl94.12, a2kay-wl94.6).
 - 2026-10-20: excerpts built (a2kay-6x01.9.2). `excerpt.record` is typed `link[any]`, the rule that it is one of `derived_from` carrying the kinds; `intro(kind=…)` no longer lists a link field's `targets` (its `type` spells them), which kept observation under its 5,120 B budget.
+- 2026-11-07: amended by the owner (a2kay-ba8o.23, .30, .31; proper fix over minimal, reversible, no data loss).
+  Item 2: a `question` also stands on `blocks` or `positions` (a question with none of the four is still refused);
+  `derived_from` and `source_lost` stay exclusive. The rule is declared once as `anchors: [...]` on each claim kind
+  (observation, decision, question, assessment, option) and expanded by the kind model into the `any_of` and
+  `at_most_one` checks, with one hint; behaviour for every other combination is unchanged and pinned by a matrix test.
+  Item 4: a statement made to an agent in a live chat is cited through the session, filed once as a `medium: chat`
+  conversation (the owner's turns verbatim) whose record carries `produced_by: agent:<name>`; a harness-log job may
+  replace it by update. Nothing prevents an agent writing a statement the owner did not make. A tool run is a
+  `source` with `trust: low` and no author (the query in `title`, the tool in `origin`); agents and jobs are strings,
+  never entities. No new field and no migration. ADR 0062 stands as written (observation is still exactly one of the two).

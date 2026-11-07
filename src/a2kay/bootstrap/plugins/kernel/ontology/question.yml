@@ -56,11 +56,8 @@ fields:
   - name: stage
     type: string
     required: false
-any_of:
-  - fields: [derived_from, source_lost]
-    hint: "cite the record it was asked in in derived_from, or say in source_lost why none exists; if this does not fit what you file, call feedback naming the rule"
-at_most_one:
-  - fields: [derived_from, source_lost]
+# What the claim stands on (ADR 0062, 0065): one rule for every claim kind, its hint in the code.
+anchors: [derived_from, source_lost, blocks, positions]
 conditions:
   - when: {status: answered}
     require: [answered_by]

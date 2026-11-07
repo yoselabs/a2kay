@@ -685,7 +685,7 @@ def _check_exactly_one(schema: EntityType, frontmatter: Mapping[str, Any]) -> li
 def _check_any_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
     """An ``any_of`` rule: at least one of its fields has content (ADR 0065)."""
     out: list[Finding] = []
-    for rule in schema.any_of:
+    for rule in schema.any_of_rules:
         if any(_has_content(frontmatter.get(name)) for name in rule.fields):
             continue
         hint = f" — {rule.hint}" if rule.hint else ""
@@ -696,7 +696,7 @@ def _check_any_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Fi
 def _check_at_most_one(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
     """An ``at_most_one`` rule: not more than one of its fields has content (ADR 0065)."""
     out: list[Finding] = []
-    for rule in schema.at_most_one:
+    for rule in schema.at_most_one_rules:
         held = [name for name in rule.fields if _has_content(frontmatter.get(name))]
         if len(held) > 1:
             reason = f"give one of {' or '.join(rule.fields)}, not both: if you have a record, cite it; if not, say it is lost"
