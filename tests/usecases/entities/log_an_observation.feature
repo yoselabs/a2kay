@@ -755,3 +755,75 @@ Feature: Log an observation
       """
       {"fields": {"excerpts": [{"quote": "gauge 3 reads fifty centimetres high"}]}}
       """
+
+  @spec:low-trust
+  Scenario: A claim that cites a low-trust record reads as low, and one that cites only normal records carries nothing
+    Given a source "Forwarded vendor mail" with:
+      """
+      {"id": "vendor-mail", "fields": {"trust": "low", "origin": "mail import"}}
+      """
+    And an observation "Mail: berth 4 is free" with:
+      """
+      {"id": "mail-berth", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/vendor-mail"]}}
+      """
+    And an observation "Report and mail agree" with:
+      """
+      {"id": "both-cited", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/tide-report", "source/vendor-mail"]}}
+      """
+    And an observation "Report: gauge 3 high" with:
+      """
+      {"id": "report-only", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/tide-report"]}}
+      """
+    When the agent reads "observation/mail-berth"
+    Then the result field "meta.effective_trust" is "low"
+    When the agent reads "observation/both-cited"
+    Then the result field "meta.effective_trust" is "low"
+    When the agent reads "observation/report-only"
+    Then the result field "meta.effective_trust" is not set
+    When the agent reads "source/vendor-mail"
+    Then the result field "meta.effective_trust" is not set
+
+  @spec:low-trust
+  Scenario: The mark is derived: an agent cannot write it, and it is gone when the citation is
+    Given a source "Forwarded vendor mail" with:
+      """
+      {"id": "vendor-mail", "fields": {"trust": "low"}}
+      """
+    And an observation "Mail: berth 4 is free" with:
+      """
+      {"id": "mail-berth", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/vendor-mail"]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/report-only", "fields": {"effective_trust": "low"}, "force": true, "version": "x"}
+      """
+    Then the call is refused with "server_owned_key"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Sneaky", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/tide-report"], "effective_trust": "low"}}
+      """
+    Then the call is refused with "server_owned_key"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/mail-berth", "remove": {"derived_from": ["source/vendor-mail"]}, "add": {"derived_from": ["source/tide-report"]}}
+      """
+    And the agent reads "observation/mail-berth"
+    Then the result field "meta.effective_trust" is not set
+
+  @spec:low-trust
+  Scenario: A cited record the agent cannot see neither shows nor marks anything
+    Given a source "Private forwarded mail" with:
+      """
+      {"id": "hidden-mail", "fields": {"trust": "low", "sensitivity": "private"}}
+      """
+    And an observation "Hidden mail: berth 4 is free" with:
+      """
+      {"id": "hidden-cite", "parent": "project/7", "fields": {"date": "2026-10-09", "derived_from": ["source/tide-report", "source/hidden-mail"]}}
+      """
+    When the agent reads "observation/hidden-cite"
+    Then the result field "meta.effective_trust" is not set
+    When the agent calls "read" with:
+      """
+      {"ref": "observation/hidden-cite", "sensitive": {"level": "private", "reason": "the owner asked about the mail"}}
+      """
+    Then the result field "meta.effective_trust" is "low"

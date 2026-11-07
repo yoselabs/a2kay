@@ -41,7 +41,7 @@ from a2kay.core.uri import EntityURI
 Fields = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
 
 #: The keys the system owns. Never an entity's field; a store refuses a write naming one.
-SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "aspects"})
+SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "aspects", "effective_trust"})
 
 
 #: Where an attachment's projection stands: waiting for the job, written, the converter

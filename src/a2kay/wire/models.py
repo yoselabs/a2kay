@@ -465,7 +465,7 @@ class EntityMeta(_Lean):
     ``version`` is what a later ``update`` passes; ``truncated`` says the body is its lead and an outline.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "truncated", "aspects")
+    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "truncated", "aspects", "effective_trust")
 
     created: str | None = None
     updated: str | None = None
@@ -474,6 +474,9 @@ class EntityMeta(_Lean):
     #: The aspects the entity's fields attach (``crm.contact``), names only; ``read(aspect=…)`` has their fields.
     aspects: list[str] | None = None
     truncated: bool | None = None
+    #: ``low`` when the claim cites, directly or through its evidence, a record marked ``trust: low``;
+    #: derived on every read and never written, absent for a normal claim (``services/effective_trust.py``).
+    effective_trust: Literal["low"] | None = None
 
 
 class BodyDigest(BaseModel):

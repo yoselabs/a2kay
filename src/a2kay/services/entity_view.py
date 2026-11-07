@@ -28,6 +28,7 @@ from a2kay.core.typed_errors import UnknownSectionError
 from a2kay.core.uri import resolution_key
 from a2kay.core.version import partial
 from a2kay.services.addressing import ref_of
+from a2kay.services.effective_trust import cites, effective_trust
 from a2kay.services.graph_store import CONTAINED_IN, MENTION
 from a2kay.services.link_resolution import mask_withheld_links, read_view
 from a2kay.wire.models import AttachmentInfo, BodyDigest, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
@@ -121,6 +122,8 @@ def entity_view(
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
     links = [r.model_copy(update={"children": children.get(f"{_ENTITY}{r.ref}")}) if r.ref else r for r in links]
     meta = meta_of(entity)
+    if cites(schema) and (trust := effective_trust(graph, uri, visibility=visibility)) is not None:
+        meta = meta.model_copy(update={"effective_trust": trust})
     envelope = EntityRead(
         ref=entity.ref.anchor,
         type=entity.type,

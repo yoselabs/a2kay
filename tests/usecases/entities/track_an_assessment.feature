@@ -153,3 +153,40 @@ Feature: Track an assessment and its evidence
       """
       {"details": {"findings": [{"field": "confidence", "allowed": ["low", "medium", "high"]}]}}
       """
+
+  @spec:low-trust
+  Scenario: An assessment that rests on an observation of a low-trust source reads as low, through the whole chain
+    Given a source "Forwarded vendor mail" with:
+      """
+      {"id": "vendor-mail", "fields": {"trust": "low"}}
+      """
+    And an observation "Mail: gauge 3 drifted" with:
+      """
+      {"id": "mail-drift", "parent": "project/7", "fields": {"date": "2026-09-02", "derived_from": ["source/vendor-mail"]}}
+      """
+    And an assessment "Tide tables are wrong" with:
+      """
+      {"id": "31", "parent": "project/7"}
+      """
+    And an assessment "Harbor survey is stale" with:
+      """
+      {"id": "32", "parent": "project/7"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "add": {"evidence": ["observation/gauge-drift"]}}
+      """
+    And the agent reads "assessment/31"
+    Then the result field "meta.effective_trust" is not set
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "add": {"evidence": ["observation/mail-drift"]}}
+      """
+    And the agent reads "assessment/31"
+    Then the result field "meta.effective_trust" is "low"
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/32", "add": {"depends_on": ["assessment/31"]}}
+      """
+    And the agent reads "assessment/32"
+    Then the result field "meta.effective_trust" is "low"
