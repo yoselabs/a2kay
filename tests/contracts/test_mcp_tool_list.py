@@ -26,6 +26,10 @@ of ``list_tools()`` with unset members left out:
 - the trim (a2kay-p9q): the ``null`` alternative of an optional argument left out of every schema (28 B on each),
   the schema docstrings of ``attach`` and ``sensitive`` shortened, 12,288 B; the budget goes back down to it.
 
+- sensitivity off by default (ADR 0077, a2kay-ba8o.41): the snapshot is the list of a vault that does not enforce it,
+  `sensitive` and its sentences gone from find and read; a vault that turns it on gets the former list, 12,288 B, the
+  same budget (`test_a_vault_that_enforces_sensitivity_offers_the_opt_in_inside_the_same_budget`).
+
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
 """
@@ -41,6 +45,7 @@ from typing import TYPE_CHECKING
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._vault import init_and_build
 from tests.contracts._surface import TOOLS, compact, components, tool_list
 
 if TYPE_CHECKING:
@@ -103,6 +108,22 @@ def test_find_says_what_a_degraded_or_compact_text_page_carries(tmp_path: Path) 
 def test_the_tool_list_fits_the_budget(tmp_path: Path) -> None:
     size = len(compact(_tools(tmp_path)).encode())
     assert size <= BUDGET, f"list_tools() is {size} B, over the {BUDGET} B budget"
+
+
+def test_a_vault_that_enforces_sensitivity_offers_the_opt_in_inside_the_same_budget(tmp_path: Path) -> None:
+    # Off is the default (ADR 0077) and what the snapshot pins; on adds `sensitive` to find and read, and must fit the same 12,288 B.
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", sensitivity=True)
+    tools = {t["name"]: t for t in tool_list(c)}
+    assert all("sensitive" in tools[name]["inputSchema"]["properties"] for name in ("find", "read"))
+    assert len(compact(list(tools.values())).encode()) <= BUDGET
+
+
+def test_a_vault_that_does_not_enforce_sensitivity_offers_no_opt_in(tmp_path: Path) -> None:
+    tools = {t["name"]: t for t in _tools(tmp_path)}
+    for name in ("find", "read"):
+        assert "sensitive" not in tools[name]["inputSchema"]["properties"]
+        assert "withheld" not in tools[name]["description"].lower().replace("a bad or withheld one", "")
+        assert "`sensitive`" not in tools[name]["description"]
 
 
 def test_the_tool_list_is_the_committed_snapshot(tmp_path: Path) -> None:

@@ -195,7 +195,7 @@ def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:
 
         tools = (update,)
 
-    twinned = SimpleNamespace(routers=[*c.routers, _Twin()], graph=c.graph)
+    twinned = SimpleNamespace(routers=[*c.routers, _Twin()], graph=c.graph, emitter=c.emitter)
     with pytest.raises(ValueError, match="'update'"):
         fastmcp_server_from_components(cast("Components", twinned))
 

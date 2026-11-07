@@ -55,6 +55,10 @@ _LOG = logging.getLogger(__name__)
 #: The arguments that name a file on the server's own filesystem, left out of the schema off-host.
 _LOCAL_PATH_PARAMS = frozenset({"attach", "body_file"})
 _LOCAL_PATH_VERBS = frozenset({"create", "update"})
+#: The tools that take the opt-in to private and restricted content, and the argument: a vault that does not
+#: enforce sensitivity (ADR 0077) leaves it out of their schema and the sentences that explain it out of their text.
+_SENSITIVE_VERBS = frozenset({"find", "read"})
+_SENSITIVE_PARAM = "sensitive"
 #: Parameters only a job or the operator may send, never shown to an agent: a job reads an
 #: attachment bounded by the store cap. An agent does not.
 _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
@@ -264,6 +268,9 @@ def fastmcp_server_from_components(
         drop = _SPOKE_ONLY_PARAMS.get(desc.mcp_name, frozenset())
         if not same_host and desc.mcp_name in _LOCAL_PATH_VERBS:
             drop |= _LOCAL_PATH_PARAMS
+        enforced = c.emitter.sensitivity
+        if not enforced and desc.mcp_name in _SENSITIVE_VERBS:
+            drop |= {_SENSITIVE_PARAM}
         annotations = ToolAnnotations(
             readOnlyHint=desc.hints.read_only,
             destructiveHint=desc.hints.destructive,
@@ -275,6 +282,8 @@ def fastmcp_server_from_components(
         description = _one_line(desc.fn)
         if not same_host and desc.mcp_name in _LOCAL_PATH_VERBS:
             description = _off_host_description(description)
+        if not enforced and desc.mcp_name in _SENSITIVE_VERBS:
+            description = _without_sensitivity(description)
         tool = FunctionTool.from_function(wrapped, name=desc.mcp_name, description=description, annotations=annotations, output_schema=None)
         server.add_tool(tool.model_copy(update={"parameters": _without_null_defaults(tool.parameters)}))
     server.add_middleware(LeanReplyMiddleware())
@@ -320,6 +329,12 @@ def _off_host_description(text: str) -> str:
     kept = [s for s in re.split(r"(?<=[.;]) ", text) if "`body_file` reads it" not in s and not s.startswith("body_sha256 is then")]
     plain = " ".join(kept).replace("`body` or `body_file`", "`body`").replace(", `attach` beside", " beside")
     return f"{plain} {_OFF_HOST_NOTE}"
+
+
+def _without_sensitivity(text: str) -> str:
+    """``text`` (a find or read description) without the sentences on withheld content and the ``sensitive`` opt-in,
+    which a vault that does not enforce sensitivity has no use for."""
+    return " ".join(s for s in re.split(r"(?<=[.;]) ", text) if not s.startswith(("Private and restricted", "`sensitive`")))
 
 
 def _without_null_defaults(schema: object) -> object:

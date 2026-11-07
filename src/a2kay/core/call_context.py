@@ -17,7 +17,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from a2kay.core.sensitivity import FULL, NORMAL, Exposure, Visibility
+from a2kay.core.sensitivity import FULL, NORMAL, Exposure, Visibility, marks_shown
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -43,6 +43,9 @@ class Call:
     #: (entity-sensitivity D12). Mutable on a frozen call: the verb fills it, the audit
     #: line reads it.
     exposure: Exposure = field(default_factory=Exposure, compare=False)
+    #: Whether the vault enforces sensitivity (ADR 0077), as it was when the call started. Off, the call sees
+    #: everything and no reply carries a level or a withheld count. True unless the emitter says otherwise.
+    sensitivity: bool = True
 
 
 #: Attribute the verb decorators stamp on a verb (``routers._base.VerbMarker``). Here, not in
@@ -116,8 +119,8 @@ def is_job(call: Call | None) -> bool:
 
 def base_visibility(call: Call | None) -> Visibility:
     """What a call sees before any opt-in: everything for the CLI (and code that runs outside
-    any verb call — the indexer, boot), normal for every other principal."""
-    if call is None or call.principal == CLI_PRINCIPAL:
+    any verb call — the indexer, boot) and in a vault that does not enforce sensitivity, normal for every other principal."""
+    if call is None or call.principal == CLI_PRINCIPAL or not call.sensitivity:
         return FULL
     return NORMAL
 
@@ -136,7 +139,8 @@ def entered(call: Call) -> Generator[Call]:
         return
     token = _CURRENT.set(call)
     try:
-        yield call
+        with marks_shown(shown=call.sensitivity):
+            yield call
     finally:
         _CURRENT.reset(token)
 

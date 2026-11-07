@@ -7,7 +7,7 @@ Feature: Import recorded calls from the recorder's folder
   whose transcript changed is reported, not overwritten.
 
   Background:
-    Given a fresh vault served over MCP
+    Given a fresh vault served over MCP, with sensitivity on
     And a calls folder is set
     And the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
       """

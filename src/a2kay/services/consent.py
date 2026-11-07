@@ -117,7 +117,7 @@ def _can_elicit(ctx: Context) -> bool:
 def note_exposed(rows: Iterable[tuple[str, str | None]]) -> None:
     """Record on the call each ``(ref, level)`` a response carries that is sensitive (audit v3)."""
     call = current_call()
-    if call is None:
+    if call is None or not call.sensitivity:
         return
     for ref, level in rows:
         call.exposure.saw(ref, level)

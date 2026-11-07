@@ -164,9 +164,17 @@ class _AuditEmitter:
     """
 
     def __init__(
-        self, store: AuditStore, instance: str = "default", leases: LeaseRegistry | None = None, lock: MergeLock | None = None
+        self,
+        store: AuditStore,
+        instance: str = "default",
+        leases: LeaseRegistry | None = None,
+        lock: MergeLock | None = None,
+        *,
+        sensitivity: bool = True,
     ) -> None:
         self.store = store
+        #: Whether the vault enforces sensitivity (ADR 0077): every call it starts carries it.
+        self.sensitivity = sensitivity
         self.instance = instance
         self.leases = leases
         # The knowledge-base lock (server-owned-history D34): checked before every verb, so
@@ -289,7 +297,8 @@ def audited(
 def _start(em: _AuditEmitter | None, verb: str, wrapper: object) -> Call:
     """The call a verb starts: its principal, and whether the verb is read-only. The verb
     marker is stamped on ``wrapper`` after decoration, so it is read here, at call time."""
-    return replace(resolve_call(em.leases if em else None, verb), read_only=is_read_verb(wrapper))
+    call = resolve_call(em.leases if em else None, verb)
+    return replace(call, read_only=is_read_verb(wrapper), sensitivity=em.sensitivity if em else True)
 
 
 def _refuse_while_locked(em: _AuditEmitter | None, verb: str) -> None:

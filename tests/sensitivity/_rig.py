@@ -112,7 +112,7 @@ def _run(awaitable: Any) -> Any:
 
 def build(tmp_path: Path) -> Rig:
     """The canary vault: normal, private and restricted containers, a sensitive field, links."""
-    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", sensitivity=True)
     e = c.entity_router
     refs: dict[str, str] = {}
 

@@ -3,7 +3,7 @@ Feature: Find, then read
   An agent looks for something it half remembers, then reads only the part that matters.
 
   Background:
-    Given a fresh vault served over MCP
+    Given a fresh vault served over MCP, with sensitivity on
     And a person "Robin Vale" with:
       """
       {"id": "robin"}

@@ -223,7 +223,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. A row's match is name, text (every word), partial (most words; missing names the rest) or related (close in meaning); total counts name and text. `text` may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\": null} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters. `order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds their values to each row; `rows` \"compact\" is ref, title, status (a text row adds type, match, missing). A text page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts); `sensitive` opts in. `queries`: ≤10 questions, text or object; compact rows; others are defaults.",
+  "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names first; ids, dates, \"quoted phrases\" and one word are looked up whole. A row's match is name, text (every word), partial (most words; missing names the rest) or related (close in meaning); total counts name and text. `text` may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\", \"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\": null} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters. `order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds their values to each row; `rows` \"compact\" is ref, title, status (a text row adds type, match, missing). A text page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused with valid ones; total 0 adds filter, the call as read. `queries`: ≤10 questions, text or object; compact rows; others are defaults.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -282,27 +282,6 @@
       "compact"
      ],
      "type": "string"
-    },
-    "sensitive": {
-     "additionalProperties": false,
-     "description": "Only when the user asked; restricted asks them to approve.",
-     "properties": {
-      "level": {
-       "enum": [
-        "private",
-        "restricted"
-       ],
-       "type": "string"
-      },
-      "reason": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "level",
-      "reason"
-     ],
-     "type": "object"
     },
     "text": {
      "anyOf": [
@@ -406,7 +385,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its opening and an outline of the sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" is everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in. `refs` (up to 20 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only itself; options beside it are every ref's default, an item's own win.",
+  "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its opening and an outline of the sections (id, heading, chars). `section=<id>` returns that part alone, with ref, title and version; \"*\" is everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; \"*\" has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for any update but a whole `body`. `refs` (up to 20 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only itself; options beside it are every ref's default, an item's own win.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -435,27 +414,6 @@
     },
     "section": {
      "type": "string"
-    },
-    "sensitive": {
-     "additionalProperties": false,
-     "description": "Only when the user asked; restricted asks them to approve.",
-     "properties": {
-      "level": {
-       "enum": [
-        "private",
-        "restricted"
-       ],
-       "type": "string"
-      },
-      "reason": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "level",
-      "reason"
-     ],
-     "type": "object"
     }
    },
    "type": "object"

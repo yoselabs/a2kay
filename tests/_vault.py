@@ -15,6 +15,7 @@ from a2kay.app import Components, build_components, init_vault
 from a2kay.bootstrap.install import install_aspects, install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import EntityType, IdSpec
+from a2kay.core.vault_config import config_path
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -93,6 +94,13 @@ def add_timeline_companion(ontology: OntologyStore) -> None:
         ontology.upsert(schema.model_copy(update={"on_create_emit": (*schema.on_create_emit, "timeline")}))
 
 
+def write_config(vault: Path, text: str) -> None:
+    """Add ``text`` to the vault's `.a2kay/config.yml`, keeping what init wrote there."""
+    path = config_path(vault)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text((path.read_text(encoding="utf-8") if path.is_file() else "") + text, encoding="utf-8")
+
+
 def init_and_build(
     instance: str = "default",
     vault_root: Path | None = None,
@@ -101,13 +109,18 @@ def init_and_build(
     jobs: Collection[str] | None = None,
     *,
     fixture_plugins: Collection[str] = (),
+    sensitivity: bool = False,
 ) -> Components:
     """A vault made as `a2kay init` makes it, plus the test kinds, opened. ``jobs`` picks the
     bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own).
-    ``fixture_plugins`` names the test-only plugins installed before it opens."""
+    ``fixture_plugins`` names the test-only plugins installed before it opens. ``sensitivity`` sets
+    ``sensitivity: on`` in the vault's config.yml: the product default is off, so a test of withheld
+    content turns it on."""
     layout = init_plugin_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin, jobs=jobs)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     for name in fixture_plugins:
         install_fixture_plugin(layout, name)
+    if sensitivity:
+        write_config(layout.vault_root, "sensitivity: on\n")
     return build_components(instance, vault_root=vault_root, config_root=config_root)

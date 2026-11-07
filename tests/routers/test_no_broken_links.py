@@ -135,7 +135,7 @@ def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: 
 
 
 def test_a_near_name_the_caller_may_not_see_is_not_offered(tmp_path: Path) -> None:
-    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", sensitivity=True)
     run(c.entity_router.create(type_="project", id_="1", title="Secret Plan", fields={"sensitivity": "private"}, body="Notes.\n"))
     server = fastmcp_server_from_components(c)
 

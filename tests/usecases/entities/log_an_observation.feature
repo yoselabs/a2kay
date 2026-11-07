@@ -5,7 +5,7 @@ Feature: Log an observation
   at the near matches it already holds, and never merges or refuses on similarity.
 
   Background:
-    Given a fresh vault served over MCP
+    Given a fresh vault served over MCP, with sensitivity on
     And a person "Robin Vale" with:
       """
       {"id": "robin"}

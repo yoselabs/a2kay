@@ -6,7 +6,7 @@ Feature: Ask several questions in one call
   (`text` as a list is one question in several wordings; `queries` is several questions.)
 
   Background:
-    Given a fresh vault served over MCP
+    Given a fresh vault served over MCP, with sensitivity on
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan

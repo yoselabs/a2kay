@@ -6,7 +6,7 @@ Feature: Read several entities in one call
   `read` of it would answer; a bad or withheld ref refuses only itself.
 
   Background:
-    Given a fresh vault served over MCP
+    Given a fresh vault served over MCP, with sensitivity on
     And a project "Harbor migration" with id "7" and body:
       """
       ## Plan

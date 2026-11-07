@@ -242,7 +242,8 @@ def build_components(
         msg = f"not a knowledge base: run `a2kay init` here first ({layout.vault_root})"
         raise NotAVaultError(msg, hint="run `a2kay init` in that folder", details={"vault": str(layout.vault_root)})
     require_format(layout.vault_root)
-    require_storage(layout.vault_root, read_vault_config(layout.vault_root).storage)
+    settings = read_vault_config(layout.vault_root)  # the vault's own settings, read once, at start
+    require_storage(layout.vault_root, settings.storage)
     layout.ensure_derived()
 
     ontology_store = OntologyStore.for_layout(layout)
@@ -269,7 +270,7 @@ def build_components(
         # (entity-sensitivity D4).
         search.levels = graph.levels
         # Kinds the owner chose not to embed (ADR 0073 clause 4): lexical only, and not a gap in `semantic`.
-        search.skip_kinds = frozenset(read_vault_config(layout.vault_root).embed_skip)
+        search.skip_kinds = frozenset(settings.embed_skip)
         if unknown := sorted(search.skip_kinds - ontology_store.schemas.keys()):
             log.warning("config.yml embed_skip names no declared kind: %s", ", ".join(unknown))
         validation = ValidationService(
@@ -289,7 +290,13 @@ def build_components(
         leases = LeaseRegistry()
         # While a merge of the remote waits on a person, every verb refuses (D34); the
         # emitter runs before each verb, so it holds the lock.
-        emitter = AuditEmitter(store=audit, instance=instance, leases=leases, lock=MergeLock(layout.vault_root, layout.history_status_path))
+        emitter = AuditEmitter(
+            store=audit,
+            instance=instance,
+            leases=leases,
+            lock=MergeLock(layout.vault_root, layout.history_status_path),
+            sensitivity=settings.sensitivity_on,
+        )
         # Post-commit change bus (change-events): the entity write path publishes to
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()

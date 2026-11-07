@@ -45,6 +45,19 @@ class VaultConfig(BaseModel):
     agent_access: Literal["mcp", "files"] | None = None
     #: Kinds whose notes are never embedded (searched by words only); default none (ADR 0073 clause 4). Read at start.
     embed_skip: tuple[str, ...] = ()
+    #: Whether private and restricted content is withheld from a call (ADR 0077); `off` unless the vault turns it on.
+    #: The marks in files are untouched either way. Read at start.
+    sensitivity: Literal["on", "off"] = "off"
+
+    @field_validator("sensitivity", mode="before")
+    @classmethod
+    def _sensitivity_is_on_or_off(cls, value: object) -> object:
+        # YAML 1.1 spells on/off as booleans; both spellings mean the same here, and an empty key is the default.
+        if value is None:
+            return "off"
+        if isinstance(value, bool):
+            return "on" if value else "off"
+        return value
 
     @field_validator("root")
     @classmethod
@@ -63,6 +76,11 @@ class VaultConfig(BaseModel):
             return tuple(value)
         msg = "embed_skip must be a list of kind names"
         raise ValueError(msg)
+
+    @property
+    def sensitivity_on(self) -> bool:
+        """Whether the vault enforces sensitivity (withholds private and restricted content)."""
+        return self.sensitivity == "on"
 
     @property
     def mcp_only(self) -> bool:

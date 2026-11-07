@@ -39,7 +39,7 @@ from a2kay.cli.verbs import write_verb_table
 from a2kay.core import lock_drift
 from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
-from a2kay.core.sensitivity import NORMAL
+from a2kay.core.sensitivity import FULL, NORMAL
 from a2kay.core.typed_errors import VaultFormatError
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components
@@ -96,7 +96,9 @@ def resolve_instructions(c: Components) -> str:
     server — the fallback the spec allows where a transport cannot recompute it.
     """
     # Every connected session reads this: it names only what any agent may see.
-    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(c.entity_store, c.graph, visibility=NORMAL)
+    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(
+        c.entity_store, c.graph, visibility=NORMAL if c.emitter.sensitivity else FULL
+    )
 
 
 class _SseWriterNoiseFilter(logging.Filter):

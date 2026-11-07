@@ -28,10 +28,12 @@ def filler(size: int) -> str:
     return (_FILLER_WORDS * (size // len(_FILLER_WORDS) + 1))[:size]
 
 
-@given(parsers.re(r"a fresh vault served over MCP(?P<git>, with its history in git)?$"))
-def _fresh(agent: Agent, git: str | None) -> None:
-    # Every vault is under git; the longer phrase only says the scenario reads its history.
-    agent.fresh()
+@given(parsers.re(r"a fresh vault served over MCP(?P<git>, with its history in git)?(?P<sensitivity>, with sensitivity on)?$"))
+def _fresh(agent: Agent, git: str | None, sensitivity: str | None) -> None:
+    # Every vault is under git; the longer phrase only says the scenario reads its history. The vault
+    # enforces sensitivity only when its config.yml says so (off by default), so a scenario about
+    # private or restricted content asks for it.
+    agent.fresh(sensitivity=sensitivity is not None)
     assert agent.ok("find", {})["total"] == 0
 
 

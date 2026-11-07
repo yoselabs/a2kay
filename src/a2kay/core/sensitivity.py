@@ -13,10 +13,14 @@ model (design D5): every caller chooses, and the type checker names the ones tha
 
 from __future__ import annotations
 
+import contextlib
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from a2kay.core.typed_errors import A2KayError
 
 #: A level as the vault spells it; normal is absence, never written.
@@ -38,9 +42,24 @@ def rank(level: str | None) -> int:
     return _RANK.get(level, RESTRICTED_RANK)
 
 
+#: Whether the call in progress is made under an enforcing vault (ADR 0077). A vault that does not enforce shows
+#: no mark on any reply, so :func:`level_of` answers ``None`` for it; outside a call (the indexer) marks are kept.
+_SHOWN: ContextVar[bool] = ContextVar("a2kay_sensitivity_shown", default=True)
+
+
+@contextlib.contextmanager
+def marks_shown(*, shown: bool) -> Generator[None]:
+    """Show, or hide, the level marks :func:`level_of` gives, for the block (a call under a vault with sensitivity off hides them)."""
+    token = _SHOWN.set(shown)
+    try:
+        yield
+    finally:
+        _SHOWN.reset(token)
+
+
 def level_of(value: int | None) -> Level | None:
-    """A rank back as the level the wire shows; ``None`` for normal."""
-    if value is None or value <= NORMAL_RANK:
+    """A rank back as the level the wire shows; ``None`` for normal, and for every rank when the vault does not enforce."""
+    if value is None or value <= NORMAL_RANK or not _SHOWN.get():
         return None
     return "private" if value == 1 else "restricted"
 
@@ -135,6 +154,7 @@ __all__ = [
     "Level",
     "Visibility",
     "level_of",
+    "marks_shown",
     "parse_level",
     "rank",
     "require_visible",

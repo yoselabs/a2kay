@@ -88,3 +88,20 @@ def test_an_unknown_agent_access_is_refused(tmp_path: Path) -> None:
     (tmp_path / ".a2kay" / "config.yml").write_text("agent_access: sometimes\n", encoding="utf-8")
     with pytest.raises(InvalidArgumentError):
         read_vault_config(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "enforced"),
+    [("", False), ("sensitivity:\n", False), ("sensitivity: off\n", False), ("sensitivity: on\n", True), ("sensitivity: true\n", True)],
+)
+def test_sensitivity_is_enforced_only_when_the_vault_turns_it_on(tmp_path: Path, text: str, enforced: bool) -> None:
+    _write(tmp_path, text)
+
+    assert read_vault_config(tmp_path).sensitivity_on is enforced
+
+
+def test_sensitivity_that_is_neither_on_nor_off_is_refused(tmp_path: Path) -> None:
+    _write(tmp_path, "sensitivity: sometimes\n")
+
+    with pytest.raises(InvalidArgumentError, match="sensitivity"):
+        read_vault_config(tmp_path)
