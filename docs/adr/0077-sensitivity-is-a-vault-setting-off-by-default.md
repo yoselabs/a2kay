@@ -32,5 +32,12 @@ touches 46 Python files; keeping the data and switching the enforcement is cheap
 4. **The risk is accepted.** With the default, a person's relationship notes are visible to every agent that reaches the
    vault, the mobile app and Sol's instance included.
 
+5. **On, a withheld private entity is offered by name, never opened.** A text `find` whose name matches a private entity the
+   call may not see adds a row with its `ref` and `title`, `match: name`, `sensitivity: private` and `withheld: true`: no
+   passages, fields or body, and a read of it is still `private_withheld`. A link to a near name that no visible entity
+   answers to lists the same ref and title as a candidate. The agent links the entity instead of filing a twin
+   (a2kay-ba8o.44). A restricted entity is never named: it stays out, uncounted by name.
+
 ## History
 - 2026-11-07 — decided by the owner: little value in the module now, possibly later. Default off everywhere; an instance turns it on in its config.yml.
+- 2026-11-07 — decided by the owner (a2kay-ba8o.44, from the 2026-11-05 filing report): with sensitivity on, a withheld match shows ref and title marked withheld, no body. Applied to private; restricted keeps its stricter rule (the owner approves each sight) until the owner says otherwise.

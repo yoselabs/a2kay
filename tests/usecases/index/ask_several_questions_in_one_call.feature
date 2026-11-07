@@ -226,7 +226,7 @@ Feature: Ask several questions in one call
       """
     When the agent calls "find" with:
       """
-      {"queries": [{"text": "salaries"}, {"text": "quay"}]}
+      {"queries": [{"text": "rises"}, {"text": "quay"}]}
       """
     Then the result field "results.0.withheld" is "1"
     And the result field "results.1.withheld" is not set

@@ -134,18 +134,20 @@ def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: 
     assert observation.edge == "mention"
 
 
-def test_a_near_name_the_caller_may_not_see_is_not_offered(tmp_path: Path) -> None:
+def test_a_near_name_of_a_private_entity_is_offered_by_ref_and_title_but_a_restricted_one_is_not(tmp_path: Path) -> None:
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", sensitivity=True)
     run(c.entity_router.create(type_="project", id_="1", title="Secret Plan", fields={"sensitivity": "private"}, body="Notes.\n"))
+    run(c.entity_router.create(type_="project", id_="2", title="Lab Results", fields={"sensitivity": "restricted"}, body="Notes.\n"))
     server = fastmcp_server_from_components(c)
 
-    async def _go() -> Any:
+    async def _go(name: str) -> Any:
         async with Client(server) as client:
-            args = {"type": "project", "title": "Beta", "body": "[[Secret Plam]]\n"}
+            args = {"type": "project", "title": "Beta", "body": f"[[{name}]]\n"}
             result = await client.call_tool("create", args, raise_on_error=False)
             return (result.structured_content or {})["error"]["details"]["findings"][0]["candidates"]
 
-    assert asyncio.run(_go()) == []
+    assert asyncio.run(_go("Secret Plam")) == [{"ref": "project/1", "sensitivity": "private", "title": "Secret Plan"}]
+    assert asyncio.run(_go("Lab Resalts")) == []
 
 
 # --- a rename keeps the old name ----------------------------------------------------------

@@ -250,6 +250,7 @@ class EntityRow(_Lean):
         "related",
         "related_more",
         "sensitivity",
+        "withheld",
         "fields",
         "handle",
     )
@@ -264,6 +265,8 @@ class EntityRow(_Lean):
     title: str | None = None
     #: Set when the row is private or restricted — shown only to a call that opted in.
     sensitivity: Sensitivity | None = None
+    #: A private match the call was not shown: this row names it (``ref``, ``title``) so it can be linked, and carries nothing else.
+    withheld: bool | None = None
     when: str | None = None
     when_source: str | None = None
     derived_from: str | None = None

@@ -84,6 +84,8 @@ _PEOPLE_BONUS = 0.5
 
 #: Kinds search never returns (an ask is a question waiting for the owner).
 _UNSEARCHED = frozenset({ASK_KIND})
+#: The most withheld private entities one find offers by name.
+_NAMED_WITHHELD = 5
 #: The columns a `find` was asked to put on each row (`fields=[…]`): each a prop or a link field.
 Columns = tuple[FacetOn, ...]
 
@@ -446,9 +448,12 @@ class Retrieval:
             words: dict[str, int] = self._word_counts(text, allowed, vis) if multi_miss else {}
             return finish(
                 FindPage(
-                    items=self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
+                    items=[
+                        *(_named_row(ref, title) for ref, title in base.named if after is None),
+                        *self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
+                    ],
                     next_cursor=win.next_cursor,
-                    total=len(base.matches) - gone,
+                    total=len(base.matches) + len(base.named) - gone,
                     related=related or None,
                     counts=counts_page,
                     withheld=withheld or None,
@@ -581,8 +586,21 @@ class Retrieval:
             uri = owners[m.key][0]
             if uri not in matches:
                 matches[uri] = _Match(uri, "text", m.score, "", m.top or (m.best_cid,), m.hits)
-        hidden = withheld - set(matches)
-        return _Ranked.of(matches.values(), withheld=len(hidden), kinds=(ref_of(uri).split("/", 1)[0] for uri in hidden)), allowed, found
+        # A private entity found by its name is offered by ref and title, so the agent links it instead of filing a twin
+        # (a2kay-ba8o.44); restricted never reaches here (`wide` stops at private), and its text matches stay counted only.
+        offered = {
+            n.uri: (ref_of(n.uri), n.title or n.id)
+            for n, _ in names
+            if n.uri in withheld and n.uri not in matches and n.sensitivity_eff == PRIVATE.ceiling
+        }
+        hidden = withheld - set(matches) - set(offered)
+        ranked_names = _Ranked.of(
+            matches.values(),
+            withheld=len(hidden),
+            kinds=(ref_of(uri).split("/", 1)[0] for uri in hidden),
+            named=list(offered.values())[:_NAMED_WITHHELD],
+        )
+        return ranked_names, allowed, found
 
     def _partial(self, text: str, allowed: set[str] | None, visibility: Visibility) -> tuple[_Match, ...]:
         """The entities holding most of a question's words, for when none holds them all:
@@ -1231,11 +1249,13 @@ class _Ranked:
     matches: tuple[_Match, ...]
     withheld: int = 0
     withheld_kinds: tuple[tuple[str, int], ...] = ()
+    #: The private entities whose name matched and the call was not shown, as ``(ref, title)``: offered by name only (ADR 0077).
+    named: tuple[tuple[str, str], ...] = ()
 
     @classmethod
-    def of(cls, matches: Iterable[_Match], *, withheld: int, kinds: Iterable[str] = ()) -> _Ranked:
+    def of(cls, matches: Iterable[_Match], *, withheld: int, kinds: Iterable[str] = (), named: Iterable[tuple[str, str]] = ()) -> _Ranked:
         counted = sorted(Counter(kinds).items())
-        return cls(tuple(sorted(matches, key=lambda m: m.key)), withheld, tuple(counted))
+        return cls(tuple(sorted(matches, key=lambda m: m.key)), withheld, tuple(counted), tuple(named))
 
     def uris(self) -> list[str]:
         return [m.uri for m in self.matches]
@@ -1288,7 +1308,12 @@ def _blend(base: _Ranked, head: Sequence[_Match]) -> _Ranked:
     names = [m for m in base.matches if m.tier == "name"]
     ranked = [replace(m, band=1, score=float(len(head) - i)) for i, m in enumerate(head)]
     after = [replace(m, band=2) for m in base.matches if m.tier == "text" and m.uri not in shown]
-    return _Ranked.of([*names, *ranked, *after], withheld=base.withheld)
+    return _Ranked.of([*names, *ranked, *after], withheld=base.withheld, named=base.named)
+
+
+def _named_row(ref: str, title: str) -> EntityRow:
+    """A private match the call was not shown, as a row: its ref and title (so the agent links it), marked withheld, nothing else."""
+    return EntityRow(ref=ref, title=title, sensitivity="private", withheld=True, match="name")
 
 
 def _miss_note(text: str, guesses: Sequence[NameGuess], words: Mapping[str, int], *, rows: bool) -> str:

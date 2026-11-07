@@ -46,7 +46,7 @@ from any_markdown import Markdown
 
 from a2kay.core.ids import id_problem
 from a2kay.core.link import Link, iter_links, map_links, parse_link_fields
-from a2kay.core.sensitivity import level_of
+from a2kay.core.sensitivity import PRIVATE, level_of
 from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import resolution_key
@@ -333,11 +333,14 @@ class _Run:
         self.waits.append(f"unbound_link: {where} holds {held}{meant}")
 
     def _views(self, uris: Iterable[str]) -> list[dict[str, Any]]:
-        return [target_view(self._graph, uri, self._visibility).model_dump() for uri in list(uris)[:LIMIT]]
+        return [target_view(self._graph, uri, self._visibility, offered=True).model_dump() for uri in list(uris)[:LIMIT]]
 
     def _visible(self) -> list[Node]:
+        """The entities a near name is looked for among: those the call may see, and the private ones it may not, which are
+        offered by ref and title so a link finds the entity instead of a twin being filed (a2kay-ba8o.44)."""
         if self._nodes is None:
-            self._nodes = [n for n in self._graph.all_nodes(visibility=self._visibility) if n.derived_from is None]
+            pool = self._visibility if self._visibility.admits("private") else PRIVATE
+            self._nodes = [n for n in self._graph.all_nodes(visibility=pool) if n.derived_from is None]
         return self._nodes
 
 
@@ -355,14 +358,15 @@ def _held_links(schema: EntityType, held: Mapping[str, Any], kinds: Collection[s
     return out
 
 
-def target_view(graph: GraphReads, uri: str, visibility: Visibility) -> LinkRead:
+def target_view(graph: GraphReads, uri: str, visibility: Visibility, *, offered: bool = False) -> LinkRead:
     """``{ref, title}`` of the entity at ``uri``; ``{ref, sensitivity}`` when ``visibility``
-    does not admit it, and ``sensitivity`` beside the title when it is sensitive and shown."""
+    does not admit it, and ``sensitivity`` beside the title when it is sensitive and shown. ``offered``: a private
+    entity is a link candidate, so its title is shown too (marked by ``sensitivity``); a restricted one never is."""
     ref = parse_uri(uri)
     node = graph.get_node(uri)
     if node is None:
         return LinkRead(ref=ref.anchor, title=None)
-    shown = visibility.admits(node.sensitivity_eff)
+    shown = visibility.admits(node.sensitivity_eff) or (offered and PRIVATE.admits(node.sensitivity_eff))
     return LinkRead(ref=ref.anchor, title=node.title if shown else None, sensitivity=level_of(node.sensitivity_eff))
 
 

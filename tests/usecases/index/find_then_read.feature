@@ -127,6 +127,56 @@ Feature: Find, then read
       """
     Then "project/11" is among the results
 
+  @bug:a2kay-ba8o.44
+  Scenario: A withheld private person found by name is offered by ref and title, never its body, so the agent links instead of filing a second one
+    Given a person "Ada Quill" with:
+      """
+      {"id": "ada-quill", "fields": {"sensitivity": "private"}, "body": "## Notes\nAda met the harbor board on the quay.\n"}
+      """
+    When the agent finds "Ada Quill"
+    Then the first result is "person/ada-quill"
+    And the result field "items.0.title" is "Ada Quill"
+    And the result field "items.0.withheld" is "true"
+    And the result field "items.0.sensitivity" is "private"
+    And the result field "items.0.passages" is not set
+    And the result field "items.0.fields" is not set
+    And the result field "total" is "1"
+    And the result field "withheld" is not set
+    When the agent reads "person/ada-quill"
+    Then the call is refused with "private_withheld"
+    When the agent calls "create" with:
+      """
+      {"type": "note", "title": "Weekly review", "body": "Spoke with [[person/ada-quill|Ada Quill]] today.\n"}
+      """
+    Then the result field "ref" is "note/weekly-review"
+    When the agent finds "board on the quay"
+    Then "person/ada-quill" is not among the results
+    And the result field "withheld" is "1"
+
+  @bug:a2kay-ba8o.44
+  Scenario: A restricted entity found by name is still not offered, only counted as nothing
+    Given a project "Wellness plan" with:
+      """
+      {"id": "12", "fields": {"sensitivity": "restricted"}, "body": "## Notes\nThe lab panel is normal.\n"}
+      """
+    When the agent finds "Wellness plan"
+    Then "project/12" is not among the results
+    And the result field "total" is "0"
+
+  @bug:a2kay-ba8o.44
+  Scenario: A link to a near name of a withheld private person offers it by ref and title
+    Given a person "Ada Quill" with:
+      """
+      {"id": "ada-quill", "fields": {"sensitivity": "private"}, "body": "## Notes\nAda met the harbor board.\n"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "note", "title": "Weekly review", "body": "Spoke with [[Ada Quil]] today.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "details.findings.0.candidates.0.ref" is "person/ada-quill"
+    And the refusal field "details.findings.0.candidates.0.title" is "Ada Quill"
+
   @bug:a2kay-6x01.5
   Scenario: The agent checks a body by its digest without reading it
     When the agent calls "read" with:
