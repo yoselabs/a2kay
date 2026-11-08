@@ -254,3 +254,23 @@ def _derived_in_config_home(agent: Agent) -> None:
         assert derived.is_file(), derived
         assert derived.is_relative_to(config), derived
         assert not derived.is_relative_to(agent.vault), derived
+
+
+@then(parsers.parse('all "{count}" catalog entries are reachable without repetition'))
+def _catalog_pages(agent: Agent, count: str) -> None:
+    seen: set[str] = set()
+    revisions: set[str] = set()
+    for _ in range(int(count) + 1):
+        page = agent.last["catalog"]
+        assert len(page["items"]) <= 8
+        assert len(json.dumps(agent.last, ensure_ascii=False)) <= 2050
+        revisions.add(page["revision"])
+        for item in page["items"]:
+            assert item["name"] not in seen
+            seen.add(item["name"])
+        if not page.get("next"):
+            break
+        following = page["next"]
+        agent.ok(following["tool"], following["args"])
+    assert len(revisions) == 1
+    assert len(seen) == int(count)

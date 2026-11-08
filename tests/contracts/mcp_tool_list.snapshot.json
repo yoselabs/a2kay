@@ -333,7 +333,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Call this first: the owner, the kinds, and find the parent to write under. `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read before a kind's first create. A list sends a shared rule once; `omit_base` drops shared fields; `brief` keeps only fields and rules. `sections` picks parts; `detail` says more. Absent means empty.",
+  "description": "Discover installed plugins, groups and kinds. Plugin navigation is paginated. `intro(kind=…)` gives rules and find routes before a kind's first write. With no selectors, the owner and existing sections remain available during the redesign.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -341,9 +341,15 @@
      "default": false,
      "type": "boolean"
     },
+    "cursor": {
+     "type": "string"
+    },
     "detail": {
      "default": false,
      "type": "boolean"
+    },
+    "group": {
+     "type": "string"
     },
     "kind": {
      "anyOf": [
@@ -362,11 +368,25 @@
      "default": false,
      "type": "boolean"
     },
+    "plugin": {
+     "type": "string"
+    },
+    "purpose": {
+     "enum": [
+      "read",
+      "write"
+     ],
+     "type": "string"
+    },
     "sections": {
      "items": {
       "type": "string"
      },
      "type": "array"
+    },
+    "view": {
+     "const": "overview",
+     "type": "string"
     }
    },
    "type": "object"

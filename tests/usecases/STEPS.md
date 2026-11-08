@@ -304,3 +304,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 4. Add it here as `pending`, tag the scenarios that use it `@pending`, and run the vocabulary
    check. `implemented` once its step is in `steps/` and the `@pending` tags it alone
    caused are removed.
+
+| `the owner installs "{count}" fictional discovery plugins with "{kinds}" kinds each` | implemented | installs fictional registered definitions and plugin metadata into the throwaway vault |
+| `all "{count}" catalog entries are reachable without repetition` | implemented | follows the exact intro continuation calls, checks bounded pages and one revision, and visits each declared entry once |

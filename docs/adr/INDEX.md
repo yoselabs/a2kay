@@ -17,7 +17,7 @@ the file holds the reasons, the rejected options and the history.
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
-- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds**: intro returns the owner, the kinds by group (names only), a find-first line, the kernel brief and a pointer; counts, recents, stats and engine rules leave it; a kind declares its own routes as data.
+- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **Intro is a deterministic catalog and focused overview**: One intro exposes installed plugin/group/kind/aspect navigation, bounded overview and explicit views; read guidance and complete write contracts are separate; connection carries no personal context.
 
 ## mcp-surface
 

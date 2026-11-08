@@ -13,7 +13,7 @@ This is the 5th top-level router (≤6 cap from spike S5).
 from __future__ import annotations
 
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import a2kay
 from a2kay.core import constitution
@@ -23,6 +23,7 @@ from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
+from a2kay.services.discovery_catalog import DiscoveryCatalog
 from a2kay.transport.version import build_identity
 from a2kay.wire.models import FeedbackResult, IntroResult, ProfileSuggestResult
 
@@ -84,12 +85,38 @@ class MetaRouter(verb.Router):
         sections: list[str] | None = None,
         detail: bool = False,
         brief: bool = False,
+        view: Literal["overview"] | None = None,
+        plugin: str | None = None,
+        group: str | None = None,
+        purpose: Literal["read", "write"] | None = None,
+        cursor: str | None = None,
     ) -> IntroResult:
-        """Call this first: the owner, the kinds, and find the parent to write under.
-        `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read before
-        a kind's first create. A list sends a shared rule once; `omit_base` drops shared fields; `brief` keeps
-        only fields and rules. `sections` picks parts; `detail` says more. Absent means empty.
+        """Discover installed plugins, groups and kinds. Plugin navigation is paginated.
+        `intro(kind=…)` gives rules and find routes before a kind's first write. With no selectors,
+        the owner and existing sections remain available during the redesign.
         """
+        if any(value is not None for value in (view, plugin, group, cursor)):
+            if any((kind is not None, sections is not None, detail, brief, omit_base)):
+                msg = "catalog selectors cannot be combined with kind or legacy options"
+                raise InvalidArgumentError(msg)
+            if (view is not None and plugin is not None) or (group is not None and plugin is None):
+                msg = "view/plugin are exclusive; group requires plugin"
+                raise InvalidArgumentError(msg)
+            if view is not None and purpose is not None:
+                msg = "purpose requires plugin or kind"
+                raise InvalidArgumentError(msg)
+            page = DiscoveryCatalog(self._ontology, self._layout).page(
+                plugin=plugin, group=group, purpose=purpose or "read", cursor=cursor, visibility=base_visibility(current_call())
+            )
+            return IntroResult(catalog=page)
+        if purpose is not None and kind is None:
+            msg = "purpose requires plugin or kind"
+            raise InvalidArgumentError(msg)
+        return self._legacy_intro(kind=kind, omit_base=omit_base, sections=sections, detail=detail, brief=brief)
+
+    def _legacy_intro(
+        self, *, kind: str | list[str] | None, omit_base: bool, sections: list[str] | None, detail: bool, brief: bool
+    ) -> IntroResult:
         named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
         if named:
             rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))

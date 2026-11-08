@@ -742,7 +742,11 @@ kinds, [aspects](#aspect), guidance, jobs, importers and screens. An agent disco
 `plugin.kind` (`crm.contact`); two plugins with one name are refused, and a plugin whose required
 plugins are missing does not install. A plugin is `bootstrap/plugins/<name>/plugin.yml`
 (`name`, `description`, `extends`, `requires`, `kinds`); the vault records the installed ones in
-`.a2kay/plugin.yml`. A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
+`.a2kay/plugin.yml`. Its optional `catalog` mapping records custom installed plugin discovery
+metadata (description, guidance, groups and kind names), using the bundled manifest shape.
+Unclaimed registered kinds remain reachable in the owner branch; core kinds have their own branch.
+Directory pages expose at most eight whole cards and an exact continuation bound to catalog
+revision, selected branch, purpose and visibility (ADR 0068). A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
 _Avoid_: pack, module, add-on, extension.
 
 ### aspect

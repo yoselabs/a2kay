@@ -277,3 +277,49 @@ Feature: Get oriented in a vault I have never seen
     Then the result field "user.text" contains "person/robin"
     And the result field "user.text" does not contain "Obsolete generated biography"
     And the vault file "Profile/me.distilled.md" contains "Obsolete generated biography"
+
+
+  Scenario: Plugin and group discovery reach a specialized kind and aspect without listing every kind
+    Given the owner installs the test plugin "healthcare"
+    And the owner installs the test plugin "crm"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "healthcare", "purpose": "write"}
+      """
+    Then the result field "catalog.items.0.name" is "laboratory"
+    And the result field "catalog.items.0.next.args.group" is "laboratory"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "healthcare", "group": "laboratory", "purpose": "write"}
+      """
+    Then the result field "catalog.items.0.name" is "healthcare.lab_result"
+    And the result field "catalog.items.0.next.args.kind" is "healthcare.lab_result"
+    And the result field "catalog.items.0.next.args.purpose" is "write"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "crm", "group": "other"}
+      """
+    Then the result field "catalog.items.0.name" is "crm.contact"
+    And the result field "catalog.items.0.applies_to" is "person"
+    And the result field "catalog.items.0.next.args.kind" is "person"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "owner", "group": "other"}
+      """
+    Then the result field "catalog.items.*.name" contains "note"
+
+  Scenario: A large plugin can be traversed in bounded complete pages
+    Given the owner installs "1" fictional discovery plugins with "200" kinds each
+    When the agent calls "intro" with:
+      """
+      {"plugin": "catalog00", "group": "items"}
+      """
+    Then all "200" catalog entries are reachable without repetition
+
+  Scenario: A large plugin directory can be traversed in bounded complete pages
+    Given the owner installs "12" fictional discovery plugins with "1" kinds each
+    When the agent calls "intro" with:
+      """
+      {"view": "overview"}
+      """
+    Then all "15" catalog entries are reachable without repetition

@@ -1429,6 +1429,42 @@ class ProfileSuggestResult(BaseModel):
     guidance: str = ""
 
 
+class DiscoveryCall(BaseModel):
+    """An exact supported next call, rendered from one typed machine contract."""
+
+    tool: Literal["intro"] = "intro"
+    args: dict[str, str | list[str]]
+
+
+class CatalogCard(_Lean):
+    """One navigation choice, never evidence of stored personal data."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("applies_to",)
+    name: str
+    category: Literal["plugin", "group", "kind", "aspect"]
+    about: str
+    applies_to: list[str] | None = None
+    next: DiscoveryCall
+
+    @property
+    def key(self) -> str:
+        return f"{self.name}:{self.category}"
+
+
+class CatalogPage(_Lean):
+    """A bounded branch with a revision-bound continuation."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("plugin", "group", "guidance", "next", "next_cursor")
+    revision: str
+    plugin: str | None = None
+    group: str | None = None
+    guidance: str | None = None
+    items: list[CatalogCard]
+    total: int
+    next_cursor: str | None = None
+    next: DiscoveryCall | None = None
+
+
 class IntroResult(_Lean):
     """The discovery manifest returned by ``intro`` (ADR 0015, 0068), or one kind's structure.
 
@@ -1452,8 +1488,10 @@ class IntroResult(_Lean):
         "kind",
         "kinds",
         "build",
+        "catalog",
     )
 
+    catalog: CatalogPage | None = None
     copilot: CopilotSection | None = None
     #: The code this server runs (``version+count.gsha``): a tool list older than the repo shows here (a2kay-p0h0.1).
     build: str | None = None
@@ -1488,6 +1526,8 @@ __all__ = [
     "BodyFile",
     "BrokenRefRow",
     "Candidate",
+    "CatalogCard",
+    "CatalogPage",
     "ChangeBatchResult",
     "CheckEntry",
     "ConstitutionSection",
@@ -1497,6 +1537,7 @@ __all__ = [
     "CreateResult",
     "DeleteResult",
     "DeletedType",
+    "DiscoveryCall",
     "EdgeRow",
     "EntityMeta",
     "EntityRead",

@@ -9,7 +9,9 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 from pytest_bdd import given, parsers, when
+from ruamel.yaml import YAML
 
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from a2kay.services.search import chunk, embed
 from a2kay.services.search import index as search_index
@@ -234,3 +236,31 @@ def _has_read(agent: Agent, ref: str) -> None:
 @given(parsers.parse('someone else retitles "{ref}" to "{title}"'))
 def _retitle(agent: Agent, ref: str, title: str) -> None:
     agent.ok("update", agent.prepare("update", {"ref": ref, "title": title}), actor="someone else")
+
+
+@given(parsers.parse('the owner installs "{count}" fictional discovery plugins with "{kinds}" kinds each'))
+def _discovery_plugins(agent: Agent, count: str, kinds: str) -> None:
+    marker = YAML(typ="safe").load(agent.c.layout.plugin_marker.read_text())
+    for number in range(int(count)):
+        plugin = f"catalog{number:02}"
+        declared = []
+        for index in range(int(kinds)):
+            name = f"{plugin}.item{index}"
+            schema = EntityType(
+                name=name,
+                id=IdSpec(type="slug"),
+                shape="leaf",
+                file_pattern=f"Catalog/{plugin}/{{id}}.md",
+                group="items",
+                when_to_use="A fictional catalog item.",
+            )
+            (agent.c.layout.ontology_dir / f"{name}.yml").write_text(schema.model_dump_json())
+            declared.append(name)
+        marker["installed"].append(plugin)
+        marker.setdefault("catalog", {})[plugin] = {
+            "description": "Fictional catalog records.",
+            "groups": {"items": "Catalog items."},
+            "kinds": declared,
+        }
+    agent.c.layout.plugin_marker.write_text(json.dumps(marker))
+    agent.c.ontology.load()

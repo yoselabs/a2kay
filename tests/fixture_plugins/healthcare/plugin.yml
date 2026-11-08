@@ -1,0 +1,6 @@
+name: healthcare
+description: Record laboratory results and the evidence behind them.
+guidance: Prefer a laboratory result for measured laboratory findings; a generic document holds material without a specialized destination.
+groups:
+  laboratory: Laboratory findings and their evidence.
+kinds: [healthcare.lab_result]
