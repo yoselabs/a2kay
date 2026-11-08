@@ -86,6 +86,7 @@ Feature: Sync the vault with a remote
     Then the output field "state" is "off"
     And the remote lacks the latest local commit
 
+  @bug:a2kay-02xn
   Scenario: A short outage stays quiet and one over a day raises an alert
     Given the vault's remote is unreachable
     And a project "Dock lighting" with id "15" and body:

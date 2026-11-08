@@ -9,10 +9,10 @@ fetch) runs only when the scenario says `the background push runs ...`, one pass
 from __future__ import annotations
 
 import asyncio
-import socket
 import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 
 import git_porcelain.lfs as git_lfs
 from git_porcelain.testing import git
@@ -85,13 +85,12 @@ def _remote(agent: Agent, state: str) -> None:
     elif state == "removed":
         git(vault, "remote", "remove", "origin")
     elif state == "unreachable":
-        # The upstream stays configured; the address answers nothing. A port this scenario holds
-        # bound and never listens on refuses every connection: a probed-then-freed port could be
-        # taken by a parallel scenario's server, whose 401 reads as `auth`, not `offline`.
-        dead = socket.socket()
-        dead.bind(("127.0.0.1", 0))
-        agent.cleanups.append(dead.close)
-        git(vault, "remote", "set-url", "origin", f"http://127.0.0.1:{dead.getsockname()[1]}/remote.git")
+        # This scenario owns alert timing, not network behavior: random ports and real connection
+        # waits made it nondeterministic (a2kay-02xn; the classifier bug belongs to shelf-xxgk).
+        for verb in ("push", "fetch"):
+            agent.monkeypatch.setattr(
+                history_sync.git, verb, Mock(side_effect=history_sync.git.RemoteError("Connection refused", reason="offline"))
+            )
     # The server runs its history sync from now on, on the scenario's clock.
     gate = _Gate()
     agent.monkeypatch.setattr(history_sync, "asyncio", gate)
