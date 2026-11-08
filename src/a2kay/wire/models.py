@@ -1244,7 +1244,7 @@ class KindField(_Lean):
 
     name: str
     type: str
-    required: bool = False
+    required: bool = Field(default=False, exclude_if=lambda value: value is False)
     #: When the field is required though ``required`` is false: the kind's conditions that name it
     #: (``status is refused``).
     required_when: builtins.list[str] | None = None
@@ -1295,6 +1295,16 @@ class KindBody(_Lean):
     empty_when: builtins.list[str] | None = None
 
 
+class KindFilter(_Lean):
+    """A queryable declared field; enum classes and link targets come from validation definitions."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("enum", "classes")
+    name: str
+    type: str
+    enum: list[str] | None = None
+    classes: dict[str, list[str]] | None = None
+
+
 class KindStructure(_Lean):
     """One kind's whole contract: what ``intro(kind=…)`` returns, every rule a write of it applies
     (ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
@@ -1319,6 +1329,8 @@ class KindStructure(_Lean):
         "constitution",
         "routes",
         "shared_fields",
+        "filters",
+        "relationships",
     )
 
     kind: str
@@ -1342,7 +1354,9 @@ class KindStructure(_Lean):
     attach: str | None = None
     time: list[str] | None = None
     summary: list[str] | None = None
-    fields: list[KindField] = []
+    fields: list[KindField] = Field(default_factory=list, exclude_if=lambda value: not value)
+    filters: list[KindFilter] | None = None
+    relationships: list[KindFilter] | None = None
     #: Indexes into the response's shared field definitions; only these apply to this kind.
     shared_fields: list[int] | None = None
     parents: list[KindLink] | None = None
@@ -1494,9 +1508,17 @@ class IntroResult(_Lean):
         "shared_fields",
         "revision",
         "next_call",
+        "purpose",
+        "plugin_guidance",
+        "global_rules",
+        "complete",
     )
 
     catalog: CatalogPage | None = None
+    purpose: Literal["read", "write"] | None = None
+    plugin_guidance: list[str] | None = None
+    global_rules: str | None = None
+    complete: bool | None = None
     shared_fields: list[KindField] | None = None
     revision: str | None = None
     next_call: DiscoveryCall | None = None
@@ -1569,6 +1591,7 @@ __all__ = [
     "JobStatusReport",
     "JobSummary",
     "KindField",
+    "KindFilter",
     "KindLink",
     "KindStructure",
     "LinkRead",

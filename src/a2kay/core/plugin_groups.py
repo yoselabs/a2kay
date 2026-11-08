@@ -58,6 +58,8 @@ class PluginMetadata(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
     description: str = ""
     guidance: str = ""
+    read_guidance: str = ""
+    write_guidance: str = ""
     groups: dict[str, str] = Field(default_factory=dict)
     kinds: tuple[str, ...] = ()
 

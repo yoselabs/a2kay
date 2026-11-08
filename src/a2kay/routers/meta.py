@@ -6,7 +6,6 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
 import a2kay
-from a2kay.core import constitution
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
@@ -67,8 +66,8 @@ class MetaRouter(verb.Router):
         cursor: str | None = None,
     ) -> IntroResult:
         """Discover plugins/groups/kinds, or request a focused view: asks, stats, user, skills, constitution, copilot.
-        Choose one of view/plugin/kind; group requires plugin. Plugin/kind purpose is read or write.
-        Pass a returned cursor unchanged. Find and read work directly; owner context is explicit.
+        Choose one of view/plugin/kind; group requires plugin. Purpose defaults to read; write gives rules.
+        complete=false requires next_call before writing. Pass cursors unchanged. Find/read work directly; owner context is explicit.
         """
         if sum(value is not None for value in (view, plugin, kind)) > 1:
             msg = "view, plugin and kind are mutually exclusive"
@@ -83,7 +82,7 @@ class MetaRouter(verb.Router):
             if cursor is not None:
                 msg = "kind contracts do not accept a directory cursor"
                 raise InvalidArgumentError(msg, hint="repeat intro(kind=...) without cursor")
-            return self._kinds(kind)
+            return self._kinds(kind, purpose=purpose or "read")
         visibility = base_visibility(current_call())
         catalog = DiscoveryCatalog(self._ontology, self._layout)
         if plugin is not None or view in (None, "overview"):
@@ -100,23 +99,17 @@ class MetaRouter(verb.Router):
             view, cursor=cursor, visibility=visibility, revision=catalog.revision
         )
 
-    def _kinds(self, kind: str | list[str]) -> IntroResult:
+    def _kinds(self, kind: str | list[str], *, purpose: Literal["read", "write"]) -> IntroResult:
         named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind) if k.strip()]
         if not named:
             msg = "kind must name at least one registered kind"
             raise InvalidArgumentError(msg, hint='intro(view="overview") discovers installed plugins')
-        rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))
-        sent: set[str] = set()
         call = current_call()
         cli = call is None or call.principal == CLI_PRINCIPAL
-        found = [discovery.kind_structure(self._ontology, k, constitution=rules, sent=sent, cli=cli) for k in named]
-        if isinstance(kind, list):
-            return IntroResult(
-                kinds=found,
-                shared_fields=discovery.share_kind_fields(found) or None,
-                next="shared_fields index the response field definitions.",
-            )
-        return IntroResult(kind=found[0])
+        if purpose == "read":
+            found = [discovery.read_structure(self._ontology, name, cli=cli) for name in named]
+            return IntroResult(kinds=found, purpose=purpose) if isinstance(kind, list) else IntroResult(kind=found[0], purpose=purpose)
+        return discovery.write_contract(self._ontology, self._layout, named, single=not isinstance(kind, list), cli=cli)
 
     @verb.read(surfaces=_CLI)
     @audited("meta.suggest_profile")

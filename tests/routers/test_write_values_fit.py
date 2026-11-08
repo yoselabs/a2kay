@@ -17,6 +17,7 @@ from fastmcp import Client
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
+from a2kay.wire.models import KindField
 from tests._helpers import decider, run
 from tests._vault import init_and_build
 
@@ -130,8 +131,9 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     assert finding["field"] == "arrived_at"
     assert _TIME_FORMS in finding["expected"]
     # Lean (a2kay-6x01.6): the one field's spec rides on the finding; the kind is named, never echoed whole.
-    assert finding["spec"] == {"name": "arrived_at", "type": "datetime", "required": False}
-    assert (error["details"]["kind"], error["details"]["contract"]) == ("inbox", 'intro(kind="inbox")')
+    assert finding["spec"] == {"name": "arrived_at", "type": "datetime"}
+    assert KindField.model_validate(finding["spec"]).required is False
+    assert (error["details"]["kind"], error["details"]["contract"]) == ("inbox", 'intro(kind="inbox", purpose="write")')
     assert w.inbox_text() == before
 
 

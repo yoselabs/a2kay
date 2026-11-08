@@ -44,7 +44,10 @@ remain available without an introductory ritual.
 
 The overview and focused views use the new selectors. Questions and skills have complete bounded
 pages with scoped continuations; explicit prose/rule views return the authored content without
-formatting switches. Kind operation contracts are the following implementation slice. Shared field
+formatting switches. Kind contracts default to reading: declared filters, relationships and routes. Writing explicitly
+requests every validation constraint, applicable plugin guidance and deduplicated global/scoped rules.
+A response with `complete: false` requires its exact continuation before writing; a declaration
+that cannot fit is refused explicitly rather than silently losing a rule. Shared field
 definitions preserve batch budgets without dropping validation conditions. Behavior truth is the public scenarios
 and unit tests; task status lives in the epic and children.
 

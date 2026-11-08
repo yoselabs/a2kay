@@ -63,7 +63,7 @@ Feature: Keep a list whose items carry their own fields
   Scenario: The item's contract says its list's item_fields are the item's own top-level fields
     When the agent calls "intro" with:
       """
-      {"kind": "list_item"}
+      {"kind": "list_item", "purpose": "write"}
       """
     Then the result field "kind.guidance" contains "item_fields"
     And the result field "kind.guidance" contains "top-level fields"

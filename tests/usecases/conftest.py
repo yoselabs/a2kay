@@ -322,7 +322,7 @@ class Agent:
 
     def expects_body(self, kind: str) -> bool:
         """Whether a `kind` entity is refused with no body, read by the observer from `intro(kind=…)`."""
-        out, error = self.mcp.ask("intro", {"kind": kind}, actor="observer")
+        out, error = self.mcp.ask("intro", {"kind": kind, "purpose": "write"}, actor="observer")
         assert error is None and out is not None, f"intro(kind={kind!r}) was refused: {error}"
         policy: object = out["kind"].get("body", {}).get("policy")
         return policy == "expected"

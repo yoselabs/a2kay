@@ -90,7 +90,7 @@ def test_order_by_title_both_ways(c: Components) -> None:
 
 
 def test_intro_kind_returns_every_part_of_a_field(c: Components) -> None:
-    kind = run(c.meta_router.intro(kind="ask")).kind
+    kind = run(c.meta_router.intro(purpose="write", kind="ask")).kind
     assert kind is not None
     fields = {f.name: f for f in kind.fields}
     assert fields["answer"].one_of == "options"

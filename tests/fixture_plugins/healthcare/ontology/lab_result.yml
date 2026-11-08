@@ -1,4 +1,4 @@
-name: healthcare.lab_result
+name: lab_result
 id: {type: slug}
 shape: leaf
 file_pattern: Laboratory/{id}.md
@@ -11,5 +11,5 @@ fields:
 routes:
   - ask: Latest laboratory results
     verb: find
-    args: {type: healthcare.lab_result, order: -when}
+    args: {type: lab_result, order: -when}
 time: collected_at

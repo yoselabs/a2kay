@@ -63,7 +63,7 @@ def test_directory_cards_are_navigation_only(tmp_path: Path) -> None:
 def test_structural_discovery_is_kind_local(tmp_path: Path) -> None:
     meta, _e = _setup(tmp_path)
     assert run(meta.intro()).catalog is not None
-    kind = run(meta.intro(kind="project")).kind
+    kind = run(meta.intro(purpose="read", kind="project")).kind
     assert kind is not None and kind.children is not None
     assert "decision" in [child.kind for child in kind.children]
 

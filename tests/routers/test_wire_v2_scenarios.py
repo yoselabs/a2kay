@@ -273,7 +273,7 @@ def test_a_field_refusal_is_lean_and_names_where_the_whole_contract_is(c: Compon
     assert "horizon" in undeclared["allowed"]
     (horizon,) = [f for f in details["findings"] if f["check"] == "invalid_value"]
     assert horizon["spec"]["name"] == "horizon"
-    assert (details["kind"], details["contract"]) == ("project", 'intro(kind="project")')
+    assert (details["kind"], details["contract"]) == ("project", 'intro(kind="project", purpose="write")')
     assert len(json.dumps(details)) < 2_000, "a refusal carries the cause, not the kind"
 
 

@@ -40,7 +40,7 @@ Feature: Get oriented in a vault I have never seen
     And the result field "ontology" is not set
     When the agent calls "intro" with:
       """
-      {"kind": "project"}
+      {"kind": "project", "purpose": "read"}
       """
     And the agent runs the route "Which projects are live"
     Then the results are "project/7"
@@ -48,7 +48,7 @@ Feature: Get oriented in a vault I have never seen
   Scenario: Before writing, the agent learns one kind's fields and where it nests
     When the agent calls "intro" with:
       """
-      {"kind": "decision"}
+      {"kind": "decision", "purpose": "write"}
       """
     Then the result matches:
       """
@@ -59,7 +59,7 @@ Feature: Get oriented in a vault I have never seen
   Scenario: Before placing a child, the agent learns what may live under a kind
     When the agent calls "intro" with:
       """
-      {"kind": "project"}
+      {"kind": "project", "purpose": "read"}
       """
     Then the result field "kind.children.*.kind" contains "decision"
     And the result field "kind.children.*.kind" contains "journal"
@@ -68,7 +68,7 @@ Feature: Get oriented in a vault I have never seen
   Scenario: Before filing, the agent learns several kinds in one call, without the fields every kind shares
     When the agent calls "intro" with:
       """
-      {"kind": "decision"}
+      {"kind": "decision", "purpose": "write"}
       """
     Then the result field "kind.fields.*.name" contains "aliases"
     And the result field "kind.attach" is set
@@ -187,7 +187,7 @@ Feature: Get oriented in a vault I have never seen
     And the result field "constitution.scopes" is not set
     When the agent calls "intro" with:
       """
-      {"kind": "observation"}
+      {"kind": "observation", "purpose": "write"}
       """
     Then the result field "kind.constitution" contains "An observation passes five tests, in order"
     And the result field "kind.constitution" contains "Strength describes the evidence"
@@ -196,14 +196,14 @@ Feature: Get oriented in a vault I have never seen
   Scenario: Before logging an observation, the agent reads the five tests it must pass
     When the agent calls "intro" with:
       """
-      {"kind": "observation"}
+      {"kind": "observation", "purpose": "write"}
       """
     Then the result field "kind.constitution" contains "An observation passes five tests, in order"
     And the result field "kind.constitution" contains "set `last_seen`"
     And the result field "kind.constitution" does not contain "**`source` is shared; `doc` is owned.**"
     When the agent calls "intro" with:
       """
-      {"kind": "doc"}
+      {"kind": "doc", "purpose": "write"}
       """
     Then the result field "kind.constitution" contains "**`source` is shared; `doc` is owned.**"
     And the result field "kind.constitution" does not contain "five tests"
@@ -243,12 +243,12 @@ Feature: Get oriented in a vault I have never seen
   Scenario: A kind that does not exist is refused
     When the agent calls "intro" with:
       """
-      {"kind": "starship"}
+      {"kind": "starship", "purpose": "write"}
       """
     Then the call is refused with "unknown_type"
     When the agent calls "intro" with:
       """
-      {"kind": ["decision", "starship"]}
+      {"kind": ["decision", "starship"], "purpose": "write"}
       """
     Then the call is refused with "unknown_type"
 
@@ -293,8 +293,8 @@ Feature: Get oriented in a vault I have never seen
       """
       {"plugin": "healthcare", "group": "laboratory", "purpose": "write"}
       """
-    Then the result field "catalog.items.0.name" is "healthcare.lab_result"
-    And the result field "catalog.items.0.next.args.kind" is "healthcare.lab_result"
+    Then the result field "catalog.items.0.name" is "lab_result"
+    And the result field "catalog.items.0.next.args.kind" is "lab_result"
     And the result field "catalog.items.0.next.args.purpose" is "write"
     When the agent calls "intro" with:
       """
@@ -407,3 +407,79 @@ Feature: Get oriented in a vault I have never seen
       {"view": "skills"}
       """
     Then all "12" entries of the "skills" view are reachable without repetition
+
+  Scenario: Reading guidance exposes filters and relationships without teaching a write
+    When the agent calls "intro" with:
+      """
+      {"kind": "decision", "purpose": "read"}
+      """
+    Then the result field "kind.filters.*.name" contains "status"
+    And the result field "kind.relationships.*.name" contains "decided_by"
+    And the result field "kind.body" is not set
+    And the result field "kind.placement" is not set
+    And the result field "kind.constitution" is not set
+    And the result field "kind.fields" is not set
+    When the agent calls "intro" with:
+      """
+      {"kind": "project", "purpose": "read"}
+      """
+    And the agent runs the route "Which projects are live"
+    Then the results are "project/7"
+
+  Scenario: Direct and batch writing contracts include global rules without a prior overview
+    Given the owner puts the file ".a2kay/constitution.md" in the vault containing:
+      """
+      ## global
+
+      Fictional reports name their harbor first.
+      """
+    When the agent calls "intro" with:
+      """
+      {"kind": "decision", "purpose": "write"}
+      """
+    Then the result field "global_rules" contains "name their harbor first"
+    And the result field "kind.fields.*.name" contains "decided_by"
+    And the result field "kind.routes" is not set
+    When the agent calls "intro" with:
+      """
+      {"kind": ["decision", "observation"], "purpose": "write"}
+      """
+    Then the result field "global_rules" contains "Fictional reports name their harbor first."
+    And the result field "shared_fields" is set
+
+  Scenario: Specialized discovery leads to a laboratory result with attached evidence
+    Given the owner installs the test plugin "healthcare"
+    And a local file "lab-report.pdf" containing:
+      """
+      %PDF-1.4
+      Fictional laboratory evidence.
+      %%EOF
+      """
+    When the agent calls "intro" with:
+      """
+      {"plugin": "healthcare", "purpose": "write"}
+      """
+    Then the result field "catalog.guidance" contains "generic document"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "healthcare", "group": "laboratory", "purpose": "write"}
+      """
+    Then the result field "catalog.items.0.next.args.kind" is "lab_result"
+    When the agent calls "intro" with:
+      """
+      {"kind": "lab_result", "purpose": "write"}
+      """
+    Then the result field "kind.fields.*.name" contains "subject"
+    And the result field "kind.guidance" contains "evidence"
+    And the result field "kind.attach" is set
+    And the result field "plugin_guidance" contains "generic document"
+    When the agent calls "create" with:
+      """
+      {"type": "lab_result", "id": "harbor-panel", "title": "Fictional harbor panel", "fields": {"subject": "[[person/robin]]", "collected_at": "2026-11-08T10:00:00Z"}, "body": "Fictional laboratory finding, recorded from the attached report.", "attach": {"local_file": "lab-report.pdf"}}
+      """
+    Then "lab_result/harbor-panel" has attachment "lab-report.pdf" of type "application/pdf"
+    When the agent calls "find" with:
+      """
+      {"type": "doc"}
+      """
+    Then the result field "items" has 0 items

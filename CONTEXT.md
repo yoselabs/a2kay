@@ -144,7 +144,7 @@ attach folders, UTF-8 text up to 2 MiB. _Avoid_: "upload" (nothing crosses the w
 
 ### guidance
 **How an entity of a kind is usually written** — a decision's Y-statement, a project's
-sections. Code: `EntityType.guidance`, returned by `intro(kind=…)` and `ontology.describe`, never
+sections. Code: `EntityType.guidance`, returned by `intro(kind=…, purpose="write")` and `ontology.describe`, never
 written into an entity. A kind has no template (kinds-without-templates): advice is its guidance, a starting
 value is a field's `default`, which the graph records when the entity leaves the field out.
 
@@ -738,7 +738,10 @@ that an EntityType is itself well-formed.
 ### plugin
 **What extends a vault** (ADR 0042 items 11-13): one installable, versioned, trusted unit shipping
 kinds, [aspects](#aspect), guidance, jobs, importers and screens. An agent discovers by plugin:
-`intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. A kind is named
+`intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. Plugin metadata may
+declare `read_guidance` and `write_guidance`; shared `guidance` is part of writing. Kind requests
+default to reading filters/relationships/routes; `purpose="write"` returns constraints, plugin guidance
+and global/scoped rules. `complete: false` requires following `next_call` before a write. A kind is named
 `plugin.kind` (`crm.contact`); two plugins with one name are refused, and a plugin whose required
 plugins are missing does not install. A plugin is `bootstrap/plugins/<name>/plugin.yml`
 (`name`, `description`, `extends`, `requires`, `kinds`); the vault records the installed ones in

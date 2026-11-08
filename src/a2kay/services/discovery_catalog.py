@@ -63,7 +63,9 @@ class DiscoveryCatalog:
         cards = sorted(self._cards(plugin, group, purpose), key=lambda card: card.key)
         remaining = [card for card in cards if after is None or card.key > after[1]]
         chosen = remaining[:PAGE_ROWS]
-        guidance = self.metadata.get(plugin, PluginMetadata()).guidance if plugin is not None else ""
+        metadata = self.metadata.get(plugin, PluginMetadata()) if plugin is not None else PluginMetadata()
+        guidance = (metadata.write_guidance or metadata.guidance) if purpose == "write" else metadata.read_guidance
+        guidance = guidance if plugin is not None else ""
         page = CatalogPage(revision=self.revision, plugin=plugin, group=group, guidance=guidance or None, items=chosen, total=len(cards))
         while chosen:
             page.items = list(chosen)

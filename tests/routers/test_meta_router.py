@@ -167,6 +167,14 @@ def test_explicit_constitution_has_complete_global_rules_without_scope_spine(tmp
     assert (out.constitution.vault_rules or "").strip() == rules.strip()
     assert "scopes" not in out.constitution.model_dump()
     assert "engine_rules" not in out.constitution.model_dump()
+    contract = run(meta.intro(kind="observation", purpose="write"))
+    assert contract.complete is False and contract.global_rules is None
+    assert contract.next_call is not None
+    assert contract.next_call.args == {"view": "constitution"}
+    follow = run(meta.intro(view="constitution"))
+    assert follow.constitution is not None
+    assert (follow.constitution.vault_rules or "").strip() == rules.strip()
+    assert len(contract.model_dump_json().encode()) <= 5120
 
 
 def test_intro_asks_lists_only_the_open_ones(tmp_path: Path) -> None:
@@ -233,13 +241,13 @@ def test_intro_kind_carries_the_routes_the_kind_declares_in_the_callers_spelling
     """An agent over MCP reads `find(type="project", …)`; the owner at a terminal reads `a2kay find --type project …`."""
     meta, *_ = _setup(tmp_path)
     with entered(Call(principal="mcp:probe")):
-        project = run(meta.intro(kind="project")).kind
-        org = run(meta.intro(kind="org")).kind
+        project = run(meta.intro(purpose="read", kind="project")).kind
+        org = run(meta.intro(purpose="read", kind="org")).kind
     assert project is not None and project.routes
     assert {r.ask for r in project.routes} >= {"The latest projects", "Which projects are live"}
     assert all(r.call.startswith('find(type="project"') for r in project.routes), [r.call for r in project.routes]
     assert org is not None and org.routes is None  # a kind may declare none
-    terminal = run(meta.intro(kind="project")).kind  # no MCP session: the owner's own terminal
+    terminal = run(meta.intro(purpose="read", kind="project")).kind  # no MCP session: the owner's own terminal
     assert terminal is not None and terminal.routes
     assert all(r.call.startswith("a2kay find --type project") for r in terminal.routes), [r.call for r in terminal.routes]
 
@@ -249,12 +257,13 @@ def test_intro_kind_carries_the_routes_the_kind_declares_in_the_callers_spelling
 
 def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    out = run(meta.intro(kind="inbox"))
+    out = run(meta.intro(purpose="write", kind="inbox"))
     assert out.kind is not None
     kind = out.kind
     assert kind.kind == "inbox"
     assert kind.when_to_use
-    assert kind.time == ["arrived_at"]
+    read = run(meta.intro(kind="inbox")).kind
+    assert read is not None and read.time == ["arrived_at"]
     fields = {f.name: f for f in kind.fields}
     assert fields["title"].required is True
     status = fields["status"]
@@ -267,12 +276,12 @@ def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
 
 def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    person = run(meta.intro(kind="person")).kind
+    person = run(meta.intro(purpose="write", kind="person")).kind
     assert person is not None
     [employment] = [f for f in person.fields if f.name == "employment"]
     assert employment.fields is not None
     assert {"company", "role", "since", "until"} <= {f.name for f in employment.fields}
-    inline = run(meta.intro(kind="employment")).kind
+    inline = run(meta.intro(purpose="write", kind="employment")).kind
     assert inline is not None
     assert inline.inline_in == ["person"]
     assert {"company", "role"} <= {f.name for f in inline.fields}
@@ -285,9 +294,9 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
 
 def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    experiment = run(meta.intro(kind="experiment")).kind
-    call = run(meta.intro(kind="conversation")).kind
-    observation = run(meta.intro(kind="observation")).kind
+    experiment = run(meta.intro(purpose="write", kind="experiment")).kind
+    call = run(meta.intro(purpose="write", kind="conversation")).kind
+    observation = run(meta.intro(purpose="write", kind="observation")).kind
     assert experiment is not None and call is not None and observation is not None
 
     assert experiment.guidance is not None and experiment.guidance.startswith("Body sections: What we test, Outcomes")
@@ -309,13 +318,13 @@ def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
 #: carries its five tests (`## nature`) and its new fields at 5,044 B, after the document and inbox
 #: rules moved off `strength` to the fields only those kinds declare. ba8o.1 spent 80 B more: every
 #: kind that enforces excerpts lists `no_excerpt` beside `excerpts`, instead of a refusal naming it.
-_KIND_BUDGET = 5_200
+_KIND_BUDGET = 5_120
 
 
 def test_every_kinds_contract_fits_its_budget(tmp_path: Path) -> None:
     meta, _, _, ontology, _ = _setup(tmp_path)
     for kind in ontology.schemas:
-        out = run(meta.intro(kind=kind)).kind
+        out = run(meta.intro(purpose="write", kind=kind)).kind
         assert out is not None
         size = len(out.model_dump_json().encode())
         assert size <= _KIND_BUDGET, f"intro(kind={kind!r}) is {size} B, over {_KIND_BUDGET} B"
@@ -328,7 +337,7 @@ def test_describe_and_intro_kind_read_one_contract(tmp_path: Path) -> None:
     router = OntologyRouter(ontology, ValidationService(schemas=ontology), constitution_path=layout.constitution_path)
     for kind in ontology.schemas:
         described = run(router.describe(type_=kind))
-        intro = run(meta.intro(kind=kind)).kind
+        intro = run(meta.intro(purpose="write", kind=kind)).kind
         assert intro is not None
         assert described.fields == intro.fields, kind
         assert " ".join(described.guidance.split()) == (intro.guidance or ""), kind
@@ -365,14 +374,14 @@ def test_must_states_every_rule_type_a_kind_can_declare() -> None:
 def test_intro_kind_states_what_provenance_needs(tmp_path: Path) -> None:
     meta, _, _, ontology, _ = _setup(tmp_path)
     for kind, schema in ontology.schemas.items():
-        out = run(meta.intro(kind=kind)).kind
+        out = run(meta.intro(purpose="write", kind=kind)).kind
         assert out is not None
         assert (out.must is None) == (not [*schema.exactly_one, *schema.any_of_rules, *schema.at_most_one_rules]), kind
-    observation = run(meta.intro(kind="observation")).kind
-    decision = run(meta.intro(kind="decision")).kind
+    observation = run(meta.intro(purpose="write", kind="observation")).kind
+    decision = run(meta.intro(purpose="write", kind="decision")).kind
     assert observation is not None and observation.must == ["exactly one of derived_from, source_lost"]
-    question = run(meta.intro(kind="question")).kind
-    assessment = run(meta.intro(kind="assessment")).kind
+    question = run(meta.intro(purpose="write", kind="question")).kind
+    assessment = run(meta.intro(purpose="write", kind="assessment")).kind
     assert decision is not None and decision.must == ["exactly one of derived_from, source_lost"]
     assert question is not None and question.must == [
         "at least one of derived_from, source_lost, blocks, positions; not both derived_from and source_lost"
@@ -409,32 +418,32 @@ def test_no_paragraph_appears_twice_in_one_intro_result_even_when_the_vault_file
         encoding="utf-8",
     )
     for named in (_NINE, ["conversation"]):
-        out = run(meta.intro(kind=named))
+        out = run(meta.intro(purpose="write", kind=named))
         said = _paragraphs(out.model_dump(exclude_none=True))
         assert [p for p in said if len(p) > 60 and said.count(p) > 1] == []
 
 
 def test_the_nine_kinds_a_filing_session_reads_fit_in_a_size_pin(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    batch = len(run(meta.intro(kind=_NINE)).model_dump_json(exclude_none=True).encode())
-    singles = sum(len(run(meta.intro(kind=name)).model_dump_json(exclude_none=True).encode()) for name in _NINE)
+    batch = len(run(meta.intro(purpose="write", kind=_NINE)).model_dump_json(exclude_none=True).encode())
+    singles = sum(len(run(meta.intro(purpose="write", kind=name)).model_dump_json(exclude_none=True).encode()) for name in _NINE)
     assert batch < 30_000, batch
     assert batch < 22_000 and batch < singles, batch
 
 
 def test_batch_contracts_preserve_each_kinds_guidance(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    result = run(meta.intro(kind=["observation", "decision"]))
+    result = run(meta.intro(purpose="write", kind=["observation", "decision"]))
     assert result.kinds is not None
     shared = result.shared_fields or []
     for card in result.kinds:
-        whole = run(meta.intro(kind=card.kind)).kind
+        whole = run(meta.intro(purpose="write", kind=card.kind)).kind
         assert whole is not None
         reconstructed = {f.name: f for f in card.fields} | {shared[index].name: shared[index] for index in card.shared_fields or []}
         assert reconstructed == {f.name: f for f in whole.fields}
         assert card.guidance == whole.guidance
         assert card.when_to_use == whole.when_to_use
         assert [r.kind for r in card.parents or []] == [r.kind for r in whole.parents or []]
-        assert [r.kind for r in card.children or []] == [r.kind for r in whole.children or []]
+        assert card.children is None and whole.children is None
         assert card.body == whole.body
         assert card.rules == whole.rules

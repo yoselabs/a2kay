@@ -14,7 +14,7 @@ Feature: Record an option the team weighed
   Scenario: The agent reads the option's contract, then writes an option with its body
     When the agent calls "intro" with:
       """
-      {"kind": "option"}
+      {"kind": "option", "purpose": "write"}
       """
     Then the result matches:
       """

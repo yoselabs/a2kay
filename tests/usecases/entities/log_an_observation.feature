@@ -285,7 +285,7 @@ Feature: Log an observation
       """
     When the agent calls "intro" with:
       """
-      {"kind": "observation"}
+      {"kind": "observation", "purpose": "write"}
       """
     Then the result matches:
       """
@@ -635,7 +635,7 @@ Feature: Log an observation
   Scenario Outline: intro names the excerpt fields of every kind that enforces them, with the shape of an excerpt and the reasons
     When the agent calls "intro" with:
       """
-      {"kind": "<kind>"}
+      {"kind": "<kind>", "purpose": "write"}
       """
     Then the result matches:
       """

@@ -23,9 +23,11 @@ from a2kay.core.coerce import str_seq
 from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.plugin_groups import plugin_groups
 from a2kay.core.routes import cli_call, mcp_call
-from a2kay.core.schema import PROVENANCE_FIELDS, children_of
+from a2kay.core.schema import PROVENANCE_FIELDS, EntityType, children_of
 from a2kay.core.sensitivity import FULL, level_of, rank
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.asks import open_asks
+from a2kay.services.discovery_catalog import DiscoveryCatalog
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_fields
@@ -35,11 +37,14 @@ from a2kay.wire.models import (
     AsksSection,
     ConstitutionSection,
     CopilotSection,
+    DiscoveryCall,
     GroupLine,
     InlineCount,
+    IntroResult,
     KindAspect,
     KindBody,
     KindField,
+    KindFilter,
     KindLink,
     KindStructure,
     ProfileBacklink,
@@ -63,7 +68,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.constitution import Constitution
     from a2kay.core.layout import VaultLayout
-    from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.core.schema import FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
@@ -221,15 +226,81 @@ def groups_section(ontology: OntologyStore) -> list[GroupLine]:
     return [GroupLine(group=g, about=about.get(g), kinds=" ".join(members[g])) for g in order]
 
 
+def read_structure(ontology: OntologyStore, kind: str, *, cli: bool = False) -> KindStructure:
+    """Query routes, filter values/classes and declared relationships, without write-time rules."""
+    schema = ontology.inline_kinds.get(kind) or require_type(ontology.schemas, kind)
+    filters: list[KindFilter] = []
+    relationships: list[KindFilter] = []
+    for field in schema.fields:
+        info = KindFilter(
+            name=field.name,
+            type=field.type,
+            enum=list(field.allowed_values or ()) or None,
+            classes={name: list(values) for name, values in (field.classes or {}).items()} or None,
+        )
+        if field.link_target is not None:
+            relationships.append(info)
+        elif not field.node_kind and field.name not in ESCAPE_FIELDS:
+            filters.append(info)
+    if isinstance(schema, EntityType) and schema.speaker_fields:
+        filters.append(KindFilter(name="unmatched_speakers", type="bool"))
+    shape = kind_structure(ontology, kind, cli=cli)
+    return KindStructure(
+        kind=kind,
+        when_to_use=shape.when_to_use,
+        filters=filters or None,
+        relationships=relationships or None,
+        time=shape.time,
+        parents=shape.parents,
+        children=shape.children,
+        inline_in=shape.inline_in,
+        routes=shape.routes,
+    )
+
+
+def write_contract(ontology: OntologyStore, layout: VaultLayout, named: list[str], *, single: bool, cli: bool) -> IntroResult:
+    """Complete validation-derived write contracts, with explicit global-rule continuation when necessary."""
+    rules = constitution_svc.plugin_rules(ontology.installed_plugins()).then(constitution_svc.read(layout.constitution_path))
+    sent: set[str] = set()
+    found = [kind_structure(ontology, name, constitution=rules, sent=sent, cli=cli) for name in named]
+    for card in found:
+        card.routes, card.children, card.time, card.summary = None, None, None, None
+    catalog = DiscoveryCatalog(ontology, layout)
+    guidance = list(
+        dict.fromkeys(
+            catalog.metadata[catalog.owners[name]].write_guidance or catalog.metadata[catalog.owners[name]].guidance
+            for name in named
+            if catalog.owners.get(name) in catalog.metadata
+        )
+    )
+    result = IntroResult(
+        purpose="write",
+        complete=True,
+        global_rules=rules.global_body,
+        plugin_guidance=[g for g in guidance if g] or None,
+    )
+    if not single:
+        result.kinds, result.shared_fields = found, share_kind_fields(found) or None
+        result.next = "shared_fields index the response field definitions."
+    else:
+        result.kind = found[0]
+    if len(named) == 1 and len(result.model_dump_json().encode()) > 5120:
+        result.global_rules, result.complete = None, False
+        result.next_call = DiscoveryCall(args={"view": "constitution"})
+    budget = 5120 if len(named) == 1 else 22000
+    if len(result.model_dump_json().encode()) > budget:
+        msg = "write contract exceeds its response budget; no rules were omitted"
+        raise InvalidArgumentError(msg, hint="request fewer kinds, or shorten the authored declaration")
+    return result
+
+
 def kind_structure(
     ontology: OntologyStore,
     kind: str,
     *,
     constitution: Constitution | None = None,
-    omit_base: bool = False,
     sent: set[str] | None = None,
     cli: bool = False,
-    brief: bool = False,
 ) -> KindStructure:
     """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
 
@@ -238,17 +309,6 @@ def kind_structure(
     the other conditions, what an id is and how one is minted, its handle, where its file goes,
     how a file is attached, its unique fields, and the vault's ``constitution`` sections scoped to
     its fields. ``ontology.describe`` reads the same kind through the same helpers.
-
-    ``omit_base`` leaves out what every kind shares: the fields it inherits from ``base`` and
-    does not override, and the attach shape (a2kay-6x01.5) — said once, not once a kind.
-
-    ``sent`` holds the constitution sections an earlier kind of the same call already carried: a section
-    in it is left out here, and the ones this kind adds are put in it (a2kay-wl94.4).
-
-    ``routes`` are the calls the kind declares, spelled for the caller: a terminal reads ``cli``.
-
-    ``brief`` keeps the fields and the rules (id, body, conditions, ``must``, unique, the constitution slice)
-    and leaves out the prose around them: when to use, guidance, relatives, aspects, routes, placement.
     """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
@@ -256,7 +316,7 @@ def kind_structure(
         item = inline[kind]
         holders = sorted(s.name for s in schemas.values() for f in s.fields if f.node_kind == kind)
         fields = [field_definition(f) for f in item.fields]
-        return KindStructure(kind=kind, when_to_use="" if brief else item.when_to_use, fields=fields, inline_in=holders or None)
+        return KindStructure(kind=kind, when_to_use=item.when_to_use, fields=fields, inline_in=holders or None)
     schema = require_type(schemas, kind)
     parents = [KindLink(kind=p, when_to_use=schemas[p].when_to_use if p in schemas else "") for p in sorted(schema.parents)]
     children = [KindLink(kind=child, when_to_use=schemas[child].when_to_use) for child in children_of(kind, schemas.values())]
@@ -264,11 +324,11 @@ def kind_structure(
     if sent is not None:
         scoped = [body for body in scoped if body not in sent]
         sent.update(scoped)
-    attach = None if omit_base or brief else ATTACH_RULE
-    if attach is not None and sent is not None:  # the attach shape is the same for every kind: said once per call
+    attach = ATTACH_RULE
+    if sent is not None:  # the attach shape is the same for every kind: said once per call
         attach = None if ATTACH_RULE in sent else attach
         sent.add(ATTACH_RULE)
-    full = KindStructure(
+    return KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,
         guidance=" ".join(schema.guidance.split()) or None,
@@ -285,7 +345,7 @@ def kind_structure(
         fields=[
             field_definition(f, required_when=required_when(schema, f.name))
             for f in schema.fields
-            if not f.aspects and not f.derived and not (omit_base and f.inherited) and f.name not in ESCAPE_FIELDS
+            if not f.aspects and not f.derived and f.name not in ESCAPE_FIELDS
         ],
         parents=parents or None,
         children=children or None,
@@ -296,18 +356,6 @@ def kind_structure(
         or None,
         constitution="\n\n".join(scoped) or None,
         routes=[Route(ask=r.ask, call=cli_call(r) if cli else mcp_call(r)) for r in schema.routes] or None,
-    )
-    if not brief:
-        return full
-    return KindStructure(
-        kind=kind,
-        id=full.id,
-        body=full.body,
-        rules=full.rules,
-        must=full.must,
-        unique=full.unique,
-        fields=full.fields,
-        constitution=full.constitution,
     )
 
 
