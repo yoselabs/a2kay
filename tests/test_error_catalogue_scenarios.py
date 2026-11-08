@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.bootstrap.jobs import profile_regen
 from a2kay.core.typed_errors import (
     AttachmentNameCollisionError,
     EntityUnreadableError,
@@ -196,8 +195,9 @@ def test_a_job_over_the_spoke_catches_the_typed_errors(c: Components) -> None:
             assert caught.value.details["current"]["fields"]["status"] == "closed"
             with pytest.raises(NotFoundError):
                 spoke.invoke("entity_read", ref="project/404")
-            # profile-regen's own `except NotFoundError` now matches over the spoke.
-            return profile_regen.run(LoopbackCtx(spoke=spoke))
+            with pytest.raises(NotFoundError):
+                LoopbackCtx(spoke=spoke).read(ref="profile/me")
+            return {"missing_profile": True}
         finally:
             spoke.close()
 
@@ -205,4 +205,4 @@ def test_a_job_over_the_spoke_catches_the_typed_errors(c: Components) -> None:
         async with serve_spoke(c) as url:
             return await asyncio.to_thread(job, url)
 
-    assert asyncio.run(scenario()) == {"distilled": False, "reason": "no_kernel"}
+    assert asyncio.run(scenario()) == {"missing_profile": True}

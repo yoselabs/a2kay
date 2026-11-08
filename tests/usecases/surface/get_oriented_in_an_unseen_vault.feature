@@ -256,3 +256,24 @@ Feature: Get oriented in a vault I have never seen
     Then the result field "text" contains "| project/7 | Harbor migration |"
     When the agent reads resource "kay://entity/starship"
     Then the refusal field "message" contains "unknown_type"
+
+
+  Scenario: The owner profile is authored text even when an old generated summary remains
+    Given a profile "Robin Vale" with id "me" and body:
+      """
+      See [[person/robin]] for the owner's profile.
+      """
+    And the owner puts the file "Profile/me.distilled.md" in the vault containing:
+      """
+      ---
+      type: profile
+      ---
+      Obsolete generated biography about fictional harbor projects.
+      """
+    When the agent calls "intro" with:
+      """
+      {"sections": ["user"]}
+      """
+    Then the result field "user.text" contains "person/robin"
+    And the result field "user.text" does not contain "Obsolete generated biography"
+    And the vault file "Profile/me.distilled.md" contains "Obsolete generated biography"

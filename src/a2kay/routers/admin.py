@@ -424,7 +424,7 @@ class AdminRouter(verb.Router):
 
         `profile` is a core kind (ADR 0037), so the kernel is always an entity: the write
         takes the store's lock, is validated and reindexed, and publishes
-        `profile.created`/`profile.updated`, which is what `profile-regen` listens for.
+        `profile.created`/`profile.updated` for subscribers.
         A body and frontmatter identical to what is there change nothing and say so.
         """
         fields = frontmatter or {}

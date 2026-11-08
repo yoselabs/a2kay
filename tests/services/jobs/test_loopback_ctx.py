@@ -194,8 +194,8 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
 
     The Page-returning verb was once missing from the rehydration map, so the spoke
     handed back the raw decoded dict and `.items` resolved to `dict.items` — the bound
-    method, which is not iterable. `profile_regen` reads `.items` and is
-    schedule-driven, so the spoke is the only path it runs in.
+    method, which is not iterable. Every job iterating `.items` must get the same
+    rows whether it runs in process or through the spoke.
 
     `ctx.list` reaches `graph_query` now: the `entity.list` verb it used to call was a
     narrower spelling of the same index query (a2kay-641.5).

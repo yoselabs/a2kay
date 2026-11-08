@@ -234,7 +234,7 @@ def test_a_reinstall_over_an_edited_type_yaml(tmp_path: Path, edit: str, force: 
     [
         (None, set(BOOTSTRAP_JOB_NAMES)),
         ((), set()),
-        (("profile_regen",), {"profile_regen"}),
+        (("import_calls",), {"import_calls"}),
     ],
 )
 def test_install_ships_exactly_the_jobs_asked_for(tmp_path: Path, jobs: tuple[str, ...] | None, installed: set[str]) -> None:
@@ -245,25 +245,22 @@ def test_install_ships_exactly_the_jobs_asked_for(tmp_path: Path, jobs: tuple[st
     assert (layout.ontology_dir / "project.yml").exists()
 
 
-def test_install_refuses_a_job_it_does_not_ship(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="profile-regen"):
-        install_bootstrap(_layout(tmp_path), jobs=("profile-regen",))
+@pytest.mark.parametrize("job", ["profile_regen", "profile-regen", "intro_regen", "intro-regen"])
+def test_install_refuses_a_job_it_does_not_ship(tmp_path: Path, job: str) -> None:
+    with pytest.raises(ValueError, match=job):
+        install_bootstrap(_layout(tmp_path), jobs=(job,))
 
 
-def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:
-    """The regen job ships into the vault jobs dir but does not run until trusted."""
+def test_install_bundles_jobs_without_identity_regeneration_and_leaves_them_untrusted(tmp_path: Path) -> None:
+    """Only the current bundled jobs ship, and none runs until trusted."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
 
     for job in BOOTSTRAP_JOB_NAMES:
         assert (layout.jobs_dir / f"{job}.py").exists(), f"missing bundled job: {job}.py"
     records = {r.meta.name: r for r in discover(layout.jobs_dir) if r.valid and r.meta is not None}
-    assert "profile-regen" in records
-    pr = records["profile-regen"].meta
-    assert pr is not None
-    assert pr.schedule == "1d"
-    assert pr.triggers == ("profile.updated",)
-    # The context overlay and the job that regenerated it are retired (mcp-wire-v2).
+    assert "profile-regen" not in records
+    assert not (layout.jobs_dir / "profile_regen.py").exists()
     assert "intro-regen" not in records
     assert not (layout.jobs_dir / "intro_regen.py").exists()
     assert "project-attachment" in records

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
 from tests._helpers import run
@@ -82,22 +84,15 @@ def test_user_falls_back_to_kernel(vault: Vault) -> None:
     assert "Robin" in (section.text or "")
 
 
-def test_user_prefers_real_distilled_overlay(vault: Vault) -> None:
-    layout, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    _write_profile(layout, "me.md", "kernel body")
-    _write_profile(layout, "me.distilled.md", "Distilled: Robin, architect, builds a2kit and Kay.")
+@pytest.mark.parametrize("summary", ["Distilled: a fictional harbor biography.", "<!-- regen pending -->"])
+def test_user_keeps_the_authored_profile_when_a_legacy_summary_exists(vault: Vault, summary: str) -> None:
+    layout, ontology = vault.layout, vault.ontology
+    _write_profile(layout, "me.md", "See [[person/robin]] for the owner profile.")
+    _write_profile(layout, "me.distilled.md", summary)
+    before = (layout.vault_root / "Profile" / "me.distilled.md").read_bytes()
     section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
-    assert "Distilled" in (section.text or "")
-    assert "kernel body" not in (section.text or "")
-
-
-def test_user_stub_distilled_falls_back_to_kernel(vault: Vault) -> None:
-    layout, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    _write_profile(layout, "me.md", "kernel body")
-    # a near-empty / comment-only distilled file is a stub
-    (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\ntype: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
-    section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
-    assert section.text == "kernel body"
+    assert section.text == "See [[person/robin]] for the owner profile."
+    assert (layout.vault_root / "Profile" / "me.distilled.md").read_bytes() == before
 
 
 # --- skills -----------------------------------------------------------------

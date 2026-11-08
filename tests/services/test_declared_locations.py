@@ -42,7 +42,7 @@ def _code_strings(path: Path) -> list[str]:
     """Every string LITERAL in a module, docstrings excluded.
 
     Docstrings are excluded deliberately. Naming `Profile/me.md` while explaining what a
-    `file_pattern` is (`core/schema.py`) or what a job regenerates (`profile_regen.py`) is
+    `file_pattern` is (`core/schema.py`) or what a job writes is
     the prose doing its job; the rule is about what the code DOES.
     """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

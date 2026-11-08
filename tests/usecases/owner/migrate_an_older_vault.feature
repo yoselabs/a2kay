@@ -1424,3 +1424,59 @@ Feature: Migrate an older vault
     Given the vault's files and commit are noted
     When the owner runs "a2kay migrate"
     Then the vault's files and commit are as they were noted
+
+
+  @spec:job-runtime
+  Scenario Outline: Migration retires regeneration jobs while preserving profile files and custom jobs
+    Given the owner runs "a2kay init"
+    And the owner runs "git init -q"
+    And the owner puts the file ".a2kay/jobs/<job>.py" in the vault containing:
+      """
+      # An older copy, edited by its owner.
+      __a2kay_job__ = {"name": "legacy-regen", "schedule": "1d", "needs": ["llm"]}
+      def run(ctx):
+          raise RuntimeError("must never execute")
+      """
+    And the owner puts the file ".a2kay/jobs/local_notes.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "local-notes"}
+      def run(ctx):
+          return {"kept": True}
+      """
+    And the owner puts the file "Profile/me.md" in the vault containing:
+      """
+      ---
+      type: profile
+      title: Robin Vale
+      ---
+      See the owner person.
+      """
+    And the owner puts the file "Profile/me.distilled.md" in the vault containing:
+      """
+      A previous generated summary, kept for review.
+      """
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --dry-run"
+    Then the exit code is "0"
+    And the output contains "would remove .a2kay/jobs/<job>.py"
+    And the vault's files and commit are as they were noted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "retired job"
+    And the vault holds no ".a2kay/jobs/profile_regen.py"
+    And the vault holds no ".a2kay/jobs/intro_regen.py"
+    And the vault file ".a2kay/jobs/local_notes.py" contains "local-notes"
+    And the vault file "Profile/me.md" contains "See the owner person."
+    And the vault file "Profile/me.distilled.md" contains "kept for review"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault's files and commit are as they were noted
+    And the output does not contain "retired job"
+
+    Examples:
+      | job           |
+      | profile_regen |
+      | intro_regen   |

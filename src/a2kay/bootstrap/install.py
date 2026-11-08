@@ -51,7 +51,6 @@ _MARKER_VERSION = 1
 # install (any non-``none`` plugin), but inert until the vault is trusted for jobs
 # (the trust gate). Shared across plugins — not plugin-specific.
 BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (
-    "profile_regen",
     "project_attachment",
     "adopt_inbox",
     "match_evidence",
@@ -202,7 +201,7 @@ def install_bootstrap(
     ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
     run are skipped unless ``force=True``. ``plugin="none"`` installs only the core kinds
     (still writes the marker). ``jobs`` names the bundled job files to ship, by stem
-    (``"profile_regen"``); ``None`` ships every one, ``()`` none. A name not bundled is refused.
+    (``"import_calls"``); ``None`` ships every one, ``()`` none. A name not bundled is refused.
     """
     unknown = sorted(set(jobs or ()) - set(BOOTSTRAP_JOB_NAMES))
     if unknown:

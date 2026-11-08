@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING, cast
 
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
-from a2kay.core import vault_paths
 from a2kay.core.coerce import str_seq
 from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.link import Link
@@ -121,21 +120,6 @@ def _body(vault: Path, rel: str) -> str | None:
     return doc.body if doc is not None else None
 
 
-def _is_stub(vault: Path, rel: str) -> bool:
-    """A `*.distilled.md` is a stub if absent or carries no substantive body.
-
-    Distilled overlays are regen targets (ADR 0037); until regen runs they are
-    placeholders. We treat HTML-comment-only / near-empty bodies as stubs so the
-    `user`/`memory` sections fall back to the hand-authored kernel.
-    """
-    body = _body(vault, rel)
-    if body is None:
-        return True
-    # Drop HTML comments and whitespace; a stub has almost nothing left.
-    stripped = body.replace("<!--", "").replace("-->", "")
-    return len(stripped.strip()) < 20
-
-
 # --- assemblers --------------------------------------------------------------
 
 
@@ -168,8 +152,8 @@ def user_section(
 ) -> UserSection:
     """Who the owner is, in a fixed order (06-orientation §4.1), and which answer it is.
 
-    1. The profile kernel: its title, aliases and body (its regenerated overlay's body
-       when that is real) — ``ok``.
+    1. The authored profile: its title, aliases and body — ``ok``. A legacy generated
+       summary never replaces what the owner wrote.
     2. No kernel, a person tagged ``self``: that person's ref and title and nothing else —
        its body and other fields may be sensitive — ``fallback``, with ``fix``.
     3. Neither: ``missing``, with ``fix``. Never a bare ``null``.
@@ -181,9 +165,6 @@ def user_section(
     kernel = profile_kernel_path(schemas)
     doc = read_document(vault, kernel)
     if doc is not None:
-        distilled = vault_paths.derived_sibling(kernel)
-        use_overlay = not _is_stub(vault, distilled)
-        body = _body(vault, distilled) if use_overlay else doc.body
         title = doc.frontmatter.get("title")
         aliases = doc.frontmatter.get("aliases")
         return UserSection(
@@ -191,7 +172,7 @@ def user_section(
             ref="profile/me",
             name=str(title) if title else None,
             aliases=list(str_seq(aliases)) or None,
-            text=_truncate(body or "", detail=detail) or None,
+            text=_truncate(doc.body or "", detail=detail) or None,
         )
     person = _self_person(graph, visibility) if graph is not None else None
     if person is not None:

@@ -415,7 +415,9 @@ refuses the name before writing (`secret_file_name`); one placed by hand is left
 name that only mentions a secret (`token-costs.md`) is not one.
 
 ### derived file
-A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0037).
+A file **a2kay wrote as a view of something else**, such as a legacy `*.distilled.md` overlay.
+Owner-profile and intro regeneration are retired (ADR 0037); discovery reads the authored profile,
+which can point to the owner person, rather than substituting a generated summary.
 Canonical: **derived**. Three properties travel together and all three are load-bearing: it is
 indexer-skipped, **event-free**, and never synced. Event-free is the one that keeps getting lost —
 publish a change for a regenerating job's own output and its trigger fires it again, on itself.
