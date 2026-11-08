@@ -5,7 +5,7 @@ statement: A person in a conversation is a resolved person or an honest track la
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-11-06
+updated: 2026-11-08
 ---
 
 # 0076 — A conversation names its people in full, or says it does not know
@@ -14,9 +14,11 @@ updated: 2026-11-06
 - `me` is set by the importer from `Profile/me` (title or legal name) when exactly one person has that title, deterministically; otherwise it stays without a person.
 - A field declared `person_names` (a conversation's `participants`) refuses, at write and in the doctor, a value that is one first name when more than one person answers to it (`ambiguous_name`, block). The message names the candidates and the good form: the full name. A name only one person has, or none, is filed. A write is judged on the values it adds.
 - Every writer meets the same rule: a person, an AI agent or a job.
+- `find(where={"unmatched_speakers": true})` lists conversations with labels without a person. This boolean is computed in the index from the same rule as the warning, never stored in the conversation. Attribution, file edits and reindexing refresh it. No speakers means false.
 
 ## Consequences
-Old conversations keep their bare names until the migration (format 9) fills what it can; the rule never blocks a change that leaves a held name alone. Marking unmatched tracks so a query lists them, and the migration, are separate tickets (a2kay-j0oh.3, .4).
+Old conversations keep their bare names until the migration (format 9) fills what it can; the rule never blocks a change that leaves a held name alone. Finding unmatched tracks is a2kay-w4jg (recreated from the missing a2kay-j0oh.3); the migration remains a2kay-j0oh.4.
 
 ## History
+- 2026-11-08 — the owner chose a computed index field over an authored marker so the attribution queue cannot drift from the speaker labels.
 - 2026-11-06 — decided by the owner after ask 005 (two Denises in one chat): a bare first name loses an owner, in Action items (ADR 0075) as in `participants` and the recorder's tracks. Blocking from the start, to see how it feels.

@@ -5,12 +5,10 @@ file_pattern: "Conversations/{yyyy}/{mm}/{id}.md"
 when_to_use: >-
   People talking: a call, meeting, chat or email thread, keyed by its start. A dictation is an inbox item.
 guidance: >-
-  Body: Summary, Decisions & agreements, Action items, Key facts (our minutes, never the
-  transcript or the export: attach that with role `transcript`, listed in `records`).
-  `minutes: pending` until written. The id is the first instant (recording start, first
-  message, first mail). A thread exported again is the same conversation with a newer record. A document we wrote is a doc; one
-  email we received is a source.
-  Handed over finished, never appended: a fuller version is an update (its span must contain the old one). `thread` names the chat.
+  Minutes: Summary, Decisions & agreements, Action items, Key facts; `minutes: pending` until written.
+  Attach transcripts/exports as role `transcript`, listed in `records`. Id: first recording/message/mail instant.
+  Re-exports update the same conversation; the new span contains the old. Never append. `thread` names the chat.
+  Our document is a doc; one received mail is a source.
 shape: leaf
 time: started_at
 action_items: action-items
@@ -115,3 +113,6 @@ routes:
   - ask: Which conversations still need their minutes
     verb: find
     args: {type: conversation, where: {minutes: pending}, order: -when, rows: compact}
+  - ask: Unmatched speaker tracks
+    verb: find
+    args: {type: conversation, where: {unmatched_speakers: "true"}, order: -when, rows: compact}

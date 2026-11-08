@@ -32,6 +32,7 @@ from partial_time import interval
 
 from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
+from a2kay.core.schema import FieldSpec
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.addressing import ref_of
@@ -42,7 +43,7 @@ from a2kay.services.ontology_store import require_type
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
-    from a2kay.core.schema import EntityType, FieldSpec, RouteSpec
+    from a2kay.core.schema import EntityType, RouteSpec
 
 _KEY = re.compile(r"^(?P<field>[A-Za-z_][A-Za-z0-9_.]*?)(?P<op>>=|<=|!=|>|<)?$")
 _STAMPS = ("created", "updated")
@@ -124,6 +125,11 @@ class QueryShape:
             by_kind = {k: s.fields for k, s in schemas.items()} | {k: f for k, f in inline.items() if k not in schemas}
         else:
             by_kind = {n: inline[n] if n in inline and n not in schemas else require_type(dict(schemas), n).fields for n in names}
+        for kind, fields in by_kind.items():
+            schema = schemas.get(kind)
+            if schema is not None and (speakers := schema.speaker_fields):
+                level = max((f.sensitivity for f in speakers), key=rank)
+                by_kind[kind] = (*fields, FieldSpec(name="unmatched_speakers", type="bool", required=False, sensitivity=level))
         kinds = list(by_kind.values())
         #: Each kind in scope and the fields it declares: what :meth:`lacking` reads.
         self._declared = {kind: {spec.name for spec in fields} for kind, fields in by_kind.items()}

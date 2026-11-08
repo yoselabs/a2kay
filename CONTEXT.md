@@ -626,7 +626,9 @@ written. Its files are **records**: the transcript or the export is an attachmen
 `transcript` (`{id}.transcript.md`), AI notes another; `records` lists every file of it, stored or not
 (an audio file is `stored: false`), with what made it (`audio`, `transcript`, `notes`, `chat`, `email`).
 `participants` are the names as the invite or recorder gave them, `people` the matched persons,
-`speakers` maps a label (a diarizer's, a handle, an address) to a person. A thread exported again is the
+`speakers` maps a label (a diarizer's, a handle, an address) to a person. The computed boolean
+`unmatched_speakers` is true when a label has no person; `find(where={"unmatched_speakers": true})`
+lists those conversations. It is indexed from the speaker fields, never authored. A thread exported again is the
 same conversation with a newer record. What was said becomes observations that cite it. Not a
 dictation (one voice, no one else: an `inbox` item), not one mail we received (a `source`): a source has
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,

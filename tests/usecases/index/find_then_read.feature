@@ -472,3 +472,59 @@ Feature: Find, then read
       """
     When the agent finds "Robin Vale"
     Then the first result is "person/robin"
+
+  Scenario: Unmatched speaker tracks can be found until attributed, and edits and reindexing keep the queue current
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"minutes": "pending", "speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "S1"}]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor sync", "id": "2026-10-07_10-00-00Z", "fields": {"minutes": "pending", "speakers": [{"label": "me", "person": "[[person/robin]]"}]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor chat", "id": "2026-10-08_10-00-00Z", "fields": {"minutes": "pending"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"unmatched_speakers": true}}
+      """
+    Then the results are "conversation/2026-10-06_10-00-00Z"
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"unmatched_speakers": false}}
+      """
+    Then the results are "conversation/2026-10-07_10-00-00Z, conversation/2026-10-08_10-00-00Z"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "S1", "person": "[[person/robin]]"}]}}
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"unmatched_speakers": true}}
+      """
+    Then the result field "total" is "0"
+    When the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Harbor weekly
+      minutes: pending
+      speakers:
+        - label: others
+      ---
+      """
+    And the background file watcher runs once
+    And the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"unmatched_speakers": true}}
+      """
+    Then the results are "conversation/2026-10-06_10-00-00Z"
+    When the owner runs "a2kay admin reindex"
+    And the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"unmatched_speakers": true}}
+      """
+    Then the results are "conversation/2026-10-06_10-00-00Z"
+

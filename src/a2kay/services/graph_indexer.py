@@ -343,11 +343,9 @@ def index_vault(
                     ),
                 )
                 nodes_upserted += 1
-                # A field's declared default (ADR 0038) is what the graph records when the
-                # entity leaves the field out, so a kind default is queryable although it
-                # was never authored. An authored value is already a property.
-                for prop in _defaults(fields, schema):
-                    store.set_prop(uri, prop.key, prop.value, num=prop.num, t_lo=prop.t_lo, t_hi=prop.t_hi)
+            # Full walks refresh implicit properties even when only the kind's declaration changed.
+            for prop in _implicit_props(fields, schema):
+                store.set_prop(uri, prop.key, prop.value, num=prop.num, t_lo=prop.t_lo, t_hi=prop.t_hi)
             # Inline items (ADR 0038): only kinds with a `list[<inline kind>]` field own
             # derived nodes. Sweep the prior projection first (owner-scoped), so an edited or
             # removed item leaves no orphan, then upsert one fileless node per item.
@@ -548,7 +546,7 @@ def _index_edges_for(
 # Frontmatter fields NOT projected into node_prop (generic-node-properties D3): the
 # structural fields already held as node columns. An inline-kind field's items are
 # nested objects, which the projection skips; each item is a node with its own props.
-_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS
+_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS | {"unmatched_speakers"}
 
 #: The property key under which each attachment's sha256 is indexed, so a create can find the entity
 #: that already holds the same bytes (a2kay-wl94.17).
@@ -629,13 +627,16 @@ def _frontmatter_props(fm: dict[str, Any], fields: Sequence[FieldSpec] | None = 
     return tuple(props)
 
 
-def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[Prop]:
-    """A typed row for each default :func:`effective_fields` filled in."""
+def _implicit_props(fm: dict[str, Any], schema: EntityType | None) -> list[Prop]:
+    """Typed rows not authored in the file: declared defaults and the speaker attribution queue."""
     if schema is None:
         return []
     effective, defaulted = effective_fields(fm, schema)
     specs = {f.name: f for f in schema.fields}
-    return [prop for name in defaulted if (prop := typed_prop(name, effective[name], specs[name])) is not None]
+    props = [prop for name in defaulted if (prop := typed_prop(name, effective[name], specs[name])) is not None]
+    if schema.speaker_fields:
+        props.append(Prop("unmatched_speakers", "true" if schema.unmatched_speakers(fm) else "false"))
+    return props
 
 
 def domain_time(fm: Mapping[str, Any], schema: EntityType | None, created: object) -> tuple[datetime, datetime, str] | None:

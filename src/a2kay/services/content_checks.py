@@ -382,20 +382,13 @@ def _unmatched_speaker_findings(entity: Entity, schema: EntityType) -> list[Find
     """``unmatched_speaker``: a list of items that each name who a label is (an inline kind with a ``person`` link) holds
     labels with no person (ADR 0076). Advice: the recorder cannot know who ``S1`` is, so the write lands and is told how."""
     out: list[Finding] = []
-    for spec in schema.fields:
-        items = entity.fields.get(spec.name)
-        names_who = any(f.name == "person" and f.link_target == "person" for f in spec.fields or ())
-        if spec.node_kind is None or not isinstance(items, list) or not names_who:
-            continue
-        rows = [cast("Mapping[str, Any]", i) for i in cast("list[object]", items) if isinstance(i, dict)]
-        labels = [str(row["label"]) for row in rows if row.get("label") and not row.get("person")]
-        if labels:
-            shown = ", ".join(labels)
-            reason = (
-                f"{spec.name}: {shown} not matched to a person; set `person` on each to the person entity "
-                "(`[[person/id]]`) once you know who it is. `me` is the owner"
-            )
-            out.append(Finding("unmatched_speaker", reason, field=spec.name, facts={"labels": labels}))
+    for name, labels in schema.unmatched_speakers(entity.fields).items():
+        shown = ", ".join(labels)
+        reason = (
+            f"{name}: {shown} not matched to a person; set `person` on each to the person entity "
+            "(`[[person/id]]`) once you know who it is. `me` is the owner"
+        )
+        out.append(Finding("unmatched_speaker", reason, field=name, facts={"labels": labels}))
     return out
 
 

@@ -223,10 +223,11 @@ def test_time_naming_a_field_that_is_not_a_declared_datetime_is_refused(time: st
     assert any(all(n in r for n in needles) for r in reasons), reasons
 
 
-def test_a_kind_cannot_declare_a_field_named_when() -> None:
-    """`when` is the virtual domain-time field every kind answers to in a query."""
-    reasons = validate_type_definition({**_TIMED, "fields": [*_TIMED_FIELDS, {"name": "when", "type": "datetime"}]})
-    assert any("'when'" in r and "reserved" in r for r in reasons), reasons
+@pytest.mark.parametrize("name", ["when", "unmatched_speakers"])
+def test_a_kind_cannot_declare_a_field_named_when(name: str) -> None:
+    """Computed query fields cannot be shadowed by an authored field."""
+    reasons = validate_type_definition({**_TIMED, "fields": [*_TIMED_FIELDS, {"name": name, "type": "datetime"}]})
+    assert any(f"'{name}'" in r and "reserved" in r for r in reasons), reasons
 
 
 def test_every_bundled_time_key_names_a_datetime_field() -> None:

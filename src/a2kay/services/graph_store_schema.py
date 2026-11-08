@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 #: Bump on any change to the tables below: an open at another version empties the file.
 #: 20 is the first SQLite schema (19 was DuckDB's last); 21 adds the sensitivity levels; 22 the body digest;
 #: 23 the projection queue per attachment (ADR 0054); 24 each attachment's sha256 as a property; 25 indexes the edge key (a2kay-1mdi).
-SCHEMA_VERSION = 25
+#: 26 adds the computed unmatched-speaker property to existing conversations on rebuild.
+SCHEMA_VERSION = 26
 
 # The ``node`` columns that MIRROR a frontmatter key — declared once, because three
 # things need the same answer and used to spell it out separately: this DDL, what

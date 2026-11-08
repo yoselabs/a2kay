@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
@@ -515,6 +515,28 @@ class EntityType(_Spec):
     group: str = ""
     #: The calls that answer this kind's everyday questions (at most 3), shown by ``intro(kind=…)``.
     routes: tuple[RouteSpec, ...] = ()
+
+    @property
+    def speaker_fields(self) -> tuple[FieldSpec, ...]:
+        """Inline fields mapping labels to persons (ADR 0076), whatever the kind calls them."""
+        return tuple(
+            spec
+            for spec in self.fields
+            if spec.node_kind is not None and any(f.name == "person" and f.link_target == "person" for f in spec.fields or ())
+        )
+
+    def unmatched_speakers(self, values: Mapping[str, Any]) -> dict[str, list[str]]:
+        """Unattributed labels by field: the same rule for advice and the computed query field."""
+        out: dict[str, list[str]] = {}
+        for spec in self.speaker_fields:
+            items = values.get(spec.name)
+            if not isinstance(items, list):
+                continue
+            rows = [cast("Mapping[str, Any]", i) for i in cast("list[object]", items) if isinstance(i, dict)]
+            labels = [str(row["label"]) for row in rows if row.get("label") and is_empty(row.get("person"))]
+            if labels:
+                out[spec.name] = labels
+        return out
 
     def companion_kinds(self) -> list[str]:
         """Kinds created alongside a new entity of this kind (depth 1, ADR 0012 / 0027): ``on_create_emit``."""

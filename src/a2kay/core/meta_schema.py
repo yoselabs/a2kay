@@ -507,6 +507,8 @@ def _reserved_field_reasons(raw: dict[str, Any]) -> list[str]:
             reasons.append(f"fields.{i}.name:'{name}' is a reserved name — it is the entity's body, not a frontmatter field")
         elif name == VIRTUAL_TIME_FIELD and not inline:
             reasons.append(f"fields.{i}.name:'{name}' is reserved — `when` is every kind's domain time; list your field under `time:`")
+        elif name == "unmatched_speakers":
+            reasons.append(f"fields.{i}.name:'{name}' is reserved — computed from speaker labels without a person, never authored")
         # An inline item's `id` is the item's own; an entity's is the server's (D2).
         elif isinstance(name, str) and name in SERVER_OWNED and not inline:
             reasons.append(f"fields.{i}.name:'{name}' is written by the server, never as a field — a kind cannot declare it")
