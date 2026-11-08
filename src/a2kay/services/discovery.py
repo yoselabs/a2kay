@@ -228,7 +228,7 @@ def groups_section(ontology: OntologyStore) -> list[GroupLine]:
 
 def read_structure(ontology: OntologyStore, kind: str, *, cli: bool = False) -> KindStructure:
     """Query routes, filter values/classes and declared relationships, without write-time rules."""
-    schema = ontology.inline_kinds.get(kind) or require_type(ontology.schemas, kind)
+    schema = ontology.schemas.get(kind) or ontology.inline_kinds.get(kind) or require_type(ontology.schemas, kind)
     filters: list[KindFilter] = []
     relationships: list[KindFilter] = []
     for field in schema.fields:

@@ -33,9 +33,12 @@ class DiscoveryViews:
             return result
         try:
             after = cursors.decode_bound(cursor, scope)
-        except CursorMismatchError as exc:
-            msg = "intro view changed or cursor scope differs"
-            raise CursorMismatchError(msg, hint=f"restart with intro(view={view!r}) without cursor") from exc
+        except (CursorMismatchError, InvalidArgumentError) as exc:
+            msg = "intro view changed or cursor scope differs" if isinstance(exc, CursorMismatchError) else "malformed intro view cursor"
+            restart = DiscoveryCall(args={"view": view})
+            raise type(exc)(
+                msg, hint=f"restart with intro(view={view!r}) without cursor", details={"restart": restart.model_dump()}
+            ) from exc
         key = after[1] if after is not None else "0"
         if not key.isdecimal():
             msg = "invalid focused-view cursor position"

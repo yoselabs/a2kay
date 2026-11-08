@@ -3,4 +3,5 @@ description: Record laboratory results and the evidence behind them.
 guidance: Prefer a laboratory result for measured laboratory findings; a generic document holds material without a specialized destination.
 groups:
   laboratory: Laboratory findings and their evidence.
+  paperwork: Declared space for future fictional forms.
 kinds: [lab_result]

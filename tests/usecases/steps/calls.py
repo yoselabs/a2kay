@@ -89,3 +89,15 @@ def _connection_instructions(agent: Agent) -> None:
     initialized = agent.session().initialize_result
     assert initialized is not None
     agent.last = {"instructions": initialized.instructions}
+
+
+@when("the agent follows the intro continuation with:")
+def _continue_intro(agent: Agent, docstring: str) -> None:
+    following = agent.last.get("next_call") or agent.last["catalog"]["next"]
+    agent.call(following["tool"], {**following["args"], **json.loads(docstring)})
+
+
+@when(parsers.parse('the agent follows the discovery choice "{name}"'))
+def _discovery_choice(agent: Agent, name: str) -> None:
+    [card] = [card for card in agent.last["catalog"]["items"] if card["name"] == name]
+    agent.ok(card["next"]["tool"], card["next"]["args"])

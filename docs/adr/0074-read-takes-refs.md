@@ -5,7 +5,7 @@ statement: read takes refs (up to 20), each a ref or an object with its own opti
 concerns: [mcp-surface, entity-crud]
 status: accepted
 decided_by: owner
-updated: 2026-10-28
+updated: 2026-11-08
 ---
 
 # 0074 — Several reads are one read call with refs; each ref its own result, read as a single read of it

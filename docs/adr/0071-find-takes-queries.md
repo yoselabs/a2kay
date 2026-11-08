@@ -5,7 +5,7 @@ statement: find takes queries (up to 10), each a find of its own; values beside 
 concerns: [mcp-surface, vault-search]
 status: accepted
 decided_by: owner
-updated: 2026-10-23
+updated: 2026-11-08
 ---
 
 # 0071 — Several questions are one find call with queries; each question its own result, ranked as a find of its own

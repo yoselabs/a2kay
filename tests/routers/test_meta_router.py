@@ -104,9 +104,16 @@ def test_catalog_navigation_names_each_registered_kind_once(tmp_path: Path) -> N
     assert root is not None
     names = []
     for plugin in root.items:
-        groups = run(meta.intro(plugin=plugin.name)).catalog
-        assert groups is not None
-        for group in groups.items:
+        group_cards = []
+        group_cursor = None
+        for _ in range(100):
+            groups = run(meta.intro(plugin=plugin.name, cursor=group_cursor)).catalog
+            assert groups is not None
+            group_cards.extend(groups.items)
+            group_cursor = groups.next_cursor
+            if group_cursor is None:
+                break
+        for group in group_cards:
             cursor = None
             for _ in range(100):
                 leaf = run(meta.intro(plugin=plugin.name, group=group.name, cursor=cursor)).catalog
@@ -275,7 +282,7 @@ def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
 
 
 def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
-    meta, *_ = _setup(tmp_path)
+    meta, _e, _l, ontology, _g = _setup(tmp_path)
     person = run(meta.intro(purpose="write", kind="person")).kind
     assert person is not None
     [employment] = [f for f in person.fields if f.name == "employment"]
@@ -287,6 +294,14 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert {"company", "role"} <= {f.name for f in inline.fields}
     [company] = [f for f in inline.fields if f.name == "company"]
     assert company.type == "link[org]"
+
+    # A file kind wins a shared name, as it does for validation and write contracts.
+    ontology.upsert(
+        ontology.get("doc").model_copy(update={"name": "employment", "file_pattern": "Employment/{id}.md", "root_pattern": None})
+    )
+    reading = run(meta.intro(kind="employment")).kind
+    assert reading is not None
+    assert "doc_type" in [field.name for field in reading.filters or []]
 
 
 # --- intro(kind=…) is the kind's whole contract (a2kay-6x01.4, ADR 0052) ------------------
@@ -423,12 +438,13 @@ def test_no_paragraph_appears_twice_in_one_intro_result_even_when_the_vault_file
         assert [p for p in said if len(p) > 60 and said.count(p) > 1] == []
 
 
-def test_the_nine_kinds_a_filing_session_reads_fit_in_a_size_pin(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("count", "budget"), [(6, 18000), (9, 22000)])
+def test_a_filing_sessions_kind_contracts_fit_the_size_pins(tmp_path: Path, count: int, budget: int) -> None:
     meta, *_ = _setup(tmp_path)
-    batch = len(run(meta.intro(purpose="write", kind=_NINE)).model_dump_json(exclude_none=True).encode())
-    singles = sum(len(run(meta.intro(purpose="write", kind=name)).model_dump_json(exclude_none=True).encode()) for name in _NINE)
+    batch = len(run(meta.intro(purpose="write", kind=_NINE[:count])).model_dump_json(exclude_none=True).encode())
+    singles = sum(len(run(meta.intro(purpose="write", kind=name)).model_dump_json(exclude_none=True).encode()) for name in _NINE[:count])
     assert batch < 30_000, batch
-    assert batch < 22_000 and batch < singles, batch
+    assert batch < budget and batch < singles, batch
 
 
 def test_batch_contracts_preserve_each_kinds_guidance(tmp_path: Path) -> None:

@@ -5,7 +5,7 @@ statement: a2kay serves its plugins' constitution from the installed code, then 
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-10-18
+updated: 2026-11-08
 ---
 
 # 0056 — The kernel's rules are served from a2kay; the vault's constitution holds only the owner's

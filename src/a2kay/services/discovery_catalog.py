@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Literal
 
 from a2kay.core import cursor as cursors
 from a2kay.core.plugin_groups import PluginMetadata, plugin_manifests
-from a2kay.core.schema import EntityType
+from a2kay.core.routes import mcp_call
+from a2kay.core.schema import EntityType, RouteSpec
 from a2kay.core.typed_errors import CursorMismatchError, InvalidArgumentError
 from a2kay.services.ontology_store import CORE_KINDS
 from a2kay.wire.models import CatalogCard, CatalogPage, DiscoveryCall
@@ -54,13 +55,19 @@ class DiscoveryCatalog:
         args = {"view": "overview"} if plugin is None else {"plugin": plugin, "purpose": purpose}
         if group is not None:
             args["group"] = group
+        cards = sorted(self._cards(plugin, group, purpose), key=lambda card: card.key)
         scope = cursors.fingerprint([self.revision, args, visibility.ceiling])
         try:
             after = cursors.decode_bound(cursor, scope)
-        except CursorMismatchError as exc:
-            msg = "intro catalog changed or cursor scope differs"
-            raise CursorMismatchError(msg, hint=f"restart with intro({args!r}) without cursor") from exc
-        cards = sorted(self._cards(plugin, group, purpose), key=lambda card: card.key)
+        except (CursorMismatchError, InvalidArgumentError) as exc:
+            msg = (
+                "intro catalog changed or cursor scope differs"
+                if isinstance(exc, CursorMismatchError)
+                else "malformed intro catalog cursor"
+            )
+            restart = DiscoveryCall(args=args)
+            route = mcp_call(RouteSpec(ask="Restart discovery", verb="intro", args=args))
+            raise type(exc)(msg, hint=f"restart with {route} without cursor", details={"restart": restart.model_dump()}) from exc
         remaining = [card for card in cards if after is None or card.key > after[1]]
         chosen = remaining[:PAGE_ROWS]
         metadata = self.metadata.get(plugin, PluginMetadata()) if plugin is not None else PluginMetadata()
@@ -75,7 +82,7 @@ class DiscoveryCatalog:
             if len(page.model_dump_json()) <= PAGE_CHARS:
                 return page
             chosen.pop()
-        if remaining:
+        if remaining or len(page.model_dump_json()) > PAGE_CHARS:
             msg = "a catalog card or its guidance exceeds its response budget"
             raise InvalidArgumentError(msg, details={"argument": "catalog"})
         return page

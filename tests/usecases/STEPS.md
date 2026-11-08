@@ -311,3 +311,5 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent inspects connection instructions` | implemented | reads the real MCP initialize instructions; never invokes a model |
 | `the owner installs "{count}" fictional discovery skills` | implemented | creates anonymous authored skills in the throwaway vault |
 | `all "{count}" entries of the "{view}" view are reachable without repetition` | implemented | follows exact next calls for bounded asks/skills pages and checks complete unique coverage |
+| `the agent follows the intro continuation with:` + JSON | implemented | invokes the exact returned call with the stated scope overrides, including refused cursor attempts |
+| `the agent follows the discovery choice "{name}"` | implemented | invokes that card's exact typed next call; used for group and kind navigation |

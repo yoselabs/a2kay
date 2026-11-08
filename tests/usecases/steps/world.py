@@ -245,7 +245,7 @@ def _discovery_plugins(agent: Agent, count: str, kinds: str) -> None:
         plugin = f"catalog{number:02}"
         declared = []
         for index in range(int(kinds)):
-            name = f"{plugin}.item{index}"
+            name = f"{plugin}_item{index}"
             schema = EntityType(
                 name=name,
                 id=IdSpec(type="slug"),

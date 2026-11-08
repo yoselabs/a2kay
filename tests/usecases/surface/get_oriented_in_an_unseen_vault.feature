@@ -460,15 +460,9 @@ Feature: Get oriented in a vault I have never seen
       {"plugin": "healthcare", "purpose": "write"}
       """
     Then the result field "catalog.guidance" contains "generic document"
-    When the agent calls "intro" with:
-      """
-      {"plugin": "healthcare", "group": "laboratory", "purpose": "write"}
-      """
+    When the agent follows the discovery choice "laboratory"
     Then the result field "catalog.items.0.next.args.kind" is "lab_result"
-    When the agent calls "intro" with:
-      """
-      {"kind": "lab_result", "purpose": "write"}
-      """
+    When the agent follows the discovery choice "lab_result"
     Then the result field "kind.fields.*.name" contains "subject"
     And the result field "kind.guidance" contains "evidence"
     And the result field "kind.attach" is set
@@ -483,3 +477,124 @@ Feature: Get oriented in a vault I have never seen
       {"type": "doc"}
       """
     Then the result field "items" has 0 items
+
+    When the agent reads "lab_result/harbor-panel"
+    Then the result field "fields.subject" contains "person/robin"
+    When the agent reads "person/robin"
+    Then the result field "title" is "Robin Vale"
+
+  @bug:a2kay-t1dp.4
+  Scenario: A changed catalog refuses a stale continuation with an exact restart call
+    Given the owner installs "12" fictional discovery plugins with "1" kinds each
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Given the owner installs "13" fictional discovery plugins with "1" kinds each
+    When the agent follows the intro continuation with:
+      """
+      {}
+      """
+    Then the call is refused with "cursor_mismatch"
+    And the refusal field "details.restart.tool" is "intro"
+    And the refusal field "details.restart.args.view" is "overview"
+    And the refusal field "hint" contains "intro(view="
+
+  Scenario Outline: A directory continuation cannot change its branch or purpose
+    Given the owner installs "2" fictional discovery plugins with "20" kinds each
+    When the agent calls "intro" with:
+      """
+      {"plugin": "catalog00", "group": "items", "purpose": "write"}
+      """
+    When the agent follows the intro continuation with:
+      """
+      {"plugin": "<plugin>", "purpose": "<purpose>"}
+      """
+    Then the call is refused with "cursor_mismatch"
+    And the refusal field "details.restart.args.cursor" is not set
+
+    Examples:
+      | plugin    | purpose |
+      | catalog00 | read    |
+      | catalog01 | write   |
+
+  Scenario: A focused view continuation cannot change its view
+    Given the agent creates 12 ask entities with:
+      """
+      {"title": "Fictional question {i}?", "fields": {"asked_by": "test"}}
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "asks"}
+      """
+    When the agent follows the intro continuation with:
+      """
+      {"view": "skills"}
+      """
+    Then the call is refused with "cursor_mismatch"
+    And the refusal field "details.restart.args.view" is "skills"
+
+  @bug:a2kay-t1dp.4
+  Scenario Outline: A malformed discovery cursor gives a bounded exact restart call
+    When the agent calls "intro" with:
+      """
+      {"view": "<view>", "cursor": "not-a-cursor"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.restart.args.view" is "<view>"
+    And the refusal is under 1000 bytes
+
+    Examples:
+      | view     |
+      | overview |
+      | asks     |
+      | skills   |
+
+  @bug:a2kay-t1dp.4
+  Scenario: Unknown kinds do not dump a large installed ontology into an error
+    Given the owner installs "1" fictional discovery plugins with "200" kinds each
+    When the agent calls "intro" with:
+      """
+      {"kind": "unknown_harbor_kind"}
+      """
+    Then the call is refused with "unknown_type"
+    And the refusal field "details.registered" has 8 items
+    And the refusal is under 1800 bytes
+
+  Scenario: A declared empty group is distinct from an unknown group
+    Given the owner installs the test plugin "healthcare"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "healthcare", "group": "paperwork"}
+      """
+    Then the result field "catalog.total" is "0"
+    And the result field "catalog.items" has 0 items
+    And the result field "catalog.next" is not set
+    When the agent calls "intro" with:
+      """
+      {"plugin": "healthcare", "group": "unknown_group"}
+      """
+    Then the call is refused with "invalid_argument"
+
+  Scenario: Bundled discovery explains its purpose and checks specialization before generic filing
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "catalog.items.*.about" contains "conversations"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "kernel", "purpose": "write"}
+      """
+    Then the result field "catalog.guidance" contains "specialized"
+    When the agent calls "intro" with:
+      """
+      {"kind": "doc", "purpose": "write"}
+      """
+    Then the result field "plugin_guidance" contains "specialized"
+    When the agent calls "intro" with:
+      """
+      {"plugin": "kernel", "purpose": "read"}
+      """
+    Then the result field "catalog.guidance" contains "filters"
+    And the result field "catalog.guidance" does not contain "generic filing"

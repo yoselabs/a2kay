@@ -76,6 +76,7 @@ Feature: Choose whether private content is withheld
       """
     Then "project/11" is among the results
 
+  @bug:a2kay-t1dp.2
   Scenario Outline: Explicit discovery views respect the vault sensitivity setting
     Given a fresh vault served over MCP<setting>
     And a profile "Robin Vale" with:

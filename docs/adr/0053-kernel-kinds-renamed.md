@@ -5,7 +5,7 @@ statement: Kernel kinds use plain names; the explicit constitution view carries 
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-10-17
+updated: 2026-11-08
 ---
 
 # 0053 — Kernel kinds renamed to plain words a cold agent reads right

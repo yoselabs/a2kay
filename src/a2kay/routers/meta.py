@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 import a2kay
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
@@ -15,7 +15,7 @@ from a2kay.services.audit_middleware import audited
 from a2kay.services.discovery_catalog import DiscoveryCatalog
 from a2kay.services.discovery_views import DiscoveryViews
 from a2kay.transport.version import build_identity
-from a2kay.wire.models import FeedbackResult, IntroResult, ProfileSuggestResult
+from a2kay.wire.models import DiscoveryCall, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -106,10 +106,27 @@ class MetaRouter(verb.Router):
             raise InvalidArgumentError(msg, hint='intro(view="overview") discovers installed plugins')
         call = current_call()
         cli = call is None or call.principal == CLI_PRINCIPAL
-        if purpose == "read":
-            found = [discovery.read_structure(self._ontology, name, cli=cli) for name in named]
-            return IntroResult(kinds=found, purpose=purpose) if isinstance(kind, list) else IntroResult(kind=found[0], purpose=purpose)
-        return discovery.write_contract(self._ontology, self._layout, named, single=not isinstance(kind, list), cli=cli)
+        try:
+            if purpose == "read":
+                found = [discovery.read_structure(self._ontology, name, cli=cli) for name in named]
+                return IntroResult(kinds=found, purpose=purpose) if isinstance(kind, list) else IntroResult(kind=found[0], purpose=purpose)
+            return discovery.write_contract(self._ontology, self._layout, named, single=not isinstance(kind, list), cli=cli)
+        except UnknownTypeError as exc:
+            registered = sorted({*self._ontology.schemas, *self._ontology.inline_kinds})
+            unknown = str(exc.details.get("type", ""))[:80]
+            candidates = exc.details.get("candidates", [])
+            msg = f"ambiguous kind: {unknown}" if candidates else f"unknown kind: {unknown}"
+            raise UnknownTypeError(
+                msg,
+                hint='intro(view="overview") discovers installed plugins',
+                details={
+                    "type": unknown,
+                    "registered": registered[:8],
+                    "registered_total": len(registered),
+                    "candidates": candidates[:8],
+                    "restart": DiscoveryCall(args={"view": "overview"}).model_dump(),
+                },
+            ) from exc
 
     @verb.read(surfaces=_CLI)
     @audited("meta.suggest_profile")
