@@ -178,7 +178,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "kernel kinds renamed (ADR 0053): signal -> observation, company -> org"
     And the output contains "moved 2 folder(s)"
-    And the output contains "vault format 1 -> 8"
+    And the output contains "vault format 1 -> 9"
     And the vault holds ".a2kay/ontology/observation.yml"
     And the vault holds ".a2kay/ontology/org.yml"
     And the vault holds no ".a2kay/ontology/signal.yml"
@@ -245,7 +245,7 @@ Feature: Migrate an older vault
     And the output contains "1 nature(s) rewritten to the method"
     And the output contains "1 attributed_to wrapped in a list"
     And the output contains "1 observation(s) name no source (derived_from)"
-    And the output contains "vault format 3 -> 8"
+    And the output contains "vault format 3 -> 9"
     And the vault holds no "Projects/harbor/observations/cranes-ready-friday.md"
     And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature: said"
     And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature_was: assertion"
@@ -330,7 +330,7 @@ Feature: Migrate an older vault
     And the output contains "moved 1 folder(s) holding 2 file(s) to Conversations/"
     And the output contains "1 conversation(s) retyped, 1 recorded_at renamed started_at, 1 file(s) with links updated"
     And the output contains "looks like a conversation: Docs/re-gauge-quote.md"
-    And the output contains "vault format 5 -> 8"
+    And the output contains "vault format 5 -> 9"
     And the vault holds no ".a2kay/ontology/call.yml"
     And the vault file ".a2kay/ontology/conversation.yml" contains "Conversations/{yyyy}/{mm}/{id}.md"
     And the vault file ".a2kay/ontology/conversation.yml" contains "name: medium"
@@ -993,7 +993,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "2 transcript(s) moved out of the body"
     And the output contains "1 body region(s) became projection files"
-    And the output contains "vault format 2 -> 8"
+    And the output contains "vault format 2 -> 9"
     And the vault holds "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md" contains "the cranes are ready"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "The harbor ships on Friday."
@@ -1026,12 +1026,12 @@ Feature: Migrate an older vault
     Then the exit code is "1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "vault format not recorded -> 8"
+    Then the output contains "vault format not recorded -> 9"
     And the output contains "would write .a2kay/vault-format.yml"
     And the vault holds no ".a2kay/vault-format.yml"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 8"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 9"
     When the owner runs "a2kay migrate"
     Then the output does not contain "vault format"
     When the owner runs "a2kay doctor"
@@ -1049,8 +1049,8 @@ Feature: Migrate an older vault
     And the output contains "in format 1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate"
-    Then the output contains "vault format 1 -> 8"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 8"
+    Then the output contains "vault format 1 -> 9"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 9"
 
   @spec:vault-format
   Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
@@ -1061,7 +1061,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 8 - update a2kay and restart"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 9 - update a2kay and restart"
     When the owner runs "a2kay admin health"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
@@ -1071,7 +1071,7 @@ Feature: Migrate an older vault
     And the output contains "a2kay: refused: "
     When the owner runs "a2kay status"
     Then the exit code is "1"
-    And the output contains "vault format 99, this a2kay reads 8"
+    And the output contains "vault format 99, this a2kay reads 9"
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay migrate"
     Then the exit code is "1"
@@ -1124,7 +1124,7 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the output contains "stamped source_lost on 2 judgement(s): 1 decision(s), 1 question(s)"
-    And the output contains "vault format 6 -> 8"
+    And the output contains "vault format 6 -> 9"
     And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "# kept comment"
     And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "predates provenance fields (format 7)"
     And the vault file "Projects/harbor/questions/1-which-oak.md" contains "predates provenance fields (format 7)"
@@ -1207,7 +1207,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "vault format 7 -> 8"
+    And the output contains "vault format 7 -> 9"
     And the output contains "conversation/2026-10-06_10-00-00Z: owner taken from the sentence"
     And the output contains "conversation/2026-10-06_10-00-00Z: owner not named"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others — Ana Ortiz) book the pilot boat"
@@ -1303,3 +1303,124 @@ Feature: Migrate an older vault
     And the vault file "Asks/001-which-robin-owns-2026-10-06-10-00-00z.md" contains "asked_by: migrate"
     When the owner runs "a2kay migrate --dry-run"
     Then the output contains "nothing to migrate"
+
+
+  @spec:vault-format
+  Scenario Outline: Format 9 links me only to the one person named by the profile
+    Given the owner runs "a2kay init"
+    And the owner runs "git init -q"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 8
+      """
+    And the owner puts the file "Profile/me.md" in the vault containing:
+      """
+      ---
+      title: <title>
+      legal_name: <legal>
+      aliases: <aliases>
+      ---
+      Me.
+      """
+    And the owner puts the file "People/robin-vale/README.md" in the vault containing:
+      """
+      ---
+      type: person
+      title: Robin Vale
+      ---
+      """
+    And the owner puts the file "People/mira-quill/README.md" in the vault containing:
+      """
+      ---
+      type: <other_type>
+      title: <other_title>
+      ---
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Harbor weekly
+      speakers:
+        - label: me
+          <assignment>
+      ---
+      ## Action items
+
+      _(none)_
+      """
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --dry-run"
+    Then the exit code is "0"
+    And the output contains "<report>"
+    And the vault's files and commit are as they were noted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "vault format 8 -> 9"
+    And the output contains "<report>"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" <has> "person: '[[person/robin-vale]]'"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault's files and commit are as they were noted
+
+    Examples:
+      | title | legal | aliases | other_title | other_type | assignment | report | has |
+      | Robin Vale |  | [] | Mira Quill | person | # no person | linked 1 me speaker(s) | contains |
+      | My profile | Robin Vale | [] | Mira Quill | person | person: null | linked 1 me speaker(s) | contains |
+      | My profile |  | [Robin Vale] | Mira Quill | person | person: '' | linked 1 me speaker(s) | contains |
+      | robin vale | Robin Vale | [Robin Vale] | Mira Quill | person | person: [] | linked 1 me speaker(s) | contains |
+      | My profile |  | Robin Vale | Mira Quill | person | person: {} | linked 1 me speaker(s) | contains |
+      | My profile |  | [] | Mira Quill | person | # no person | owner is not a single person | does not contain |
+      | Robin Vale | Mira Quill | [] | Mira Quill | person | # no person | owner is not a single person | does not contain |
+      | My profile |  | [Robin Vale, Mira Quill] | Mira Quill | person | # no person | owner is not a single person | does not contain |
+      | Robin Vale |  | [] | Robin Vale | 'person' # another person | # no person | owner is not a single person | does not contain |
+
+  @spec:vault-format
+  Scenario: Format 9 preserves assigned people and reports every unmatched track without inventing speakers
+    Given the owner runs "a2kay init"
+    And the owner runs "git init -q"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 8
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Harbor weekly # keep this comment
+      speakers:
+        - label: me
+          person: '[[person/robin-vale]]'
+        - label: S1
+        - label: others
+          person: ''
+        - label: S2
+          person: '[[person/mira-quill]]'
+      ---
+      ## Action items
+
+      _(none)_
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-07_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: No labels recorded
+      ---
+      Minutes.
+      """
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "Conversations/2026/10/2026-10-06_10-00-00Z.md: unmatched speakers: S1, others"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "person: '[[person/robin-vale]]'"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "person: '[[person/mira-quill]]'"
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "# keep this comment"
+    And the vault file "Conversations/2026/10/2026-10-07_10-00-00Z.md" does not contain "speakers:"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate"
+    Then the vault's files and commit are as they were noted

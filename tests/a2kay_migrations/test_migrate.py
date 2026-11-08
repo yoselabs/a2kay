@@ -26,23 +26,32 @@ def _init(tmp_path: Path, *, refresh: list[str] | None = None, dry_run: bool = F
     return layout, said
 
 
-def test_a_stale_shipped_copy_the_vault_never_edited_is_refreshed_without_being_asked(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("kind", "removed", "difference"),
+    [
+        ("org", "  - name: country\n    type: string\n    required: false\n", "fields.country missing"),
+        ("conversation", "    person_names: true\n", "fields.participants.person_names missing"),
+    ],
+)
+def test_a_stale_shipped_copy_the_vault_never_edited_is_refreshed_without_being_asked(
+    tmp_path: Path, kind: str, removed: str, difference: str
+) -> None:
     layout, _ = _init(tmp_path)
-    org = layout.ontology_dir / "org.yml"
-    shipped = org.read_text(encoding="utf-8")
+    copy = layout.ontology_dir / f"{kind}.yml"
+    shipped = copy.read_text(encoding="utf-8")
     # An older shipped version: the ledger holds its digest, as an init of that version would have written.
-    org.write_text(shipped.replace("  - name: country\n    type: string\n    required: false\n", ""), encoding="utf-8")
-    layout.shipped_ledger.write_text(f"org.yml: {kind_digest(org)}\n", encoding="utf-8")
+    copy.write_text(shipped.replace(removed, ""), encoding="utf-8")
+    layout.shipped_ledger.write_text(f"{kind}.yml: {kind_digest(copy)}\n", encoding="utf-8")
 
     _, said = _init(tmp_path, dry_run=True)
-    assert any("refreshed ontology/org.yml" in s and "fields.country missing" in s for s in said)
-    assert "country" not in org.read_text(encoding="utf-8")
+    assert any(f"refreshed ontology/{kind}.yml" in s and difference in s for s in said)
+    assert removed not in copy.read_text(encoding="utf-8")
 
     _init(tmp_path)
-    assert org.read_text(encoding="utf-8") == shipped
-    assert read_ledger(layout)["org.yml"] == kind_digest(org)
+    assert copy.read_text(encoding="utf-8") == shipped
+    assert read_ledger(layout)[f"{kind}.yml"] == kind_digest(copy)
     _, said = _init(tmp_path)
-    assert not [s for s in said if "org.yml" in s]
+    assert not [s for s in said if f"{kind}.yml" in s]
 
 
 def test_a_copy_that_predates_the_ledger_is_kept_and_named(tmp_path: Path) -> None:

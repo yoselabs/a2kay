@@ -30,6 +30,9 @@ Steps:
   line; nothing else in a file or any other entity moves.
 - Action items in the grammar (ADR 0075, ``action_items.py``): every conversation's Action items section becomes
   ``- [ ] (owner) text`` lines, none dropped; a guess (owner not named, a line that was prose) is named in the ledger.
+- Conversation speakers (ADR 0076, ``speakers.py``): fill an unassigned ``me`` only when the owner profile names exactly
+  one person; keep held assignments and report every unmatched label. The shipped-kind step refreshes an unedited
+  conversation kind; an edited copy remains the owner's to refresh explicitly.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -111,6 +114,7 @@ from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kin
 from a2kay_migrations.observations import migrate_observations
 from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.records import migrate_records
+from a2kay_migrations.speakers import migrate_speakers
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -251,6 +255,7 @@ def migrate_vault(
     migrate_observations(layout, say)
     migrate_provenance(layout, say)
     migrate_action_items(layout, say)
+    migrate_speakers(layout, say)
     _retired_jobs(layout, say)
     _missing_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)

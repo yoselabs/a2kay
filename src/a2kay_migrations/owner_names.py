@@ -1,4 +1,4 @@
-"""Who the vault's owner is, by name, for the Action items step (ADR 0075).
+"""Who the vault's owner is, by name, for Action items and speaker attribution (ADRs 0075, 0076).
 
 The names come from the vault's profile (``Profile/me.md``: ``title``, ``legal_name`` and ``aliases``), so the
 migration never carries a name of its own; ``A2KAY_MIGRATE_OWNER_NAMES`` (comma-separated) replaces them when set.
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---", re.DOTALL)
-_PERSON = re.compile(r"^type:[ \t]*['\"]?person['\"]?[ \t]*$", re.MULTILINE)
 _YAML = YAML(typ="safe")
 
 Verdict = Literal["me", "other", "unsure"]
@@ -123,6 +122,13 @@ def _strings(value: object) -> list[str]:
     return [str(v) for v in cast("list[object]", value)] if isinstance(value, list) else []
 
 
+def owner_person(layout: VaultLayout) -> str | None:
+    """The unique person whose title is a profile title, legal name or alias; never an inferred first name."""
+    names = {n.strip().casefold() for n in _profile_names(layout.vault_root / "Profile" / "me.md") if n.strip()}
+    found = [p for p in _people(layout.vault_root) if p.title.strip().casefold() in names]
+    return f"person/{found[0].id}" if len(found) == 1 else None
+
+
 def load_owner(layout: VaultLayout) -> Owner:
     """The owner from ``A2KAY_MIGRATE_OWNER_NAMES`` if set, else from the vault's profile and the person it names.
 
@@ -177,13 +183,13 @@ def _people(vault_root: Path) -> list[Person]:
             card = _FRONT.match(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             continue
-        if card is None or not _PERSON.search(card["front"]):
+        if card is None:
             continue
         try:
             raw: object = _YAML.load(card["front"])
         except YAMLError:
             continue
-        if isinstance(raw, dict) and isinstance(raw.get("title"), str):
+        if isinstance(raw, dict) and raw.get("type") == "person" and isinstance(raw.get("title"), str):
             aliases = raw.get("aliases")
             kept = tuple(a for a in aliases if isinstance(a, str)) if isinstance(aliases, list) else ()
             out.append(Person(path.parent.name, raw["title"], kept))

@@ -21,7 +21,8 @@ from its own code (ADR 0056). Format 6 renames the kind ``call`` to ``conversati
 and ``recorded_at`` to ``started_at`` (ADR 0063, ``a2kay_migrations/conversations.py``). Format 7 stamps ``source_lost`` on
 each decision, question, assessment and option that names no record (ADR 0065, ``a2kay_migrations/provenance.py``).
 Format 8 brings every conversation's Action items into ``- [ ] (owner) text``, the grammar a write is checked against
-(ADR 0075, ``a2kay_migrations/action_items.py``).
+(ADR 0075, ``a2kay_migrations/action_items.py``). Format 9 links a conversation's unassigned ``me`` speaker
+to the unique person named by the owner profile and reports unmatched labels (ADR 0076, ``a2kay_migrations/speakers.py``).
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
-VAULT_FORMAT: Final = 8
+VAULT_FORMAT: Final = 9
 
 #: The ``source_lost`` reason the format 7 migration stamps on a judgement that predates provenance fields (ADR 0065 item 7);
 #: the doctor counts it apart from the reasons an owner or agent wrote.

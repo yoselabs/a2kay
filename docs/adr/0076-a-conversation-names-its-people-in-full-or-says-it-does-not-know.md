@@ -17,7 +17,7 @@ updated: 2026-11-08
 - `find(where={"unmatched_speakers": true})` lists conversations with labels without a person. This boolean is computed in the index from the same rule as the warning, never stored in the conversation. Attribution, file edits and reindexing refresh it. No speakers means false.
 
 ## Consequences
-Old conversations keep their bare names until the migration (format 9) fills what it can; the rule never blocks a change that leaves a held name alone. Finding unmatched tracks is a2kay-w4jg (recreated from the missing a2kay-j0oh.3); the migration remains a2kay-j0oh.4.
+Old conversations keep their bare names until the migration (format 9) fills what it can; the rule never blocks a change that leaves a held name alone. Finding unmatched tracks is a2kay-w4jg (recreated from the missing a2kay-j0oh.3); format 9 is a2kay-j0oh.4. It fills only unassigned existing `me` speakers when the profile's title, legal name or an alias names exactly one person by title. Held assignments stay as written; unmatched labels are reported with their file and the person-link form to use. A rerun changes no files. The normal shipped-kind refresh updates an unedited conversation kind; an edited one is reported and kept unless explicitly refreshed.
 
 ## History
 - 2026-11-08 — the owner chose a computed index field over an authored marker so the attribution queue cannot drift from the speaker labels.
