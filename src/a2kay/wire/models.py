@@ -1107,7 +1107,7 @@ class CopilotSection(BaseModel):
 
 
 class UserSection(_Lean):
-    """Who the user is, from the profile kernel (+ distilled overlay when real)."""
+    """Owner context from the authored profile or an unambiguous self-tagged person."""
 
     # `status` says which answer this is (06-orientation §4.1): `ok` from the kernel;
     # `fallback` when there is none but a person carries the `self` tag — then only that
@@ -1157,6 +1157,7 @@ class SkillLine(BaseModel):
 
 class SkillsSection(BaseModel):
     skills: list[SkillLine] = []
+    total: int = 0
 
 
 class TypeStructure(BaseModel):
@@ -1265,8 +1266,10 @@ class KindField(_Lean):
 class KindLink(_Lean):
     """A kind this one sits under, or one it holds, with when to reach for it."""
 
+    _OMIT: ClassVar[tuple[str, ...]] = ("when_to_use",)
+
     kind: str
-    when_to_use: str = ""
+    when_to_use: str | None = None
 
 
 class KindAspect(_Lean):
@@ -1315,6 +1318,7 @@ class KindStructure(_Lean):
         "aspects",
         "constitution",
         "routes",
+        "shared_fields",
     )
 
     kind: str
@@ -1339,6 +1343,8 @@ class KindStructure(_Lean):
     time: list[str] | None = None
     summary: list[str] | None = None
     fields: list[KindField] = []
+    #: Indexes into the response's shared field definitions; only these apply to this kind.
+    shared_fields: list[int] | None = None
     parents: list[KindLink] | None = None
     children: list[KindLink] | None = None
     inline_in: list[str] | None = None
@@ -1358,11 +1364,9 @@ class AskLine(BaseModel):
 
 
 class AsksSection(BaseModel):
-    """Questions the system is waiting on the owner for.
+    """Pending-question count at overview; explicit asks view lists a bounded complete page.
 
-    Tiered: L0 reports the count, L1 (`detail=True`) lists the asks,
-    capped at five. Answer one with an ordinary `update` of its
-    `answer`; the asker applies it and deletes the ask.
+    Answer with an update; the asker applies the answer and deletes the ask.
     """
 
     asks: list[AskLine] = []
@@ -1466,12 +1470,10 @@ class CatalogPage(_Lean):
 
 
 class IntroResult(_Lean):
-    """The discovery manifest returned by ``intro`` (ADR 0015, 0068), or one kind's structure.
+    """A bounded catalog page, one explicit view, or kind contracts (ADR 0068).
 
-    The first screen is ``user``, ``groups``, ``find_first``, ``constitution`` and ``next``; ``copilot``, ``skills``
-    and ``asks`` join it only when the vault has some. ``ontology`` and ``stats`` are asked for by ``sections``.
-    Every member is optional so the filter and graceful degradation can omit what is absent or unrequested; an
-    absent member is left out of the wire.
+    In a batch, each kind's shared-field indexes refer to this result's field definitions.
+    A continuation is an exact typed call; it never implicitly expands unrelated views.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
@@ -1489,9 +1491,15 @@ class IntroResult(_Lean):
         "kinds",
         "build",
         "catalog",
+        "shared_fields",
+        "revision",
+        "next_call",
     )
 
     catalog: CatalogPage | None = None
+    shared_fields: list[KindField] | None = None
+    revision: str | None = None
+    next_call: DiscoveryCall | None = None
     copilot: CopilotSection | None = None
     #: The code this server runs (``version+count.gsha``): a tool list older than the repo shows here (a2kay-p0h0.1).
     build: str | None = None

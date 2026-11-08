@@ -264,3 +264,11 @@ def _discovery_plugins(agent: Agent, count: str, kinds: str) -> None:
         }
     agent.c.layout.plugin_marker.write_text(json.dumps(marker))
     agent.c.ontology.load()
+
+
+@given(parsers.parse('the owner installs "{count}" fictional discovery skills'))
+def _discovery_skills(agent: Agent, count: str) -> None:
+    for number in range(int(count)):
+        path = agent.c.layout.skills_dir / f"skill{number:02}" / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text("---\ndescription: Sort fictional harbor notes.\n---\nSkill guidance.\n")

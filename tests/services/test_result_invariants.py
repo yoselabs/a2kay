@@ -77,9 +77,9 @@ def test_intro_stats_partition_the_entities(c: Components) -> None:
             fields={"sensitivity": "private", "employment": [{"company": "[[org/12]]", "role": "Engineer"}]},
         )
     )
-    full = run(c.meta_router.intro(sections=["stats"])).stats
+    full = run(c.meta_router.intro(view="stats")).stats
     with entered(MCP):
-        agent = run(c.meta_router.intro(sections=["stats"])).stats
+        agent = run(c.meta_router.intro(view="stats")).stats
     assert full is not None
     assert agent is not None
     assert agent.nodes_total + sum((agent.sensitive or {}).values()) == full.nodes_total == 2
@@ -98,7 +98,7 @@ def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
     counted: dict[str, int] = {}
     for name, scope in (("cli", nullcontext()), ("mcp", entered(MCP))):
         with scope:
-            stats = run(rig.c.meta_router.intro(sections=["stats"])).stats
+            stats = run(rig.c.meta_router.intro(view="stats")).stats
             listed = run(rig.c.graph_router.broken_refs())
         assert stats is not None
         assert stats.broken_refs == len(listed)

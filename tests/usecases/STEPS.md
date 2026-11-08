@@ -307,3 +307,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 
 | `the owner installs "{count}" fictional discovery plugins with "{kinds}" kinds each` | implemented | installs fictional registered definitions and plugin metadata into the throwaway vault |
 | `all "{count}" catalog entries are reachable without repetition` | implemented | follows the exact intro continuation calls, checks bounded pages and one revision, and visits each declared entry once |
+
+| `the agent inspects connection instructions` | implemented | reads the real MCP initialize instructions; never invokes a model |
+| `the owner installs "{count}" fictional discovery skills` | implemented | creates anonymous authored skills in the throwaway vault |
+| `all "{count}" entries of the "{view}" view are reachable without repetition` | implemented | follows exact next calls for bounded asks/skills pages and checks complete unique coverage |

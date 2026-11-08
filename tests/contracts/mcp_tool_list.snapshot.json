@@ -333,20 +333,12 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Discover installed plugins, groups and kinds. Plugin navigation is paginated. `intro(kind=…)` gives rules and find routes before a kind's first write. With no selectors, the owner and existing sections remain available during the redesign.",
+  "description": "Discover plugins/groups/kinds, or request a focused view: asks, stats, user, skills, constitution, copilot. Choose one of view/plugin/kind; group requires plugin. Plugin/kind purpose is read or write. Pass a returned cursor unchanged. Find and read work directly; owner context is explicit.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
-    "brief": {
-     "default": false,
-     "type": "boolean"
-    },
     "cursor": {
      "type": "string"
-    },
-    "detail": {
-     "default": false,
-     "type": "boolean"
     },
     "group": {
      "type": "string"
@@ -364,10 +356,6 @@
       }
      ]
     },
-    "omit_base": {
-     "default": false,
-     "type": "boolean"
-    },
     "plugin": {
      "type": "string"
     },
@@ -378,14 +366,16 @@
      ],
      "type": "string"
     },
-    "sections": {
-     "items": {
-      "type": "string"
-     },
-     "type": "array"
-    },
     "view": {
-     "const": "overview",
+     "enum": [
+      "overview",
+      "asks",
+      "stats",
+      "user",
+      "skills",
+      "constitution",
+      "copilot"
+     ],
      "type": "string"
     }
    },

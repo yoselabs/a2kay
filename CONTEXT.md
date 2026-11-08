@@ -598,7 +598,7 @@ hides a name outside; the inner one wins, so it is never refused).
 The vault is an analyst's notebook: an observation is dated and attributed, even when hedged; an assessment
 is our judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
 A call is a `conversation`, a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
-`intro()` carries these sentences (the kind brief) after the kinds by group (ADR 0068).
+`intro(view="constitution")` exposes the kernel brief explicitly; the overview is a bounded plugin directory (ADR 0068).
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
@@ -824,8 +824,11 @@ verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph que
 The lean forms of the three discovery reads, for an agent that needs only to know what is there
 (ADR 0057): `find(rows="compact")` rows are `ref`, `title` and `status` (and the `fields` asked for);
 `read(ref, digest=true)` describes the body (`digest`: `sha256` of its UTF-8, `lines`, `chars`) and
-outlines it instead of sending it, with a `~part` version; `intro(kind=[…], omit_base=true)` returns
-several kinds as `kinds`, without the fields every kind inherits from `base` or the attach shape. A
+outlines it instead of sending it, with a `~part` version. `intro(kind=[…])` returns several kinds as
+`kinds`: identical field definitions are shared once, and each kind's `shared_fields` indexes those
+definitions. Required conditions and permitted relative identifiers remain; repeated relatives' discovery
+prose is available on their own cards. Continuation calls use typed `{tool, args}` navigation records;
+these are public call arguments, never internal router storage. The retired formatting switches are refused. A
 cursor is deflated: a question's cursor carries its ranked head.
 
 A question no entity holds whole degrades in order: first the **partial** rows, entities holding

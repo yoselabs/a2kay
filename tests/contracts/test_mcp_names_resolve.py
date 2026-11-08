@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.routes import mcp_call
-from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.discovery import connect_pitch
 from tests.contracts._surface import components, tool_list
@@ -120,10 +119,11 @@ def surface(tmp_path: Path) -> tuple[Components, frozenset[str], frozenset[str],
 def _strings(c: Components) -> Iterator[tuple[str, str]]:
     for tool in tool_list(c):
         yield f"description of {tool['name']}", tool.get("description") or ""
-    yield "instructions", connect_pitch(c.entity_store, c.graph, visibility=FULL)
+    yield "instructions", connect_pitch()
     intro = asyncio.run(c.meta_router.intro())
-    assert intro.user is not None
-    yield "intro.user.fix", intro.user.fix or ""
+    user = asyncio.run(c.meta_router.intro(view="user")).user
+    assert user is not None
+    yield "intro.user.fix", user.fix or ""
     yield "intro.find_first", intro.find_first or ""
     yield "intro.next", intro.next or ""
     for kind, schema in sorted(c.ontology.schemas.items()):

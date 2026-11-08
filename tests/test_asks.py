@@ -114,8 +114,8 @@ def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> No
     answered = _ask(entity, "Answered?")
     _answer(entity, answered, "yes")
 
-    l0 = run(_meta(v).intro(sections=["asks"])).asks
-    l1 = run(_meta(v).intro(sections=["asks"], detail=True)).asks
+    l0 = run(_meta(v).intro()).asks
+    l1 = run(_meta(v).intro(view="asks")).asks
 
     assert l0 is not None
     assert (l0.total, l0.shown, l0.asks) == (3, 0, [])
@@ -128,7 +128,9 @@ def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> No
 def test_intro_says_nothing_when_nothing_is_asked(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
 
-    assert run(_meta(v).intro(sections=["asks"])).asks is None  # nothing waiting is left out, not reported as zero
+    assert run(_meta(v).intro()).asks is None
+    empty = run(_meta(v).intro(view="asks")).asks
+    assert empty is not None and empty.total == 0
 
 
 # --- notices -------------------------------------------------------------------
@@ -156,7 +158,7 @@ def test_the_open_count_is_said_once_a_session(tmp_path: Path) -> None:
     first = notices.line("s1")
     quiet = [notices.line("s1") for _ in range(10)]
 
-    assert first == "3 open asks — intro(sections=['asks'], detail=true) lists them"
+    assert first == "3 open asks — intro(view='asks') lists them"
     assert quiet == [None] * 10
 
 
@@ -191,13 +193,13 @@ def test_a_tool_result_carries_the_notice(tmp_path: Path) -> None:
 
     async def scenario() -> tuple[list[str], list[str]]:
         async with Client(server) as client:
-            await client.call_tool("intro", {"sections": ["stats"]})
+            await client.call_tool("intro", {"view": "stats"})
             run_in_thread = await asyncio.to_thread(
                 lambda: run(c.entity_router.create(type_=ASK_KIND, title="What is scan.pdf?", fields={"asked_by": "t"}))
             )
             assert run_in_thread.ref
-            first = await client.call_tool("intro", {"sections": ["stats"]})
-            second = await client.call_tool("intro", {"sections": ["stats"]})
+            first = await client.call_tool("intro", {"view": "stats"})
+            second = await client.call_tool("intro", {"view": "stats"})
             return [getattr(b, "text", "") for b in first.content], [getattr(b, "text", "") for b in second.content]
 
     first, second = asyncio.run(scenario())

@@ -82,3 +82,10 @@ def _attach_stale(agent: Agent, name: str, ref: str) -> None:
 @when(parsers.parse('the agent reads attachment "{name}" of "{ref}" as text'))
 def _read_attachment(agent: Agent, name: str, ref: str) -> None:
     agent.ok("attachment", {"ref": ref, "name": name, "format": "text"})
+
+
+@when("the agent inspects connection instructions")
+def _connection_instructions(agent: Agent) -> None:
+    initialized = agent.session().initialize_result
+    assert initialized is not None
+    agent.last = {"instructions": initialized.instructions}

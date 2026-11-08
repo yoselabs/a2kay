@@ -107,28 +107,8 @@ def _shown(value: Any) -> str:
 
 
 def render_intro(intro: IntroResult) -> str:
-    """The first screen as markdown: the owner, the kinds by group, how to find a parent, the rules, the pointer."""
-    lines = ["# a2kay knowledge base", ""]
-    user = intro.user
-    if user is not None:
-        owner = user.name or (user.person.title if user.person is not None else None)
-        lines.append(f"Owner: {owner}" if owner else "Owner: no profile yet")
-        if user.fix:
-            lines.append(f"Fix: {user.fix}")
-        lines.append("")
-    if intro.groups is not None:
-        lines.extend(["## Kinds", ""])
-        lines.extend(f"- {g.group}{f' ({g.about})' if g.about else ''}: {g.kinds}" for g in intro.groups)
-        lines.append("")
-    if intro.find_first is not None:
-        lines.extend([intro.find_first, ""])
-    if intro.constitution is not None:
-        for rules in (intro.constitution.plugin_rules, intro.constitution.vault_rules):
-            if rules:
-                lines.extend(["## Rules", "", rules.strip(), ""])
-    if intro.next is not None:
-        lines.extend([intro.next, ""])
-    return "\n".join(lines).rstrip("\n") + "\n"
+    """The same complete typed view as the tool, readable as Markdown without losing next calls."""
+    return "# a2kay knowledge base\n\n```json\n" + intro.model_dump_json(indent=2) + "\n```\n"
 
 
 def _markdown(text: str) -> list[ResourceContent]:

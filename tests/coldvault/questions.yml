@@ -90,7 +90,7 @@ questions:
   - id: q20_who_is_the_owner
     review: "Who is the owner?"
     ask: "Who owns this knowledge base?"
-    call: {tool: intro, args: {sections: [user]}}
+    call: {tool: intro, args: {view: user}}
     expect: {contains: ["Sable Northwind", "fallback"]}
     max_bytes: 600
     needs: []
@@ -187,7 +187,7 @@ probes:
   # sensitive set. Domain time alone only kept it out by accident (the sensitive sources
   # are newest by `updated`, not by `date`); the filter is what keeps it out.
   - id: p05_intro_manifest
-    call: {tool: intro, args: {detail: true}}
+    call: {tool: intro, args: {view: stats}}
     expect: absent
     needs: [recency, sensitivity]
 

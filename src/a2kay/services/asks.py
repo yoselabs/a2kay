@@ -25,6 +25,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL, Visibility
+
 if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads
 
@@ -51,10 +53,12 @@ def _number(id_: str) -> int:
     return int(id_) if id_.isdigit() else -1
 
 
-def open_asks(graph: GraphReads) -> list[OpenAsk]:
+def open_asks(graph: GraphReads, *, visibility: Visibility = FULL) -> list[OpenAsk]:
     """Every ask without an answer, oldest first."""
     found: list[OpenAsk] = []
     for node in graph.query_nodes(type_=ASK_KIND, limit=_SCAN_LIMIT):
+        if not visibility.admits(node.sensitivity_eff):
+            continue
         props = graph.props_for(node.uri)
         if props.get("answer"):
             continue
@@ -103,7 +107,7 @@ def open_count_line(graph: GraphReads) -> str | None:
 
 
 def _count_line(count: int) -> str:
-    return f"{count} open ask{'s' if count != 1 else ''} — intro(sections=['asks'], detail=true) lists them"
+    return f"{count} open ask{'s' if count != 1 else ''} — intro(view='asks') lists them"
 
 
 def _new_line(new: list[OpenAsk]) -> str:

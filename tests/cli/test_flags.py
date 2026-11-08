@@ -26,7 +26,7 @@ async def _find(
 async def _read(*, ref: str, digest: bool = False) -> Any: ...
 
 
-async def _intro(*, kind: str | list[str] | None = None, omit_base: bool = False) -> Any: ...
+async def _intro(*, kind: str | list[str] | None = None, purpose: str | None = None) -> Any: ...
 
 
 async def _feedback(*, friction: str, kind: str = "ux") -> Any: ...
@@ -55,7 +55,7 @@ _CASES: list[tuple[str, list[Any], list[str], list[str]]] = [
     ("ref=, digest=true", _READ, ["ref=project/7", "digest=true"], ["--ref=project/7", "--digest"]),
     ("a bare kind", _INTRO, ["decision"], ["--kind=decision"]),
     ("a bare kind list", _INTRO, ["decision,option"], ['--kind=["decision", "option"]']),
-    ("a hyphenated name", _INTRO, ["kind=decision", "omit-base=true"], ["--kind=decision", "--omit-base"]),
+    ("an explicit purpose", _INTRO, ["kind=decision", "purpose=write"], ["--kind=decision", "--purpose=write"]),
     ("a verb with a required flag takes no bare word", _FEEDBACK, ["slow"], ["slow"]),
 ]
 

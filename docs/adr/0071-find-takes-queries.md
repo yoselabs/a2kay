@@ -43,9 +43,8 @@ arguments (a2kay-6x01.49).
 7. **The jobs ctx** answers `ctx.graph.query(queries=…)` with a `FindBatchResult` in both backends (the spoke result
    is rehydrated by its `results` key); `tests/services/jobs/test_loopback_ctx.py` pins it. `find` takes no local file, so
    the off-host guard (`_LOCAL_PATH_VERBS`) is not affected.
-8. **The first intro** says once, in `NEXT`, `Batch: items= on create/update/delete, queries= on find.` It is paid for,
-   not raised for: `FIND_FIRST` and `NEXT` are trimmed (ADR 0068's ceiling of 2,050 characters stands; the fixture's first
-   screen is 2,038, from 2,032).
+8. **Batch guidance belongs to the verbs:** create/update/delete describe `items`, and find describes `queries`.
+   The overview discovers capabilities without repeating every verb's arguments (ADR 0068); its 2,050-character ceiling stands.
 9. **The tool-list budget moves from 13,766 B to 13,978 B** (+212 B: the `queries` argument, `rows` now optional so a
    call's own `rows` can be told from none, and one sentence of description), no slack. The third raise.
 10. **Consent.** A `sensitive` default beside `queries` is every question's, evaluated per question: a restricted opt-in
@@ -61,5 +60,7 @@ arguments (a2kay-6x01.49).
   of searches, and the missing `text` is nearly always a mistake.
 
 ## History
+
+- 2026-11-08: ADR 0068 replaces the first-screen batch reminder with focused discovery; verb descriptions retain their batch arguments.
 
 - 2026-10-23: accepted with a2kay-6x01.49. `read(refs=[…])` followed in ADR 0074.

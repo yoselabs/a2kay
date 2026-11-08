@@ -63,7 +63,7 @@ Feature: Answer what the system asked
       """
     When the owner runs "a2kay find type=project"
     Then the exit code is "0"
-    And the output contains "1 open ask — intro(sections=['asks'], detail=true) lists them"
+    And the output contains "1 open ask — intro(view='asks') lists them"
     And the output field "total" is "2"
 
   Scenario: An answer that is not one of the options is refused and the ask stays open

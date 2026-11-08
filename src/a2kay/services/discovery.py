@@ -15,18 +15,16 @@ L0 manifest still tells the agent more exists.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core.coerce import str_seq
 from a2kay.core.layout import PROMPT_STUB
-from a2kay.core.link import Link
 from a2kay.core.plugin_groups import plugin_groups
 from a2kay.core.routes import cli_call, mcp_call
 from a2kay.core.schema import PROVENANCE_FIELDS, children_of
-from a2kay.core.sensitivity import FULL, level_of
-from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
+from a2kay.core.sensitivity import FULL, level_of, rank
 from a2kay.services.asks import open_asks
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
@@ -67,7 +65,6 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
@@ -164,6 +161,8 @@ def user_section(
     vault = layout.vault_root
     kernel = profile_kernel_path(schemas)
     doc = read_document(vault, kernel)
+    if doc is not None and not visibility.admits(rank(doc.frontmatter.get("sensitivity"))):
+        doc = None
     if doc is not None:
         title = doc.frontmatter.get("title")
         aliases = doc.frontmatter.get("aliases")
@@ -312,6 +311,25 @@ def kind_structure(
     )
 
 
+def share_kind_fields(kinds: list[KindStructure]) -> list[KindField]:
+    """Share exact field variants, retaining every condition and each kind's applicability."""
+    declarations: dict[str, list[KindField]] = {}
+    for kind in kinds:
+        for field in kind.fields:
+            declarations.setdefault(field.model_dump_json(), []).append(field)
+    common = [fields[0] for fields in declarations.values() if len(fields) > 1]
+    indexes = {field.model_dump_json(): index for index, field in enumerate(common)}
+    for kind in kinds:
+        kind.shared_fields = [indexes[field.model_dump_json()] for field in kind.fields if field.model_dump_json() in indexes] or None
+        kind.fields = [field for field in kind.fields if field.model_dump_json() not in indexes]
+        if len(kinds) > 1:
+            # A write needs the permitted relatives' identifiers. Their discovery prose belongs
+            # to their own card, rather than every parent/child edge in a multi-kind contract.
+            for relative in [*(kind.parents or []), *(kind.children or [])]:
+                relative.when_to_use = None
+    return common
+
+
 #: What each id type is, and how a create that names none mints one (ADR 0050).
 _ID_RULES: dict[str, str] = {
     "number": "number: minted (the highest of the kind plus one) when a create names none",
@@ -418,51 +436,18 @@ ESCAPE_FIELDS = frozenset({"shadows"})
 _BASE = "base"
 
 
-#: The connect-time pitch after its owner line (discovery-handshake, mcp-wire-v2 D9).
+#: The connection describes capabilities only; owner context is explicit (ADR 0068).
 _PITCH = (
-    "Typed entities, addressed type/id. Call `intro` first: kinds and counts, what is live and new, "
-    "and the one call for common questions. Report friction with `feedback`."
+    "Personal knowledge base of typed entities, addressed type/id. Use find to search and read to inspect; "
+    "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
+    "Report friction with feedback."
 )
-_NO_OWNER = "Personal knowledge base. No owner profile yet; `intro` explains how to add one."
-#: Clients truncate several servers' instructions; this one stays under the cut.
 PITCH_MAX = 600
 
 
-def connect_pitch(store: EntityStore, graph: GraphReads, *, visibility: Visibility) -> str:
-    """The connect-time instructions: the owner line from the profile kernel, then the pitch.
-
-    Deterministic, no LLM: the kernel's title, and its ``role`` and ``employer`` (the
-    employer's title) when it carries them — never its ``legal_name`` or body.
-    """
-    try:
-        kernel = store.get(kay_uri.ref("profile", "me"))
-    except (NotFoundError, EntityUnreadableError, UnknownTypeError, InvalidArgumentError):
-        return f"{_NO_OWNER} {_PITCH}"[:PITCH_MAX]
-    detail = [d for d in (_text(kernel.fields.get("role")), _employer(kernel.fields.get("employer"), graph, visibility)) if d]
-    owner = kernel.title or "its owner"
-    line = f"Personal knowledge base of {owner}" + (f" ({', '.join(detail)})" if detail else "") + "."
-    return f"{line} {_PITCH}"[:PITCH_MAX]
-
-
-def _text(value: object) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
-def _employer(value: object, graph: GraphReads, visibility: Visibility) -> str | None:
-    """The employer's title: a link's target title, else the text it was written as; nothing
-    for a target the caller may not see. A set of employers reads as their titles, joined."""
-    if isinstance(value, list):
-        titles = [t for item in cast("list[object]", value) if (t := _employer(item, graph, visibility))]
-        return " / ".join(titles) or None
-    if isinstance(value, Link):
-        if value.ref is not None:
-            node = graph.get_node(str(value.ref))
-            if node is not None and not visibility.admits(node.sensitivity_eff):
-                return None
-            if node is not None and node.title:
-                return node.title
-        return value.text.strip() or None
-    return _text(value)
+def connect_pitch() -> str:
+    """Capability advertising with no owner identity, profile, preferences or mandatory first call."""
+    return _PITCH
 
 
 def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
@@ -473,7 +458,7 @@ def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
     return sum(1 for path in iter_indexable(vault) if path.relative_to(vault).as_posix() not in placed)
 
 
-def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSection:
+def skills_section(layout: VaultLayout, *, max_entities: int | None = 5) -> SkillsSection:
     skills_dir = layout.skills_dir
     if not skills_dir.exists():
         return SkillsSection(skills=[])
@@ -528,14 +513,16 @@ def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: boo
     return lines
 
 
-def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = False) -> AsksSection | None:
+def asks_section(
+    graph: GraphReads, *, max_entities: int | None = 5, detail: bool = False, visibility: Visibility = FULL
+) -> AsksSection | None:
     """Questions the system is waiting on the owner for (asks); ``None`` when there are none.
 
     An unanswered ask is the one thing the first screen must not hide, and an empty list is noise.
     L0 reports the count, which is enough to prompt; L1 (``detail=True``) lists them,
     oldest first, capped like the other list sections.
     """
-    asks = open_asks(graph)
+    asks = open_asks(graph, visibility=visibility)
     if not asks:
         return None
     if not detail:

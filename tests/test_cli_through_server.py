@@ -249,7 +249,7 @@ def test_a_cli_url_left_by_a_stopped_server_runs_the_verb_here(tmp_path: Path) -
     [
         ["find", "type=project", "limit=1"],
         ["graph", "find", "--type", "project,research", "--limit=1"],
-        ["intro", "kind=project", "omit_base=true"],
+        ["intro", "kind=project", "purpose=write"],
         ["entity", "create", "--type", "project", "--title", "Dock", "--body", "Pier.", "candidates=false"],
     ],
 )

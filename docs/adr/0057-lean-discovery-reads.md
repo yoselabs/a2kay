@@ -1,11 +1,11 @@
 ---
 id: 0057
 title: The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated
-statement: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kind=[…], omit_base) returns several kinds; a cursor is deflated, stateless.
+statement: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kind=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
 concerns: [server]
 status: accepted
 decided_by: agent
-updated: 2026-10-18
+updated: 2026-11-08
 ---
 
 # 0057 — The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated
@@ -29,7 +29,9 @@ and learning five kinds meant five `intro(kind=…)` calls that each repeated th
    as after one section: the caller has not seen the body, so the version cannot carry a whole-body write. A digest
    with `section` or `aspect` is refused (`invalid_argument`, `argument: digest`).
 3. **`intro(kind=[…])`** returns `kinds`, one structure per name in its order; a string keeps returning `kind`.
-   `omit_base=true` leaves out the inherited `base` fields a kind does not override and the attach shape, on either form.
+   Identical field definitions are returned once, with per-kind indexes into `shared_fields`; all constraints survive.
+   Related-kind identifiers remain in each contract; their discovery prose is read on their own cards.
+   The old `omit_base` and `brief` switches are retired by ADR 0068.
 4. **A bound cursor is raw-deflated** (`k3.`), the base64 unpadded: a question's 30-ref head went from 1,099 B to about
    200 B. An older cursor is a malformed one (Article 11).
 
@@ -51,6 +53,8 @@ and learning five kinds meant five `intro(kind=…)` calls that each repeated th
   two answers, recorded in `CONTEXT.md` under `ask`.
 
 ## History
+
+- 2026-11-08: owner-approved ADR 0068 retires formatting switches; batch sharing preserves the existing size budgets and complete field rules.
 
 - 2026-10-18: accepted by the agent implementing a2kay-6x01.5, for the owner to review; the bead spelled a separate
   `kinds` argument, taken as a list in `kind` for the tool-list budget.

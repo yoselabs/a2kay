@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 Purpose = Literal["read", "write"]
 PAGE_ROWS = 8
-PAGE_CHARS = 1700
+PAGE_CHARS = 1400
 
 
 class DiscoveryCatalog:

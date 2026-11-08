@@ -13,6 +13,7 @@ read arriving as `text/plain`.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -241,13 +242,10 @@ def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
     assert _registered(mcp).get("kay://intro") == "text/markdown"
     out = _read(mcp, "kay://intro")
     intro = asyncio.run(c.meta_router.intro())
-    assert intro.groups is not None and intro.find_first is not None and intro.next is not None
-    for group in intro.groups:
-        assert f"- {group.group}" in out
-        assert group.kinds in out
-    assert intro.find_first in out
-    assert intro.next in out
-    assert "Project" not in out  # nothing in the first screen grows with the vault
+    assert intro.catalog is not None and intro.next is not None
+    payload = json.loads(out.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert payload == intro.model_dump(mode="json")
+    assert "Acme Rollout" not in out and "Fabrikam Pilot" not in out
 
 
 def test_the_intro_tool_stays(tmp_path: Path) -> None:

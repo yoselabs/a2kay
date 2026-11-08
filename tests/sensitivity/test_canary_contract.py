@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 def _calls(rig: Rig) -> dict[str, list[dict[str, Any]]]:
     r = rig.refs
     return {
-        "intro": [{}, {"detail": True}, {"kind": "project"}],
+        "intro": [{}, {"view": "stats"}, {"kind": "project"}],
         "find": [
             {"type": "project"},
             {"type": "decision", "counts": ["status"]},

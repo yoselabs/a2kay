@@ -60,9 +60,8 @@ ten round trips, each carrying its own model turn. The owner asked for it: "supp
    test double satisfies, keeps its single-ref `read`; both real contexts take `refs`. `read` takes no local file, so the
    off-host guard (`_LOCAL_PATH_VERBS`) has nothing to withhold or refuse; a test pins that an item's `attach` is refused
    as no item's argument on both bindings.
-9. **The first intro** says once, in `NEXT`, `Batch: items= on create/update/delete, queries= on find, refs= on read.`
-   It is paid for, not raised for: `NEXT` says "a refusal names its fix" for "a refused write names its fix" and
-   `FIND_FIRST` "to file under" for "you file under" (ADR 0068's ceiling of 2,050 characters stands).
+9. **Batch guidance belongs to the verbs:** create/update/delete describe `items`, find describes `queries`, and read describes `refs`.
+   The overview discovers capabilities without repeating every verb's arguments (ADR 0068); its 2,050-character ceiling stands.
 10. **The tool-list budget does not move**: it stays 13,978 B, and the list is 13,976 B (-2). `read` grows by 250 B (the
     `refs` argument, `ref` now optional, and one sentence). It is paid for in two places: the description's own
     wording (`read` says "Past 12 KB the body is its opening and an outline", "A part read has a `~part` version",
@@ -91,6 +90,8 @@ one a model turn and a tool result in the agent's context), not bytes.
   resolved-visibility core and is left for a ticket of its own.
 
 ## History
+
+- 2026-11-08: ADR 0068 replaces the first-screen batch reminder with focused discovery; verb descriptions retain their batch arguments.
 
 - 2026-10-28: accepted with a2kay-3git ("support to read multiple refs"). Review fixes the same day: the owner is asked once and the
   worst consent audited, 20 refs within a 200 KB reply, the loop yields between refs, the audit rows described as built.

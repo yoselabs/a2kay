@@ -42,9 +42,10 @@ remain available without an introductory ritual.
 
 ## Implementation
 
-The approved child sequence keeps the old default behavior green only while the catalog
-slice is introduced; the focused-view slice replaces it. This is staged implementation of
-the accepted target, not a compatibility promise. Behavior truth is the public scenarios
+The overview and focused views use the new selectors. Questions and skills have complete bounded
+pages with scoped continuations; explicit prose/rule views return the authored content without
+formatting switches. Kind operation contracts are the following implementation slice. Shared field
+definitions preserve batch budgets without dropping validation conditions. Behavior truth is the public scenarios
 and unit tests; task status lives in the epic and children.
 
 ## History

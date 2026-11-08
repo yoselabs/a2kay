@@ -274,3 +274,20 @@ def _catalog_pages(agent: Agent, count: str) -> None:
         agent.ok(following["tool"], following["args"])
     assert len(revisions) == 1
     assert len(seen) == int(count)
+
+
+@then(parsers.parse('all "{count}" entries of the "{view}" view are reachable without repetition'))
+def _view_pages(agent: Agent, count: str, view: str) -> None:
+    seen: set[str] = set()
+    for _ in range(int(count) + 1):
+        rows = agent.last[view][view]
+        assert len(rows) <= 8
+        for row in rows:
+            key = row.get("id", row.get("name"))
+            assert key not in seen
+            seen.add(key)
+        following = agent.last.get("next_call")
+        if following is None:
+            break
+        agent.ok(following["tool"], following["args"])
+    assert len(seen) == int(count)

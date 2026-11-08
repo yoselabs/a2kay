@@ -183,7 +183,7 @@ def test_a_version_conflict_on_a_restricted_entity_carries_no_content(rig: Rig) 
 
 
 def test_intro_leaves_the_sensitive_set_out(rig: Rig) -> None:
-    reply = rig.call("intro", {"detail": True})
+    reply = rig.call("intro", {"view": "stats"})
     assert not reply.error
     assert reply.leaked() == []
     blob = json.dumps(reply.data)
