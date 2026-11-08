@@ -66,7 +66,7 @@ class Constitution:
 
     def scoped_to(self, field_names: Collection[str]) -> list[str]:
         """The bodies of the sections whose heading is one of ``field_names``, by heading: the rules a
-        kind declaring those fields is written by (``intro(kind=…)`` and ``ontology.describe``). A body
+        kind declaring those fields is written by (``intro(kinds=[…])`` and ``ontology.describe``). A body
         a heading names under several fields is delivered once."""
         return list(dict.fromkeys(self.sections[scope] for scope in sorted(self.sections) if scope in field_names))
 

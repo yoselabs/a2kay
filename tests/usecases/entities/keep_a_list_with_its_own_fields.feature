@@ -63,11 +63,11 @@ Feature: Keep a list whose items carry their own fields
   Scenario: The item's contract says its list's item_fields are the item's own top-level fields
     When the agent calls "intro" with:
       """
-      {"kind": "list_item", "purpose": "write"}
+      {"kinds": ["list_item"], "purpose": "write"}
       """
-    Then the result field "kind.guidance" contains "item_fields"
-    And the result field "kind.guidance" contains "top-level fields"
-    And the result field "kind.guidance" contains "not in extra"
+    Then the result field "kinds.0.guidance" contains "item_fields"
+    And the result field "kinds.0.guidance" contains "top-level fields"
+    And the result field "kinds.0.guidance" contains "not in extra"
 
   Scenario: A field the list declares, sent inside extra, is refused naming the list's item_fields
     When the agent calls "create" with:

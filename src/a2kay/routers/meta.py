@@ -61,28 +61,28 @@ class MetaRouter(verb.Router):
         view: Literal["overview", "asks", "stats", "user", "skills", "constitution", "copilot"] | None = None,
         plugin: str | None = None,
         group: str | None = None,
-        kind: str | list[str] | None = None,
-        purpose: Literal["read", "write"] | None = None,
+        kinds: list[str] | None = None,
+        purpose: Literal["read", "write", "both"] | None = None,
         cursor: str | None = None,
     ) -> IntroResult:
         """Discover plugins/groups/kinds, or request a focused view: asks, stats, user, skills, constitution, copilot.
-        Choose one of view/plugin/kind; group requires plugin. Purpose defaults to read; write gives rules.
+        Choose view/plugin/kinds (nonempty canonical array); group requires plugin. Purpose: read (default), write rules, or both.
         complete=false requires next_call before writing. Pass cursors unchanged. Find/read work directly; owner context is explicit.
         """
-        if sum(value is not None for value in (view, plugin, kind)) > 1:
-            msg = "view, plugin and kind are mutually exclusive"
+        if sum(value is not None for value in (view, plugin, kinds)) > 1:
+            msg = "view, plugin and kinds are mutually exclusive"
             raise InvalidArgumentError(msg, hint='choose one selector, e.g. intro(view="overview")')
         if group is not None and plugin is None:
             msg = "group requires plugin"
             raise InvalidArgumentError(msg, hint='intro(plugin="kernel") lists its groups')
-        if purpose is not None and plugin is None and kind is None:
-            msg = "purpose requires plugin or kind"
+        if purpose is not None and plugin is None and kinds is None:
+            msg = "purpose requires plugin or kinds"
             raise InvalidArgumentError(msg, hint='intro(plugin="kernel", purpose="write")')
-        if kind is not None:
+        if kinds is not None:
             if cursor is not None:
                 msg = "kind contracts do not accept a directory cursor"
-                raise InvalidArgumentError(msg, hint="repeat intro(kind=...) without cursor")
-            return self._kinds(kind, purpose=purpose or "read")
+                raise InvalidArgumentError(msg, hint="repeat intro(kinds=[...]) without cursor")
+            return self._kinds(kinds, purpose=purpose or "read")
         visibility = base_visibility(current_call())
         catalog = DiscoveryCatalog(self._ontology, self._layout)
         if plugin is not None or view in (None, "overview"):
@@ -99,18 +99,14 @@ class MetaRouter(verb.Router):
             view, cursor=cursor, visibility=visibility, revision=catalog.revision
         )
 
-    def _kinds(self, kind: str | list[str], *, purpose: Literal["read", "write"]) -> IntroResult:
-        named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind) if k.strip()]
-        if not named:
-            msg = "kind must name at least one registered kind"
+    def _kinds(self, named: list[str], *, purpose: Literal["read", "write", "both"]) -> IntroResult:
+        if not isinstance(named, list) or not named or any(not isinstance(k, str) or not k or k != k.strip() for k in named):
+            msg = "kinds must be a nonempty array of canonical kind names"
             raise InvalidArgumentError(msg, hint='intro(view="overview") discovers installed plugins')
         call = current_call()
         cli = call is None or call.principal == CLI_PRINCIPAL
         try:
-            if purpose == "read":
-                found = [discovery.read_structure(self._ontology, name, cli=cli) for name in named]
-                return IntroResult(kinds=found, purpose=purpose) if isinstance(kind, list) else IntroResult(kind=found[0], purpose=purpose)
-            return discovery.write_contract(self._ontology, self._layout, named, single=not isinstance(kind, list), cli=cli)
+            return discovery.kind_contract(self._ontology, self._layout, named, purpose=purpose, cli=cli)
         except UnknownTypeError as exc:
             registered = sorted({*self._ontology.schemas, *self._ontology.inline_kinds})
             unknown = str(exc.details.get("type", ""))[:80]

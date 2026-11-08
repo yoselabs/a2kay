@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ruamel.yaml import YAML
@@ -62,6 +62,19 @@ class PluginMetadata(BaseModel):
     write_guidance: str = ""
     groups: dict[str, str] = Field(default_factory=dict)
     kinds: tuple[str, ...] = ()
+
+    def guidance_for(self, purpose: Literal["read", "write", "both"]) -> list[str]:
+        """Applicable read/write instructions once, including their union for both."""
+        return list(
+            dict.fromkeys(
+                g
+                for g in (
+                    self.read_guidance if purpose != "write" else "",
+                    (self.write_guidance or self.guidance) if purpose != "read" else "",
+                )
+                if g
+            )
+        )
 
 
 def plugin_manifests(plugins: Collection[str], marker: Path | None = None) -> dict[str, PluginMetadata]:

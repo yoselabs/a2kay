@@ -25,7 +25,7 @@ vault's observations name no record they came from; every write rule passed them
 
 1. **The definition is five tests, and the vault owns their text.** The kernel's seeded constitution gains a `## nature`
    section (Act, Task, One point, New, Bears; then the relation-not-observation rule and the five methods), delivered
-   whole by `intro(kind="observation")`, the only kernel kind declaring `nature`; `## global` gains one sentence: what a
+   whole by `intro(kinds=["observation"])`, the only kernel kind declaring `nature`; `## global` gains one sentence: what a
    person said is an observation attributed to them, never an assessment. The engine's rules name no kind (ADR 0038,
    0043), so the tests are not in `ENGINE_RULES`. To pay for them the document bullets move under `## doc_type` and the
    inbox bullet under `## absorbed_into`; the budgets (intro L0 6,000 chars, one kind 5,120 B) are unchanged.

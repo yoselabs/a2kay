@@ -1,7 +1,7 @@
 ---
 id: 0068
 title: Intro is a deterministic catalog and focused overview
-statement: One intro exposes installed plugin/group/kind/aspect navigation, bounded overview and explicit views; read guidance and complete write contracts are separate; connection carries no personal context.
+statement: One intro offers bounded discovery and explicit views; kinds arrays select read, write or their scoped union; connection carries no personal context.
 concerns: [mcp]
 status: accepted
 decided_by: owner
@@ -17,8 +17,10 @@ remain available without an introductory ritual.
 
 ## Decision
 
-- Keep one intro tool. Its target selectors are `view`, `plugin` or `kind`, mutually exclusive;
-  `group` requires a plugin. Plugin/kind requests have `purpose: read|write`, default read.
+- Keep one intro tool. Its target selectors are `view`, `plugin` or `kinds`, mutually exclusive;
+  `group` requires a plugin. Explicit `kinds` is a nonempty array of canonical names, including a
+  singleton, and returns a `kinds` array in request order. Singular `kind` is retired with no alias
+  or coercion. Plugin/kinds requests have `purpose: read|write|both`, default read.
   `cursor` continues the exact branch, purpose, revision and caller visibility.
 - The default overview is a bounded plugin directory with a pending-ask notice when needed.
   It contains neither all kinds nor owner/profile prose, global rule bodies, counts or recents.
@@ -30,7 +32,10 @@ remain available without an introductory ritual.
   Metadata never hides a registered definition. Groups do not alter identity, storage or links.
 - A read contract exposes purpose, valid query/filter choices and relationships. A write
   contract includes every applicable validation rule and plugin/global instruction even when
-  accessed directly. Shared rules appear once in a batch. No mandatory rule is silently cut.
+  accessed directly. Both is their exact union for only the selected kinds, sharing equivalent
+  definitions and applicable guidance once. Query predicates and operators come from the actual
+  compiler, never writable-field guesses. Plugin navigation and continuations preserve purpose.
+  No mandatory rule is silently cut; every mode is bounded.
 - Every directory has at most eight whole cards, also bounded by response size. Continuations
   are exact supported calls. Unknown selectors and stale/mismatched cursors have bounded,
   actionable errors. Catalog choices advertise supported operations, not stored personal data.
@@ -48,10 +53,13 @@ formatting switches. Kind contracts default to reading: declared filters, relati
 requests every validation constraint, applicable plugin guidance and deduplicated global/scoped rules.
 A response with `complete: false` requires its exact continuation before writing; a declaration
 that cannot fit is refused explicitly rather than silently losing a rule. Shared field
-definitions preserve batch budgets without dropping validation conditions. Behavior truth is the public scenarios
+definitions and shared query definitions preserve batch budgets without dropping validation conditions. Behavior truth is the public scenarios
 and unit tests; task status lives in the epic and children.
 
 ## History
+
+- 2026-11-08 — owner approved plural kinds arrays and purpose both (a2kay-t1dp.5), keeping
+  scoped disclosure, actual query support, stable array results and the existing response ceilings.
 
 - 2026-11-08 — owner approved deterministic plugin discovery and focused explicit views
   (a2kay-t1dp). Replaces the grouped-kind root, automatic owner context and the formatting

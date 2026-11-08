@@ -25,8 +25,8 @@ def _creates_many(agent: Agent, count: str, type_: str, docstring: str) -> None:
 
 @when(parsers.parse('the agent runs the route "{ask}"'))
 def _route(agent: Agent, ask: str) -> None:
-    assert agent.intro is not None, "no intro(kind=…) to take the route from"
-    kinds = [agent.intro["kind"]] if "kind" in agent.intro else agent.intro["kinds"]
+    assert agent.intro is not None, "no intro(kinds=[…]) to take the route from"
+    kinds = agent.intro["kinds"]
     routes = {r["ask"]: r["call"] for kind in kinds for r in kind.get("routes", [])}
     assert ask in routes, f"no route {ask!r}: {list(routes)}"
     call = ast.parse(routes[ask], mode="eval").body

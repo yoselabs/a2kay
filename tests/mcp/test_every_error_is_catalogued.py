@@ -78,7 +78,7 @@ def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
         ("find", {"parent": "project/404"}, "not_found"),
         ("intro", {"bogus": 1}, "unknown_argument"),
         ("intro", {"view": "memory"}, "invalid_argument"),
-        ("intro", {"kind": "starship"}, "unknown_type"),
+        ("intro", {"kinds": ["starship"]}, "unknown_type"),
         ("feedback", {"situation": "x"}, "invalid_argument"),
     ]
 

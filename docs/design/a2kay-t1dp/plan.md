@@ -49,16 +49,18 @@ intro(
     view=None,
     plugin=None,
     group=None,
-    kind=None,
+    kinds=None,
     purpose=None,
     cursor=None,
 )
 ```
 
-`kind` accepts a string or a list, retaining batch contract discovery. The three
-selectors `view`, `plugin` and `kind` are mutually exclusive. No selector means
-`view="overview"`. `group` requires `plugin`; `purpose` selects reading or writing
-for plugin/kind requests and defaults to reading when omitted there. A supplied
+`kinds` accepts a nonempty array of canonical names, including a singleton. Explicit
+contracts always return a `kinds` array in request order. Singular `kind` is retired
+without an alias or scalar coercion. The three
+selectors `view`, `plugin` and `kinds` are mutually exclusive. No selector means
+`view="overview"`. `group` requires `plugin`; `purpose` selects reading, writing or both
+for plugin/kinds requests and defaults to reading when omitted there. A supplied
 purpose on a focused view is
 refused rather than ignored. A cursor continues exactly one request scope.
 
@@ -72,8 +74,9 @@ contract, not a combination of formatting switches.
 | `intro()` | Bounded plugin directory, short pending-ask notice when applicable, navigation and catalog revision |
 | `intro(plugin="healthcare", purpose="write")` | Plugin operating guidance and bounded groups or kind/aspect choices |
 | `intro(plugin="healthcare", group="laboratory", purpose="write")` | The selected declared branch and its next calls |
-| `intro(kind="healthcare.lab_result")` | Kind purpose, query routes, relevant filters and relationships |
-| `intro(kind="healthcare.lab_result", purpose="write")` | Complete applicable write contract and evidence requirements |
+| `intro(kinds=["lab_result"])` | Kind purpose, query routes, relevant filters and relationships |
+| `intro(kinds=["lab_result"], purpose="write")` | Complete applicable write contract and evidence requirements |
+| `intro(kinds=["project", "decision"], purpose="both")` | Exact selected query/write union, with common definitions and rules once |
 | `intro(view="asks")` | A bounded list of pending questions and their existing supported actions |
 | `intro(view="stats")` | Existing explicit graph/knowledge-base statistics |
 | `intro(view="user")` | Owner context on explicit request |
@@ -114,12 +117,16 @@ manifest appear in an explicit owner-defined branch. They must not disappear
 because a loader currently reads only bundled manifests. Groups organize
 discovery; they do not change entity identity, ownership or storage placement.
 
-A read contract contains useful routes, filter values/classes and declared
-relationships. It does not teach inherited writing fields or storage layout.
+A read contract contains actual supported query predicates/operators, routes,
+filter values/classes and relationships. The query compiler defines query support;
+writable fields are not a substitute. It does not teach inherited writing fields or storage layout.
 A write contract contains all required fields, conditions, anchors, body rules,
 identity/parent requirements, applicable aspects, attachment rules and scoped
 guidance. It includes applicable plugin/global guidance when accessed directly.
-It cannot depend on the caller having read the overview first.
+It cannot depend on the caller having read the overview first. Both is the exact
+semantic union of the selected read/write contracts, without expanding unrelated
+kinds, focused views or personal content. Write guidance includes identity/basic
+lookup without presenting it as an arbitrary query contract.
 
 Share common rules once in multi-kind responses. Preserve each kind's specific
 rules. A schema projection must be derived from the same definitions as actual
@@ -198,6 +205,9 @@ slice at a time, with the relevant failing public scenario before its code.
    rules, specialization/aspect guidance and deduplicated multi-kind contracts.
 4. `a2kay-t1dp.4`: complete catalog revisions/cursor handling, resource parity and broad
    cross-surface regression coverage; clear the entire quality gate.
+5. `a2kay-t1dp.5`: the owner-approved API refinement uses list-only `kinds` and stable array
+   results, adds exact scoped `both`, derives query disclosure from the compiler and bounds
+   every mode. Update all callers and generated navigation; preserve .1-.4 as completed work.
 
 Slices may be adjusted to keep a green public surface at each landing. Changes
 to shared source files are serialized in the Pixie session. Before changing a

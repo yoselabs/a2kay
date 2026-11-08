@@ -1,7 +1,7 @@
 ---
 id: 0057
 title: The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated
-statement: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kind=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
+statement: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kinds=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
 concerns: [server]
 status: accepted
 decided_by: agent
@@ -14,7 +14,7 @@ updated: 2026-11-08
 
 The first real filing job (a2kay-6x01, 460 calls) spent most of its read bytes on discovery: finds of 6-25 KB carried a
 few hundred useful bytes (ref, title, status), every question's cursor was 1.1-1.5 KB and was paid again on every page,
-and learning five kinds meant five `intro(kind=…)` calls that each repeated the eight fields every kind inherits from
+and learning five kinds meant five `intro(kinds=[…])` calls that each repeated the eight fields every kind inherits from
 `base` and the attach shape. The tool list itself sits at its 12,288 B budget, so every new argument has to pay for itself.
 
 ## Decision
@@ -28,7 +28,8 @@ and learning five kinds meant five `intro(kind=…)` calls that each repeated th
    `lines`, `chars`) and an `outline` of every section, its line parts when it has no heading. Its version ends `~part`,
    as after one section: the caller has not seen the body, so the version cannot carry a whole-body write. A digest
    with `section` or `aspect` is refused (`invalid_argument`, `argument: digest`).
-3. **`intro(kind=[…])`** returns `kinds`, one structure per name in its order; a string keeps returning `kind`.
+3. **`intro(kinds=[…])`** returns `kinds`, one structure per name in its order, including a singleton.
+   ADR 0068's later refinement retires the scalar selector without an alias.
    Identical field definitions are returned once, with per-kind indexes into `shared_fields`; all constraints survive.
    Related-kind identifiers remain in each contract; their discovery prose is read on their own cards.
    The old `omit_base` and `brief` switches are retired by ADR 0068.
@@ -37,7 +38,7 @@ and learning five kinds meant five `intro(kind=…)` calls that each repeated th
 
 ## Options not taken
 
-- A separate `kinds` argument, as the bead spelled it: one more argument in a tool list with no room, and a "both given"
+- Originally rejected: a separate `kinds` argument alongside `kind`, adding a "both given"
   refusal to write. `find(type=…)` already takes a string or a list; `kind` does the same.
 - Keeping a question's head server-side behind a short cursor token: 30 bytes instead of 200, but a restart or an
   eviction loses it, and the page after would either rerank (the duplicate-and-drop bug a2kay-t053 fixed) or refuse the
@@ -58,3 +59,7 @@ and learning five kinds meant five `intro(kind=…)` calls that each repeated th
 
 - 2026-10-18: accepted by the agent implementing a2kay-6x01.5, for the owner to review; the bead spelled a separate
   `kinds` argument, taken as a list in `kind` for the tool-list budget.
+
+The owner-approved a2kay-t1dp.5 refinement (ADR 0068) replaces the old selector entirely
+with nonempty `kinds` arrays and stable array results. The original rejection of a second
+argument does not apply: there is one selector and no compatibility alias.

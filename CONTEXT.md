@@ -144,7 +144,7 @@ attach folders, UTF-8 text up to 2 MiB. _Avoid_: "upload" (nothing crosses the w
 
 ### guidance
 **How an entity of a kind is usually written** — a decision's Y-statement, a project's
-sections. Code: `EntityType.guidance`, returned by `intro(kind=…, purpose="write")` and `ontology.describe`, never
+sections. Code: `EntityType.guidance`, returned by `intro(kinds=[…], purpose="write")` and `ontology.describe`, never
 written into an entity. A kind has no template (kinds-without-templates): advice is its guidance, a starting
 value is a field's `default`, which the graph records when the entity leaves the field out.
 
@@ -740,8 +740,10 @@ that an EntityType is itself well-formed.
 kinds, [aspects](#aspect), guidance, jobs, importers and screens. An agent discovers by plugin:
 `intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. Plugin metadata may
 declare `read_guidance` and `write_guidance`; shared `guidance` is part of writing. Kind requests
-default to reading filters/relationships/routes; `purpose="write"` returns constraints, plugin guidance
-and global/scoped rules. `complete: false` requires following `next_call` before a write. A kind is named
+use nonempty canonical `kinds` arrays, including a singleton, and default to reading actual query
+filters/operators/relationships/routes. `purpose="write"` returns constraints, plugin guidance and
+global/scoped rules; `purpose="both"` is their exact union for only the requested kinds. Singular
+`kind` has no alias or scalar coercion. Query support comes from the query compiler, not writable fields. `complete: false` requires following `next_call` before a write. A kind is named
 `plugin.kind` (`crm.contact`); two plugins with one name are refused, and a plugin whose required
 plugins are missing does not install. A plugin is `bootstrap/plugins/<name>/plugin.yml`
 (`name`, `description`, `extends`, `requires`, `kinds`); the vault records the installed ones in
@@ -827,10 +829,13 @@ verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph que
 The lean forms of the three discovery reads, for an agent that needs only to know what is there
 (ADR 0057): `find(rows="compact")` rows are `ref`, `title` and `status` (and the `fields` asked for);
 `read(ref, digest=true)` describes the body (`digest`: `sha256` of its UTF-8, `lines`, `chars`) and
-outlines it instead of sending it, with a `~part` version. `intro(kind=[…])` returns several kinds as
-`kinds`: identical field definitions are shared once, and each kind's `shared_fields` indexes those
-definitions. Required conditions and permitted relative identifiers remain; repeated relatives' discovery
-prose is available on their own cards. Continuation calls use typed `{tool, args}` navigation records;
+outlines it instead of sending it, with a `~part` version. `intro(kinds=[…])` returns several kinds as
+`kinds`, even for a singleton: identical write definitions appear once in `shared_fields`, and each
+card's `shared_fields` indexes those definitions. Query definitions appear once in `shared_queries`,
+referenced by each card's `shared_filters` and `shared_relationships`. Required conditions and permitted
+relative identifiers remain. Read/both preserve relatives' discovery prose; writing needs their ids.
+Every mode keeps the single/batch response ceilings and explicitly refuses an oversized contract or
+returns `complete: false` with an executable continuation; it never silently omits rules. Continuation calls use typed `{tool, args}` navigation records;
 these are public call arguments, never internal router storage. The retired formatting switches are refused. A
 cursor is deflated: a question's cursor carries its ranked head.
 
@@ -852,7 +857,7 @@ one string, `status=active · horizon=bounded · part_of=project/12`, from the i
 
 ### lifecycle class
 An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find(where={"status":
-"@open"})` matches a class; a kind's `routes` (shown by `intro(kind=…)`) use it.
+"@open"})` matches a class; a kind's `routes` (shown by `intro(kinds=[…])`) use it.
 
 ---
 

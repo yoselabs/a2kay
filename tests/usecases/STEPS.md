@@ -171,7 +171,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a local file "{name}" containing:` + docstring | implemented | a file on the agent's desk (same host) |
 | `the agent has read "{ref}"` | implemented | the agent remembers that version of `ref` |
 | `someone else retitles "{ref}" to "{title}"` | implemented | a concurrent write from another session |
-| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed. With no `body` and no `attach`, a kind whose `intro(kind=…)` says `body.policy: expected` gets the body `Notes on <title>.` |
+| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed. With no `body` and no `attach`, a kind whose `intro(kinds=[…])` says `body.policy: expected` gets the body `Notes on <title>.` |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
 | `a fresh vault served over MCP with the test plugin "{plugin}"` | implemented | the fresh vault with a test-only plugin (`tests/fixture_plugins/<plugin>`) installed before the server opens: `crm` adds `crm.stage` and `crm.last_contact` to a person as the aspect `crm.contact` |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
@@ -233,7 +233,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent attaches "{name}" to "{ref}" with the version it read` | implemented | the same, using the remembered version (may be refused) |
 | `the agent reads attachment "{name}" of "{ref}" as text` | implemented | `attachment` with `format: text` |
 | `the local file "{name}" now contains:` + docstring | implemented | rewrites a desk file |
-| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro(kind=…)` result (an MCP spelling: `find(…)`) |
+| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro(kinds=[…])` result (an MCP spelling: `find(…)`) |
 | `the agent reads "{ref}"` | implemented | `read` of `ref` (may be refused); remembers its version |
 | `the agent reads resource "{uri}"` | implemented | MCP `resources/read`; the result is `{"text": ...}`, a failure is the refusal |
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
@@ -313,3 +313,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `all "{count}" entries of the "{view}" view are reachable without repetition` | implemented | follows exact next calls for bounded asks/skills pages and checks complete unique coverage |
 | `the agent follows the intro continuation with:` + JSON | implemented | invokes the exact returned call with the stated scope overrides, including refused cursor attempts |
 | `the agent follows the discovery choice "{name}"` | implemented | invokes that card's exact typed next call; used for group and kind navigation |
+
+| `the owner registers a fictional kind with "{count}" queryable fields` | implemented | registers a deterministic wide fictional schema in the throwaway vault |
+| `the combined intro is exactly the requested read and write disclosure for:` + JSON | implemented | compares the selected combined contracts with one read and one write call, expanding scoped shared definitions and checking exact union and deduplication |

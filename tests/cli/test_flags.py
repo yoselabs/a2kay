@@ -26,7 +26,7 @@ async def _find(
 async def _read(*, ref: str, digest: bool = False) -> Any: ...
 
 
-async def _intro(*, kind: str | list[str] | None = None, purpose: str | None = None) -> Any: ...
+async def _intro(*, kinds: list[str] | None = None, purpose: str | None = None) -> Any: ...
 
 
 async def _feedback(*, friction: str, kind: str = "ux") -> Any: ...
@@ -53,9 +53,9 @@ _CASES: list[tuple[str, list[Any], list[str], list[str]]] = [
     ("an unknown name=value is a bare word", _FIND, ["nosuch=1"], ["--text=nosuch=1"]),
     ("a bare ref, a switch", _READ, ["project/7", "--digest"], ["--digest", "--ref=project/7"]),
     ("ref=, digest=true", _READ, ["ref=project/7", "digest=true"], ["--ref=project/7", "--digest"]),
-    ("a bare kind", _INTRO, ["decision"], ["--kind=decision"]),
-    ("a bare kind list", _INTRO, ["decision,option"], ['--kind=["decision", "option"]']),
-    ("an explicit purpose", _INTRO, ["kind=decision", "purpose=write"], ["--kind=decision", "--purpose=write"]),
+    ("a bare word is not coerced to kinds", _INTRO, ["decision"], ["decision"]),
+    ("a comma list is not coerced to kinds", _INTRO, ["decision,option"], ["decision,option"]),
+    ("an explicit purpose", _INTRO, ['kinds=["decision"]', "purpose=write"], ['--kinds=["decision"]', "--purpose=write"]),
     ("a verb with a required flag takes no bare word", _FEEDBACK, ["slow"], ["slow"]),
 ]
 

@@ -70,7 +70,7 @@ _ESCAPED_QUOTE = re.compile(r'(?<!\\)\\"')
 NEAR_DUPLICATE = 0.6
 
 #: The five tests of an observation, in one line, for the refusals and warnings that apply them (a2kay-ba8o.52).
-#: The whole rule is in ``intro(kind="observation")``.
+#: The whole rule is in ``intro(kinds=["observation"])``.
 OBSERVATION_RULE = "observation tests, in order: act (who said, did or measured what, when), task, one point, new, bears; see intro"
 
 

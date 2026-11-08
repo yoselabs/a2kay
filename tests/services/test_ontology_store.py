@@ -395,6 +395,16 @@ def test_registering_a_kind_whose_field_clashes_is_refused_and_writes_nothing(tm
         ({"type": "project", "where": {"phase": "x"}}, "find", "phase"),
         ({"type": "project", "where": {"status": "@open"}}, "find", "@open"),
         ({"type": "project"}, "create", "not a read verb"),
+        ({"kinds": ["project"], "purpose": "both"}, "intro", None),
+        ({"kind": "project"}, "intro", "singular kind"),
+        ({"kinds": "project"}, "intro", "nonempty array"),
+        ({"kinds": []}, "intro", "nonempty array"),
+        ({"kinds": ["ghost"]}, "intro", "canonical registered"),
+        ({"kinds": ["project"], "view": "stats"}, "intro", "mutually exclusive"),
+        ({"group": "work"}, "intro", "requires plugin"),
+        ({"view": "stats", "purpose": "both"}, "intro", "purpose requires"),
+        ({"kinds": ["project"], "purpose": []}, "intro", "purpose requires"),
+        ({"kinds": ["project"], "purpose": {"read": True}}, "intro", "purpose requires"),
     ],
 )
 def test_a_route_naming_what_the_ontology_lacks_is_a_load_finding(

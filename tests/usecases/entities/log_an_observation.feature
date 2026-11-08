@@ -285,11 +285,11 @@ Feature: Log an observation
       """
     When the agent calls "intro" with:
       """
-      {"kind": "observation", "purpose": "write"}
+      {"kinds": ["observation"], "purpose": "write"}
       """
     Then the result matches:
       """
-      {"kind": {"fields": [{"name": "attributed_to", "set": true}]}}
+      {"kinds": [{"fields": [{"name": "attributed_to", "set": true}]}]}
       """
     When the agent calls "update" with:
       """
@@ -635,11 +635,11 @@ Feature: Log an observation
   Scenario Outline: intro names the excerpt fields of every kind that enforces them, with the shape of an excerpt and the reasons
     When the agent calls "intro" with:
       """
-      {"kind": "<kind>", "purpose": "write"}
+      {"kinds": ["<kind>"], "purpose": "write"}
       """
     Then the result matches:
       """
-      {"kind": {"fields": [{"name": "excerpts", "fields": [{"name": "record"}, {"name": "at"}, {"name": "quote"}]}, {"name": "no_excerpt", "enum": ["not_quotable", "translated", "paraphrased", "source_unavailable"]}]}}
+      {"kinds": [{"fields": [{"name": "excerpts", "fields": [{"name": "record"}, {"name": "at"}, {"name": "quote"}]}, {"name": "no_excerpt", "enum": ["not_quotable", "translated", "paraphrased", "source_unavailable"]}]}]}
       """
 
     Examples:

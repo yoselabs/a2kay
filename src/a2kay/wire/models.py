@@ -82,7 +82,7 @@ class TypeDescription(BaseModel):
     root_pattern: str | None = None
     # Declared file shape (shape-and-convert): "leaf" | "container".
     shape: str
-    # Every field, defined as `intro(kind=…)` defines it (ontology-engine): nothing dropped.
+    # Every field, defined as `intro(kinds=[…])` defines it (ontology-engine): nothing dropped.
     fields: list[KindField] = []
     time: list[str] = []
     summary: list[str] = []
@@ -1182,7 +1182,7 @@ class TypeLine(_Lean):
 
     L0 answers the question a cold agent has at connect time — *which kind do I reach
     for* — with its name, its ``when_to_use`` trigger and its count. The write-time
-    structure is L1-only (``detail=True``); one kind's fields are ``intro(kind=…)``.
+    structure is L1-only (``detail=True``); one kind's fields are ``intro(kinds=[…])``.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("structure", "items")
@@ -1224,7 +1224,7 @@ class StatsSection(BaseModel):
 
 
 class KindField(_Lean):
-    """One field of a kind as ``intro(kind=…)`` shows it.
+    """One field of a kind as ``intro(kinds=[…])`` shows it.
 
     A link field's ``type`` spells the kinds it accepts; an inline kind shows as a field whose
     ``fields`` are the inline kind's own.
@@ -1296,17 +1296,20 @@ class KindBody(_Lean):
 
 
 class KindFilter(_Lean):
-    """A queryable declared field; enum classes and link targets come from validation definitions."""
+    """An actual query predicate: space-separated operators, enum values and applicable classes."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("enum", "classes")
+    _OMIT: ClassVar[tuple[str, ...]] = ("enum", "classes", "class_operators")
     name: str
     type: str
     enum: list[str] | None = None
     classes: dict[str, list[str]] | None = None
+    #: Operators for ordinary values; class operators apply only to @class values.
+    operators: str = "= !="
+    class_operators: str | None = None
 
 
 class KindStructure(_Lean):
-    """One kind's whole contract: what ``intro(kind=…)`` returns, every rule a write of it applies
+    """One kind's whole contract: what ``intro(kinds=[…])`` returns, every rule a write of it applies
     (ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
     sections whose heading is a field of the kind."""
 
@@ -1331,6 +1334,8 @@ class KindStructure(_Lean):
         "shared_fields",
         "filters",
         "relationships",
+        "shared_filters",
+        "shared_relationships",
     )
 
     kind: str
@@ -1358,6 +1363,9 @@ class KindStructure(_Lean):
     filters: list[KindFilter] | None = None
     relationships: list[KindFilter] | None = None
     #: Indexes into the response's shared field definitions; only these apply to this kind.
+    #: Indexes into IntroResult.shared_queries; these predicates apply to this kind.
+    shared_filters: list[int] | None = None
+    shared_relationships: list[int] | None = None
     shared_fields: list[int] | None = None
     parents: list[KindLink] | None = None
     children: list[KindLink] | None = None
@@ -1400,7 +1408,7 @@ class AsksSection(BaseModel):
 class ConstitutionSection(BaseModel):
     """The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).
 
-    The scoped rules are the write-time slice of `intro(kind=…)`; a2kay sends none of its own (ADR 0068).
+    The scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).
     """
 
     #: The installed plugins' rules (the kernel's brief), shipped with a2kay and always current.
@@ -1501,11 +1509,11 @@ class IntroResult(_Lean):
         "ontology",
         "stats",
         "asks",
-        "kind",
         "kinds",
         "build",
         "catalog",
         "shared_fields",
+        "shared_queries",
         "revision",
         "next_call",
         "purpose",
@@ -1515,18 +1523,20 @@ class IntroResult(_Lean):
     )
 
     catalog: CatalogPage | None = None
-    purpose: Literal["read", "write"] | None = None
+    purpose: Literal["read", "write", "both"] | None = None
     plugin_guidance: list[str] | None = None
     global_rules: str | None = None
     complete: bool | None = None
     shared_fields: list[KindField] | None = None
+    #: Shared query definitions, referenced by cards' shared_filters/shared_relationships indexes.
+    shared_queries: list[KindFilter] | None = None
     revision: str | None = None
     next_call: DiscoveryCall | None = None
     copilot: CopilotSection | None = None
     #: The code this server runs (``version+count.gsha``): a tool list older than the repo shows here (a2kay-p0h0.1).
     build: str | None = None
     user: UserSection | None = None
-    #: The kinds by group, names only: choosing one is ``intro(kind=…)``'s to explain.
+    #: The kinds by group, names only: choosing one is ``intro(kinds=[…])``'s to explain.
     groups: list[GroupLine] | None = None
     #: How to reach the parent a write files under: ``find`` it, never guess its ref.
     find_first: str | None = None
@@ -1537,9 +1547,8 @@ class IntroResult(_Lean):
     ontology: list[TypeLine] | None = None
     stats: StatsSection | None = None
     asks: AsksSection | None = None
-    kind: KindStructure | None = None
     #: Several kinds' structures, in the order ``intro(kinds=[…])`` named them.
-    kinds: list[KindStructure] | None = None
+    kinds: list[KindStructure] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 __all__ = [

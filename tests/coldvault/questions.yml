@@ -138,10 +138,10 @@ questions:
   - id: q26_fields_of_a_kind
     review: "What fields does an inbox item have?"
     ask: "What can I record on an inbox item?"
-    call: {tool: intro, args: {kind: inbox}}
+    call: {tool: intro, args: {kinds: [inbox], purpose: read}}
     expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
-    # base's three link fields (relations-vocabulary) ride on every kind's description, and since
-    # ADR 0052 every rule a write applies does too: id, placement, body, attach (1,927 B measured).
+    # This compact read disclosure pins valid filter fields/classes. Full write contracts
+    # have their own public scenarios and the unchanged 5,120-byte ceiling (ADR 0068).
     max_bytes: 2200
     needs: []
 

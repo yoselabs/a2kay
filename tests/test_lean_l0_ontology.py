@@ -5,7 +5,7 @@ times, because 75% of the manifest was the type menu: `ontology` (3675) plus
 `where_to_look` (1036) of 6291 chars, both enumerating the same 18 names.
 
 The principle: the L0 menu answers *which kind*. `shape` / `composition` are
-write-time structure, so they are L1; one kind's fields are `intro(kind=…)`. Where a
+write-time structure, so they are L1; one kind's fields are `intro(kinds=[…])`. Where a
 kind's files live left the manifest altogether (mcp-wire-v2): no `where_to_look`, no
 location on a type line.
 
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 # the kinds by group (names only), a find-first line, the kernel brief and a pointer. The ceiling is that size plus a
 # small margin (1,974 measured; about 1,300 of it is the engine's, the rest the owner's own profile and global);
 # the next growth must be paid for, not raised for. A rule that is only a kind's own rides in
-# `intro(kind=...)`; a vault's size must never move this number.
+# `intro(kinds=[...])`; a vault's size must never move this number.
 _CEILING = 2050
 
 
@@ -63,7 +63,7 @@ def test_directory_cards_are_navigation_only(tmp_path: Path) -> None:
 def test_structural_discovery_is_kind_local(tmp_path: Path) -> None:
     meta, _e = _setup(tmp_path)
     assert run(meta.intro()).catalog is not None
-    kind = run(meta.intro(purpose="read", kind="project")).kind
+    kind = run(meta.intro(purpose="read", kinds=["project"])).kinds[0]
     assert kind is not None and kind.children is not None
     assert "decision" in [child.kind for child in kind.children]
 

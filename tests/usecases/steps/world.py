@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from pytest_bdd import given, parsers, when
 from ruamel.yaml import YAML
 
-from a2kay.core.schema import EntityType, IdSpec
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from a2kay.services.search import chunk, embed
 from a2kay.services.search import index as search_index
@@ -272,3 +272,19 @@ def _discovery_skills(agent: Agent, count: str) -> None:
         path = agent.c.layout.skills_dir / f"skill{number:02}" / "SKILL.md"
         path.parent.mkdir(parents=True)
         path.write_text("---\ndescription: Sort fictional harbor notes.\n---\nSkill guidance.\n")
+
+
+@given(parsers.parse('the owner registers a fictional kind with "{count}" queryable fields'))
+def _wide_query_kind(agent: Agent, count: str) -> None:
+    agent.c.ontology.upsert(
+        EntityType(
+            name="catalog_record",
+            id=IdSpec(type="slug"),
+            shape="leaf",
+            file_pattern="FictionalRecords/{id}.md",
+            when_to_use="Fictional catalog records.",
+            fields=[
+                FieldSpec(name=f"field_{i}", type="string", enum=("fictional-a", "fictional-b", "fictional-c")) for i in range(int(count))
+            ],
+        )
+    )

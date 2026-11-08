@@ -133,7 +133,7 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     # Lean (a2kay-6x01.6): the one field's spec rides on the finding; the kind is named, never echoed whole.
     assert finding["spec"] == {"name": "arrived_at", "type": "datetime"}
     assert KindField.model_validate(finding["spec"]).required is False
-    assert (error["details"]["kind"], error["details"]["contract"]) == ("inbox", 'intro(kind="inbox", purpose="write")')
+    assert (error["details"]["kind"], error["details"]["contract"]) == ("inbox", 'intro(kinds=["inbox"], purpose="write")')
     assert w.inbox_text() == before
 
 

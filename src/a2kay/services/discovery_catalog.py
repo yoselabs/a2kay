@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.ontology_store import OntologyStore
 
-Purpose = Literal["read", "write"]
+Purpose = Literal["read", "write", "both"]
 PAGE_ROWS = 8
 PAGE_CHARS = 1400
 
@@ -71,8 +71,7 @@ class DiscoveryCatalog:
         remaining = [card for card in cards if after is None or card.key > after[1]]
         chosen = remaining[:PAGE_ROWS]
         metadata = self.metadata.get(plugin, PluginMetadata()) if plugin is not None else PluginMetadata()
-        guidance = (metadata.write_guidance or metadata.guidance) if purpose == "write" else metadata.read_guidance
-        guidance = guidance if plugin is not None else ""
+        guidance = "\n\n".join(metadata.guidance_for(purpose))
         page = CatalogPage(revision=self.revision, plugin=plugin, group=group, guidance=guidance or None, items=chosen, total=len(cards))
         while chosen:
             page.items = list(chosen)
@@ -124,7 +123,7 @@ class DiscoveryCatalog:
                     category="aspect",
                     about=a.guidance[:160],
                     applies_to=list(a.aspect_of),
-                    next=DiscoveryCall(args={"kind": list(a.aspect_of), "purpose": purpose}),
+                    next=DiscoveryCall(args={"kinds": list(a.aspect_of), "purpose": purpose}),
                 )
                 for a in aspects
             )
@@ -140,7 +139,7 @@ class DiscoveryCatalog:
     def _kind(self, name: str, purpose: Purpose) -> CatalogCard:
         kind = self.kinds[name]
         return CatalogCard(
-            name=name, category="kind", about=kind.when_to_use[:160], next=DiscoveryCall(args={"kind": name, "purpose": purpose})
+            name=name, category="kind", about=kind.when_to_use[:160], next=DiscoveryCall(args={"kinds": [name], "purpose": purpose})
         )
 
     def _group(self, name: str) -> str:

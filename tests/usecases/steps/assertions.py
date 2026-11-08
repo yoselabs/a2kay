@@ -291,3 +291,49 @@ def _view_pages(agent: Agent, count: str, view: str) -> None:
             break
         agent.ok(following["tool"], following["args"])
     assert len(seen) == int(count)
+
+
+def _expanded_kind_contracts(result: dict[str, Any]) -> list[dict[str, Any]]:
+    expanded = []
+    for source in result["kinds"]:
+        card = dict(source)
+        fields = [*card.get("fields", []), *[result["shared_fields"][i] for i in card.pop("shared_fields", [])]]
+        if fields:
+            card["fields"] = {field["name"]: field for field in fields}
+        for section in ("filters", "relationships"):
+            queries = [*card.get(section, []), *[result["shared_queries"][i] for i in card.pop(f"shared_{section}", [])]]
+            if queries:
+                card[section] = {query["name"]: query for query in queries}
+        for section in ("parents", "children"):
+            if section in card:
+                card[section] = {item["kind"]: item for item in card[section]}
+        expanded.append(card)
+    return expanded
+
+
+@then("the combined intro is exactly the requested read and write disclosure for:")
+def _exact_contract_union(agent: Agent, docstring: str) -> None:
+    kinds = json.loads(docstring)
+    combined = agent.last
+    assert combined["complete"] is True
+    assert [card["kind"] for card in combined["kinds"]] == kinds
+    assert not {"kind", "user", "stats", "catalog"} & combined.keys()
+    reading = agent.ok("intro", {"kinds": kinds, "purpose": "read"})
+    writing = agent.ok("intro", {"kinds": kinds, "purpose": "write"})
+    assert reading["complete"] is True and writing["complete"] is True
+    assert combined.get("global_rules") == writing.get("global_rules")
+    expected_guidance = set(reading.get("plugin_guidance", [])) | set(writing.get("plugin_guidance", []))
+    assert set(combined.get("plugin_guidance", [])) == expected_guidance
+    assert len(combined.get("plugin_guidance", [])) == len(expected_guidance)
+    for actual, read, write in zip(
+        _expanded_kind_contracts(combined), _expanded_kind_contracts(reading), _expanded_kind_contracts(writing), strict=True
+    ):
+        expected = write | read
+        for key in ("fields", "filters", "relationships", "parents", "children"):
+            if key in read or key in write:
+                expected[key] = {**write.get(key, {}), **read.get(key, {})}
+        assert actual == expected
+    for section in ("shared_fields", "shared_queries"):
+        definitions = [json.dumps(value, sort_keys=True) for value in combined.get(section, [])]
+        assert len(definitions) == len(set(definitions))
+    agent.last = combined

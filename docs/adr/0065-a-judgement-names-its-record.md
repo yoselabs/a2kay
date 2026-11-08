@@ -79,7 +79,7 @@ real cause, which may be the ontology, the API or the instructions, and is often
 ## History
 
 - 2026-10-20: accepted by the owner, strict on all four kinds (a2kay-6x01.9, a2kay-wl94.12, a2kay-wl94.6).
-- 2026-10-20: excerpts built (a2kay-6x01.9.2). `excerpt.record` is typed `link[any]`, the rule that it is one of `derived_from` carrying the kinds; `intro(kind=…)` no longer lists a link field's `targets` (its `type` spells them), which kept observation under its 5,120 B budget.
+- 2026-10-20: excerpts built (a2kay-6x01.9.2). `excerpt.record` is typed `link[any]`, the rule that it is one of `derived_from` carrying the kinds; `intro(kinds=[…])` no longer lists a link field's `targets` (its `type` spells them), which kept observation under its 5,120 B budget.
 - 2026-11-07: amended by the owner (a2kay-ba8o.23, .30, .31; proper fix over minimal, reversible, no data loss).
   Item 2: a `question` also stands on `blocks` or `positions` (a question with none of the four is still refused);
   `derived_from` and `source_lost` stay exclusive. The rule is declared once as `anchors: [...]` on each claim kind

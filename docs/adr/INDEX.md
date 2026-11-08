@@ -17,7 +17,7 @@ the file holds the reasons, the rejected options and the history.
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
-- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **Intro is a deterministic catalog and focused overview**: One intro exposes installed plugin/group/kind/aspect navigation, bounded overview and explicit views; read guidance and complete write contracts are separate; connection carries no personal context.
+- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **Intro is a deterministic catalog and focused overview**: One intro offers bounded discovery and explicit views; kinds arrays select read, write or their scoped union; connection carries no personal context.
 
 ## mcp-surface
 
@@ -68,7 +68,7 @@ the file holds the reasons, the rejected options and the history.
 ## server
 
 - [0044](0044-restarts-are-rare-clients-reconnect.md) **Restarts are rare, and clients reconnect**: A server restart ends every MCP session and clients reconnect; keep restarts rare (upgrades only) and under 15 s, and give Claude Code the token as a fixed header over direct HTTP.
-- [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kind=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
+- [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kinds=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
 - [0060](0060-find-degrades-partial-then-related-and-says-what-it-filtered.md) **find degrades through partial matches before meaning, and says what its filter left out**: find ranks entities holding most of a question's terms before meaning, names the kinds a where field left out, and echoes the call when total is 0.
 - [0066](0066-a2kay-runs-as-a-container.md) **a2kay runs as a container — one vault, one server, open behind a network**: A public image serves one vault; it clones into an empty volume, keeps models in a volume, says on /healthz what it waits for, and runs tokenless only when told the network is the boundary.
 

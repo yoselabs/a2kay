@@ -721,7 +721,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         """Change an entity; fields not named are kept. Needs `version` from `read` (CLI `--version`);
         a stale one is refused, `force` skips that. `fields` sets each value it names, replacing it whole (a list
         too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
-        (see `intro(kind=…, purpose="write")`) is sent in `fields` only with `replace=["its name"]`, which swaps it whole;
+        (see `intro(kinds=[…], purpose="write")`) is sent in `fields` only with `replace=["its name"]`, which swaps it whole;
         else `add` and `remove` change
         its members, shaped like `fields` (`add={"evidence": ["observation/12"]}`, nested for a set inside an object);
         remove applies first; the result's members lists each set after. `parent` moves it (ref and links stay).
@@ -1332,7 +1332,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         """A write refused for its fields leaves lean (self-correcting-errors, a2kay-6x01.6): each
         finding about a declared field carries that field's ``spec``, ``details.kind`` names the
         kind, and ``details.contract`` is the call that returns all of it. Never the whole kind: a refusal is
-        read on every retry, and the kind's structure is ``intro(kind=…)``'s, read once."""
+        read on every retry, and the kind's structure is ``intro(kinds=[…])``'s, read once."""
         try:
             yield
         except (ValidationFailedError, LinkTargetKindError) as exc:
@@ -1347,7 +1347,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                     spec = field_definition(declared[name], required_when=required_when(schema, name))
                     finding["spec"] = spec.model_dump(mode="json")
             exc.details["kind"] = kind
-            exc.details["contract"] = f'intro(kind="{kind}", purpose="write")'
+            exc.details["contract"] = f'intro(kinds=["{kind}"], purpose="write")'
             raise
 
     def _first_create(self, type_: str, fingerprint: str, supplied_id: str | None) -> CreateResult | None:

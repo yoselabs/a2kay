@@ -29,7 +29,7 @@ a rule. `--refresh-ontology constitution` could bring it, only by deleting the o
    file, even under `--force`. The file may be absent.
 3. **Both reach the agent explicitly, in order, apart.** `intro(view="constitution")` carries
    `plugin_rules` and `vault_rules` (their global bodies). Scoped bodies are write-time guidance;
-   `intro(kind=…, purpose="write")` and `ontology describe` expose the sections applicable to a kind's fields.
+   `intro(kinds=[…], purpose="write")` and `ontology describe` expose the sections applicable to a kind's fields.
    The overview does not implicitly send rule bodies (ADR 0068).
 4. **Migration, format 5.** `a2kay migrate` removes from the vault's `constitution.md` every block (paragraph, list
    item, HTML comment) whose text, whitespace collapsed, equals a block of a kernel constitution a2kay ever shipped,

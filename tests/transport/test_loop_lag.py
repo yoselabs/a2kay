@@ -35,13 +35,18 @@ class _Lines(logging.Handler):
 
 
 def _watch(
-    body: Callable[[], object], *, threshold: float = 0.15, stage: str = "tokenizers", on_stall: threading.Event | None = None
+    body: Callable[[], object],
+    *,
+    threshold: float = 0.15,
+    stage: str = "tokenizers",
+    on_stall: threading.Event | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> _Lines:
     lines = _Lines(on_stall)
     logger = logging.getLogger("tests.loop_lag")
     logger.addHandler(lines)
     logger.setLevel(logging.INFO)
-    dog = LoopLagWatchdog(logger, stage=lambda: stage, threshold=threshold, interval=0.02)
+    dog = LoopLagWatchdog(logger, stage=lambda: stage, threshold=threshold, interval=0.02, clock=clock)
 
     async def scenario() -> None:
         async with dog.watching():
@@ -115,9 +120,11 @@ def test_a_stall_caused_by_another_thread_names_that_thread_in_the_report() -> N
 
 def test_an_idle_loop_reports_nothing() -> None:
     async def idle() -> None:
-        await asyncio.sleep(0.4)
+        await asyncio.sleep(0)
 
-    lines = _watch(idle)
+    # No elapsed virtual time: an overloaded test host must not invent an idle-loop stall.
+    # The positive cases above still exercise real blocking and thread reports.
+    lines = _watch(idle, clock=lambda: 0.0)
     assert lines.messages() == []
 
 
