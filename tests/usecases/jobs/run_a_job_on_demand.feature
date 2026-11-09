@@ -30,7 +30,7 @@ Feature: Run a job on demand and see its outcome
       """
     And a fake "claude" on the path that exits 0
       """
-      {"result": "A fictional summary."}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
       """
     And the owner runs "a2kay admin trust_vault"
     When the owner runs "a2kay admin run_job --name model-probe"
@@ -64,7 +64,7 @@ Feature: Run a job on demand and see its outcome
       """
     And a fake "claude" on the path that exits <provider_exit>
       """
-      {"result": "A fictional summary."}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
       """
     And the owner runs "a2kay admin trust_vault"
     And <runtime>
@@ -238,7 +238,7 @@ Feature: Run a job on demand and see its outcome
       """
     And a fake "claude" on the path that exits 0
       """
-      {"result": "A fictional summary."}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
       """
     When the owner runs "a2kay admin run_job --name model-probe"
     Then the last run of "model-probe" field "status" is "success"

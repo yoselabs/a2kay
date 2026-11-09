@@ -30,7 +30,7 @@ Feature: Turn pending call transcripts into reviewable minutes
   Scenario: A transcript becomes candidates and owner confirmation creates exactly one sourced task
     Given a fake "claude" on the path that exits 0
       """
-      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\nA tide report is needed.\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\nA tide report is needed.\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -84,7 +84,7 @@ Feature: Turn pending call transcripts into reviewable minutes
   Scenario: Invalid generated action lines are reported and leave the call pending
     Given a fake "claude" on the path that exits 0
       """
-      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nSend the tide report without an owner.\n\n## Key facts\n_(none)_\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nSend the tide report without an owner.\n\n## Key facts\n_(none)_\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -125,7 +125,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     And a fake "claude" on the path that exits 0
       """
-      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -149,7 +149,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     And a fake "claude" on the path that exits 0
       """
-      {"result": "This must not replace authored minutes."}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "This must not replace authored minutes."}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -166,7 +166,7 @@ Feature: Turn pending call transcripts into reviewable minutes
   Scenario: A scheduled backstop catches a missed creation event and does not regenerate completed minutes
     Given a fake "claude" on the path that exits 0
       """
-      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
       """
     When the server stops
     Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
@@ -196,7 +196,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     And a fake "claude" on the path that exits 0
       """
-      {"result": "This must not replace the source."}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "This must not replace the source."}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -217,7 +217,7 @@ Feature: Turn pending call transcripts into reviewable minutes
   Scenario: A repeated failed draft remains visible after another successful model completion
     Given a fake "claude" on the path that exits 0
       """
-      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nA malformed candidate.\n\n## Key facts\n_(none)_\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nA malformed candidate.\n\n## Key facts\n_(none)_\n"}
       """
     When the server stops
     Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
