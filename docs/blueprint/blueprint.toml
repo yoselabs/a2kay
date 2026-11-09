@@ -80,3 +80,10 @@ code = "not-supported"
 reason = "onnxruntime has no wheel for CPython 3.15; uv tool install picked 3.15 and failed to resolve"
 decided_by = "owner"
 expires = 2027-01-29
+
+# Owner decision 2026-11-09: the complete local gate and pre-push hook are the release gate.
+[[override]]
+id = "gate.ci"
+reason = "hosted pipelines retired; full local just check and hooks remain mandatory"
+decided_by = "owner"
+adr = "0079"

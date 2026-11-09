@@ -1,12 +1,12 @@
 # Blueprint: stack/python-uv (Stack-specific)
 
-Written by `blueprint check --write` on 2026-10-12; rewritten on every run.
+Written by `blueprint check --write` on 2026-11-09; rewritten on every run.
 
-kind: application · stacks: python-uv (from pyproject.toml, uv.lock) · surfaces: cli, mcp-server, http-server · traits: stores-data, llm-backed · tracker: beads · checkpoint set: `d7b94b9e55c0`
+kind: application · stacks: python-uv (from pyproject.toml, uv.lock), compose (from compose.yml), dockerfile (from Dockerfile) · surfaces: cli, mcp-server, http-server · traits: stores-data, llm-backed · tracker: beads · checkpoint set: `e93599a25bdc`
 
-engine: shelf `c91558c46` · blueprint 0.1.0
+engine: blueprint 0.1.0
 
-concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents · not run: none · audit-only checkpoints included
+concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents · not run: none · audit-only checkpoints not run (12)
 
 ## Overrides
 
@@ -14,6 +14,9 @@ concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents ·
 - `detection` scope `packaging/macos/build_app.sh`: macOS-only tool the owner runs by hand; nothing in the gate can execute it · decided by owner · until 2027-04-12
 - `detection` scope `scripts/mac-update.sh`: macOS-only tool the owner runs by hand; nothing in the gate can execute it · decided by owner · until 2027-04-12
 - `stack.python-uv.cli-parse` scope `src/a2kay/cli/verbs.py`: a pre-parser for the global options only; the rest goes to the verbs' strict parse_args · decided by agent · until 2027-04-12
+- `stack.python-uv.cli-parse` scope `src/a2kay/cli/fast.py`: a pre-parser for the global options only; the rest goes to the verb's strict parse_args, or to the full CLI · decided by agent · until 2027-04-12
+- `stack.python-uv.python-range` (whole checkpoint): onnxruntime has no wheel for CPython 3.15; uv tool install picked 3.15 and failed to resolve · decided by owner · until 2027-01-29
+- `gate.ci` (whole checkpoint): hosted pipelines retired; full local just check and hooks remain mandatory · decided by owner · by ADR 0079
 
 | | checkpoint | set up | working | evidence | remediation | fixed by |
 |---|---|---|---|---|---|---|
@@ -30,11 +33,10 @@ concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents ·
 | ✅ | `stack.python-uv.hooks` | yes | yes | prek runs ruff check and ruff format --check on staged Python files | - | - |
 | ✅ | `stack.python-uv.agent-guidance` | yes | yes | docs/agents/python.md: tools per role, placement, naming, comments, traps | - | - |
 | ✅ | `stack.python-uv.python-pin` | yes | yes | .python-version 3.12 | - | - |
-| ✅ | `stack.python-uv.python-range` | yes | yes | .: >=3.12 | - | - |
+| ✅ | `stack.python-uv.python-range` | yes | no | override not-supported until 2027-01-29, decided by owner: onnxruntime has no wheel for CPython 3.15; uv tool install picked 3.15 and failed to resolve (saw: upper bound on requires-python: . (>=3.12,<3.15)) | drop the cap: ">=X.Y" only; a cap blocks installs on new Pythons | agent |
 | ✅ | `stack.python-uv.python-range-tested` | yes | yes | every lower bound is the pin 3.12 or has a CI run | - | - |
-| ✅ | `stack.python-uv.python-ci` | yes | yes | CI takes Python from .python-version through uv | - | - |
+| ✅ | `stack.python-uv.python-ci` | yes | yes | no .github/workflows; nothing to read the pin | - | - |
 | ✅ | `stack.python-uv.uv-version` | yes | yes | pyproject.toml: required-version >=0.13.0 | - | - |
 | ✅ | `stack.python-uv.uv-ci` | yes | yes | no setup-uv step and no image copies uv; a mise-action CI installs the mise.toml pin | - | - |
-| ✅ | `stack.python-uv.cli-parse` | yes | yes | no parse_known_args or add_help=False outside tests, or each one excused by an [[override]]: src/a2kay/cli/verbs.py:236 by override (a pre-parser for the global options only; the rest goes to the verbs' strict parse_args); src/a2kay/cli/verbs.py:238 by override (a pre-parser for the global options only; the rest goes to the verbs' strict parse_args) | - | - |
-| ✅ | `stack.python-uv.cli-help-tested` | yes | yes | 1 console script(s) and 5 directly run script(s), each run with --help by a test | - | - |
-| - | `stack.python-uv.uv-tool` | - | - | a2kay is not installed as a uv tool on this machine | - | - |
+| ✅ | `stack.python-uv.cli-parse` | yes | yes | no parse_known_args or add_help=False outside tests, or each one excused by an [[override]]: src/a2kay/cli/fast.py:64 by override (a pre-parser for the global options only; the rest goes to the verb's strict parse_args, or to the full CLI); src/a2kay/cli/fast.py:66 by override (a pre-parser for the global options only; the rest goes to the verb's strict parse_args, or to the full CLI); src/a2kay/cli/verbs.py:186 by override (a pre-parser for the global options only; the rest goes to the verbs' strict parse_args); src/a2kay/cli/verbs.py:188 by override (a pre-parser for the global options only; the rest goes to the verbs' strict parse_args) | - | - |
+| ✅ | `stack.python-uv.cli-help-tested` | yes | yes | 1 console script(s) and 14 directly run script(s), each run with --help by a test | - | - |

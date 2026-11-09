@@ -13,7 +13,8 @@ uv run just check    # beads-lint secrets scripts images guard preset blueprint 
 
 `just check` runs every step at once on the host, the suite across every core, and prints one timing
 line (~2 min on the 8-core dev box, the suite being nearly all of it). There is no container and no
-other mode: the dev box, CI and a laptop run the same command the same way.
+other mode: the dev box and a laptop run the same command the same way. Hosted pipelines are retired
+(ADR 0079); the full local gate and push hooks remain mandatory.
 
 While iterating, `just test-fast` runs the same suite without coverage and passes any pytest
 arguments on (`just test-fast tests/usecases`, `just test-fast -n0 <file>`). It is the inner loop,
