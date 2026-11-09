@@ -71,7 +71,7 @@ the file holds the reasons, the rejected options and the history.
 - [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kinds=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
 - [0060](0060-find-degrades-partial-then-related-and-says-what-it-filtered.md) **find degrades through partial matches before meaning, and says what its filter left out**: find ranks entities holding most of a question's terms before meaning, names the kinds a where field left out, and echoes the call when total is 0.
 - [0066](0066-a2kay-runs-as-a-container.md) **a2kay runs as a container — one vault, one server, open behind a network**: A public image serves one vault; it clones into an empty volume, keeps models in a volume, says on /healthz what it waits for, and runs tokenless only when told the network is the boundary.
-- [0078](0078-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md) **The web UI is a read-only, owner-only surface over the same verbs**: a2kay ships its own light web UI, served by its server to the owner on a local address, calling only the existing verbs read-only in v1; Obsidian is a supported way to read the vault, never bundled, and its links not resolving is accepted.
+- [0078](0078-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md) **The web UI is a read-only, owner-only surface over the same verbs**: a2kay's own light web UI, served to the owner on a local address, calls only the existing read verbs and is read-only in v1; Obsidian reads the vault but is never bundled.
 
 ## storage
 

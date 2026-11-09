@@ -41,7 +41,7 @@ from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import VaultFormatError
 from a2kay.mcp.resources import register_entity_resources
-from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components
+from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components, owner_api
 from a2kay.services.discovery import connect_pitch
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
@@ -58,6 +58,7 @@ from a2kay.transport import preimport
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
+from a2kay.transport.owner_api import OwnerApi
 from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.server_token import (
@@ -510,7 +511,7 @@ class HttpServer:
                 # The serve lifespan: boot recovery of the history, the spoke, the services.
                 with self.readiness.stage("recovering", "committing what the last run left, starting the services"):
                     await running.enter_async_context(http.lifespan(http))
-                app = ResponseOnceMiddleware(http)
+                app = ResponseOnceMiddleware(OwnerApi(http, *owner_api(c)))
                 publish(ServerTokenMiddleware(app, resolve_server_token(c.layout)) if self._mode == "token" else app)
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):

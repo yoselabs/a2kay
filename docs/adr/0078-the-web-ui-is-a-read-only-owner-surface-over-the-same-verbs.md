@@ -1,7 +1,7 @@
 ---
 id: 0078
 title: The web UI is a read-only, owner-only surface over the same verbs
-statement: a2kay ships its own light web UI, served by its server to the owner on a local address, calling only the existing verbs read-only in v1; Obsidian is a supported way to read the vault, never bundled, and its links not resolving is accepted.
+statement: a2kay's own light web UI, served to the owner on a local address, calls only the existing read verbs and is read-only in v1; Obsidian reads the vault but is never bundled.
 concerns: [server]
 status: accepted
 decided_by: owner
