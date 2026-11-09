@@ -158,8 +158,10 @@ def test_a2kay_sync_without_a_server_syncs_itself_and_exits_non_zero_on_a_confli
     assert "a2kay sync" in result["hint"]
 
 
-def test_the_history_verbs_are_on_no_network_surface(tmp_path: Path) -> None:
+def test_the_history_verbs_that_write_are_on_no_network_surface(tmp_path: Path) -> None:
+    # `history_status` only reads and is on the owner API's surface (ADR 0078); a push and a sync reach the remote.
     c, _ = _vault_with_remote(tmp_path, "hist-surfaces")
-    for verb in (c.admin_router.history_status, c.admin_router.history_push, c.admin_router.sync):
+    for verb in (c.admin_router.history_push, c.admin_router.sync):
         marker = getattr(verb, VERB_MARKER_ATTR)
         assert tuple(marker.expose) == ("cli",)
+    assert getattr(c.admin_router.history_status, VERB_MARKER_ATTR).hints.read_only

@@ -419,7 +419,7 @@ class GraphRouter(verb.Router):
                 results.append(_refusal(exc))
         return FindBatchResult(results=results)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_SPOKE)
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and
@@ -529,7 +529,7 @@ class GraphRouter(verb.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_SPOKE)
     @audited("graph.doctor")
     async def doctor(self) -> ValidateVaultReport:
         """Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).

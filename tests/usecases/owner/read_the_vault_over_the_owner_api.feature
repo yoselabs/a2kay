@@ -59,3 +59,19 @@ Feature: Read the vault over the server's owner API
     And the result field "total" is "2"
     And the result field "items.*.title" is "Chase the buoys, Send the tide report"
     And the result field "items.0.fields.conversation" is "conversation/2026-10-09_12-00-00Z"
+
+  Scenario Outline: The problems dashboard reads <verb> over the API
+    When the owner's browser asks for "<verb>" over the server's API with the token:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "<field>" is "<value>"
+
+    Examples:
+      | verb                 | field            | value     |
+      | admin_health         | vault_writable   | true      |
+      | admin_instance_info  | node_count       | 1         |
+      | admin_history_status | history.state    | untracked |
+      | graph_validate_vault | summary.broken_ref | 0       |
+      | graph_doctor         | summary.broken_ref | 0       |
