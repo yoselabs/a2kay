@@ -86,3 +86,15 @@ def test_the_prompt_keeps_a_due_date_last_and_never_inferred() -> None:
 def test_the_prompt_keeps_the_action_items_section_to_item_lines() -> None:
     """A 2026-11-09 batch lost a call's minutes to an intro line the model copied under Action items."""
     assert "nothing else in that section" in _INSTRUCTIONS
+
+
+def test_a_long_call_within_the_bound_is_sent_whole() -> None:
+    """Calls of 90-250 KB were refused on 2026-11-09 though a model's context holds them."""
+    ctx, held = _call({"a.v3.md": "x" * 150_000}, {})
+    assert _sent(_prompt(ctx, held)) == ["x" * 150_000]
+
+
+def test_a_call_over_the_bound_is_refused_not_truncated() -> None:
+    ctx, held = _call({"a.v3.md": "x" * 260_000}, {})
+    with pytest.raises(InvalidArgumentError, match="prompt bound"):
+        _prompt(ctx, held)
