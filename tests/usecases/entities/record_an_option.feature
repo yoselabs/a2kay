@@ -14,14 +14,14 @@ Feature: Record an option the team weighed
   Scenario: The agent reads the option's contract, then writes an option with its body
     When the agent calls "intro" with:
       """
-      {"kind": "option"}
+      {"kinds": ["option"], "purpose": "write"}
       """
     Then the result matches:
       """
-      {"kind": {"body": {"policy": "expected", "empty_when": ["status: refused with refused_because and revisit_trigger"]}}}
+      {"kinds": [{"body": {"policy": "expected", "empty_when": ["status: refused with refused_because and revisit_trigger"]}}]}
       """
-    And the result field "kind.guidance" contains "What it is, How it works"
-    And the result field "kind.placement" contains "a create names a parent"
+    And the result field "kinds.0.guidance" contains "What it is, How it works"
+    And the result field "kinds.0.placement" contains "a create names a parent"
     When the agent calls "create" with:
       """
       {"type": "option", "fields": {"source_lost": "fixture"}, "title": "Use tide gauges", "parent": "project/7", "body": "## What it is\nGauges at each berth.\n"}

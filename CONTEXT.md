@@ -12,6 +12,14 @@ file is the source of truth for a terminology review — code is expected to mat
 
 ## The spine
 
+### Model attempt
+
+One job's `ctx.llm.complete` invocation, including an explicit retry. It reserves one slot from
+that job's configured UTC-day limit before calling the provider; failures and interrupted calls
+keep their slots. An absent limit is zero. This counts job completion attempts, not provider-internal
+HTTP retries, harness turns, tokens, or dollars. Accounting lives in machine-local `runs.sqlite`,
+independent of run-history retention (ADR 0078).
+
 ```
 Vault ─ the .md corpus; the single source of truth
   └─ Entity ─ the domain object as agent/user sees it        path = identity
@@ -144,7 +152,7 @@ attach folders, UTF-8 text up to 2 MiB. _Avoid_: "upload" (nothing crosses the w
 
 ### guidance
 **How an entity of a kind is usually written** — a decision's Y-statement, a project's
-sections. Code: `EntityType.guidance`, returned by `intro(kind=…)` and `ontology.describe`, never
+sections. Code: `EntityType.guidance`, returned by `intro(kinds=[…], purpose="write")` and `ontology.describe`, never
 written into an entity. A kind has no template (kinds-without-templates): advice is its guidance, a starting
 value is a field's `default`, which the graph records when the entity leaves the field out.
 
@@ -573,6 +581,10 @@ engine) applies the answer and deletes the ask. Not searchable. `intro` counts o
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
 
+Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
+hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;
+successful work resolves unchanged earlier questions. Full traces stay in local job history.
+
 ### handle
 **The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.
 A kind with `parents:` declares `handle: {format: "ADR {n:04}", scope: parent}`; the server mints the number
@@ -598,7 +610,7 @@ hides a name outside; the inner one wins, so it is never refused).
 The vault is an analyst's notebook: an observation is dated and attributed, even when hedged; an assessment
 is our judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
 A call is a `conversation`, a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
-`intro()` carries these sentences (the kind brief) after the kinds by group (ADR 0068).
+`intro(view="constitution")` exposes the kernel brief explicitly; the overview is a bounded plugin directory (ADR 0068).
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
@@ -635,6 +647,18 @@ same conversation with a newer record. What was said becomes observations that c
 dictation (one voice, no one else: an `inbox` item), not one mail we received (a `source`): a source has
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
 voice note (as kinds).
+
+### action item
+**A candidate commitment in a conversation's minutes**, parsed from a checkbox line with an owner label.
+Its normalized `line_key` survives checkbox, owner and date changes; changed wording is a new candidate.
+The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
+the live candidate set. Transcript text never supplies approval (ADR 0075).
+
+### task
+**A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are
+conversation links. A reviewed task's immutable `source_action` retains its originating conversation,
+line key and original quote; retrying confirmation returns that task. A disappeared source line is reported,
+never a reason to discard the task or its evidence. Source trust and sensitivity carry into the task.
 
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
@@ -738,11 +762,20 @@ that an EntityType is itself well-formed.
 ### plugin
 **What extends a vault** (ADR 0042 items 11-13): one installable, versioned, trusted unit shipping
 kinds, [aspects](#aspect), guidance, jobs, importers and screens. An agent discovers by plugin:
-`intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. A kind is named
+`intro()` lists plugins, `intro(plugin=…)` gives one plugin's guidance and kinds. Plugin metadata may
+declare `read_guidance` and `write_guidance`; shared `guidance` is part of writing. Kind requests
+use nonempty canonical `kinds` arrays, including a singleton, and default to reading actual query
+filters/operators/relationships/routes. `purpose="write"` returns constraints, plugin guidance and
+global/scoped rules; `purpose="both"` is their exact union for only the requested kinds. Singular
+`kind` has no alias or scalar coercion. Query support comes from the query compiler, not writable fields. `complete: false` requires following `next_call` before a write. A kind is named
 `plugin.kind` (`crm.contact`); two plugins with one name are refused, and a plugin whose required
 plugins are missing does not install. A plugin is `bootstrap/plugins/<name>/plugin.yml`
 (`name`, `description`, `extends`, `requires`, `kinds`); the vault records the installed ones in
-`.a2kay/plugin.yml`. A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
+`.a2kay/plugin.yml`. Its optional `catalog` mapping records custom installed plugin discovery
+metadata (description, guidance, groups and kind names), using the bundled manifest shape.
+Unclaimed registered kinds remain reachable in the owner branch; core kinds have their own branch.
+Directory pages expose at most eight whole cards and an exact continuation bound to catalog
+revision, selected branch, purpose and visibility (ADR 0068). A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
 _Avoid_: pack, module, add-on, extension.
 
 ### aspect
@@ -820,8 +853,14 @@ verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph que
 The lean forms of the three discovery reads, for an agent that needs only to know what is there
 (ADR 0057): `find(rows="compact")` rows are `ref`, `title` and `status` (and the `fields` asked for);
 `read(ref, digest=true)` describes the body (`digest`: `sha256` of its UTF-8, `lines`, `chars`) and
-outlines it instead of sending it, with a `~part` version; `intro(kind=[…], omit_base=true)` returns
-several kinds as `kinds`, without the fields every kind inherits from `base` or the attach shape. A
+outlines it instead of sending it, with a `~part` version. `intro(kinds=[…])` returns several kinds as
+`kinds`, even for a singleton: identical write definitions appear once in `shared_fields`, and each
+card's `shared_fields` indexes those definitions. Query definitions appear once in `shared_queries`,
+referenced by each card's `shared_filters` and `shared_relationships`. Required conditions and permitted
+relative identifiers remain. Read/both preserve relatives' discovery prose; writing needs their ids.
+Every mode keeps the single/batch response ceilings and explicitly refuses an oversized contract or
+returns `complete: false` with an executable continuation; it never silently omits rules. Continuation calls use typed `{tool, args}` navigation records;
+these are public call arguments, never internal router storage. The retired formatting switches are refused. A
 cursor is deflated: a question's cursor carries its ranked head.
 
 A question no entity holds whole degrades in order: first the **partial** rows, entities holding
@@ -842,7 +881,7 @@ one string, `status=active · horizon=bounded · part_of=project/12`, from the i
 
 ### lifecycle class
 An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find(where={"status":
-"@open"})` matches a class; a kind's `routes` (shown by `intro(kind=…)`) use it.
+"@open"})` matches a class; a kind's `routes` (shown by `intro(kinds=[…])`) use it.
 
 ---
 

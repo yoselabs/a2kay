@@ -170,6 +170,6 @@ Feature: Track a task from open to done
   Scenario: The kind's contract tells an agent what to ask
     When the agent calls "intro" with:
       """
-      {"kind": "task"}
+      {"kinds": ["task"], "purpose": "write"}
       """
-    Then the result field "kind.when_to_use" contains "commitment"
+    Then the result field "kinds.0.when_to_use" contains "commitment"

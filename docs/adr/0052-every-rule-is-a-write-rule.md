@@ -5,7 +5,7 @@ statement: a2kay cannot write what breaks its rules: each is checked before data
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-10-17
+updated: 2026-11-08
 ---
 
 # 0052 — Every rule is a write rule; the doctor runs the same rules for data that arrived without a write
@@ -18,7 +18,7 @@ and the doctor then found 11 link labels that named a target's kind, status or e
 `body_policy` was computed on every save and dropped because it was `warn`; the eight content checks ran only in the
 doctor, which is CLI-only; a supplied id was never held to the kind's `id.type`. Every error-free write taught the agent
 it was fine. The rule reached it as one abstract line ("a label names its target"), contradicted by the vault's own
-"`|name` is display sugar", and `intro` cut that vault rule mid-sentence. `intro(kind=…)` returned `when_to_use` and the
+"`|name` is display sugar", and `intro` cut that vault rule mid-sentence. `intro(kinds=[…], purpose="write")` returned `when_to_use` and the
 fields only; the kind's guidance, body policy, conditions and id type were on `ontology.describe`, which agents cannot call.
 And a link field naming an entity created later in the same job was refused (`link_not_found`) against the documented
 behaviour. The validation review (2026-10-17) went through every check under the owner's principle (Q16): a2kay itself
@@ -28,7 +28,7 @@ must not be able to write anything that breaks its own rules.
 
 1. **Every rule is a write rule.** A rule is checked before data enters storage, and a refusal names the cause, the
    one field's spec and the fix — never the kind's whole schema (`details.kind` names the kind, `details.contract` is
-   `intro(kind="…")`). The content rules run inside `ValidationService.validate_entity` (`content_checks.entity_findings`),
+   `intro(kinds=["…"])`). The content rules run inside `ValidationService.validate_entity` (`content_checks.entity_findings`),
    so a write and the doctor cannot disagree; the label rule reads the linked entities' names through a `NameIndex`:
    the store's at write time, the walked files in the doctor.
 2. **The doctor is for data that arrived without a write** — a hand edit, a pull, a migration — and runs the same rules,
@@ -56,7 +56,7 @@ must not be able to write anything that breaks its own rules.
    A call left without an id is named by `recorded_at`; a channel or a note goes in a field or an alias.
 7. **Nothing is dropped.** Every warning a write earns comes back in `create`'s and `update`'s `warnings`
    (`check: reason`), the doctor-only ones excepted.
-8. **`intro(kind=…)` is the kind's whole contract**: guidance, id rule, handle, placement, body policy with when it may
+8. **`intro(kinds=[…], purpose="write")` is the kind's whole contract**: guidance, id rule, handle, placement, body policy with when it may
    stay empty, the conditions (`required_when` on each field, `rules` for the rest), unique fields, the attach shape and
    the vault's constitution sections scoped to its fields. `ontology.describe` reads the same helpers; a test pins that
    the two agree. Budget: 5,120 B per kind. `intro` L0 drops whole paragraphs and rules, never half of one, and says how
@@ -64,7 +64,7 @@ must not be able to write anything that breaks its own rules.
 
 ## Consequences
 
-- An agent learns the rules from the first refusal, which names the fix, or before it from `intro(kind=…)`; the engine
+- An agent learns the rules from the first refusal, which names the fix, or before it from `intro(kinds=[…], purpose="write")`; the engine
   rules say the counter-example (`|signal`, `|refused`, `|WBS`) a one-line rule did not.
 - A label already held when its target is renamed is not the next write's to answer for: only the labels a write adds
   are judged; `admin resync_link_names` mends stale ones and the doctor lists them.

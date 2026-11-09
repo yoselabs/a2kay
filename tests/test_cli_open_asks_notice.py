@@ -22,7 +22,7 @@ def test_a_verb_run_here_prints_the_open_count_on_stderr_not_stdout(tmp_path: Pa
     done = _a2kay(tmp_path, "graph", "query", "--type", "ask")
 
     assert done.returncode == 0
-    assert "1 open ask — intro(sections=['asks'], detail=true) lists them" in done.stderr
+    assert "1 open ask — intro(view='asks') lists them" in done.stderr
     assert "open ask" not in done.stdout
 
 

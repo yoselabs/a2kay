@@ -39,7 +39,6 @@ from a2kay.cli.verbs import write_verb_table
 from a2kay.core import lock_drift
 from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
-from a2kay.core.sensitivity import FULL, NORMAL
 from a2kay.core.typed_errors import VaultFormatError
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components
@@ -87,18 +86,9 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 
-def resolve_instructions(c: Components) -> str:
-    """Connect-time server-instructions pitch; env wins over the default (ADR 0022).
-
-    The default names the owner from the profile kernel (discovery-handshake). The FastMCP
-    server takes one instructions string, so it is computed when the server is built: per
-    session under stdio (one session per process), once per start under the shared HTTP
-    server — the fallback the spec allows where a transport cannot recompute it.
-    """
-    # Every connected session reads this: it names only what any agent may see.
-    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(
-        c.entity_store, c.graph, visibility=NORMAL if c.emitter.sensitivity else FULL
-    )
+def resolve_instructions(_c: Components) -> str:
+    """Capabilities only by default; an explicit operator environment override wins (ADR 0022)."""
+    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch()
 
 
 class _SseWriterNoiseFilter(logging.Filter):

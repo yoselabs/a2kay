@@ -1,0 +1,15 @@
+name: lab_result
+id: {type: slug}
+shape: leaf
+file_pattern: Laboratory/{id}.md
+group: laboratory
+when_to_use: A laboratory finding about a person, with its evidence.
+guidance: Attach the fictional report as evidence. Use a generic document for material outside specialized kinds.
+fields:
+  - {name: subject, type: 'link[person]', required: true}
+  - {name: collected_at, type: datetime, required: true}
+routes:
+  - ask: Latest laboratory results
+    verb: find
+    args: {type: lab_result, order: -when}
+time: collected_at

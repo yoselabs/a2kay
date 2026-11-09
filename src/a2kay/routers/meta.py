@@ -1,30 +1,21 @@
-"""MetaRouter — the discovery handshake (ADR 0015) and the friction report.
-
-A cold agent calls ``intro`` first to learn the knowledge base's shape: who the owner
-is, the kinds of entity by group (names only), and how to find the parent a write files
-under. ``intro`` assembles its manifest from existing sources only (no mutation) under
-progressive-disclosure tiers — L0 by default, L1 with ``detail=True``; what is empty or
-stock is left out, and nothing in it grows with the vault (ADR 0068). ``intro(kind=…)``
-returns one kind's structure and routes instead.
-
-This is the 5th top-level router (≤6 cap from spike S5).
-"""
+"""Deterministic discovery, focused owner-requested views, and friction reports (ADR 0068)."""
 
 from __future__ import annotations
 
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import a2kay
-from a2kay.core import constitution
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
+from a2kay.services.discovery_catalog import DiscoveryCatalog
+from a2kay.services.discovery_views import DiscoveryViews
 from a2kay.transport.version import build_identity
-from a2kay.wire.models import FeedbackResult, IntroResult, ProfileSuggestResult
+from a2kay.wire.models import DiscoveryCall, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -32,25 +23,13 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-#: Every section ``intro`` assembles, in the order the manifest carries them. ``guide`` is the two pointers
-#: (``find_first`` and ``next``); ``ontology`` (the kinds with their triggers and counts) and ``stats`` are asked for.
-SECTIONS = ("copilot", "user", "groups", "guide", "constitution", "skills", "ontology", "stats", "asks")
-
-#: What the first screen holds (ADR 0068). ``copilot``, ``skills`` and ``asks`` are in it only when the vault has some.
-FIRST_SCREEN = ("copilot", "user", "groups", "guide", "constitution", "skills", "asks")
-
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
 # off the agent MCP surface.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
 
 
-#: The most entities a skills or asks section lists. Was the caller's ``max_entities_per_section``,
-#: which most sections ignored (mcp-feedback r3 §3); one fixed number promises nothing it breaks.
-_SECTION_ROWS = 5
-
-
 class MetaRouter(verb.Router):
-    """Start here: `intro` explains the vault and its kinds; `feedback` reports what did not work."""
+    """`intro` discovers capabilities and explicit views; `feedback` reports friction."""
 
     slug = "meta"
 
@@ -79,63 +58,71 @@ class MetaRouter(verb.Router):
     async def intro(
         self,
         *,
-        kind: str | list[str] | None = None,
-        omit_base: bool = False,
-        sections: list[str] | None = None,
-        detail: bool = False,
-        brief: bool = False,
+        view: Literal["overview", "asks", "stats", "user", "skills", "constitution", "copilot"] | None = None,
+        plugin: str | None = None,
+        group: str | None = None,
+        kinds: list[str] | None = None,
+        purpose: Literal["read", "write", "both"] | None = None,
+        cursor: str | None = None,
     ) -> IntroResult:
-        """Call this first: the owner, the kinds, and find the parent to write under.
-        `intro(kind=…)` returns every rule a write of that kind applies, and its routes; read before
-        a kind's first create. A list sends a shared rule once; `omit_base` drops shared fields; `brief` keeps
-        only fields and rules. `sections` picks parts; `detail` says more. Absent means empty.
+        """Discover plugins/groups/kinds, or request a focused view: asks, stats, user, skills, constitution, copilot.
+        Choose view/plugin/kinds (nonempty canonical array); group requires plugin. Purpose: read (default), write rules, or both.
+        complete=false requires next_call before writing. Pass cursors unchanged. Find/read work directly; owner context is explicit.
         """
-        named = [k.strip() for k in ([kind] if isinstance(kind, str) else kind or []) if k.strip()]
-        if named:
-            rules = constitution.plugin_rules(self._ontology.installed_plugins()).then(constitution.read(self._layout.constitution_path))
-            sent: set[str] = set()  # a rule shared by several kinds rides with the first of them only
-            call = current_call()
-            cli = call is None or call.principal == CLI_PRINCIPAL  # a terminal reads a route as a command, an agent as a call
-            found = [
-                discovery.kind_structure(self._ontology, k, constitution=rules, omit_base=omit_base, sent=sent, cli=cli, brief=brief)
-                for k in named
-            ]
-            # One kind named as a string is `kind`; a list, even of one, is `kinds` in its order.
-            return IntroResult(kinds=found) if isinstance(kind, list) else IntroResult(kind=found[0])
-        unknown = sorted(set(sections or ()) - set(SECTIONS))
-        if unknown:
-            msg = f"invalid_argument: no intro section {unknown[0]!r}"
-            raise InvalidArgumentError(msg, details={"argument": "sections", "value": unknown, "allowed": list(SECTIONS)})
-        wanted = set(sections) if sections is not None else set(SECTIONS if detail else FIRST_SCREEN)
-        return self._manifest(wanted, detail=detail, cap=_SECTION_ROWS)
-
-    def _manifest(self, wanted: set[str], *, detail: bool, cap: int) -> IntroResult:
-        """The sections in ``wanted``, assembled from existing sources only. Intro takes no
-        opt-in: an agent sees normal content here, whatever it may ask for elsewhere."""
+        if sum(value is not None for value in (view, plugin, kinds)) > 1:
+            msg = "view, plugin and kinds are mutually exclusive"
+            raise InvalidArgumentError(msg, hint='choose one selector, e.g. intro(view="overview")')
+        if group is not None and plugin is None:
+            msg = "group requires plugin"
+            raise InvalidArgumentError(msg, hint='intro(plugin="kernel") lists its groups')
+        if purpose is not None and plugin is None and kinds is None:
+            msg = "purpose requires plugin or kinds"
+            raise InvalidArgumentError(msg, hint='intro(plugin="kernel", purpose="write")')
+        if kinds is not None:
+            if cursor is not None:
+                msg = "kind contracts do not accept a directory cursor"
+                raise InvalidArgumentError(msg, hint="repeat intro(kinds=[...]) without cursor")
+            return self._kinds(kinds, purpose=purpose or "read")
         visibility = base_visibility(current_call())
-        result = IntroResult()
-        if "copilot" in wanted:
-            copilot = discovery.copilot_section(self._layout, detail=detail)
-            result.copilot = copilot if copilot.text is not None else None
-        if "user" in wanted:
-            result.user = discovery.user_section(self._layout, self._ontology.schemas, self._graph, detail=detail, visibility=visibility)
-        if "groups" in wanted:
-            result.groups = discovery.groups_section(self._ontology)
-        if "guide" in wanted:
-            result.find_first, result.next = discovery.FIND_FIRST, discovery.NEXT
-            result.build = build_identity()
-        if "constitution" in wanted:
-            result.constitution = discovery.constitution_section(self._layout, self._ontology.installed_plugins(), detail=detail)
-        if "skills" in wanted:
-            skills = discovery.skills_section(self._layout, max_entities=cap)
-            result.skills = skills if skills.skills else None
-        if "ontology" in wanted:
-            result.ontology = discovery.catalogue_section(self._ontology, self._graph, detail=detail, visibility=visibility)
-        if "stats" in wanted:
-            result.stats = discovery.stats_section(self._layout, self._graph, visibility=visibility)
-        if "asks" in wanted:
-            result.asks = discovery.asks_section(self._graph, max_entities=cap, detail=detail)
-        return result
+        catalog = DiscoveryCatalog(self._ontology, self._layout)
+        if plugin is not None or view in (None, "overview"):
+            page = catalog.page(plugin=plugin, group=group, purpose=purpose or "read", cursor=cursor, visibility=visibility)
+            result = IntroResult(catalog=page)
+            if plugin is None:
+                result.asks = discovery.asks_section(self._graph, visibility=visibility)
+                result.next = (
+                    'Find/read directly. intro(view="asks") lists questions; other views: stats, user, skills, constitution, copilot.'
+                )
+                result.build = build_identity()
+            return result
+        return DiscoveryViews(self._layout, self._ontology, self._graph).page(
+            view, cursor=cursor, visibility=visibility, revision=catalog.revision
+        )
+
+    def _kinds(self, named: list[str], *, purpose: Literal["read", "write", "both"]) -> IntroResult:
+        if not isinstance(named, list) or not named or any(not isinstance(k, str) or not k or k != k.strip() for k in named):
+            msg = "kinds must be a nonempty array of canonical kind names"
+            raise InvalidArgumentError(msg, hint='intro(view="overview") discovers installed plugins')
+        call = current_call()
+        cli = call is None or call.principal == CLI_PRINCIPAL
+        try:
+            return discovery.kind_contract(self._ontology, self._layout, named, purpose=purpose, cli=cli)
+        except UnknownTypeError as exc:
+            registered = sorted({*self._ontology.schemas, *self._ontology.inline_kinds})
+            unknown = str(exc.details.get("type", ""))[:80]
+            candidates = exc.details.get("candidates", [])
+            msg = f"ambiguous kind: {unknown}" if candidates else f"unknown kind: {unknown}"
+            raise UnknownTypeError(
+                msg,
+                hint='intro(view="overview") discovers installed plugins',
+                details={
+                    "type": unknown,
+                    "registered": registered[:8],
+                    "registered_total": len(registered),
+                    "candidates": candidates[:8],
+                    "restart": DiscoveryCall(args={"view": "overview"}).model_dump(),
+                },
+            ) from exc
 
     @verb.read(surfaces=_CLI)
     @audited("meta.suggest_profile")
@@ -182,4 +169,4 @@ class MetaRouter(verb.Router):
     tools = (intro, suggest_profile, feedback)
 
 
-__all__ = ["SECTIONS", "MetaRouter"]
+__all__ = ["MetaRouter"]

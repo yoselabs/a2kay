@@ -5,7 +5,7 @@ statement: a2kay serves its plugins' constitution from the installed code, then 
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-10-18
+updated: 2026-11-08
 ---
 
 # 0056 — The kernel's rules are served from a2kay; the vault's constitution holds only the owner's
@@ -27,10 +27,10 @@ a rule. `--refresh-ontology constitution` could bring it, only by deleting the o
 2. **The vault's file is the owner's alone.** `.a2kay/constitution.md` holds only rules the owner added. `init` writes a
    stub for a new vault (`CONSTITUTION_STUB`: one comment saying so, never sent to an agent) and never replaces the
    file, even under `--force`. The file may be absent.
-3. **Both reach the agent, in order, apart.** `intro`'s `constitution` carries `engine_rules` (a2kay's own; a vault
-   may switch them off, ADR 0042 item 12), `plugin_rules` (the plugins' `global`), `vault_rules` (the owner's
-   `global`) and `scopes` (headings from both). `intro(kind=…)` and `ontology describe` give a kind's scoped sections
-   from both, the plugins' first (`Constitution.then`). No reader takes kernel text from the vault (ADR 0049).
+3. **Both reach the agent explicitly, in order, apart.** `intro(view="constitution")` carries
+   `plugin_rules` and `vault_rules` (their global bodies). Scoped bodies are write-time guidance;
+   `intro(kinds=[…], purpose="write")` and `ontology describe` expose the sections applicable to a kind's fields.
+   The overview does not implicitly send rule bodies (ADR 0068).
 4. **Migration, format 5.** `a2kay migrate` removes from the vault's `constitution.md` every block (paragraph, list
    item, HTML comment) whose text, whitespace collapsed, equals a block of a kernel constitution a2kay ever shipped,
    or of that version with the kernel kinds renamed (ADR 0053). The versions are data in

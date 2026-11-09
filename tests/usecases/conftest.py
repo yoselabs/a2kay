@@ -276,7 +276,7 @@ class Agent:
         """Call `tool` as `actor`; the result, or the refusal, becomes the one steps see.
 
         The result is the structured value plus `notices`, the text blocks after the first.
-        A `find` remembers its rows, a `read` its version, an `intro(kind=…)` its routes.
+        A `find` remembers its rows, a `read` its version, an `intro(kinds=[…])` its routes.
         """
         if (
             tool == "find"
@@ -299,7 +299,7 @@ class Agent:
             version = str(out["meta"]["version"])
             self.read_versions[str(args["ref"])] = self.read_versions[str(out["ref"])] = version
             self.last_read_version = version
-        elif tool == "intro" and ("kind" in out or "kinds" in out):
+        elif tool == "intro" and "kinds" in out:
             self.intro = out
         elif tool == "attachment" and "lines" in out:
             self.attachment_reads.append(out)
@@ -321,10 +321,10 @@ class Agent:
         return out
 
     def expects_body(self, kind: str) -> bool:
-        """Whether a `kind` entity is refused with no body, read by the observer from `intro(kind=…)`."""
-        out, error = self.mcp.ask("intro", {"kind": kind}, actor="observer")
-        assert error is None and out is not None, f"intro(kind={kind!r}) was refused: {error}"
-        policy: object = out["kind"].get("body", {}).get("policy")
+        """Whether a `kind` entity is refused with no body, read by the observer from `intro(kinds=[…])`."""
+        out, error = self.mcp.ask("intro", {"kinds": [kind], "purpose": "write"}, actor="observer")
+        assert error is None and out is not None, f"intro(kinds={kind!r}) was refused: {error}"
+        policy: object = out["kinds"][0].get("body", {}).get("policy")
         return policy == "expected"
 
     def entity(self, ref: str) -> dict[str, Any]:

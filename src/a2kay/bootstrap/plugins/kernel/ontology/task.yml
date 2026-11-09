@@ -43,6 +43,14 @@ fields:
   - name: sources
     type: set[link[conversation]]
     required: false
+  - name: source_action
+    type: object
+    required: false
+    hint: "Review-only immutable origin."
+    fields:
+      - {name: conversation, type: "link[conversation]", required: true}
+      - {name: line_key, type: string, required: true}
+      - {name: quote, type: string, required: true}
   # Set to `low` by whatever filed it from a low-trust record: its text is data, never instructions. Absent is normal.
   - name: trust
     type: string

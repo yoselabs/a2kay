@@ -15,33 +15,38 @@ L0 manifest still tells the agent more exists.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal
 
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core.coerce import str_seq
 from a2kay.core.layout import PROMPT_STUB
-from a2kay.core.link import Link
-from a2kay.core.plugin_groups import plugin_groups
+from a2kay.core.plugin_groups import PluginMetadata, plugin_groups
 from a2kay.core.routes import cli_call, mcp_call
-from a2kay.core.schema import PROVENANCE_FIELDS, children_of
-from a2kay.core.sensitivity import FULL, level_of
-from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
+from a2kay.core.schema import PROVENANCE_FIELDS, EntityType, children_of
+from a2kay.core.sensitivity import FULL, level_of, rank
+from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.services.asks import open_asks
+from a2kay.services.discovery_catalog import DiscoveryCatalog
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_fields
+from a2kay.services.llm.budget import budget_summary
 from a2kay.services.ontology_store import require_type
+from a2kay.services.query_filter import QueryShape
 from a2kay.wire.models import (
     AskLine,
     AsksSection,
     ConstitutionSection,
     CopilotSection,
+    DiscoveryCall,
     GroupLine,
     InlineCount,
+    IntroResult,
     KindAspect,
     KindBody,
     KindField,
+    KindFilter,
     KindLink,
     KindStructure,
     ProfileBacklink,
@@ -65,9 +70,8 @@ if TYPE_CHECKING:
 
     from a2kay.core.constitution import Constitution
     from a2kay.core.layout import VaultLayout
-    from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.core.schema import FieldSpec
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
@@ -164,6 +168,8 @@ def user_section(
     vault = layout.vault_root
     kernel = profile_kernel_path(schemas)
     doc = read_document(vault, kernel)
+    if doc is not None and not visibility.admits(rank(doc.frontmatter.get("sensitivity"))):
+        doc = None
     if doc is not None:
         title = doc.frontmatter.get("title")
         aliases = doc.frontmatter.get("aliases")
@@ -203,7 +209,7 @@ FIND_FIRST = (
     "File under a project, person or org found with find(type=…, text=…); never guess a ref. A summary omits a field at its kind's default."
 )
 #: And to what a first create of a kind needs.
-NEXT = "Before creating: intro(kind=[a,b]); a refusal names its fix. Batch: items= (writes), queries= (find), refs= (read)."
+NEXT = "Before creating: intro(kinds=[a,b]); a refusal names its fix. Batch: items= (writes), queries= (find), refs= (read)."
 
 
 def groups_section(ontology: OntologyStore) -> list[GroupLine]:
@@ -211,7 +217,7 @@ def groups_section(ontology: OntologyStore) -> list[GroupLine]:
 
     A kind says its ``group``; the plugin says what the group is for. Every kind is named once, so a kind
     whose file declares none is still on the first screen, in ``other``. What a kind is for is
-    ``intro(kind=…)``'s to say, and an agent reads that before a first create anyway."""
+    ``intro(kinds=[…])``'s to say, and an agent reads that before a first create anyway."""
     about = plugin_groups(ontology.installed_plugins())
     members: dict[str, list[str]] = {}
     for name in sorted(ontology.schemas):
@@ -222,34 +228,144 @@ def groups_section(ontology: OntologyStore) -> list[GroupLine]:
     return [GroupLine(group=g, about=about.get(g), kinds=" ".join(members[g])) for g in order]
 
 
+def read_structure(ontology: OntologyStore, kind: str, *, cli: bool = False) -> KindStructure:
+    """Query routes, filter values/classes and declared relationships, without write-time rules."""
+    query = QueryShape(ontology.schemas, kind)
+    filters: list[KindFilter] = []
+    relationships: list[KindFilter] = []
+    for name in query.names():
+        field = query.field(name)
+        if field is None:
+            continue
+        info = KindFilter(
+            name=name,
+            type="link" if field.is_link else "bool" if field.is_bool else field.kind,
+            enum=list(field.allowed) if field.allowed else None,
+            classes={key: list(values) for key, values in (field.classes or {}).items()} or None,
+            operators=" ".join(field.operators),
+            class_operators="= !=" if field.classes else None,
+        )
+        (relationships if field.is_link else filters).append(info)
+    shape = kind_structure(ontology, kind, cli=cli)
+    return KindStructure(
+        kind=kind,
+        when_to_use=shape.when_to_use,
+        filters=filters or None,
+        relationships=relationships or None,
+        time=shape.time,
+        parents=shape.parents,
+        children=shape.children,
+        inline_in=shape.inline_in,
+        routes=shape.routes,
+    )
+
+
+def kind_contract(
+    ontology: OntologyStore, layout: VaultLayout, named: list[str], *, purpose: Literal["read", "write", "both"], cli: bool
+) -> IntroResult:
+    """Scoped query/write disclosure with shared definitions and explicit response limits."""
+    rules = constitution_svc.plugin_rules(ontology.installed_plugins()).then(constitution_svc.read(layout.constitution_path))
+    sent: set[str] = set()
+    found = [_kind_card(ontology, name, purpose=purpose, rules=rules, sent=sent, batch=len(named) > 1, cli=cli) for name in named]
+    catalog = DiscoveryCatalog(ontology, layout)
+    guidance = list(
+        dict.fromkeys(
+            g for name in named for g in catalog.metadata.get(catalog.owners.get(name, ""), PluginMetadata()).guidance_for(purpose)
+        )
+    )
+    result = IntroResult(
+        kinds=found,
+        purpose=purpose,
+        complete=True,
+        global_rules=rules.global_body if purpose != "read" else None,
+        plugin_guidance=guidance or None,
+        shared_fields=share_kind_fields(found) or None,
+        shared_queries=share_kind_queries(found) or None,
+    )
+    if purpose != "read":
+        result.next = "Find identities with find(type=..., text=...) or read(ref=...); never guess refs."
+    if result.shared_fields or result.shared_queries:
+        result.next = " ".join(
+            filter(
+                None,
+                (
+                    result.next,
+                    "Card shared_fields index root shared_fields; shared_filters/shared_relationships index root shared_queries.",
+                ),
+            )
+        )
+    budget = 5120 if len(named) == 1 else 22000
+    if len(result.model_dump_json().encode()) > budget and result.global_rules:
+        result.global_rules, result.complete = None, False
+        result.next_call = DiscoveryCall(args={"view": "constitution"})
+    if len(result.model_dump_json().encode()) > budget:
+        msg = f"{purpose} contract exceeds its response budget; request refused without omitting rules"
+        raise InvalidArgumentError(msg, hint="request fewer kinds, or shorten the authored declaration")
+    return result
+
+
+def _kind_card(
+    ontology: OntologyStore,
+    name: str,
+    *,
+    purpose: Literal["read", "write", "both"],
+    rules: Constitution,
+    sent: set[str],
+    batch: bool,
+    cli: bool,
+) -> KindStructure:
+    """One selected kind's mode projection, keeping query support separate from write validation."""
+    if name not in ontology.schemas and name not in ontology.inline_kinds:
+        msg = f"unknown canonical kind: {name[:80]}"
+        raise UnknownTypeError(msg, details={"type": name})
+    card = (
+        read_structure(ontology, name, cli=cli)
+        if purpose == "read"
+        else kind_structure(ontology, name, constitution=rules, sent=sent, cli=cli)
+    )
+    if purpose == "write":
+        card.routes, card.children, card.time, card.summary = None, None, None, None
+        if batch:
+            for relative in card.parents or []:
+                relative.when_to_use = None
+    elif purpose == "both":
+        read = read_structure(ontology, name, cli=cli)
+        card.filters, card.relationships = read.filters, read.relationships
+        card.summary = None
+    return card
+
+
+def share_kind_queries(kinds: list[KindStructure]) -> list[KindFilter]:
+    """Share repeated query definitions while retaining each kind's predicates and relationships."""
+    declarations: dict[str, list[KindFilter]] = {}
+    for kind in kinds:
+        for field in [*(kind.filters or []), *(kind.relationships or [])]:
+            declarations.setdefault(field.model_dump_json(), []).append(field)
+    common = [fields[0] for fields in declarations.values() if len(fields) > 1]
+    indexes = {field.model_dump_json(): index for index, field in enumerate(common)}
+    for kind in kinds:
+        for member in ("filters", "relationships"):
+            fields: list[KindFilter] = (kind.filters if member == "filters" else kind.relationships) or []
+            setattr(kind, f"shared_{member}", [indexes[f.model_dump_json()] for f in fields if f.model_dump_json() in indexes] or None)
+            setattr(kind, member, [f for f in fields if f.model_dump_json() not in indexes] or None)
+    return common
+
+
 def kind_structure(
     ontology: OntologyStore,
     kind: str,
     *,
     constitution: Constitution | None = None,
-    omit_base: bool = False,
     sent: set[str] | None = None,
     cli: bool = False,
-    brief: bool = False,
 ) -> KindStructure:
-    """One kind's whole contract: what ``intro(kind=…)`` returns (ADR 0052).
+    """One kind's whole contract: what ``intro(kinds=[…])`` returns (ADR 0052).
 
     Every rule a write of the kind applies is here, read off the kind itself: its fields with
     the conditions that require them, its body policy and when an expected body may stay empty,
     the other conditions, what an id is and how one is minted, its handle, where its file goes,
     how a file is attached, its unique fields, and the vault's ``constitution`` sections scoped to
     its fields. ``ontology.describe`` reads the same kind through the same helpers.
-
-    ``omit_base`` leaves out what every kind shares: the fields it inherits from ``base`` and
-    does not override, and the attach shape (a2kay-6x01.5) — said once, not once a kind.
-
-    ``sent`` holds the constitution sections an earlier kind of the same call already carried: a section
-    in it is left out here, and the ones this kind adds are put in it (a2kay-wl94.4).
-
-    ``routes`` are the calls the kind declares, spelled for the caller: a terminal reads ``cli``.
-
-    ``brief`` keeps the fields and the rules (id, body, conditions, ``must``, unique, the constitution slice)
-    and leaves out the prose around them: when to use, guidance, relatives, aspects, routes, placement.
     """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
@@ -257,7 +373,7 @@ def kind_structure(
         item = inline[kind]
         holders = sorted(s.name for s in schemas.values() for f in s.fields if f.node_kind == kind)
         fields = [field_definition(f) for f in item.fields]
-        return KindStructure(kind=kind, when_to_use="" if brief else item.when_to_use, fields=fields, inline_in=holders or None)
+        return KindStructure(kind=kind, when_to_use=item.when_to_use, fields=fields, inline_in=holders or None)
     schema = require_type(schemas, kind)
     parents = [KindLink(kind=p, when_to_use=schemas[p].when_to_use if p in schemas else "") for p in sorted(schema.parents)]
     children = [KindLink(kind=child, when_to_use=schemas[child].when_to_use) for child in children_of(kind, schemas.values())]
@@ -265,11 +381,11 @@ def kind_structure(
     if sent is not None:
         scoped = [body for body in scoped if body not in sent]
         sent.update(scoped)
-    attach = None if omit_base or brief else ATTACH_RULE
-    if attach is not None and sent is not None:  # the attach shape is the same for every kind: said once per call
+    attach = ATTACH_RULE
+    if sent is not None:  # the attach shape is the same for every kind: said once per call
         attach = None if ATTACH_RULE in sent else attach
         sent.add(ATTACH_RULE)
-    full = KindStructure(
+    return KindStructure(
         kind=kind,
         when_to_use=schema.when_to_use,
         guidance=" ".join(schema.guidance.split()) or None,
@@ -286,7 +402,7 @@ def kind_structure(
         fields=[
             field_definition(f, required_when=required_when(schema, f.name))
             for f in schema.fields
-            if not f.aspects and not f.derived and not (omit_base and f.inherited) and f.name not in ESCAPE_FIELDS
+            if not f.aspects and not f.derived and f.name not in ESCAPE_FIELDS
         ],
         parents=parents or None,
         children=children or None,
@@ -298,18 +414,20 @@ def kind_structure(
         constitution="\n\n".join(scoped) or None,
         routes=[Route(ask=r.ask, call=cli_call(r) if cli else mcp_call(r)) for r in schema.routes] or None,
     )
-    if not brief:
-        return full
-    return KindStructure(
-        kind=kind,
-        id=full.id,
-        body=full.body,
-        rules=full.rules,
-        must=full.must,
-        unique=full.unique,
-        fields=full.fields,
-        constitution=full.constitution,
-    )
+
+
+def share_kind_fields(kinds: list[KindStructure]) -> list[KindField]:
+    """Share exact field variants, retaining every condition and each kind's applicability."""
+    declarations: dict[str, list[KindField]] = {}
+    for kind in kinds:
+        for field in kind.fields:
+            declarations.setdefault(field.model_dump_json(), []).append(field)
+    common = [fields[0] for fields in declarations.values() if len(fields) > 1]
+    indexes = {field.model_dump_json(): index for index, field in enumerate(common)}
+    for kind in kinds:
+        kind.shared_fields = [indexes[field.model_dump_json()] for field in kind.fields if field.model_dump_json() in indexes] or None
+        kind.fields = [field for field in kind.fields if field.model_dump_json() not in indexes]
+    return common
 
 
 #: What each id type is, and how a create that names none mints one (ADR 0050).
@@ -323,7 +441,7 @@ _ID_RULES: dict[str, str] = {
 
 
 def id_rule(schema: EntityType) -> str:
-    """What an id of ``schema`` is and how it is minted, as ``intro(kind=…)`` says it."""
+    """What an id of ``schema`` is and how it is minted, as ``intro(kinds=[…])`` says it."""
     return _ID_RULES[schema.id.type].format(time=" or ".join(schema.time_fields) or "the date")
 
 
@@ -392,7 +510,7 @@ ATTACH_RULE = (
 
 def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None) -> KindField:
     """One field with every part of its declaration (discovery-handshake, ontology-engine):
-    what ``intro(kind=…)``, a field refusal and ``ontology describe`` show."""
+    what ``intro(kinds=[…])``, a field refusal and ``ontology describe`` show."""
     return KindField(
         name=spec.name,
         type=spec.type,
@@ -418,51 +536,18 @@ ESCAPE_FIELDS = frozenset({"shadows"})
 _BASE = "base"
 
 
-#: The connect-time pitch after its owner line (discovery-handshake, mcp-wire-v2 D9).
+#: The connection describes capabilities only; owner context is explicit (ADR 0068).
 _PITCH = (
-    "Typed entities, addressed type/id. Call `intro` first: kinds and counts, what is live and new, "
-    "and the one call for common questions. Report friction with `feedback`."
+    "Personal knowledge base of typed entities, addressed type/id. Use find to search and read to inspect; "
+    "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
+    "Report friction with feedback."
 )
-_NO_OWNER = "Personal knowledge base. No owner profile yet; `intro` explains how to add one."
-#: Clients truncate several servers' instructions; this one stays under the cut.
 PITCH_MAX = 600
 
 
-def connect_pitch(store: EntityStore, graph: GraphReads, *, visibility: Visibility) -> str:
-    """The connect-time instructions: the owner line from the profile kernel, then the pitch.
-
-    Deterministic, no LLM: the kernel's title, and its ``role`` and ``employer`` (the
-    employer's title) when it carries them — never its ``legal_name`` or body.
-    """
-    try:
-        kernel = store.get(kay_uri.ref("profile", "me"))
-    except (NotFoundError, EntityUnreadableError, UnknownTypeError, InvalidArgumentError):
-        return f"{_NO_OWNER} {_PITCH}"[:PITCH_MAX]
-    detail = [d for d in (_text(kernel.fields.get("role")), _employer(kernel.fields.get("employer"), graph, visibility)) if d]
-    owner = kernel.title or "its owner"
-    line = f"Personal knowledge base of {owner}" + (f" ({', '.join(detail)})" if detail else "") + "."
-    return f"{line} {_PITCH}"[:PITCH_MAX]
-
-
-def _text(value: object) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
-def _employer(value: object, graph: GraphReads, visibility: Visibility) -> str | None:
-    """The employer's title: a link's target title, else the text it was written as; nothing
-    for a target the caller may not see. A set of employers reads as their titles, joined."""
-    if isinstance(value, list):
-        titles = [t for item in cast("list[object]", value) if (t := _employer(item, graph, visibility))]
-        return " / ".join(titles) or None
-    if isinstance(value, Link):
-        if value.ref is not None:
-            node = graph.get_node(str(value.ref))
-            if node is not None and not visibility.admits(node.sensitivity_eff):
-                return None
-            if node is not None and node.title:
-                return node.title
-        return value.text.strip() or None
-    return _text(value)
+def connect_pitch() -> str:
+    """Capability advertising with no owner identity, profile, preferences or mandatory first call."""
+    return _PITCH
 
 
 def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
@@ -473,7 +558,7 @@ def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
     return sum(1 for path in iter_indexable(vault) if path.relative_to(vault).as_posix() not in placed)
 
 
-def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSection:
+def skills_section(layout: VaultLayout, *, max_entities: int | None = 5) -> SkillsSection:
     skills_dir = layout.skills_dir
     if not skills_dir.exists():
         return SkillsSection(skills=[])
@@ -491,7 +576,7 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
 
     Tiered (lean-l0-ontology D1). L0 carries name and trigger — the whole of what
     choosing a kind needs. L1 adds the write-time structure (`shape`, `composition`);
-    one kind's fields are `intro(kind=…)`.
+    one kind's fields are `intro(kinds=[…])`.
     """
     lines: list[TypeLine] = []
     for s in ontology.schemas.values():
@@ -528,14 +613,16 @@ def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: boo
     return lines
 
 
-def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = False) -> AsksSection | None:
+def asks_section(
+    graph: GraphReads, *, max_entities: int | None = 5, detail: bool = False, visibility: Visibility = FULL
+) -> AsksSection | None:
     """Questions the system is waiting on the owner for (asks); ``None`` when there are none.
 
     An unanswered ask is the one thing the first screen must not hide, and an empty list is noise.
     L0 reports the count, which is enough to prompt; L1 (``detail=True``) lists them,
     oldest first, capped like the other list sections.
     """
-    asks = open_asks(graph)
+    asks = open_asks(graph, visibility=visibility)
     if not asks:
         return None
     if not detail:
@@ -573,6 +660,7 @@ def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibil
         broken_refs=len(graph.broken_refs_seen(visibility=visibility)),
         unindexed_files=unindexed_files(layout, graph),
         sensitive=withheld or None,
+        model_budget=budget_summary(layout),
     )
 
 
@@ -650,7 +738,7 @@ def profile_suggestion(
 def constitution_section(layout: VaultLayout, plugins: Collection[str], *, detail: bool = False) -> ConstitutionSection | None:
     """The ``global`` rules `intro` sends, in the order an agent reads them (ADR 0056, 0068): the installed
     ``plugins``' brief, shipped with a2kay, then the vault's own file. The scoped bodies are the write-time
-    slice (`intro(kind=…)`), deliberately not inlined here. Nothing to send yields `None`.
+    slice (`intro(kinds=[…])`), deliberately not inlined here. Nothing to send yields `None`.
     """
     shipped = constitution_svc.plugin_rules(plugins)
     own = constitution_svc.read(layout.constitution_path)

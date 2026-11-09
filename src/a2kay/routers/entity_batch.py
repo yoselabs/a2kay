@@ -321,7 +321,7 @@ def _refuse_unused_defaults(shared: _Defaults, steps: Sequence[Step], declared: 
     unused = sorted(set(shared.fields or {}) - taken)
     if unused:
         msg = f"invalid_argument: no item's kind takes the shared field(s) {', '.join(unused)}"
-        hint = "see intro(kind=…) for each kind's fields"
+        hint = "see intro(kinds=[…], purpose='write') for each kind's fields"
         raise InvalidArgumentError(msg, hint=hint, details={"argument": "fields", "value": unused})
 
 

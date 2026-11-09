@@ -102,13 +102,13 @@ Feature: Add a plugin's fields to a person
   Scenario: The kind's intro lists the aspects that may attach, with their fields
     When the agent calls "intro" with:
       """
-      {"kind": "person"}
+      {"kinds": ["person"], "purpose": "write"}
       """
     Then the result matches:
       """
-      {"kind": {"aspects": [{"name": "crm.contact", "fields": [{"name": "crm.stage"}, {"name": "crm.last_contact"}]}]}}
+      {"kinds": [{"aspects": [{"name": "crm.contact", "fields": [{"name": "crm.stage"}, {"name": "crm.last_contact"}]}]}]}
       """
-    And the result field "kind.fields.*.name" does not contain "crm.stage"
+    And the result field "kinds.0.fields.*.name" does not contain "crm.stage"
 
   Scenario: An aspect the kind cannot take is refused with the ones it can
     When the agent calls "read" with:
@@ -177,3 +177,24 @@ Feature: Add a plugin's fields to a person
       {"ref": "person/robin", "fields": {"crm.stage": "lukewarm"}}
       """
     Then the call is refused with "validation_failed"
+
+  Scenario: Discovery enriches the existing person with an aspect instead of creating a duplicate
+    When the agent calls "intro" with:
+      """
+      {"plugin": "crm", "group": "other", "purpose": "write"}
+      """
+    Then the result field "catalog.items.0.applies_to" contains "person"
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["person"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.aspects.0.name" is "crm.contact"
+    When the agent calls "update" with:
+      """
+      {"ref": "person/robin", "fields": {"crm.stage": "warm"}}
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "person", "aspect": "crm.contact"}
+      """
+    Then the results are "person/robin"

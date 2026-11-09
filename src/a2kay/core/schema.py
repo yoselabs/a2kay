@@ -114,6 +114,7 @@ CheckName = Literal[
     "expired",
     "waiting_link",
     "job_kinds_missing",
+    "model_budget_exhausted",
     "unbound_link",
     "novelty_unchecked",
     "composition_unknown_type",
@@ -513,7 +514,7 @@ class EntityType(_Spec):
     #: The word that files this kind in ``intro``'s first screen (``record``, ``work``); the plugin's
     #: ``groups`` say what each group is. A kind that says none falls in ``other`` — no kind is hidden.
     group: str = ""
-    #: The calls that answer this kind's everyday questions (at most 3), shown by ``intro(kind=…)``.
+    #: The calls that answer this kind's everyday questions (at most 3), shown by ``intro(kinds=[…])``.
     routes: tuple[RouteSpec, ...] = ()
 
     @property

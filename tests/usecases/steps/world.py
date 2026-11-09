@@ -9,7 +9,9 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 from pytest_bdd import given, parsers, when
+from ruamel.yaml import YAML
 
+from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from a2kay.services.search import chunk, embed
 from a2kay.services.search import index as search_index
@@ -21,6 +23,30 @@ if TYPE_CHECKING:
 _FILLER_WORDS = "plain filler words keep this part of the body long enough to be cut "
 _FILLER = re.compile(r"<filler (\d+)>")
 _MIB = 1024 * 1024
+
+
+@given(parsers.parse('the next action review fails at "{stage}"'))
+def _review_failure(agent: Agent, stage: str) -> None:
+    assert stage in {"task index", "review decision"}
+    store = agent.c.entity_router._store
+    method = "_applied" if stage == "task index" else "save"
+    original = getattr(store, method)
+    armed = True
+
+    def fail_once(*args: Any, **kwargs: Any) -> Any:
+        nonlocal armed
+        target = (
+            any(path.startswith("Tasks/") for path in kwargs.get("changed", ()))
+            if stage == "task index"
+            else bool(args) and args[0].type == "conversation"
+        )
+        if armed and target:
+            armed = False
+            msg = f"injected action review failure at {stage}"
+            raise RuntimeError(msg)
+        return original(*args, **kwargs)
+
+    agent.monkeypatch.setattr(store, method, fail_once)
 
 
 def filler(size: int) -> str:
@@ -234,3 +260,55 @@ def _has_read(agent: Agent, ref: str) -> None:
 @given(parsers.parse('someone else retitles "{ref}" to "{title}"'))
 def _retitle(agent: Agent, ref: str, title: str) -> None:
     agent.ok("update", agent.prepare("update", {"ref": ref, "title": title}), actor="someone else")
+
+
+@given(parsers.parse('the owner installs "{count}" fictional discovery plugins with "{kinds}" kinds each'))
+def _discovery_plugins(agent: Agent, count: str, kinds: str) -> None:
+    marker = YAML(typ="safe").load(agent.c.layout.plugin_marker.read_text())
+    for number in range(int(count)):
+        plugin = f"catalog{number:02}"
+        declared = []
+        for index in range(int(kinds)):
+            name = f"{plugin}_item{index}"
+            schema = EntityType(
+                name=name,
+                id=IdSpec(type="slug"),
+                shape="leaf",
+                file_pattern=f"Catalog/{plugin}/{{id}}.md",
+                group="items",
+                when_to_use="A fictional catalog item.",
+            )
+            (agent.c.layout.ontology_dir / f"{name}.yml").write_text(schema.model_dump_json())
+            declared.append(name)
+        marker["installed"].append(plugin)
+        marker.setdefault("catalog", {})[plugin] = {
+            "description": "Fictional catalog records.",
+            "groups": {"items": "Catalog items."},
+            "kinds": declared,
+        }
+    agent.c.layout.plugin_marker.write_text(json.dumps(marker))
+    agent.c.ontology.load()
+
+
+@given(parsers.parse('the owner installs "{count}" fictional discovery skills'))
+def _discovery_skills(agent: Agent, count: str) -> None:
+    for number in range(int(count)):
+        path = agent.c.layout.skills_dir / f"skill{number:02}" / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text("---\ndescription: Sort fictional harbor notes.\n---\nSkill guidance.\n")
+
+
+@given(parsers.parse('the owner registers a fictional kind with "{count}" queryable fields'))
+def _wide_query_kind(agent: Agent, count: str) -> None:
+    agent.c.ontology.upsert(
+        EntityType(
+            name="catalog_record",
+            id=IdSpec(type="slug"),
+            shape="leaf",
+            file_pattern="FictionalRecords/{id}.md",
+            when_to_use="Fictional catalog records.",
+            fields=[
+                FieldSpec(name=f"field_{i}", type="string", enum=("fictional-a", "fictional-b", "fictional-c")) for i in range(int(count))
+            ],
+        )
+    )

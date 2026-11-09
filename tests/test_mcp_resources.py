@@ -13,15 +13,17 @@ read arriving as `text/plain`.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ResourceError
-from mcp.types import TextResourceContents
+from mcp.types import TextContent, TextResourceContents
 
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.mcp.resources import register_entity_resources
+from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.verb_derivation import derive_descriptors
 from tests._vault import init_and_build
 
@@ -241,13 +243,21 @@ def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
     assert _registered(mcp).get("kay://intro") == "text/markdown"
     out = _read(mcp, "kay://intro")
     intro = asyncio.run(c.meta_router.intro())
-    assert intro.groups is not None and intro.find_first is not None and intro.next is not None
-    for group in intro.groups:
-        assert f"- {group.group}" in out
-        assert group.kinds in out
-    assert intro.find_first in out
-    assert intro.next in out
-    assert "Project" not in out  # nothing in the first screen grows with the vault
+    assert intro.catalog is not None and intro.next is not None
+    payload = json.loads(out.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert payload == intro.model_dump(mode="json")
+
+    async def wire() -> None:
+        async with Client(fastmcp_server_from_components(c)) as client:
+            reply = await client.call_tool("intro", {})
+            assert reply.structured_content == payload
+            assert isinstance(reply.content[0], TextContent)
+            assert json.loads(reply.content[0].text) == payload
+            tools = await client.list_tools()
+            assert all(tool.outputSchema is None for tool in tools)
+
+    asyncio.run(wire())
+    assert "Acme Rollout" not in out and "Fabrikam Pilot" not in out
 
 
 def test_the_intro_tool_stays(tmp_path: Path) -> None:

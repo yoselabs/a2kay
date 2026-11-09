@@ -1,11 +1,4 @@
-"""The MCP connect-time instructions, with the owner line (discovery-handshake, mcp-wire-v2 D9).
-
-a2kay populates the advisory MCP ``server.instructions`` field so clients that surface it
-orient a cold agent at connect time: who the owner is (from the profile kernel only), that
-entities are addressed ``type/id``, to call ``intro`` first and to report friction with
-``feedback``. Deterministic, at most 600 characters, never read from ``.a2kay/prompt.md``,
-and an ``A2KAY_MCP_INSTRUCTIONS`` env value wins (env beats code, ADR 0022).
-"""
+"""Capability-only MCP connection advertising (ADR 0068), with an explicit operator override."""
 
 from __future__ import annotations
 
@@ -43,27 +36,29 @@ def _with_kernel(c: Components) -> None:
     )
 
 
-def test_the_owner_line_names_the_kernel_title_role_and_employer(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_pitch_never_injects_the_kernel_title_role_or_employer(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     c = _vault(tmp_path)
     _with_kernel(c)
     text = resolve_instructions(c)
-    assert "Robin Vale" in text
-    assert "Engineer" in text
-    assert "Acme" in text
-    assert "Fabrikam" in text
+    assert "Robin Vale" not in text
+    assert "Engineer" not in text
+    assert "Acme" not in text
+    assert "Fabrikam" not in text
     assert "Vale-Smythe" not in text, "never the legal name"
     assert "Private notes" not in text, "never the kernel's body"
-    assert "`intro`" in text
-    assert "`feedback`" in text
+    assert "intro" in text
+    assert "feedback" in text
     assert len(text) <= PITCH_MAX
 
 
-def test_without_a_kernel_the_line_says_so_and_names_intro(tmp_path: Path, monkeypatch: Any) -> None:
+def test_without_a_kernel_the_pitch_still_advertises_capabilities(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path))
-    assert "No owner profile yet" in text
-    assert "`intro`" in text
+    assert "No owner profile" not in text
+    assert "find" in text and "read" in text
+    assert "first" not in text
+    assert "intro" in text
     assert len(text) <= PITCH_MAX
 
 
@@ -100,4 +95,5 @@ def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: Any) 
 
     served = asyncio.run(_init())
     assert served is not None
-    assert "Robin Vale" in served
+    assert "Robin Vale" not in served
+    assert "find" in served and "read" in served

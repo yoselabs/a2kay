@@ -82,7 +82,7 @@ class TypeDescription(BaseModel):
     root_pattern: str | None = None
     # Declared file shape (shape-and-convert): "leaf" | "container".
     shape: str
-    # Every field, defined as `intro(kind=…)` defines it (ontology-engine): nothing dropped.
+    # Every field, defined as `intro(kinds=[…])` defines it (ontology-engine): nothing dropped.
     fields: list[KindField] = []
     time: list[str] = []
     summary: list[str] = []
@@ -514,6 +514,7 @@ class EntityRead(_Lean):
         "sensitivity",
         "withheld_fields",
         "omitted_fields",
+        "source_line_gone",
     )
     #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
@@ -545,6 +546,8 @@ class EntityRead(_Lean):
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
     link_counts: dict[str, int] | None = None
+
+    source_line_gone: bool | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -616,6 +619,24 @@ class WriteResult(_Lean):
     #: The SHA-256 of the body as stored, when the write read it from a ``body_file``: what the
     #: agent checks to know the file landed whole without reading it back.
     body_sha256: str | None = None
+
+
+class ActionReview(BaseModel):
+    """One action-item decision."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_key: str
+    decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
+
+
+class ActionReviewResult(WriteResult):
+    """The reviewed conversation and its existing or newly created task."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "task")
+
+    decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
+    task: RefTitle | None = None
 
 
 class Candidate(_Lean):
@@ -1107,7 +1128,7 @@ class CopilotSection(BaseModel):
 
 
 class UserSection(_Lean):
-    """Who the user is, from the profile kernel (+ distilled overlay when real)."""
+    """Owner context from the authored profile or an unambiguous self-tagged person."""
 
     # `status` says which answer this is (06-orientation §4.1): `ok` from the kernel;
     # `fallback` when there is none but a person carries the `self` tag — then only that
@@ -1157,6 +1178,7 @@ class SkillLine(BaseModel):
 
 class SkillsSection(BaseModel):
     skills: list[SkillLine] = []
+    total: int = 0
 
 
 class TypeStructure(BaseModel):
@@ -1181,7 +1203,7 @@ class TypeLine(_Lean):
 
     L0 answers the question a cold agent has at connect time — *which kind do I reach
     for* — with its name, its ``when_to_use`` trigger and its count. The write-time
-    structure is L1-only (``detail=True``); one kind's fields are ``intro(kind=…)``.
+    structure is L1-only (``detail=True``); one kind's fields are ``intro(kinds=[…])``.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("structure", "items")
@@ -1204,6 +1226,15 @@ class TypeCount(BaseModel):
     count: int
 
 
+class ModelBudgetSummary(BaseModel):
+    """UTC-day model attempts, not an estimate of token usage or currency cost."""
+
+    day: str
+    jobs: int
+    attempts: int
+    exhausted: int
+
+
 class StatsSection(BaseModel):
     """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
 
@@ -1216,14 +1247,15 @@ class StatsSection(BaseModel):
     #: How many entities are private and restricted, left out of every other number here
     #: (entity-sensitivity); absent when there are none.
     sensitive: dict[str, int] | None = None
+    model_budget: ModelBudgetSummary | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("sensitive", "inline_items"))
+        return _drop_none(handler(self), ("sensitive", "inline_items", "model_budget"))
 
 
 class KindField(_Lean):
-    """One field of a kind as ``intro(kind=…)`` shows it.
+    """One field of a kind as ``intro(kinds=[…])`` shows it.
 
     A link field's ``type`` spells the kinds it accepts; an inline kind shows as a field whose
     ``fields`` are the inline kind's own.
@@ -1243,7 +1275,7 @@ class KindField(_Lean):
 
     name: str
     type: str
-    required: bool = False
+    required: bool = Field(default=False, exclude_if=lambda value: value is False)
     #: When the field is required though ``required`` is false: the kind's conditions that name it
     #: (``status is refused``).
     required_when: builtins.list[str] | None = None
@@ -1265,8 +1297,10 @@ class KindField(_Lean):
 class KindLink(_Lean):
     """A kind this one sits under, or one it holds, with when to reach for it."""
 
+    _OMIT: ClassVar[tuple[str, ...]] = ("when_to_use",)
+
     kind: str
-    when_to_use: str = ""
+    when_to_use: str | None = None
 
 
 class KindAspect(_Lean):
@@ -1292,8 +1326,21 @@ class KindBody(_Lean):
     empty_when: builtins.list[str] | None = None
 
 
+class KindFilter(_Lean):
+    """An actual query predicate: space-separated operators, enum values and applicable classes."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("enum", "classes", "class_operators")
+    name: str
+    type: str
+    enum: list[str] | None = None
+    classes: dict[str, list[str]] | None = None
+    #: Operators for ordinary values; class operators apply only to @class values.
+    operators: str = "= !="
+    class_operators: str | None = None
+
+
 class KindStructure(_Lean):
-    """One kind's whole contract: what ``intro(kind=…)`` returns, every rule a write of it applies
+    """One kind's whole contract: what ``intro(kinds=[…])`` returns, every rule a write of it applies
     (ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
     sections whose heading is a field of the kind."""
 
@@ -1315,6 +1362,11 @@ class KindStructure(_Lean):
         "aspects",
         "constitution",
         "routes",
+        "shared_fields",
+        "filters",
+        "relationships",
+        "shared_filters",
+        "shared_relationships",
     )
 
     kind: str
@@ -1338,7 +1390,14 @@ class KindStructure(_Lean):
     attach: str | None = None
     time: list[str] | None = None
     summary: list[str] | None = None
-    fields: list[KindField] = []
+    fields: list[KindField] = Field(default_factory=list, exclude_if=lambda value: not value)
+    filters: list[KindFilter] | None = None
+    relationships: list[KindFilter] | None = None
+    #: Indexes into the response's shared field definitions; only these apply to this kind.
+    #: Indexes into IntroResult.shared_queries; these predicates apply to this kind.
+    shared_filters: list[int] | None = None
+    shared_relationships: list[int] | None = None
+    shared_fields: list[int] | None = None
     parents: list[KindLink] | None = None
     children: list[KindLink] | None = None
     inline_in: list[str] | None = None
@@ -1358,11 +1417,9 @@ class AskLine(BaseModel):
 
 
 class AsksSection(BaseModel):
-    """Questions the system is waiting on the owner for.
+    """Pending-question count at overview; explicit asks view lists a bounded complete page.
 
-    Tiered: L0 reports the count, L1 (`detail=True`) lists the asks,
-    capped at five. Answer one with an ordinary `update` of its
-    `answer`; the asker applies it and deletes the ask.
+    Answer with an update; the asker applies the answer and deletes the ask.
     """
 
     asks: list[AskLine] = []
@@ -1382,7 +1439,7 @@ class AsksSection(BaseModel):
 class ConstitutionSection(BaseModel):
     """The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).
 
-    The scoped rules are the write-time slice of `intro(kind=…)`; a2kay sends none of its own (ADR 0068).
+    The scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).
     """
 
     #: The installed plugins' rules (the kernel's brief), shipped with a2kay and always current.
@@ -1429,13 +1486,47 @@ class ProfileSuggestResult(BaseModel):
     guidance: str = ""
 
 
-class IntroResult(_Lean):
-    """The discovery manifest returned by ``intro`` (ADR 0015, 0068), or one kind's structure.
+class DiscoveryCall(BaseModel):
+    """An exact supported next call, rendered from one typed machine contract."""
 
-    The first screen is ``user``, ``groups``, ``find_first``, ``constitution`` and ``next``; ``copilot``, ``skills``
-    and ``asks`` join it only when the vault has some. ``ontology`` and ``stats`` are asked for by ``sections``.
-    Every member is optional so the filter and graceful degradation can omit what is absent or unrequested; an
-    absent member is left out of the wire.
+    tool: Literal["intro"] = "intro"
+    args: dict[str, str | list[str]]
+
+
+class CatalogCard(_Lean):
+    """One navigation choice, never evidence of stored personal data."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("applies_to",)
+    name: str
+    category: Literal["plugin", "group", "kind", "aspect"]
+    about: str
+    applies_to: list[str] | None = None
+    next: DiscoveryCall
+
+    @property
+    def key(self) -> str:
+        return f"{self.name}:{self.category}"
+
+
+class CatalogPage(_Lean):
+    """A bounded branch with a revision-bound continuation."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("plugin", "group", "guidance", "next", "next_cursor")
+    revision: str
+    plugin: str | None = None
+    group: str | None = None
+    guidance: str | None = None
+    items: list[CatalogCard]
+    total: int
+    next_cursor: str | None = None
+    next: DiscoveryCall | None = None
+
+
+class IntroResult(_Lean):
+    """A bounded catalog page, one explicit view, or kind contracts (ADR 0068).
+
+    In a batch, each kind's shared-field indexes refer to this result's field definitions.
+    A continuation is an exact typed call; it never implicitly expands unrelated views.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
@@ -1449,16 +1540,34 @@ class IntroResult(_Lean):
         "ontology",
         "stats",
         "asks",
-        "kind",
         "kinds",
         "build",
+        "catalog",
+        "shared_fields",
+        "shared_queries",
+        "revision",
+        "next_call",
+        "purpose",
+        "plugin_guidance",
+        "global_rules",
+        "complete",
     )
 
+    catalog: CatalogPage | None = None
+    purpose: Literal["read", "write", "both"] | None = None
+    plugin_guidance: list[str] | None = None
+    global_rules: str | None = None
+    complete: bool | None = None
+    shared_fields: list[KindField] | None = None
+    #: Shared query definitions, referenced by cards' shared_filters/shared_relationships indexes.
+    shared_queries: list[KindFilter] | None = None
+    revision: str | None = None
+    next_call: DiscoveryCall | None = None
     copilot: CopilotSection | None = None
     #: The code this server runs (``version+count.gsha``): a tool list older than the repo shows here (a2kay-p0h0.1).
     build: str | None = None
     user: UserSection | None = None
-    #: The kinds by group, names only: choosing one is ``intro(kind=…)``'s to explain.
+    #: The kinds by group, names only: choosing one is ``intro(kinds=[…])``'s to explain.
     groups: list[GroupLine] | None = None
     #: How to reach the parent a write files under: ``find`` it, never guess its ref.
     find_first: str | None = None
@@ -1469,9 +1578,8 @@ class IntroResult(_Lean):
     ontology: list[TypeLine] | None = None
     stats: StatsSection | None = None
     asks: AsksSection | None = None
-    kind: KindStructure | None = None
     #: Several kinds' structures, in the order ``intro(kinds=[…])`` named them.
-    kinds: list[KindStructure] | None = None
+    kinds: list[KindStructure] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 __all__ = [
@@ -1488,6 +1596,8 @@ __all__ = [
     "BodyFile",
     "BrokenRefRow",
     "Candidate",
+    "CatalogCard",
+    "CatalogPage",
     "ChangeBatchResult",
     "CheckEntry",
     "ConstitutionSection",
@@ -1497,6 +1607,7 @@ __all__ = [
     "CreateResult",
     "DeleteResult",
     "DeletedType",
+    "DiscoveryCall",
     "EdgeRow",
     "EntityMeta",
     "EntityRead",
@@ -1520,6 +1631,7 @@ __all__ = [
     "JobStatusReport",
     "JobSummary",
     "KindField",
+    "KindFilter",
     "KindLink",
     "KindStructure",
     "LinkRead",

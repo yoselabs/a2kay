@@ -43,7 +43,10 @@ def _result_names(node: Any, where: str = "") -> Iterator[tuple[str, str]]:
     """Every key at any depth of a result, with where it sits."""
     if isinstance(node, dict):
         for key, value in node.items():
-            yield f"{where}.{key}", key
+            # A typed continuation call exposes tool arguments, not internal router storage.
+            call_arguments = key == "args" and set(node) == {"tool", "args"} and node.get("tool") == "intro"
+            if not call_arguments:
+                yield f"{where}.{key}", key
             yield from _result_names(value, f"{where}.{key}")
     elif isinstance(node, list):
         for item in node:
@@ -93,5 +96,8 @@ def test_no_result_carries_a_kay_uri(results: dict[str, Any]) -> None:
 def test_a_reintroduced_path_field_fails_the_check() -> None:
     """The check itself: a nested `path` is found wherever it sits."""
     assert ("read", ".links.path") in [("read", where) for where, name in _result_names({"links": [{"path": "x"}]}) if name in FORBIDDEN]
+    call = {"tool": "intro", "args": {"path": "x"}}
+    assert [name for _where, name in _result_names(call) if name in FORBIDDEN] == ["path"]
+    assert [name for _where, name in _result_names({"args": {}}) if name in FORBIDDEN] == ["args"]
     schema = {"properties": {"attach": {"$ref": "#/$defs/A"}}, "$defs": {"A": {"properties": {"file_path": {}}}}}
     assert [name for _where, name in _schema_names(schema) if name in FORBIDDEN] == ["file_path"]

@@ -63,7 +63,7 @@ Feature: Answer what the system asked
       """
     When the owner runs "a2kay find type=project"
     Then the exit code is "0"
-    And the output contains "1 open ask — intro(sections=['asks'], detail=true) lists them"
+    And the output contains "1 open ask — intro(view='asks') lists them"
     And the output field "total" is "2"
 
   Scenario: An answer that is not one of the options is refused and the ask stays open
@@ -81,3 +81,21 @@ Feature: Answer what the system asked
       {"details": {"findings": [{"check": "not_an_option", "field": "answer"}]}}
       """
     And the entity "ask/1" field "fields.answer" is not set
+
+  Scenario: A fresh session names a persistent job failure instead of only counting it
+    Given someone else calls "create" with:
+      """
+      {"type": "ask", "title": "Minutes failed: configure the model provider", "fields": {"asked_by": "job-failure:write-call-minutes", "options": ["acknowledged"]}}
+      """
+    When the server stops
+    And the server starts
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "Minutes failed: configure the model provider"
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" has 0 items

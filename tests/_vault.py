@@ -7,9 +7,12 @@ call this again.
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from ruamel.yaml import YAML
 
 from a2kay.app import Components, build_components, init_vault
 from a2kay.bootstrap.install import install_aspects, install_bootstrap
@@ -63,7 +66,19 @@ def init_plugin_vault(instance: str = "default", *, plugin: str | None = None, *
 
 def install_fixture_plugin(layout: VaultLayout, name: str) -> list[str]:
     """Install a test-only plugin's aspects into a vault, as installing a plugin does; the files written."""
-    return install_aspects(layout, name, FIXTURE_PLUGINS / name)
+    source = FIXTURE_PLUGINS / name
+    installed = install_aspects(layout, name, source)
+    kinds = list((source / "ontology").glob("*.yml"))
+    if kinds:
+        yaml = YAML(typ="safe")
+        marker = yaml.load(layout.plugin_marker.read_text())
+        marker["installed"] = list(dict.fromkeys([*marker["installed"], name]))
+        marker.setdefault("catalog", {})[name] = yaml.load((source / "plugin.yml").read_text())
+        layout.plugin_marker.write_text(json.dumps(marker))
+        for kind in kinds:
+            shutil.copyfile(kind, layout.ontology_dir / kind.name)
+            installed.append(f"ontology/{kind.name}")
+    return installed
 
 
 def install_fixture_kinds(ontology_dir: Path) -> None:

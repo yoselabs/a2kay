@@ -1,0 +1,8 @@
+name: healthcare
+description: Record laboratory results and the evidence behind them.
+read_guidance: Find and query laboratory findings and their source relationships.
+guidance: Prefer a laboratory result for measured laboratory findings; a generic document holds material without a specialized destination.
+groups:
+  laboratory: Laboratory findings and their evidence.
+  paperwork: Declared space for future fictional forms.
+kinds: [lab_result]

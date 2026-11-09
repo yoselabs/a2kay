@@ -14,7 +14,7 @@ updated: 2026-10-20
 
 `fields` replaces any value it names, except a `set[…]`: sending one there is refused (fields-sets), because
 resending a whole set loses members another writer added in between. `add` and `remove` change members and
-commute. An agent that wanted to swap a speaker found the refusal by failing, and `intro(kind=…)` showed a set
+commute. An agent that wanted to swap a speaker found the refusal by failing, and `intro(kinds=[…])` showed a set
 only through its type text (`set[link[person]]`), which a cold agent does not read as "different from a list"
 (feedback round 2, a2kay-wl94.7).
 
@@ -25,7 +25,7 @@ only through its type text (`set[link[person]]`), which a cold agent does not re
    and the `add` of the listed ones, so links resolve, members are checked and `members` reports the result as for
    any set change. An empty list empties the set. A name that is not a set, or is not in `fields` as a list, is
    refused. A call with `replace` needs `version`: a swap does not commute.
-2. **`intro(kind=…)` marks a set field `set: true`**, beside the type; the refusal of a set in `fields` names
+2. **`intro(kinds=[…])` marks a set field `set: true`**, beside the type; the refusal of a set in `fields` names
    `replace`.
 
 ## Consequences

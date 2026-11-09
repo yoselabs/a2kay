@@ -10,7 +10,7 @@ from a2kay.core.schema import RouteSpec
 _LATEST = RouteSpec(ask="The latest decisions", verb="find", args={"type": "decision", "order": "-when", "limit": 5, "rows": "compact"})
 _LIVE = RouteSpec(ask="Decisions in force", verb="find", args={"type": "decision", "where": {"status": "@live"}, "order": "-when"})
 _WORDS = RouteSpec(ask="A topic in other wordings", verb="find", args={"text": ["cache decision", "cache TTL"]})
-_NONE = RouteSpec(ask="What fields does a decision have?", verb="intro", args={"kind": "decision"})
+_NONE = RouteSpec(ask="What fields does a decision have?", verb="intro", args={"kinds": ["decision"]})
 
 
 @pytest.mark.parametrize(
@@ -27,7 +27,7 @@ _NONE = RouteSpec(ask="What fields does a decision have?", verb="intro", args={"
             """a2kay find --type decision --where '{"status": "@live"}' --order=-when""",
         ),
         (_WORDS, 'find(text=["cache decision", "cache TTL"])', """a2kay find --text '["cache decision", "cache TTL"]'"""),
-        (_NONE, 'intro(kind="decision")', "a2kay intro --kind decision"),
+        (_NONE, 'intro(kinds=["decision"])', "a2kay intro --kinds '[\"decision\"]'"),
     ],
 )
 def test_a_route_renders_in_each_surfaces_spelling(route: RouteSpec, mcp: str, cli: str) -> None:

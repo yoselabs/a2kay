@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from a2kay.core.call_context import Call, entered
-from a2kay.core.typed_errors import A2KayError, TrustRaiseError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, TrustRaiseError
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import decider, latest, run
 from tests._vault import add_timeline_companion
@@ -16,7 +16,21 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.wire.models import ActionReview
     from tests.conftest import Vault
+
+
+@pytest.mark.parametrize("principal", ["job", "job:fixture-review"])
+@pytest.mark.parametrize("operation", ["review", "update"])
+def test_jobs_cannot_review_actions(vault: Vault, principal: str, operation: str) -> None:
+    router = vault.entity_router()
+    decision = {"line_key": "4c6ba9044bef", "decision": "confirmed"}
+    with entered(Call(principal=principal)), pytest.raises(InvalidArgumentError, match="jobs cannot review"):
+        if operation == "review":
+            run(router.review(ref="conversation/missing", version="unused", line_key="4c6ba9044bef", decision="confirmed"))
+        else:
+            # The job ctx forwards JSON arguments without the MCP adapter's coercion.
+            run(router.update(ref="conversation/missing", version="unused", review=cast("ActionReview", decision)))
 
 
 def test_create_project_makes_folder_readme_and_timeline(vault: Vault) -> None:

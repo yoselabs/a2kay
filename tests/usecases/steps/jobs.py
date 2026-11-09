@@ -25,6 +25,7 @@ from pytest_bdd import given, parsers, then, when
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext
+from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover
 from a2kay.services.jobs.scheduler import JobScheduler
@@ -160,16 +161,18 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
     agent.monkeypatch.setenv("A2KAY_VAULT", str(agent.vault))
     c = agent.c
     module = _load_job(agent, name)
-    ctx = JobContext(
-        entity_router=c.entity_router,
-        graph_router=c.graph_router,
-        meta_router=c.meta_router,
-        search_router=c.search_router,
-        job=name,
-    )
     args = json.loads(docstring)
     takes_args = len(inspect.signature(module.run).parameters) > 1
     try:
+        llm = _resolve_llm(c.layout, module.__a2kay_job__.get("needs") or [], name)
+        ctx = JobContext(
+            entity_router=c.entity_router,
+            graph_router=c.graph_router,
+            meta_router=c.meta_router,
+            search_router=c.search_router,
+            job=name,
+            llm=llm,
+        )
         out = module.run(ctx, args) if takes_args else module.run(ctx)
     except A2KayError as exc:  # what a run records as the job's error: the refusal the owner reads
         agent.last, agent.error = None, {"code": exc.code, "message": str(exc)}

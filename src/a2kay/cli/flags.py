@@ -4,7 +4,7 @@ The shelf's ``verb-cli`` reads every non-scalar flag as JSON. A flag whose type 
 a string (``--type observation``, ``--rows compact``, ``--body-file /path``) is the same flag an
 agent types as a bare word, so a value that does not parse as JSON is taken as the string. A
 value that does parse (``["a","b"]``, ``42``) is read as before. :func:`forgive` rewrites the
-spellings an agent takes from a tool call (``name=value``, ``flag=false``, ``--kind a,b``) first.
+spellings an agent takes from a tool call (``name=value``, ``flag=false``, ``--type a,b``) first.
 """
 
 from __future__ import annotations
@@ -93,15 +93,15 @@ def _parses(text: str) -> bool:
 _TRUE = frozenset({"true", "yes", "on", "1"})
 _FALSE = frozenset({"false", "no", "off", "0"})
 #: Where a lone bare word goes, on a verb that has no required flag and exactly one of these (a verb with `--ref` takes it there).
-_FIRST_ARGUMENT = ("--kind", "--text")
+_FIRST_ARGUMENT = ("--text",)
 
 
 def takes_words(spec: FlagSpec) -> bool:
-    """Whether ``spec`` is a flag whose value may be a list of words (``--kind a,b``).
+    """Whether ``spec`` is a flag whose value may be a list of words (``--type a,b``).
 
-    ``text`` is not: a comma in a question is punctuation, and its list is a deliberate JSON one.
+    ``text`` and ``kinds`` require deliberate JSON arrays; a comma in a question is punctuation.
     """
-    if spec.dest == "text":
+    if spec.dest in {"text", "kinds"}:
         return False
     base = spec.base
     members = typing.get_args(base) if isinstance(base, types.UnionType) or typing.get_origin(base) is typing.Union else (base,)
@@ -113,8 +113,8 @@ def forgive(words: list[str], specs: list[FlagSpec]) -> list[str]:
 
     An agent writes what a tool call looks like, so these are all the flags they stand for:
     ``name=value`` for any flag of the verb; ``--flag=false`` and ``flag=false`` for a switch;
-    ``--kind a,b`` for a flag that takes a list of words; one bare word as the verb's first
-    argument (``--ref`` where it has one; else ``--kind`` or ``--text``, if the verb has exactly
+    ``--type a,b`` for a flag that takes a list of words; one bare word as the verb's first
+    argument (``--ref`` where it has one; else ``--text``, if the verb has exactly
     one of them and no required flag, so it is unambiguous). Each flag is written ``--flag=value``,
     so a value that starts with ``-`` (``order=-when``) is not read as a flag.
     """

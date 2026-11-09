@@ -152,7 +152,8 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
         )
     if payload.get("status") == "success":
         return JobRunResult(name=name, status="success", duration_ms=out.duration_ms, result=payload.get("result"))
-    return JobRunResult(name=name, status="failed", duration_ms=out.duration_ms, error=str(payload.get("error")))
+    diagnostic = {key: payload[key] for key in ("diagnostic", "traceback", "ask", "notice_error") if key in payload}
+    return JobRunResult(name=name, status="failed", duration_ms=out.duration_ms, result=diagnostic or None, error=str(payload.get("error")))
 
 
 def run_job(

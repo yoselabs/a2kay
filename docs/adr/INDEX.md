@@ -14,10 +14,14 @@ the file holds the reasons, the rejected options and the history.
 
 - [0040](0040-server-owned-history.md) **The server owns the vault's history**: The server owns history: every write is one commit of exactly its paths, it syncs with the remote, a delete is a commit, a merge conflict locks the knowledge base, and git is not an agent tool.
 
+## job-runtime
+
+- [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
+
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
-- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **The first intro is lean: kinds by group, a find-first line, the kernel brief; routes belong to the kinds**: intro returns the owner, the kinds by group (names only), a find-first line, the kernel brief and a pointer; counts, recents, stats and engine rules leave it; a kind declares its own routes as data.
+- [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **Intro is a deterministic catalog and focused overview**: One intro offers bounded discovery and explicit views; kinds arrays select read, write or their scoped union; connection carries no personal context.
 
 ## mcp-surface
 
@@ -44,7 +48,7 @@ the file holds the reasons, the rejected options and the history.
 - [0038](0038-links-are-declared-in-the-ontology.md) **Links are declared in the ontology; the engine names no claim feature**: The ontology declares links, inline item kinds and field defaults; the engine names no claim feature; links are written [[target]]; edges are named after their field; basis is the reader's.
 - [0043](0043-ontology-v2-one-job-per-kind.md) **Ontology v2 — one job per kind**: Ontology v2: every kind has one job, in four layers (documents, signal, claim, option/decision/question/probe) plus lists, capture and containers; enforcement is generic kind conditions.
 - [0052](0052-every-rule-is-a-write-rule.md) **Every rule is a write rule; the doctor runs the same rules for data that arrived without a write**: a2kay cannot write what breaks its rules: each is checked before data lands and refused with its fix; the doctor runs the same rules on data that arrived without a write.
-- [0053](0053-kernel-kinds-renamed.md) **Kernel kinds renamed to plain words a cold agent reads right**: Six kernel kinds take plain names (observation, assessment, experiment, doc, inbox, org); intro carries the analyst's-notebook brief; vault format 2, converted by a2kay migrate.
+- [0053](0053-kernel-kinds-renamed.md) **Kernel kinds renamed to plain words a cold agent reads right**: Kernel kinds use plain names; the explicit constitution view carries the notebook brief; vault format 2 converts legacy kinds.
 - [0055](0055-an-observation-is-one-dated-attributed-act-that-names-its-source.md) **An observation is one dated, attributed act that names its source; filed by month, never merged**: An observation passes five tests, cites its record, is filed by month; one speaker's repeat updates it, another's restates it; create lists near matches and never merges; a decision may be tentative.
 - [0056](0056-kernel-rules-are-served-the-vault-holds-only-the-owners.md) **The kernel's rules are served from a2kay; the vault's constitution holds only the owner's**: a2kay serves its plugins' constitution from the installed code, then the vault's own file, which holds only the owner's rules; migrate strips shipped kernel text.
 - [0062](0062-an-observation-names-its-source-or-says-it-is-lost.md) **An observation names its source, or says honestly that the source is lost**: An observation holds exactly one of derived_from (cite the record) and source_lost (a short reason); neither or both is refused; the doctor lists source_lost ones as info.
@@ -59,6 +63,7 @@ the file holds the reasons, the rejected options and the history.
 - [0048](0048-pocock-flow-replaces-openspec.md) **Matt Pocock's flow replaces OpenSpec; beads stays the tracker**: Grill against CONTEXT.md and the ADRs, spec in the epic bead, tickets as child beads, tests-first one ticket per commit; behaviour truth is the tests, with no separate spec documents.
 - [0049](0049-core-is-greenfield-migrations-are-isolated.md) **Core is greenfield; migrations live in an isolated package**: Core carries no backward compatibility; converting an older vault is the job of the separate a2kay_migrations package, run by `a2kay migrate`, which core never imports (an import-linter contract).
 - [0051](0051-the-vault-records-its-format-and-code-refuses-any-other.md) **The vault records its format; a2kay refuses any format but its own**: The vault records one integer, its format; a2kay reads only its own, refuses a newer vault (update) and an older or unrecorded one (migrate); a shape-changing migration bumps it.
+- [0079](0079-the-full-local-gate-replaces-hosted-pipelines.md) **The full local gate replaces hosted pipelines**: The full local just check and hooks decide Done; no GitHub Actions checks, image deployments or scheduled evals run.
 
 ## search
 
@@ -68,7 +73,7 @@ the file holds the reasons, the rejected options and the history.
 ## server
 
 - [0044](0044-restarts-are-rare-clients-reconnect.md) **Restarts are rare, and clients reconnect**: A server restart ends every MCP session and clients reconnect; keep restarts rare (upgrades only) and under 15 s, and give Claude Code the token as a fixed header over direct HTTP.
-- [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kind=[…], omit_base) returns several kinds; a cursor is deflated, stateless.
+- [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kinds=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
 - [0060](0060-find-degrades-partial-then-related-and-says-what-it-filtered.md) **find degrades through partial matches before meaning, and says what its filter left out**: find ranks entities holding most of a question's terms before meaning, names the kinds a where field left out, and echoes the call when total is 0.
 - [0066](0066-a2kay-runs-as-a-container.md) **a2kay runs as a container — one vault, one server, open behind a network**: A public image serves one vault; it clones into an empty volume, keeps models in a volume, says on /healthz what it waits for, and runs tokenless only when told the network is the boundary.
 
@@ -80,7 +85,7 @@ the file holds the reasons, the rejected options and the history.
 
 - [0045](0045-domains-for-tests-and-code.md) **Seven domains, one set of names for tests and code**: Seven domains named by what the code is about (entities, index, attachments, jobs, history, owner, surface; kernel in code only) name both test folders and, over time, source packages.
 - [0047](0047-use-case-tests.md) **Use cases are tested as Gherkin goals through the real surface**: Use cases are Gherkin goals, one feature file per actor goal in a domain folder, driven through the real surface from one fixed step vocabulary; unit tests stay for pure logic and single-call rules.
-- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
+- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and explicit local runs against recorded baselines.
 
 ## Proposed, not in force
 

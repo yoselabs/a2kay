@@ -33,6 +33,15 @@ if TYPE_CHECKING:
 
     from a2kay.services.entity_store import EntityStore
 
+
+def test_recovery_reads_only_the_requested_kind(store: EntityStore) -> None:
+    with_changes = [("project", "1"), ("project", "2"), ("doc", "harbor-brief")]
+    for kind, id_ in with_changes:
+        store.create(kind, id_=id_, fields={"title": f"Harbor {id_}"}, body="Harbor notes.\n")
+    recovered = store.recover_entities("project")
+    assert {entity.ref.anchor for entity in recovered} == {"project/1", "project/2"}
+
+
 COMMENTED = """---
 # why this note exists
 id: "136"

@@ -149,6 +149,11 @@ class MemoryEntityStore:
     def exists(self, ref: EntityURI) -> bool:
         return str(ref) in self._held
 
+    def recover_entities(self, type_: str) -> list[Entity]:
+        """The authoritative objects; this adapter has no derived index to repair."""
+        self._schema(type_)
+        return [held.entity() for held in self._held.values() if held.type == type_]
+
     def locate(self, ref: EntityURI) -> str:
         """The location the entity WOULD have, by the real pattern engine."""
         held = self._require(ref)

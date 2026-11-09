@@ -4,15 +4,37 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
+from mcp_steps import refusal_of, result_of
 from pytest_bdd import given, parsers, when
 
 from tests.usecases.steps.world import with_provenance
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
+
+
+@when("two reviewers submit this action decision concurrently:")
+def _concurrent_reviews(agent: Agent, docstring: str) -> None:
+    args = agent.prepare("update", json.loads(docstring))
+    clients = [agent.session(actor) for actor in ("the agent", "someone else")]
+
+    async def submit() -> list[str]:
+        results = await asyncio.gather(*(client.call_tool("update", args, raise_on_error=False) for client in clients))
+        tasks: list[str] = []
+        for client, result in zip(clients, results, strict=True):
+            response = result
+            if result.is_error:
+                assert refusal_of(result)["code"] == "version_conflict"
+                current = result_of(await client.call_tool("read", {"ref": args["ref"]}))
+                response = await client.call_tool("update", {**args, "version": current["meta"]["version"]})
+            tasks.append(str(result_of(response)["task"]["ref"]))
+        return tasks
+
+    agent.last, agent.error = {"tasks": agent.runner.run(submit())}, None
 
 
 @given(parsers.re(r"the agent creates (?P<count>\d+) (?P<type_>\w+) entities with:"))
@@ -25,8 +47,8 @@ def _creates_many(agent: Agent, count: str, type_: str, docstring: str) -> None:
 
 @when(parsers.parse('the agent runs the route "{ask}"'))
 def _route(agent: Agent, ask: str) -> None:
-    assert agent.intro is not None, "no intro(kind=…) to take the route from"
-    kinds = [agent.intro["kind"]] if "kind" in agent.intro else agent.intro["kinds"]
+    assert agent.intro is not None, "no intro(kinds=[…]) to take the route from"
+    kinds = agent.intro["kinds"]
     routes = {r["ask"]: r["call"] for kind in kinds for r in kind.get("routes", [])}
     assert ask in routes, f"no route {ask!r}: {list(routes)}"
     call = ast.parse(routes[ask], mode="eval").body
@@ -82,3 +104,22 @@ def _attach_stale(agent: Agent, name: str, ref: str) -> None:
 @when(parsers.parse('the agent reads attachment "{name}" of "{ref}" as text'))
 def _read_attachment(agent: Agent, name: str, ref: str) -> None:
     agent.ok("attachment", {"ref": ref, "name": name, "format": "text"})
+
+
+@when("the agent inspects connection instructions")
+def _connection_instructions(agent: Agent) -> None:
+    initialized = agent.session().initialize_result
+    assert initialized is not None
+    agent.last = {"instructions": initialized.instructions}
+
+
+@when("the agent follows the intro continuation with:")
+def _continue_intro(agent: Agent, docstring: str) -> None:
+    following = agent.last.get("next_call") or agent.last["catalog"]["next"]
+    agent.call(following["tool"], {**following["args"], **json.loads(docstring)})
+
+
+@when(parsers.parse('the agent follows the discovery choice "{name}"'))
+def _discovery_choice(agent: Agent, name: str) -> None:
+    [card] = [card for card in agent.last["catalog"]["items"] if card["name"] == name]
+    agent.ok(card["next"]["tool"], card["next"]["args"])

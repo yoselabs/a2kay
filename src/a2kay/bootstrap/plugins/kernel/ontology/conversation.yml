@@ -92,6 +92,10 @@ fields:
     type: string
     required: false
     enum: [low]
+  - name: actions_reviewed
+    type: object
+    required: false
+    hint: "Review-only decisions by line key."
 conditions:
   - when: {minutes: pending}
     body: optional

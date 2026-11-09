@@ -75,3 +75,35 @@ Feature: Choose whether private content is withheld
       {"text": "tide", "sensitive": {"level": "private", "reason": "the owner asked about salaries"}}
       """
     Then "project/11" is among the results
+
+  @bug:a2kay-t1dp.2
+  Scenario Outline: Explicit discovery views respect the vault sensitivity setting
+    Given a fresh vault served over MCP<setting>
+    And a profile "Robin Vale" with:
+      """
+      {"id": "me", "fields": {"sensitivity": "private"}, "body": "Private harbor preferences."}
+      """
+    And an ask "Private harbor question?" with:
+      """
+      {"fields": {"asked_by": "test", "sensitivity": "private"}}
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "user"}
+      """
+    Then the result field "user.text" <profile_visibility>
+    When the agent calls "intro" with:
+      """
+      {"view": "asks"}
+      """
+    Then the result field "asks.total" is "<questions>"
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "user" is not set
+
+    Examples:
+      | setting              | profile_visibility | questions |
+      |                      | is set             | 1         |
+      | , with sensitivity on | is not set        | 0         |

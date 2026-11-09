@@ -1,6 +1,6 @@
 """Every route a kind declares runs, in both spellings (ADR 0068, mcp-wire-v2 D12.5).
 
-A kind's YAML may declare `routes: [{ask, verb, args}]`: the calls its owner vouches for. `intro(kind=…)`
+A kind's YAML may declare `routes: [{ask, verb, args}]`: the calls its owner vouches for. `intro(kinds=[…])`
 shows each in the caller's spelling, `find(type="inbox", …)` over MCP and `a2kay find --type inbox …` at a
 terminal. On the cold vault the MCP spelling is parsed as written and made through the MCP client, and the
 CLI spelling goes through the CLI's own parser; none may fail. A route an agent copies and that then errors
@@ -78,13 +78,13 @@ def test_every_declared_route_is_a_command_the_cli_parses_into_the_same_call(col
 
 def test_intro_kind_shows_the_declared_routes_as_rendered(cold: ColdServer) -> None:
     for kind, routes in _declared(cold).items():
-        answer = cold.ask(Call(tool="intro", args={"kind": kind}))
+        answer = cold.ask(Call(tool="intro", args={"kinds": [kind]}))
         assert answer.ok, answer.error
-        shown = answer.data()["kind"]["routes"]
+        shown = answer.data()["kinds"][0]["routes"]
         assert shown == [{"ask": r.ask, "call": mcp_call(r)} for r in routes], kind
 
 
 def test_a_route_is_parsed_as_written() -> None:
     call = parse_call('find(type="inbox", where={"status": "@open"}, order="when")')
     assert call == Call(tool="find", args={"type": "inbox", "where": {"status": "@open"}, "order": "when"})
-    assert json.dumps(parse_call('intro(kind=["a", "b"])').args) == '{"kind": ["a", "b"]}'
+    assert json.dumps(parse_call('intro(kinds=["a", "b"])').args) == '{"kinds": ["a", "b"]}'

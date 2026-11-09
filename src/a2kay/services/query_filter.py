@@ -71,6 +71,13 @@ class _Field:
     classes: Mapping[str, tuple[str, ...]] | None = None  # lifecycle classes over the enum
     is_link: bool = False
 
+    @property
+    def operators(self) -> tuple[Operator, ...]:
+        """The comparisons the compiler accepts for an ordinary value of this field."""
+        if self.is_link or self.kind in {"text", "column"} or (self.allowed is not None and self.order is None):
+            return ("=", "!=")
+        return ("=", "!=", ">", ">=", "<", "<=")
+
 
 def _kind_of(spec: FieldSpec) -> _Field | None:
     """How ``spec`` compares, or ``None`` for a field no filter can read (object, inline items)."""
@@ -237,7 +244,7 @@ def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
         if span is None:
             return _finding("type_coerce", name, f"{value!r} is not a time — write {TIME_FORMS}", value=value)
         return kind, span
-    if op not in {"=", "!="} and (kind in {"text", "column"} or (field.allowed is not None and field.order is None)):
+    if op not in field.operators:
         return _finding("bad_operator", name, f"{name} is not ordered; only = and != apply", value=value, allowed=["=", "!="])
     if field.allowed is not None and value not in field.allowed:
         return _finding(
@@ -420,12 +427,32 @@ def route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | 
             compile_where(shape, route.args.get("where"))
             compile_order(shape, route.args.get("order"))
         elif route.verb == "intro":
-            named = route.args.get("kind")
-            for kind in [named] if isinstance(named, str) else named or []:
-                require_type(dict(schemas), kind)
+            return _intro_route_problem(schemas, route)
     except AppError as exc:
         return str(exc)
     return None
+
+
+def _intro_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
+    """Validate authored intro selectors before advertising an executable route."""
+    named = route.args.get("kinds")
+    registered = set(schemas) | {f.node_kind for schema in schemas.values() for f in schema.fields if f.node_kind}
+    problems = [
+        ("kind" in route.args, "intro uses kinds arrays; singular kind is retired"),
+        (
+            named is not None
+            and (not isinstance(named, list) or not named or any(not isinstance(k, str) or k not in registered for k in named)),
+            "intro kinds must be a nonempty array of canonical registered kinds",
+        ),
+        (sum(key in route.args for key in ("view", "plugin", "kinds")) > 1, "intro view, plugin and kinds are mutually exclusive"),
+        ("group" in route.args and "plugin" not in route.args, "intro group requires plugin"),
+        (
+            "purpose" in route.args
+            and (route.args["purpose"] not in ("read", "write", "both") or not any(k in route.args for k in ("plugin", "kinds"))),
+            "intro purpose requires a plugin or kinds and read, write or both",
+        ),
+    ]
+    return next((problem for invalid, problem in problems if invalid), None)
 
 
 def aspect_predicate(aspect: str, known: Collection[str], type_: str | None = None) -> Predicate:

@@ -171,7 +171,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a local file "{name}" containing:` + docstring | implemented | a file on the agent's desk (same host) |
 | `the agent has read "{ref}"` | implemented | the agent remembers that version of `ref` |
 | `someone else retitles "{ref}" to "{title}"` | implemented | a concurrent write from another session |
-| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed. With no `body` and no `attach`, a kind whose `intro(kind=…)` says `body.policy: expected` gets the body `Notes on <title>.` |
+| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed. With no `body` and no `attach`, a kind whose `intro(kinds=[…])` says `body.policy: expected` gets the body `Notes on <title>.` |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
 | `a fresh vault served over MCP with the test plugin "{plugin}"` | implemented | the fresh vault with a test-only plugin (`tests/fixture_plugins/<plugin>`) installed before the server opens: `crm` adds `crm.stage` and `crm.last_contact` to a person as the aspect `crm.contact` |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
@@ -194,6 +194,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 ## Given or When: changes to the world, before or during the scenario
 
 | phrase | status | does |
+| `the next action review fails at "{stage}"` | implemented | injects one failure at `task index` or `review decision`, after the task file was written; both stages exercise retry recovery |
+| `two reviewers submit this action decision concurrently:` + JSON | implemented | sends the same version and review through two MCP sessions; a version conflict rereads and retries, retaining both returned task refs; exercised for confirmed and waiting |
 |---|---|---|
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
 | `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
@@ -233,7 +235,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent attaches "{name}" to "{ref}" with the version it read` | implemented | the same, using the remembered version (may be refused) |
 | `the agent reads attachment "{name}" of "{ref}" as text` | implemented | `attachment` with `format: text` |
 | `the local file "{name}" now contains:` + docstring | implemented | rewrites a desk file |
-| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro(kind=…)` result (an MCP spelling: `find(…)`) |
+| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro(kinds=[…])` result (an MCP spelling: `find(…)`) |
 | `the agent reads "{ref}"` | implemented | `read` of `ref` (may be refused); remembers its version |
 | `the agent reads resource "{uri}"` | implemented | MCP `resources/read`; the result is `{"text": ...}`, a failure is the refusal |
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
@@ -241,6 +243,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
+| `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
 | `the search warm-up runs at once, and its rerankers {behaviour}` | implemented | cuts the warm service's settle window and tick to nothing; a reranker load then waits until `the rerank warm-up finishes`, or fails as a missing model does (`wait until released`, `fail to load`) |
@@ -304,3 +307,15 @@ A parameter not listed here is free text. A listed one takes only these values.
 4. Add it here as `pending`, tag the scenarios that use it `@pending`, and run the vocabulary
    check. `implemented` once its step is in `steps/` and the `@pending` tags it alone
    caused are removed.
+
+| `the owner installs "{count}" fictional discovery plugins with "{kinds}" kinds each` | implemented | installs fictional registered definitions and plugin metadata into the throwaway vault |
+| `all "{count}" catalog entries are reachable without repetition` | implemented | follows the exact intro continuation calls, checks bounded pages and one revision, and visits each declared entry once |
+
+| `the agent inspects connection instructions` | implemented | reads the real MCP initialize instructions; never invokes a model |
+| `the owner installs "{count}" fictional discovery skills` | implemented | creates anonymous authored skills in the throwaway vault |
+| `all "{count}" entries of the "{view}" view are reachable without repetition` | implemented | follows exact next calls for bounded asks/skills pages and checks complete unique coverage |
+| `the agent follows the intro continuation with:` + JSON | implemented | invokes the exact returned call with the stated scope overrides, including refused cursor attempts |
+| `the agent follows the discovery choice "{name}"` | implemented | invokes that card's exact typed next call; used for group and kind navigation |
+
+| `the owner registers a fictional kind with "{count}" queryable fields` | implemented | registers a deterministic wide fictional schema in the throwaway vault |
+| `the combined intro is exactly the requested read and write disclosure for:` + JSON | implemented | compares the selected combined contracts with one read and one write call, expanding scoped shared definitions and checking exact union and deduplication |

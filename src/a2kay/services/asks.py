@@ -14,8 +14,9 @@ session it keeps the asks it has announced and whether it has said the open coun
 - otherwise the open count, once a session (a2kay-6x01.6);
 - otherwise nothing, so a session that postponed its asks is not told again.
 
-A session's first call counts every existing ask as announced: those are reached
-through the count and ``intro``, not announced one by one. An ask is known by id and
+A session's first call counts ordinary existing asks as announced: those are reached
+through the count and ``intro``. Persistent job failures are named immediately, including
+after reconnect, so a missing provider's reason and hint are visible. An ask is known by id and
 question together, because an id is minted as max+1 and comes back once the newest ask
 is deleted.
 """
@@ -24,6 +25,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from a2kay.core.sensitivity import FULL, Visibility
 
 if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads
@@ -51,10 +54,12 @@ def _number(id_: str) -> int:
     return int(id_) if id_.isdigit() else -1
 
 
-def open_asks(graph: GraphReads) -> list[OpenAsk]:
+def open_asks(graph: GraphReads, *, visibility: Visibility = FULL) -> list[OpenAsk]:
     """Every ask without an answer, oldest first."""
     found: list[OpenAsk] = []
     for node in graph.query_nodes(type_=ASK_KIND, limit=_SCAN_LIMIT):
+        if not visibility.admits(node.sensitivity_eff):
+            continue
         props = graph.props_for(node.uri)
         if props.get("answer"):
             continue
@@ -82,7 +87,8 @@ class AskNotices:
         current = {(a.id, a.question) for a in asks}
         state = self._sessions.get(session)
         if state is None:
-            state = self._sessions[session] = _Session(announced=set(current))
+            persistent = {(a.id, a.question) for a in asks if not (a.asked_by or "").startswith("job-failure:")}
+            state = self._sessions[session] = _Session(announced=persistent)
         new = [a for a in asks if (a.id, a.question) not in state.announced]
         # Forget answered and deleted asks, so a reused id is new again.
         state.announced = current
@@ -103,7 +109,7 @@ def open_count_line(graph: GraphReads) -> str | None:
 
 
 def _count_line(count: int) -> str:
-    return f"{count} open ask{'s' if count != 1 else ''} — intro(sections=['asks'], detail=true) lists them"
+    return f"{count} open ask{'s' if count != 1 else ''} — intro(view='asks') lists them"
 
 
 def _new_line(new: list[OpenAsk]) -> str:

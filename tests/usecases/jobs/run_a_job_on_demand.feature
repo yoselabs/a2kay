@@ -20,6 +20,78 @@ Feature: Run a job on demand and see its outcome
     And the output contains "1d"
     And the output contains "project.created"
 
+  @subprocess @spec:llm-adapter
+  Scenario: A model job without an explicit attempt limit never calls the provider
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "failed"
+    And the output contains "ModelBudgetExceededError"
+    And the fake "claude" log does not contain "Summarize"
+    When the owner runs "a2kay doctor"
+    Then the output contains "model_budget_exhausted"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 0, "exhausted": 1}}}
+      """
+
+  @subprocess @net @spec:llm-adapter
+  Scenario Outline: Each completion attempt consumes the daily limit in both execution paths
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          model-probe: 1
+      """
+    And a fake "claude" on the path that exits <provider_exit>
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And <runtime>
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "<first_status>"
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "failed"
+    And the output contains "ModelBudgetExceededError"
+
+    When the owner runs "a2kay doctor"
+    Then the output contains "model_budget_exhausted"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 1, "exhausted": 1}}}
+      """
+
+    Examples:
+      | runtime                                         | provider_exit | first_status |
+      | the owner runs "a2kay admin trust_vault"          | 0             | success      |
+      | the owner runs "a2kay admin trust_vault"          | 1             | failed       |
+      | the vault is served with its job runtime         | 0             | success      |
+      | the vault is served with its job runtime         | 1             | failed       |
+
   Scenario: Running a job in an untrusted vault is refused with the fix
     When the owner runs "a2kay admin run_job --name tally"
     Then the exit code is "77"
@@ -76,7 +148,103 @@ Feature: Run a job on demand and see its outcome
     Then the output contains "tripwire"
     And the vault holds no "tripped.txt"
 
+  @subprocess @net @spec:llm-adapter @spec:asks
+  Scenario: A provider setup failure is durable and announced with its fix after restart
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        provider: made-up
+        daily_attempt_limits:
+          model-probe: 1
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "result" matches:
+      """
+      {"diagnostic": {"code": "no_provider", "retryable": false}}
+      """
+    And the last run of "model-probe" field "result.traceback" contains "NoProviderError"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+    And the result field "notices" contains "model-probe"
+    And the result field "notices" contains "claude-code-cli"
+    When the owner runs "a2kay admin run_job --name model-probe"
+    And the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+    And the result field "notices" has 0 items
+    When the server stops
+    And the server starts
+    And the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "notices" contains "model-probe"
+    And the result field "notices" contains "claude-code-cli"
+
+    When the agent calls "update" with:
+      """
+      {"ref": "ask/1", "fields": {"answer": "acknowledged"}}
+      """
+    And the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "failed"
+    And the entity "ask/1" field "fields.answer" is not set
+    And the entity "ask/1" field "fields.payload.occurrences" is "3"
+
   Scenario: A job that never ran has no outcome yet
     When the owner runs "a2kay admin job_status --name tally"
     Then the exit code is "0"
+    And the job "tally" run count is "0"
+
+  @subprocess @net @spec:llm-adapter @spec:asks
+  Scenario: A real successful job resolves its previous setup question without enabling anything else
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        provider: made-up
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "failed"
+    When the agent calls "update" with:
+      """
+      {"ref": "ask/1", "fields": {"answer": "acknowledged"}}
+      """
+    Then the entity "ask/1" field "fields.answer" is "acknowledged"
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          model-probe: 1
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
+      """
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "success"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "0"
     And the job "tally" run count is "0"

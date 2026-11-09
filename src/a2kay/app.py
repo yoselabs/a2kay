@@ -48,6 +48,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.history import GitHistory
 from a2kay.services.history_sync import MergeLock
 from a2kay.services.indexes import IndexSet
+from a2kay.services.llm.budget import job_budgets
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.reconciler import reconcile
 from a2kay.services.retrieval import Retrieval
@@ -340,6 +341,7 @@ def build_components(
             vault=layout.vault_root,
             retrieval=retrieval,
             jobs_dir=layout.jobs_dir,
+            budget_status=lambda: job_budgets(layout),
             guard=write_scope.guard,
         )
         # Feedback sink (feedback-loop): reads a recent window of the audit log at write

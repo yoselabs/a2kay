@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
@@ -48,4 +49,58 @@ def plugin_groups(plugins: Collection[str]) -> dict[str, str]:
     return out
 
 
-__all__ = ["plugin_groups"]
+__all__ = ["PluginMetadata", "plugin_groups", "plugin_manifests"]
+
+
+class PluginMetadata(BaseModel):
+    """Installed plugin discovery declarations, shared with the existing group metadata."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+    description: str = ""
+    guidance: str = ""
+    read_guidance: str = ""
+    write_guidance: str = ""
+    groups: dict[str, str] = Field(default_factory=dict)
+    kinds: tuple[str, ...] = ()
+
+    def guidance_for(self, purpose: Literal["read", "write", "both"]) -> list[str]:
+        """Applicable read/write instructions once, including their union for both."""
+        return list(
+            dict.fromkeys(
+                g
+                for g in (
+                    self.read_guidance if purpose != "write" else "",
+                    (self.write_guidance or self.guidance) if purpose != "read" else "",
+                )
+                if g
+            )
+        )
+
+
+def plugin_manifests(plugins: Collection[str], marker: Path | None = None) -> dict[str, PluginMetadata]:
+    """Bundled manifests plus explicit installed metadata in the marker's ``catalog`` mapping.
+
+    Unknown or malformed metadata never hides registered definitions: discovery gives them
+    an explicit unclaimed branch. Only installed plugin names may contribute metadata.
+    """
+    found: dict[str, PluginMetadata] = {}
+    for name in sorted(plugins):
+        path = _manifest(name)
+        if path.is_file():
+            try:
+                found[name] = PluginMetadata.model_validate(_YAML.load(path.read_text(encoding="utf-8")))
+            except (OSError, UnicodeError, YAMLError, ValidationError):
+                continue
+    if marker is not None and marker.is_file():
+        try:
+            raw: object = _YAML.load(marker.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, YAMLError):
+            return found
+        catalog = cast("dict[str, object]", raw).get("catalog") if isinstance(raw, dict) else None
+        for name, metadata in cast("dict[str, object]", catalog).items() if isinstance(catalog, dict) else ():
+            if name in plugins:
+                try:
+                    found[name] = PluginMetadata.model_validate(metadata)
+                except ValidationError:
+                    continue
+    return found
