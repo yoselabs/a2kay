@@ -19,12 +19,16 @@ import os
 import sys
 import traceback
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from any_proc.run import emit, read_args
 
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
+
+if TYPE_CHECKING:
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.llm import LLMAdapter
 
 
 def _load_job_module(path: Path) -> Any:
@@ -54,21 +58,25 @@ def _accepts_args(run_fn: Any) -> bool:
     return len([p for p in params if p.kind in _POSITIONAL_KINDS]) >= 2
 
 
-def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:
+def _resolve_llm(layout: VaultLayout, needs: list[str], job: str) -> LLMAdapter | None:
     """Resolve the LLM adapter locally when the job declared ``needs: ['llm']``."""
     if "llm" not in needs:
         return None
     from a2kay.services.llm import select_provider  # noqa: PLC0415
+    from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts, daily_limit  # noqa: PLC0415
 
-    return select_provider(registry_path)
+    limit = daily_limit(layout.registry_path, job)
+    return BudgetedLLM(select_provider(layout.registry_path), job=job, limit=limit, attempts=ModelAttempts(layout.runs_db))
 
 
 def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
     """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
     from a2kay.app import build_components  # noqa: PLC0415 — lazy: only the in-process path builds the app
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
+    layout = VaultLayout.resolve(instance, vault_root, config_root)
+    llm = _resolve_llm(layout, meta.get("needs") or [], str(meta.get("name") or job))
     components = build_components(instance, vault_root, config_root)
-    llm = _resolve_llm(components.layout.registry_path, meta.get("needs") or [])
     return JobContext(
         entity_router=components.entity_router,
         graph_router=components.graph_router,
@@ -90,7 +98,7 @@ def _build_loopback_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path
     # ``ctx.llm`` stays local to the subprocess; resolving its provider needs only
     # the registry path from a cheap layout — NOT build_components, so no DB opens.
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    llm = _resolve_llm(layout.registry_path, meta.get("needs") or [])
+    llm = _resolve_llm(layout, meta.get("needs") or [], str(meta["name"]))
     spoke = SpokeClient(os.environ[SPOKE_URL_ENV], os.environ[SPOKE_TOKEN_ENV])
     return LoopbackCtx(spoke=spoke, llm=llm), spoke
 

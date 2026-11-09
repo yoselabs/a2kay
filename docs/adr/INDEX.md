@@ -14,6 +14,10 @@ the file holds the reasons, the rejected options and the history.
 
 - [0040](0040-server-owned-history.md) **The server owns the vault's history**: The server owns history: every write is one commit of exactly its paths, it syncs with the remote, a delete is a commit, a merge conflict locks the knowledge base, and git is not an agent tool.
 
+## job-runtime
+
+- [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
+
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.

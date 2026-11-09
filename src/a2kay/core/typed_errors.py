@@ -431,6 +431,13 @@ class NoProviderError(A2KayError):
     code = "no_provider"
 
 
+class ModelBudgetExceededError(A2KayError):
+    """The job has no model attempts left today. ``details``: ``job``, ``day``, ``limit``, ``used``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "model_budget_exhausted"
+
+
 class LLMError(A2KayError):
     """The LLM provider failed (auth/credit exhaustion, bad output). ``details``:
     ``provider``."""

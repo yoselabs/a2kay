@@ -111,6 +111,7 @@ _FROZEN_ERROR_TABLE = {
     "LinkTargetKindError": ("link_target_kind", "input"),
     "NoAttachmentError": ("no_attachment", "input"),
     "NoProviderError": ("no_provider", "input"),
+    "ModelBudgetExceededError": ("model_budget_exhausted", "policy"),
     "NotAVaultError": ("not_a_vault", "input"),
     "NotFoundError": ("not_found", "input"),
     "OntologyInvalidError": ("ontology_invalid", "input"),

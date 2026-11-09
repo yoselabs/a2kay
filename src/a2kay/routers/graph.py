@@ -39,6 +39,7 @@ from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
+from a2kay.services.llm.budget import budget_findings
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.services.search import embed, stages
@@ -57,11 +58,12 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
     from a2kay.services.graph_store import Edge, GraphReads, GraphStore
+    from a2kay.services.llm.budget import BudgetStatus
     from a2kay.services.validation import ValidationService
 
 _SUGGEST_LIMIT = 3
@@ -96,6 +98,7 @@ class GraphRouter(verb.Router):
         jobs_dir: Path | None = None,
         suggestions: SchemaSuggestions | None = None,
         guard: WriteGuard | None = None,
+        budget_status: Callable[[], list[BudgetStatus]] = list,
     ) -> None:
         super().__init__()
         self._graph: GraphReads = graph  # reads only (architecture review 4)
@@ -104,6 +107,7 @@ class GraphRouter(verb.Router):
         self._vault = vault
         # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
         self._jobs_dir = jobs_dir
+        self._budget_status = budget_status
         self._retrieval = retrieval or Retrieval(graph=graph)
         # The process-wide write guard: a cold text search builds the search sidecar first.
         self._guard = guard or WriteGuard()
@@ -551,6 +555,7 @@ class GraphRouter(verb.Router):
                 for f in (*result.warnings, *result.errors)
             )
         rows.extend(self._removed_plugin_notes(read))
+        rows.extend(budget_findings(self._budget_status()))
         # The cross-entity content rules (content-homes D3, ADR 0052): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))

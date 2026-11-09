@@ -12,6 +12,14 @@ file is the source of truth for a terminology review — code is expected to mat
 
 ## The spine
 
+### Model attempt
+
+One job's `ctx.llm.complete` invocation, including an explicit retry. It reserves one slot from
+that job's configured UTC-day limit before calling the provider; failures and interrupted calls
+keep their slots. An absent limit is zero. This counts job completion attempts, not provider-internal
+HTTP retries, harness turns, tokens, or dollars. Accounting lives in machine-local `runs.sqlite`,
+independent of run-history retention (ADR 0078).
+
 ```
 Vault ─ the .md corpus; the single source of truth
   └─ Entity ─ the domain object as agent/user sees it        path = identity

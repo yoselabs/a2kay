@@ -1226,6 +1226,15 @@ class TypeCount(BaseModel):
     count: int
 
 
+class ModelBudgetSummary(BaseModel):
+    """UTC-day model attempts, not an estimate of token usage or currency cost."""
+
+    day: str
+    jobs: int
+    attempts: int
+    exhausted: int
+
+
 class StatsSection(BaseModel):
     """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
 
@@ -1238,10 +1247,11 @@ class StatsSection(BaseModel):
     #: How many entities are private and restricted, left out of every other number here
     #: (entity-sensitivity); absent when there are none.
     sensitive: dict[str, int] | None = None
+    model_budget: ModelBudgetSummary | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("sensitive", "inline_items"))
+        return _drop_none(handler(self), ("sensitive", "inline_items", "model_budget"))
 
 
 class KindField(_Lean):
