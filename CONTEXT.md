@@ -581,6 +581,10 @@ engine) applies the answer and deletes the ask. Not searchable. `intro` counts o
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
 
+Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
+hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;
+successful work resolves unchanged earlier questions. Full traces stay in local job history.
+
 ### handle
 **The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.
 A kind with `parents:` declares `handle: {format: "ADR {n:04}", scope: parent}`; the server mints the number

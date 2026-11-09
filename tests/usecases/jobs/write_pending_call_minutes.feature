@@ -1,0 +1,241 @@
+@scheduler @spec:llm-adapter @spec:call-import @spec:task-kind
+Feature: Turn pending call transcripts into reviewable minutes
+  Periodic work catches up on pending calls within the owner's explicit model budget.
+  Generated action lines are candidates; only the owner confirms a sourced task.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a calls folder is set
+    And the owner puts the file "call.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-06T10:00:00Z'
+      status: ok
+      ---
+      [00:04] me: I will send the tide report.
+      """
+    And the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 1
+      """
+
+  Scenario: A transcript becomes candidates and owner confirmation creates exactly one sourced task
+    Given a fake "claude" on the path that exits 0
+      """
+      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 1, "failed": 0, "waiting": 0, "coverage": {"eligible": 1, "complete": true, "through": "2026-10-06_10-00-00Z"}}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is not set
+    When the agent calls "find" with:
+      """
+      {"type": "action_item", "where": {"status": "@live"}}
+      """
+    Then the result field "total" is "1"
+    When the agent calls "find" with:
+      """
+      {"type": "task"}
+      """
+    Then the result field "total" is "0"
+    When the agent reads "conversation/2026-10-06_10-00-00Z"
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "confirmed"}}
+      """
+    Then the result matches:
+      """
+      {"task": {"ref": "task/1"}}
+      """
+    When the server stops
+    And the server starts
+    And the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result field "written" is "0"
+    When the agent reads "conversation/2026-10-06_10-00-00Z"
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "confirmed"}}
+      """
+    Then the result matches:
+      """
+      {"changed": false, "task": {"ref": "task/1"}}
+      """
+    And the entity "task/1" matches:
+      """
+      {"fields": {"trust": "low", "sources": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "source_action": {"conversation": {"ref": "conversation/2026-10-06_10-00-00Z"}, "line_key": "4c6ba9044bef", "quote": "- [ ] (me) Send the tide report"}}}
+      """
+
+  Scenario: Invalid generated action lines are reported and leave the call pending
+    Given a fake "claude" on the path that exits 0
+      """
+      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nSend the tide report without an owner.\n\n## Key facts\n_(none)_\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "failed": 1, "waiting": 1, "coverage": {"complete": false}}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
+    When the agent calls "find" with:
+      """
+      {"type": "task"}
+      """
+    Then the result field "total" is "0"
+
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+    And the result field "notices" has 0 items
+
+  Scenario: The budget stops a catch-up and coverage names the remaining gap
+    Given the owner puts the file "later.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-07T10:00:00Z'
+      status: ok
+      ---
+      [00:04] me: Check the harbor forecast.
+      """
+    And the job "import-calls" runs with:
+      """
+      {}
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 1, "waiting": 1, "blocked": 1, "coverage": {"eligible": 2, "complete": false, "through": "2026-10-06_10-00-00Z"}}
+      """
+    And the entity "conversation/2026-10-07_10-00-00Z" field "fields.minutes" is "pending"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+
+  Scenario: Authored minutes are preserved even if the pending marker was left on the call
+    Given the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Summary\nThe owner's existing minutes.\n"}
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"result": "This must not replace authored minutes."}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "failed": 1, "waiting": 1}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "The owner's existing minutes."
+    And the fake "claude" log does not contain "Write call minutes"
+
+  @net @subprocess
+  Scenario: A scheduled backstop catches a missed creation event and does not regenerate completed minutes
+    Given a fake "claude" on the path that exits 0
+      """
+      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
+      """
+    When the server stops
+    Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
+    And the vault file ".a2kay/jobs/match_evidence.py" is deleted
+    And the vault file ".a2kay/jobs/project_attachment.py" is deleted
+    And the vault file ".a2kay/jobs/import_calls.py" is deleted
+    When the owner runs "a2kay admin trust_vault"
+    Given the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "write-call-minutes" field "result" matches:
+      """
+      {"written": 1, "waiting": 0}
+      """
+    When the clock moves on "2m"
+    And the scheduler ticks
+    Then the job "write-call-minutes" run count is "2"
+    And the last run of "write-call-minutes" field "result" matches:
+      """
+      {"written": 0, "waiting": 0}
+      """
+    And "conversation/2026-10-06_10-00-00Z" has 1 attachment
+
+  Scenario: Missing source integrity is reported before consuming a model attempt
+    Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/call.md" in the vault containing:
+      """
+      Different source bytes, without updating their recorded hash.
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"result": "This must not replace the source."}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "failed": 1, "waiting": 1}
+      """
+    And the fake "claude" log does not contain "Write call minutes"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "stats.model_budget" is not set
+
+  @net @subprocess @bug:a2kay-ww3h.5
+  Scenario: A repeated failed draft remains visible after another successful model completion
+    Given a fake "claude" on the path that exits 0
+      """
+      {"result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nA malformed candidate.\n\n## Key facts\n_(none)_\n"}
+      """
+    When the server stops
+    Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
+    And the vault file ".a2kay/jobs/match_evidence.py" is deleted
+    And the vault file ".a2kay/jobs/project_attachment.py" is deleted
+    And the vault file ".a2kay/jobs/import_calls.py" is deleted
+    When the owner runs "a2kay admin trust_vault"
+    Given the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "write-call-minutes" field "result.failed" is "1"
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 2
+      """
+    When the clock moves on "2m"
+    And the scheduler ticks
+    Then the last run of "write-call-minutes" field "result.failed" is "1"
+    And the entity "ask/1" field "fields.payload.occurrences" is "2"
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"

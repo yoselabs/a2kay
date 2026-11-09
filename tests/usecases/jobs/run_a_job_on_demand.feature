@@ -148,8 +148,103 @@ Feature: Run a job on demand and see its outcome
     Then the output contains "tripwire"
     And the vault holds no "tripped.txt"
 
+  @subprocess @net @spec:llm-adapter @spec:asks
+  Scenario: A provider setup failure is durable and announced with its fix after restart
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        provider: made-up
+        daily_attempt_limits:
+          model-probe: 1
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "result" matches:
+      """
+      {"diagnostic": {"code": "no_provider", "retryable": false}}
+      """
+    And the last run of "model-probe" field "result.traceback" contains "NoProviderError"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+    And the result field "notices" contains "model-probe"
+    And the result field "notices" contains "claude-code-cli"
+    When the owner runs "a2kay admin run_job --name model-probe"
+    And the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+    And the result field "notices" has 0 items
+    When the server stops
+    And the server starts
+    And the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "notices" contains "model-probe"
+    And the result field "notices" contains "claude-code-cli"
+
+    When the agent calls "update" with:
+      """
+      {"ref": "ask/1", "fields": {"answer": "acknowledged"}}
+      """
+    And the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "failed"
+    And the entity "ask/1" field "fields.answer" is not set
+    And the entity "ask/1" field "fields.payload.occurrences" is "3"
+
   Scenario: A job that never ran has no outcome yet
     When the owner runs "a2kay admin job_status --name tally"
     Then the exit code is "0"
     And the job "tally" run count is "0"
 
+  @subprocess @net @spec:llm-adapter @spec:asks
+  Scenario: A real successful job resolves its previous setup question without enabling anything else
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        provider: made-up
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "failed"
+    When the agent calls "update" with:
+      """
+      {"ref": "ask/1", "fields": {"answer": "acknowledged"}}
+      """
+    Then the entity "ask/1" field "fields.answer" is "acknowledged"
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          model-probe: 1
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"result": "A fictional summary."}
+      """
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "status" is "success"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "0"
+    And the job "tally" run count is "0"

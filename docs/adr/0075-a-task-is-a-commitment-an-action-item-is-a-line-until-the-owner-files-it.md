@@ -62,6 +62,17 @@ file for every detected item (about seven in ten would record "nothing").
    minutes, review decisions and tasks; repeated revisions of one format get distinct content-based names.
    Scan results distinguish waiting files, recorder failures and vault failures. Minutes generation remains
    subject to its separately approved model budget; ingestion neither invokes a model nor confirms tasks.
+10. **Pending call minutes use the same recurring worker.** `write-call-minutes` reacts to conversation creation
+    and scans every minute for missed events. It reads verified attached transcript bytes and requests the four
+    minutes sections, including explicit action candidates or `_(none)_`. The source remains attached and low
+    trust. Existing notes are retained; authored minutes or review decisions require the owner instead of
+    regeneration. A versioned write clears `minutes: pending` only after validation succeeds. Revised sources
+    never automatically requeue completed minutes. Failed output and budget refusal retain pending work and
+    create a durable failure ask. Coverage counts the scan's pending calls and names only its uninterrupted
+    successful prefix; it never claims later successes filled an earlier gap. Excessive source input is refused,
+    never silently truncated. Unverified knowledge-base links are refused. Model attempts obey ADR 0078;
+    generated candidates cannot confirm commitments.
+
 ## Consequences
 
 - The first ticket is the kind and its views for hand-made tasks; the grammar, the derived rows, the review verbs,

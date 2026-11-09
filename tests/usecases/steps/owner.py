@@ -105,6 +105,9 @@ def _fake(agent: Agent, program: str, code: str, docstring: str | None = None) -
     printed = f"cat <<'A2KAY_FAKE_OUT'\n{docstring}\nA2KAY_FAKE_OUT\n" if docstring else ""
     fake.write_text(f'#!/bin/sh\necho "$@" >> "{fake}.log"\n{printed}exit {code}\n', encoding="utf-8")
     fake.chmod(0o755)
+    if program == "claude":
+        # Only this explicitly installed fake may pass the suite's hermetic provider probe.
+        agent.monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
 
 
 # --- what the owner does ----------------------------------------------------------------

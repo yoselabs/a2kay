@@ -14,8 +14,9 @@ session it keeps the asks it has announced and whether it has said the open coun
 - otherwise the open count, once a session (a2kay-6x01.6);
 - otherwise nothing, so a session that postponed its asks is not told again.
 
-A session's first call counts every existing ask as announced: those are reached
-through the count and ``intro``, not announced one by one. An ask is known by id and
+A session's first call counts ordinary existing asks as announced: those are reached
+through the count and ``intro``. Persistent job failures are named immediately, including
+after reconnect, so a missing provider's reason and hint are visible. An ask is known by id and
 question together, because an id is minted as max+1 and comes back once the newest ask
 is deleted.
 """
@@ -86,7 +87,8 @@ class AskNotices:
         current = {(a.id, a.question) for a in asks}
         state = self._sessions.get(session)
         if state is None:
-            state = self._sessions[session] = _Session(announced=set(current))
+            persistent = {(a.id, a.question) for a in asks if not (a.asked_by or "").startswith("job-failure:")}
+            state = self._sessions[session] = _Session(announced=persistent)
         new = [a for a in asks if (a.id, a.question) not in state.announced]
         # Forget answered and deleted asks, so a reused id is new again.
         state.announced = current

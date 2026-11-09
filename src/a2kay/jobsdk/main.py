@@ -23,12 +23,16 @@ from typing import TYPE_CHECKING, Any
 
 from any_proc.run import emit, read_args
 
+from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
+from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
+from a2kay.services.llm.budget import BudgetedLLM
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.services.llm import LLMAdapter
+    from a2kay.wire.models import EntityRead
 
 
 def _load_job_module(path: Path) -> Any:
@@ -111,8 +115,8 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     the ctx drives the routers in-process (standalone ``admin run_job``).
     """
     module = _load_job_module(job_path)
-    meta = getattr(module, "__a2kay_job__", {}) or {}
-    run_fn = getattr(module, "run", None)
+    meta: dict[str, Any] = getattr(module, "__a2kay_job__", {}) or {}  # trusted job metadata is an open object
+    run_fn: Any = getattr(module, "run", None)  # trusted jobs have arbitrary signatures and results
     if not callable(run_fn):
         return {"status": "failed", "error": "job has no callable run(ctx)"}
     if inspect.iscoroutinefunction(run_fn):
@@ -124,7 +128,14 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     wants_args = _accepts_args(run_fn)
 
     def _invoke_run(ctx: Any) -> Any:
-        return run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)
+        model_job = "llm" in (meta.get("needs") or [])
+        prior: list[EntityRead] = failure_asks(ctx, str(meta["name"])) if model_job else []
+        ready = [a for a in prior if (a.fields.get("payload") or {}).get("code") == "no_provider"]
+        resolve_failure_asks(ctx, ready)  # factory readiness is cheap; no model call is needed to verify setup
+        result: Any = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)  # a job returns arbitrary JSON
+        if model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed:
+            resolve_failure_asks(ctx, prior)
+        return result
 
     loopback = SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ
     if loopback:
@@ -139,6 +150,24 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     return {"status": "success", "result": result}
 
 
+def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
+    """Report setup failures even when building the model context failed."""
+    from a2kay.services.jobs.manifest import discover  # noqa: PLC0415
+
+    meta = next(r.meta for r in discover(job_path.parent) if r.path == job_path and r.meta is not None)
+    neutral: dict[str, Any] = {"name": meta.name, "needs": []}  # the same open job metadata, with no model dependency
+    if SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ:
+        ctx, spoke = _build_loopback_ctx(neutral, instance=layout.instance, vault_root=layout.vault_root, config_root=layout.config_root)
+        try:
+            return ensure_failure_ask(ctx, meta.name, exc)
+        finally:
+            spoke.close()
+    direct = _build_direct_ctx(
+        neutral, job=meta.name, instance=layout.instance, vault_root=layout.vault_root, config_root=layout.config_root
+    )
+    return ensure_failure_ask(direct, meta.name, exc)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
@@ -149,10 +178,19 @@ def main(argv: list[str] | None = None) -> int:
     vault_root = Path(os.environ["A2KAY_VAULT"]) if "A2KAY_VAULT" in os.environ else Path.cwd()
     config_root = Path(os.environ["A2KAY_CONFIG"]) if os.environ.get("A2KAY_CONFIG") else None
 
+    payload: dict[str, Any]  # a job's structured result and typed diagnostic are open JSON objects
     try:
         payload = run_job_file(job_path, instance=instance, vault_root=vault_root, config_root=config_root)
     except Exception as exc:  # noqa: BLE001 — any job failure is reported as a payload, never raised
         payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
+        if isinstance(exc, A2KayError):
+            payload["diagnostic"] = exc.to_envelope_dict()
+        try:
+            from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+
+            payload["ask"] = _failure_ask(job_path, VaultLayout.resolve(instance, vault_root, config_root), exc)
+        except Exception as notice_exc:  # noqa: BLE001 — retain the original failure even if notice publication fails
+            payload["notice_error"] = f"{type(notice_exc).__name__}: {notice_exc}"
 
     emit(payload)
     return 0 if payload.get("status") == "success" else 1

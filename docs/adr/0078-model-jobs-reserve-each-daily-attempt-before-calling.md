@@ -31,6 +31,12 @@ The owner approved an explicit daily attempt limit with default zero for future 
   `intro(view="stats")` reports bounded aggregate counts for jobs with current-day attempts or refusals.
   Status reads neither create accounting files nor probe providers. A refusal is recorded separately
   from charged attempts; a successful reservation clears its previous refusal marker.
+- Job failures, including provider setup before a context exists, reuse one durable ask per job/error code.
+  The next MCP call names the reason and library hint, including after reconnect; repeats are deduplicated.
+  Supported provider names come from anyllm. Typed diagnostics and tracebacks stay in machine-local run
+  history. Acknowledgement changes no configuration, trust, budget or pending work. A successful completion
+  resolves only unchanged earlier failure asks, preserving failures created or updated during that run.
+  A cheap successful provider factory check can resolve an earlier setup error without a paid probe.
 - The engine and deterministic ingestion remain model-free. This policy does not enable jobs,
   approve a paid run, or grant permission to process the live vault.
 
