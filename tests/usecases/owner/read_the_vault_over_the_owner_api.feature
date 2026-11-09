@@ -41,3 +41,21 @@ Feature: Read the vault over the server's owner API
       """
     Then the server status is "404"
     And "project/8" does not exist
+
+  Scenario: The owner's browser lists the open action items of calls, newest call first
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-10\n- [x] (others) Book the pilot boat\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Tide call", "id": "2026-10-09_12-00-00Z", "fields": {"started_at": "2026-10-09T12:00:00Z"}, "body": "## Summary\nTides.\n\n## Action items\n- [ ] (others) Chase the buoys\n"}
+      """
+    When the owner's browser asks for "graph_query" over the server's API with the token:
+      """
+      {"type": "action_item", "where": {"status": "@live"}, "order": "-when", "fields": ["text", "owed_by", "conversation"]}
+      """
+    Then the server status is "200"
+    And the result field "total" is "2"
+    And the result field "items.*.title" is "Chase the buoys, Send the tide report"
+    And the result field "items.0.fields.conversation" is "conversation/2026-10-09_12-00-00Z"

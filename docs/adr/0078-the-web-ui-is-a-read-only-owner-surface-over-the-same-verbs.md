@@ -50,8 +50,10 @@ and newly added entities.
   wider internal surface, today lease-token gated and meant for jobs) and `cli`.
   - *Browse and search*, *board*, *asks* (the `ask` core kind): `find`, `read`, `backlinks`, `walk` and `contains`
     already serve them on `api`. No gap.
-  - *Action items of calls*: parsed and indexed (`core/action_items.py`, `graph_inline_index.py`), but no read verb for
-    "lines not yet filed or dismissed" was found. Probable gap, to confirm against ADR 0075's call field.
+  - *Action items of calls*: no new verb. The lines are derived `action_item` rows, so `graph_query` (type
+    `action_item`, status `@live`, order `-when`) lists the open ones on `api` (a scenario pins it). The per-line
+    review state (confirm, dismiss, ADR 0075 d4) lives on the unmerged `codex/call-task-loop` branch; until it is
+    merged every open line is unfiled, and once merged the view must hide or mark reviewed lines.
   - *Recent*: `created` and `updated` are node properties a `where` can match, but `order` accepts only declared fields
     and `id`, `title`, `type`, so no cross-kind "newest changed first". Probable gap. `audit_log` (CLI-only) and
     git history are the other sources.
