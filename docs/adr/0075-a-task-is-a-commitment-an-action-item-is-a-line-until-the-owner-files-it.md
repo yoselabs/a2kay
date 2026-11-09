@@ -55,6 +55,13 @@ file for every detected item (about seven in ten would record "nothing").
 7. **Urgency** is `today | soon | week | later`, default `soon` (within two days), set by a person or an agent
    asked to; inference waits.
 8. **A tick on a line whose task is still open is a done-signal suggestion** the owner confirms, never a status change.
+9. **Recurring ingestion is deterministic and separate from minutes generation.** A one-minute folder scan
+   reuses recording identities and attachment hashes, catching missed scans without a separate cursor.
+   `max_imports` bounds new conversations; `limit` still bounds explicitly requested revised attachments.
+   Changed transcripts are reported by default. Attaching a revision retains earlier attachments, authored
+   minutes, review decisions and tasks; repeated revisions of one format get distinct content-based names.
+   Scan results distinguish waiting files, recorder failures and vault failures. Minutes generation remains
+   subject to its separately approved model budget; ingestion neither invokes a model nor confirms tasks.
 ## Consequences
 
 - The first ticket is the kind and its views for hand-made tasks; the grammar, the derived rows, the review verbs,
@@ -66,6 +73,9 @@ file for every detected item (about seven in ten would record "nothing").
 - Supersedes the open question of a2kay-6x01.12 and gives a2kay-6x01.70 its answer.
 
 ## History
+
+- 2026-11-09: implement the owner's recurring-pipeline steering from the epic, separating deterministic
+  import scans from model work. Live jobs remain untrusted; this design does not authorize processing.
 
 - 2026-11-09: owner accepted an opinionated, reversible review flow after Astra consultation. Preserve the
   shipped `sources` contract and add structured origin instead of replacing it. Keep the eight-tool MCP surface
