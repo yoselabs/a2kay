@@ -22,7 +22,7 @@ from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, r
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
-    from a2kay.wire.models import EntityRead
+    from a2kay.wire.models import AttachmentInfo, EntityRead
 
 __a2kay_job__ = {
     "name": "write-call-minutes",
@@ -59,11 +59,18 @@ def _pending(ctx: JobCtx) -> list[str]:
             return refs
 
 
+def _newest_transcript(held: EntityRead) -> list[AttachmentInfo]:
+    """The transcript attachment produced last: a re-transcribed call keeps its older text beside it, and
+    sending both would double the prompt with near-identical text. Ties and unknown times keep the later attachment."""
+    produced = {r["file"]: r.get("produced_at") or "" for r in held.fields.get("records", []) if r.get("kind") == "transcript"}
+    attachments = [a for a in held.meta.attachments if a.role == "transcript"]
+    ranked = sorted(enumerate(attachments), key=lambda pair: (produced.get(pair[1].name, ""), pair[0]))
+    return [ranked[-1][1]] if ranked else []
+
+
 def _prompt(ctx: JobCtx, held: EntityRead) -> str:
     transcripts = []
-    for attachment in held.meta.attachments:
-        if attachment.role != "transcript":
-            continue
+    for attachment in _newest_transcript(held):
         data = ctx.attachment(ref=held.ref, name=attachment.name).bytes
         if data is None or not attachment.sha256 or hashlib.sha256(data).hexdigest() != attachment.sha256:
             msg = f"transcript {attachment.name} is unavailable or does not match its recorded hash"
