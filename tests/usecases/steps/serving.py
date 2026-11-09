@@ -4,6 +4,7 @@ process, sessions that connect to it by name, and the in-process server stopping
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shlex
 import subprocess
@@ -276,6 +277,14 @@ def _reach_server(agent: Agent, credential: str, host: str | None) -> None:
     if host is not None:
         headers["host"] = agent.substitute(host)
     agent.extra["server status"] = httpx.post(_url(agent), json=_INITIALIZE, headers=headers).status_code
+
+
+@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API with (?P<credential>the token|no token):$'))
+def _ask_owner_api(agent: Agent, verb: str, credential: str, docstring: str) -> None:
+    headers = {SERVER_TOKEN_HEADER: _token(agent)} if credential == "the token" else {}
+    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring), headers=headers)
+    agent.extra["server status"] = reply.status_code
+    agent.last = reply.json() if reply.headers.get("content-type", "").startswith("application/json") else None
 
 
 @given(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))

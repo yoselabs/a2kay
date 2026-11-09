@@ -38,7 +38,9 @@ def indexable_rels(vault: Path, paths: Collection[str] | None = None) -> Iterato
     smuggle it in: one predicate, :func:`vault_paths.is_indexable`.
     """
     if paths is None:
-        for path in vault.rglob("*.md"):
+        # Sorted: two files that claim one id are told apart by which the walk meets first, and
+        # the filesystem's own order differs from one machine to the next.
+        for path in sorted(vault.rglob("*.md")):
             rel = path.relative_to(vault)
             if path.is_file() and vault_paths.is_indexable(rel):
                 yield rel.as_posix()
