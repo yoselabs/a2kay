@@ -58,7 +58,7 @@ from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
 from a2kay.services.files.render import render_aspects, render_identity, render_stamps
-from a2kay.services.files.walk import VaultReader
+from a2kay.services.files.walk import VaultReader, indexable_rels
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
@@ -168,6 +168,29 @@ class VaultEntityStore:
         except NotFoundError:
             return False
         return True
+
+    def recover_entities(self, type_: str) -> list[Entity]:
+        """Read this kind's files, including a write whose index refresh failed.
+
+        Match paths before opening documents: unrelated entities cost no YAML reads.
+        """
+        placement = self._schema(type_).placement
+        found: list[Entity] = []
+        for rel in indexable_rels(self._vault):
+            if placement.match(rel) is None:
+                continue
+            entity = self._entity_at(rel)
+            if entity is None:
+                msg = f"cannot recover {type_}: an unreadable entity needs the owner's repair"
+                raise InvalidArgumentError(msg)
+            if entity.type != type_:
+                continue
+            if self._graph.get_node(str(entity.ref)) is None:
+                reader = self._applied(changed=[rel])
+                path = self._vault / rel
+                entity = self._entity(entity.ref, path, self._stored(reader, path))
+            found.append(entity)
+        return found
 
     # --- writes -----------------------------------------------------------
 

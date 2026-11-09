@@ -5,7 +5,7 @@ statement: A task is a kind the owner files from a call's action-item line; the 
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-11-06
+updated: 2026-11-09
 ---
 
 # 0075 — A task is a commitment; an action item is a line in the call until the owner files it
@@ -39,17 +39,22 @@ file for every detected item (about seven in ten would record "nothing").
 3. **Pending items are derived** from the lines by the index. No file exists for a pending item.
 4. **A decision is stored per line.** The conversation carries `actions_reviewed`, a map from the hash of the
    normalised line to `confirmed | waiting | done | not_mine | dismissed`. A changed line is a new line; an unchanged
-   line keeps its decision. Confirming creates a task whose `sources` hold `{conversation, line_key, quote}`; a
-   second confirm of the same pair returns the existing task. Review verbs take the conversation's version and
-   refuse a stale line.
+   line keeps its decision. `sources` keeps its existing conversation-link set; one immutable `source_action`
+   holds `{conversation, line_key, quote}`. Confirming creates one task for that pair, independent of its later
+   title, status or parent. MCP uses `update(ref, version, review={line_key, decision})`, exclusive with ordinary
+   changes and `force`; CLI and internal API also expose `entity review`. A stale version is refused; reread and
+   retry returns the existing task. A partial write is recovered from the task's source file, including when
+   indexing or recording the decision failed. Reviewed rows remain indexed with `status: reviewed`, outside
+   `@live`, so source disappearance can be derived without discarding provenance.
 5. **Every list of tasks is a query** (pending, waiting on others, to review, today, per project, per call). A
    view has no storage of its own.
 6. **Trust.** A task with a low-trust source is `trust: low`, its quote is data, and only the owner raises it.
-   A transcript cannot confirm an item.
+   A transcript cannot confirm an item. Jobs cannot invoke review or forge its fields. In chat, the interactive
+   agent relays the owner's explicit decision; MCP does not independently authenticate the owner's utterance.
+   A new task also retains its source's sensitivity.
 7. **Urgency** is `today | soon | week | later`, default `soon` (within two days), set by a person or an agent
    asked to; inference waits.
 8. **A tick on a line whose task is still open is a done-signal suggestion** the owner confirms, never a status change.
-
 ## Consequences
 
 - The first ticket is the kind and its views for hand-made tasks; the grammar, the derived rows, the review verbs,
@@ -61,6 +66,10 @@ file for every detected item (about seven in ten would record "nothing").
 - Supersedes the open question of a2kay-6x01.12 and gives a2kay-6x01.70 its answer.
 
 ## History
+
+- 2026-11-09: owner accepted an opinionated, reversible review flow after Astra consultation. Preserve the
+  shipped `sources` contract and add structured origin instead of replacing it. Keep the eight-tool MCP surface
+  by using an exclusive review operation on `update`; retain original evidence and recover interrupted writes.
 
 - 2026-11-06: decided by the owner after an adversarial review of four designs (a2kay-ww3h). Step 1, the kind, shipped first.
 - 2026-11-06: the owner chose to refuse every bad line on write, old bodies included, over letting legacy lines through or listing them as work to do later ("writes should never succeed if there is a problem with the format"). The backfill is therefore urgent: until it runs, an update to a call with a plain-bullet section is refused with the fix.

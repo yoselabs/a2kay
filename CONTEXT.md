@@ -636,6 +636,18 @@ dictation (one voice, no one else: an `inbox` item), not one mail we received (a
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
 voice note (as kinds).
 
+### action item
+**A candidate commitment in a conversation's minutes**, parsed from a checkbox line with an owner label.
+Its normalized `line_key` survives checkbox, owner and date changes; changed wording is a new candidate.
+The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
+the live candidate set. Transcript text never supplies approval (ADR 0075).
+
+### task
+**A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are
+conversation links. A reviewed task's immutable `source_action` retains its originating conversation,
+line key and original quote; retrying confirmation returns that task. A disappeared source line is reported,
+never a reason to discard the task or its evidence. Source trust and sensitivity carry into the task.
+
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
 `doc_type` says which. At the root when it belongs to no project. Absorbed `scoping_doc` and `note`.

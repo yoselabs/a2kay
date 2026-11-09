@@ -25,6 +25,30 @@ _FILLER = re.compile(r"<filler (\d+)>")
 _MIB = 1024 * 1024
 
 
+@given(parsers.parse('the next action review fails at "{stage}"'))
+def _review_failure(agent: Agent, stage: str) -> None:
+    assert stage in {"task index", "review decision"}
+    store = agent.c.entity_router._store
+    method = "_applied" if stage == "task index" else "save"
+    original = getattr(store, method)
+    armed = True
+
+    def fail_once(*args: Any, **kwargs: Any) -> Any:
+        nonlocal armed
+        target = (
+            any(path.startswith("Tasks/") for path in kwargs.get("changed", ()))
+            if stage == "task index"
+            else bool(args) and args[0].type == "conversation"
+        )
+        if armed and target:
+            armed = False
+            msg = f"injected action review failure at {stage}"
+            raise RuntimeError(msg)
+        return original(*args, **kwargs)
+
+    agent.monkeypatch.setattr(store, method, fail_once)
+
+
 def filler(size: int) -> str:
     """`size` characters of filler words, with no line break."""
     return (_FILLER_WORDS * (size // len(_FILLER_WORDS) + 1))[:size]

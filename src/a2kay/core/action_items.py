@@ -19,6 +19,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Literal
 
+ReviewDecision = Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
+
 #: ``- [ ] (owner) text`` — a ``-`` or ``*`` bullet, a box, a parenthesised owner, the text.
 _ITEM = re.compile(r"^\s*[-*]\s+\[(?P<box>[ xX])\]\s+\((?P<owner>(?:[^()]|\([^()]*\))+)\)\s+(?P<rest>\S.*?)\s*$")
 #: A trailing ``📅 2026-11-12``.
@@ -41,6 +43,7 @@ class ActionItem:
     text: str
     due: str | None
     key: str
+    quote: str
 
 
 @dataclass(frozen=True)
@@ -101,4 +104,5 @@ def _item(line: str) -> ActionItem | None:
         text=rest,
         due=due,
         key=line_key(rest),
+        quote=line.strip(),
     )
