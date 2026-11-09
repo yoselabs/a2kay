@@ -7,6 +7,8 @@ verb — is the one the spec names. A class declared without a code cannot be de
 
 from __future__ import annotations
 
+import gc
+
 import pytest
 from a2effect import codes
 
@@ -65,6 +67,7 @@ OPERATOR = frozenset(
         "job_failed",
         "trust_required",
         "no_provider",
+        "model_budget_exhausted",
         "llm_failed",
         "conversion_failed",
         "search_asset_missing",
@@ -147,6 +150,9 @@ def test_a_typed_error_without_a_code_cannot_be_defined() -> None:
 
         class NoCodeError(te.A2KayError):
             kind = "input"
+
+    # A refused class remains in __subclasses__ until collection; do not poison later catalogue reads.
+    gc.collect()
 
 
 def test_the_root_cannot_be_raised() -> None:

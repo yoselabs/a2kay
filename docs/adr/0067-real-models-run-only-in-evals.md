@@ -1,11 +1,11 @@
 ---
 id: 0067
 title: Real models run only in evals — never in the gate or CI
-statement: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
+statement: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and explicit local runs against recorded baselines.
 concerns: [tests]
 status: accepted
 decided_by: owner
-updated: 2026-10-21
+updated: 2026-11-09
 ---
 
 # 0067 — Real models run only in evals
@@ -21,10 +21,9 @@ updated: 2026-10-21
    such as a reranker swap live in `evals/`: a sub-project of this repository, one folder per
    eval, run by `just eval <name>` (and `just eval` for all), never collected by the gate's
    pytest (`testpaths = ["tests"]`).
-3. **Evals have their own pipeline.** `.github/workflows/evals.yml`, dispatched by hand (and
-   optionally on a schedule), caches the model weights, runs the evals and uploads their reports;
-   a quality eval compares against its recorded baseline and says the delta. It never gates a
-   push or a deploy.
+3. **Evals run explicitly outside the gate.** Use local `just eval` commands and retain their
+   reports. ADR 0079 retires the hosted pipeline and schedule. An eval never gates a push or a
+   deploy, and running a real model needs its own authorization.
 4. **A result that matters is recorded.** An eval's baseline is a file in `evals/<name>/`,
    re-recorded deliberately with the change that moves it.
 
@@ -58,3 +57,4 @@ updated: 2026-10-21
   orchestrator's proposal, for the owner to confirm.
 - 2026-10-21: the `model` layer became the `models` eval (a2kay-3zs1.3); the marker is gone.
 - 2026-10-21: accepted by the owner, with the layout as built: `evals/` (retrieval, models, rerank), `just eval`, `evals.yml` (by hand and weekly).
+- 2026-11-09: ADR 0079 retires the hosted eval pipeline and schedule; local commands and baselines remain.

@@ -68,7 +68,6 @@
 export:
     auto: false
     git-add: false
-no-git-ops: true
 create:
     require-description: true
 validation:

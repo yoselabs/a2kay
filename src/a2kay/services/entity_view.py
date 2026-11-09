@@ -27,6 +27,7 @@ from a2kay.core.sensitivity import level_of, rank, require_visible
 from a2kay.core.typed_errors import UnknownSectionError
 from a2kay.core.uri import resolution_key
 from a2kay.core.version import partial
+from a2kay.services.action_source import source_line_gone
 from a2kay.services.addressing import ref_of
 from a2kay.services.effective_trust import cites, effective_trust
 from a2kay.services.graph_store import CONTAINED_IN, MENTION
@@ -130,6 +131,7 @@ def entity_view(
         id=entity.id,
         handle=schema.handle_label(entity.fields.get("handle")) if schema is not None else None,
         title=entity.title,
+        source_line_gone=source_line_gone(entity, graph, visibility),
         sensitivity=level_of(level),
         withheld_fields=hidden or None,
         omitted_fields=omitted or None,

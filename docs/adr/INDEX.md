@@ -14,6 +14,10 @@ the file holds the reasons, the rejected options and the history.
 
 - [0040](0040-server-owned-history.md) **The server owns the vault's history**: The server owns history: every write is one commit of exactly its paths, it syncs with the remote, a delete is a commit, a merge conflict locks the knowledge base, and git is not an agent tool.
 
+## job-runtime
+
+- [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
+
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
@@ -59,6 +63,7 @@ the file holds the reasons, the rejected options and the history.
 - [0048](0048-pocock-flow-replaces-openspec.md) **Matt Pocock's flow replaces OpenSpec; beads stays the tracker**: Grill against CONTEXT.md and the ADRs, spec in the epic bead, tickets as child beads, tests-first one ticket per commit; behaviour truth is the tests, with no separate spec documents.
 - [0049](0049-core-is-greenfield-migrations-are-isolated.md) **Core is greenfield; migrations live in an isolated package**: Core carries no backward compatibility; converting an older vault is the job of the separate a2kay_migrations package, run by `a2kay migrate`, which core never imports (an import-linter contract).
 - [0051](0051-the-vault-records-its-format-and-code-refuses-any-other.md) **The vault records its format; a2kay refuses any format but its own**: The vault records one integer, its format; a2kay reads only its own, refuses a newer vault (update) and an older or unrecorded one (migrate); a shape-changing migration bumps it.
+- [0079](0079-the-full-local-gate-replaces-hosted-pipelines.md) **The full local gate replaces hosted pipelines**: The full local just check and hooks decide Done; no GitHub Actions checks, image deployments or scheduled evals run.
 
 ## search
 
@@ -80,7 +85,7 @@ the file holds the reasons, the rejected options and the history.
 
 - [0045](0045-domains-for-tests-and-code.md) **Seven domains, one set of names for tests and code**: Seven domains named by what the code is about (entities, index, attachments, jobs, history, owner, surface; kernel in code only) name both test folders and, over time, source packages.
 - [0047](0047-use-case-tests.md) **Use cases are tested as Gherkin goals through the real surface**: Use cases are Gherkin goals, one feature file per actor goal in a domain folder, driven through the real surface from one fixed step vocabulary; unit tests stay for pure logic and single-call rules.
-- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
+- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and explicit local runs against recorded baselines.
 
 ## Proposed, not in force
 

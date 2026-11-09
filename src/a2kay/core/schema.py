@@ -114,6 +114,7 @@ CheckName = Literal[
     "expired",
     "waiting_link",
     "job_kinds_missing",
+    "model_budget_exhausted",
     "unbound_link",
     "novelty_unchecked",
     "composition_unknown_type",

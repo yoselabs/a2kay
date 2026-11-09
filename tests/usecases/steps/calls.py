@@ -4,15 +4,37 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
+from mcp_steps import refusal_of, result_of
 from pytest_bdd import given, parsers, when
 
 from tests.usecases.steps.world import with_provenance
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
+
+
+@when("two reviewers submit this action decision concurrently:")
+def _concurrent_reviews(agent: Agent, docstring: str) -> None:
+    args = agent.prepare("update", json.loads(docstring))
+    clients = [agent.session(actor) for actor in ("the agent", "someone else")]
+
+    async def submit() -> list[str]:
+        results = await asyncio.gather(*(client.call_tool("update", args, raise_on_error=False) for client in clients))
+        tasks: list[str] = []
+        for client, result in zip(clients, results, strict=True):
+            response = result
+            if result.is_error:
+                assert refusal_of(result)["code"] == "version_conflict"
+                current = result_of(await client.call_tool("read", {"ref": args["ref"]}))
+                response = await client.call_tool("update", {**args, "version": current["meta"]["version"]})
+            tasks.append(str(result_of(response)["task"]["ref"]))
+        return tasks
+
+    agent.last, agent.error = {"tasks": agent.runner.run(submit())}, None
 
 
 @given(parsers.re(r"the agent creates (?P<count>\d+) (?P<type_>\w+) entities with:"))

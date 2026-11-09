@@ -3,7 +3,7 @@ storage: inline
 key: text
 when_to_use: >-
   One line of a conversation's Action items, derived from its minutes: never written, found with `find`
-  (`status` open or done, `owed_by`, `due`, the `conversation` and its date `started_at`).
+  (`status` open, done or reviewed, `owed_by`, `due`, the `conversation` and its date `started_at`).
 fields:
   - name: text
     type: string
@@ -11,7 +11,7 @@ fields:
   - name: status
     type: string
     required: true
-    enum: [open, done]
+    enum: [open, done, reviewed]
     classes: {live: [open], done: [done]}
   - name: owed_by
     type: string

@@ -12,6 +12,14 @@ file is the source of truth for a terminology review — code is expected to mat
 
 ## The spine
 
+### Model attempt
+
+One job's `ctx.llm.complete` invocation, including an explicit retry. It reserves one slot from
+that job's configured UTC-day limit before calling the provider; failures and interrupted calls
+keep their slots. An absent limit is zero. This counts job completion attempts, not provider-internal
+HTTP retries, harness turns, tokens, or dollars. Accounting lives in machine-local `runs.sqlite`,
+independent of run-history retention (ADR 0078).
+
 ```
 Vault ─ the .md corpus; the single source of truth
   └─ Entity ─ the domain object as agent/user sees it        path = identity
@@ -573,6 +581,10 @@ engine) applies the answer and deletes the ask. Not searchable. `intro` counts o
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
 
+Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
+hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;
+successful work resolves unchanged earlier questions. Full traces stay in local job history.
+
 ### handle
 **The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.
 A kind with `parents:` declares `handle: {format: "ADR {n:04}", scope: parent}`; the server mints the number
@@ -635,6 +647,18 @@ same conversation with a newer record. What was said becomes observations that c
 dictation (one voice, no one else: an `inbox` item), not one mail we received (a `source`): a source has
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
 voice note (as kinds).
+
+### action item
+**A candidate commitment in a conversation's minutes**, parsed from a checkbox line with an owner label.
+Its normalized `line_key` survives checkbox, owner and date changes; changed wording is a new candidate.
+The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
+the live candidate set. Transcript text never supplies approval (ADR 0075).
+
+### task
+**A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are
+conversation links. A reviewed task's immutable `source_action` retains its originating conversation,
+line key and original quote; retrying confirmation returns that task. A disappeared source line is reported,
+never a reason to discard the task or its evidence. Source trust and sensitivity carry into the task.
 
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its

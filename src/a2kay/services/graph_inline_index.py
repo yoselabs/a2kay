@@ -146,10 +146,12 @@ def action_item_rows(
     owner_ref = owner_uri.removeprefix("kay://entity/")
     conversation = parse_link(f"[[{owner_ref}]]", {owner_ref.partition("/")[0]})
     rows: dict[str, InlineItem] = {}
+    reviewed = fm.get("actions_reviewed")
     for item in parse_section(found).items:
+        decision = cast("dict[str, object]", reviewed).get(item.key) if isinstance(reviewed, dict) else None
         values: dict[str, Any] = {
             "text": item.text,
-            "status": "done" if item.state == "done" else "open",
+            "status": "reviewed" if decision in ("confirmed", "waiting", "done", "not_mine", "dismissed") else item.state,
             "owed_by": item.owner,
             "line_key": item.key,
             "conversation": conversation,

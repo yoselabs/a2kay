@@ -181,9 +181,10 @@ it, so update first, then restart; a vault the new code finds in an older format
 ## Run it in a container
 
 One image serves one vault (ADR 0066): `ghcr.io/yoselabs/a2kay:sha-<short>`, built from
-`Dockerfile` on every push to `main` by `.github/workflows/image.yml`, which smoke-runs it,
-publishes `compose.yml` under the same tag (`ghcr.io/yoselabs/a2kay-compose:sha-<short>`) and
-deploys it on the homelab. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
+`Dockerfile`. ADR 0079 retires automatic image building, publishing and deployment; a source
+push leaves the running service unchanged. A new image release needs an explicitly authorized
+build, smoke test, publication and deployment, with source commit identity recorded. Existing
+image tags remain available. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
 8000` under `tini`, as the non-root user `a2kay`; `docker stop` sends SIGTERM and the server shuts
 down gracefully (compose gives it 30 s).
 
@@ -227,32 +228,14 @@ The `search` block says how much of the index is embedded (ADR 0073), and is alw
 behind a batch; approximate). The counts are a snapshot taken after each batch, so a count may lag a write by up to a
 minute. `a2kay status` prints one line of it, and the log says `embedding: n of m` every minute.
 
-**Rollback** is a deploy of an earlier build: dispatch the workflow on `main` with that commit
-(`gh workflow run image.yml --ref main -f ref=<earlier sha>`). The cached build tags it
-`sha-<that commit>` and the homelab deploys it; the homelab also records the version in its
-placement, so editing `version` there is the same rollback from the other side.
+**Rollback** is an explicitly authorized deployment of an earlier compatible image tag.
+Check vault-format compatibility first; reverting the image does not reverse a vault migration.
+No GitHub Actions dispatch builds or deploys the image anymore.
 
-**Build speed.** A push that changes only `src/` rebuilds three small layers (the project files,
-`src/`, its editable install); the dependency layer (docling, onnxruntime, llama.cpp, all
-wheels, ~0.46 GB of site-packages since torch left it, a2kay-d7za) is rebuilt only when the runtime dependency set changes, which `uv export` in the
-Dockerfile's `lock` stage decides, so a `pyproject.toml` edit to linter settings or a dev-only lock
-change reuses it. Measured on the GitHub runner before this layout: an empty cache took 10m20s,
-8m30s of it the build (4m48s compiling llama-cpp-python, now a prebuilt wheel); a rebuild with
-nothing changed took 1m03s, of which 39 s is the smoke run pulling the image. To read a run:
-
-- `gh run view <id> --log` and look for `CACHED` next to each Dockerfile step in the build log;
-  `uv pip sync` CACHED means the dependency layer was reused.
-- The step **Layers and the dependency cache** prints every layer of the new image and of `main`
-  (size, digest, the step that made it) and fails the run when uv.lock and the Dockerfile are
-  `main`'s but the dependency layer is a different blob: a cache miss that would cost minutes per
-  push (`scripts/image_layers.py`). Dispatching with `-f base=<tag>` compares with another build.
-- A branch build reads `main`'s cache (`:buildcache`) and writes its own (`:buildcache-<branch>`),
-  so it never evicts what the next `main` build reads.
-
-**Owner prerequisites**, once: the repository secrets `HOMELAB_DEPLOY_APP_ID` and
-`HOMELAB_DEPLOY_APP_KEY` (homelab `docs/runbooks/onboard-app-repo.md`; until they exist the deploy
-job is skipped and the build stays green), and both packages (`a2kay`, `a2kay-compose`) made
-public after their first push, since the homelab pulls anonymously.
+**Build speed.** Keep the dependency layer separate from source: the Dockerfile's `lock`
+stage exports runtime dependencies so dev-only configuration changes can reuse installed wheels.
+An operator building a release can inspect Docker's `CACHED` steps and compare published layers
+with `scripts/image_layers.py`. There is no hosted build cache verification or automatic publish.
 
 ## Backup and restore
 

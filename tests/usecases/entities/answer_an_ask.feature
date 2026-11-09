@@ -81,3 +81,21 @@ Feature: Answer what the system asked
       {"details": {"findings": [{"check": "not_an_option", "field": "answer"}]}}
       """
     And the entity "ask/1" field "fields.answer" is not set
+
+  Scenario: A fresh session names a persistent job failure instead of only counting it
+    Given someone else calls "create" with:
+      """
+      {"type": "ask", "title": "Minutes failed: configure the model provider", "fields": {"asked_by": "job-failure:write-call-minutes", "options": ["acknowledged"]}}
+      """
+    When the server stops
+    And the server starts
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "Minutes failed: configure the model provider"
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" has 0 items

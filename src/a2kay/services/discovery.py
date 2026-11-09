@@ -31,6 +31,7 @@ from a2kay.services.discovery_catalog import DiscoveryCatalog
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_fields
+from a2kay.services.llm.budget import budget_summary
 from a2kay.services.ontology_store import require_type
 from a2kay.services.query_filter import QueryShape
 from a2kay.wire.models import (
@@ -659,6 +660,7 @@ def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibil
         broken_refs=len(graph.broken_refs_seen(visibility=visibility)),
         unindexed_files=unindexed_files(layout, graph),
         sensitive=withheld or None,
+        model_budget=budget_summary(layout),
     )
 
 

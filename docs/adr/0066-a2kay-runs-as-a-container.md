@@ -5,7 +5,7 @@ statement: A public image serves one vault; it clones into an empty volume, keep
 concerns: [server]
 status: accepted
 decided_by: owner
-updated: 2026-10-20
+updated: 2026-11-09
 ---
 
 # 0066 — a2kay runs as a container
@@ -41,11 +41,9 @@ updated: 2026-10-20
    network and a login in front of it are the boundary: the owner's homelab runs it on a network
    only the MCP gateway (Google login) and the devbox join, with no published port.
    Host/Origin protection is on either way.
-7. **Images are built per push and deployed at once.** Every push to `main` builds an image tagged
-   `sha-<short>` (dependencies in a layer cached on `uv.lock`, the source in its own layer) and
-   deploys it without waiting for the CI gate, which still runs beside it; `just check` before the
-   push is Done. Rollback is redeploying an earlier tag. The image records its commit, so version
-   skew is decidable.
+7. **Image releases are explicit operator actions.** Source pushes do not build, publish or
+   deploy images (ADR 0079). Run the full local `just check` before publishing source. Keep the
+   image's commit identity and use an earlier compatible image for an authorized rollback.
 8. **No vault jobs run on the server for now.** Its vault stays untrusted, so no job needs an LLM.
    When one does, it reaches the homelab's LLM gateway as `openai-compatible`.
 
@@ -67,8 +65,6 @@ updated: 2026-10-20
   publish step and removes none; GitHub Packages has no Python registry.
 - **Models baked into the image**: a 2–3 GB image per push, and the embedder's weights would be
   redistributed under the Gemma terms in a public image.
-- **Deploying only after the CI gate**: 15–19 minutes per push in an active phase, for a check the
-  push already passed on the dev box. Add it back (`needs: check`) when the cadence slows.
 - **The gateway presenting the agent token**: a field to add to the gateway for a secret that
   guards nothing the network does not already guard.
 - **A private image with a registry credential on the host**: the homelab pulls anonymously; a
@@ -76,12 +72,12 @@ updated: 2026-10-20
 
 ## Consequences
 
-- Contradicts ADR 0044's "restarts are rare (upgrades only)" while every push deploys: each
-  deploy ends every MCP session and clients reconnect. Accepted for the active phase; a warm
-  restart (index kept in its volume) stays inside the 15 s window 0044 sets.
+- Deployments are explicit upgrades; each restart ends MCP sessions and clients reconnect.
+  A warm restart (index kept in its volume) stays inside the 15 s window ADR 0044 sets.
 - Answers a2kay-fef's Docker case: clone-or-refuse, never init.
 - Supersedes nothing; ADR 0035's typed config layer stays proposed, the container reads env.
 
 ## History
 
 - 2026-10-20: accepted (grilling with the owner: homelab on sol, phone through the MCP gateway).
+- 2026-11-09: ADR 0079 retires automatic image publishing/deployment; local checks remain mandatory.
