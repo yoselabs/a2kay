@@ -63,6 +63,7 @@ _GOLDEN: dict[str, list[str]] = {
     "graph_mention_clusters": [],
     "graph_edges": ["api"],
     "graph_pending": ["api"],
+    "graph_recent": ["api"],
     "graph_query": ["mcp", "api"],
     "graph_validate_vault": [],
     "graph_walk": ["api"],

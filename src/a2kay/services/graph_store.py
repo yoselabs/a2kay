@@ -933,21 +933,25 @@ class GraphStore:
         lowered = key.lower()
         return sorted(nodes, key=lambda n: (f"{n.type}/{n.id}".lower() != lowered, (n.title or "").lower(), n.uri))
 
-    def recent_nodes(self, *, limit: int, visibility: Visibility) -> list[tuple[Node, str | None]]:
-        """File-backed nodes, newest ``updated`` first, each with that stamp.
+    def recent_nodes(
+        self, *, limit: int, visibility: Visibility, types: Sequence[str] | None = None
+    ) -> list[tuple[Node, str | None, str | None]]:
+        """File-backed nodes, newest ``updated`` first, each with its ``created`` and ``updated`` stamps.
 
         ``updated`` is the server's write stamp as the indexer recorded it, so the order
         survives a checkout that resets every file's mtime. A node without one sorts
         last; ties fall to the uri, so the answer is total. Derived inline nodes have no
-        file and no stamp of their own, and are left out.
+        file and no stamp of their own, and are left out. ``types`` keeps only those kinds.
         """
+        kinds = f" AND n.type IN {_JSON_LIST}" if types else ""
         rows = self._all(
-            f"SELECT {_NODE_COLUMNS_N}, p.value FROM node n "  # noqa: S608 — a fixed column list, no caller input
+            f"SELECT {_NODE_COLUMNS_N}, c.value, p.value FROM node n "  # noqa: S608 — a fixed column list, no caller input
             "LEFT JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'updated' "
-            "WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ? ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
-            [visibility.ceiling, limit],
+            "LEFT JOIN node_prop c ON c.node_uri = n.uri AND c.key = 'created' "
+            f"WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ?{kinds} ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
+            [visibility.ceiling, *([_json(list(types))] if types else []), limit],
         )
-        return [(_row_to_node(r[:-1]), r[-1]) for r in rows]
+        return [(_row_to_node(r[:-2]), r[-2], r[-1]) for r in rows]
 
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
         """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
@@ -1931,7 +1935,9 @@ class GraphReads(Protocol):
     def nodes_at_uris(self, uris: Sequence[str], *, visibility: Visibility) -> list[Node]: ...
     def nodes_named(self, text: str, *, visibility: Visibility) -> list[Node]: ...
     def along_path(self, text: str) -> list[str]: ...
-    def recent_nodes(self, *, limit: int, visibility: Visibility) -> list[tuple[Node, str | None]]: ...
+    def recent_nodes(
+        self, *, limit: int, visibility: Visibility, types: Sequence[str] | None = None
+    ) -> list[tuple[Node, str | None, str | None]]: ...
     def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
     def query_nodes(
         self,

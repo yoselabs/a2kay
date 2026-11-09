@@ -131,10 +131,12 @@ class _ShiftedDatetime(datetime):
 @when(parsers.parse('the clock moves on "{amount}"'))
 def _clock_moves(agent: Agent, amount: str) -> None:
     import a2kay.routers.entity as entity_router  # noqa: PLC0415 — its timestamps follow the clock
+    import a2kay.services.files.store as file_store  # noqa: PLC0415 — and so does the `updated` stamp of every write
 
     agent.clock.offset += duration(amount)
     shifted = type("ShiftedDatetime", (_ShiftedDatetime,), {"offset": agent.clock.offset})
     agent.monkeypatch.setattr(entity_router, "datetime", shifted)
+    agent.monkeypatch.setattr(file_store, "datetime", shifted)
 
 
 # --- a job run by hand, in this process -------------------------------------------------
