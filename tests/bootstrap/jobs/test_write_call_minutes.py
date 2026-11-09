@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from a2kay.bootstrap.jobs.write_call_minutes import _draft, _prompt
+from a2kay.bootstrap.jobs.write_call_minutes import _INSTRUCTIONS, _draft, _prompt
 from a2kay.core.typed_errors import InvalidArgumentError
 
 _EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n"
@@ -75,3 +75,9 @@ def test_the_newest_transcript_is_chosen_by_production_time_not_attachment_order
 def test_a_single_transcript_is_sent_as_before() -> None:
     ctx, held = _call({"a.transcript.md": "only"}, {})
     assert _sent(_prompt(ctx, held)) == ["only"]
+
+
+def test_the_prompt_keeps_a_due_date_last_and_never_inferred() -> None:
+    """A 2026-11-09 batch lost two calls' minutes to a note written after the date: the format check refuses it."""
+    assert "only when the call states" in _INSTRUCTIONS
+    assert "nothing after the date" in _INSTRUCTIONS
