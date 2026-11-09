@@ -892,6 +892,12 @@ one string, `status=active · horizon=bounded · part_of=project/12`, from the i
 An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find(where={"status":
 "@open"})` matches a class; a kind's `routes` (shown by `intro(kinds=[…])`) use it.
 
+### web UI
+The owner's **own browser view of the vault**, served by the a2kay server on a local address and calling only the
+existing verbs. Read-only in v1: browse and search, the unfiled action items of calls, a board of tasks, recent changes,
+and a problems dashboard (vault health, pipeline state, data quality, server state). Obsidian can read the same folder
+but is never bundled, and an id-canonical link does not resolve there. ADR 0078.
+
 ---
 
 ## Contexts
