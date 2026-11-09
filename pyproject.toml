@@ -243,6 +243,11 @@ name = "llama-cpp-cpu"
 url = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
 explicit = true
 
+[tool.shelf-size]
+code-file = 400
+function = 80
+test-file = 800
+
 # ── shelf preset — declared differences from the shared reference ─────────────
 # The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `just lint`
 # runs the shelf's `tools/preset_drift.py`, which fails on any difference from it that

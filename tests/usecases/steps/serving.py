@@ -30,6 +30,7 @@ from a2kay.transport.readiness import Readiness
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from a2kay.transport.stage_log import log_stages
 from tests._children import kill_group, spawn
+from tests.usecases.steps.jobs import wait_until
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -93,13 +94,31 @@ _FROM_THIS_PROCESS = (
 )
 
 
-def _ready(agent: Agent) -> bool:
-    """Whether the server on `$PORT` says on /healthz that it is ready."""
+def _ready(agent: Agent, *, starting: bool = False) -> bool:
+    """Whether /healthz is ready, or also answering 503 when waiting for startup."""
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{agent.port}/healthz", timeout=5):
             return True
+    except urllib.error.HTTPError as exc:
+        return starting and exc.code == 503
     except OSError:
         return False  # not listening yet, or it answers 503 and waits for a stage
+
+
+@given("the first HTTP health probe sees a closed listener")
+def _first_health_probe_refused(agent: Agent) -> None:
+    original = urllib.request.OpenerDirector.open
+    refused = False
+
+    def open_(opener: Any, url: Any, *args: Any, **kwargs: Any) -> Any:
+        nonlocal refused
+        if not refused and url == f"http://127.0.0.1:{agent.port}/healthz":
+            refused = True
+            msg = "listener is not bound yet"
+            raise urllib.error.URLError(ConnectionRefusedError(msg))
+        return original(opener, url, *args, **kwargs)
+
+    agent.monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_)
 
 
 @given(parsers.re(_FROM_THIS_PROCESS))
@@ -158,6 +177,8 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
         assert failed, "the server started"
         return
     assert not failed, f"the server did not start: {failed[0]!r}"
+    # A boot-stage event can precede uvicorn binding its socket. A paused or conflicted server answers 503.
+    agent.runner.run(wait_until(lambda: _ready(agent, starting=True), within=_START_TIMEOUT))
     agent.extra["resume"] = (resume, settled)
 
 

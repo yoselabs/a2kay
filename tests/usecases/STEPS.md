@@ -243,6 +243,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
+| `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
 | `the search warm-up runs at once, and its rerankers {behaviour}` | implemented | cuts the warm service's settle window and tick to nothing; a reranker load then waits until `the rerank warm-up finishes`, or fails as a missing model does (`wait until released`, `fail to load`) |
