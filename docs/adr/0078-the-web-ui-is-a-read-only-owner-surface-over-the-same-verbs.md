@@ -57,9 +57,10 @@ and newly added entities.
   - *Recent*: `created` and `updated` are node properties a `where` can match, but `order` accepts only declared fields
     and `id`, `title`, `type`, so no cross-kind "newest changed first". Probable gap. `audit_log` (CLI-only) and
     git history are the other sources.
-  - *Problems*: `validate_vault`, `doctor`, `health`, `history_status`, `list_jobs`, `job_status`, `instance_info`
-    and `audit_log` are all CLI-only. Only `pending` (the projection queue) is on `api`. Embedding progress is
-    unchecked. These need `api` exposure, and `/healthz` carries only readiness and version.
+  - *Problems*: vault health, data quality and server state are on `api` now (`graph_validate_vault`, `graph_doctor`,
+    `admin_health`, `admin_history_status`, `admin_instance_info`, read-only, never MCP). Pipeline state
+    (`list_jobs`, `job_status`, embedding progress) is still CLI-only or unchecked, and `/healthz` carries
+    readiness and version.
   - *Transport*: no browser-facing HTTP surface exists, only `/healthz` and the MCP endpoints, and `api` is gated by
     a job lease token. A local, owner-token-gated HTTP surface over the `api` verbs comes before any view.
   Each gap is a verb or transport ticket ahead of its view.

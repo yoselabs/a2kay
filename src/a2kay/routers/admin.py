@@ -89,6 +89,8 @@ _KERNEL = entity_ref("profile", "me")
 # Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
 # MCP (claude.ai agent) surface AND off the HTTP API.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
+# The owner's web UI (ADR 0078) reads the instance's own state: CLI and the internal `api` surface, never MCP.
+_CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 log = logging.getLogger(__name__)
 
@@ -184,7 +186,7 @@ class AdminRouter(verb.Router):
             write_scope=self._write_scope,
         )
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.health")
     async def health(self) -> HealthResult:
         """Check this instance: the vault is writable, its stores exist, kinds are registered, and history
@@ -203,7 +205,7 @@ class AdminRouter(verb.Router):
             code_format=VAULT_FORMAT,
         )
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.history_status")
     async def history_status(self) -> HistoryStatusResult:
         """History's state, its alerts, and what is not committed yet, by why (CLI-only)."""
@@ -257,7 +259,7 @@ class AdminRouter(verb.Router):
         refused-credentials stop is cleared for the service too)."""
         return history_sync_for(self._layout, scope=self._write_scope, history=self._history, reindex=self.reconcile)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.instance_info")
     async def instance_info(self) -> InstanceInfo:
         """Name this instance: its vault folder, its derived-data folder, its node count and its kinds."""
