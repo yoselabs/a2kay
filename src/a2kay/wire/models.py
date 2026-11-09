@@ -400,6 +400,20 @@ class EdgeRow(BaseModel):
     origin: str
 
 
+class RecentRow(BaseModel):
+    """One entity for ``graph.recent``: when it was made and last written, and which it is.
+
+    ``change`` is ``new`` for an entity written once and ``changed`` once it was written again.
+    """
+
+    ref: str
+    type: str
+    title: str | None = None
+    change: Literal["new", "changed"]
+    created: str | None = None
+    updated: str | None = None
+
+
 class OutlineEntry(BaseModel):
     # One section a budgeted read left out: its `id` goes back as `section`.
     id: str

@@ -50,6 +50,7 @@ from a2kay.wire.models import (
     FindPage,
     ItemRefusal,
     MentionClusterRow,
+    RecentRow,
     SchemaFindingRow,
     Sensitive,
     ValidateVaultReport,
@@ -71,6 +72,9 @@ _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 #: A text page holds passages, so it is shorter than a list of rows (find-one-ranking).
 _TEXT_LIMIT = 10
 _LIST_LIMIT = 20
+#: `recent`: the default page, and the most one call returns.
+_RECENT_LIMIT = 25
+_RECENT_MAX = 200
 
 # CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
 # folds these; they stay available to operators but leave the agent MCP surface.
@@ -202,6 +206,36 @@ class GraphRouter(verb.Router):
         visibility = base_visibility(current_call())
         return await to_thread_joined(
             lambda: self._retrieval.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor, visibility=visibility)
+        )
+
+    @verb.read(surfaces=_SPOKE)
+    @audited("graph.recent")
+    async def recent(
+        self, *, type_: Annotated[str | list[str] | None, Field(alias="type")] = None, limit: int = _RECENT_LIMIT
+    ) -> Page[RecentRow]:
+        """The newest entities and edits across every kind, newest write first (ADR 0078).
+
+        Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
+        with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. One page,
+        at most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.
+        """
+        kinds = [type_] if isinstance(type_, str) else (type_ or None)
+        visibility = base_visibility(current_call())
+        found = await to_thread_joined(
+            lambda: self._graph.recent_nodes(limit=max(1, min(limit, _RECENT_MAX)), visibility=visibility, types=kinds)
+        )
+        return Page(
+            items=[
+                RecentRow(
+                    ref=f"{n.type}/{n.id}",
+                    type=n.type,
+                    title=n.title,
+                    change="new" if updated is None or updated == created else "changed",
+                    created=created,
+                    updated=updated,
+                )
+                for n, created, updated in found
+            ]
         )
 
     @verb.read(surfaces=_SPOKE)
@@ -610,7 +644,7 @@ class GraphRouter(verb.Router):
         """
         return [{"uri": u} for u in self._graph.pending()]
 
-    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending, edges)
+    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending, edges, recent)
 
 
 __all__ = ["GraphRouter"]
