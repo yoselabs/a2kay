@@ -206,11 +206,11 @@ mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packag
 page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "lean-wire-v0.3.0" }
 lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "lean-wire-v0.3.0" }
 convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.10.0" }
-# anyllm, any-agent and stream-proc name the SAME tag (repo-wide snapshot, like page-tsv/lean-wire above): anyllm[agent] needs
-# any-agent>=0.1.3 and stream-proc>=0.4.2, and no stream-proc tag of its own is that new.
-anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.8.0" }
-any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "anyllm-v0.8.0" }
-stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "anyllm-v0.8.0" }
+# anyllm, any-agent and stream-proc name the SAME tag (one repo snapshot, like page-tsv/lean-wire above; uv locks them to one commit
+# anyway). stream-proc-v0.4.3 is older than this snapshot's stream-proc (same 0.4.3, later fixes), so it is not used.
+anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.8.1" }
+any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "anyllm-v0.8.1" }
+stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "anyllm-v0.8.1" }
 anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "anyembed-v0.5.0" }
 git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.6.1" }
 atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "atomic-io-v0.1.0" }

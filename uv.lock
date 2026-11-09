@@ -119,7 +119,7 @@ requires-dist = [
     { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.3.1" },
     { name = "any-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.3.0" },
     { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.5.0" },
-    { name = "anyllm", extras = ["agent"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.8.0" },
+    { name = "anyllm", extras = ["agent"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.8.1" },
     { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=asgi-token-gate-v0.1.0" },
     { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.3.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
@@ -209,8 +209,8 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.1.3"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-agent&tag=anyllm-v0.8.0#f0d8760af56ba1d2cdda3d6fe424d2e8913558ee" }
+version = "0.1.4"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-agent&tag=anyllm-v0.8.1#82a9f52e08683357cbf7a51189b879990a7f198d" }
 dependencies = [
     { name = "stream-proc" },
 ]
@@ -283,8 +283,8 @@ wheels = [
 
 [[package]]
 name = "anyllm"
-version = "0.8.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.8.0#f0d8760af56ba1d2cdda3d6fe424d2e8913558ee" }
+version = "0.8.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.8.1#82a9f52e08683357cbf7a51189b879990a7f198d" }
 
 [package.optional-dependencies]
 agent = [
@@ -3018,7 +3018,7 @@ wheels = [
 [[package]]
 name = "stream-proc"
 version = "0.4.3"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fstream-proc&tag=anyllm-v0.8.0#f0d8760af56ba1d2cdda3d6fe424d2e8913558ee" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fstream-proc&tag=anyllm-v0.8.1#82a9f52e08683357cbf7a51189b879990a7f198d" }
 
 [[package]]
 name = "tabulate"
