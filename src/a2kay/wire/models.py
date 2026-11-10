@@ -56,6 +56,8 @@ class TypeSummary(BaseModel):
 
     name: str
     file_pattern: str
+    #: ``container`` when entities of the kind can hold others, else ``leaf`` (the web UI shows a tree only for the former).
+    shape: Literal["leaf", "container"]
 
 
 class IdView(BaseModel):

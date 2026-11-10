@@ -267,6 +267,9 @@ async function catalog(args) {
   return items;
 }
 
+// What kinds can hold others: only their entities get a twisty in the sidebar.
+const shapes = new Map();
+
 // A folder that fills when first opened.
 function folderOf(label, fill) {
   const folder = el("details", {}, el("summary", {}, label));
@@ -283,6 +286,7 @@ function folderOf(label, fill) {
 async function buildSidebar() {
   const box = document.getElementById("kinds");
   try {
+    for (const kind of (await api("ontology_list_types")).items || []) shapes.set(kind.name, kind.shape);
     for (const plugin of await catalog({})) {
       box.append(folderOf(plugin.name, async (folder) => {
         for (const group of await catalog(plugin.next.args)) {
@@ -302,7 +306,7 @@ async function fillKind(folder, type) {
   const items = (await api("graph_query", { type, limit: 200 })).items || [];
   if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
   const list = el("ul");
-  for (const item of items) list.append(treeRow(item.ref, item.title));
+  for (const item of items) list.append(treeRow(item.ref, item.title, shapes.get(type) === "container"));
   folder.append(list);
 }
 
@@ -317,7 +321,8 @@ function markHere() {
 }
 
 // One entity in the sidebar tree: a link, and a twisty that lists what it contains (loaded when first opened).
-function treeRow(ref, title) {
+function treeRow(ref, title, canHold) {
+  if (!canHold) return el("li", {}, el("span", { class: "twisty" }), entityLink(ref, title));
   const twisty = el("button", { class: "twisty", type: "button", "aria-label": "Show what it contains", "aria-expanded": "false" }, "▸");
   const row = el("li", {}, twisty, entityLink(ref, title));
   let children = null;
@@ -331,7 +336,7 @@ function treeRow(ref, title) {
       try {
         const found = (await api("graph_contains", { type, id: rest.join("/"), transitive: false })).items || [];
         if (!found.length) children.append(el("li", { class: "empty" }, "Nothing inside."));
-        for (const child of found) children.append(treeRow(refOfUri(child.source_uri), child.title));
+        for (const child of found) children.append(treeRow(refOfUri(child.source_uri), child.title, shapes.get(child.type) === "container"));
       } catch (error) {
         children.append(el("li", { class: "error" }, error.message));
       }

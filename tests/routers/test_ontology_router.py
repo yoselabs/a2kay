@@ -185,6 +185,8 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
     listed = asyncio.run(router.list_types())
     assert len(listed) == 1
     assert listed[0].name == "project"
+    # The shape says whether entities of the kind can hold others, which the owner's web UI needs to offer a tree (ADR 0078).
+    assert listed[0].shape == "container"
 
 
 @pytest.mark.parametrize(
