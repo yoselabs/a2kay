@@ -33,3 +33,10 @@ ul.rows li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 .snippet { color: var(--muted); font-size: .92rem; }
 .error { color: #c0392b; }
 .empty { color: var(--muted); }
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: start; }
+.column { background: var(--chip); border-radius: 8px; padding: 8px; }
+.column h3 { margin: 2px 4px 8px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+.card .meta { color: var(--muted); font-size: .85rem; margin-top: 3px; }
+.ask { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ask .meta { color: var(--muted); font-size: .9rem; margin-top: 2px; }
