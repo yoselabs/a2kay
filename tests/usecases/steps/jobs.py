@@ -26,8 +26,9 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
+from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import discover
+from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
@@ -144,7 +145,7 @@ def _clock_moves(agent: Agent, amount: str) -> None:
 
 
 def _load_job(agent: Agent, name: str) -> Any:
-    for record in discover(agent.c.layout.jobs_dir):
+    for record in discover_all(agent.c.layout.jobs_dir):
         if record.meta is not None and record.meta.name == name:
             spec = importlib.util.spec_from_file_location(f"usecase_job_{name.replace('-', '_')}", record.path)
             assert spec is not None
@@ -154,6 +155,18 @@ def _load_job(agent: Agent, name: str) -> Any:
             return module
     msg = f"no job {name!r} in {agent.c.layout.jobs_dir}"
     raise AssertionError(msg)
+
+
+@given(parsers.parse('only the bundled jobs "{names}" run'))
+def _only_bundled(agent: Agent, names: str) -> None:
+    """The package's own jobs the scheduler sees from here on are these, so a scenario about one job is not run over by the others."""
+    real = bundled_jobs_dir()
+    only = agent.root / "bundled-jobs-held-to"
+    only.mkdir(exist_ok=True)
+    for name in (n.strip() for n in names.split(",")):
+        stem = name.replace("-", "_")
+        (only / f"{stem}.py").write_bytes((real / f"{stem}.py").read_bytes())
+    agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: only)
 
 
 @given(parsers.parse('the job "{name}" runs with:'))

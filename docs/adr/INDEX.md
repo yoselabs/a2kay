@@ -17,7 +17,7 @@ the file holds the reasons, the rejected options and the history.
 ## job-runtime
 
 - [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
-- [0080](0080-bundled-jobs-run-from-the-package-vault-jobs-are-opt-in.md) **Bundled jobs run from the a2kay package; jobs in a vault are opt-in**: Bundled jobs run from the installed package with no copy in the vault and no trust grant; a vault's own jobs are off unless the owner turns them on; jobs run on the interpreter the gate tests.
+- [0080](0080-bundled-jobs-run-from-the-package-no-vault-holds-a-copy.md) **Bundled jobs run from the a2kay package; no vault holds a copy**: Bundled jobs run from the installed package with no vault copy and no trust grant; init and migrate copy no job; a vault's own jobs stay allowed, trusted per vault.
 
 ## mcp
 

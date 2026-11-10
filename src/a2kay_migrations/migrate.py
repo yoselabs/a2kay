@@ -49,13 +49,10 @@ Steps:
   (``{n}``) became a ``handle`` per parent; the files carry that number as ``handle``, their id in the file name
   (ADR 0050, ``identity.py``).
 - ``org`` joined the kernel plugin: a vault made from the kernel before that gets the kind file.
-- A bundled job's copy in ``.a2kay/jobs/`` that differs from the shipped job is reported by name, and replaced
-  only under ``refresh_jobs`` (``a2kay migrate --refresh-jobs``): a vault may edit its jobs, and a stale copy
-  cannot be told from an edited one. Either way the output says job trust must be granted again.
-- A job a2kay used to bundle and no longer does (``RETIRED_JOBS``) is deleted from ``.a2kay/jobs/`` when the vault holds a copy:
-  the output names it and says the changed job set invalidates job trust.
-  Owner-profile and intro regeneration are retired: discovery reads the authored profile, not an AI summary.
-  ``extract_shared_sources`` was another: its work is the opt-in ``a2kay migrate --extract-sources`` now (``bibliography.py``).
+- A copy of a job a2kay runs from its own package (a bundled job, or one a2kay retired: ``RETIRED_JOBS``) is removed from
+  ``.a2kay/jobs/`` (ADR 0080); the output names each and says git keeps it. The owner's own jobs stay. Owner-profile and
+  intro regeneration are retired: discovery reads the authored profile, not an AI summary. ``extract_shared_sources`` was
+  another: its work is the opt-in ``a2kay migrate --extract-sources`` now (``bibliography.py``).
 - A shipped kind file's copy in ``.a2kay/ontology/`` that differs (as parsed YAML: comments, key order and flow style do
   not count) from the shipped file is refreshed when the vault has not edited it, which the ledger
   ``.a2kay/shipped-kinds.yml`` tells (the digest of the shipped file the copy last equalled). An edited copy, or one that
@@ -93,7 +90,6 @@ from ruamel.yaml.comments import CommentedSeq
 from ruamel.yaml.error import YAMLError
 
 from a2kay.bootstrap.install import (
-    BOOTSTRAP_JOB_NAMES,
     kind_digest,
     read_ledger,
     record_shipped,
@@ -128,7 +124,7 @@ _YAML_SAFE = YAML(typ="safe")
 #: The kinds that were renamed, and what they are now called.
 KIND_RENAMES: dict[str, str] = {"register": "list", "register_item": "list_item"}
 
-#: Bundled jobs a2kay no longer ships; a vault's copy of one is removed by ``_retired_jobs``.
+#: Bundled jobs a2kay no longer ships; a vault's copy of one is removed by ``_job_copies`` with the bundled ones.
 RETIRED_JOBS: tuple[str, ...] = ("extract_shared_sources", "profile_regen", "intro_regen")
 
 #: Fields renamed so that one name has one type: (kind, old name, new name, the old type's prefix).
@@ -215,12 +211,10 @@ def migrate_vault(
     layout: VaultLayout,
     say: Callable[[str], None],
     *,
-    refresh_jobs: bool = False,
     refresh_ontology: Collection[str] | None = None,
 ) -> None:
     """Run every step on the vault at ``layout``, calling ``say`` with a sentence for each that changed something.
 
-    ``refresh_jobs`` replaces the vault's bundled-job copies that differ from the shipped ones; without it they are only reported.
     ``refresh_ontology`` names the shipped kinds whose edited copies are replaced too (empty: every one); ``None`` replaces none.
     """
     rename_kernel_kinds(layout, say)
@@ -257,9 +251,7 @@ def migrate_vault(
     migrate_provenance(layout, say)
     migrate_action_items(layout, say)
     migrate_speakers(layout, say)
-    _retired_jobs(layout, say)
-    _missing_jobs(layout, say)
-    _stale_jobs(layout, say, refresh=refresh_jobs)
+    _job_copies(layout, say)
     _record_format(layout, say)
 
 
@@ -276,7 +268,6 @@ def plan_migration(
     layout: VaultLayout,
     say: Callable[[str], None],
     *,
-    refresh_jobs: bool = False,
     refresh_ontology: Collection[str] | None = None,
 ) -> None:
     """Run every step on a copy of the vault's notes and kind files, say what each would change and which files, and touch nothing."""
@@ -291,7 +282,7 @@ def plan_migration(
             said.append(sentence)
             say(sentence)
 
-        migrate_vault(trial, hear, refresh_jobs=refresh_jobs, refresh_ontology=refresh_ontology)
+        migrate_vault(trial, hear, refresh_ontology=refresh_ontology)
         before, after = _snapshot(layout.vault_root), _snapshot(copy)
     moves = [(rel, f"would remove {rel}") for rel in before.keys() - after.keys()]
     moves += [(rel, f"would write {rel}") for rel in after.keys() - before.keys()]
@@ -333,63 +324,24 @@ def _snapshot(vault_root: Path) -> dict[str, bytes]:
 # --- the job copies ----------------------------------------------------------------------
 
 
-def _retired_jobs(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Remove the vault's copies of jobs retired by a2kay; leave other jobs and authored content alone."""
-    gone = [name for name in RETIRED_JOBS if (layout.jobs_dir / f"{name}.py").is_file()]
+def job_copies(layout: VaultLayout) -> list[str]:
+    """The files in the vault's ``.a2kay/jobs/`` that are copies of jobs a2kay runs from its own package: a bundled job's
+    name or a retired one's. The owner's own jobs are not among them."""
+    shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
+    names = {p.stem for p in shipped.glob("*.py") if not p.name.startswith("_")} | set(RETIRED_JOBS)
+    return sorted(f"{name}.py" for name in names if (layout.jobs_dir / f"{name}.py").is_file())
+
+
+def _job_copies(layout: VaultLayout, say: Callable[[str], None]) -> None:
+    """Remove the vault's copies of the jobs a2kay runs from its own package (ADR 0080); leave the owner's own jobs."""
+    gone = job_copies(layout)
     for name in gone:
-        (layout.jobs_dir / f"{name}.py").unlink()
+        (layout.jobs_dir / name).unlink()
     if gone:
         say(
-            f"removed {len(gone)} retired job(s) from .a2kay/jobs: {', '.join(gone)} (a2kay no longer ships them; git keeps your copy). "
-            "A changed job set invalidates job trust, so grant it again: `a2kay admin trust_vault`"
+            f"removed {len(gone)} job copy(ies) a2kay runs from its own package: {', '.join(n.removesuffix('.py') for n in gone)} "
+            "(git keeps them). The job set changed, so job trust is cleared where no job of yours remains"
         )
-
-
-def _missing_jobs(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Add each bundled job the vault lacks (``import_calls`` for a vault made before it shipped); one it holds is never touched."""
-    shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
-    added = [
-        name
-        for name in BOOTSTRAP_JOB_NAMES
-        if name not in RETIRED_JOBS and (shipped / f"{name}.py").is_file() and not (layout.jobs_dir / f"{name}.py").exists()
-    ]
-    if not added:
-        return
-    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
-    for name in added:
-        shutil.copyfile(shipped / f"{name}.py", layout.jobs_dir / f"{name}.py")
-    say(
-        f"added {len(added)} bundled job(s) to .a2kay/jobs: {', '.join(added)}. "
-        "A changed job set invalidates job trust, so grant it again: `a2kay admin trust_vault`"
-    )
-
-
-def _stale_jobs(layout: VaultLayout, say: Callable[[str], None], *, refresh: bool) -> None:
-    """Report (or, under ``refresh``, replace) each bundled job's copy in the vault that differs from the shipped job.
-
-    Only the jobs a2kay ships are compared, and only those the vault holds: the owner's own jobs are not this step's
-    business, and a bundled job the vault lacks is added by :func:`_missing_jobs`.
-    """
-    shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
-    stale = [
-        name
-        for name in BOOTSTRAP_JOB_NAMES
-        if (copy := layout.jobs_dir / f"{name}.py").is_file() and copy.read_bytes() != (shipped / f"{name}.py").read_bytes()
-    ]
-    if not stale:
-        return
-    listed = ", ".join(stale)
-    regrant = "a changed job invalidates job trust, so grant it again: `a2kay admin trust_vault`"
-    if not refresh:
-        say(
-            f"{len(stale)} job(s) in .a2kay/jobs differ from the ones this a2kay ships: {listed}. "
-            "They may be out of date for this version, or edited by you, so they were left as they are: "
-            f"run `a2kay migrate --refresh-jobs` to replace them with the shipped ones (an edit of yours is lost; git keeps it). {regrant}"
-        )
-        return
-    for name in stale:
-        shutil.copyfile(shipped / f"{name}.py", layout.jobs_dir / f"{name}.py")
-    say(f"refreshed {len(stale)} job(s) in .a2kay/jobs from the ones this a2kay ships: {listed}. {regrant}")
 
 
 # --- the shipped kind files ---------------------------------------------------------------

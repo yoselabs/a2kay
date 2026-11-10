@@ -53,10 +53,7 @@ Feature: Import recorded calls from the recorder's folder
   @scheduler @net @subprocess
   Scenario: Periodic scans catch missed intervals and reuse durable progress after restart
     When the server stops
-    Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
-    And the vault file ".a2kay/jobs/match_evidence.py" is deleted
-    And the vault file ".a2kay/jobs/project_attachment.py" is deleted
-    And the vault file ".a2kay/jobs/write_call_minutes.py" is deleted
+    Given only the bundled jobs "import-calls" run
     When the owner runs "a2kay admin trust_vault"
     Given the vault is served with its job runtime
     When the scheduler ticks

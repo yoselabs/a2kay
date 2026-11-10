@@ -46,7 +46,7 @@ _TRIGGERED_JOB = (
 
 
 def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: Path, monkeypatch: Any) -> None:
-    components = init_and_build("reconcile-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", jobs=())
+    components = init_and_build("reconcile-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)

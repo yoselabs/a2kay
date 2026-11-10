@@ -36,7 +36,7 @@ from ruamel.yaml import YAML
 from a2kay.core.layout import CONSTITUTION_STUB, PROMPT_STUB
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
 
     from a2kay.core.layout import VaultLayout
 
@@ -46,17 +46,6 @@ DEFAULT_PLUGIN = "kernel"
 
 # Marker schema version (bump if the marker layout changes).
 _MARKER_VERSION = 1
-
-# Jobs shipped into a fresh vault's jobs dir (ADR 0037 / ADR 0024). Present on
-# install (any non-``none`` plugin), but inert until the vault is trusted for jobs
-# (the trust gate). Shared across plugins — not plugin-specific.
-BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (
-    "project_attachment",
-    "adopt_inbox",
-    "match_evidence",
-    "import_calls",
-    "write_call_minutes",
-)
 
 _yaml = YAML(typ="safe")
 
@@ -194,27 +183,19 @@ def install_bootstrap(
     *,
     plugin: str | Sequence[str] = DEFAULT_PLUGIN,
     force: bool = False,
-    jobs: Collection[str] | None = None,
 ) -> dict[str, list[str]]:
     """Copy the selected ontology plugin into the vault's ``.a2kay/`` (ADR 0014).
 
     Returns ``{"copied": [...], "skipped": [...]}`` of relative paths under
     ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
     run are skipped unless ``force=True``. ``plugin="none"`` installs only the core kinds
-    (still writes the marker). ``jobs`` names the bundled job files to ship, by stem
-    (``"import_calls"``); ``None`` ships every one, ``()`` none. A name not bundled is refused.
+    (still writes the marker). No job is copied: a2kay's jobs run from its package (ADR 0080).
     """
-    unknown = sorted(set(jobs or ()) - set(BOOTSTRAP_JOB_NAMES))
-    if unknown:
-        msg = f"not a bundled job: {', '.join(unknown)} (bundled: {', '.join(BOOTSTRAP_JOB_NAMES)})"
-        raise ValueError(msg)
     chain: list[str] = [] if plugin in (NONE_PLUGIN, [NONE_PLUGIN]) else resolve_plugins(plugin)
     _refuse_duplicate_names()
     _refuse_missing_requires(chain)
     target_ontology = layout.ontology_dir
-    target_jobs = layout.jobs_dir
-    for d in (target_ontology, target_jobs):
-        d.mkdir(parents=True, exist_ok=True)
+    target_ontology.mkdir(parents=True, exist_ok=True)
 
     # Build dest->src plan across the chain; later plugins override earlier ones. Core
     # kinds come first, for every plugin including `none` (ADR 0037): the vault is then
@@ -225,12 +206,8 @@ def install_bootstrap(
             plan[f"ontology/{yml.name}"] = yml
         plan.update(_aspect_files(name, plugin_dir))
         # A plugin's `constitution.md` is NOT copied: a2kay serves it from here, always current (ADR 0056).
-    jobs_src = _bootstrap_root() / "jobs"
-    shipped = BOOTSTRAP_JOB_NAMES if jobs is None else tuple(j for j in BOOTSTRAP_JOB_NAMES if j in jobs)
-    for job in shipped if chain else ():
-        plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
 
-    dest_dirs = {"ontology": target_ontology, "jobs": target_jobs, "aspects": layout.aspects_dir}
+    dest_dirs = {"ontology": target_ontology, "aspects": layout.aspects_dir}
     if any(rel.startswith("aspects/") for rel in plan):
         layout.aspects_dir.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []
@@ -351,7 +328,6 @@ def _extend_ledger(layout: VaultLayout, updated: dict[str, str]) -> None:
 
 
 __all__ = [
-    "BOOTSTRAP_JOB_NAMES",
     "DEFAULT_PLUGIN",
     "NONE_PLUGIN",
     "install_aspects",

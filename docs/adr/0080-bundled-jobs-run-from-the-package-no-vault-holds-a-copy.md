@@ -1,14 +1,14 @@
 ---
 id: 0080
-title: Bundled jobs run from the a2kay package; jobs in a vault are opt-in
-statement: Bundled jobs run from the installed package with no copy in the vault and no trust grant; a vault's own jobs are off unless the owner turns them on; jobs run on the interpreter the gate tests.
+title: Bundled jobs run from the a2kay package; no vault holds a copy
+statement: Bundled jobs run from the installed package with no vault copy and no trust grant; init and migrate copy no job; a vault's own jobs stay allowed, trusted per vault.
 concerns: [job-runtime, packs]
 status: accepted
 decided_by: owner
 updated: 2026-11-10
 ---
 
-# 0080 — Bundled jobs run from the a2kay package; jobs in a vault are opt-in
+# 0080 — Bundled jobs run from the a2kay package; no vault holds a copy
 
 The owner's call (2026-11-10), after three job-runtime bugs in one day: the knowledge base should
 not carry code, and custom jobs are not what a2kay is trying to be right now.
@@ -20,10 +20,13 @@ not carry code, and custom jobs are not what a2kay is trying to be right now.
   not from a copy in `.a2kay/jobs/`. A pull plus an install updates them; nothing is copied or
   re-trusted. Every other control stays: the kinds check (ADR 0037), the lease scopes, the daily
   attempt limits (ADR 0078), failure asks.
-- **A vault's own jobs are off by default.** `.a2kay/jobs/*.py` runs only when the owner turns it on
-  in the vault's settings (the setting's name is settled in the ticket). When on, it keeps today's
-  trust: per vault plus a hash of the job set. Code the owner writes still lives in the vault if they
-  want it there; a synced vault no longer runs code by default.
+- **No vault holds a copy of a bundled job.** `a2kay init` and `a2kay migrate` copy no job into
+  `.a2kay/jobs/`; a new vault's folder is empty. A migration removes the copies existing vaults
+  hold (ticket 3). The jobs evolve in the a2kay source, so a vault copy would only go stale.
+- **A vault's own jobs stay allowed, with no setting.** `.a2kay/jobs/*.py` written by the owner is
+  discovered on every scheduler tick (a new file needs no restart) and keeps today's trust: per
+  vault plus a hash of the job set. Whether to switch these off by default is left open until the
+  owner has a vault job worth the question (owner, 2026-11-10: "let it be on for now").
 - **One interpreter.** The owner's install uses the Python in `.python-version`, the one the gate
   tests. Until 2026-11-10 the gate ran 3.12 and the Mac's tool ran Homebrew's 3.14.
 - **Each ctx verb a bundled job calls has a spoke scenario.** Unit tests with a fake ctx do not see
@@ -53,6 +56,9 @@ not carry code, and custom jobs are not what a2kay is trying to be right now.
 
 ## History
 
+- 2026-11-10: the owner's correction: a vault-jobs on/off setting is not wanted. What matters is removing the copies
+  from the vault and from the template a new vault starts from; the jobs run from the codebase. The opt-in
+  decision became "stay allowed, no setting"; ticket 2 became "init and migrate copy no job".
 - 2026-11-10: the list named `profile-regen`, which the package no longer ships (five bundled jobs); corrected.
 - 2026-11-10: accepted by the owner ("ok", after the three bugs and this ADR were put to them).
 - 2026-11-10: proposed. Trigger: the three bugs above, found while writing minutes for 405 calls.

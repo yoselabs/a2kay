@@ -167,17 +167,6 @@ def test_a_projection_marked_done_with_no_region_waits_again(tmp_path: Path) -> 
     assert "docling" not in note
 
 
-def test_a_projection_job_copy_writing_the_managed_region_is_replaced(tmp_path: Path) -> None:
-    layout = _vault(tmp_path)
-    copy = layout.jobs_dir / "project_attachment.py"
-    copy.write_text("from a2kay.services.projection import replace_region\n", encoding="utf-8")
-
-    said = _run(layout)
-
-    assert "replace_region" not in copy.read_text(encoding="utf-8")
-    assert any("replaced .a2kay/jobs/project_attachment.py" in s and "trust_vault" in s for s in said)
-
-
 def test_a_second_run_changes_nothing_and_says_nothing(tmp_path: Path) -> None:
     layout = _vault(tmp_path)
     _put(
