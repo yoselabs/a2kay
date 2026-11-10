@@ -778,6 +778,15 @@ Directory pages expose at most eight whole cards and an exact continuation bound
 revision, selected branch, purpose and visibility (ADR 0068). A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
 _Avoid_: pack, module, add-on, extension.
 
+
+### bundled job
+A job a2kay ships in its own package (`src/a2kay/bootstrap/jobs/`): `adopt-inbox`, `import-calls`,
+`match-evidence`, `project-attachment`, `write-call-minutes`, `profile-regen`. Today a copy sits in the vault's
+`.a2kay/jobs/` and runs once the vault is trusted; ADR 0080 (proposed) makes it run from the installed package
+with no copy and no trust grant. Distinct from a **vault job**: a file the owner puts in `.a2kay/jobs/`, which
+ADR 0080 turns off unless the owner turns vault jobs on; trusted per vault plus a hash of the job set. A job's own
+writes never fire its own trigger (`JobScheduler._handle_change`).
+
 ### aspect
 **A plugin's fields on another kind's entity**, in the same file (ADR 0042 item 11). Robin stays a
 `person`; writing `crm.stage` makes her a CRM contact, and a2kay keeps `aspects: [crm.contact]` on her.
