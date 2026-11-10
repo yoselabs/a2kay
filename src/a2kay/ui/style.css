@@ -40,3 +40,5 @@ ul.rows li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 .card .meta { color: var(--muted); font-size: .85rem; margin-top: 3px; }
 .ask { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .ask .meta { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+.call { margin-top: 20px; }
+.call h3 { margin: 0 0 4px; font-size: 1rem; }

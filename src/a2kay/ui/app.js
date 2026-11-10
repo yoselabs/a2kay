@@ -115,6 +115,30 @@ async function showAsks() {
   view.replaceChildren(page);
 }
 
+// The open action items of calls, newest call first, grouped under the call they came from. View only: filing
+// or dismissing a line happens elsewhere (ADR 0075).
+async function showActions() {
+  const query = { type: "action_item", where: { status: "@live" }, order: "-when", fields: ["text", "owed_by", "conversation"], limit: 200 };
+  const lines = (await api("graph_query", query)).items || [];
+  const calls = new Map();
+  for (const line of lines) {
+    const call = line.fields?.conversation || line.derived_from;
+    if (!calls.has(call)) calls.set(call, []);
+    calls.get(call).push(line);
+  }
+  const page = el("section", {}, el("h2", {}, `Open action items (${lines.length})`));
+  if (!lines.length) page.append(el("p", { class: "empty" }, "No open action items."));
+  for (const [ref, items] of calls) {
+    const call = await api("entity_read", { ref });
+    const group = el("div", { class: "call" }, el("h3", {}, entityLink(ref, call.title), el("span", { class: "chip" }, items[0].when?.slice(0, 10) || "")));
+    const list = el("ul", { class: "rows" });
+    for (const item of items) list.append(el("li", {}, item.fields?.text || item.title, el("span", { class: "chip" }, item.fields?.owed_by || "")));
+    group.append(list);
+    page.append(group);
+  }
+  view.replaceChildren(page);
+}
+
 const COLUMNS = ["open", "doing", "done", "dropped"];
 
 // The board: tasks as columns by status, in the order the verb returns them. No card moves.
@@ -189,6 +213,7 @@ async function route() {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
     else if (hash === "asks") await showAsks();
     else if (hash === "board") await showBoard();
+    else if (hash === "actions") await showActions();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
     else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
     else showHome();

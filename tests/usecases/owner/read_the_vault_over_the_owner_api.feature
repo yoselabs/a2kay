@@ -99,6 +99,7 @@ Feature: Read the vault over the server's owner API
     And the page says "Kinds"
     And the page says "Asks"
     And the page says "Board"
+    And the page says "Action items"
     And the page says "Search the vault"
     And the page does not say "Delete"
     When the owner's browser opens "/ui/app.js"
