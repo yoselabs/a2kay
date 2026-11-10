@@ -115,26 +115,38 @@ async function showAsks() {
   view.replaceChildren(page);
 }
 
-// The open action items of calls, newest call first, grouped under the call they came from. View only: filing
-// or dismissing a line happens elsewhere (ADR 0075).
-async function showActions() {
-  const query = { type: "action_item", where: { status: "@live" }, order: "-when", fields: ["text", "owed_by", "conversation"], limit: 200 };
-  const lines = (await api("graph_query", query)).items || [];
-  const calls = new Map();
+// Action items of calls on a timeline: day headings by the call's date, newest first, then the call, then its lines.
+// A filter picks open, done or all (default all). View only: filing or dismissing a line happens elsewhere (ADR 0075).
+const ACTION_FILTERS = { all: {}, open: { where: { status: "@live" } }, done: { where: { status: "@done" } } };
+
+async function showActions(filter) {
+  const pick = ACTION_FILTERS[filter] ? filter : "all";
+  const query = { type: "action_item", ...ACTION_FILTERS[pick], order: "-when", fields: ["text", "status", "owed_by", "conversation"], limit: 200 };
+  const [found, calls] = await Promise.all([api("graph_query", query), api("graph_query", { type: "conversation", limit: 200 })]);
+  const lines = found.items || [];
+  const titles = new Map((calls.items || []).map((c) => [c.ref, c.title]));
+  const days = new Map();
   for (const line of lines) {
+    const day = (line.when || "").slice(0, 10) || "undated";
     const call = line.fields?.conversation || line.derived_from;
-    if (!calls.has(call)) calls.set(call, []);
-    calls.get(call).push(line);
+    if (!days.has(day)) days.set(day, new Map());
+    if (!days.get(day).has(call)) days.get(day).set(call, []);
+    days.get(day).get(call).push(line);
   }
-  const page = el("section", {}, el("h2", {}, `Open action items (${lines.length})`));
-  if (!lines.length) page.append(el("p", { class: "empty" }, "No open action items."));
-  for (const [ref, items] of calls) {
-    const call = await api("entity_read", { ref });
-    const group = el("div", { class: "call" }, el("h3", {}, entityLink(ref, call.title), el("span", { class: "chip" }, items[0].when?.slice(0, 10) || "")));
-    const list = el("ul", { class: "rows" });
-    for (const item of items) list.append(el("li", {}, item.fields?.text || item.title, el("span", { class: "chip" }, item.fields?.owed_by || "")));
-    group.append(list);
-    page.append(group);
+  const tabs = el("div", { class: "tabs" });
+  for (const name of Object.keys(ACTION_FILTERS)) tabs.append(el("a", { href: `#/actions/${name}`, class: name === pick ? "here" : "" }, name));
+  const page = el("section", {}, el("h2", {}, `Action items of calls (${found.total ?? lines.length})`), tabs);
+  if (!lines.length) page.append(el("p", { class: "empty" }, "No action items."));
+  for (const [day, byCall] of days) {
+    page.append(el("h3", { class: "day" }, day));
+    for (const [ref, items] of byCall) {
+      const list = el("ul", { class: "rows" });
+      for (const item of items) {
+        const done = item.fields?.status === "done";
+        list.append(el("li", { class: done ? "done" : "" }, `${done ? "☑" : "☐"} ${item.fields?.text || item.title}`, el("span", { class: "chip" }, item.fields?.owed_by || "")));
+      }
+      page.append(el("div", { class: "call" }, el("h3", {}, entityLink(ref, titles.get(ref))), list));
+    }
   }
   view.replaceChildren(page);
 }
@@ -345,7 +357,7 @@ async function route() {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
     else if (hash === "asks") await showAsks();
     else if (hash === "board") await showBoard();
-    else if (hash === "actions") await showActions();
+    else if (hash === "actions" || hash.startsWith("actions/")) await showActions(hash.slice(8));
     else if (hash === "recent") await showRecent();
     else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));

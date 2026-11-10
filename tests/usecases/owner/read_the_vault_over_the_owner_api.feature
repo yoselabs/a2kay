@@ -178,3 +178,27 @@ Feature: Read the vault over the server's owner API
       {"plugin": "kernel", "group": "work"}
       """
     Then the result field "catalog.items.*.name" is "list, list_item, project, research, task"
+
+  Scenario: The owner's browser reads the action items of calls, done ones too, to place them in time
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report\n- [x] (others) Book the pilot boat\n"}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "order": "-when", "fields": ["text", "status", "owed_by", "conversation"], "limit": 200}
+      """
+    Then the server status is "200"
+    And the result field "total" is "2"
+    And the result field "items.*.fields.status" is "open, done"
+    And the result field "items.0.when" is "2026-10-06T10:00:00Z"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "where": {"status": "@done"}, "fields": ["text", "status"]}
+      """
+    Then the result field "items.*.title" is "Book the pilot boat"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "conversation", "limit": 200}
+      """
+    Then the result field "items.0.title" is "Harbor weekly"
