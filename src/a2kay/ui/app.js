@@ -1,0 +1,172 @@
+// The owner's read-only web UI (ADR 0078): plain ES modules, no build, no dependencies.
+// Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
+
+const view = document.getElementById("view");
+const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
+
+export async function api(verb, args = {}) {
+  const reply = await fetch(`/api/${verb}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(args) });
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data?.error?.message || data?.message || `${verb} failed (${reply.status})`);
+  return data;
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else node.setAttribute(k, v);
+  }
+  for (const kid of kids) node.append(kid);
+  return node;
+}
+
+const entityLink = (ref, text) => el("a", { href: `#/e/${ref}` }, text || ref);
+
+// A body is text: wikilinks become links, everything else stays a text node (nothing is parsed as HTML).
+function renderBody(text) {
+  const out = document.createDocumentFragment();
+  let last = 0;
+  for (const m of text.matchAll(WIKILINK)) {
+    out.append(text.slice(last, m.index));
+    const target = m[1].trim();
+    out.append(/^[a-z_]+\/[^\s]+$/.test(target) ? entityLink(target, m[2] || target) : m[0]);
+    last = m.index + m[0].length;
+  }
+  out.append(text.slice(last));
+  return out;
+}
+
+function renderValue(value) {
+  if (value === null || value === undefined) return document.createTextNode("");
+  if (Array.isArray(value)) {
+    const box = el("span");
+    value.forEach((v, i) => { if (i) box.append(", "); box.append(renderValue(v)); });
+    return box;
+  }
+  if (typeof value === "object") {
+    if ("ref" in value && value.ref) return entityLink(value.ref, value.title);
+    if ("ref" in value) return document.createTextNode(value.title || "");
+    return document.createTextNode(JSON.stringify(value));
+  }
+  return document.createTextNode(String(value));
+}
+
+const refOfUri = (uri) => uri.replace(/^kay:\/\/entity\//, "");
+
+async function showEntity(ref) {
+  const [type, ...rest] = ref.split("/");
+  const id = rest.join("/");
+  const [entity, back] = await Promise.all([api("entity_read", { ref }), api("graph_backlinks", { type, id })]);
+  const page = el("article");
+  const crumbs = el("div", { class: "crumbs" });
+  (entity.ancestors || []).forEach((a) => { crumbs.append(entityLink(a.ref, a.title), " / "); });
+  page.append(crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, `${ref}${entity.handle ? ` · ${entity.handle}` : ""}`));
+  const fields = Object.entries(entity.fields || {});
+  if (fields.length) {
+    const list = el("dl");
+    fields.forEach(([k, v]) => list.append(el("dt", {}, k), el("dd", {}, renderValue(v))));
+    page.append(el("h2", {}, "Fields"), list);
+  }
+  if (entity.body) page.append(el("h2", {}, "Body"), el("div", { class: "body" }, renderBody(entity.body)));
+  const outs = (entity.links || []).filter((l) => l.dir === "out");
+  page.append(el("h2", {}, "Links"), rows(outs.map((l) => [l.ref, l.title, l.edge])));
+  const items = back.items || [];
+  page.append(el("h2", {}, "Backlinks"), rows(items.map((b) => [refOfUri(b.source_uri), null, b.edge_type])));
+  view.replaceChildren(page);
+}
+
+function rows(entries) {
+  if (!entries.length) return el("p", { class: "empty" }, "None.");
+  const list = el("ul", { class: "rows" });
+  for (const [ref, title, edge] of entries) {
+    const li = el("li", {}, ref ? entityLink(ref, title) : (title || "(waiting for its target)"));
+    if (edge) li.append(el("span", { class: "chip" }, edge));
+    list.append(li);
+  }
+  return list;
+}
+
+async function showSearch(text) {
+  const result = await api("search_search", { query: text, limit: 25 });
+  const items = result.items || [];
+  const page = el("section", {}, el("h2", {}, `Search: ${text}`));
+  if (!items.length) page.append(el("p", { class: "empty" }, "Nothing found."));
+  const list = el("ul", { class: "rows" });
+  for (const hit of items) {
+    list.append(el("li", {}, entityLink(hit.ref, hit.title), el("span", { class: "chip" }, hit.type), el("div", { class: "snippet" }, renderBody(hit.snippet || ""))));
+  }
+  page.append(list);
+  view.replaceChildren(page);
+}
+
+function showHome() {
+  view.replaceChildren(el("p", { class: "empty" }, "Pick a kind in the sidebar, or search the vault."));
+}
+
+// The sidebar: the views, then every kind as a folder that fills with its entities when opened.
+async function buildSidebar() {
+  const box = document.getElementById("kinds");
+  try {
+    for (const kind of (await api("ontology_list_types")).items || []) {
+      const folder = el("details", {}, el("summary", {}, kind.name));
+      folder.addEventListener("toggle", () => { if (folder.open && !folder.querySelector("ul, p")) fillKind(folder, kind.name); });
+      box.append(folder);
+    }
+  } catch (error) {
+    box.append(el("p", { class: "error" }, error.message));
+  }
+  markHere();
+}
+
+async function fillKind(folder, type) {
+  try {
+    const items = (await api("graph_query", { type, limit: 200 })).items || [];
+    if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
+    const list = el("ul");
+    for (const item of items) list.append(el("li", {}, entityLink(item.ref, item.title)));
+    folder.append(list);
+    markHere();
+  } catch (error) {
+    folder.append(el("p", { class: "error" }, error.message));
+  }
+}
+
+// Highlight where the page is: the entity or view link that matches the address.
+function markHere() {
+  const here = location.hash || "#/";
+  for (const link of document.querySelectorAll("#sidebar a")) {
+    const on = link.getAttribute("href") === here || (here === "#/" && link.getAttribute("href") === "#/");
+    link.classList.toggle("here", on);
+    if (on) { const folder = link.closest("details"); if (folder) folder.open = true; }
+  }
+}
+
+async function showKind(type) {
+  const result = await api("graph_query", { type, limit: 200 });
+  const items = result.items || [];
+  const page = el("section", {}, el("h2", {}, `${type} (${result.total ?? items.length})`));
+  page.append(rows(items.map((i) => [i.ref, i.title, null])));
+  view.replaceChildren(page);
+}
+
+async function route() {
+  const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  try {
+    if (hash.startsWith("e/")) await showEntity(hash.slice(2));
+    else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
+    else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
+    else showHome();
+  } catch (error) {
+    view.replaceChildren(el("p", { class: "error" }, error.message));
+  }
+}
+
+document.getElementById("search").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = document.getElementById("q").value.trim();
+  if (text) location.hash = `#/search/${encodeURIComponent(text)}`;
+});
+
+window.addEventListener("hashchange", () => { markHere(); route(); });
+route();
+buildSidebar();

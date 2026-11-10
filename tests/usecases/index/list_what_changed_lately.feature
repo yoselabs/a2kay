@@ -29,7 +29,7 @@ Feature: List what changed lately
       """
 
   Scenario: The newest entities and edits come first, told apart as new or changed
-    When the owner's browser asks for "graph_recent" over the server's API with the token:
+    When the owner's browser asks for "graph_recent" over the server's API:
       """
       {"limit": 3}
       """
@@ -40,7 +40,7 @@ Feature: List what changed lately
     And the result field "items.2.change" is "new"
 
   Scenario: One kind only
-    When the owner's browser asks for "graph_recent" over the server's API with the token:
+    When the owner's browser asks for "graph_recent" over the server's API:
       """
       {"type": "project"}
       """

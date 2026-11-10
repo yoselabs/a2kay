@@ -5,7 +5,7 @@ statement: a2kay's own light web UI, served to the owner on a local address, cal
 concerns: [server]
 status: accepted
 decided_by: owner
-updated: 2026-11-09
+updated: 2026-11-10
 ---
 
 # 0078 — The web UI is a read-only, owner-only surface over the same verbs
@@ -45,9 +45,16 @@ and newly added entities.
     state: `admin_list_jobs`, `admin_job_status`, `graph_pending` (the projection queue), and embedding progress,
     which is `/healthz` `search.coverage` (a pinned contract, ADR 0073), so it needs no verb. All read-only, never MCP.
   - *Transport*: no browser-facing HTTP surface exists, only `/healthz` and the MCP endpoints, and `api` is gated by
-    a job lease token. A local, owner-token-gated HTTP surface over the `api` verbs comes before any view.
+    a job lease token. A local HTTP surface over the `api` read verbs comes before any view (item 7: no token).
   Each gap is a verb or transport ticket ahead of its view.
-- The frontend stack: a small static bundle without a heavy build chain fits "light"; not chosen.
+6. **The frontend is a static bundle with no build step.** Plain ES modules, one HTML page, one script and one
+   stylesheet in `src/a2kay/ui/`, no dependency and no bundler; the browser loads the files as they are. The server
+   serves them at `/ui/`, and the page reads through `/api/<verb>`. A page's text (bodies, titles, fields) is always
+   built as text nodes, never as HTML. A framework is revisited only if a view needs one.
+7. **The UI and its API carry no authentication.** The owner decided (2026-11-10) that the UI asks for no token and
+   the API does no Host or Origin check. Both are read-only. Who may reach them is the deployment's call: run a2kay
+   on a local address, or behind the operator's own reverse proxy (nginx, Traefik), which protects it. Securing the
+   UI is a separate topic. The agent MCP surface keeps its token (ADR 0066).
 
 ## History
 - 2026-11-09 — decided by the owner in a grill: own light web UI, served by the server, read-only first, owner only and local, Obsidian compatible but not bundled.
