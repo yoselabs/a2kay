@@ -214,3 +214,12 @@ Feature: Read the vault over the server's owner API
       """
     Then the server status is "200"
     And the result field "items.*.fields.due" is "2026-10-10, 2026-10-12"
+
+  Scenario: The owner's browser learns which kinds can hold others
+    When the owner's browser asks for "ontology_list_types" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "items.0.name" is "ask"
+    And the result field "items.0.shape" is "leaf"
