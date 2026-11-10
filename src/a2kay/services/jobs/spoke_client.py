@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any, cast
 
@@ -189,11 +190,21 @@ def _decode(result: Any) -> Any:
     ``ctx``'s re-hydration needs — so use ``structured_content`` (the clean dict,
     ``{field: value}``). For a **list** return, ``structured_content`` wraps it as
     ``{"result": [...]}`` while ``data`` is the bare list — so prefer ``data``.
-    Net: return ``data`` unless it is a pydantic model, in which case the dict.
+    A verb with an output schema (search) has ``data`` as a plain dataclass FastMCP builds, which
+    is neither a ``dict`` nor a pydantic model: it too decodes to the dict.
+    Net: return ``data`` unless it is a pydantic model or a dataclass, in which case the dict.
     """
     data = result.data
+    structured = result.structured_content
+    if dataclasses.is_dataclass(data) and not isinstance(data, type):
+        # A verb whose output is a union (one model or a batch) comes back wrapped as {"result": {...}}
+        # while `.data` is the model itself; a model with a field of its own named "result" is not wrapped.
+        declared = {f.name for f in dataclasses.fields(data)}
+        if isinstance(structured, dict) and set(structured) == {"result"} and "result" not in declared:
+            return structured["result"]
+        return structured
     if isinstance(data, BaseModel):
-        return result.structured_content
+        return structured
     return data
 
 
