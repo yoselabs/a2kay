@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -167,6 +168,24 @@ def test_an_event_during_a_run_queues_one_more_run(tmp_path: Path) -> None:
     # Never two at once; the change made during the run is handled by one more run.
     assert spawner.calls == ["on-project", "on-project"]
     assert spawner.args == [{"node_uris": ["kay://entity/project/1"]}, {"node_uris": ["kay://entity/project/1"]}]
+    history.close()
+
+
+def test_a_job_is_not_triggered_by_its_own_writes_but_other_jobs_are(tmp_path: Path) -> None:
+    """match-evidence updates its failure ask on each failure and triggers on every update: 16,991 runs on 2026-11-10."""
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "on-project", triggers="project.*")
+    _write_triggered_job(layout, "also-on-project", triggers="project.*")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
+        sched.on_change(replace(_change("project", "updated"), principal="job:on-project"))
+        await sched.drain()
+
+    asyncio.run(go())
+    assert [name for name, _ in spawner.calls] == ["also-on-project"]
     history.close()
 
 

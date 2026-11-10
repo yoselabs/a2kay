@@ -199,6 +199,10 @@ class JobScheduler:
         # one-arg ``run(ctx)`` job ignores it.
         registered = self._registered() if self._registered is not None else None
         for name in jobs_for_event(discover(self._layout.jobs_dir), event, registered=registered):
+            # A job's own writes never re-trigger it: a job that failed and updated its failure ask
+            # triggered itself about once a second (16,991 runs on 2026-11-10). Its schedule still sweeps.
+            if event.principal == f"job:{name}":
+                continue
             self._schedule(name, loop, uris=[event.uri])
 
     def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, uris: list[str] | None = None) -> None:

@@ -41,7 +41,15 @@ def _load_job_module(path: Path) -> Any:
         msg = f"cannot load job module: {path}"
         raise ImportError(msg)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Registered while it executes: a @dataclass in the job reads sys.modules[cls.__module__].__dict__
+    # (Python 3.14 no longer tolerates a missing entry). The job process ends after one run, so
+    # nothing needs removing, and a failed load must not leave a half-built module behind.
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[spec.name]
+        raise
     return module
 
 

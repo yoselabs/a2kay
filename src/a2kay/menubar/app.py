@@ -20,6 +20,7 @@ import rumps
 
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.vault_config import read_vault_config
+from a2kay.menubar.dock import hide_dock_icon
 from a2kay.menubar.state_view import menu_model
 from a2kay.menubar.worker import Worker
 from a2kay.owner import login_item as owner_login_item
@@ -217,6 +218,7 @@ def main() -> None:
     # child must not be killed as if it were stuck.
     vault = os.environ.get("A2KAY_VAULT")
     daemon = OwnerDaemon(vault_root=Path(vault), startup_timeout=300.0) if vault else OwnerDaemon(startup_timeout=300.0)
+    hide_dock_icon()
     MenuBarApp(daemon).run()
 
 
