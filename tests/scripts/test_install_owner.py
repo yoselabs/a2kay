@@ -53,3 +53,15 @@ def test_dry_run_prints_the_export_and_the_install_that_takes_it_as_constraints(
     constraints = export.rsplit(" ", 1)[1]
     assert f"--constraints {constraints}" in install
     assert ran() == []
+
+
+def test_the_install_runs_on_the_python_the_gate_pins(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """The gate tested 3.12 while the owner's tool ran on Homebrew's 3.14, where an untested loader path broke
+    every job that declares a dataclass (2026-11-10): one interpreter, the one in .python-version."""
+    _ = _refuse_to_run(monkeypatch)
+    pinned = (SCRIPT.parent.parent / ".python-version").read_text(encoding="utf-8").strip()
+
+    assert _run(monkeypatch, "--dry-run") == 0
+
+    _export, install = capsys.readouterr().out.splitlines()
+    assert f"--python {pinned}" in install

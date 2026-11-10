@@ -9,6 +9,7 @@ internal server + lease auth is covered by the re-homed e2e (``test_spoke`` /
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
@@ -106,6 +107,19 @@ class _Root(BaseModel):
     title: str
 
 
+@dataclass
+class _Page:
+    """What FastMCP builds as `.data` for a verb with an output schema (search): a plain dataclass, not a pydantic model."""
+
+    items: list[dict[str, Any]]
+
+
+@dataclass
+class _Deleted:
+    ref: str
+    dangling_referrers: list[str]
+
+
 def _returning(data: Any, structured: dict[str, Any]) -> _FakeResult:
     result = _FakeResult(data=data)
     result.structured_content = structured
@@ -124,6 +138,24 @@ def _returning(data: Any, structured: dict[str, Any]) -> _FakeResult:
             {"type_": "project", "id_": "200"},
             {"id": "200", "title": "Spoke"},
             id="model-return-decodes-to-the-clean-dict",
+        ),
+        # `.data` of a verb with an output schema is a dataclass; ctx rehydration needs the dict, or a job
+        # reads `hit.ref` on a dict (match-evidence, 2026-11-10).
+        pytest.param(
+            _returning(_Page(items=[{"ref": "project/9"}]), {"items": [{"ref": "project/9"}]}),
+            "search_search",
+            {"query": "pier"},
+            {"items": [{"ref": "project/9"}]},
+            id="dataclass-return-decodes-to-the-clean-dict",
+        ),
+        # A verb that returns one model or a batch has a union output: structured_content wraps it as
+        # {"result": {...}} while `.data` is the model itself, so the wrapper must come off.
+        pytest.param(
+            _returning(_Deleted(ref="ask/1", dangling_referrers=[]), {"result": {"ref": "ask/1", "dangling_referrers": []}}),
+            "entity_delete",
+            {"ref": "ask/1"},
+            {"ref": "ask/1", "dangling_referrers": []},
+            id="dataclass-return-under-a-result-wrapper-is-unwrapped",
         ),
         # A verb returning a list surfaces as `.data` = the bare list (structured
         # wraps it as {"result": [...]}); the adapter keeps the list.

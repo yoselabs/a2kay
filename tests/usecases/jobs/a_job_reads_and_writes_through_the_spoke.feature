@@ -49,6 +49,28 @@ Feature: A job reads and writes the vault through the spoke
       {"has_dock": true}
       """
 
+  # match-evidence read `hit.ref` on a search hit and got a dict over the spoke (2026-11-10).
+  Scenario: Searching over the spoke returns hits a job reads as objects
+    Given the owner puts the file ".a2kay/jobs/finder.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "finder", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          hits = ctx.search("pier", kinds=["project"], mode="lex", limit=5).items
+          return {"refs": [hit.ref for hit in hits]}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    And a project "Dock repair" with id "9" and body:
+      """
+      Fix the pier.
+      """
+    When the scheduler ticks
+    Then the last run of "finder" field "result" matches:
+      """
+      {"refs": ["project/9"]}
+      """
+
   Scenario: The lease of a finished run is refused by the spoke
     Given the owner runs "a2kay admin trust_vault"
     And the vault is served with its job runtime
