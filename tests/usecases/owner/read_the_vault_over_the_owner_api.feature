@@ -165,3 +165,16 @@ Feature: Read the vault over the server's owner API
       {"type": "task", "id": "1"}
       """
     Then the result field "items.0.target_uri" is "kay://entity/project/7"
+
+  Scenario: The owner's browser walks the catalog of kinds by plugin and group
+    When the owner's browser asks for "meta_intro" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "catalog.items.*.name" is "core, kernel, owner"
+    When the owner's browser asks for "meta_intro" over the server's API:
+      """
+      {"plugin": "kernel", "group": "work"}
+      """
+    Then the result field "catalog.items.*.name" is "list, list_item, project, research, task"
