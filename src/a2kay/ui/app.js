@@ -121,7 +121,7 @@ const ACTION_FILTERS = { all: {}, open: { where: { status: "@live" } }, done: { 
 
 async function showActions(filter) {
   const pick = ACTION_FILTERS[filter] ? filter : "all";
-  const query = { type: "action_item", ...ACTION_FILTERS[pick], order: "-when", fields: ["text", "status", "owed_by", "conversation"], limit: 200 };
+  const query = { type: "action_item", ...ACTION_FILTERS[pick], order: "-when", fields: ["text", "status", "owed_by", "due", "conversation"], limit: 200 };
   const [found, calls] = await Promise.all([api("graph_query", query), api("graph_query", { type: "conversation", limit: 200 })]);
   const lines = found.items || [];
   const titles = new Map((calls.items || []).map((c) => [c.ref, c.title]));
@@ -143,7 +143,7 @@ async function showActions(filter) {
       const list = el("ul", { class: "rows" });
       for (const item of items) {
         const done = item.fields?.status === "done";
-        list.append(el("li", { class: done ? "done" : "" }, `${done ? "☑" : "☐"} ${item.fields?.text || item.title}`, el("span", { class: "chip" }, item.fields?.owed_by || "")));
+        list.append(el("li", { class: done ? "done" : "" }, `${done ? "☑" : "☐"} ${item.fields?.text || item.title}`, el("span", { class: "chip" }, item.fields?.owed_by || ""), ...(item.fields?.due ? [el("span", { class: "chip" }, `due ${String(item.fields.due).slice(0, 10)}`)] : [])));
       }
       page.append(el("div", { class: "call" }, el("h3", {}, entityLink(ref, titles.get(ref))), list));
     }
