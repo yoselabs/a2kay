@@ -468,7 +468,7 @@ class AdminRouter(verb.Router):
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_CLI_API)
     @audited("admin.list_jobs")
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
@@ -526,7 +526,7 @@ class AdminRouter(verb.Router):
             history.record(r, started_at=started, finished_at=finished)
         return r
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
         """Report the last run of the job `name`: its status, duration, result or error."""

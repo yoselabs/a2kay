@@ -84,4 +84,9 @@ def test_job_verbs_are_cli_only(tmp_path: Path) -> None:
     for verb in job_verbs:
         d = by_name[f"admin_{verb}"]
         assert "mcp" not in d.expose, f"{d.name} must not be on the MCP agent surface"
-        assert "api" not in d.expose, f"{d.name} must not be on the HTTP API surface"
+        # The two reads are on the owner API for the web UI's problems dashboard (ADR 0078); the verbs that run,
+        # trust or untrust stay off it.
+        if verb in {"list_jobs", "job_status"}:
+            assert "api" in d.expose, f"{d.name} is a read the owner API serves"
+        else:
+            assert "api" not in d.expose, f"{d.name} must not be on the HTTP API surface"

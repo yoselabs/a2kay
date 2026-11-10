@@ -75,3 +75,24 @@ Feature: Read the vault over the server's owner API
       | admin_history_status | history.state    | untracked |
       | graph_validate_vault | summary.broken_ref | 0       |
       | graph_doctor         | summary.broken_ref | 0       |
+
+  Scenario Outline: The problems dashboard reads the pipeline: <verb>
+    When the owner's browser asks for "<verb>" over the server's API with the token:
+      """
+      <arguments>
+      """
+    Then the server status is "200"
+    And the result field "<field>" is "<value>"
+
+    Examples:
+      | verb             | arguments               | field         | value        |
+      | admin_list_jobs  | {}                      | items.0.name  | adopt-inbox  |
+      | admin_job_status | {"name": "adopt-inbox"} | found         | false        |
+
+  Scenario: The problems dashboard reads the projection queue, empty when nothing waits
+    When the owner's browser asks for "graph_pending" over the server's API with the token:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "items" has 0 items
