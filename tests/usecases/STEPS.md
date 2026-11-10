@@ -254,7 +254,11 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |
 | `a caller reaches the server with {credential}` | implemented | one MCP `initialize` to the HTTP server's URL with or without the agent token, and the `Host` header it names (the URL's own when it names none); the status is the `server status` |
-| `the owner's browser asks for "{verb}" over the server's API with {credential}:` | implemented | one POST of the JSON docstring to `/api/<verb>` on the HTTP server (`verb` is a spoke name such as `entity_read`), with or without the token; the status is the `server status`, the JSON body the `result` |
+| `the owner's browser asks for "{verb}" over the server's API:` | implemented | one POST of the JSON docstring to `/api/<verb>` on the HTTP server (`verb` is a spoke name such as `entity_read`); the status is the `server status`, the JSON body the `result` |
+| `the owner's browser opens "{path}"` | implemented | one GET of `path` on the HTTP server, redirects not followed; the status is the `server status`; the body, content type and `Location` are kept for the `page` steps |
+| `the page says "{text}"` / `the page does not say "{text}"` | implemented | the body of the last page the owner's browser opened contains (or lacks) the text |
+| `the page is served as "{kind}"` | implemented | the last page's content type starts with `kind` |
+| `the browser is sent to "{path}"` | implemented | the last page's `Location` header is `path` |
 | `the background {task} runs {when}` | implemented | one pass of the history push (at a time after the last commit, or after an outage of that length), the periodic sync, or one debounced file-watcher burst |
 | `the owner answers the ask "{title}" with "{answer}"` | implemented | sets `answer` on the ask with that title |
 

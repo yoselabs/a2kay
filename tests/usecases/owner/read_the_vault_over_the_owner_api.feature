@@ -1,7 +1,7 @@
 @owner @net @subprocess @spec:serve-single-owner @spec:owner-web-ui
 Feature: Read the vault over the server's owner API
   The owner's web UI (ADR 0078) reads through one local HTTP/JSON surface that calls the same
-  read verbs an agent does. It takes the server token, and it never writes: v1 is read-only.
+  read verbs an agent does. It takes no token and never writes: v1 is read-only.
 
   Background:
     Given an empty folder the owner works in
@@ -14,28 +14,21 @@ Feature: Read the vault over the server's owner API
       """
 
   Scenario: The owner's browser reads an entity and finds it
-    When the owner's browser asks for "entity_read" over the server's API with the token:
+    When the owner's browser asks for "entity_read" over the server's API:
       """
       {"ref": "project/7"}
       """
     Then the server status is "200"
     And the result field "title" is "Harbor migration"
-    When the owner's browser asks for "graph_query" over the server's API with the token:
+    When the owner's browser asks for "graph_query" over the server's API:
       """
       {"type": "project"}
       """
     Then the server status is "200"
     And the result field "items.0.ref" is "project/7"
 
-  Scenario: A caller without the token is refused
-    When the owner's browser asks for "entity_read" over the server's API with no token:
-      """
-      {"ref": "project/7"}
-      """
-    Then the server status is "401"
-
   Scenario: A verb that writes is not on the API
-    When the owner's browser asks for "entity_create" over the server's API with the token:
+    When the owner's browser asks for "entity_create" over the server's API:
       """
       {"type": "project", "title": "Not allowed", "id": "8"}
       """
@@ -51,7 +44,7 @@ Feature: Read the vault over the server's owner API
       """
       {"type": "conversation", "title": "Tide call", "id": "2026-10-09_12-00-00Z", "fields": {"started_at": "2026-10-09T12:00:00Z"}, "body": "## Summary\nTides.\n\n## Action items\n- [ ] (others) Chase the buoys\n"}
       """
-    When the owner's browser asks for "graph_query" over the server's API with the token:
+    When the owner's browser asks for "graph_query" over the server's API:
       """
       {"type": "action_item", "where": {"status": "@live"}, "order": "-when", "fields": ["text", "owed_by", "conversation"]}
       """
@@ -61,7 +54,7 @@ Feature: Read the vault over the server's owner API
     And the result field "items.0.fields.conversation" is "conversation/2026-10-09_12-00-00Z"
 
   Scenario Outline: The problems dashboard reads <verb> over the API
-    When the owner's browser asks for "<verb>" over the server's API with the token:
+    When the owner's browser asks for "<verb>" over the server's API:
       """
       {}
       """
@@ -77,7 +70,7 @@ Feature: Read the vault over the server's owner API
       | graph_doctor         | summary.broken_ref | 0       |
 
   Scenario Outline: The problems dashboard reads the pipeline: <verb>
-    When the owner's browser asks for "<verb>" over the server's API with the token:
+    When the owner's browser asks for "<verb>" over the server's API:
       """
       <arguments>
       """
@@ -90,9 +83,31 @@ Feature: Read the vault over the server's owner API
       | admin_job_status | {"name": "adopt-inbox"} | found         | false        |
 
   Scenario: The problems dashboard reads the projection queue, empty when nothing waits
-    When the owner's browser asks for "graph_pending" over the server's API with the token:
+    When the owner's browser asks for "graph_pending" over the server's API:
       """
       {}
       """
     Then the server status is "200"
     And the result field "items" has 0 items
+
+  Scenario: The owner opens the UI and its pages load
+    When the owner's browser opens "/ui/"
+    Then the server status is "200"
+    And the page is served as "text/html"
+    And the page says "A2K"
+    And the page says "Browse"
+    And the page says "Kinds"
+    And the page says "Search the vault"
+    And the page does not say "Delete"
+    When the owner's browser opens "/ui/app.js"
+    Then the server status is "200"
+    And the page is served as "text/javascript"
+    When the owner's browser opens "/"
+    Then the server status is "307"
+    And the browser is sent to "/ui/"
+
+  Scenario: The UI answers 404 for a file it does not have
+    When the owner's browser opens "/ui/nothing.js"
+    Then the server status is "404"
+    When the owner's browser opens "/ui/app.js"
+    Then the server status is "200"

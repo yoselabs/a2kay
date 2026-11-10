@@ -28,12 +28,14 @@ import functools
 import logging
 import os
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
 
 from async_scope import ResourceScope
 from atomic_io import atomic_write_text
 
+from a2kay import ui
 from a2kay.app import build_components
 from a2kay.cli.verbs import write_verb_table
 from a2kay.core import lock_drift
@@ -71,11 +73,11 @@ from a2kay.transport.server_token import (
 )
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
+from a2kay.transport.ui_static import UiStatic
 from a2kay.transport.version import build_identity
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
-    from pathlib import Path
 
     import uvicorn
     from fastmcp import FastMCP
@@ -511,8 +513,10 @@ class HttpServer:
                 # The serve lifespan: boot recovery of the history, the spoke, the services.
                 with self.readiness.stage("recovering", "committing what the last run left, starting the services"):
                     await running.enter_async_context(http.lifespan(http))
-                app = ResponseOnceMiddleware(OwnerApi(http, *owner_api(c)))
-                publish(ServerTokenMiddleware(app, resolve_server_token(c.layout)) if self._mode == "token" else app)
+                # The agent surface keeps its token (ADR 0066). The owner's page and API are read-only and carry none
+                # (ADR 0078): local only, or behind the operator's own proxy.
+                agent = ServerTokenMiddleware(http, resolve_server_token(c.layout)) if self._mode == "token" else http
+                publish(UiStatic(ResponseOnceMiddleware(OwnerApi(agent, *owner_api(c))), Path(ui.__file__).parent))
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):
                     try:

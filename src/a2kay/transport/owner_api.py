@@ -4,8 +4,8 @@ The owner's web UI reads the vault through ``POST /api/<verb>``: the body is the
 as a JSON object, the reply is the verb's own structured result, byte for byte what an agent's
 tool call returns. The verbs are the ``api`` surface's **read** verbs, by their spoke names
 (``entity_read``, ``graph_query``); a verb that writes is not on this surface, so it answers 404
-exactly as an unknown name does. The server token gate sits in front, so a request without the
-token never gets here.
+exactly as an unknown name does. Nothing gates it here (ADR 0078): it is read-only, and who may reach it is the deployment's call, local
+only or behind the operator's own reverse proxy.
 
 The call goes through the spoke server's own tool machinery (:func:`call`), so argument
 validation, wire aliases and error shapes are the ones every other surface has: there is no

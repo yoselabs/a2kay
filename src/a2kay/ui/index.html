@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2K</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#/">A2K</a>
+  <form id="search" role="search" autocomplete="off">
+    <input id="q" type="search" placeholder="Search the vault" aria-label="Search the vault">
+  </form>
+</header>
+<div class="layout">
+  <aside id="sidebar" aria-label="Sidebar">
+    <nav id="menu" aria-label="Views">
+      <a href="#/">Browse</a>
+    </nav>
+    <h2>Kinds</h2>
+    <div id="kinds"></div>
+  </aside>
+  <main id="view"></main>
+</div>
+<script type="module" src="/ui/app.js"></script>
+</body>
+</html>

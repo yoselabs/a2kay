@@ -19,7 +19,7 @@ import httpx
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from mcp.types import Implementation
-from pytest_bdd import given, parsers, when
+from pytest_bdd import given, parsers, then, when
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
@@ -279,12 +279,36 @@ def _reach_server(agent: Agent, credential: str, host: str | None) -> None:
     agent.extra["server status"] = httpx.post(_url(agent), json=_INITIALIZE, headers=headers).status_code
 
 
-@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API with (?P<credential>the token|no token):$'))
-def _ask_owner_api(agent: Agent, verb: str, credential: str, docstring: str) -> None:
-    headers = {SERVER_TOKEN_HEADER: _token(agent)} if credential == "the token" else {}
-    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring), headers=headers)
+@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API:$'))
+def _ask_owner_api(agent: Agent, verb: str, docstring: str) -> None:
+    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring))
     agent.extra["server status"] = reply.status_code
     agent.last = reply.json() if reply.headers.get("content-type", "").startswith("application/json") else None
+
+
+@when(parsers.re(r'the owner\'s browser opens "(?P<path>[^"]+)"$'))
+def _open_page(agent: Agent, path: str) -> None:
+    reply = httpx.get(f"http://127.0.0.1:{agent.port}{path}", follow_redirects=False)
+    agent.extra["server status"] = reply.status_code
+    agent.extra["page"] = reply.text
+    agent.extra["page type"] = reply.headers.get("content-type", "")
+    agent.extra["page location"] = reply.headers.get("location", "")
+
+
+@then(parsers.re(r'the page (?P<what>says|does not say) "(?P<text>[^"]+)"$'))
+def _page_says(agent: Agent, what: str, text: str) -> None:
+    page = agent.extra["page"]
+    assert (text in page) is (what == "says"), f"the page {what} {text!r}? it is: {page[:300]!r}"
+
+
+@then(parsers.re(r'the page is served as "(?P<kind>[^"]+)"$'))
+def _page_type(agent: Agent, kind: str) -> None:
+    assert agent.extra["page type"].startswith(kind), agent.extra["page type"]
+
+
+@then(parsers.re(r'the browser is sent to "(?P<path>[^"]+)"$'))
+def _page_location(agent: Agent, path: str) -> None:
+    assert agent.extra["page location"] == path
 
 
 @given(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))

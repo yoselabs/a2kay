@@ -72,6 +72,7 @@ _SPOKE_CALLABLE = {
     "graph_edges",
     "graph_validate_vault",
     "search_search",
+    "ontology_list_types",
 }
 
 
