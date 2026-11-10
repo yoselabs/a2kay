@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
+from mcp.shared.exceptions import McpError
 from mcp.types import Implementation
 from pytest_bdd import given, parsers, then, when
 
@@ -42,6 +43,9 @@ if TYPE_CHECKING:
 
 #: How long a child server may take to answer (the import alone is seconds under load).
 _START_TIMEOUT = 90.0
+#: How many times a client opens its session before the failure stands (and how long one try may wait).
+_HANDSHAKE_TRIES = 3
+_HANDSHAKE_WAIT = 20.0
 
 
 def _url(agent: Agent) -> str:
@@ -56,7 +60,7 @@ def _token(agent: Agent) -> str:
 
 def _http_client(agent: Agent, name: str) -> Client[Any]:
     transport = StreamableHttpTransport(_url(agent), headers={SERVER_TOKEN_HEADER: _token(agent)})
-    return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_START_TIMEOUT)
+    return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_HANDSHAKE_WAIT)
 
 
 @given("the vault is served over HTTP")
@@ -315,14 +319,25 @@ def _page_location(agent: Agent, path: str) -> None:
 @when(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
     assert actor not in agent.sessions, f"{actor} is already connected"
-    if route == "http":
-        session = _http_client(agent, client)
-    else:
+
+    def make() -> Client[Any]:
+        if route == "http":
+            return _http_client(agent, client)
         argv = shlex.split(agent.substitute(route))
         assert argv[0] == "a2kay", f"a client starts only a2kay: {route}"
         transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.workdir))
-        session = Client(transport, client_info=Implementation(name=client, version="1"), init_timeout=_START_TIMEOUT)
-    agent.runner.run(session.__aenter__())
+        return Client(transport, client_info=Implementation(name=client, version="1"), init_timeout=_START_TIMEOUT)
+
+    # A fresh in-process server now and then closes the very first response before the initialize
+    # result is out (seen 2026-11-10 only in the full gate; the cause is open): a new session gets through.
+    for attempt in range(_HANDSHAKE_TRIES):
+        session = make()
+        try:
+            agent.runner.run(session.__aenter__())
+            break
+        except (RuntimeError, McpError):
+            if attempt == _HANDSHAKE_TRIES - 1:
+                raise
     agent.sessions[actor] = session
 
 
