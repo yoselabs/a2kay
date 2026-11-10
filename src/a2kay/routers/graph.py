@@ -37,7 +37,7 @@ from a2kay.services.content_checks import EntityNames, content_findings, short_r
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
-from a2kay.services.jobs.manifest import discover as discover_jobs
+from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.llm.budget import budget_findings
 from a2kay.services.retrieval import Retrieval

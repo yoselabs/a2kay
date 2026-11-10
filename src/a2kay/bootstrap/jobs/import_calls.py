@@ -412,12 +412,13 @@ def recordings(folder: Path) -> list[Path]:
     return sorted(found, key=lambda p: str(p.relative_to(folder)))
 
 
-def calls_folder(args: dict[str, Any]) -> Path:
-    """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; a clear error when it is missing."""
+def calls_folder(args: dict[str, Any]) -> Path | None:
+    """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; ``None`` when neither is set
+    (a job that runs every minute on every install must not fail where nothing is configured), and a clear
+    error when the one given is not a folder."""
     given = _text(args.get("folder")) or _text(os.environ.get(CALLS_ENV))
     if given is None:
-        msg = f"no calls folder is configured: set {CALLS_ENV}, or pass the job argument folder"
-        raise InvalidArgumentError(msg, details={"argument": "folder"})
+        return None
     folder = Path(given).expanduser()
     if not folder.is_dir():
         msg = f"calls folder {folder} does not exist (or is not a folder); check {CALLS_ENV} or the folder argument"
@@ -427,6 +428,8 @@ def calls_folder(args: dict[str, Any]) -> Path:
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     folder = calls_folder(args)
+    if folder is None:
+        return {"imported": 0, "not_configured": f"no calls folder is configured: set {CALLS_ENV}, or pass the job argument folder"}
     attach, budget = args.get("retranscribed") == "attach", args.get("limit")
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, int) or budget < 0):
         msg = "limit is a whole number of re-transcriptions to attach, 0 or more"

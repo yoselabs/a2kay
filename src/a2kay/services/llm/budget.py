@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 from sqlite_sidecar import connect
 
 from a2kay.core.typed_errors import InvalidArgumentError, ModelBudgetExceededError
-from a2kay.services.jobs.manifest import discover
+from a2kay.services.jobs.manifest import discover_all
 from a2kay.services.llm.select import _read_llm_config
 from a2kay.wire.models import ModelBudgetSummary, SchemaFindingRow
 
@@ -65,7 +65,7 @@ def job_budgets(layout: VaultLayout) -> list[BudgetStatus]:
     store = ModelAttempts(layout.runs_db)
     day = store.clock().astimezone(UTC).date().isoformat()
     rows: list[BudgetStatus] = []
-    for record in discover(layout.jobs_dir):
+    for record in discover_all(layout.jobs_dir):
         meta = record.meta
         if not record.valid or meta is None or "llm" not in meta.needs:
             continue

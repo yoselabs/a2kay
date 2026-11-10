@@ -781,9 +781,9 @@ _Avoid_: pack, module, add-on, extension.
 
 ### bundled job
 A job a2kay ships in its own package (`src/a2kay/bootstrap/jobs/`): `adopt-inbox`, `import-calls`,
-`match-evidence`, `project-attachment`, `write-call-minutes`, `profile-regen`. Today a copy sits in the vault's
-`.a2kay/jobs/` and runs once the vault is trusted; ADR 0080 makes it run from the installed package
-with no copy and no trust grant. Distinct from a **vault job**: a file the owner puts in `.a2kay/jobs/`, which
+`match-evidence`, `project-attachment`, `write-call-minutes`. It runs from the installed package with no
+copy in the vault and no trust grant (ADR 0080); a copy an earlier install left in the vault's `.a2kay/jobs/`
+is ignored. Distinct from a **vault job**: a file the owner puts in `.a2kay/jobs/`, which
 ADR 0080 turns off unless the owner turns vault jobs on; trusted per vault plus a hash of the job set. A job's own
 writes never fire its own trigger (`JobScheduler._handle_change`).
 

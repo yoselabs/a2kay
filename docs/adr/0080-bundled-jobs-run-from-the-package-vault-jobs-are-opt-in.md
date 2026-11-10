@@ -16,7 +16,7 @@ not carry code, and custom jobs are not what a2kay is trying to be right now.
 ## Decision
 
 - **Bundled jobs run from the package.** `adopt-inbox`, `import-calls`, `match-evidence`,
-  `project-attachment`, `write-call-minutes` and `profile-regen` are loaded from the installed a2kay,
+  `project-attachment` and `write-call-minutes` are loaded from the installed a2kay,
   not from a copy in `.a2kay/jobs/`. A pull plus an install updates them; nothing is copied or
   re-trusted. Every other control stays: the kinds check (ADR 0037), the lease scopes, the daily
   attempt limits (ADR 0078), failure asks.
@@ -53,6 +53,7 @@ not carry code, and custom jobs are not what a2kay is trying to be right now.
 
 ## History
 
+- 2026-11-10: the list named `profile-regen`, which the package no longer ships (five bundled jobs); corrected.
 - 2026-11-10: accepted by the owner ("ok", after the three bugs and this ADR were put to them).
 - 2026-11-10: proposed. Trigger: the three bugs above, found while writing minutes for 405 calls.
   Amends ADR 0042 item 9 (code copied into `.a2kay/jobs/`) for bundled jobs.
