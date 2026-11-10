@@ -40,27 +40,10 @@ and newly added entities.
    - *Needs my attention*: the unfiled action items of calls (ADR 0075).
    - *Board*: tasks as columns by status, view only.
    - *Recent*: recently changed and newly added entities.
-   - *Problems*: vault health (broken refs, validation), pipeline state (jobs, projection, embeddings), data quality
-     (missing fields, orphans, unresolved names) and server state (version, build, watcher, index).
-6. **Accepted limit:** an id-canonical link does not resolve in Obsidian. The UI does not fix that and ADR 0030 stands.
-
-## Open (to settle in the spec)
-
-- Which of the five views lack a verb (checked 2026-11-09). A verb mounts on `mcp` (the agent's eight), `api` (the
-  wider internal surface, today lease-token gated and meant for jobs) and `cli`.
-  - *Browse and search*, *board*, *asks* (the `ask` core kind): `find`, `read`, `backlinks`, `walk` and `contains`
-    already serve them on `api`. No gap.
-  - *Action items of calls*: no new verb. The lines are derived `action_item` rows, so `graph_query` (type
-    `action_item`, status `@live`, order `-when`) lists the open ones on `api` (a scenario pins it). The per-line
-    review state (confirm, dismiss, ADR 0075 d4) lives on the unmerged `codex/call-task-loop` branch; until it is
-    merged every open line is unfiled, and once merged the view must hide or mark reviewed lines.
-  - *Recent*: `created` and `updated` are node properties a `where` can match, but `order` accepts only declared fields
-    and `id`, `title`, `type`, so no cross-kind "newest changed first". Probable gap. `audit_log` (CLI-only) and
-    git history are the other sources.
-  - *Problems*: vault health, data quality and server state are on `api` now (`graph_validate_vault`, `graph_doctor`,
-    `admin_health`, `admin_history_status`, `admin_instance_info`, read-only, never MCP). Pipeline state
-    (`list_jobs`, `job_status`, embedding progress) is still CLI-only or unchecked, and `/healthz` carries
-    readiness and version.
+   - *Problems*: all four groups are on `api` or already served. Vault health, data quality and server state:
+    `graph_validate_vault`, `graph_doctor`, `admin_health`, `admin_history_status`, `admin_instance_info`. Pipeline
+    state: `admin_list_jobs`, `admin_job_status`, `graph_pending` (the projection queue), and embedding progress,
+    which is `/healthz` `search.coverage` (a pinned contract, ADR 0073), so it needs no verb. All read-only, never MCP.
   - *Transport*: no browser-facing HTTP surface exists, only `/healthz` and the MCP endpoints, and `api` is gated by
     a job lease token. A local, owner-token-gated HTTP surface over the `api` verbs comes before any view.
   Each gap is a verb or transport ticket ahead of its view.

@@ -407,6 +407,18 @@ def build_internal_server(c: Components) -> FastMCP:
     return server
 
 
+def _listed(texts: list[str]) -> dict[str, Any]:
+    """A list verb's reply, which carries no structured content: its text blocks (one JSON array, or none
+    for an empty list) as ``{"items": [...]}``, the shape of a page. Text that is not JSON stays a ``text`` list."""
+    if not texts:
+        return {"items": []}
+    try:
+        value = json.loads(texts[0]) if len(texts) == 1 else None
+    except ValueError:
+        value = None
+    return {"items": value} if isinstance(value, list) else {"text": texts}
+
+
 def owner_api(c: Components) -> tuple[Callable[[str, dict[str, Any]], Awaitable[tuple[bool, Any]]], frozenset[str]]:
     """What the owner API (ADR 0078) calls and may call: a server of the ``api`` verbs that only read.
 
@@ -429,10 +441,10 @@ def owner_api(c: Components) -> tuple[Callable[[str, dict[str, Any]], Awaitable[
             return True, {"error": {"code": "tool_error", "message": str(exc)}}
         if not isinstance(result, ToolResult):
             return True, {"error": {"code": "unexpected_reply", "message": "the verb answered with a task, not a result"}}
-        structured = result.structured_content
-        if structured is None:
-            structured = {"text": [b.text for b in result.content if hasattr(b, "text")]}
-        return bool(getattr(result, "is_error", False)), structured
+        failed = bool(getattr(result, "is_error", False))
+        if result.structured_content is not None:
+            return failed, result.structured_content
+        return failed, _listed([b.text for b in result.content if isinstance(b, TextContent)])
 
     return call, frozenset(d.name for d in reads)
 
