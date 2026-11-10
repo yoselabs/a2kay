@@ -202,3 +202,15 @@ Feature: Read the vault over the server's owner API
       {"type": "conversation", "limit": 200}
       """
     Then the result field "items.0.title" is "Harbor weekly"
+
+  Scenario: The owner's browser reads the due date of an action item on its row
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-10\n- [ ] (others) Chase the buoys 📅 2026-10-12\n"}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "order": "-when", "fields": ["text", "due"], "limit": 200}
+      """
+    Then the server status is "200"
+    And the result field "items.*.fields.due" is "2026-10-10, 2026-10-12"
