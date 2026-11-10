@@ -7,10 +7,12 @@ opaque ``-32000``) into a legible "start a2kay first" with the exact command.
 
 from __future__ import annotations
 
+import socket
 from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay import __main__ as cli
 from a2kay.__main__ import _run_owner_login_item, _run_status, _run_token
 
 if TYPE_CHECKING:
@@ -43,6 +45,21 @@ def test_status_reports_no_server_with_start_instruction(
     err = capsys.readouterr().err
     assert "no server reachable" in err
     assert "a2kay serve --transport http" in err  # the exact command to fix it
+
+
+def test_status_gives_up_on_a_server_that_accepts_and_never_answers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A server held at a startup stage hung `a2kay status` forever and, with it, a gate run (2026-11-10)."""
+    _isolate(monkeypatch, tmp_path)
+    monkeypatch.setattr(cli, "STATUS_PROBE_TIMEOUT_S", 0.5)
+    with socket.socket() as silent:
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        with pytest.raises(SystemExit) as exc:
+            _run_status(["status", "--port", str(silent.getsockname()[1])])
+    assert exc.value.code == 1
+    assert "no server reachable" in capsys.readouterr().err
 
 
 def test_owner_login_item_status_reads_the_users_launchagents(

@@ -25,7 +25,6 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.serve import HttpServer
 from a2kay.services import search_warm
-from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
@@ -57,7 +56,7 @@ def _token(agent: Agent) -> str:
 
 def _http_client(agent: Agent, name: str) -> Client[Any]:
     transport = StreamableHttpTransport(_url(agent), headers={SERVER_TOKEN_HEADER: _token(agent)})
-    return Client(transport, client_info=Implementation(name=name, version="1"))
+    return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_START_TIMEOUT)
 
 
 @given("the vault is served over HTTP")
@@ -130,12 +129,6 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
     # (appended to: a scenario that starts it again reads both starts).
     assert agent.components is None, "this process already owns the vault"
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
-
-    # The package's bundled jobs would run on this server's scheduler and open asks of their own
-    # (import-calls with no calls folder set); the scenarios here are about the server, not the jobs.
-    no_jobs = agent.root / "no-bundled-jobs"
-    no_jobs.mkdir(exist_ok=True)
-    agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: no_jobs)
 
     readiness = Readiness()
     log = (agent.root / "serve.log").open("a", encoding="utf-8")
@@ -328,7 +321,7 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
         argv = shlex.split(agent.substitute(route))
         assert argv[0] == "a2kay", f"a client starts only a2kay: {route}"
         transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.workdir))
-        session = Client(transport, client_info=Implementation(name=client, version="1"))
+        session = Client(transport, client_info=Implementation(name=client, version="1"), init_timeout=_START_TIMEOUT)
     agent.runner.run(session.__aenter__())
     agent.sessions[actor] = session
 

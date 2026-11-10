@@ -406,3 +406,19 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if dropped:
         config.hook.pytest_deselected(items=dropped)
     items[:] = kept
+
+
+@pytest.fixture(autouse=True)
+def _no_bundled_jobs(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test server runs a2kay's own jobs unless the test asks (`@pytest.mark.bundled_jobs`).
+
+    Bundled jobs run from the package with no copy and no trust (ADR 0080), so every scheduler a test
+    starts would find them and spawn real job subprocesses that call back into that same test server:
+    the gate then hung near its end, with every worker idle (2026-11-10).
+    """
+    if request.node.get_closest_marker("bundled_jobs") is not None:
+        return
+    from a2kay.services.jobs import manifest  # noqa: PLC0415
+
+    empty = tmp_path_factory.mktemp("no-bundled-jobs")
+    monkeypatch.setattr(manifest, "bundled_jobs_dir", lambda: empty)

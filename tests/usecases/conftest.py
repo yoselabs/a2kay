@@ -10,6 +10,7 @@ holds the world they act on: the sessions, what the agent remembers between step
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 import socket
@@ -476,3 +477,11 @@ def agent(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.Mo
                 world.stop()
             finally:
                 world.close()
+
+
+@pytest.fixture(autouse=True)
+def _mcp_server_log(caplog: pytest.LogCaptureFixture) -> None:
+    """A failed scenario prints what the in-process server's MCP layer logged: a handshake that gets no
+    answer (the gate's one flake, 2026-11-10) otherwise leaves only the client's timeout to read."""
+    for name in ("mcp", "fastmcp", "uvicorn.error"):
+        caplog.set_level(logging.DEBUG, logger=name)

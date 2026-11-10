@@ -26,6 +26,10 @@ ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offlin
 
 #: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
 #: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
+#: How long `a2kay status` waits for the server's MCP handshake. Unbounded, a server that accepts the
+#: connection and never answers (held at a startup stage, wedged) hung status, and a test run, forever.
+STATUS_PROBE_TIMEOUT_S = 10.0
+
 OWN_COMMANDS: dict[str, str] = {
     "init": "Make the folder a vault.",
     "migrate": "Bring an older vault's a2kay files up to date with this version.",
@@ -321,8 +325,8 @@ def _run_status(argv: list[str]) -> None:
             return getattr(info, "version", None)
 
     try:
-        advertised = asyncio.run(_probe())
-    except Exception as exc:  # any connect/attach failure ⇒ no reachable server
+        advertised = asyncio.run(asyncio.wait_for(_probe(), STATUS_PROBE_TIMEOUT_S))
+    except Exception as exc:  # any connect/attach failure, or a server that accepts and never answers ⇒ no reachable server
         print(
             f"a2kay: no server reachable at {url} ({type(exc).__name__}) — start one with:\n"
             f"    a2kay serve --transport http --port {args.port}",
