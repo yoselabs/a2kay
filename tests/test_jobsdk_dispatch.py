@@ -90,3 +90,23 @@ def test_loopbackctx_and_jobcontext_share_the_entity_surface() -> None:
     for retired in ("move", "write_context_overlay"):
         assert not hasattr(LoopbackCtx, retired)
         assert not hasattr(JobContext, retired)
+
+
+def test_a_job_module_is_registered_while_it_loads_so_a_dataclass_in_it_can_resolve_its_annotations(tmp_path: Path) -> None:
+    """Python 3.14's @dataclass reads sys.modules[cls.__module__].__dict__; match-evidence declares dataclasses and
+    failed to load 16,991 times on 2026-11-10 (and its failure ask re-triggered it each time)."""
+    job = tmp_path / "dc_probe.py"
+    job.write_text(
+        "from __future__ import annotations\n"
+        "import sys\n"
+        "from dataclasses import dataclass\n"
+        "__a2kay_job__ = {'name': 'dc-probe'}\n"
+        "@dataclass(frozen=True)\n"
+        "class Row:\n"
+        "    uri: str\n"
+        "REGISTERED = sys.modules.get(__name__) is not None\n"
+        "def run(ctx):\n    return REGISTERED\n",
+        encoding="utf-8",
+    )
+    module = jobsdk._load_job_module(job)
+    assert module.REGISTERED is True
