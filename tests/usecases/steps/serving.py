@@ -3,6 +3,7 @@ process, sessions that connect to it by name, and the in-process server stopping
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -318,6 +319,9 @@ def _page_location(agent: Agent, path: str) -> None:
     assert agent.extra["page location"] == path
 
 
+_CONNECT_TIMEOUT_SECONDS = 60.0
+
+
 @given(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 @when(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
@@ -329,7 +333,9 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
         assert argv[0] == "a2kay", f"a client starts only a2kay: {route}"
         transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.workdir))
         session = Client(transport, client_info=Implementation(name=client, version="1"))
-    agent.runner.run(session.__aenter__())
+    # A child that dies before it answers would leave the client waiting forever and the whole suite with it
+    # (seen once: a bridge scenario, 52 minutes). A real client starts in seconds, so a minute is a failure, not a wait.
+    agent.runner.run(asyncio.wait_for(session.__aenter__(), timeout=_CONNECT_TIMEOUT_SECONDS))
     agent.sessions[actor] = session
 
 
