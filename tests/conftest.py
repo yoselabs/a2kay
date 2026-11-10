@@ -422,3 +422,16 @@ def _no_bundled_jobs(request: pytest.FixtureRequest, tmp_path_factory: pytest.Te
 
     empty = tmp_path_factory.mktemp("no-bundled-jobs")
     monkeypatch.setattr(manifest, "bundled_jobs_dir", lambda: empty)
+
+
+@pytest.fixture(autouse=True)
+def _sse_shutdown_state_is_this_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No server a test starts inherits a shutdown flag from an earlier test in the same process.
+
+    sse-starlette ends every event stream once a process-wide flag, or the `should_exit` of whichever uvicorn
+    server owns the SIGTERM handler, is set: a stream then closes before its first result (2026-11-10).
+    """
+    from sse_starlette import sse  # noqa: PLC0415
+
+    sse.AppStatus.should_exit = False
+    monkeypatch.setattr(sse, "_get_uvicorn_server", lambda: None)

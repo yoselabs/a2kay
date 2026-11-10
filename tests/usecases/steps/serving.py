@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -337,7 +338,11 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
             break
         except (RuntimeError, McpError):
             if attempt == _HANDSHAKE_TRIES - 1:
-                raise
+                from sse_starlette import sse  # noqa: PLC0415
+
+                state = f"AppStatus.should_exit={sse.AppStatus.should_exit}, SIGTERM handler={signal.getsignal(signal.SIGTERM)!r}"
+                msg = f"{_HANDSHAKE_TRIES} handshakes failed ({state})"
+                raise AssertionError(msg) from None
     agent.sessions[actor] = session
 
 
