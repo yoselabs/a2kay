@@ -82,3 +82,84 @@ Feature: A job reads and writes the vault through the spoke
     Given the vault is served with its job runtime
     When a caller reaches the spoke with lease "made-up-lease"
     Then the spoke status is "401"
+
+  # Every ctx verb a bundled job calls runs over the spoke in one scenario or another:
+  # tests/services/jobs/test_bundled_jobs_spoke_coverage.py fails on a verb that has none.
+  Scenario: Deleting over the spoke removes the entity and returns its ref
+    Given the owner puts the file ".a2kay/jobs/sweeper.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "sweeper", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          created = ctx.create(type_="project", id_="40", title="Scratch", body="Scratch note.\n")
+          gone = ctx.delete(ref=created.ref)
+          return {"deleted": gone.ref}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "sweeper" field "result" matches:
+      """
+      {"deleted": "project/40"}
+      """
+    And "project/40" does not exist
+
+  Scenario: The graph verbs over the spoke return what a job reads as objects and lists
+    Given the owner puts the file ".a2kay/jobs/surveyor.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "surveyor", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          projects = ctx.graph.query(type_="project", limit=10).items
+          walked = ctx.graph.walk(type_="project", id_="8", steps=1)
+          page = ctx.graph.edges(edge_type="parent", limit=10)
+          edges = page.items
+          pending = ctx.graph.pending()
+          return {
+              "has_dock": "project/8" in [p.ref for p in projects],
+              "walked": type(walked).__name__,
+              "edges": type(edges).__name__,
+              "cursor": page.next_cursor,
+              "pending": type(pending).__name__,
+          }
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    And a project "Dock repair" with id "8" and body:
+      """
+      Fix the pier.
+      """
+    When the scheduler ticks
+    Then the last run of "surveyor" field "result" matches:
+      """
+      {"has_dock": true, "walked": "dict", "edges": "list", "cursor": null, "pending": "list"}
+      """
+
+  Scenario: A job fetches an attachment's bytes and writes its projection over the spoke
+    Given a local file "pier-brief.txt" containing:
+      """
+      Berth four opens in May.
+      """
+    And the owner puts the file ".a2kay/jobs/projector.py" in the vault containing:
+      """
+      import hashlib
+
+      __a2kay_job__ = {"name": "projector", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          source = ctx.attachment(ref="source/pier-brief", name="pier-brief.txt")
+          sha = hashlib.sha256(source.bytes).hexdigest()
+          done = ctx.write_projection(
+              ref="source/pier-brief", name="pier-brief.txt", sha256=sha, status="done", text="Berth four opens in May.\n"
+          )
+          return {"bytes": len(source.bytes), "written": done.ref}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.txt"}}
+      """
+    And the scheduler ticks
+    Then the last run of "projector" field "status" is "success"
+    And the entity "source/pier-brief" field "meta.attachments.0.projection.status" is "done"
