@@ -97,6 +97,8 @@ Feature: Read the vault over the server's owner API
     And the page says "A2K"
     And the page says "Browse"
     And the page says "Kinds"
+    And the page says "Asks"
+    And the page says "Board"
     And the page says "Search the vault"
     And the page does not say "Delete"
     When the owner's browser opens "/ui/app.js"
@@ -111,3 +113,35 @@ Feature: Read the vault over the server's owner API
     Then the server status is "404"
     When the owner's browser opens "/ui/app.js"
     Then the server status is "200"
+
+  Scenario: The owner's browser reads the open asks and the tasks of a board
+    Given the agent calls "create" with:
+      """
+      {"type": "task", "title": "Survey the berths", "parent": "project/7", "body": "Walk the quay.\n", "fields": {"status": "doing", "urgency": "today", "owed_by": "me"}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Book the pilot boat", "parent": "project/7", "body": "Call.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Archive the Harbor migration?", "fields": {"asked_by": "housekeeping", "options": ["yes", "no"], "about": ["project/7"]}}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "task", "fields": ["status", "urgency", "owed_by"], "limit": 200}
+      """
+    Then the server status is "200"
+    And the result field "total" is "2"
+    And the result field "items.*.fields.status" is "doing, open"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "ask", "limit": 200}
+      """
+    Then the result field "items.0.title" is "Archive the Harbor migration?"
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "ask/1"}
+      """
+    Then the result field "fields.asked_by" is "housekeeping"
+    And the result field "fields.options" is "yes, no"

@@ -99,6 +99,40 @@ async function showSearch(text) {
   view.replaceChildren(page);
 }
 
+// Open asks: the ask entities nobody has answered yet. View only; an answer is set elsewhere.
+async function showAsks() {
+  const found = (await api("graph_query", { type: "ask", limit: 200 })).items || [];
+  const asks = (await Promise.all(found.map((i) => api("entity_read", { ref: i.ref })))).filter((a) => !a.fields?.answer);
+  const page = el("section", {}, el("h2", {}, `Needs my attention (${asks.length})`));
+  if (!asks.length) page.append(el("p", { class: "empty" }, "No open asks."));
+  for (const ask of asks) {
+    const f = ask.fields || {};
+    const meta = el("div", { class: "meta" }, `asked by ${f.asked_by || "?"}`);
+    if (f.about) meta.append(" · about ", renderValue(f.about));
+    if (f.options?.length) meta.append(" · options: ", f.options.join(" / "));
+    page.append(el("div", { class: "ask" }, entityLink(ask.ref, ask.title), meta));
+  }
+  view.replaceChildren(page);
+}
+
+const COLUMNS = ["open", "doing", "done", "dropped"];
+
+// The board: tasks as columns by status, in the order the verb returns them. No card moves.
+async function showBoard() {
+  const tasks = (await api("graph_query", { type: "task", fields: ["status", "urgency", "owed_by", "waiting_on"], limit: 200 })).items || [];
+  const board = el("div", { class: "board" });
+  for (const status of COLUMNS) {
+    const column = el("div", { class: "column" }, el("h3", {}, status));
+    for (const task of tasks.filter((t) => (t.fields?.status || "open") === status)) {
+      const f = task.fields || {};
+      const meta = [f.urgency, f.owed_by && `owed by ${f.owed_by}`, f.waiting_on && `waiting on ${f.waiting_on}`, !task.when_source && task.when && `due ${task.when.slice(0, 10)}`];
+      column.append(el("div", { class: "card" }, entityLink(task.ref, task.title), el("div", { class: "meta" }, meta.filter(Boolean).join(" · "))));
+    }
+    board.append(column);
+  }
+  view.replaceChildren(el("section", {}, el("h2", {}, `Board (${tasks.length})`), board));
+}
+
 function showHome() {
   view.replaceChildren(el("p", { class: "empty" }, "Pick a kind in the sidebar, or search the vault."));
 }
@@ -153,6 +187,8 @@ async function route() {
   const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   try {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
+    else if (hash === "asks") await showAsks();
+    else if (hash === "board") await showBoard();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
     else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
     else showHome();
