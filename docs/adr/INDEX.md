@@ -17,6 +17,7 @@ the file holds the reasons, the rejected options and the history.
 ## job-runtime
 
 - [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
+- [0080](0080-bundled-jobs-run-from-the-package-vault-jobs-are-opt-in.md) **Bundled jobs run from the a2kay package; jobs in a vault are opt-in**: Bundled jobs run from the installed package with no copy in the vault and no trust grant; a vault's own jobs are off unless the owner turns them on; jobs run on the interpreter the gate tests.
 
 ## mcp
 
@@ -96,4 +97,3 @@ the file holds the reasons, the rejected options and the history.
 - [0058](0058-a-body-from-a-local-file.md) **A write takes its body from a local file under the attach guard and returns the body's hash**: create and update take body_file={local_file, strip_front_matter}, read under the attach guard (same host, vault and attach folders, UTF-8 up to 2 MiB); the result carries body_sha256.
 - [0059](0059-set-changes-need-no-version.md) **An update that only adds or removes set members needs no version**: update takes add/remove without version when they are its only arguments; they are commutative, so a conflict is impossible by construction.
 - [0061](0061-batch-create.md) **Many creates are one create call with items, shared top-level values and $name back-references; one commit**: create takes items (up to 100); the type, parent, fields and attach beside them default every item; ref_as names an item $name; one write scope, one commit; each item gets its result or refusal.
-- [0080](0080-bundled-jobs-run-from-the-package-vault-jobs-are-opt-in.md) **Bundled jobs run from the a2kay package; jobs in a vault are opt-in**: Bundled jobs run from the installed package with no copy in the vault and no trust grant; a vault's own jobs are off unless the owner turns them on; jobs run on the interpreter the gate tests.

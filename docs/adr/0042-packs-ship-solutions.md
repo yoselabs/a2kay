@@ -88,6 +88,6 @@ updated: 2026-10-13
 
 ## History
 
-- 2026-11-10: item 9's path (code copied into `.a2kay/jobs/`, inert until trusted) no longer carries a2kay's own jobs: they run from the package, and a vault's own jobs are opt-in (ADR 0080, proposed). Still proposed.
+- 2026-11-10: item 9's path (code copied into `.a2kay/jobs/`, inert until trusted) no longer carries a2kay's own jobs: they run from the package, and a vault's own jobs are opt-in (ADR 0080, accepted). Still proposed.
 - 2026-10-13: item 14 (child-declared parents) and item 11's add-never-narrow and plugin-removal rules. Items 11-13 (aspects, the admission ladder, plugins), from an ontology grilling session with cold-agent naming tests. Item 11 first read "variants"; renamed after the test: names performed alike, the failures were the missing attach rule and undiscoverable field names, which item 11 now settles. Earlier same day: item 11 added (variants), from an ontology grilling session: research on OntoClean, FHIR profiles, Odoo `_inherit` and Capacities/Salesforce type gates; answers the open item on extending core kinds. Still proposed.
 - 2026-10-01: proposed (Alex: "platform — packs with screens, importers and tools"; mechanism not yet designed). Amends `docs/design/philosophy.md` §1 and §3 once accepted.

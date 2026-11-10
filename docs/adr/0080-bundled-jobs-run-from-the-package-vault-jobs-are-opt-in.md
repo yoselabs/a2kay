@@ -3,7 +3,7 @@ id: 0080
 title: Bundled jobs run from the a2kay package; jobs in a vault are opt-in
 statement: Bundled jobs run from the installed package with no copy in the vault and no trust grant; a vault's own jobs are off unless the owner turns them on; jobs run on the interpreter the gate tests.
 concerns: [job-runtime, packs]
-status: proposed
+status: accepted
 decided_by: owner
 updated: 2026-11-10
 ---
@@ -53,5 +53,6 @@ not carry code, and custom jobs are not what a2kay is trying to be right now.
 
 ## History
 
+- 2026-11-10: accepted by the owner ("ok", after the three bugs and this ADR were put to them).
 - 2026-11-10: proposed. Trigger: the three bugs above, found while writing minutes for 405 calls.
   Amends ADR 0042 item 9 (code copied into `.a2kay/jobs/`) for bundled jobs.
