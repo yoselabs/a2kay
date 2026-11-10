@@ -258,12 +258,39 @@ async function buildSidebar() {
   markHere();
 }
 
+// One entity in the sidebar tree: a link, and a twisty that lists what it contains (loaded when first opened).
+function treeRow(ref, title) {
+  const twisty = el("button", { class: "twisty", type: "button", "aria-label": "Show what it contains", "aria-expanded": "false" }, "▸");
+  const row = el("li", {}, twisty, entityLink(ref, title));
+  let children = null;
+  twisty.addEventListener("click", async () => {
+    if (children) {
+      children.hidden = !children.hidden;
+    } else {
+      const [type, ...rest] = ref.split("/");
+      children = el("ul");
+      row.append(children);
+      try {
+        const found = (await api("graph_contains", { type, id: rest.join("/"), transitive: false })).items || [];
+        if (!found.length) children.append(el("li", { class: "empty" }, "Nothing inside."));
+        for (const child of found) children.append(treeRow(refOfUri(child.source_uri), child.title));
+      } catch (error) {
+        children.append(el("li", { class: "error" }, error.message));
+      }
+      markHere();
+    }
+    twisty.textContent = children.hidden ? "▸" : "▾";
+    twisty.setAttribute("aria-expanded", String(!children.hidden));
+  });
+  return row;
+}
+
 async function fillKind(folder, type) {
   try {
     const items = (await api("graph_query", { type, limit: 200 })).items || [];
     if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
     const list = el("ul");
-    for (const item of items) list.append(el("li", {}, entityLink(item.ref, item.title)));
+    for (const item of items) list.append(treeRow(item.ref, item.title));
     folder.append(list);
     markHere();
   } catch (error) {

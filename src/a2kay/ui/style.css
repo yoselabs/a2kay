@@ -14,7 +14,9 @@ main { flex: 1; min-width: 0; max-width: 860px; padding: 20px 24px 60px; }
 #menu a { display: block; margin: 0; padding: 3px 6px; border-radius: 5px; }
 #kinds details > summary { cursor: pointer; padding: 2px 6px; border-radius: 5px; }
 #kinds ul { list-style: none; margin: 0 0 4px 14px; padding: 0; }
-#kinds li a { display: block; padding: 2px 6px; border-radius: 5px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#kinds li { white-space: nowrap; }
+.twisty { width: 18px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: .8rem; }
+#kinds li a { display: inline-block; max-width: 190px; vertical-align: bottom; padding: 2px 6px; border-radius: 5px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sidebar a.here { background: var(--chip); font-weight: 600; }
 #sidebar .empty { margin: 2px 6px; font-size: .85rem; }
 @media (max-width: 760px) { .layout { display: block; } #sidebar { position: static; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); } }

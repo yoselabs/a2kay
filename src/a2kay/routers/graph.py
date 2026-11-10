@@ -140,7 +140,7 @@ class GraphRouter(verb.Router):
         """List the links whose target entity does not exist."""
         return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.contains")
     async def contains(
         self,
@@ -156,22 +156,31 @@ class GraphRouter(verb.Router):
         children only.
         """
         uri = str(kay_uri.ref(type_, id_))
+        nodes = self._graph.contains(uri, transitive=transitive)
+        # A withheld child is not listed (entity-sensitivity D6), as `backlinks` leaves out a withheld source.
+        visibility = base_visibility(current_call())
+        levels = self._graph.levels([n.uri for n in nodes])
         return [
             {"source_uri": n.uri, "type": n.type, "id": n.id, "title": n.title, "path": n.path}
-            for n in self._graph.contains(uri, transitive=transitive)
+            for n in nodes
+            if visibility.admits(levels.get(n.uri, 0))
         ]
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.contained_in")
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
     ) -> list[dict[str, Any]]:
         """List the containers one entity sits in (its `contained_in` edges)."""
         uri = str(kay_uri.ref(type_, id_))
+        edges = [e for e in self._graph.outgoing(uri) if e.edge_type == CONTAINED_IN and e.target_uri is not None]
+        visibility = base_visibility(current_call())
+        targets = [e.target_uri for e in edges if e.target_uri is not None]
+        levels = self._graph.levels(targets)
         return [
             {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
-            for e in self._graph.outgoing(uri)
-            if e.edge_type == CONTAINED_IN
+            for e in edges
+            if e.target_uri is not None and visibility.admits(levels.get(e.target_uri, 0))
         ]
 
     @verb.list_(surfaces=_CLI)
