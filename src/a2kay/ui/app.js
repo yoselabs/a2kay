@@ -153,6 +153,74 @@ async function showRecent() {
   view.replaceChildren(page);
 }
 
+// Problems: four groups, each from its reads. A group is "ok" with nothing listed, or says what is wrong; a read
+// that fails is that group's problem, not the page's.
+const HISTORY_FINE = new Set(["ok", "pending", "no_remote", "off", "untracked"]);
+
+async function settled(call) {
+  try { return { value: await call() }; } catch (error) { return { error: error.message }; }
+}
+
+function group(title, parts, facts) {
+  const problems = parts.flatMap((p) => (p.error ? [`could not read: ${p.error}`] : p.problems || []));
+  const box = el("div", { class: "group" });
+  box.append(el("h3", {}, title, " ", el("span", { class: problems.length ? "bad" : "ok" }, problems.length ? `${problems.length} to look at` : "ok")));
+  if (problems.length) box.append(el("ul", {}, ...problems.map((p) => el("li", {}, p))));
+  const dl = el("dl");
+  for (const [k, v] of facts.filter(([, v]) => v !== undefined && v !== null)) dl.append(el("dt", {}, k), el("dd", {}, String(v)));
+  if (dl.children.length) box.append(dl);
+  return box;
+}
+
+const asProblems = (r, fn) => (r.error ? r : { problems: fn(r.value) });
+
+async function showProblems() {
+  const [health, hist, valid, doctor, pending, jobs, info] = await Promise.all([
+    settled(() => api("admin_health")), settled(() => api("admin_history_status")), settled(() => api("graph_validate_vault")),
+    settled(() => api("graph_doctor")), settled(() => api("graph_pending")), settled(() => api("admin_list_jobs")),
+    settled(() => api("admin_instance_info")),
+  ]);
+  const healthz = await settled(async () => (await fetch("/healthz")).json());
+  const statuses = jobs.value ? await Promise.all((jobs.value.items || []).map((j) => settled(() => api("admin_job_status", { name: j.name })))) : [];
+  const h = health.value || {};
+  const history = hist.value?.history || h.history || {};
+
+  const vault = group("Vault health", [
+    asProblems(health, (v) => [
+      ...["vault_writable", "dot_a2kay_present", "graph_db_present", "config_readable"].filter((k) => v[k] === false).map((k) => `${k} is false`),
+      ...(v.vault_format !== v.code_format ? [`vault format ${v.vault_format} differs from code format ${v.code_format}`] : []),
+    ]),
+    asProblems(hist, (v) => [
+      ...(HISTORY_FINE.has(v.history?.state) ? [] : [`history is ${v.history?.state}`]),
+      ...(v.history?.unpushed > 0 ? [`${v.history.unpushed} commit(s) not pushed`] : []),
+    ]),
+  ], [["history", history.state], ["unpushed", history.unpushed], ["kinds registered", h.types_registered]]);
+
+  const findings = (doctor.value?.schema_findings || []);
+  const quality = group("Data quality", [
+    asProblems(valid, (v) => Object.entries(v.summary || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k.replaceAll("_", " ")}`)),
+    asProblems(doctor, () => findings.filter((f) => f.severity !== "info").map((f) => `${f.type}: ${f.reason}`)),
+  ], [["notes (info)", findings.filter((f) => f.severity === "info").length]]);
+
+  const cov = healthz.value?.search?.coverage || {};
+  const pipeline = group("Pipeline state", [
+    asProblems(pending, (v) => ((v.items || []).length ? [`${v.items.length} link(s) pending in the projection queue`] : [])),
+    asProblems(healthz, () => (cov.pending > 0 ? [`${cov.pending} entity(ies) waiting to be embedded`] : [])),
+    ...statuses.map((s, i) => asProblems(s, (v) => (v.found && v.status && v.status !== "success" ? [`job ${(jobs.value.items[i]).name}: ${v.status}${v.error ? ` (${v.error})` : ""}`] : []))),
+  ], [
+    ["embedded", cov.total === undefined ? undefined : `${cov.embedded} / ${cov.total} (${cov.percent}%)`],
+    ["jobs", (jobs.value?.items || []).map((j, i) => `${j.name}${j.schedule ? ` every ${j.schedule}` : ""}: ${statuses[i]?.value?.found ? statuses[i].value.status : "never ran"}`).join("; ")],
+  ]);
+
+  const z = healthz.value || {};
+  const server = group("Server state", [
+    asProblems(healthz, () => [...(z.ready ? [] : [`not ready: ${z.stage} ${z.message || ""}`]), ...(z.lock?.state && z.lock.state !== "ok" ? [`lock is ${z.lock.state}`] : [])]),
+    info.error ? info : { problems: [] },
+  ], [["version", z.version], ["stage", z.stage], ["search", z.search?.state], ["rerank", z.rerank?.state], ["instance", info.value?.instance], ["entities", info.value?.node_count]]);
+
+  view.replaceChildren(el("section", {}, el("h2", {}, "Problems"), vault, pipeline, quality, server));
+}
+
 const COLUMNS = ["open", "doing", "done", "dropped"];
 
 // The board: tasks as columns by status, in the order the verb returns them. No card moves.
@@ -229,6 +297,7 @@ async function route() {
     else if (hash === "board") await showBoard();
     else if (hash === "actions") await showActions();
     else if (hash === "recent") await showRecent();
+    else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
     else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
     else showHome();
