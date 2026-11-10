@@ -139,6 +139,20 @@ async function showActions() {
   view.replaceChildren(page);
 }
 
+// What changed lately, newest first across kinds; each row says whether the entity is new or was changed.
+async function showRecent() {
+  const rows_ = (await api("graph_recent", { limit: 50 })).items || [];
+  const page = el("section", {}, el("h2", {}, "Recent"));
+  if (!rows_.length) page.append(el("p", { class: "empty" }, "Nothing yet."));
+  const list = el("ul", { class: "rows" });
+  for (const row of rows_) {
+    const when = (row.change === "new" ? row.created : row.updated) || "";
+    list.append(el("li", {}, entityLink(row.ref, row.title), el("span", { class: "chip" }, row.change), el("span", { class: "chip" }, row.type), el("span", { class: "chip" }, when.replace("T", " ").slice(0, 16))));
+  }
+  page.append(list);
+  view.replaceChildren(page);
+}
+
 const COLUMNS = ["open", "doing", "done", "dropped"];
 
 // The board: tasks as columns by status, in the order the verb returns them. No card moves.
@@ -214,6 +228,7 @@ async function route() {
     else if (hash === "asks") await showAsks();
     else if (hash === "board") await showBoard();
     else if (hash === "actions") await showActions();
+    else if (hash === "recent") await showRecent();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
     else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
     else showHome();
