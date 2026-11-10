@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 
 from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
+from a2kay.core.ports import DEFAULT_PORT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -75,7 +76,7 @@ class OwnerDaemon:
         *,
         instance: str = "default",
         host: str = "127.0.0.1",
-        port: int = 8000,
+        port: int = DEFAULT_PORT,
         vault_root: Path | None = None,
         layout: VaultLayout | None = None,
         child_command: Sequence[str] | None = None,
@@ -111,6 +112,10 @@ class OwnerDaemon:
             restart_base=restart_base,
             restart_cap=restart_cap,
         )
+
+    def ui_url(self) -> str:
+        """Where the owner's web UI is: the server's own address and port (ADR 0078), no second listener."""
+        return f"http://{self.host}:{self.port}/ui/"
 
     @property
     def vault_root(self) -> Path | None:

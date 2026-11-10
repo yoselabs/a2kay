@@ -7,6 +7,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, cast
 
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.typed_errors import (
     GitError,
     NotAVaultError,
@@ -101,7 +102,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="a2kay serve", description=OWN_COMMANDS["serve"])
     parser.add_argument("--transport", default="stdio", choices=["stdio", "http"], help="stdio (one client) or http (the shared server)")
     parser.add_argument("--host", default="127.0.0.1", help="http: the address to bind")
-    parser.add_argument("--port", type=int, default=8000, help="http: the port to bind")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="http: the port to bind")
     # --vault pins the vault explicitly (cwd-independent); the supervisor passes it
     # so a .app / uv-run cwd never decides which vault is served.
     parser.add_argument("--vault", default=None, help="the vault to serve (default: $A2KAY_VAULT, else the current folder)")
@@ -189,7 +190,7 @@ def _run_bridge(argv: list[str]) -> None:
 
     Claude Desktop's Chat tab cannot reach an HTTP address; it starts ``a2kay bridge``. Starts
     the login item and waits when the server is down. Usage:
-    ``a2kay bridge [--instance default] [--port 8000] [--wait 180]``.
+    ``a2kay bridge [--instance default] [--port 7842] [--wait 180]``.
     """
     import argparse  # noqa: PLC0415
 
@@ -200,7 +201,7 @@ def _run_bridge(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="a2kay bridge", description=OWN_COMMANDS["bridge"])
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT, help="seconds to wait for a server that is down to come up")
     args = parser.parse_args(_own_args(argv, "bridge"))
     token = resolve_server_token(VaultLayout.resolve(args.instance))
@@ -218,7 +219,7 @@ def _run_snippet(argv: list[str]) -> None:
     The canonical attach recipe (url + port + the `X-A2kay-Token` header, token
     inlined and resolved), so a session attaches with no hand-editing. Reads/writes
     only the 0600 token file — never opens a store — so it is safe with a server up.
-    Usage: ``a2kay snippet --port 8000``.
+    Usage: ``a2kay snippet --port 7842``.
     """
     import argparse  # noqa: PLC0415
 
@@ -227,7 +228,7 @@ def _run_snippet(argv: list[str]) -> None:
 
     parser = argparse.ArgumentParser(prog="a2kay snippet", description=OWN_COMMANDS["snippet"])
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     args = parser.parse_args(_own_args(argv, "snippet"))
     layout = VaultLayout.resolve(args.instance)
@@ -247,7 +248,7 @@ def _run_health(argv: list[str]) -> None:
 
     parser = argparse.ArgumentParser(prog="a2kay health", description=OWN_COMMANDS["health"])
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     parser.add_argument("--timeout", type=float, default=5.0, help="seconds to wait for an answer")
     args = parser.parse_args(_own_args(argv, "health"))
     url = f"http://{args.host}:{args.port}/healthz"
@@ -306,7 +307,7 @@ def _run_status(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="a2kay status", description=OWN_COMMANDS["status"])
     parser.add_argument("--vault", type=Path, default=None, help="the vault to report on (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     args = parser.parse_args(_own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
     layout = VaultLayout.resolve("default", args.vault)
@@ -488,7 +489,7 @@ def _run_knowledge(argv: list[str]) -> None:
         help="also add the vault's deny rules to ~/.claude/settings.json, so sessions opened outside the folder cannot read it either",
     )
     parser.add_argument("--host", default="127.0.0.1", help="the local server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the local server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the local server's port")
     parser.add_argument("--instance", default="default", help="the instance whose token and server name to use")
     args = parser.parse_args(_own_args(argv, "knowledge"))
     if args.server is not None and args.token is None:

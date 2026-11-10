@@ -80,6 +80,7 @@ class MenuBarApp(rumps.App):
         self._clients = [rumps.MenuItem("") for _ in range(3)]
         self._restart = rumps.MenuItem("Restart", callback=self._on_restart)
         self._sync = rumps.MenuItem("Sync now", callback=self._on_sync)
+        self._ui = rumps.MenuItem("Open UI", callback=self._on_open_ui)
         self._login_item = rumps.MenuItem("Start at login", callback=self._on_toggle_login_item)
         self.menu = [
             self._info,
@@ -88,6 +89,7 @@ class MenuBarApp(rumps.App):
             self._vault,
             self._inbox,
             None,
+            self._ui,
             *self._clients,
             None,
             rumps.MenuItem("Copy .mcp.json snippet", callback=self._on_copy_snippet),
@@ -142,6 +144,7 @@ class MenuBarApp(rumps.App):
             item.title = line
         self._restart.set_callback(self._on_restart if model.restart_enabled else None)
         self._sync.set_callback(self._on_sync if model.sync_enabled else None)
+        self._ui.set_callback(self._on_open_ui if model.ui_enabled else None)
         self._login_item.state = int(self._login_item_status().loaded)
 
     def _login_item_status(self) -> owner_login_item.LoginItemStatus:
@@ -174,6 +177,9 @@ class MenuBarApp(rumps.App):
                 # "Start at login" with no explanation.
                 rumps.alert("Start at login failed", str(exc))
         self._refresh()
+
+    def _on_open_ui(self, _sender: object) -> None:
+        subprocess.run(["open", self._daemon.ui_url()], check=False)
 
     def _on_open_vault(self, _sender: object) -> None:
         if self._daemon.vault_root is not None:

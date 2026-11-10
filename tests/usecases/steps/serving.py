@@ -3,6 +3,7 @@ process, sessions that connect to it by name, and the in-process server stopping
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -316,6 +317,9 @@ def _page_location(agent: Agent, path: str) -> None:
     assert agent.extra["page location"] == path
 
 
+_CONNECT_TIMEOUT_SECONDS = 60.0
+
+
 @given(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 @when(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
@@ -334,9 +338,9 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
     for attempt in range(_HANDSHAKE_TRIES):
         session = make()
         try:
-            agent.runner.run(session.__aenter__())
+            agent.runner.run(asyncio.wait_for(session.__aenter__(), timeout=_CONNECT_TIMEOUT_SECONDS))
             break
-        except (RuntimeError, McpError):
+        except (RuntimeError, McpError, TimeoutError):
             if attempt == _HANDSHAKE_TRIES - 1:
                 from sse_starlette import sse  # noqa: PLC0415
 

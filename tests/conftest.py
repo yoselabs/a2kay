@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import os
 import re
 import sqlite3
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
@@ -345,6 +347,12 @@ def pytest_configure(config: pytest.Config) -> None:
     from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
 
     os.environ[embed.FAKE_MODELS_ENV] = "1"
+    # Pytest deletes all but the newest three `pytest-N` folders of its temp root when a session starts, so two checkouts
+    # running the suite at the same time delete each other's live folders. One root per checkout; xdist workers inherit it.
+    if "PYTEST_DEBUG_TEMPROOT" not in os.environ:
+        root = Path(tempfile.gettempdir()) / f"a2kay-pytest-{hashlib.sha1(str(config.rootpath).encode()).hexdigest()[:8]}"  # noqa: S324 — a folder name, not a secret
+        root.mkdir(exist_ok=True)
+        os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
 
 
 @pytest.fixture(scope="session", autouse=True)

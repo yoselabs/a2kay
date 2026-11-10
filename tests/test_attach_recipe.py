@@ -12,6 +12,7 @@ import json
 from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.attach_recipe import build_attach_entry, mcp_json_snippet
 from a2kay.transport.server_token import resolve_server_token
 
@@ -29,6 +30,11 @@ def test_default_instance_entry_is_the_canonical_a2kay_http_block() -> None:
             }
         }
     }
+
+
+def test_the_entry_without_a_port_points_at_the_default_port() -> None:
+    entry = build_attach_entry(token="TESTTOKEN")
+    assert entry["mcpServers"]["a2kay"]["url"] == f"http://127.0.0.1:{DEFAULT_PORT}/mcp/"  # type: ignore[index]
 
 
 def test_named_instance_gets_a_distinct_server_key_for_coexistence() -> None:

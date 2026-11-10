@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.transport.endpoint import LOOPBACK, MCP_PATH
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER
 
@@ -32,7 +33,7 @@ def server_name(instance: str) -> str:
     return "a2kay" if instance == "default" else f"a2kay-{instance}"
 
 
-def build_attach_entry(*, instance: str = "default", host: str = LOOPBACK, port: int = 8000, token: str) -> dict[str, object]:
+def build_attach_entry(*, instance: str = "default", host: str = LOOPBACK, port: int = DEFAULT_PORT, token: str) -> dict[str, object]:
     """The `mcpServers.<name>` http block a client needs to attach to the shared server.
 
     Pure and golden-testable — the ``token`` is inlined verbatim. Callers pass either
@@ -54,7 +55,7 @@ def mcp_json_snippet(
     *,
     instance: str = "default",
     host: str = LOOPBACK,
-    port: int = 8000,
+    port: int = DEFAULT_PORT,
     token: str | None = None,
     layout: VaultLayout | None = None,
 ) -> str:

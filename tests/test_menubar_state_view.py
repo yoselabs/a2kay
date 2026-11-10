@@ -25,6 +25,13 @@ def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
     assert model.restart_enabled is True
 
 
+def test_open_ui_is_offered_only_while_the_server_is_up() -> None:
+    # The UI is served by the same process as the agent endpoint, so there is nothing to open while it is down.
+    assert menu_model(DaemonState.up).ui_enabled is True
+    for state in (DaemonState.idle, DaemonState.starting, DaemonState.down, DaemonState.conflict, DaemonState.skewed):
+        assert menu_model(state).ui_enabled is False, state
+
+
 def test_idle_and_stopping_disable_restart() -> None:
     assert menu_model(DaemonState.idle).restart_enabled is False
     assert menu_model(DaemonState.stopping).restart_enabled is False

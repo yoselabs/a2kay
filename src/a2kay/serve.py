@@ -41,6 +41,7 @@ from a2kay.cli.verbs import write_verb_table
 from a2kay.core import lock_drift
 from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.typed_errors import VaultFormatError
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components, owner_api
@@ -213,7 +214,7 @@ def is_same_host(transport: str, host: str) -> bool:
 
     ADR 0034 clause 1 originally gated `file_path` on stdio alone. The owner-bridge
     shipped after that ADR and made loopback HTTP the primary local deployment — one
-    long-lived daemon on `127.0.0.1:8000` with N sessions attached — so a stdio-only
+    long-lived daemon on `127.0.0.1:7842` with N sessions attached — so a stdio-only
     test would withhold the param from the configuration actually in daily use. The
     ADR's intent ("the file is already on the same machine") is what is preserved
     here; only the test for it widens.
@@ -368,7 +369,7 @@ class HttpServer:
         *,
         readiness: Readiness,
         host: str = "127.0.0.1",
-        port: int = 8000,
+        port: int = DEFAULT_PORT,
         vault_root: Path | None = None,
         config_root: Path | None = None,
         models: ModelCache | None = None,
@@ -536,7 +537,7 @@ def serve(
     *,
     transport: str = "stdio",
     host: str = "127.0.0.1",
-    port: int = 8000,
+    port: int = DEFAULT_PORT,
     vault_root: Path | None = None,
     config_root: Path | None = None,
 ) -> None:
