@@ -169,10 +169,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
       """
     When the server stops
-    Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
-    And the vault file ".a2kay/jobs/match_evidence.py" is deleted
-    And the vault file ".a2kay/jobs/project_attachment.py" is deleted
-    And the vault file ".a2kay/jobs/import_calls.py" is deleted
+    Given only the bundled jobs "write-call-minutes" run
     When the owner runs "a2kay admin trust_vault"
     Given the vault is served with its job runtime
     When the scheduler ticks
@@ -220,10 +217,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nA malformed candidate.\n\n## Key facts\n_(none)_\n"}
       """
     When the server stops
-    Given the vault file ".a2kay/jobs/adopt_inbox.py" is deleted
-    And the vault file ".a2kay/jobs/match_evidence.py" is deleted
-    And the vault file ".a2kay/jobs/project_attachment.py" is deleted
-    And the vault file ".a2kay/jobs/import_calls.py" is deleted
+    Given only the bundled jobs "write-call-minutes" run
     When the owner runs "a2kay admin trust_vault"
     Given the vault is served with its job runtime
     When the scheduler ticks

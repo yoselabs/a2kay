@@ -100,7 +100,7 @@ def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Ite
         assert child.stdin is not None
         child.stdin.close()
         try:
-            child.wait(timeout=30)
+            child.wait(timeout=90)  # a host under load (2026-11-10) took over 30 s to stop a server
         finally:
             kill_group(child)
     assert not url.exists(), "a stopped server leaves no cli.url"

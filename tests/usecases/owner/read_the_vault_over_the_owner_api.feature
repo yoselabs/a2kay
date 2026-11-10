@@ -69,6 +69,7 @@ Feature: Read the vault over the server's owner API
       | graph_validate_vault | summary.broken_ref | 0       |
       | graph_doctor         | summary.broken_ref | 0       |
 
+  @bundled_jobs
   Scenario Outline: The problems dashboard reads the pipeline: <verb>
     When the owner's browser asks for "<verb>" over the server's API:
       """

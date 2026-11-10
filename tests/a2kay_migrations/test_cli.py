@@ -72,3 +72,23 @@ def test_a_vault_whose_state_cannot_be_read_stops_cleanly_and_writes_nothing(tmp
     with pytest.raises(SystemExit, match="is git installed"):
         cli._tag_before_format_change(vault, None, allow_dirty=False, say=lambda _s: None)
     assert git.run_git(vault, "tag", "--list") == ""
+
+
+@pytest.mark.parametrize(("owner_job", "record_left"), [(False, False), (True, True)])
+def test_the_trust_record_goes_with_the_last_job_file_and_stays_while_the_owner_keeps_one(
+    tmp_path: Path, owner_job: bool, record_left: bool
+) -> None:
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — one test's need
+    from a2kay.services.jobs.trust import TrustStore  # noqa: PLC0415
+
+    layout = VaultLayout.resolve("trust-clear", tmp_path / "vault", tmp_path / "config")
+    layout.jobs_dir.mkdir(parents=True)
+    (layout.jobs_dir / "mine.py").write_text("# the owner's own job\n", encoding="utf-8")
+    store = TrustStore(layout.trust_path)
+    store.grant(layout.vault_root, layout.jobs_dir)
+    if not owner_job:
+        (layout.jobs_dir / "mine.py").unlink()
+
+    cli._clear_trust_of_an_empty_jobs_folder(layout)
+
+    assert store.revoke(layout.vault_root) is record_left

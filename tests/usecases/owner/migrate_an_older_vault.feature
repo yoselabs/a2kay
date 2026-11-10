@@ -633,49 +633,34 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the output does not contain "added the kind task"
 
-  Scenario: Migrate adds a bundled job the vault lacks, never touches one it holds, and says job trust must be granted again
-    Given the owner runs "a2kay init"
-    And the vault file ".a2kay/jobs/import_calls.py" is deleted
-    When the owner runs "a2kay migrate"
-    Then the exit code is "0"
-    And the output contains "added 1 bundled job(s) to .a2kay/jobs: import_calls"
-    And the output contains "a2kay admin trust_vault"
-    And the vault holds ".a2kay/jobs/import_calls.py"
-    When the owner runs "a2kay migrate"
-    Then the output does not contain "added 1 bundled job"
-
-  @bug:a2kay-fk9u
-  Scenario: Migrate reports a job copy that differs from the shipped one, and refreshes it on request
+  # ADR 0080: a2kay's own jobs run from its package, so a vault holds no copy of one.
+  Scenario: Migrate removes the vault's copies of the jobs a2kay runs from its package and keeps the owner's own
     Given the owner runs "a2kay init"
     And the owner puts the file ".a2kay/jobs/adopt_inbox.py" in the vault containing:
       """
       # an old copy, written for an older job context
+      """
+    And the owner puts the file ".a2kay/jobs/import_calls.py" in the vault containing:
+      """
+      # another old copy
       """
     And the owner puts the file ".a2kay/jobs/my_own_job.py" in the vault containing:
       """
       # the owner's own job
       """
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "adopt_inbox"
-    And the output contains "a2kay admin trust_vault"
-    And the output does not contain "nothing to migrate"
+    Then the output contains "would remove .a2kay/jobs/adopt_inbox.py"
+    And the output contains "would remove .a2kay/jobs/import_calls.py"
     And the output does not contain "my_own_job"
+    And the vault holds ".a2kay/jobs/adopt_inbox.py"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "adopt_inbox"
-    And the output contains "--refresh-jobs"
-    And the output contains "a2kay admin trust_vault"
-    And the vault file ".a2kay/jobs/adopt_inbox.py" contains "an old copy"
-    When the owner runs "a2kay migrate --refresh-jobs --dry-run"
-    Then the output contains "would change .a2kay/jobs/adopt_inbox.py"
-    And the vault file ".a2kay/jobs/adopt_inbox.py" contains "an old copy"
-    When the owner runs "a2kay migrate --refresh-jobs"
-    Then the output contains "refreshed 1 job"
-    And the output contains "a2kay admin trust_vault"
-    And the vault file ".a2kay/jobs/adopt_inbox.py" does not contain "an old copy"
+    And the output contains "job copy(ies) a2kay runs from its own package: "
+    And the vault holds no ".a2kay/jobs/adopt_inbox.py"
+    And the vault holds no ".a2kay/jobs/import_calls.py"
     And the vault file ".a2kay/jobs/my_own_job.py" contains "the owner's own job"
     When the owner runs "a2kay migrate"
-    Then the output does not contain "adopt_inbox"
+    Then the output does not contain "removed"
     When the owner runs "a2kay migrate --dry-run"
     Then the output does not contain "would remove"
     And the output does not contain "handle"
@@ -914,7 +899,7 @@ Feature: Migrate an older vault
     And the output does not contain "unplaced_file"
     And the output does not contain "list_item"
 
-  @spec:attachment-projection
+  @spec:attachment-projection @bundled_jobs
   Scenario: Migrate moves a call's transcript out of its minutes and a doc's projection beside its file
     Given the owner runs "a2kay init"
     And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
@@ -1464,7 +1449,7 @@ Feature: Migrate an older vault
     And the vault's files and commit are as they were noted
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "retired job"
+    And the output contains "job copy(ies)"
     And the vault holds no ".a2kay/jobs/profile_regen.py"
     And the vault holds no ".a2kay/jobs/intro_regen.py"
     And the vault file ".a2kay/jobs/local_notes.py" contains "local-notes"
@@ -1474,7 +1459,7 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the vault's files and commit are as they were noted
-    And the output does not contain "retired job"
+    And the output does not contain "job copy(ies)"
 
     Examples:
       | job           |

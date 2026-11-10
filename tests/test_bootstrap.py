@@ -10,11 +10,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, install_bootstrap, plugin_kinds
+from a2kay.bootstrap.install import install_bootstrap, plugin_kinds
 from a2kay.core import constitution
 from a2kay.core.layout import CONSTITUTION_STUB, VaultLayout
-from a2kay.services.jobs.manifest import discover
-from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.ontology_store import OntologyStore
 from tests._vault import install_plugin
 
@@ -229,43 +227,11 @@ def test_a_reinstall_over_an_edited_type_yaml(tmp_path: Path, edit: str, force: 
     assert expected in yml.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize(
-    ("jobs", "installed"),
-    [
-        (None, set(BOOTSTRAP_JOB_NAMES)),
-        ((), set()),
-        (("import_calls",), {"import_calls"}),
-    ],
-)
-def test_install_ships_exactly_the_jobs_asked_for(tmp_path: Path, jobs: tuple[str, ...] | None, installed: set[str]) -> None:
-    """`jobs=None` ships every bundled job; a tuple ships exactly those, and the plugin's kinds all the same."""
-    layout = _layout(tmp_path)
-    install_bootstrap(layout, jobs=jobs)
-    assert {p.stem for p in layout.jobs_dir.glob("*.py")} == installed
-    assert (layout.ontology_dir / "project.yml").exists()
-
-
-@pytest.mark.parametrize("job", ["profile_regen", "profile-regen", "intro_regen", "intro-regen"])
-def test_install_refuses_a_job_it_does_not_ship(tmp_path: Path, job: str) -> None:
-    with pytest.raises(ValueError, match=job):
-        install_bootstrap(_layout(tmp_path), jobs=(job,))
-
-
-def test_install_bundles_jobs_without_identity_regeneration_and_leaves_them_untrusted(tmp_path: Path) -> None:
-    """Only the current bundled jobs ship, and none runs until trusted."""
+def test_install_copies_no_job_into_the_vault(tmp_path: Path) -> None:
+    """a2kay's jobs run from its package (ADR 0080): a new vault's jobs folder holds none, whatever the plugin."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
+    install_bootstrap(_layout(tmp_path / "again"), plugin="none")
 
-    for job in BOOTSTRAP_JOB_NAMES:
-        assert (layout.jobs_dir / f"{job}.py").exists(), f"missing bundled job: {job}.py"
-    records = {r.meta.name: r for r in discover(layout.jobs_dir) if r.valid and r.meta is not None}
-    assert "profile-regen" not in records
-    assert not (layout.jobs_dir / "profile_regen.py").exists()
-    assert "intro-regen" not in records
-    assert not (layout.jobs_dir / "intro_regen.py").exists()
-    assert "project-attachment" in records
-    pa = records["project-attachment"].meta
-    assert pa is not None
-    assert pa.schedule == "1h"
-    assert pa.triggers == ("*.created", "*.updated")
-    assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False
+    assert list(layout.jobs_dir.glob("*.py")) == []
+    assert (layout.ontology_dir / "project.yml").exists()

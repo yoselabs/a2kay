@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
+from mcp.shared.exceptions import McpError
 from mcp.types import Implementation
 from pytest_bdd import given, parsers, then, when
 
@@ -26,7 +28,6 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.serve import HttpServer
 from a2kay.services import search_warm
-from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
@@ -44,6 +45,9 @@ if TYPE_CHECKING:
 
 #: How long a child server may take to answer (the import alone is seconds under load).
 _START_TIMEOUT = 90.0
+#: How many times a client opens its session before the failure stands (and how long one try may wait).
+_HANDSHAKE_TRIES = 3
+_HANDSHAKE_WAIT = 20.0
 
 
 def _url(agent: Agent) -> str:
@@ -58,7 +62,7 @@ def _token(agent: Agent) -> str:
 
 def _http_client(agent: Agent, name: str) -> Client[Any]:
     transport = StreamableHttpTransport(_url(agent), headers={SERVER_TOKEN_HEADER: _token(agent)})
-    return Client(transport, client_info=Implementation(name=name, version="1"))
+    return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_HANDSHAKE_WAIT)
 
 
 @given("the vault is served over HTTP")
@@ -131,12 +135,6 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
     # (appended to: a scenario that starts it again reads both starts).
     assert agent.components is None, "this process already owns the vault"
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
-
-    # The package's bundled jobs would run on this server's scheduler and open asks of their own
-    # (import-calls with no calls folder set); the scenarios here are about the server, not the jobs.
-    no_jobs = agent.root / "no-bundled-jobs"
-    no_jobs.mkdir(exist_ok=True)
-    agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: no_jobs)
 
     readiness = Readiness()
     log = (agent.root / "serve.log").open("a", encoding="utf-8")
@@ -326,16 +324,29 @@ _CONNECT_TIMEOUT_SECONDS = 60.0
 @when(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
     assert actor not in agent.sessions, f"{actor} is already connected"
-    if route == "http":
-        session = _http_client(agent, client)
-    else:
+
+    def make() -> Client[Any]:
+        if route == "http":
+            return _http_client(agent, client)
         argv = shlex.split(agent.substitute(route))
         assert argv[0] == "a2kay", f"a client starts only a2kay: {route}"
         transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.workdir))
-        session = Client(transport, client_info=Implementation(name=client, version="1"))
-    # A child that dies before it answers would leave the client waiting forever and the whole suite with it
-    # (seen once: a bridge scenario, 52 minutes). A real client starts in seconds, so a minute is a failure, not a wait.
-    agent.runner.run(asyncio.wait_for(session.__aenter__(), timeout=_CONNECT_TIMEOUT_SECONDS))
+        return Client(transport, client_info=Implementation(name=client, version="1"), init_timeout=_START_TIMEOUT)
+
+    # A fresh in-process server now and then closes the very first response before the initialize
+    # result is out (seen 2026-11-10 only in the full gate; the cause is open): a new session gets through.
+    for attempt in range(_HANDSHAKE_TRIES):
+        session = make()
+        try:
+            agent.runner.run(asyncio.wait_for(session.__aenter__(), timeout=_CONNECT_TIMEOUT_SECONDS))
+            break
+        except (RuntimeError, McpError, TimeoutError):
+            if attempt == _HANDSHAKE_TRIES - 1:
+                from sse_starlette import sse  # noqa: PLC0415
+
+                state = f"AppStatus.should_exit={sse.AppStatus.should_exit}, SIGTERM handler={signal.getsignal(signal.SIGTERM)!r}"
+                msg = f"{_HANDSHAKE_TRIES} handshakes failed ({state})"
+                raise AssertionError(msg) from None
     agent.sessions[actor] = session
 
 

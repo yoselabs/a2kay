@@ -28,11 +28,6 @@ def run(argv: list[str]) -> None:
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     parser.add_argument("--dry-run", action="store_true", help="print what migrating would change; write nothing")
     parser.add_argument(
-        "--refresh-jobs",
-        action="store_true",
-        help="replace the vault's bundled job copies that differ from the shipped ones (default: report them)",
-    )
-    parser.add_argument(
         "--refresh-ontology",
         nargs="*",
         default=None,
@@ -70,7 +65,7 @@ def run(argv: list[str]) -> None:
         raise SystemExit(msg)
     if args.dry_run:
         if layout.is_vault() or legacy_marker(layout).is_file():
-            plan_migration(layout, say, refresh_jobs=args.refresh_jobs, refresh_ontology=args.refresh_ontology)
+            plan_migration(layout, say, refresh_ontology=args.refresh_ontology)
             if args.extract_sources:
                 extract_shared_sources(layout, say)
         else:
@@ -82,10 +77,19 @@ def run(argv: list[str]) -> None:
     if not layout.is_vault():
         msg = f"a2kay: {layout.vault_root} is not an a2kay vault (run `a2kay init`)"
         raise SystemExit(msg)
-    migrate_vault(layout, say, refresh_jobs=args.refresh_jobs, refresh_ontology=args.refresh_ontology)
+    migrate_vault(layout, say, refresh_ontology=args.refresh_ontology)
+    _clear_trust_of_an_empty_jobs_folder(layout)
     if args.extract_sources:
         extract_shared_sources(layout, say, apply=args.apply)
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
+
+
+def _clear_trust_of_an_empty_jobs_folder(layout: VaultLayout) -> None:
+    """The copies are gone: when no job file of the owner's remains, the vault's trust record covers nothing, so drop it."""
+    from a2kay.services.jobs.trust import TrustStore  # noqa: PLC0415 — only a real run, not a dry run, touches the machine's trust
+
+    if not any(layout.jobs_dir.glob("*.py")):
+        TrustStore(layout.trust_path).revoke(layout.vault_root)
 
 
 def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty: bool, say: Callable[[str], None]) -> None:

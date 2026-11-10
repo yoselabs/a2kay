@@ -139,7 +139,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{who}` | `the owner`, `another machine` |
 | `{place}` | `vault`, `config home`, `home`, `inbox`, `calls folder`, `attachment` (path `<ref>/<name>`) |
 | `{file_state}` | `deleted`, `corrupted`, `truncated`, `over the size cap`, `still being written`, `a git-lfs pointer` |
-| `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
 | `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `over HTTP from this process, and it refuses to start`, `with its job runtime` |
 | `{model_cache}` | `is empty`, `holds the pinned models` |
 | `{model_hub}` | `serves the pinned models`, `fails with "<reason>"` |
@@ -178,7 +177,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build), like every vault; says the scenario reads its history |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
 | `the owner works in another folder, with A2KAY_VAULT naming the vault` | implemented | sets `A2KAY_VAULT` to the vault; the owner's commands, and a server or client they start, run in a folder outside it (`docker exec a2kay a2kay ...`) |
-| `a vault with {jobs}` | implemented | a git vault made as `a2kay init` makes it, shipped with no bundled job or only the named one (`init_vault(jobs=...)`), committed |
+| `a vault with no jobs` | implemented | a git vault made as `a2kay init` makes it (no job in it: a2kay's own run from its package, ADR 0080), committed |
 | `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the same HTTP server on a thread here (optionally held at a readiness stage), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
 | `the model cache {model_cache}` | implemented | points `HF_HOME` at a folder of the scenario's own, empty or holding the search models at their pinned commits; the pins keep the real repositories, commits and file names, with a few KB of fake bytes each |
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
@@ -239,6 +238,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent reads "{ref}"` | implemented | `read` of `ref` (may be refused); remembers its version |
 | `the agent reads resource "{uri}"` | implemented | MCP `resources/read`; the result is `{"text": ...}`, a failure is the refusal |
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
+| `only the bundled jobs "{names}" run` | implemented | from here on the scheduler sees only these of the package's own jobs (comma-separated); every other test sees none unless tagged `@bundled_jobs` |
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |

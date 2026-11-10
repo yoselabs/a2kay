@@ -111,7 +111,7 @@ def _vault_remote(agent: Agent) -> None:
     other, remote = agent.root / "first-machine", agent.root / "remote.git"
     other.mkdir()
     git(other, "init", "-q", "-b", "main")
-    _ = init_vault(INSTANCE, vault_root=other, config_root=agent.root / "first-machine-config", jobs=())
+    _ = init_vault(INSTANCE, vault_root=other, config_root=agent.root / "first-machine-config")
     project = other / "Projects" / "8"
     (project / "attachments").mkdir(parents=True)
     (project / "README.md").write_text('---\ntitle: Dock repair\ntype: project\nid: "8"\n---\nFix the pier.\n', encoding="utf-8")

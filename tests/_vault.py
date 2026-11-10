@@ -121,17 +121,15 @@ def init_and_build(
     vault_root: Path | None = None,
     config_root: Path | None = None,
     plugin: str | None = None,
-    jobs: Collection[str] | None = None,
     *,
     fixture_plugins: Collection[str] = (),
     sensitivity: bool = False,
 ) -> Components:
-    """A vault made as `a2kay init` makes it, plus the test kinds, opened. ``jobs`` picks the
-    bundled jobs it ships (``None``: all; a test that runs the scheduler names only its own).
+    """A vault made as `a2kay init` makes it, plus the test kinds, opened.
     ``fixture_plugins`` names the test-only plugins installed before it opens. ``sensitivity`` sets
     ``sensitivity: on`` in the vault's config.yml: the product default is off, so a test of withheld
     content turns it on."""
-    layout = init_plugin_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin, jobs=jobs)
+    layout = init_plugin_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin)
     if plugin != "none":
         install_fixture_kinds(layout.ontology_dir)
     for name in fixture_plugins:
