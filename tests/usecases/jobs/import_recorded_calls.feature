@@ -460,7 +460,7 @@ Feature: Import recorded calls from the recorder's folder
       ]}
       """
 
-  Scenario: A calls folder that is not there is a clear error, and so is none configured
+  Scenario: A calls folder that is not there is a clear error; none configured is a quiet skip, as for the inbox
     Given the owner sets "A2KAY_CALLS_DIR" to "/nonexistent/Calls" in the environment
     When the job "import-calls" runs with:
       """
@@ -472,7 +472,8 @@ Feature: Import recorded calls from the recorder's folder
       """
       {}
       """
-    Then the refusal field "message" contains "A2KAY_CALLS_DIR"
+    Then the result field "not_configured" contains "A2KAY_CALLS_DIR"
+    And the result field "imported" is "0"
     When the agent calls "find" with:
       """
       {"type": "conversation"}

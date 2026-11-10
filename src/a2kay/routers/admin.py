@@ -38,9 +38,9 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history import GitHistory, History
 from a2kay.services.history_sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
-from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.jobs.runner import resolve_trusted_record
 from a2kay.services.jobs.spawner import JobSpawner

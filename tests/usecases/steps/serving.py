@@ -24,6 +24,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.serve import HttpServer
 from a2kay.services import search_warm
+from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
@@ -128,6 +129,12 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
     # (appended to: a scenario that starts it again reads both starts).
     assert agent.components is None, "this process already owns the vault"
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+
+    # The package's bundled jobs would run on this server's scheduler and open asks of their own
+    # (import-calls with no calls folder set); the scenarios here are about the server, not the jobs.
+    no_jobs = agent.root / "no-bundled-jobs"
+    no_jobs.mkdir(exist_ok=True)
+    agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: no_jobs)
 
     readiness = Readiness()
     log = (agent.root / "serve.log").open("a", encoding="utf-8")

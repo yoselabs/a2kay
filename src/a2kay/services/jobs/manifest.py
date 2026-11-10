@@ -9,7 +9,9 @@ file is never imported and its top-level code never runs. The reading is
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from plugin_surface import describe_directory
@@ -19,7 +21,6 @@ from a2kay.core.coerce import opt_str
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-    from pathlib import Path
 
     from plugin_surface import Described
 
@@ -108,6 +109,8 @@ class JobRecord:
     valid: bool
     reason: str | None = None
     fields: dict[str, Any] = field(default_factory=dict)
+    #: Shipped in the a2kay package (ADR 0080): runs from there, with no copy in the vault and no trust grant.
+    bundled: bool = False
 
 
 def missing_kinds(meta: JobMeta, registered: Collection[str]) -> tuple[str, ...]:
@@ -118,6 +121,22 @@ def missing_kinds(meta: JobMeta, registered: Collection[str]) -> tuple[str, ...]
 def discover(jobs_dir: Path) -> list[JobRecord]:
     """Enumerate ``jobs_dir/*.py`` and parse each by AST. Missing dir → []."""
     return [_record(d) for d in describe_directory(jobs_dir, declaration="__a2kay_job__")]
+
+
+def bundled_jobs_dir() -> Path:
+    """Where a2kay's own jobs live in the installed package."""
+    return Path(str(files("a2kay.bootstrap"))) / "jobs"
+
+
+def discover_all(vault_jobs_dir: Path) -> list[JobRecord]:
+    """The bundled jobs, then the vault's own; a vault file never shadows a bundled job (ADR 0080).
+
+    A copy of a bundled job left in the vault by an earlier install is ignored: the package's runs.
+    """
+    bundled = [replace(r, bundled=True) for r in discover(bundled_jobs_dir()) if not r.path.name.startswith("_")]
+    taken = {r.path.stem for r in bundled} | {r.meta.name for r in bundled if r.meta is not None}
+    own = [r for r in discover(vault_jobs_dir) if r.path.stem not in taken and (r.meta is None or r.meta.name not in taken)]
+    return [*bundled, *own]
 
 
 def _record(described: Described) -> JobRecord:
@@ -134,4 +153,4 @@ def _record(described: Described) -> JobRecord:
     return JobRecord(path=path, meta=meta, valid=True, fields=raw)
 
 
-__all__ = ["JobMeta", "JobRecord", "discover", "missing_kinds"]
+__all__ = ["JobMeta", "JobRecord", "bundled_jobs_dir", "discover", "discover_all", "missing_kinds"]

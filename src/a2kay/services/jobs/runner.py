@@ -23,7 +23,7 @@ from any_proc.run import ArgsError, Limits, call
 
 from a2kay.core.typed_errors import JobInvalidError, TrustRequiredError
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import JobRecord, discover, missing_kinds
+from a2kay.services.jobs.manifest import JobRecord, discover_all, missing_kinds
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:
@@ -53,7 +53,7 @@ class JobRunResult:
 
 
 def _find(layout: VaultLayout, name: str) -> JobRecord:
-    for record in discover(layout.jobs_dir):
+    for record in discover_all(layout.jobs_dir):
         if record.path.stem == name or (record.meta and record.meta.name == name):
             return record
     msg = f"job not found: {name}"
@@ -61,7 +61,7 @@ def _find(layout: VaultLayout, name: str) -> JobRecord:
 
 
 def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collection[str] | None = None) -> JobRecord:
-    """Refuse untrusted vaults, then resolve a valid job record by name.
+    """Resolve a valid job record by name; a vault's own job needs the vault trusted, a bundled one does not.
 
     With ``registered`` (the vault's kinds), a job declaring a kind the vault lacks is
     refused before anything spawns (ADR 0037); ``None`` skips that check.
@@ -69,15 +69,14 @@ def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collec
     Shared by ``run_job`` (in-process) and the in-serve ``JobSpawner`` (loopback)
     so both gate on trust *before* spawning and validate the record identically.
     """
-    trust = TrustStore(layout.trust_path)
-    if not trust.is_trusted(layout.vault_root, layout.jobs_dir):
+    record = _find(layout, name)
+    if not record.bundled and not TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir):
         msg = f"vault not trusted for jobs: {layout.vault_root}"
         raise TrustRequiredError(
             msg,
             hint="review the jobs, then run `a2kay admin trust_vault`",
             details={"vault": str(layout.vault_root)},
         )
-    record = _find(layout, name)
     if not record.valid or record.meta is None:
         msg = f"job invalid: {record.reason}"
         raise JobInvalidError(msg, details={"job": name, "check": "job_metadata_invalid"})
