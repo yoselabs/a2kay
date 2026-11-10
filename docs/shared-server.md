@@ -38,7 +38,7 @@ want the server without the GUI.
 In a terminal you keep open (or the menu-bar app above, or a background service):
 
 ```bash
-a2kay serve --transport http --port 8000
+a2kay serve --transport http --port 7842
 ```
 
 This process owns the SQLite stores, the file watcher, and the job scheduler for its
@@ -63,7 +63,7 @@ Don't hand-write this block — generate the canonical recipe and paste it into 
 `.mcp.json` (or `~/.claude.json`), replacing the stdio a2kay entry:
 
 ```bash
-a2kay snippet --port 8000        # or the app's "Copy .mcp.json snippet"
+a2kay snippet --port 7842        # or the app's "Copy .mcp.json snippet"
 ```
 
 It emits the exact `http` entry with the token **already resolved and inlined**, so it
@@ -74,7 +74,7 @@ attaches with no further edits:
   "mcpServers": {
     "a2kay": {
       "type": "http",
-      "url": "http://127.0.0.1:8000/mcp/",
+      "url": "http://127.0.0.1:7842/mcp/",
       "headers": { "X-A2kay-Token": "<your instance token>" }
     }
   }
@@ -96,12 +96,12 @@ Claude Code renders a down or unreachable server as an opaque `-32000`. To see w
 happening, ask a2kay:
 
 ```bash
-a2kay status --port 8000
+a2kay status --port 7842
 ```
 
 - **Server up** → prints the URL and the running version.
 - **Nothing listening** → prints `no server reachable … — start one with: a2kay serve
-  --transport http --port 8000` and exits non-zero. That is your "start a2kay first."
+  --transport http --port 7842` and exits non-zero. That is your "start a2kay first."
 - **Your checkout is newer than the running server** (you `git pull`ed while it was up) → prints
   a version-skew message telling you to **restart the server** to pick up your code. a2kay never
   auto-restarts a server other sessions may be attached to.
@@ -215,7 +215,7 @@ docker exec a2kay a2kay admin trust_vault
 docker exec a2kay a2kay token          # only in auth mode token
 ```
 
-**Health.** The image's healthcheck runs `a2kay health --port 8000`, which prints `/healthz`:
+**Health.** The image's healthcheck runs `a2kay health --port 7842`, which prints `/healthz`:
 200 when ready, 503 with the stage it waits for (cloning, pulling models, indexing n of m, a
 conflict lock) otherwise. `docker inspect --format '{{json .State.Health}}' a2kay` shows the last
 answers; `docker logs a2kay` shows the same stages as they start and end. A cold start (clone,

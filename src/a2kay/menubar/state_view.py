@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.daemon import DaemonState
 from a2kay.services.history_sync import alert_text
 
@@ -53,13 +54,14 @@ class MenuModel:
     vault_line: str = "Vault: —"
     inbox_line: str = "Inbox: off"
     client_lines: tuple[str, ...] = ()
+    ui_enabled: bool = False  # "Open UI" needs the server answering: the UI is served by the same process
 
 
 def menu_model(
     state: DaemonState,
     *,
     instance: str = "default",
-    port: int = 8000,
+    port: int = DEFAULT_PORT,
     version: str | None = None,
     reason: str | None = None,
     history_alerts: tuple[str, ...] = (),
@@ -93,6 +95,7 @@ def menu_model(
         restart_enabled=state in _RESTARTABLE,
         history_line=history,
         sync_enabled=state is DaemonState.up,
+        ui_enabled=state is DaemonState.up,
         skew_line=_SKEW_LINE if state is DaemonState.skewed else None,
         vault_line=f"Vault: {_shown(vault, home)} · {storage}" if vault is not None else "Vault: —",
         inbox_line=f"Inbox: {_shown(inbox, home)}" if inbox is not None else "Inbox: off",

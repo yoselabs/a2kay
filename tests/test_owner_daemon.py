@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, override
 import pytest
 
 from a2kay.core.layout import VaultLayout
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.daemon import LOG_MAX_BYTES, DaemonState, Health, OwnerDaemon, stage_health
 from a2kay.transport.server_token import resolve_server_token
 
@@ -308,3 +309,12 @@ def test_a_log_over_the_size_cap_rolls_at_start_and_keeps_three_files(tmp_path: 
     assert log.with_name("daemon.log.1").read_text().startswith("three")
     assert log.with_name("daemon.log.2").read_text().startswith("two")
     assert not log.with_name("daemon.log.3").exists()  # "one" fell off: three files in all
+
+
+def test_the_default_port_is_a2kays_own_and_the_ui_lives_on_it() -> None:
+    # 8000 is every web and API dev tool's port; a2kay claims one of its own, once, for the agent endpoint and the UI alike.
+    assert DEFAULT_PORT != 8000
+    d = OwnerDaemon(spawn=FakeProc, probe=ScriptedProbe(Health("up")))
+    assert d.port == DEFAULT_PORT
+    assert d.ui_url() == f"http://127.0.0.1:{DEFAULT_PORT}/ui/"
+    assert OwnerDaemon(host="localhost", port=9123).ui_url() == "http://localhost:9123/ui/"
