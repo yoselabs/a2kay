@@ -19,10 +19,8 @@ from pathlib import Path
 os.environ["A2KAY_FAKE_MODELS"] = "1"
 
 from a2kay.__main__ import main
-from a2kay.core.layout import VaultLayout
 from a2kay.serve import HttpServer
 from a2kay.transport.readiness import Readiness
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 
 root = Path(sys.argv[1])
 vault, config = root / "vault", root / "config"
@@ -36,9 +34,8 @@ server = HttpServer("kay-demo", readiness=readiness, port=port, vault_root=vault
 threading.Thread(target=server.run, daemon=True).start()
 assert ready.wait(120), "the server was not ready"
 
-token = resolve_server_token(VaultLayout.resolve("kay-demo", vault, config))
 before = set(sys.modules)
-headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", SERVER_TOKEN_HEADER: token}
+headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 

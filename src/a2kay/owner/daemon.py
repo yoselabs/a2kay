@@ -66,7 +66,7 @@ class OwnerDaemon:
 
     The lifecycle is :class:`any_proc.supervise.Supervisor`; this adds what is a2kay's: the
     serve command and its log, the version probe, the owner-conflict reading of an exit,
-    and the menu's token, snippet, history alerts and sync request. ``spawn`` and ``probe``
+    and the menu's snippet, history alerts and sync request. ``spawn`` and ``probe``
     are injectable (default the real ``subprocess.Popen`` and loopback status probe), as
     are ``sleep``/``clock`` for the startup poll loop.
     """
@@ -167,17 +167,11 @@ class OwnerDaemon:
 
     # -- client recipe (what the menu's Copy actions read) ------------------
 
-    def token(self) -> str:
-        """This instance's stable agent token — the menu-bar "Copy token" action."""
-        from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
-
-        return resolve_server_token(self._layout())
-
     def attach_snippet(self) -> str:
         """The paste-ready `.mcp.json` snippet targeting this daemon (Copy snippet)."""
         from a2kay.owner.attach_recipe import mcp_json_snippet  # noqa: PLC0415
 
-        return mcp_json_snippet(instance=self.instance, host=self.host, port=self.port, layout=self._layout())
+        return mcp_json_snippet(instance=self.instance, host=self.host, port=self.port)
 
     def log_path(self) -> Path | None:
         """Where the child's stdout/stderr is tailed (the menu's "Open logs"), if known."""
@@ -261,14 +255,12 @@ class OwnerDaemon:
         import asyncio  # noqa: PLC0415
 
         from a2kay.transport.endpoint import MCP_PATH, connect  # noqa: PLC0415
-        from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
         from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
         url = f"http://{self.host}:{self.port}{MCP_PATH}"
-        token = resolve_server_token(self._layout())
 
         async def _probe() -> str | None:
-            client = connect(url, headers={SERVER_TOKEN_HEADER: token})
+            client = connect(url)
             async with client:
                 info = getattr(client.initialize_result, "serverInfo", None)
                 return getattr(info, "version", None)

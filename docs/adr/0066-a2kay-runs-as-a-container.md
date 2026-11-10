@@ -1,11 +1,11 @@
 ---
 id: 0066
-title: a2kay runs as a container — one vault, one server, open behind a network
-statement: A public image serves one vault; it clones into an empty volume, keeps models in a volume, says on /healthz what it waits for, and runs tokenless only when told the network is the boundary.
+title: a2kay runs as a container — one vault, one server, no token, a network boundary
+statement: A public image serves one vault, clones into an empty volume, keeps models in a volume, reports its wait on /healthz, and holds no token: the network is the boundary.
 concerns: [server]
 status: accepted
 decided_by: owner
-updated: 2026-11-09
+updated: 2026-11-10
 ---
 
 # 0066 — a2kay runs as a container
@@ -36,11 +36,10 @@ updated: 2026-11-09
    stdout at info as they start, progress and end, so `docker logs` tells the startup too. A vault
    whose recorded format is not this a2kay's is refused with its reason in both; migrations stay
    manual.
-6. **Auth is the token, or explicitly the network.** The image keeps the agent-token gate by
-   default. `A2KAY_AUTH=network` turns it off, loudly at start, for a deployment where a private
-   network and a login in front of it are the boundary: the owner's homelab runs it on a network
-   only the MCP gateway (Google login) and the devbox join, with no published port.
-   Host/Origin protection is on either way.
+6. **The network is the auth boundary; the server holds no token.** Locally the server binds
+   loopback; remotely a private network and a login in front of it (the owner's homelab: only the
+   MCP gateway with Google login and the devbox join, no published port) decide who reaches it.
+   Host/Origin protection stays on for the agent surface and the CLI endpoint.
 7. **Image releases are explicit operator actions.** Source pushes do not build, publish or
    deploy images (ADR 0079). Run the full local `just check` before publishing source. Keep the
    image's commit identity and use an earlier compatible image for an authorized rollback.
@@ -81,3 +80,4 @@ updated: 2026-11-09
 
 - 2026-10-20: accepted (grilling with the owner: homelab on sol, phone through the MCP gateway).
 - 2026-11-09: ADR 0079 retires automatic image publishing/deployment; local checks remain mandatory.
+- 2026-11-10: decision 6 amended (a2kay-8760): the agent and CLI tokens and `A2KAY_AUTH` are removed. The CLI endpoint gains Host/Origin protection in their place.

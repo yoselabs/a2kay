@@ -30,7 +30,6 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.vault_config import read_vault_config
 from a2kay.owner.attach_recipe import server_name
 from a2kay.owner.vault_guard import MATCHER
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -94,7 +93,6 @@ def _mcp_json(root: Path, *, entry: dict[str, object], key: str) -> str:
     servers[key] = entry
     existed = path.exists()
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-    path.chmod(0o600)  # the entry carries the server's token
     return "updated" if existed else "created"
 
 
@@ -168,7 +166,6 @@ def set_up(
     *,
     instance: str,
     url: str,
-    token: str,
     remote: bool,
     clone: str | None = None,
     user_settings: Path | None = None,
@@ -195,7 +192,7 @@ def set_up(
     import_dir.mkdir(exist_ok=True)
     lines.append(f"AGENTS.md: {_write_region(root / 'AGENTS.md')}")
     lines.append(f"CLAUDE.md: {_claude_md(root)}")
-    entry: dict[str, object] = {"type": "http", "url": url, "headers": {SERVER_TOKEN_HEADER: token}}
+    entry: dict[str, object] = {"type": "http", "url": url}
     lines.append(f".mcp.json: {_mcp_json(root, entry=entry, key=server_name(instance))}")
     if not remote:
         vault = (root / "Vault").absolute()

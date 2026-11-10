@@ -1,7 +1,7 @@
 """CLI routing: `main()` dispatches on the first non-flag token.
 
 a2kay's own subcommands — `serve` (FastMCP listener + co-resident loopback-TCP spoke,
-Phase 4-5) and the owner-bridge helpers `token` / `status` (no a2kit, no DuckDB) — are
+Phase 4-5) and the owner-bridge helper `status` (no a2kit, no DuckDB) — are
 handled natively; every other command falls through to the a2kit App path (CLI is
 Phase 6). These pin the `_subcommand` predicate that makes that split.
 """
@@ -22,7 +22,7 @@ from tests._cli import run_cli
 def test_native_subcommands_are_detected() -> None:
     assert _subcommand(["serve"]) == "serve"
     assert _subcommand(["serve", "--transport", "http", "--port", "9000"]) == "serve"
-    assert _subcommand(["token"]) == "token"
+    assert _subcommand(["status"]) == "status"
     assert _subcommand(["status", "--port", "8000"]) == "status"
 
 
@@ -40,7 +40,7 @@ def test_non_native_commands_fall_through() -> None:
 # --- --help is how an agent discovers the CLI: every command answers it (a2kay-f971) ---
 
 _GLOBAL_OPTIONS = ("--vault", "--config", "--instance", "--json")
-_OWN_COMMANDS = ("init", "migrate", "serve", "token", "bridge", "snippet", "status", "health", "models", "owner-login-item")
+_OWN_COMMANDS = ("init", "migrate", "serve", "bridge", "snippet", "status", "health", "models", "owner-login-item")
 _SHORTCUTS = ("sync", "doctor")
 _OWN_SUBCOMMANDS = ("admin reid",)  # run before the verb parser, under a router name
 _VERBS = [(router.slug, leaf) for router in ROUTER_TYPES for leaf, _ in derive_cli_verbs(router)]

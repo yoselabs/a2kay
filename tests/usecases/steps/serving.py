@@ -31,7 +31,6 @@ from a2kay.services import search_warm
 from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from a2kay.transport.stage_log import log_stages
 from tests._children import kill_group, spawn
 from tests.usecases.steps.jobs import wait_until
@@ -54,14 +53,8 @@ def _url(agent: Agent) -> str:
     return f"http://127.0.0.1:{agent.port}/mcp/"
 
 
-def _token(agent: Agent) -> str:
-    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
-
-    return resolve_server_token(VaultLayout.resolve(INSTANCE, agent.vault))
-
-
 def _http_client(agent: Agent, name: str) -> Client[Any]:
-    transport = StreamableHttpTransport(_url(agent), headers={SERVER_TOKEN_HEADER: _token(agent)})
+    transport = StreamableHttpTransport(_url(agent))
     return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_HANDSHAKE_WAIT)
 
 
@@ -275,14 +268,27 @@ _INITIALIZE = {
 }
 
 
-@when(parsers.re(r'a caller reaches the server with (?P<credential>the token|no token)(?: as host "(?P<host>[^"]+)")?'))
-def _reach_server(agent: Agent, credential: str, host: str | None) -> None:
+@when(parsers.re(r'a caller reaches the server(?: as host "(?P<host>[^"]+)")?$'))
+def _reach_server(agent: Agent, host: str | None) -> None:
+    agent.extra["server status"] = _initialize(agent, _url(agent), host=host)
+
+
+@when(parsers.re(r'a caller reaches the CLI endpoint(?: as host "(?P<host>[^"]+)"| from origin "(?P<origin>[^"]+)")?$'))
+def _reach_cli_endpoint(agent: Agent, host: str | None, origin: str | None) -> None:
+    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+
+    url = VaultLayout.resolve(INSTANCE, agent.vault).cli_url_path.read_text(encoding="utf-8").strip()
+    agent.extra["server status"] = _initialize(agent, url, host=host, origin=origin)
+
+
+def _initialize(agent: Agent, url: str, *, host: str | None = None, origin: str | None = None) -> int:
+    """One MCP `initialize` to `url`, with the `Host` and `Origin` a browser or a rebound page would send."""
     headers = {"accept": "application/json, text/event-stream"}
-    if credential == "the token":
-        headers[SERVER_TOKEN_HEADER] = _token(agent)
     if host is not None:
         headers["host"] = agent.substitute(host)
-    agent.extra["server status"] = httpx.post(_url(agent), json=_INITIALIZE, headers=headers).status_code
+    if origin is not None:
+        headers["origin"] = origin
+    return httpx.post(url, json=_INITIALIZE, headers=headers).status_code
 
 
 @when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API:$'))

@@ -93,7 +93,6 @@ class MenuBarApp(rumps.App):
             *self._clients,
             None,
             rumps.MenuItem("Copy .mcp.json snippet", callback=self._on_copy_snippet),
-            rumps.MenuItem("Copy token", callback=self._on_copy_token),
             rumps.MenuItem("Open logs", callback=self._on_open_logs),
             self._sync,
             self._restart,
@@ -192,9 +191,6 @@ class MenuBarApp(rumps.App):
 
     def _on_copy_snippet(self, _sender: object) -> None:
         _pbcopy(self._daemon.attach_snippet())
-
-    def _on_copy_token(self, _sender: object) -> None:
-        _pbcopy(self._daemon.token())
 
     def _on_open_logs(self, _sender: object) -> None:
         log = self._daemon.log_path()

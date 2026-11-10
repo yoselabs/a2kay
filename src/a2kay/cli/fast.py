@@ -20,7 +20,6 @@ from a2kay.cli import verb_table
 from a2kay.cli.flags import forgive, kwargs_of
 from a2kay.cli.render import print_server_result
 from a2kay.core.layout import VaultLayout
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_cli_token
 from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version
 
 #: How long one verb may run on the server, in seconds: a cold reindex of a large vault takes minutes.
@@ -33,7 +32,7 @@ def run(argv: list[str]) -> int | None:
     plan = _plan(argv)
     if plan is None:
         return None
-    layout, url, slug, leaf, flags, specs = plan
+    _layout, url, slug, leaf, flags, specs = plan
     parser = argparse.ArgumentParser(prog=f"a2kay {slug} {leaf}")
     to_argparse(parser, specs)
     ns = parser.parse_args(forgive(flags, specs))  # argparse exits 2 on unknown/missing, as the full parser does
@@ -43,7 +42,7 @@ def run(argv: list[str]) -> int | None:
         print(f"a2kay: {exc}", file=sys.stderr)
         return 2
     try:
-        with McpEndpoint(url, headers={SERVER_TOKEN_HEADER: resolve_cli_token(layout)}, timeout=CALL_TIMEOUT_SECONDS) as server:
+        with McpEndpoint(url, timeout=CALL_TIMEOUT_SECONDS) as server:
             check_attach_version(build_identity(), server.server.version)
             result = server.call(f"{slug}_{leaf}", arguments)
     except EndpointRefused:
