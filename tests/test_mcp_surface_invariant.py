@@ -73,6 +73,8 @@ _SPOKE_CALLABLE = {
     "graph_validate_vault",
     "search_search",
     "ontology_list_types",
+    "graph_contains",
+    "graph_contained_in",
 }
 
 

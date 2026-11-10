@@ -148,3 +148,20 @@ Feature: Read the vault over the server's owner API
       """
     Then the result field "fields.asked_by" is "housekeeping"
     And the result field "fields.options" is "yes, no"
+
+  Scenario: The owner's browser reads what a container holds and where an entity sits
+    Given the agent calls "create" with:
+      """
+      {"type": "task", "title": "Survey the berths", "parent": "project/7", "body": "Walk the quay.\n"}
+      """
+    When the owner's browser asks for "graph_contains" over the server's API:
+      """
+      {"type": "project", "id": "7", "transitive": false}
+      """
+    Then the server status is "200"
+    And the result field "items.0.title" is "Survey the berths"
+    When the owner's browser asks for "graph_contained_in" over the server's API:
+      """
+      {"type": "task", "id": "1"}
+      """
+    Then the result field "items.0.target_uri" is "kay://entity/project/7"
