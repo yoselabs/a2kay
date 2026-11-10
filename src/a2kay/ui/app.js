@@ -243,19 +243,65 @@ function showHome() {
   view.replaceChildren(el("p", { class: "empty" }, "Pick a kind in the sidebar, or search the vault."));
 }
 
-// The sidebar: the views, then every kind as a folder that fills with its entities when opened.
+// One page of the catalog (the same `intro` an agent reads), following its cursor to the end.
+async function catalog(args) {
+  const items = [];
+  let cursor;
+  do {
+    const page = (await api("meta_intro", { ...args, ...(cursor ? { cursor } : {}) })).catalog || {};
+    items.push(...(page.items || []));
+    cursor = page.next_cursor;
+  } while (cursor);
+  return items;
+}
+
+// A folder that fills when first opened.
+function folderOf(label, fill) {
+  const folder = el("details", {}, el("summary", {}, label));
+  folder.addEventListener("toggle", async () => {
+    if (!folder.open || folder.dataset.filled) return;
+    folder.dataset.filled = "1";
+    try { await fill(folder); } catch (error) { folder.append(el("p", { class: "error" }, error.message)); }
+    markHere();
+  });
+  return folder;
+}
+
+// The sidebar: the views, then the catalog as plugin > group > kind, and a kind opens onto its entities.
 async function buildSidebar() {
   const box = document.getElementById("kinds");
   try {
-    for (const kind of (await api("ontology_list_types")).items || []) {
-      const folder = el("details", {}, el("summary", {}, kind.name));
-      folder.addEventListener("toggle", () => { if (folder.open && !folder.querySelector("ul, p")) fillKind(folder, kind.name); });
-      box.append(folder);
+    for (const plugin of await catalog({})) {
+      box.append(folderOf(plugin.name, async (folder) => {
+        for (const group of await catalog(plugin.next.args)) {
+          folder.append(folderOf(group.name, async (inner) => {
+            for (const kind of await catalog(group.next.args)) inner.append(folderOf(kind.name, (leaf) => fillKind(leaf, kind.name)));
+          }));
+        }
+      }));
     }
   } catch (error) {
     box.append(el("p", { class: "error" }, error.message));
   }
   markHere();
+}
+
+async function fillKind(folder, type) {
+  const items = (await api("graph_query", { type, limit: 200 })).items || [];
+  if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
+  const list = el("ul");
+  for (const item of items) list.append(treeRow(item.ref, item.title));
+  folder.append(list);
+}
+
+// Highlight where the page is: the entity or view link that matches the address.
+function markHere() {
+  const here = location.hash || "#/";
+  for (const link of document.querySelectorAll("#sidebar a")) {
+    const on = link.getAttribute("href") === here;
+    link.classList.toggle("here", on);
+    if (on) for (let d = link.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  }
 }
 
 // One entity in the sidebar tree: a link, and a twisty that lists what it contains (loaded when first opened).
@@ -283,29 +329,6 @@ function treeRow(ref, title) {
     twisty.setAttribute("aria-expanded", String(!children.hidden));
   });
   return row;
-}
-
-async function fillKind(folder, type) {
-  try {
-    const items = (await api("graph_query", { type, limit: 200 })).items || [];
-    if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
-    const list = el("ul");
-    for (const item of items) list.append(treeRow(item.ref, item.title));
-    folder.append(list);
-    markHere();
-  } catch (error) {
-    folder.append(el("p", { class: "error" }, error.message));
-  }
-}
-
-// Highlight where the page is: the entity or view link that matches the address.
-function markHere() {
-  const here = location.hash || "#/";
-  for (const link of document.querySelectorAll("#sidebar a")) {
-    const on = link.getAttribute("href") === here || (here === "#/" && link.getAttribute("href") === "#/");
-    link.classList.toggle("here", on);
-    if (on) { const folder = link.closest("details"); if (folder) folder.open = true; }
-  }
 }
 
 async function showKind(type) {
