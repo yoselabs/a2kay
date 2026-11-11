@@ -24,7 +24,7 @@ function rowSpec(def) {
   const queue = def.ui?.queue || null;
   const status = field(queue?.status) || def.fields.find((f) => f.classes && Object.keys(f.classes).length);
   const skip = new Set([status?.name, queue?.owner, queue?.due]);
-  const summary = def.summary.map(field).filter((f) => f && !skip.has(f.name) && SCALARS.has(f.type) && !f.many).map((f) => ({ name: f.name, type: f.type, time: def.time[0] === f.name }));
+  const summary = def.summary.map(field).filter((f) => f && !skip.has(f.name) && SCALARS.has(f.type) && !f.many).map((f) => ({ name: f.name, type: f.type, format: f.format, classes: f.classes, time: def.time[0] === f.name }));
   return { inline: def.storage === "inline", status: status ? { name: status.name, classes: status.classes || {} } : null, queue, summary };
 }
 
@@ -126,7 +126,7 @@ function rowOf(spec) {
     if (waiting && r.when) facts.push(ageFact(r.when, now));
     for (const s of spec.summary) {
       if (f[s.name] === undefined || f[s.name] === null || f[s.name] === "") continue;
-      facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name).toLowerCase()} `}${ago(f[s.name], now)}`, title: utc(f[s.name]) } : { icon: "text", text: fieldView(s.name, f[s.name], now).text });
+      facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name, s).toLowerCase()} `}${ago(f[s.name], now)}`, title: utc(f[s.name]) } : { icon: "text", text: fieldView(s.name, f[s.name], now, s).text });
     }
     const late = facts.some((x) => x.tone === "late");
     const done = status && (spec.status.classes.done || []).includes(status);

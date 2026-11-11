@@ -121,10 +121,11 @@ function fillPanels(rail, entity, article) {
   const panels = plan(entity, model);
   const slots = panels.map(() => rail.appendChild(el("div", { class: "contents" })));
   const blocks = fieldLayout(entity, model);
+  const fieldsOfKind = new Map((model.get(entity.ref.split("/")[0])?.fields || []).map((f) => [f.name, f]));
   if (blocks.length) {
     const list = el("dl");
-    const one = ({ name, value }) => fieldView(name, value, nowIso());
-    const drawn = (v, value) => (v.kind === "raw" ? renderValue(value) : v.kind === "time" ? timeEl(value) : v.text);
+    const one = ({ name, value }) => fieldView(name, value, nowIso(), fieldsOfKind.get(name));
+    const drawn = (v, value) => (v.kind === "raw" ? renderValue(value) : v.kind === "time" ? timeEl(value) : v.kind === "chip" ? el("span", { class: `chip ml-0 ${v.tone || ""}` }, v.text) : v.text);
     blocks.forEach((b) => {
       if (b.group) {
         const facts = b.group.map((e) => { const v = one(e); return el("span", { class: "fact" }, `${v.label} `, drawn(v, e.value)); });

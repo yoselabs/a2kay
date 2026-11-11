@@ -47,20 +47,40 @@ CASES: list[tuple[list[Any], Any]] = [
     (["duration", 2520], "42 min"),
     (["duration", 4200], "1 h 10 min"),
     (["duration", 7200], "2 h"),
-    # Names: the underscore is a space, a trailing `_at` and a unit suffix are noise.
-    (["label", "started_at"], "Started"),
-    (["label", "duration_sec"], "Duration"),
+    # Names: the underscore is a space; the unit a field's type or format already says is dropped.
+    (["label", "started_at"], "Started at"),
+    (["label", "started_at", {"type": "datetime"}], "Started"),
+    (["label", "duration_sec", {"type": "int", "format": "duration"}], "Duration"),
     (["label", "owed_by"], "Owed by"),
     (["label", "people"], "People"),
     (["label", "line_key"], "Line key"),
-    # A field as the page shows it: label, words, and the UTC time on hover.
+    # A field as the page shows it, by its type and format hint: label, words, and the UTC time on hover.
     (
-        ["fieldView", "started_at", "2026-10-06T10:00:00Z", _NOW],
+        ["fieldView", "started_at", "2026-10-06T10:00:00Z", _NOW, {"type": "datetime"}],
         {"label": "Started", "text": "last month", "title": "2026-10-06 10:00 UTC", "kind": "time", "value": "2026-10-06T10:00:00Z"},
     ),
-    (["fieldView", "duration_sec", 2520, _NOW], {"label": "Duration", "text": "42 min", "kind": "duration"}),
-    (["fieldView", "medium", "call", _NOW], {"label": "Medium", "text": "call", "kind": "text"}),
-    (["fieldView", "people", [{"ref": "person/robin-vale", "title": "Robin Vale"}], _NOW], {"label": "People", "kind": "raw"}),
+    (
+        ["fieldView", "seen", "2026-10-06T10:00:00Z", _NOW],
+        {"label": "Seen", "text": "last month", "title": "2026-10-06 10:00 UTC", "kind": "time", "value": "2026-10-06T10:00:00Z"},
+    ),
+    (
+        ["fieldView", "duration_sec", 2520, _NOW, {"type": "int", "format": "duration"}],
+        {"label": "Duration", "text": "42 min", "kind": "duration"},
+    ),
+    (["fieldView", "wait_sec", 2520, _NOW, {"type": "int"}], {"label": "Wait sec", "text": "2520", "kind": "text"}),
+    (["fieldView", "medium", "call", _NOW, {"type": "string"}], {"label": "Medium", "text": "call", "kind": "text"}),
+    (
+        ["fieldView", "status", "dropped", _NOW, {"type": "string", "classes": {"live": ["open"], "done": ["dropped"]}}],
+        {"label": "Status", "text": "dropped", "kind": "chip", "tone": "done"},
+    ),
+    (
+        ["fieldView", "status", "open", _NOW, {"type": "string", "classes": {"live": ["open"], "done": ["dropped"]}}],
+        {"label": "Status", "text": "open", "kind": "chip"},
+    ),
+    (
+        ["fieldView", "people", [{"ref": "person/robin-vale", "title": "Robin Vale"}], _NOW, {"type": "link", "many": True}],
+        {"label": "People", "kind": "raw"},
+    ),
     (["isTimestamp", "2026-10-06T10:00:00Z"], True),
     (["isTimestamp", "2026-10-06"], True),
     (["isTimestamp", "call"], False),
