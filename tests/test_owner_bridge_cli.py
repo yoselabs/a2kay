@@ -37,6 +37,28 @@ def test_status_reports_no_server_with_start_instruction(
     assert "a2kay serve --transport http" in err  # the exact command to fix it
 
 
+def test_status_reads_the_vault_named_by_vault_not_the_current_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """a2kay-6x01.31: `status --vault X` from another folder reports X's format, with the flag either side of the verb."""
+    from a2kay.core.vault_format import VAULT_FORMAT  # noqa: PLC0415
+    from tests._cli import run_cli  # noqa: PLC0415
+
+    _isolate(monkeypatch, tmp_path)
+    vault = tmp_path / "elsewhere"
+    vault.mkdir()
+    assert run_cli("init", "--vault", str(vault)).returncode == 0
+    capsys.readouterr()
+    for argv in (["status", "--vault", str(vault), "--port", "8919"], ["--vault", str(vault), "status", "--port", "8919"]):
+        with pytest.raises(SystemExit):
+            _run_status(argv)
+        out = capsys.readouterr().out
+        assert f"vault format {VAULT_FORMAT}, this a2kay reads" in out
+    with pytest.raises(SystemExit):
+        _run_status(["status", "--port", "8919"])
+    assert "vault format not recorded" in capsys.readouterr().out
+
+
 def test_status_gives_up_on_a_server_that_accepts_and_never_answers(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

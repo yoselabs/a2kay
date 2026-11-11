@@ -30,7 +30,7 @@ from verb_cli import FlagJsonError, FlagSpec, flags_of, to_argparse
 
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
-from a2kay.cli.flags import forgive, kwargs_of
+from a2kay.cli.flags import describe_model_flags, forgive, kwargs_of
 from a2kay.cli.render import exit_for, print_notices, print_server_result, render, render_error
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 from a2kay.services.asks import open_count_line
@@ -46,7 +46,7 @@ def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[FlagSpec]:
     ``dest`` is the Python parameter name (``type_``), so the bound method is called by its
     real signature; the ``Field(alias)`` only shapes the user-facing flag (``--type``).
     """
-    specs = flags_of(fn)
+    specs = describe_model_flags(flags_of(fn))
     to_argparse(parser, specs)
     return specs
 

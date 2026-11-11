@@ -8,9 +8,10 @@ import pytest
 from pydantic import Field
 from verb_cli import flags_of
 
-from a2kay.cli.flags import forgive
+from a2kay.cli.flags import describe_model_flags, forgive
 from a2kay.cli.verbs import parse_verb
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.wire.models import Sensitive  # noqa: TC001 — flags_of resolves the annotation at run time
 
 
 async def _find(
@@ -100,3 +101,21 @@ def test_a_ref_for_where_points_at_parent() -> None:
         parse_verb(["find", "where=project/x"])
     assert 'where={"contained_in": "project/x"}' in (refused.value.hint or "")
     assert "parent=" in (refused.value.hint or "")
+
+
+@pytest.mark.parametrize("word", ["true", "false", "42"])
+def test_a_scalar_for_the_model_typed_sensitive_flag_is_a_refusal_naming_its_keys(word: str) -> None:
+    with pytest.raises(InvalidArgumentError) as refused:
+        parse_verb(["read", "--ref", "project/x", "--sensitive", word])
+    assert refused.value.details["argument"] == "sensitive"
+    assert '{"level": …, "reason": …}' in str(refused.value)
+    assert refused.value.hint is not None
+    assert "sensitive=" in refused.value.hint
+
+
+def test_the_help_of_a_model_typed_flag_shows_its_keys() -> None:
+    async def _read_sensitive(*, ref: str, sensitive: Sensitive | None = None) -> Any: ...
+
+    helps = {spec.dest: spec.help for spec in describe_model_flags(flags_of(_read_sensitive))}
+    assert helps["sensitive"] == 'a JSON object {"level": …, "reason": …}'
+    assert helps["ref"] is None
