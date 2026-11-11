@@ -674,11 +674,13 @@ class WriteResult(_Lean):
     whether it changed something is incomplete (AGENTS.md §2).
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
 
     ref: str
     version: str
     changed: bool = True
+    #: True when the call sent ``validate_only``: every check ran, nothing was written (a2kay-sdz9).
+    validate_only: bool | None = None
     warnings: list[str] = []
     unresolved_mentions: list[UnresolvedMention] = []
     #: Each set the update's ``add``/``remove`` named, by dotted path, with its members after
@@ -739,7 +741,7 @@ class CreateResult(WriteResult):
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
     sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only")
 
     #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
     #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
@@ -899,8 +901,13 @@ class BodyEdit(BaseModel):
     replace_all: bool = False
 
 
+#: Said by every refusal of a malformed ``sensitive``: a bad value never saw the schema (a2kay-ba8o.3).
+#: The levels are :data:`Sensitivity`; ``reason`` is shown to the owner when restricted asks.
+SENSITIVE_SHAPE = '`sensitive` is {"level": "private" or "restricted", "reason": "why"}; reason is required'
+
+
 class Sensitive(BaseModel):
-    """Only when the user asked; restricted asks them to approve."""
+    """Opt in; restricted asks the user."""
 
     model_config = ConfigDict(extra="forbid")
 

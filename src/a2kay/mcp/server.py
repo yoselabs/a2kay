@@ -36,6 +36,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
+from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -84,7 +85,10 @@ def _argument_result(fault: ArgumentFault) -> ToolResult:
     details = {"argument": fault.argument, "tool": fault.tool}
     if fault.unknown:
         return _WIRE.result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
-    return _WIRE.result(InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}", details={"argument": fault.argument}))
+    shape = f"; {SENSITIVE_SHAPE}" if fault.argument.split(".")[0] == _SENSITIVE_PARAM else ""
+    return _WIRE.result(
+        InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}{shape}", details={"argument": fault.argument})
+    )
 
 
 #: Where a rendering rides: the result's ``_meta``, never its structured content.
@@ -286,7 +290,7 @@ def fastmcp_server_from_components(
         if not enforced and desc.mcp_name in _SENSITIVE_VERBS:
             description = _without_sensitivity(description)
         tool = FunctionTool.from_function(wrapped, name=desc.mcp_name, description=description, annotations=annotations, output_schema=None)
-        server.add_tool(tool.model_copy(update={"parameters": _without_null_defaults(tool.parameters)}))
+        server.add_tool(tool.model_copy(update={"parameters": _open_nested(_without_null_defaults(tool.parameters))}))
     server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
@@ -359,12 +363,32 @@ def _without_null_defaults(schema: object) -> object:
     return schema
 
 
+def _open_nested(schema: object) -> object:
+    """``schema`` with the ``"additionalProperties": false`` of every object inside an argument left out (28 bytes each, on
+    ten of them, a2kay-sdz9). The tool's own is kept, and the server still refuses an unknown key: the schema only
+    stops saying so, and a stray key is named by that refusal."""
+
+    def strip(node: object) -> object:
+        if isinstance(node, dict):
+            members = cast("dict[str, object]", node)
+            return {k: strip(v) for k, v in members.items() if not (k == "additionalProperties" and v is False)}
+        if isinstance(node, list):
+            return [strip(v) for v in cast("list[object]", node)]
+        return node
+
+    if not isinstance(schema, dict):
+        return schema
+    members = cast("dict[str, object]", schema)
+    return {k: (strip(v) if k in {"properties", "$defs"} else v) for k, v in members.items()}
+
+
 _NULL: dict[str, str] = {"type": "null"}
 
 
 def _is_implied(key: str, value: object) -> bool:
-    """A schema member that says what its absence says."""
-    return (key == "default" and value is None) or (key == "additionalProperties" and value is True)
+    """A schema member that says what its absence says: a ``null`` default, an open object, a ``false`` default
+    (a boolean left out is false; 16 bytes on each of the eight, a2kay-sdz9)."""
+    return (key == "default" and (value is None or value is False)) or (key == "additionalProperties" and value is True)
 
 
 def _a2kay_version() -> str:

@@ -206,3 +206,22 @@ Feature: Change or delete many entities in one call
       | update | {"ref": "observation/gauge", "force": true, "items": [{"ref": "observation/berth"}]}   | ref      |
       | delete | {"ref": "observation/gauge", "items": [{"ref": "observation/berth"}]}                  | ref      |
       | update | {"version": "v1", "items": [{"ref": "observation/berth"}]}                             | version  |
+
+  @bug:a2kay-sdz9
+  Scenario: With validate_only an update is checked and answered as a real call would, and nothing is written
+    Given the vault's files and commit are noted
+    And the agent has read "observation/gauge"
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/gauge", "version": "$version_read", "fields": {"date": "2026-10-01"}, "validate_only": true}
+      """
+    Then the result field "validate_only" is "true"
+    And the result field "ref" is "observation/gauge"
+    And the vault's files and commit are as they were noted
+    When the agent calls "update" with:
+      """
+      {"validate_only": true, "items": [{"ref": "observation/berth", "force": true, "fields": {"date": "2026-10-02"}}, {"ref": "observation/crane", "force": true, "fields": {"nature": "guessed"}}]}
+      """
+    Then the result field "results.0.validate_only" is "true"
+    And the result field "results.1.code" is "validation_failed"
+    And the vault's files and commit are as they were noted
