@@ -88,8 +88,8 @@ ENV A2KAY_BUILD_COUNT=${A2KAY_BUILD_COUNT} \
 
 # The container's paths, so an operator's `docker exec a2kay a2kay sync` needs no flag.
 # The derived indexes live in the config home (<config>/a2kay/<instance>/): dropping that
-# volume rebuilds them cold and mints a new agent token. The token gate is on unless
-# A2KAY_AUTH=network says otherwise (decision 6).
+# volume rebuilds them cold. The server holds no token: a private network and the
+# login in front of it are the boundary (decision 6).
 ENV A2KAY_VAULT=/data/vault \
     A2KAY_CONFIG_HOME=/data/config \
     HF_HOME=/data/models \

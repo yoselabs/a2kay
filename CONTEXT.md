@@ -381,17 +381,10 @@ or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
 ### CLI endpoint
 The running server's **door for the `a2kay` command**: every verb, operator ones included, on a
-loopback port whose URL the server writes to `cli.url`, opened only by the CLI token
-(`cli.token`, not the agent token). While a server owns the vault, `a2kay <router> <verb>` runs the
+loopback port whose URL the server writes to `cli.url`, opened by no token: Host/Origin protection
+refuses a name or browser origin the server does not answer to. While a server owns the vault, `a2kay <router> <verb>` runs the
 verb there instead of opening the vault, so a CLI write needs no restart. Calls through it are by
 principal `cli`. ADR 0044; spec serve-single-owner.
-
-### auth mode
-**What lets a client through the agent surface**: `token` (the default — every request carries
-the agent token in `X-A2kay-Token`) or `network` (no token; the private network the server sits
-on, and whatever login guards its way in, are the boundary). `network` is set only explicitly
-(`A2KAY_AUTH=network`) and said aloud at start. ADR 0066.
-_Avoid_: "open mode", "no-auth".
 
 ### readiness stage
 **What a starting server is still waiting for** before it can serve: cloning the vault, pulling

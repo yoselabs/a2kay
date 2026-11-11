@@ -81,7 +81,7 @@ modules = [
 modules = [
     "core/owner_lock.py", "core/config_home.py", "core/layout.py", "core/vault_paths.py",
     "owner/*", "bootstrap/install.py", "serve.py",
-    "transport/endpoint.py", "transport/server_token.py", "transport/version.py",
+    "transport/endpoint.py", "transport/agent_surface.py", "transport/version.py",
 ]
 
 [domains.surface]

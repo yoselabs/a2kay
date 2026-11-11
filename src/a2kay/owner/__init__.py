@@ -11,7 +11,7 @@ here exists to make that one process reliable and addressable:
   one place rather than hand-edited.
 
 An entrypoint: the desktop supervisor, above the composition root. The pieces ``serve``
-and the MCP surface also need — the bearer token gating the agent surface, and the build
+and the MCP surface also need — the surface's Host names and bridge headers, and the build
 identity with its version-skew handshake — are transport, in :mod:`a2kay.transport`
-(``server_token``, ``version``), so ``serve`` never imports the supervisor for them.
+(``agent_surface``, ``version``), so ``serve`` never imports the supervisor for them.
 """

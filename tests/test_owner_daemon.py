@@ -3,7 +3,7 @@
 The lifecycle — start timeout, graceful stop, restart budget, backoff, unresponsive —
 is `any_proc.supervise` and tested there. What is a2kay's is tested here: an exit whose
 log names another owner is `conflict` and never respawned, a version skew is `skewed`,
-the serve command pins the vault, and the menu's token and snippet read the layout.
+the serve command pins the vault, and the menu's snippet reads the layout.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ import pytest
 from a2kay.core.layout import VaultLayout
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.daemon import LOG_MAX_BYTES, DaemonState, Health, OwnerDaemon, stage_health
-from a2kay.transport.server_token import resolve_server_token
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,14 +118,12 @@ def test_poll_surfaces_version_skew_without_restarting() -> None:
     assert not proc.terminated
 
 
-def test_token_and_snippet_read_the_injected_layout(tmp_path: Path) -> None:
-    # The menu's "Copy token" / "Copy snippet" talk only to the supervisor; both read
-    # the daemon's own layout (injected here so no real ~/.config is touched).
+def test_the_snippet_reads_the_daemons_address(tmp_path: Path) -> None:
+    # The menu's "Copy snippet" talks only to the supervisor (layout injected: no real ~/.config).
     layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path / "config")
     d = OwnerDaemon(instance="default", port=8000, layout=layout, spawn=FakeProc, probe=ScriptedProbe(Health("up")))
-    assert d.token() == resolve_server_token(layout)
     snippet = json.loads(d.attach_snippet())
-    assert snippet["mcpServers"]["a2kay"]["headers"]["X-A2kay-Token"] == d.token()
+    assert "headers" not in snippet["mcpServers"]["a2kay"]
     assert snippet["mcpServers"]["a2kay"]["url"] == "http://127.0.0.1:8000/mcp/"
 
 

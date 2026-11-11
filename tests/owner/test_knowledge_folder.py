@@ -14,8 +14,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _set_up(root: Path, *, clone: str | None = None, token: str | None = None) -> list[str]:
-    return set_up(root, instance="default", url="http://127.0.0.1:8000/mcp/", token=token or "t0k", remote=False, clone=clone)
+def _set_up(root: Path, *, clone: str | None = None, url: str = "http://127.0.0.1:8000/mcp/") -> list[str]:
+    return set_up(root, instance="default", url=url, remote=False, clone=clone)
 
 
 def _git(*args: str, cwd: Path) -> None:
@@ -65,9 +65,8 @@ def test_a_claude_md_the_owner_has_gets_the_region_and_stays_a_file(tmp_path: Pa
 def test_an_existing_server_entry_is_not_rewritten(tmp_path: Path) -> None:
     root = tmp_path / "Knowledge"
     _set_up(root)
-    assert ".mcp.json: kept" in _set_up(root, token="rotated")
-    assert "rotated" not in (root / ".mcp.json").read_text(encoding="utf-8")
-    assert (root / ".mcp.json").stat().st_mode & 0o777 == 0o600
+    assert ".mcp.json: kept" in _set_up(root, url="http://127.0.0.1:9999/mcp/")
+    assert "9999" not in (root / ".mcp.json").read_text(encoding="utf-8")
 
 
 def test_user_settings_need_a_vault_on_this_machine(tmp_path: Path) -> None:
@@ -76,7 +75,6 @@ def test_user_settings_need_a_vault_on_this_machine(tmp_path: Path) -> None:
             tmp_path / "Knowledge",
             instance="default",
             url="https://kay.example.org/mcp/",
-            token="t",
             remote=True,
             user_settings=tmp_path / "s.json",
         )
@@ -99,7 +97,7 @@ def test_the_vault_guard_hook_is_added_once_beside_the_owners_hooks(tmp_path: Pa
     (root / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [own]}}), encoding="utf-8")
 
     for _ in range(2):
-        set_up(root, instance="kay-demo", url="http://127.0.0.1:8000/mcp/", token="t", remote=False)
+        set_up(root, instance="kay-demo", url="http://127.0.0.1:8000/mcp/", remote=False)
 
     entries = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     assert entries[0] == own

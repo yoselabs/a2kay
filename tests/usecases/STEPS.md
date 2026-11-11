@@ -104,7 +104,7 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
     (the CLI decides from `cli.url` before it takes the owner lock, so this process's own lock
     does not let it through), and `a2kay sync` waits on the server.
   - `the vault is served over HTTP` is `a2kay serve --transport http --port $PORT` as a child
-    process, ready once its `/healthz` says so; sessions then connect over HTTP with the token.
+    process, ready once its `/healthz` says so; sessions then connect over HTTP.
     `over HTTP from this process` runs the same HTTP server on a thread here, until it is ready
     (or refused, or held by a blocker such as the conflict lock); `, paused at its "<stage>"
     stage` holds it at that readiness stage's first progress, and `the server resumes` lets it
@@ -150,7 +150,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{server_event}` | `stops`, `starts`, `resumes`, `stops answering`, `process dies`, `process exits because another owner holds the vault` |
 | `{checks}` | `once`, `every second for <n> seconds` |
 | `{lease}` | `lease "<token>"`, `the lease the last run of "<name>" returned` |
-| `{credential}` | `the token`, `no token`; either may end ` as host "<host>"` |
 | `{task}` | `push`, `sync`, `file watcher` |
 | `{when}` | `once`, `<n> seconds after the last commit`, `after failing for <n> hours` |
 | `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server status`, `server log` (what the HTTP server printed since it started), `server start count`, `job "<name>" run count`, `fake "<program>" log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
@@ -209,8 +208,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner deletes the search index and keeps the embed cache` | implemented | stops the server and removes `search.sqlite` (and its WAL files); `embed-cache.sqlite` stays |
 | `the embed cache is emptied` | implemented | stops the server and removes `embed-cache.sqlite` |
 | `the graph index still holds "{key}" as a name of "{ref}"` | implemented | stops the server and writes one `node_key` row into the graph index by hand, as an older build's key rule left it |
-| `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, token, trust, history status, audit log |
-| `the owner notes the agent token` | implemented | runs `a2kay token` and remembers what it printed |
+| `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, trust, history status, audit log |
 | `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |
 | `the vault is copied aside` | implemented | a backup of the whole vault folder, `.git` included, in the scenario's folder |
 | `the vault is replaced by the copy made aside` | implemented | stops the server and swaps the vault's contents for that copy (the folder itself stays); the config home is left as it is, so the indexes are newer than the files. `the vault's files, not its git history, are replaced by ...` leaves `.git` as it is |
@@ -253,7 +251,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the rerank warm-up finishes` | implemented | lets a held reranker load go, then waits until the warm-up has loaded both rerankers and the embedder, or failed |
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |
-| `a caller reaches the server with {credential}` | implemented | one MCP `initialize` to the HTTP server's URL with or without the agent token, and the `Host` header it names (the URL's own when it names none); the status is the `server status` |
+| `a caller reaches the server` / `... as host "{host}"` | implemented | one MCP `initialize` to the HTTP server's URL, with no token, and the `Host` header it names (`$PORT` allowed) |
+| `a caller reaches the CLI endpoint` / `... as host "{host}"` / `... from origin "{origin}"` | implemented | one MCP `initialize` to the URL in `cli.url`, with the `Host` or browser `Origin` it names; the status is read by `the server status is` |
 | `the owner's browser asks for "{verb}" over the server's API:` | implemented | one POST of the JSON docstring to `/api/<verb>` on the HTTP server (`verb` is a spoke name such as `entity_read`); the status is the `server status`, the JSON body the `result` |
 | `the owner's browser opens "{path}"` | implemented | one GET of `path` on the HTTP server, redirects not followed; the status is the `server status`; the body, content type and `Location` are kept for the `page` steps |
 | `the page says "{text}"` / `the page does not say "{text}"` | implemented | the body of the last page the owner's browser opened contains (or lacks) the text |
@@ -290,7 +289,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
 | `the vault's files and commit are as they were noted` | implemented | every vault file's content hash and `HEAD` equal what `are noted` remembered |
-| `the agent token is not the one the owner noted` | implemented | `a2kay token` prints a token that is not empty and not the noted one |
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |
 | `the last {n:d} commits name different sessions` | implemented | single use: the `A2kay-Session` trailers of the last `n` commits are present and distinct |

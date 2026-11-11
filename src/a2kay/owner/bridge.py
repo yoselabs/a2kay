@@ -2,7 +2,7 @@
 
 Claude Desktop's Chat tab speaks MCP over stdio to a program it starts; it cannot reach an HTTP
 address. ``a2kay bridge`` is that program: it serves stdio and forwards every request to the one
-long-lived server with the instance's token, so the client sees the server's own tools. It opens
+long-lived server, so the client sees the server's own tools. It opens
 no vault and takes no lock, so every Desktop window and every session may run its own copy.
 
 When the server is down the bridge asks launchd to start the login item and waits for it, so a
@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.owner import login_item
+from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.endpoint import connect
-from a2kay.transport.server_token import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER, SERVER_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,11 +65,11 @@ def ensure_up(
     return False
 
 
-def answers(url: str, token: str) -> bool:
-    """Whether a server answers an MCP handshake at ``url`` with ``token``."""
+def answers(url: str) -> bool:
+    """Whether a server answers an MCP handshake at ``url``."""
 
     async def handshake() -> None:
-        async with connect(url, headers={SERVER_TOKEN_HEADER: token}):
+        async with connect(url):
             pass
 
     try:
@@ -99,14 +99,14 @@ class ServerUnreachableError(RuntimeError):
     """The bridge could not reach the server, and says what starts it."""
 
 
-def run(*, url: str, token: str, instance: str, wait: float = DEFAULT_WAIT) -> None:
+def run(*, url: str, instance: str, wait: float = DEFAULT_WAIT) -> None:
     """Serve stdio, relaying to the server at ``url``.
 
     Raises :class:`ServerUnreachableError`, its message naming the fix, when the server does not
     answer; the caller prints it to stderr, because stdout is the MCP channel.
     """
     up = ensure_up(
-        probe=lambda: answers(url, token),
+        probe=lambda: answers(url),
         loaded=lambda: login_item_loaded(instance),
         start=lambda: start_login_item(instance),
         wait=wait,
@@ -121,10 +121,10 @@ def run(*, url: str, token: str, instance: str, wait: float = DEFAULT_WAIT) -> N
             )
         raise ServerUnreachableError(msg)
 
-    build_proxy(url, token).run(transport="stdio", show_banner=False)
+    build_proxy(url).run(transport="stdio", show_banner=False)
 
 
-def build_proxy(url: str, token: str, *, session: str | None = None, wait: float = CALL_WAIT) -> FastMCPProxy:
+def build_proxy(url: str, *, session: str | None = None, wait: float = CALL_WAIT) -> FastMCPProxy:
     """The stdio-facing proxy (shelf ``mcp-bridge``): every request goes to ``url`` as one
     session of one client.
 
@@ -141,7 +141,7 @@ def build_proxy(url: str, token: str, *, session: str | None = None, wait: float
     session = session or uuid.uuid4().hex[:12]
 
     def headers() -> dict[str, str]:
-        sent = {SERVER_TOKEN_HEADER: token, BRIDGE_SESSION_HEADER: session}
+        sent = {BRIDGE_SESSION_HEADER: session}
         if (name := downstream_client_name()) is not None:
             sent[BRIDGE_CLIENT_HEADER] = name
         return sent

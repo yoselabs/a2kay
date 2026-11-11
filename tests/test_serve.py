@@ -33,7 +33,6 @@ from a2kay.serve import (
 from a2kay.services.discovery import connect_pitch
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.response_once import ResponseOnceMiddleware
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -181,9 +180,8 @@ def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, c
     Asserted for both ways a session can be gone: a clean answer and an empty error log."""
     import httpx  # noqa: PLC0415 — test-only transport
 
-    token = "tkn"
-    app = build_agent_http_app(FastMCP("probe"), token)
-    headers = {**_JSON_HEADERS, SERVER_TOKEN_HEADER: token}
+    app = build_agent_http_app(FastMCP("probe"))
+    headers = _JSON_HEADERS
     initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
     logger = logging.getLogger("mcp.server.streamable_http")
     saved = list(logger.filters)
@@ -192,7 +190,7 @@ def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, c
         async with serve_mcp(app) as url, httpx.AsyncClient() as http:
             opened = await http.post(url, headers=headers, json=_INITIALIZE)
             session = {"mcp-session-id": opened.headers["mcp-session-id"], "mcp-protocol-version": "2025-06-18"}
-            manager = app._app._app.routes[0].app.session_manager
+            manager = app._app.routes[0].app.session_manager
             transport = manager._server_instances[session["mcp-session-id"]]
             if close_how == "stream-closed-mid-request":
                 await transport._read_stream_writer.aclose()

@@ -236,15 +236,6 @@ def _file_state(agent: Agent, place: str, path: str, state: str) -> None:
         target.write_text(_LFS_POINTER.format(oid="0" * 64, size=size), encoding="utf-8")
 
 
-@given("the owner notes the agent token")
-@when("the owner notes the agent token")
-def _note_token(agent: Agent) -> None:
-    run_owner(agent, "a2kay token")
-    assert agent.output is not None
-    assert agent.output[2] == 0, agent.output
-    agent.extra["noted token"] = agent.output[0].strip()
-
-
 @given("the config home is deleted")
 @when("the config home is deleted")
 def _config_home_deleted(agent: Agent) -> None:
@@ -309,14 +300,6 @@ def _replace_vault(agent: Agent, files: str | None) -> None:
 
 
 # --- what the owner sees ----------------------------------------------------------------
-
-
-@then("the agent token is not the one the owner noted")
-def _token_changed(agent: Agent) -> None:
-    noted = agent.extra["noted token"]
-    run_owner(agent, "a2kay token")
-    assert agent.output is not None
-    assert agent.output[0].strip() not in {"", noted}, agent.output
 
 
 @then(parsers.re(r"the " + _PLACE + r' (?P<holds>holds no|holds) "(?P<glob>[^"]+)"'))

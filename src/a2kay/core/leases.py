@@ -51,8 +51,7 @@ class LeaseRegistry:
     a2kay's principal minted into it.
 
     One registry per ``serve`` process. Never serialized; dropping the process drops every
-    lease. Resolution is a constant-time scan (same secret and threat model as the
-    agent-surface token, ``transport/server_token.py``).
+    lease. Resolution is a constant-time scan.
     """
 
     def __init__(self) -> None:

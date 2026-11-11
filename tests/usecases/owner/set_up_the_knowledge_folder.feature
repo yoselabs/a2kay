@@ -17,7 +17,7 @@ Feature: Set up the knowledge folder
     And the home file "Knowledge/AGENTS.md" contains "Vault/"
     And the home file "Knowledge/AGENTS.md" contains "Import/"
     And the home file "Knowledge/CLAUDE.md" contains "Vault/"
-    And the home file "Knowledge/.mcp.json" contains "X-A2kay-Token"
+    And the home file "Knowledge/.mcp.json" does not contain "Token"
 
   Scenario: Running it again keeps what the owner wrote and refreshes only the managed region
     Given the owner runs "a2kay knowledge ~/Knowledge"
@@ -34,22 +34,16 @@ Feature: Set up the knowledge folder
     And the home file "Knowledge/AGENTS.md" contains "My own rule: ask before deleting."
     And the home file "Knowledge/AGENTS.md" contains "Vault/"
     And the home file "Knowledge/.mcp.json" contains "other.example.org"
-    And the home file "Knowledge/.mcp.json" contains "X-A2kay-Token"
+    And the home file "Knowledge/.mcp.json" does not contain "Token"
 
   Scenario: A remote server gets the same folder without a vault
-    When the owner runs "a2kay knowledge ~/Knowledge --server https://kay.example.org/mcp/ --token remote-secret"
+    When the owner runs "a2kay knowledge ~/Knowledge --server https://kay.example.org/mcp/"
     Then the exit code is "0"
     And the home holds "Knowledge/Import"
     And the home holds "Knowledge/AGENTS.md"
     And the home holds no "Knowledge/Vault"
     And the home file "Knowledge/.mcp.json" contains "https://kay.example.org/mcp/"
-    And the home file "Knowledge/.mcp.json" contains "remote-secret"
-
-  Scenario: A server address without its token is refused
-    When the owner runs "a2kay knowledge ~/Knowledge --server https://kay.example.org/mcp/"
-    Then the exit code is "1"
-    And the output contains "--token"
-    And the home holds no "Knowledge"
+    And the home file "Knowledge/.mcp.json" does not contain "headers"
 
   # Claude Code: a Read deny also blocks Edit and Write on the path; deny rules merge into the sandbox, and
   # `sandbox.filesystem.denyRead/denyWrite` hold at the OS level for every shell command. `//path` is absolute.
@@ -80,7 +74,7 @@ Feature: Set up the knowledge folder
     And the home file "Knowledge/.claude/settings.json" contains "Knowledge/Vault/**)"
 
   Scenario: A folder for a remote server has no vault here, so nothing is denied
-    When the owner runs "a2kay knowledge ~/Knowledge --server https://kay.example.org/mcp/ --token remote-secret"
+    When the owner runs "a2kay knowledge ~/Knowledge --server https://kay.example.org/mcp/"
     Then the home holds no "Knowledge/.claude/settings.json"
 
   Scenario: Sessions opened anywhere else are covered when the owner asks for the user settings too
