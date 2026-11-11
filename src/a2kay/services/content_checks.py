@@ -323,7 +323,32 @@ def entity_findings(
     out.extend(_ambiguous_name_findings(entity, schema, names, held))
     out.extend(_unmatched_speaker_findings(entity, schema))
     out.extend(excerpt_advice(entity, schema, names))
+    out.extend(_circular_evidence(entity, names))
     return out
+
+
+#: Strengths that claim more than someone's say-so; an observation resting on its own research's doc cannot back them.
+_STRONG = frozenset({"documented", "measured"})
+
+
+def _circular_evidence(entity: Entity, names: NameIndex | None) -> list[Finding]:
+    """``circular_evidence``: an observation at ``documented`` or ``measured`` whose only ``derived_from`` is a doc
+    filed under the observation's own parent research. The doc is the same work in other words, so the strength
+    is the author's, not the record's. A source, a conversation, or a doc elsewhere is outside work and does not trigger."""
+    sources = link_anchors(entity.fields.get("derived_from"))
+    if names is None or entity.type != "observation" or entity.parent is None or len(sources) != 1:
+        return []
+    if entity.fields.get("strength") not in _STRONG:
+        return []
+    (anchor,) = sources
+    doc = names.entity(anchor)
+    if doc is None or doc.type != "doc" or doc.parent is None or doc.parent.anchor != entity.parent.anchor:
+        return []
+    reason = (
+        f"{anchor}: the only record, and it sits under the same research; strength {entity.fields['strength']} "
+        "needs a record from outside it (a source, a conversation), or say `reported`"
+    )
+    return [Finding("circular_evidence", reason, field="derived_from", facts={"record": anchor})]
 
 
 #: How many unreadable lines one finding names; the rest are counted.

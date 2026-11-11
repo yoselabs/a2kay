@@ -606,7 +606,7 @@ class VaultEntityStore:
         """Refuse a document its kind or a content rule blocks; a list item is also held to the item fields
         of the list it sits in. The label rule reads the linked entities' names from this store."""
         above = self._entity_above(parent) if type_ == ITEM_KIND else None
-        entity = unwritten(type_, doc, self._ontology.schemas)
+        entity = unwritten(type_, doc, self._ontology.schemas, parent)
         return refuse_blocked(
             self._validation.validate_entity(entity, parent=above, names=_StoredNames(self, self._graph), held=held, writing=True)
         )

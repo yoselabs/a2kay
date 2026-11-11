@@ -108,6 +108,8 @@ CheckName = Literal[
     # An excerpt's record has text to point at and the entity names no passage of it; a quote the text lacks (ADR 0065). Advice.
     "excerpt_missing",
     "quote_not_found",
+    # An observation above `reported` whose only record is a doc under its own research: the claim vouches for itself. Advice.
+    "circular_evidence",
     # A field a kind recommends while a condition holds is not there (ADR 0065): advice.
     "thread_missing",
     # The reason the format 7 migration stamped on a judgement that predates provenance fields (ADR 0065): its own count. Info.
