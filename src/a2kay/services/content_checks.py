@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from any_markdown import ATX_HEADING_RE, Markdown
@@ -45,7 +46,6 @@ from a2kay.services.findings import Finding
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping, Sequence
-    from pathlib import Path
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import CheckName, EntityType, NoveltySpec
@@ -101,6 +101,11 @@ class NameIndex(Protocol):
 
     def entity(self, ref: str) -> Entity | None: ...
 
+    @property
+    def vault(self) -> Path | None:
+        """The vault's root, so a local path inside it is not outside it; ``None`` when unknown (every local path is then outside)."""
+        ...
+
     def holders(self, name: str) -> set[str]: ...
 
     def first_name_holders(self, first_name: str) -> dict[str, str]:
@@ -115,7 +120,14 @@ class NameIndex(Protocol):
 class EntityNames:
     """A :class:`NameIndex` over entities already read: the doctor's, over the files it walked."""
 
-    def __init__(self, entities: Sequence[Entity], schemas: Mapping[str, EntityType], folders: Mapping[str, Path] | None = None) -> None:
+    def __init__(
+        self,
+        entities: Sequence[Entity],
+        schemas: Mapping[str, EntityType],
+        folders: Mapping[str, Path] | None = None,
+        vault: Path | None = None,
+    ) -> None:
+        self.vault = vault
         self._by_ref = {short_ref(e): e for e in entities}
         self._folders = folders or {}
         self._owner: dict[str, set[str]] = {}
@@ -324,6 +336,38 @@ def entity_findings(
     out.extend(_unmatched_speaker_findings(entity, schema))
     out.extend(excerpt_advice(entity, schema, names))
     out.extend(_circular_evidence(entity, names))
+    out.extend(_local_path_findings(entity, names))
+    return out
+
+
+#: A home-relative (``~/…``), POSIX user-directory (``/Users/…``, ``/home/…``) or Windows drive (``C:\…``) path in prose.
+#: A word character, ``/`` or ``:`` before it means it is the tail of a URL or a longer path, not a path of its own.
+_LOCAL_PATH = re.compile(r"(?<![\w/:.~])(?:~/|/(?:Users|home)/|[A-Za-z]:\\)[^\s)\]>\"'`]+")
+
+
+def local_paths(text: str) -> list[str]:
+    """Each local file path ``text`` names in prose (a code span or fenced block is never read), trailing punctuation dropped."""
+    doc = Markdown(text)
+    found = (m for m in _LOCAL_PATH.finditer(text) if not doc.is_code(m.start()))
+    return list(dict.fromkeys(m.group(0).rstrip(".,;:!?") for m in found))
+
+
+def _inside(path: str, vault: Path) -> bool:
+    expanded = Path(path).expanduser()
+    return expanded == vault or vault in expanded.parents
+
+
+def _local_path_findings(entity: Entity, names: NameIndex | None) -> list[Finding]:
+    """``local_path_outside_vault``: the body or a text field names a file on the writer's machine outside the
+    vault (``~/Documents/Agents/Claude/x.md``). It may never have migrated, and no reader can follow it. Warn, never refuse."""
+    vault = names.vault if names is not None else None
+    places = {"body": entity.body, **{k: v for k, v in entity.fields.items() if isinstance(v, str)}}
+    out: list[Finding] = []
+    for where, text in places.items():
+        for path in local_paths(text):
+            if vault is None or not _inside(path, vault):
+                reason = f"{where}: {path} is a file on this machine outside the vault; file it as an entity"
+                out.append(Finding("local_path_outside_vault", reason, field=where, facts={"path": path}))
     return out
 
 

@@ -590,7 +590,7 @@ class GraphRouter(verb.Router):
             read.append(entity)
             folders[short_ref(entity)] = attachments_dir(self._vault / rel)
         sits_in = {str(e.ref): e for e in read}
-        names = EntityNames(read, schemas, folders)  # the label rule reads the files walked, as a write reads the store
+        names = EntityNames(read, schemas, folders, self._vault)  # the label rule reads the files walked, as a write reads the store
         missing: dict[str, dict[str, int]] = {}
         for entity in read:
             result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)), names=names)

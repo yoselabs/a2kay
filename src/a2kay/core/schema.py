@@ -110,6 +110,8 @@ CheckName = Literal[
     "quote_not_found",
     # An observation above `reported` whose only record is a doc under its own research: the claim vouches for itself. Advice.
     "circular_evidence",
+    # A body or a text field names a file on this machine outside the vault: the reader cannot follow it. Advice.
+    "local_path_outside_vault",
     # A field a kind recommends while a condition holds is not there (ADR 0065): advice.
     "thread_missing",
     # The reason the format 7 migration stamped on a judgement that predates provenance fields (ADR 0065): its own count. Info.

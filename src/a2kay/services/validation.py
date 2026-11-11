@@ -158,6 +158,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "quote_not_found": "warn",
     # Only record is a doc under the observation's own research, strength above reported (a2kay-ba8o.16): advice.
     "circular_evidence": "warn",
+    # A body or text field naming a file on the writer's machine outside the vault (a2kay-ba8o.22): advice, never a refusal.
+    "local_path_outside_vault": "warn",
     # A call or meeting without the chat it was in (ADR 0065): a thread is optional for it, so the old ones are a counted
     # work-down list, as is a thread written `unknown` (ADR 0072). A chat or an email without one is `required_field`.
     "thread_missing": "info",
