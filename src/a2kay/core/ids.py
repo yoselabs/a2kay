@@ -11,6 +11,8 @@ import re
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
+from partial_time import interval
+
 from a2kay.core.slug import word_slugify
 
 if TYPE_CHECKING:
@@ -87,6 +89,12 @@ def _real(text: str, form: str) -> bool:
     return True
 
 
+def _partial_start(text: str) -> datetime | None:
+    """The first instant of a partial time (``2025``, ``2025-04``): what places it, since only a whole date has a month."""
+    span = interval(text)
+    return span[0] if span is not None else None
+
+
 def _moment(value: object) -> datetime | None:
     if isinstance(value, datetime):
         return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
@@ -96,7 +104,9 @@ def _moment(value: object) -> datetime | None:
         try:
             parsed = datetime.fromisoformat(value.strip())
         except ValueError:
-            return None
+            parsed = _partial_start(value.strip())
+            if parsed is None:
+                return None
         return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
     return None
 
