@@ -74,6 +74,7 @@ WORK_DOWN = frozenset(
     {
         "shadowed_name",
         "source_lost",
+        "source_unpicked",
         "provenance_predates",
         "job_kinds_missing",
         "broken_ref",

@@ -151,6 +151,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "near_duplicate": "warn",
     # An entity that says its source is lost (ADR 0062): listed by the doctor as a count to work down. Info.
     "source_lost": "info",
+    "source_unpicked": "info",  # a source_lost naming candidate records: pick one into derived_from (a2kay-6x01.30)
     # A cited transcript or written projection with no excerpt, and a quote its text lacks (ADR 0065): advice; never a refusal.
     # The write refuses a new gap on a conversation (`no_excerpt` is the escape); the old ones are a counted work-down list (ADR 0072).
     "excerpt_missing": "info",

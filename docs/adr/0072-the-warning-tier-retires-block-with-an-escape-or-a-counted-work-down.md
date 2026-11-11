@@ -26,7 +26,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    named field, never free text where a closed set will do). *work-down*: data from before the rule; a counted `info` row
    in the doctor's `summary`, worked down by an agent step, never a failing exit and never a refusal of someone else's write.
 2. **The doctor does not fail on a work-down code; every other warn or block still fails it.** `cli.render.WORK_DOWN`
-   is the explicit set that exits 0: shadowed_name, source_lost, provenance_predates, job_kinds_missing, broken_ref,
+   is the explicit set that exits 0: shadowed_name, source_lost, source_unpicked, provenance_predates, job_kinds_missing, broken_ref,
    waiting_link, unbound_link, duplicate_body, thread_missing, excerpt_missing, unresolved_deictic (the codes the table below decides as work-down, normalize or
    removed; a test pins the set to the table). A broken reference still fails as before. `info` never fails. Every code
    whose tier is open stays strict (a warn fails) until the owner's verdict lands in the table; relaxing the exit for it
@@ -52,6 +52,7 @@ say "I checked", recorded, not saying nothing. Old data is a different axis: it 
    | duplicate_alias | block / block | block | pick another name |
    | **shadowed_name** | **block at write / info** | **confirm at write, work-down in the doctor** | **`shadows: [name]` on the entity** |
    | source_lost | info / info | work-down | the reason is the entity's own statement |
+   | source_unpicked | info / info | work-down | a `source_lost` that names candidate records: pick one into `derived_from` |
    | provenance_predates | info / info | work-down | the migration's stamp; replace it with a record or a reason |
    | job_kinds_missing | info / info | work-down | register the kind |
    | type_coerce | doctor only, warn | block + work-down | fix the value; a write that sends one is `wrong_type` |
