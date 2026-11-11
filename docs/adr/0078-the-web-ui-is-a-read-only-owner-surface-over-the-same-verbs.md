@@ -47,10 +47,13 @@ and newly added entities.
   - *Transport*: no browser-facing HTTP surface exists, only `/healthz` and the MCP endpoints, and `api` is gated by
     a job lease token. A local HTTP surface over the `api` read verbs comes before any view (item 7: no token).
   Each gap is a verb or transport ticket ahead of its view.
-6. **The frontend is a static bundle with no build step.** Plain ES modules, one HTML page, one script and one
-   stylesheet in `src/a2kay/ui/`, no dependency and no bundler; the browser loads the files as they are. The server
+6. **The frontend is a static bundle with no build step.** Plain ES modules, one HTML page and a few scripts and one
+   stylesheet in `src/a2kay/ui/`, no bundler in the repo; the browser loads the files as they are. The server
    serves them at `/ui/`, and the page reads through `/api/<verb>`. A page's text (bodies, titles, fields) is always
-   built as text nodes, never as HTML. A framework is revisited only if a view needs one.
+   built as text nodes, never as HTML. A framework is revisited only if a view needs one. One exception (2026-11-11):
+   a library that does a job the UI must not hand-roll may be vendored as a single pinned file, built once from its
+   release with the recipe in the file's header, and used only so the page still builds text nodes. The first is
+   `markdown-it` (its tokens, never its HTML output) for the Markdown of a body.
 7. **The UI and its API carry no authentication.** The owner decided (2026-11-10) that the UI asks for no token and
    the API does no Host or Origin check. Both are read-only. Who may reach them is the deployment's call: run a2kay
    on a local address, or behind the operator's own reverse proxy (nginx, Traefik), which protects it. Securing the
@@ -58,3 +61,4 @@ and newly added entities.
 
 ## History
 - 2026-11-09 — decided by the owner in a grill: own light web UI, served by the server, read-only first, owner only and local, Obsidian compatible but not bundled.
+- 2026-11-11 — item 6: the owner allowed a vendored library for Markdown (hand-rolling it was an option, not a requirement); the page still builds text nodes from tokens. The views to build next are the epic `a2kay-d824`.

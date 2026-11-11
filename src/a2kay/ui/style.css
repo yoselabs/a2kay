@@ -28,7 +28,22 @@ h2 { margin: 28px 0 8px; font-size: 1.05rem; color: var(--muted); font-weight: 6
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 dt { color: var(--muted); }
 dd { margin: 0; }
-.body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.body { overflow-wrap: anywhere; }
+.body > :first-child { margin-top: 0; }
+.body h1, .body h2, .body h3, .body h4, .body h5, .body h6 { margin: 1.3em 0 .4em; color: var(--fg); line-height: 1.3; }
+.body h1 { font-size: 1.35rem; } .body h2 { font-size: 1.2rem; } .body h3 { font-size: 1.08rem; } .body h4, .body h5, .body h6 { font-size: 1rem; }
+.body p { margin: .6em 0; }
+.body ul, .body ol { margin: .5em 0; padding-left: 1.5em; }
+.body li input[type=checkbox] { width: auto; margin: 0 .5em 0 -1.2em; vertical-align: middle; }
+.body li:has(> input[type=checkbox]) { list-style: none; }
+.body blockquote { margin: .7em 0; padding: 0 0 0 14px; border-left: 3px solid var(--line); color: var(--muted); }
+.body code { padding: 1px 5px; font: .88em ui-monospace, monospace; background: var(--chip); border-radius: 4px; }
+.body pre { margin: .7em 0; padding: 10px 12px; overflow-x: auto; background: var(--chip); border-radius: 6px; }
+.body pre code { padding: 0; background: none; }
+.body table { border-collapse: collapse; margin: .7em 0; display: block; overflow-x: auto; }
+.body th, .body td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; }
+.body th { background: var(--chip); }
+.body hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
 ul.rows { list-style: none; padding: 0; margin: 0; }
 ul.rows li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 .chip { display: inline-block; padding: 0 8px; margin-left: 6px; font-size: .8rem; color: var(--muted); background: var(--chip); border-radius: 10px; }
