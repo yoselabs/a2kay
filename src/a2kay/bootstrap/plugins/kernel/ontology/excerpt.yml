@@ -3,10 +3,10 @@ storage: inline
 key: record
 when_to_use: >-
   The passage of one cited record a judgement or an observation rests on: where in it (`at`) and
-  its words (`quote`). The record is one of the entity's `derived_from`.
+  its words (`quote`). The record is one of the entity's `derived_from`, `evidence` or `counter_evidence`.
 fields:
   - name: record
-    type: link[any]  # one of the entity's `derived_from`, which has the kinds
+    type: link[any]  # one of the entity's `derived_from`, `evidence` or `counter_evidence`, which have the kinds
     required: true
   # A recording `1:02:33` or `4:07`, a message `#12`, a page `p.3`.
   - name: at

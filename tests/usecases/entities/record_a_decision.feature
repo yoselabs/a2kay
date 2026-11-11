@@ -560,6 +560,48 @@ Feature: Record a decision and link it to what it chose
       | assessment  | "confidence": "low"          |
       | option      | "status": "proposed"         |
 
+  Scenario: An assessment quotes a record it rests on as evidence or counter-evidence, and the quote is checked against it
+    Given a local file "pegel-call.transcript.md" containing:
+      """
+      [00:04] S2: Pegel drei zeigt vierzig Zentimeter zu hoch.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "pegel-call.transcript.md", "role": "transcript"}}
+      """
+    And a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "assessment", "title": "Gauge 3 reads high", "parent": "project/7", "fields": {"evidence": ["conversation/2026-10-09_09-00-00Z"], "counter_evidence": ["source/tide-log"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04", "quote": "Pegel drei zeigt vierzig Zentimeter zu hoch.", "lang": "de"}, {"record": "source/tide-log", "quote": "gauge 3"}]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "assessment/"
+    And the result field "warnings" does not contain "quote_not_found"
+    And the result field "warnings" does not contain "excerpt_missing"
+    When the agent calls "create" with:
+      """
+      {"type": "assessment", "title": "Gauge 4 reads high", "parent": "project/7", "fields": {"evidence": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "quote": "Gauge four reads high."}]}, "body": "Notes.\n"}
+      """
+    Then the result field "warnings" contains "quote_not_found: conversation/2026-10-09_09-00-00Z"
+
+  Scenario: Evidence is not demanded an excerpt: only a record the entity was stated in is
+    Given a local file "pegel-call.transcript.md" containing:
+      """
+      [00:04] S2: Pegel drei zeigt vierzig Zentimeter zu hoch.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "pegel-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "assessment", "title": "Gauge 3 reads high", "parent": "project/7", "fields": {"evidence": ["conversation/2026-10-09_09-00-00Z"]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "assessment/"
+    And the result field "warnings" does not contain "excerpt_missing"
+
   Scenario Outline: An excerpt position that reads as no known form is refused, and the right forms are written
     Given a source "Tide log" with:
       """

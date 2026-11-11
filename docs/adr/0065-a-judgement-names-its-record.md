@@ -90,3 +90,4 @@ real cause, which may be the ontology, the API or the instructions, and is often
   replace it by update. Nothing prevents an agent writing a statement the owner did not make. A tool run is a
   `source` with `trust: low` and no author (the query in `title`, the tool in `origin`); agents and jobs are strings,
   never entities. No new field and no migration. ADR 0062 stands as written (observation is still exactly one of the two).
+- 2026-11-11: an excerpt's `record` may also be one of the entity's `evidence` or `counter_evidence`, quotable but never owed an excerpt ([[0081-a-claim-is-an-assessment-under-a-research-a-quote-carries-its-language]] item 5).
