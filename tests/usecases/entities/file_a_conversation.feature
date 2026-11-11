@@ -597,7 +597,7 @@ Feature: File a conversation and link the project it was about
     And the refusal field "message" contains "set its projects field"
     When the agent calls "create" with:
       """
-      {"items": [{"type": "conversation", "title": "Harbor sync", "parent": "project/7", "body": "Notes.\n"}]}
+      {"items": [{"type": "conversation", "title": "Harbor sync", "parent": "project/7", "fields": {"started_at": "2026-10-06T11:00:00Z"}, "body": "Notes.\n"}]}
       """
     Then the result field "results.0.code" is "child_type_not_permitted"
     And the result field "results.0.message" contains "set its projects field"
