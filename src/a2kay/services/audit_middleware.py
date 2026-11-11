@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, is_read_verb, stamp_trace
 from a2kay.services.audit_store import AuditEntry, AuditStore
-from a2kay.transport.server_token import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
+from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:

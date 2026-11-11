@@ -7,6 +7,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, cast
 
+from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.typed_errors import (
     GitError,
     NotAVaultError,
@@ -26,11 +27,14 @@ ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offlin
 
 #: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
 #: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
+#: How long `a2kay status` waits for the server's MCP handshake. Unbounded, a server that accepts the
+#: connection and never answers (held at a startup stage, wedged) hung status, and a test run, forever.
+STATUS_PROBE_TIMEOUT_S = 10.0
+
 OWN_COMMANDS: dict[str, str] = {
     "init": "Make the folder a vault.",
     "migrate": "Bring an older vault's a2kay files up to date with this version.",
     "serve": "Serve the vault to MCP clients.",
-    "token": "Print the agent token a client sends to the shared server.",
     "bridge": "Relay MCP between stdio and the running server, for clients that only start programs.",
     "snippet": "Print the .mcp.json entry that attaches a client to the shared server.",
     "status": "Report whether the shared server is up, its version, and the vault history's state.",
@@ -51,7 +55,7 @@ _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
 def _subcommand(argv: list[str]) -> str | None:
     """The CLI subcommand — the first token that is neither a flag nor a flag's value.
 
-    ``serve`` / ``token`` / ``status`` / ``snippet`` are handled here natively (all but
+    ``serve`` / ``status`` / ``snippet`` are handled here natively (all but
     ``serve`` open no store); every other command is a router verb, dispatched to the
     native verb CLI (:func:`a2kay.cli.verbs.main`).
     """
@@ -97,7 +101,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="a2kay serve", description=OWN_COMMANDS["serve"])
     parser.add_argument("--transport", default="stdio", choices=["stdio", "http"], help="stdio (one client) or http (the shared server)")
     parser.add_argument("--host", default="127.0.0.1", help="http: the address to bind")
-    parser.add_argument("--port", type=int, default=8000, help="http: the port to bind")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="http: the port to bind")
     # --vault pins the vault explicitly (cwd-independent); the supervisor passes it
     # so a .app / uv-run cwd never decides which vault is served.
     parser.add_argument("--vault", default=None, help="the vault to serve (default: $A2KAY_VAULT, else the current folder)")
@@ -108,13 +112,12 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.serve import serve  # noqa: PLC0415 — deferred: the server costs seconds to import, and only `serve` needs it
-    from a2kay.transport.server_token import AuthModeError  # noqa: PLC0415 — deferred with `serve`
 
     vault_root = Path(args.vault) if args.vault else None
     config_root = Path(args.config) if args.config else None
     try:
         serve(args.instance, transport=args.transport, host=args.host, port=args.port, vault_root=vault_root, config_root=config_root)
-    except (AuthModeError, NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError, GitError) as exc:
+    except (NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError, GitError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
@@ -157,52 +160,26 @@ def _run_models(argv: list[str]) -> None:
     print(f"models: present at their pinned revisions in {models.cache}")
 
 
-def _run_token(argv: list[str]) -> None:
-    """Print this instance's agent token, minting it on first use (owner bridge §6).
-
-    The token gates the shared server's agent surface. ``--header-json`` prints it as
-    ``{"X-A2kay-Token": "<token>"}``, the shape Claude Code's ``headersHelper`` runs, so a
-    client config names this command and never holds the token. Reads/writes only the
-    0600 token file under the instance's derived root — never opens a store — so it is
-    safe to run with a server already up, from any folder.
-    """
-    import argparse  # noqa: PLC0415
-    import json  # noqa: PLC0415
-
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay token", description=OWN_COMMANDS["token"])
-    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    parser.add_argument("--header-json", action="store_true", help='print it as {"X-A2kay-Token": "<token>"}, for a headersHelper')
-    args = parser.parse_args(_own_args(argv, "token"))
-    token = resolve_server_token(VaultLayout.resolve(args.instance))
-    print(json.dumps({SERVER_TOKEN_HEADER: token}) if args.header_json else token)
-
-
 def _run_bridge(argv: list[str]) -> None:
     """Relay MCP between stdio and the running server, for clients that only start programs.
 
     Claude Desktop's Chat tab cannot reach an HTTP address; it starts ``a2kay bridge``. Starts
     the login item and waits when the server is down. Usage:
-    ``a2kay bridge [--instance default] [--port 8000] [--wait 180]``.
+    ``a2kay bridge [--instance default] [--port 7842] [--wait 180]``.
     """
     import argparse  # noqa: PLC0415
 
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.owner import bridge  # noqa: PLC0415
-    from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay bridge", description=OWN_COMMANDS["bridge"])
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT, help="seconds to wait for a server that is down to come up")
     args = parser.parse_args(_own_args(argv, "bridge"))
-    token = resolve_server_token(VaultLayout.resolve(args.instance))
     url = f"http://{args.host}:{args.port}/mcp/"
     try:
-        bridge.run(url=url, token=token, instance=args.instance, wait=args.wait)
+        bridge.run(url=url, instance=args.instance, wait=args.wait)
     except bridge.ServerUnreachableError as exc:
         print(f"a2kay bridge: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
@@ -211,23 +188,20 @@ def _run_bridge(argv: list[str]) -> None:
 def _run_snippet(argv: list[str]) -> None:
     """Print the `.mcp.json` entry a client pastes to attach to the shared server.
 
-    The canonical attach recipe (url + port + the `X-A2kay-Token` header, token
-    inlined and resolved), so a session attaches with no hand-editing. Reads/writes
-    only the 0600 token file — never opens a store — so it is safe with a server up.
-    Usage: ``a2kay snippet --port 8000``.
+    The canonical attach recipe (the server's url and port), so a session attaches with no
+    hand-editing. Opens no store, so it is safe with a server up.
+    Usage: ``a2kay snippet --port 7842``.
     """
     import argparse  # noqa: PLC0415
 
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.owner.attach_recipe import mcp_json_snippet  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay snippet", description=OWN_COMMANDS["snippet"])
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     args = parser.parse_args(_own_args(argv, "snippet"))
-    layout = VaultLayout.resolve(args.instance)
-    print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port, layout=layout))
+    print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port))
 
 
 def _run_health(argv: list[str]) -> None:
@@ -243,7 +217,7 @@ def _run_health(argv: list[str]) -> None:
 
     parser = argparse.ArgumentParser(prog="a2kay health", description=OWN_COMMANDS["health"])
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     parser.add_argument("--timeout", type=float, default=5.0, help="seconds to wait for an answer")
     args = parser.parse_args(_own_args(argv, "health"))
     url = f"http://{args.host}:{args.port}/healthz"
@@ -296,17 +270,15 @@ def _run_status(argv: list[str]) -> None:
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format  # noqa: PLC0415
     from a2kay.transport.endpoint import connect  # noqa: PLC0415
-    from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay status", description=OWN_COMMANDS["status"])
     parser.add_argument("--vault", type=Path, default=None, help="the vault to report on (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the server's port")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
     args = parser.parse_args(_own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
     layout = VaultLayout.resolve("default", args.vault)
-    token = resolve_server_token(layout)
     # The vault's format first: a server that refused the vault is not up, and this says why (ADR 0051).
     recorded = read_format(layout.vault_root)
     print(f"a2kay: vault format {recorded if recorded is not None else 'not recorded'}, this a2kay reads {VAULT_FORMAT}")
@@ -315,14 +287,14 @@ def _run_status(argv: list[str]) -> None:
         print(f"a2kay: {problem}", file=sys.stderr)
 
     async def _probe() -> str | None:
-        client = connect(url, headers={SERVER_TOKEN_HEADER: token})
+        client = connect(url)
         async with client:
             info = getattr(client.initialize_result, "serverInfo", None)
             return getattr(info, "version", None)
 
     try:
-        advertised = asyncio.run(_probe())
-    except Exception as exc:  # any connect/attach failure ⇒ no reachable server
+        advertised = asyncio.run(asyncio.wait_for(_probe(), STATUS_PROBE_TIMEOUT_S))
+    except Exception as exc:  # any connect/attach failure, or a server that accepts and never answers ⇒ no reachable server
         print(
             f"a2kay: no server reachable at {url} ({type(exc).__name__}) — start one with:\n"
             f"    a2kay serve --transport http --port {args.port}",
@@ -464,19 +436,17 @@ def _run_vault_guard(argv: list[str]) -> None:
 def _run_knowledge(argv: list[str]) -> None:
     """Create or refresh the knowledge folder (ADR 0046 §1). Usage: ``a2kay knowledge FOLDER``.
 
-    ``--server URL --token T`` points the folder at a remote server and leaves ``Vault/`` out;
+    ``--server URL`` points the folder at a remote server and leaves ``Vault/`` out;
     ``--clone URL`` fills ``Vault/`` from the vault's repository, on a second machine.
     Opens no store, so it is safe with a server up.
     """
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.owner.knowledge_folder import KnowledgeFolderError, set_up  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay knowledge", description=OWN_COMMANDS["knowledge"])
     parser.add_argument("folder", type=Path, help="the knowledge folder, e.g. ~/Knowledge")
     parser.add_argument("--server", default=None, help="a remote server's MCP address; the folder then has no Vault/")
-    parser.add_argument("--token", default=None, help="the remote server's token (with --server)")
     parser.add_argument("--clone", default=None, help="a git repository to clone into Vault/ when it is empty")
     parser.add_argument(
         "--user-settings",
@@ -484,23 +454,18 @@ def _run_knowledge(argv: list[str]) -> None:
         help="also add the vault's deny rules to ~/.claude/settings.json, so sessions opened outside the folder cannot read it either",
     )
     parser.add_argument("--host", default="127.0.0.1", help="the local server's address")
-    parser.add_argument("--port", type=int, default=8000, help="the local server's port")
-    parser.add_argument("--instance", default="default", help="the instance whose token and server name to use")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the local server's port")
+    parser.add_argument("--instance", default="default", help="the instance whose server name to use")
     args = parser.parse_args(_own_args(argv, "knowledge"))
-    if args.server is not None and args.token is None:
-        print("a2kay: --server needs --token: the server's token", file=sys.stderr)
-        raise SystemExit(1)
     if args.server is not None and args.clone is not None:
         print("a2kay: --clone fills Vault/, which a remote server's folder does not have", file=sys.stderr)
         raise SystemExit(1)
     if args.server is None:
         from a2kay.transport.endpoint import MCP_PATH  # noqa: PLC0415
-        from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
         url = f"http://{args.host}:{args.port}{MCP_PATH}"
-        token = resolve_server_token(VaultLayout.resolve(args.instance))
     else:
-        url, token = args.server, args.token
+        url = args.server
     folder: Path = args.folder.expanduser()
     user_settings = Path.home() / ".claude" / "settings.json" if args.user_settings else None
     try:
@@ -508,7 +473,6 @@ def _run_knowledge(argv: list[str]) -> None:
             folder,
             instance=args.instance,
             url=url,
-            token=token,
             remote=args.server is not None,
             clone=args.clone,
             user_settings=user_settings,
@@ -587,7 +551,7 @@ def main(argv: list[str] | None = None) -> None:
     """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
-    co-resident loopback-TCP spoke. ``token`` / ``status`` / ``snippet`` are a2kay-native
+    co-resident loopback-TCP spoke. ``status`` / ``snippet`` are a2kay-native
     owner-bridge helpers (no store). Every other command is a router verb,
     dispatched to the native verb CLI (:func:`a2kay.cli.verbs.main`).
 
@@ -616,7 +580,6 @@ def main(argv: list[str] | None = None) -> None:
         _run_admin_reid(argv)
         return
     native = {
-        "token": _run_token,
         "bridge": _run_bridge,
         "status": _run_status,
         "health": _run_health,

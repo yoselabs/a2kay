@@ -1,6 +1,6 @@
 @owner @net @subprocess @spec:client-bridge @spec:serve-single-owner @spec:discovery-handshake
 Feature: Connect an MCP client to the running server
-  The owner hands a client the token or a config snippet; a client that can only start a
+  The owner hands a client a config snippet; a client that can only start a
   program reaches the server through `a2kay bridge`. `$PORT` is the server's port.
 
   Background:
@@ -9,11 +9,9 @@ Feature: Connect an MCP client to the running server
 
   Scenario: A client started through the bridge works under its own name
     Given the vault is served over HTTP from this process
-    When the owner runs "a2kay token --header-json"
-    Then the output contains "X-A2kay-Token"
     When the owner runs "a2kay snippet --port $PORT"
     Then the output contains "/mcp/"
-    And the output contains "X-A2kay-Token"
+    And the output does not contain "Token"
     When the agent connects as client "pier-desk" through "a2kay bridge --port $PORT"
     And the agent calls "create" with:
       """
@@ -43,29 +41,26 @@ Feature: Connect an MCP client to the running server
       """
     Then the result field "notices" has 0 items
 
-  Scenario Outline: In <mode> auth mode a caller without the token gets <no token>, and a host the server does not answer to is refused
-    Given the owner sets "A2KAY_AUTH" to "<mode>" in the environment
-    And the owner sets "A2KAY_ALLOWED_HOSTS" to "kay-box" in the environment
+  # ADR 0066 (amended 2026-11-10): no token; the network or the gateway's login is the boundary.
+  Scenario: A caller needs no token, and a host the server does not answer to is refused
+    Given the owner sets "A2KAY_ALLOWED_HOSTS" to "kay-box" in the environment
     And the vault is served over HTTP from this process
-    When a caller reaches the server with no token
-    Then the server status is "<no token>"
-    And the server log <says> "auth mode network"
-    When a caller reaches the server with the token as host "rebind.example"
+    When a caller reaches the server
+    Then the server status is "200"
+    When a caller reaches the server as host "rebind.example"
     Then the server status is "421"
-    When a caller reaches the server with the token as host "kay-box:$PORT"
+    When a caller reaches the server as host "kay-box:$PORT"
     Then the server status is "200"
 
-    Examples:
-      | mode    | no token | says             |
-      | token   | 401      | does not contain |
-      | network | 200      | contains         |
-
-  Scenario: An auth mode a2kay does not know refuses to start
-    Given the owner sets "A2KAY_AUTH" to "open" in the environment
-    When the owner runs "a2kay serve --transport http --port $PORT"
-    Then the exit code is "1"
-    And the output contains "A2KAY_AUTH"
-    And the output contains "token, network"
+  # The CLI endpoint carries every operator verb (ontology, trust, export): a rebound page must not reach it.
+  Scenario: The CLI endpoint refuses a host and a browser origin it does not answer to
+    Given the vault is served over HTTP from this process
+    When a caller reaches the CLI endpoint
+    Then the server status is "200"
+    When a caller reaches the CLI endpoint as host "rebind.example"
+    Then the server status is "421"
+    When a caller reaches the CLI endpoint from origin "https://evil.example"
+    Then the server status is "403"
 
   Scenario: With no server and no login item the bridge exits and names the fix
     Given a fake "launchctl" on the path that exits 3
@@ -100,8 +95,6 @@ Feature: Connect an MCP client to the running server
     Then the exit code is "0"
     And the output contains "server up"
     And the output does not contain "not recorded"
-    When the owner runs "a2kay token --header-json"
-    Then the output contains "X-A2kay-Token"
     When the owner runs "a2kay entity create --type project --id 9 --title 'Pier survey' --body 'The pier survey.'"
     Then the exit code is "0"
     When the owner runs "a2kay sync"
@@ -156,7 +149,6 @@ Feature: Connect an MCP client to the running server
     Examples:
       | command          | args   |
       | serve            |        |
-      | token            |        |
       | bridge           |        |
       | snippet          |        |
       | status           |        |

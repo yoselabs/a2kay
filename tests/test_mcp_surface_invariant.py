@@ -61,8 +61,8 @@ _DEMOTED = {
     "admin_locate",
 }
 
-# The subset that in-process loopback jobs (ADR-0029) invoke over the internal spoke. These
-# stay on the ``api`` surface; they are STILL absent from the agent MCP surface.
+# The subset that in-process loopback jobs (ADR-0029) and the owner's web UI (ADR 0078) reach over
+# the ``api`` surface. They are STILL absent from the agent MCP surface.
 _SPOKE_CALLABLE = {
     "entity_write_distilled",
     "graph_backlinks",
@@ -70,7 +70,11 @@ _SPOKE_CALLABLE = {
     "graph_walk",
     "graph_pending",
     "graph_edges",
+    "graph_validate_vault",
     "search_search",
+    "ontology_list_types",
+    "graph_contains",
+    "graph_contained_in",
 }
 
 

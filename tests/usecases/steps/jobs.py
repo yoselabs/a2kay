@@ -25,8 +25,10 @@ from pytest_bdd import given, parsers, then, when
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext
+from a2kay.jobsdk.main import _resolve_llm
+from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import discover
+from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
@@ -131,17 +133,19 @@ class _ShiftedDatetime(datetime):
 @when(parsers.parse('the clock moves on "{amount}"'))
 def _clock_moves(agent: Agent, amount: str) -> None:
     import a2kay.routers.entity as entity_router  # noqa: PLC0415 — its timestamps follow the clock
+    import a2kay.services.files.store as file_store  # noqa: PLC0415 — and so does the `updated` stamp of every write
 
     agent.clock.offset += duration(amount)
     shifted = type("ShiftedDatetime", (_ShiftedDatetime,), {"offset": agent.clock.offset})
     agent.monkeypatch.setattr(entity_router, "datetime", shifted)
+    agent.monkeypatch.setattr(file_store, "datetime", shifted)
 
 
 # --- a job run by hand, in this process -------------------------------------------------
 
 
 def _load_job(agent: Agent, name: str) -> Any:
-    for record in discover(agent.c.layout.jobs_dir):
+    for record in discover_all(agent.c.layout.jobs_dir):
         if record.meta is not None and record.meta.name == name:
             spec = importlib.util.spec_from_file_location(f"usecase_job_{name.replace('-', '_')}", record.path)
             assert spec is not None
@@ -153,6 +157,18 @@ def _load_job(agent: Agent, name: str) -> Any:
     raise AssertionError(msg)
 
 
+@given(parsers.parse('only the bundled jobs "{names}" run'))
+def _only_bundled(agent: Agent, names: str) -> None:
+    """The package's own jobs the scheduler sees from here on are these, so a scenario about one job is not run over by the others."""
+    real = bundled_jobs_dir()
+    only = agent.root / "bundled-jobs-held-to"
+    only.mkdir(exist_ok=True)
+    for name in (n.strip() for n in names.split(",")):
+        stem = name.replace("-", "_")
+        (only / f"{stem}.py").write_bytes((real / f"{stem}.py").read_bytes())
+    agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: only)
+
+
 @given(parsers.parse('the job "{name}" runs with:'))
 @when(parsers.parse('the job "{name}" runs with:'))
 def _job_runs(agent: Agent, name: str, docstring: str) -> None:
@@ -160,16 +176,18 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
     agent.monkeypatch.setenv("A2KAY_VAULT", str(agent.vault))
     c = agent.c
     module = _load_job(agent, name)
-    ctx = JobContext(
-        entity_router=c.entity_router,
-        graph_router=c.graph_router,
-        meta_router=c.meta_router,
-        search_router=c.search_router,
-        job=name,
-    )
     args = json.loads(docstring)
     takes_args = len(inspect.signature(module.run).parameters) > 1
     try:
+        llm = _resolve_llm(c.layout, module.__a2kay_job__.get("needs") or [], name)
+        ctx = JobContext(
+            entity_router=c.entity_router,
+            graph_router=c.graph_router,
+            meta_router=c.meta_router,
+            search_router=c.search_router,
+            job=name,
+            llm=llm,
+        )
         out = module.run(ctx, args) if takes_args else module.run(ctx)
     except A2KayError as exc:  # what a run records as the job's error: the refusal the owner reads
         agent.last, agent.error = None, {"code": exc.code, "message": str(exc)}

@@ -1,7 +1,7 @@
 """Call a verb on the server that owns the vault (cli-through-the-server).
 
 While a server owns the vault, the CLI does not open it: it sends the verb to the server's CLI
-endpoint, whose URL the server writes to ``cli.url`` once bound, gated by the CLI token. The
+endpoint, whose URL the server writes to ``cli.url`` once bound, reached with no token (Host/Origin protection guards it). The
 server runs the verb as principal ``cli`` and commits what it wrote, so a write never needs the
 server stopped (ADR 0044).
 """
@@ -17,7 +17,6 @@ from mcp_bridge import refused
 
 from a2kay.cli.fast import CALL_TIMEOUT_SECONDS
 from a2kay.transport.endpoint import connect
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_cli_token
 from a2kay.transport.version import build_identity, check_attach_version
 
 if TYPE_CHECKING:
@@ -46,12 +45,11 @@ async def call_server(layout: VaultLayout, name: str, arguments: dict[str, Any],
     server, and :class:`ServerStartingError` when no endpoint answered. A verb's own failure
     comes back as an error result, never raised.
     """
-    token = resolve_cli_token(layout)
     deadline = time.monotonic() + wait
     while True:
         url = _endpoint_url(layout)
         if url is not None:
-            client = connect(url, headers={SERVER_TOKEN_HEADER: token}, read_timeout=CALL_TIMEOUT)
+            client = connect(url, read_timeout=CALL_TIMEOUT)
             try:
                 await client.__aenter__()
             except Exception as exc:

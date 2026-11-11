@@ -1,0 +1,226 @@
+@owner @net @subprocess @spec:serve-single-owner @spec:owner-web-ui
+Feature: Read the vault over the server's owner API
+  The owner's web UI (ADR 0078) reads through one local HTTP/JSON surface that calls the same
+  read verbs an agent does. It takes no token and never writes: v1 is read-only.
+
+  Background:
+    Given an empty folder the owner works in
+    And the owner runs "a2kay init"
+    And the vault is served over HTTP from this process
+    And the agent connects as client "pier-desk" through "http"
+    And the agent calls "create" with:
+      """
+      {"type": "project", "title": "Harbor migration", "id": "7", "body": "Notes on Harbor migration.\n"}
+      """
+
+  Scenario: The owner's browser reads an entity and finds it
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "200"
+    And the result field "title" is "Harbor migration"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "project"}
+      """
+    Then the server status is "200"
+    And the result field "items.0.ref" is "project/7"
+
+  Scenario: A verb that writes is not on the API
+    When the owner's browser asks for "entity_create" over the server's API:
+      """
+      {"type": "project", "title": "Not allowed", "id": "8"}
+      """
+    Then the server status is "404"
+    And "project/8" does not exist
+
+  Scenario: The owner's browser lists the open action items of calls, newest call first
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-10\n- [x] (others) Book the pilot boat\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Tide call", "id": "2026-10-09_12-00-00Z", "fields": {"started_at": "2026-10-09T12:00:00Z"}, "body": "## Summary\nTides.\n\n## Action items\n- [ ] (others) Chase the buoys\n"}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "where": {"status": "@live"}, "order": "-when", "fields": ["text", "owed_by", "conversation"]}
+      """
+    Then the server status is "200"
+    And the result field "total" is "2"
+    And the result field "items.*.title" is "Chase the buoys, Send the tide report"
+    And the result field "items.0.fields.conversation" is "conversation/2026-10-09_12-00-00Z"
+
+  Scenario Outline: The problems dashboard reads <verb> over the API
+    When the owner's browser asks for "<verb>" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "<field>" is "<value>"
+
+    Examples:
+      | verb                 | field            | value     |
+      | admin_health         | vault_writable   | true      |
+      | admin_instance_info  | node_count       | 1         |
+      | admin_history_status | history.state    | untracked |
+      | graph_validate_vault | summary.broken_ref | 0       |
+      | graph_doctor         | summary.broken_ref | 0       |
+
+  @bundled_jobs
+  Scenario Outline: The problems dashboard reads the pipeline: <verb>
+    When the owner's browser asks for "<verb>" over the server's API:
+      """
+      <arguments>
+      """
+    Then the server status is "200"
+    And the result field "<field>" is "<value>"
+
+    Examples:
+      | verb             | arguments               | field         | value        |
+      | admin_list_jobs  | {}                      | items.0.name  | adopt-inbox  |
+      | admin_job_status | {"name": "adopt-inbox"} | found         | false        |
+
+  Scenario: The problems dashboard reads the projection queue, empty when nothing waits
+    When the owner's browser asks for "graph_pending" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "items" has 0 items
+
+  Scenario: The owner opens the UI and its pages load
+    When the owner's browser opens "/ui/"
+    Then the server status is "200"
+    And the page is served as "text/html"
+    And the page says "A2K"
+    And the page says "Browse"
+    And the page says "Kinds"
+    And the page says "Asks"
+    And the page says "Board"
+    And the page says "Action items"
+    And the page says "Recent"
+    And the page says "Problems"
+    And the page says "Search the vault"
+    And the page does not say "Delete"
+    When the owner's browser opens "/ui/app.js"
+    Then the server status is "200"
+    And the page is served as "text/javascript"
+    When the owner's browser opens "/"
+    Then the server status is "307"
+    And the browser is sent to "/ui/"
+
+  Scenario: The UI answers 404 for a file it does not have
+    When the owner's browser opens "/ui/nothing.js"
+    Then the server status is "404"
+    When the owner's browser opens "/ui/app.js"
+    Then the server status is "200"
+
+  Scenario: The owner's browser reads the open asks and the tasks of a board
+    Given the agent calls "create" with:
+      """
+      {"type": "task", "title": "Survey the berths", "parent": "project/7", "body": "Walk the quay.\n", "fields": {"status": "doing", "urgency": "today", "owed_by": "me"}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Book the pilot boat", "parent": "project/7", "body": "Call.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Archive the Harbor migration?", "fields": {"asked_by": "housekeeping", "options": ["yes", "no"], "about": ["project/7"]}}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "task", "fields": ["status", "urgency", "owed_by"], "limit": 200}
+      """
+    Then the server status is "200"
+    And the result field "total" is "2"
+    And the result field "items.*.fields.status" is "doing, open"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "ask", "limit": 200}
+      """
+    Then the result field "items.0.title" is "Archive the Harbor migration?"
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "ask/1"}
+      """
+    Then the result field "fields.asked_by" is "housekeeping"
+    And the result field "fields.options" is "yes, no"
+
+  Scenario: The owner's browser reads what a container holds and where an entity sits
+    Given the agent calls "create" with:
+      """
+      {"type": "task", "title": "Survey the berths", "parent": "project/7", "body": "Walk the quay.\n"}
+      """
+    When the owner's browser asks for "graph_contains" over the server's API:
+      """
+      {"type": "project", "id": "7", "transitive": false}
+      """
+    Then the server status is "200"
+    And the result field "items.0.title" is "Survey the berths"
+    When the owner's browser asks for "graph_contained_in" over the server's API:
+      """
+      {"type": "task", "id": "1"}
+      """
+    Then the result field "items.0.target_uri" is "kay://entity/project/7"
+
+  Scenario: The owner's browser walks the catalog of kinds by plugin and group
+    When the owner's browser asks for "meta_intro" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "catalog.items.*.name" is "core, kernel, owner"
+    When the owner's browser asks for "meta_intro" over the server's API:
+      """
+      {"plugin": "kernel", "group": "work"}
+      """
+    Then the result field "catalog.items.*.name" is "list, list_item, project, research, task"
+
+  Scenario: The owner's browser reads the action items of calls, done ones too, to place them in time
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report\n- [x] (others) Book the pilot boat\n"}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "order": "-when", "fields": ["text", "status", "owed_by", "conversation"], "limit": 200}
+      """
+    Then the server status is "200"
+    And the result field "total" is "2"
+    And the result field "items.*.fields.status" is "open, done"
+    And the result field "items.0.when" is "2026-10-06T10:00:00Z"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "where": {"status": "@done"}, "fields": ["text", "status"]}
+      """
+    Then the result field "items.*.title" is "Book the pilot boat"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "conversation", "limit": 200}
+      """
+    Then the result field "items.0.title" is "Harbor weekly"
+
+  Scenario: The owner's browser reads the due date of an action item on its row
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-10\n- [ ] (others) Chase the buoys 📅 2026-10-12\n"}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "action_item", "order": "-when", "fields": ["text", "due"], "limit": 200}
+      """
+    Then the server status is "200"
+    And the result field "items.*.fields.due" is "2026-10-10, 2026-10-12"
+
+  Scenario: The owner's browser learns which kinds can hold others
+    When the owner's browser asks for "ontology_list_types" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "items.0.name" is "ask"
+    And the result field "items.0.shape" is "leaf"

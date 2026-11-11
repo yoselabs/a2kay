@@ -146,7 +146,6 @@ Feature: Check vault health
     And the output field "stage" is "ready"
     And the server log contains "a2kay: version "
     And the server log contains "a2kay: environment "
-    And the server log contains "a2kay: auth: token"
     And the server log contains "a2kay: imports: done in"
     And the server log contains "a2kay: opening: done in"
     And the server log contains "a2kay: recovering: done in"
@@ -284,10 +283,11 @@ Feature: Check vault health
     And the output field "message" contains "conflict lock on 1 file"
     And the output field "files" is "Projects/8/README.md"
 
-  @net
+  @net @bug:a2kay-ww3h.11
   Scenario: A server whose models are missing pulls them as a stage, logging each file, then is ready
     Given the model cache is empty
     And the model hub serves the pinned models
+    And the first HTTP health probe sees a closed listener
     And the vault is served over HTTP from this process, paused at its "models" stage
     When the owner runs "a2kay health --port $PORT"
     Then the exit code is "1"
@@ -304,10 +304,11 @@ Feature: Check vault health
     And the server log contains "a2kay: models: done in"
     And the server log contains "a2kay: ready"
 
-  @net
+  @net @bug:a2kay-ww3h.11
   Scenario: A server whose models are present downloads nothing and says they are present
     Given the model cache holds the pinned models
     And the model hub fails with "the hub is unreachable"
+    And the first HTTP health probe sees a closed listener
     And the vault is served over HTTP from this process
     When the owner runs "a2kay health --port $PORT"
     Then the exit code is "0"

@@ -10,12 +10,10 @@ services:
     image: ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?set by the deploy}
     volumes:
       - vault:/data/vault
-      # The config home: the derived indexes, the agent token and the job-trust store.
+      # The config home: the derived indexes and the job-trust store.
       - config:/data/config
       - models:/data/models
     environment:
-      # `network` turns the agent-token gate off: only for a private network with a login in front.
-      A2KAY_AUTH: ${A2KAY_AUTH:?token or network; without it the server's auth mode is unstated}
       # The names the server answers to besides loopback (Host/Origin protection), comma-separated.
       A2KAY_ALLOWED_HOSTS: ${A2KAY_ALLOWED_HOSTS:?the host names clients reach the server by; others are refused}
       # An empty vault volume is cloned from here; without it the server refuses to start on it.

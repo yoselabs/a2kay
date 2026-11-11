@@ -31,6 +31,7 @@ def test_a_conforming_line_reads_as_state_owner_text_and_due(line: str, state: s
     parsed = parse_section(_SECTION + line + "\n")
     assert parsed.unparsed == []
     assert [(i.state, i.owner, i.text, i.due) for i in parsed.items] == [(state, owner, text, due)]
+    assert parsed.items[0].quote == line.strip()
 
 
 @pytest.mark.parametrize(

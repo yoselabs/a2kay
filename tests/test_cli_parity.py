@@ -76,9 +76,13 @@ def test_admin_verbs_are_cli_only(tmp_path: Path) -> None:
     # every runtime verb regardless, so surfaces=("cli",) reads as expose==() here.
     # History is the server's own business (server-owned-history D13): no admin verb,
     # git or otherwise, is agent-callable.
+    # The exception: five reads of the instance's own state are on the `api` surface for the owner's
+    # web UI (ADR 0078), read-only and never on MCP.
+    owner_reads = {"admin_health", "admin_history_status", "admin_instance_info", "admin_list_jobs", "admin_job_status"}
     for slug, d in _registry(tmp_path):
         if slug == "admin":
-            assert d.expose == (), f"{d.name} should be CLI-only (no remote surface), got {d.expose}"
+            want = ("api",) if d.name in owner_reads else ()
+            assert d.expose == want, f"{d.name} should expose {want}, got {d.expose}"
 
 
 def test_reconcile_is_cli_only(tmp_path: Path) -> None:

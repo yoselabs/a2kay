@@ -21,8 +21,7 @@ The step converts a vault in one idempotent pass and says in a sentence what it 
   is the attachment ...") goes. ``audio``, ``transcriber`` and ``transcribed_at`` become ``records``
   (a recording is ``stored: false``); ``extra.speakers`` becomes ``speakers``. A call left with no minutes
   is ``minutes: pending``. A transcript that another heading interrupts is left, and named.
-- **The job.** A vault's copy of ``project_attachment.py`` that still writes the managed region imports code
-  that is gone, so it is replaced by the shipped job even without ``--refresh-jobs``; job trust is granted again.
+- A vault's copy of ``project_attachment.py`` is not replaced here: every copy of a bundled job is removed (ADR 0080).
 """
 
 from __future__ import annotations
@@ -90,7 +89,6 @@ def migrate_records(layout: VaultLayout, say: Callable[[str], None]) -> None:
     """Convert the vault at ``layout`` to projections per attachment and calls whose body is the minutes."""
     tally = _Tally()
     _kind_files(layout, tally)
-    _job(layout, say)
     root = layout.vault_root
     for path in _notes(root):
         _note(root, path, tally)
@@ -145,18 +143,6 @@ def _kind_files(layout: VaultLayout, tally: _Tally) -> None:
             tally.inline_kinds.append(kind)
     # The ledger notes the copies as shipped, so a later shipped change refreshes them.
     record_shipped(layout, {f"{kind}.yml": shipped / f"{kind}.yml" for kind in tally.inline_kinds})
-
-
-def _job(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Replace a copy of the projection job that writes the retired managed region: it can only fail now."""
-    copy = layout.jobs_dir / "project_attachment.py"
-    if not copy.is_file() or "replace_region" not in copy.read_text(encoding="utf-8"):
-        return
-    shutil.copyfile(Path(str(files("a2kay.bootstrap"))) / "jobs" / "project_attachment.py", copy)
-    say(
-        "replaced .a2kay/jobs/project_attachment.py, which wrote the retired managed region, with the shipped job "
-        "(git keeps your copy). A changed job invalidates job trust, so grant it again: `a2kay admin trust_vault`"
-    )
 
 
 def _installed(layout: VaultLayout) -> list[str]:

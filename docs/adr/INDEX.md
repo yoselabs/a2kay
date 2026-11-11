@@ -14,6 +14,11 @@ the file holds the reasons, the rejected options and the history.
 
 - [0040](0040-server-owned-history.md) **The server owns the vault's history**: The server owns history: every write is one commit of exactly its paths, it syncs with the remote, a delete is a commit, a merge conflict locks the knowledge base, and git is not an agent tool.
 
+## job-runtime
+
+- [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
+- [0080](0080-bundled-jobs-run-from-the-package-no-vault-holds-a-copy.md) **Bundled jobs run from the a2kay package; no vault holds a copy**: Bundled jobs run from the installed package with no vault copy and no trust grant; init and migrate copy no job; a vault's own jobs stay allowed, trusted per vault.
+
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
@@ -60,6 +65,7 @@ the file holds the reasons, the rejected options and the history.
 - [0048](0048-pocock-flow-replaces-openspec.md) **Matt Pocock's flow replaces OpenSpec; beads stays the tracker**: Grill against CONTEXT.md and the ADRs, spec in the epic bead, tickets as child beads, tests-first one ticket per commit; behaviour truth is the tests, with no separate spec documents.
 - [0049](0049-core-is-greenfield-migrations-are-isolated.md) **Core is greenfield; migrations live in an isolated package**: Core carries no backward compatibility; converting an older vault is the job of the separate a2kay_migrations package, run by `a2kay migrate`, which core never imports (an import-linter contract).
 - [0051](0051-the-vault-records-its-format-and-code-refuses-any-other.md) **The vault records its format; a2kay refuses any format but its own**: The vault records one integer, its format; a2kay reads only its own, refuses a newer vault (update) and an older or unrecorded one (migrate); a shape-changing migration bumps it.
+- [0079](0079-the-full-local-gate-replaces-hosted-pipelines.md) **The full local gate replaces hosted pipelines**: The full local just check and hooks decide Done; no GitHub Actions checks, image deployments or scheduled evals run.
 
 ## search
 
@@ -71,7 +77,8 @@ the file holds the reasons, the rejected options and the history.
 - [0044](0044-restarts-are-rare-clients-reconnect.md) **Restarts are rare, and clients reconnect**: A server restart ends every MCP session and clients reconnect; keep restarts rare (upgrades only) and under 15 s, and give Claude Code the token as a fixed header over direct HTTP.
 - [0057](0057-lean-discovery-reads.md) **The discovery reads have compact forms; intro takes a list of kinds; a cursor is deflated**: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kinds=[…]) returns several kinds with shared field definitions; a cursor is deflated, stateless.
 - [0060](0060-find-degrades-partial-then-related-and-says-what-it-filtered.md) **find degrades through partial matches before meaning, and says what its filter left out**: find ranks entities holding most of a question's terms before meaning, names the kinds a where field left out, and echoes the call when total is 0.
-- [0066](0066-a2kay-runs-as-a-container.md) **a2kay runs as a container — one vault, one server, open behind a network**: A public image serves one vault; it clones into an empty volume, keeps models in a volume, says on /healthz what it waits for, and runs tokenless only when told the network is the boundary.
+- [0066](0066-a2kay-runs-as-a-container.md) **a2kay runs as a container — one vault, one server, no token, a network boundary**: A public image serves one vault, clones into an empty volume, keeps models in a volume, reports its wait on /healthz, and holds no token: the network is the boundary.
+- [0078](0078-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md) **The web UI is a read-only, owner-only surface over the same verbs**: a2kay's own light web UI, served to the owner on a local address, calls only the existing read verbs and is read-only in v1; Obsidian reads the vault but is never bundled.
 
 ## storage
 
@@ -81,7 +88,7 @@ the file holds the reasons, the rejected options and the history.
 
 - [0045](0045-domains-for-tests-and-code.md) **Seven domains, one set of names for tests and code**: Seven domains named by what the code is about (entities, index, attachments, jobs, history, owner, surface; kernel in code only) name both test folders and, over time, source packages.
 - [0047](0047-use-case-tests.md) **Use cases are tested as Gherkin goals through the real surface**: Use cases are Gherkin goals, one feature file per actor goal in a domain folder, driven through the real surface from one fixed step vocabulary; unit tests stay for pure logic and single-call rules.
-- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and its own manual pipeline against recorded baselines.
+- [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and explicit local runs against recorded baselines.
 
 ## Proposed, not in force
 

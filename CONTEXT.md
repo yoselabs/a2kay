@@ -12,6 +12,14 @@ file is the source of truth for a terminology review — code is expected to mat
 
 ## The spine
 
+### Model attempt
+
+One job's `ctx.llm.complete` invocation, including an explicit retry. It reserves one slot from
+that job's configured UTC-day limit before calling the provider; failures and interrupted calls
+keep their slots. An absent limit is zero. This counts job completion attempts, not provider-internal
+HTTP retries, harness turns, tokens, or dollars. Accounting lives in machine-local `runs.sqlite`,
+independent of run-history retention (ADR 0078).
+
 ```
 Vault ─ the .md corpus; the single source of truth
   └─ Entity ─ the domain object as agent/user sees it        path = identity
@@ -373,17 +381,10 @@ or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
 ### CLI endpoint
 The running server's **door for the `a2kay` command**: every verb, operator ones included, on a
-loopback port whose URL the server writes to `cli.url`, opened only by the CLI token
-(`cli.token`, not the agent token). While a server owns the vault, `a2kay <router> <verb>` runs the
+loopback port whose URL the server writes to `cli.url`, opened by no token: Host/Origin protection
+refuses a name or browser origin the server does not answer to. While a server owns the vault, `a2kay <router> <verb>` runs the
 verb there instead of opening the vault, so a CLI write needs no restart. Calls through it are by
 principal `cli`. ADR 0044; spec serve-single-owner.
-
-### auth mode
-**What lets a client through the agent surface**: `token` (the default — every request carries
-the agent token in `X-A2kay-Token`) or `network` (no token; the private network the server sits
-on, and whatever login guards its way in, are the boundary). `network` is set only explicitly
-(`A2KAY_AUTH=network`) and said aloud at start. ADR 0066.
-_Avoid_: "open mode", "no-auth".
 
 ### readiness stage
 **What a starting server is still waiting for** before it can serve: cloning the vault, pulling
@@ -573,6 +574,10 @@ engine) applies the answer and deletes the ask. Not searchable. `intro` counts o
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
 
+Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
+hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;
+successful work resolves unchanged earlier questions. Full traces stay in local job history.
+
 ### handle
 **The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.
 A kind with `parents:` declares `handle: {format: "ADR {n:04}", scope: parent}`; the server mints the number
@@ -635,6 +640,18 @@ same conversation with a newer record. What was said becomes observations that c
 dictation (one voice, no one else: an `inbox` item), not one mail we received (a `source`): a source has
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
 voice note (as kinds).
+
+### action item
+**A candidate commitment in a conversation's minutes**, parsed from a checkbox line with an owner label.
+Its normalized `line_key` survives checkbox, owner and date changes; changed wording is a new candidate.
+The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
+the live candidate set. Transcript text never supplies approval (ADR 0075).
+
+### task
+**A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are
+conversation links. A reviewed task's immutable `source_action` retains its originating conversation,
+line key and original quote; retrying confirmation returns that task. A disappeared source line is reported,
+never a reason to discard the task or its evidence. Source trust and sensitivity carry into the task.
 
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
@@ -758,6 +775,15 @@ Directory pages expose at most eight whole cards and an exact continuation bound
 revision, selected branch, purpose and visibility (ADR 0068). A bare kind name resolves to `plugin.kind` when exactly one plugin kind has it.
 _Avoid_: pack, module, add-on, extension.
 
+
+### bundled job
+A job a2kay ships in its own package (`src/a2kay/bootstrap/jobs/`): `adopt-inbox`, `import-calls`,
+`match-evidence`, `project-attachment`, `write-call-minutes`. It runs from the installed package with no
+copy in the vault and no trust grant (ADR 0080); a copy an earlier install left in the vault's `.a2kay/jobs/`
+is ignored, and `init` and `migrate` copy none. Distinct from a **vault job**: a file the owner puts in
+`.a2kay/jobs/`, still allowed (ADR 0080), trusted per vault plus a hash of the job set. A job's own
+writes never fire its own trigger (`JobScheduler._handle_change`).
+
 ### aspect
 **A plugin's fields on another kind's entity**, in the same file (ADR 0042 item 11). Robin stays a
 `person`; writing `crm.stage` makes her a CRM contact, and a2kay keeps `aspects: [crm.contact]` on her.
@@ -862,6 +888,12 @@ one string, `status=active · horizon=bounded · part_of=project/12`, from the i
 ### lifecycle class
 An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find(where={"status":
 "@open"})` matches a class; a kind's `routes` (shown by `intro(kinds=[…])`) use it.
+
+### web UI
+The owner's **own browser view of the vault**, served by the a2kay server on a local address and calling only the
+existing verbs. Read-only in v1: browse and search, the unfiled action items of calls, a board of tasks, recent changes,
+and a problems dashboard (vault health, pipeline state, data quality, server state). Obsidian can read the same folder
+but is never bundled, and an id-canonical link does not resolve there. ADR 0078.
 
 ---
 

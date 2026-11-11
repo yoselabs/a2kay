@@ -38,9 +38,9 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history import GitHistory, History
 from a2kay.services.history_sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
-from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.jobs.runner import resolve_trusted_record
 from a2kay.services.jobs.spawner import JobSpawner
@@ -89,6 +89,8 @@ _KERNEL = entity_ref("profile", "me")
 # Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
 # MCP (claude.ai agent) surface AND off the HTTP API.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
+# The owner's web UI (ADR 0078) reads the instance's own state: CLI and the internal `api` surface, never MCP.
+_CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 log = logging.getLogger(__name__)
 
@@ -184,7 +186,7 @@ class AdminRouter(verb.Router):
             write_scope=self._write_scope,
         )
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.health")
     async def health(self) -> HealthResult:
         """Check this instance: the vault is writable, its stores exist, kinds are registered, and history
@@ -203,7 +205,7 @@ class AdminRouter(verb.Router):
             code_format=VAULT_FORMAT,
         )
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.history_status")
     async def history_status(self) -> HistoryStatusResult:
         """History's state, its alerts, and what is not committed yet, by why (CLI-only)."""
@@ -257,7 +259,7 @@ class AdminRouter(verb.Router):
         refused-credentials stop is cleared for the service too)."""
         return history_sync_for(self._layout, scope=self._write_scope, history=self._history, reindex=self.reconcile)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.instance_info")
     async def instance_info(self) -> InstanceInfo:
         """Name this instance: its vault folder, its derived-data folder, its node count and its kinds."""
@@ -466,7 +468,7 @@ class AdminRouter(verb.Router):
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_CLI_API)
     @audited("admin.list_jobs")
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
@@ -524,7 +526,7 @@ class AdminRouter(verb.Router):
             history.record(r, started_at=started, finished_at=finished)
         return r
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI_API)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
         """Report the last run of the job `name`: its status, duration, result or error."""

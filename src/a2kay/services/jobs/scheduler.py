@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from due_schedule import schedule_is_due
 
 from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
-from a2kay.services.jobs.manifest import discover, missing_kinds
+from a2kay.services.jobs.manifest import discover_all, missing_kinds
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
 
@@ -162,7 +162,7 @@ class JobScheduler:
         loop = asyncio.get_running_loop()
         now = self._now()
         registered = self._registered() if self._registered is not None else None
-        for record in discover(self._layout.jobs_dir):
+        for record in discover_all(self._layout.jobs_dir):
             meta = record.meta
             if not record.valid or meta is None or meta.schedule is None:
                 continue
@@ -198,7 +198,11 @@ class JobScheduler:
         # ``args["node_uris"]`` to act on exactly what changed (JSON over STDIN). A
         # one-arg ``run(ctx)`` job ignores it.
         registered = self._registered() if self._registered is not None else None
-        for name in jobs_for_event(discover(self._layout.jobs_dir), event, registered=registered):
+        for name in jobs_for_event(discover_all(self._layout.jobs_dir), event, registered=registered):
+            # A job's own writes never re-trigger it: a job that failed and updated its failure ask
+            # triggered itself about once a second (16,991 runs on 2026-11-10). Its schedule still sweeps.
+            if event.principal == f"job:{name}":
+                continue
             self._schedule(name, loop, uris=[event.uri])
 
     def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, uris: list[str] | None = None) -> None:

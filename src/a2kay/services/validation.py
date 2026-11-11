@@ -163,6 +163,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "expired": "warn",  # a fact past its `expires` date: reported, never rewritten
     "waiting_link": "warn",  # a link field naming no entity yet, listed by the doctor so a name that never binds is seen
     "job_kinds_missing": "info",  # a job waits for a kind the vault does not register: the vault is valid
+    "model_budget_exhausted": "warn",  # operator must explicitly budget a model job before it can complete
     "unbound_link": "warn",  # the write's own word for a link kept waiting (ADR 0052 item 5)
     "novelty_unchecked": "warn",  # the novelty check ran on title words only, the search index being cold
     "composition_unknown_type": "warn",  # a schema composes a kind that is not registered (ADR 0027 D-5)

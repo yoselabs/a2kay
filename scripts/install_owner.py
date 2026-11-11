@@ -23,7 +23,21 @@ def commands(constraints: Path) -> tuple[list[str], list[str]]:
     """The export of the lock's pins, then the install that takes them as constraints."""
     # --frozen: take uv.lock as it is, never re-lock. The project itself is the editable install below.
     export = ["uv", "export", "--frozen", "--quiet", "--no-hashes", "--no-dev", "--no-emit-project", "--extra", "desktop"]
-    install = ["uv", "tool", "install", "--quiet", "--reinstall", "--editable", ".[desktop]", "--constraints", str(constraints)]
+    # The interpreter the gate tests (.python-version): without it uv picks the newest one installed (3.14 on the Mac).
+    python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    install = [
+        "uv",
+        "tool",
+        "install",
+        "--quiet",
+        "--reinstall",
+        "--python",
+        python,
+        "--editable",
+        ".[desktop]",
+        "--constraints",
+        str(constraints),
+    ]
     return [*export, "--output-file", str(constraints)], install
 
 

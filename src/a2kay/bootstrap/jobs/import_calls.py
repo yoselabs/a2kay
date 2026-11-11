@@ -22,7 +22,13 @@ transcription of one session_id is normal) is reported as ``changed`` and left a
 ``retranscribed: "attach"`` the new transcript is instead attached *beside* the old one (``<id>.v<n>.md``, role
 ``transcript``): one more ``records`` entry and the diarized tracks the conversation lacks, nothing else (not the
 minutes, title, participants, projects or trust), and the old attachment keeps its name. ``limit`` caps how many
-are attached in one run, so a vault takes them in batches.
+are attached in one run, so a vault takes them in batches. Further revisions of the same format
+use their content hash in the name, retaining every earlier attachment.
+
+The one-minute schedule rescans the folder, including missed recordings. Stored attachment hashes
+are its durable progress; no cursor can strand a file. ``max_imports`` bounds new conversations
+per run (zero defers new calls); it does not prevent checking existing recordings. Results
+separate ``waiting`` and ``transcription_failed`` from vault failures. No model is invoked.
 
 The folder is the job argument ``folder``, else ``A2KAY_CALLS_DIR`` (also an allowed attach folder).
 Nothing is hard-coded. The per-file work is :func:`import_call`, so a watcher can call it for one file.
@@ -59,6 +65,7 @@ if TYPE_CHECKING:
 __a2kay_job__: dict[str, Any] = {
     "name": "import-calls",
     "kinds": ["conversation"],
+    "schedule": "1m",
     "timeout_seconds": 600,
 }
 
@@ -70,6 +77,7 @@ _DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
 
 #: Outcomes of one file, as the result names them.
 IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED = "imported", "unchanged", "changed", "retranscribed", "skipped", "failed"
+WAITING = "waiting"
 
 
 class UnreadableRecording(ValueError):  # noqa: N818 — a reason, not an error class anyone catches by name
@@ -292,10 +300,12 @@ def _held(ctx: JobCtx, ref: str) -> EntityRead | None:
         return None
 
 
-def _attach_beside(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path) -> None:
+def _attach_beside(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str) -> None:
     """Attach the new transcript beside the ones on file and add only what it brings: its ``records`` entry and the
     diarized tracks the conversation lacks. Everything else the conversation holds is left as it is."""
     name = f"{recording.id}.v{recording.version}.md"
+    if name in {a.name for a in held.meta.attachments}:
+        name = f"{recording.id}.v{recording.version}.{digest}.md"
     records = [dict(r) for r in cast("list[dict[str, Any]]", held.fields.get("records") or [])]
     fresh = cast("dict[str, Any]", _fields(recording, name)["records"][-1])
     speakers = [dict(s) for s in cast("list[dict[str, Any]]", held.fields.get("speakers") or [])]
@@ -324,7 +334,7 @@ def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, di
     if digest in [a.sha256 for a in held.meta.attachments if a.sha256]:
         return {"outcome": UNCHANGED}
     if attach_new:
-        _attach_beside(ctx, held, recording, path)
+        _attach_beside(ctx, held, recording, path, digest)
         return {"outcome": RETRANSCRIBED, "sha256": digest}
     return {"outcome": CHANGED, "sha256": digest, "reason": "the transcript differs from the one on file; not overwritten"}
 
@@ -350,7 +360,7 @@ def owner_person(ctx: JobCtx) -> str | None:
 
 
 def import_call(
-    ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_new: bool = False, owner: str | None = None
+    ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_new: bool = False, owner: str | None = None, allow_new: bool = True
 ) -> dict[str, Any]:
     """File one recorder transcript; the outcome as a result row.
 
@@ -368,7 +378,7 @@ def import_call(
         return {**row, "outcome": FAILED, "reason": str(exc) or type(exc).__name__}
     if recording.status != "ok":
         detail = f" ({recording.failure_reason})" if recording.failure_reason else ""
-        return {**row, "outcome": SKIPPED, "reason": f"status {recording.status}{detail}"}
+        return {**row, "outcome": SKIPPED, "source_status": recording.status, "reason": f"status {recording.status}{detail}"}
 
     digest = hashlib.sha256(data).hexdigest()
     ref = f"{_KIND}/{recording.id}"
@@ -377,6 +387,8 @@ def import_call(
         held = _held(ctx, ref)
         if held is not None:
             return {**row, **_on_file(ctx, held, recording, path, digest, attach_new=attach_new)}
+        if not allow_new:
+            return {**row, "outcome": WAITING, "reason": "max_imports reached; not imported"}
         created = ctx.create(
             type_=_KIND,
             id_=recording.id,
@@ -400,12 +412,13 @@ def recordings(folder: Path) -> list[Path]:
     return sorted(found, key=lambda p: str(p.relative_to(folder)))
 
 
-def calls_folder(args: dict[str, Any]) -> Path:
-    """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; a clear error when it is missing."""
+def calls_folder(args: dict[str, Any]) -> Path | None:
+    """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; ``None`` when neither is set
+    (a job that runs every minute on every install must not fail where nothing is configured), and a clear
+    error when the one given is not a folder."""
     given = _text(args.get("folder")) or _text(os.environ.get(CALLS_ENV))
     if given is None:
-        msg = f"no calls folder is configured: set {CALLS_ENV}, or pass the job argument folder"
-        raise InvalidArgumentError(msg, details={"argument": "folder"})
+        return None
     folder = Path(given).expanduser()
     if not folder.is_dir():
         msg = f"calls folder {folder} does not exist (or is not a folder); check {CALLS_ENV} or the folder argument"
@@ -415,17 +428,34 @@ def calls_folder(args: dict[str, Any]) -> Path:
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     folder = calls_folder(args)
+    if folder is None:
+        return {"imported": 0, "not_configured": f"no calls folder is configured: set {CALLS_ENV}, or pass the job argument folder"}
     attach, budget = args.get("retranscribed") == "attach", args.get("limit")
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, int) or budget < 0):
         msg = "limit is a whole number of re-transcriptions to attach, 0 or more"
         raise InvalidArgumentError(msg, details={"argument": "limit"})
+    max_imports = args.get("max_imports")
+    if max_imports is not None and (isinstance(max_imports, bool) or not isinstance(max_imports, int) or max_imports < 0):
+        msg = "max_imports is a whole number of new conversations to import, 0 or more"
+        raise InvalidArgumentError(msg, details={"argument": "max_imports"})
     results: list[dict[str, Any]] = []
     owner = owner_person(ctx)
     for path in recordings(folder):
-        row = import_call(ctx, path, folder=folder, attach_new=attach and (budget is None or budget > 0), owner=owner)
+        row = import_call(
+            ctx,
+            path,
+            folder=folder,
+            attach_new=attach and (budget is None or budget > 0),
+            owner=owner,
+            allow_new=max_imports is None or max_imports > 0,
+        )
+        if row["outcome"] == IMPORTED and max_imports is not None:
+            max_imports -= 1
         if row["outcome"] == RETRANSCRIBED and budget is not None:
             budget -= 1
         results.append(row)
     names = (IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED)
     counts = {name: sum(1 for r in results if r["outcome"] == name) for name in names}
+    counts["waiting"] = sum(r["outcome"] == WAITING or r.get("source_status") not in (None, "failed") for r in results)
+    counts["transcription_failed"] = sum(r.get("source_status") == "failed" for r in results)
     return {"folder": str(folder), **({"owner": owner} if owner else {}), **counts, "results": results}

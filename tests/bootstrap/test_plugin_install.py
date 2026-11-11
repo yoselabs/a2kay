@@ -204,7 +204,7 @@ def test_a_layered_plugin_installs_its_bases_first_and_overrides_their_kinds(tmp
     assert resolve_plugin_chain("over") == ["base", "over"]
     assert plugin_kinds("over") == ["thing", "extra"]
     layout = _layout(tmp_path)
-    install_bootstrap(layout, plugin="over", jobs=())
+    install_bootstrap(layout, plugin="over")
     assert YAML(typ="safe").load(layout.plugin_marker.read_text(encoding="utf-8"))["installed"] == ["base", "over"]
     assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == {"thing", "extra"}
     assert "{id}" in (layout.ontology_dir / "thing.yml").read_text(encoding="utf-8")
@@ -253,7 +253,7 @@ def test_a_plugin_whose_required_plugin_is_missing_does_not_install(tmp_path: Pa
 def test_required_plugins_installed_alongside_satisfy_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_plugins(tmp_path / "tree", monkeypatch, {"crm": "name: crm\nrequires: [mail]\n", "mail": "name: mail\n"})
     layout = _layout(tmp_path)
-    install_bootstrap(layout, plugin=["crm", "mail"], jobs=())
+    install_bootstrap(layout, plugin=["crm", "mail"])
     assert YAML(typ="safe").load(layout.plugin_marker.read_text(encoding="utf-8"))["installed"] == ["crm", "mail"]
 
 

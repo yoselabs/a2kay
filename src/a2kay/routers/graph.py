@@ -37,8 +37,9 @@ from a2kay.services.content_checks import EntityNames, content_findings, short_r
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
-from a2kay.services.jobs.manifest import discover as discover_jobs
+from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
+from a2kay.services.llm.budget import budget_findings
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.services.search import embed, stages
@@ -49,6 +50,7 @@ from a2kay.wire.models import (
     FindPage,
     ItemRefusal,
     MentionClusterRow,
+    RecentRow,
     SchemaFindingRow,
     Sensitive,
     ValidateVaultReport,
@@ -57,11 +59,12 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
     from a2kay.services.graph_store import Edge, GraphReads, GraphStore
+    from a2kay.services.llm.budget import BudgetStatus
     from a2kay.services.validation import ValidationService
 
 _SUGGEST_LIMIT = 3
@@ -69,6 +72,9 @@ _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 #: A text page holds passages, so it is shorter than a list of rows (find-one-ranking).
 _TEXT_LIMIT = 10
 _LIST_LIMIT = 20
+#: `recent`: the default page, and the most one call returns.
+_RECENT_LIMIT = 25
+_RECENT_MAX = 200
 
 # CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
 # folds these; they stay available to operators but leave the agent MCP surface.
@@ -96,6 +102,7 @@ class GraphRouter(verb.Router):
         jobs_dir: Path | None = None,
         suggestions: SchemaSuggestions | None = None,
         guard: WriteGuard | None = None,
+        budget_status: Callable[[], list[BudgetStatus]] = list,
     ) -> None:
         super().__init__()
         self._graph: GraphReads = graph  # reads only (architecture review 4)
@@ -104,6 +111,7 @@ class GraphRouter(verb.Router):
         self._vault = vault
         # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
         self._jobs_dir = jobs_dir
+        self._budget_status = budget_status
         self._retrieval = retrieval or Retrieval(graph=graph)
         # The process-wide write guard: a cold text search builds the search sidecar first.
         self._guard = guard or WriteGuard()
@@ -136,7 +144,7 @@ class GraphRouter(verb.Router):
         """List the links whose target entity does not exist."""
         return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.contains")
     async def contains(
         self,
@@ -152,22 +160,31 @@ class GraphRouter(verb.Router):
         children only.
         """
         uri = str(kay_uri.ref(type_, id_))
+        nodes = self._graph.contains(uri, transitive=transitive)
+        # A withheld child is not listed (entity-sensitivity D6), as `backlinks` leaves out a withheld source.
+        visibility = base_visibility(current_call())
+        levels = self._graph.levels([n.uri for n in nodes])
         return [
             {"source_uri": n.uri, "type": n.type, "id": n.id, "title": n.title, "path": n.path}
-            for n in self._graph.contains(uri, transitive=transitive)
+            for n in nodes
+            if visibility.admits(levels.get(n.uri, 0))
         ]
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.contained_in")
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
     ) -> list[dict[str, Any]]:
         """List the containers one entity sits in (its `contained_in` edges)."""
         uri = str(kay_uri.ref(type_, id_))
+        edges = [e for e in self._graph.outgoing(uri) if e.edge_type == CONTAINED_IN and e.target_uri is not None]
+        visibility = base_visibility(current_call())
+        targets = [e.target_uri for e in edges if e.target_uri is not None]
+        levels = self._graph.levels(targets)
         return [
             {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
-            for e in self._graph.outgoing(uri)
-            if e.edge_type == CONTAINED_IN
+            for e in edges
+            if e.target_uri is not None and visibility.admits(levels.get(e.target_uri, 0))
         ]
 
     @verb.list_(surfaces=_CLI)
@@ -198,6 +215,36 @@ class GraphRouter(verb.Router):
         visibility = base_visibility(current_call())
         return await to_thread_joined(
             lambda: self._retrieval.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor, visibility=visibility)
+        )
+
+    @verb.read(surfaces=_SPOKE)
+    @audited("graph.recent")
+    async def recent(
+        self, *, type_: Annotated[str | list[str] | None, Field(alias="type")] = None, limit: int = _RECENT_LIMIT
+    ) -> Page[RecentRow]:
+        """The newest entities and edits across every kind, newest write first (ADR 0078).
+
+        Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
+        with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. One page,
+        at most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.
+        """
+        kinds = [type_] if isinstance(type_, str) else (type_ or None)
+        visibility = base_visibility(current_call())
+        found = await to_thread_joined(
+            lambda: self._graph.recent_nodes(limit=max(1, min(limit, _RECENT_MAX)), visibility=visibility, types=kinds)
+        )
+        return Page(
+            items=[
+                RecentRow(
+                    ref=f"{n.type}/{n.id}",
+                    type=n.type,
+                    title=n.title,
+                    change="new" if updated is None or updated == created else "changed",
+                    created=created,
+                    updated=updated,
+                )
+                for n, created, updated in found
+            ]
         )
 
     @verb.read(surfaces=_SPOKE)
@@ -385,7 +432,7 @@ class GraphRouter(verb.Router):
                 results.append(_refusal(exc))
         return FindBatchResult(results=results)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_SPOKE)
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and
@@ -495,7 +542,7 @@ class GraphRouter(verb.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(surfaces=_SPOKE)
     @audited("graph.doctor")
     async def doctor(self) -> ValidateVaultReport:
         """Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
@@ -551,6 +598,7 @@ class GraphRouter(verb.Router):
                 for f in (*result.warnings, *result.errors)
             )
         rows.extend(self._removed_plugin_notes(read))
+        rows.extend(budget_findings(self._budget_status()))
         # The cross-entity content rules (content-homes D3, ADR 0052): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
@@ -605,7 +653,7 @@ class GraphRouter(verb.Router):
         """
         return [{"uri": u} for u in self._graph.pending()]
 
-    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending, edges)
+    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending, edges, recent)
 
 
 __all__ = ["GraphRouter"]

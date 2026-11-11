@@ -21,8 +21,8 @@ open dist/a2kay.app
 ```
 
 An `a2kay` icon appears in the menu bar. It owns the daemon for its lifetime; its menu gives
-you **Copy .mcp.json snippet** (the canonical recipe — see §3), **Copy token**, **Restart**
-(offered on version skew or conflict), **Start at login** (the always-on toggle — see §5),
+you **Copy .mcp.json snippet** (the canonical recipe — see §2), **Restart**
+(offered on version skew or conflict), **Start at login** (the always-on toggle — see §4),
 **Open logs**, and **Quit** (a graceful, ordered shutdown). The icon reflects health at a
 glance (`●` up · `⚠` down · `⇡` skew · `⛔` owner-conflict). The app **self-heals**: if the
 serve child crashes it is auto-restarted (backoff-capped) so sessions do not see a `-32000`
@@ -38,70 +38,55 @@ want the server without the GUI.
 In a terminal you keep open (or the menu-bar app above, or a background service):
 
 ```bash
-a2kay serve --transport http --port 8000
+a2kay serve --transport http --port 7842
 ```
 
 This process owns the SQLite stores, the file watcher, and the job scheduler for its
 lifetime. `stdio` remains the default transport for the legacy single-session config; the
 shared server is the `--transport http` mode.
 
-## 2. Get the token
-
-The agent surface binds `127.0.0.1`, which any same-host process can dial, so it is gated by
-a per-instance token. It is minted once to a `0600` file under the instance's derived root
-and is stable across restarts:
-
-```bash
-export A2KAY_TOKEN=$(a2kay token)
-```
-
-Put that `export` in your shell profile so every session inherits it.
-
-## 3. Point Claude Code at it
+## 2. Point Claude Code at it
 
 Don't hand-write this block — generate the canonical recipe and paste it into your project's
 `.mcp.json` (or `~/.claude.json`), replacing the stdio a2kay entry:
 
 ```bash
-a2kay snippet --port 8000        # or the app's "Copy .mcp.json snippet"
+a2kay snippet --port 7842        # or the app's "Copy .mcp.json snippet"
 ```
 
-It emits the exact `http` entry with the token **already resolved and inlined**, so it
-attaches with no further edits:
+It emits the exact `http` entry, so it attaches with no further edits. The server holds no
+token: loopback plus Host/Origin protection is the whole gate locally.
 
 ```json
 {
   "mcpServers": {
     "a2kay": {
       "type": "http",
-      "url": "http://127.0.0.1:8000/mcp/",
-      "headers": { "X-A2kay-Token": "<your instance token>" }
+      "url": "http://127.0.0.1:7842/mcp/"
     }
   }
 }
 ```
 
-Prefer to keep the secret out of `.mcp.json`? Use the env-indirection form instead —
-`"X-A2kay-Token": "${A2KAY_TOKEN}"` with `export A2KAY_TOKEN=$(a2kay token)` from §2 in your
-shell profile. Both survive a server restart unchanged (the token is stable). A non-default
+The entry survives a server restart unchanged. A non-default
 instance keys under `a2kay-<instance>` so several daemons can coexist in one file.
 
 Open as many Claude Code sessions as you like — every one attaches to the single server. Each
 session's writes are audited under its own principal (the MCP session id), so provenance stays
 per-session even though they share one process.
 
-## 4. When something is wrong
+## 3. When something is wrong
 
 Claude Code renders a down or unreachable server as an opaque `-32000`. To see what is actually
 happening, ask a2kay:
 
 ```bash
-a2kay status --port 8000
+a2kay status --port 7842
 ```
 
 - **Server up** → prints the URL and the running version.
 - **Nothing listening** → prints `no server reachable … — start one with: a2kay serve
-  --transport http --port 8000` and exits non-zero. That is your "start a2kay first."
+  --transport http --port 7842` and exits non-zero. That is your "start a2kay first."
 - **Your checkout is newer than the running server** (you `git pull`ed while it was up) → prints
   a version-skew message telling you to **restart the server** to pick up your code. a2kay never
   auto-restarts a server other sessions may be attached to.
@@ -130,7 +115,7 @@ core-second, mostly the vector scan), so the first find after a long idle does n
 unset, `on`, `true` or `yes` is 120. Any other value (`disabled`, a negative number) is logged as a warning at start and
 read as 120.
 
-## 5. Keep it always-on (login item + self-heal)
+## 4. Keep it always-on (login item + self-heal)
 
 Install a2kay for the login item with `just install-owner` (or `scripts/install_owner.py`), never a bare
 `uv tool install`: that resolves the dependencies afresh and ignores `uv.lock`, so the server would run other
@@ -181,9 +166,10 @@ it, so update first, then restart; a vault the new code finds in an older format
 ## Run it in a container
 
 One image serves one vault (ADR 0066): `ghcr.io/yoselabs/a2kay:sha-<short>`, built from
-`Dockerfile` on every push to `main` by `.github/workflows/image.yml`, which smoke-runs it,
-publishes `compose.yml` under the same tag (`ghcr.io/yoselabs/a2kay-compose:sha-<short>`) and
-deploys it on the homelab. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
+`Dockerfile`. ADR 0079 retires automatic image building, publishing and deployment; a source
+push leaves the running service unchanged. A new image release needs an explicitly authorized
+build, smoke test, publication and deployment, with source commit identity recorded. Existing
+image tags remain available. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
 8000` under `tini`, as the non-root user `a2kay`; `docker stop` sends SIGTERM and the server shuts
 down gracefully (compose gives it 30 s).
 
@@ -191,7 +177,6 @@ down gracefully (compose gives it 30 s).
 
 | Variable | Meaning |
 |---|---|
-| `A2KAY_AUTH` | `token` (the default when unset: the agent-token gate) or `network` (no token; only behind a private network with a login in front) |
 | `A2KAY_LOOP_LAG_THRESHOLD` | seconds the event loop may be late before the server logs a stall with the stage and each thread's top frames (default `0.5`) |
 | `A2KAY_ALLOWED_HOSTS` | comma-separated host names the server answers to besides loopback (Host/Origin protection) |
 | `A2KAY_VAULT_REMOTE` | the vault's git remote over SSH; an empty vault volume is cloned from it, never initialised |
@@ -202,19 +187,18 @@ down gracefully (compose gives it 30 s).
 
 **Volumes.** `/data/vault` holds the vault, a git clone. `/data/models` holds the embedder and the
 reranker, pulled once per volume, never baked into the image. `/data/config` is the config home:
-the derived indexes (`a2kay/<instance>/`, rebuilt from the vault when missing), the agent token and
+the derived indexes (`a2kay/<instance>/`, rebuilt from the vault when missing) and
 the job-trust store. The indexes cannot sit in a volume of their own: they live under the config
-home's instance folder, so dropping `/data/config` costs a cold reindex and a new token.
+home's instance folder, so dropping `/data/config` costs a cold reindex.
 
 **Operator acts** need no flags, the paths being the image's defaults:
 
 ```bash
 docker exec a2kay a2kay sync
 docker exec a2kay a2kay admin trust_vault
-docker exec a2kay a2kay token          # only in auth mode token
 ```
 
-**Health.** The image's healthcheck runs `a2kay health --port 8000`, which prints `/healthz`:
+**Health.** The image's healthcheck runs `a2kay health --port 7842`, which prints `/healthz`:
 200 when ready, 503 with the stage it waits for (cloning, pulling models, indexing n of m, a
 conflict lock) otherwise. `docker inspect --format '{{json .State.Health}}' a2kay` shows the last
 answers; `docker logs a2kay` shows the same stages as they start and end. A cold start (clone,
@@ -227,32 +211,14 @@ The `search` block says how much of the index is embedded (ADR 0073), and is alw
 behind a batch; approximate). The counts are a snapshot taken after each batch, so a count may lag a write by up to a
 minute. `a2kay status` prints one line of it, and the log says `embedding: n of m` every minute.
 
-**Rollback** is a deploy of an earlier build: dispatch the workflow on `main` with that commit
-(`gh workflow run image.yml --ref main -f ref=<earlier sha>`). The cached build tags it
-`sha-<that commit>` and the homelab deploys it; the homelab also records the version in its
-placement, so editing `version` there is the same rollback from the other side.
+**Rollback** is an explicitly authorized deployment of an earlier compatible image tag.
+Check vault-format compatibility first; reverting the image does not reverse a vault migration.
+No GitHub Actions dispatch builds or deploys the image anymore.
 
-**Build speed.** A push that changes only `src/` rebuilds three small layers (the project files,
-`src/`, its editable install); the dependency layer (docling, onnxruntime, llama.cpp, all
-wheels, ~0.46 GB of site-packages since torch left it, a2kay-d7za) is rebuilt only when the runtime dependency set changes, which `uv export` in the
-Dockerfile's `lock` stage decides, so a `pyproject.toml` edit to linter settings or a dev-only lock
-change reuses it. Measured on the GitHub runner before this layout: an empty cache took 10m20s,
-8m30s of it the build (4m48s compiling llama-cpp-python, now a prebuilt wheel); a rebuild with
-nothing changed took 1m03s, of which 39 s is the smoke run pulling the image. To read a run:
-
-- `gh run view <id> --log` and look for `CACHED` next to each Dockerfile step in the build log;
-  `uv pip sync` CACHED means the dependency layer was reused.
-- The step **Layers and the dependency cache** prints every layer of the new image and of `main`
-  (size, digest, the step that made it) and fails the run when uv.lock and the Dockerfile are
-  `main`'s but the dependency layer is a different blob: a cache miss that would cost minutes per
-  push (`scripts/image_layers.py`). Dispatching with `-f base=<tag>` compares with another build.
-- A branch build reads `main`'s cache (`:buildcache`) and writes its own (`:buildcache-<branch>`),
-  so it never evicts what the next `main` build reads.
-
-**Owner prerequisites**, once: the repository secrets `HOMELAB_DEPLOY_APP_ID` and
-`HOMELAB_DEPLOY_APP_KEY` (homelab `docs/runbooks/onboard-app-repo.md`; until they exist the deploy
-job is skipped and the build stays green), and both packages (`a2kay`, `a2kay-compose`) made
-public after their first push, since the homelab pulls anonymously.
+**Build speed.** Keep the dependency layer separate from source: the Dockerfile's `lock`
+stage exports runtime dependencies so dev-only configuration changes can reuse installed wheels.
+An operator building a release can inspect Docker's `CACHED` steps and compare published layers
+with `scripts/image_layers.py`. There is no hosted build cache verification or automatic publish.
 
 ## Backup and restore
 
@@ -269,14 +235,13 @@ that is expensive to recompute. The rest is not worth a backup.
 |---|---|---|
 | `graph.sqlite`, `search.sqlite` | rebuilt from the vault at start; find answers lexically once the index is built | minutes |
 | `embed-cache.sqlite` | the vectors; every chunk is embedded again | with the cache, ~10 min (73 s to 2.3 min measured for 131k chunks, ADR 0073); without it, first useful coverage (newest 25%) in 0.8-1.5 h and full coverage in 3-6 h (GGUF 4-13 h), `semantic` says `off` or `partial` meanwhile |
-| `tokens` | a new agent token is minted | update each client's `X-A2kay-Token` (`docker exec a2kay a2kay token`); none in `A2KAY_AUTH=network` |
 | `trust.yml` | every job is inert until trusted again | `docker exec a2kay a2kay admin trust_vault` |
 | `history-status.json`, `audit.jsonl`, `runs.sqlite` | status and job run history start over; the audit log of past writes is gone (the commits keep their trailers) | none |
 
 The deploy key is installed from `A2KAY_VAULT_SSH_KEY` at each start, so it is not lost.
 
 **The config volume is lost, the vault is intact.** Start the container, wait for `a2kay health` to say `ready`,
-then `docker exec a2kay a2kay token` and `docker exec a2kay a2kay admin trust_vault`. A job run before that is refused
+then `docker exec a2kay a2kay admin trust_vault`. A job run before that is refused
 with `trust_required` ("review the jobs, then run `a2kay admin trust_vault`") and the scheduler runs nothing; the log shows
 `scheduled job ... failed to dispatch` until then. The vault is not touched: same files, same commit, `git status` clean.
 Watch `search.coverage` in `a2kay health` (or `a2kay status`) for the embedding to return.
@@ -358,8 +323,7 @@ attachment stay in `/data/vault/.git/lfs` (ADR 0040, 0041). Watch the volume; pr
 
 **Volumes to back up.** `vault` is a clone: its remote is the backup, provided the server has pushed (an
 unpushed commit is the one thing the volume holds alone; `docker exec a2kay a2kay sync` first). In `config`,
-keep the token and trust store (`a2kay token` is minted once; a new one means every client is reconfigured)
-and `a2kay/<instance>/embed-cache.sqlite`, which is hours of CPU; the other indexes rebuild in minutes. `models`
+keep the trust store and `a2kay/<instance>/embed-cache.sqlite`, which is hours of CPU; the other indexes rebuild in minutes. `models`
 is downloaded again, never backed up.
 
 **The deploy key as a secret.** `A2KAY_VAULT_SSH_KEY` is visible in `docker inspect`. Give the key as a file
@@ -404,14 +368,14 @@ container before its start period is over; the key as a secret file; the volumes
 
 ## Boundaries (v1)
 
-- **Local only.** The token + loopback bind + host/origin protection is the same same-uid
+- **Local only.** The loopback bind + host/origin protection is the same same-uid
   boundary the old UDS had. Real remote exposure (TLS / tailnet, hosted clients) is the T1
   remote-mode follow-on (see `serve-owner-bridge` deferred tasks). The container (above) is the
   exception: a private network and the login in front of it are its boundary.
 - **You start it explicitly, but it can stay up on its own.** No auto-spawn from a session — an
   unsupervised orphan is exactly what this model avoids. Launching (or quitting) the menu-bar app
   is the explicit start/stop; opt into OS auto-start with **Start at login** / `a2kay
-  owner-login-item install` (§5). Once installed, launchd keeps the supervisor alive and the
+  owner-login-item install` (§4). Once installed, launchd keeps the supervisor alive and the
   supervisor keeps the serve child alive.
 - **Version skew is git-sha level.** Uncommitted working-tree edits to a running server are not
   detected; restart the server after changing its code.

@@ -1,8 +1,8 @@
 # Compose conventions
 
-Stack: compose. a2kay has one compose file, `compose.yml`, and it is a deploy input: the image
-workflow (`.github/workflows/image.yml`) publishes it under the image's tag and the homelab runs it
-(ADR 0066; homelab `docs/runbooks/onboard-app-repo.md`). How to run and operate the container is in
+Stack: compose. a2kay has one compose file, `compose.yml`, and it is a deploy input.
+Image publication and deployment are explicit operator actions (ADRs 0066 and 0079);
+source pushes do neither. How to run and operate the container is in
 [docs/shared-server.md](../shared-server.md), "Run it in a container". This file is what to know
 before changing `compose.yml` or the `Dockerfile`.
 
@@ -22,7 +22,7 @@ digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns), had
 | spelling | typos (`typos.toml`), in `just spell` | edit the word, or add it to `typos.toml` with its reason |
 
 prek hooks run hadolint, dockerfmt, dclint, yamlfmt, `compose-check` and typos per commit on the
-staged files. Dependabot (`.github/dependabot.yml`) proposes the base-image digest and action bumps.
+staged files. Dependabot (`.github/dependabot.yml`) proposes the base-image digest bumps.
 How the build caches, and how to read it, is in [docs/shared-server.md](../shared-server.md),
 "Build speed".
 
@@ -30,10 +30,10 @@ How the build caches, and how to read it, is in [docs/shared-server.md](../share
 
 | rule | why |
 |---|---|
-| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The deploy sets the tag CI built, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `compose-check` exempts exactly this reference |
+| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The operator sets the tag built and tested, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `compose-check` exempts exactly this reference |
 | Any other image is `name:tag@sha256:<64 hex>` | A tag moves; a digest is the image that was tested |
 | A base image in the `Dockerfile` is pinned by tag and digest | A tag moves; a digest is the image the smoke run tested |
-| The dependency layer reads only the `lock` stage's export, never `pyproject.toml` or `src/` | Anything else it reads rebuilds every dependency when that changes; the workflow's cache check fails such a build |
+| The dependency layer reads only the `lock` stage's export, never `pyproject.toml` or `src/` | Anything else it reads rebuilds every dependency when that changes; compare published dependency layers with `scripts/image_layers.py` |
 | A build arg that changes per commit (`A2KAY_BUILD_*`) is declared after the last layer | An `ARG` invalidates every step after its first use, on every commit |
 | Every deployment value is `${NAME:?<what breaks without it>}`; no value is written in the file | The file is published; `:?` fails the deploy when a value is missing |
 | The deploy key is `${A2KAY_VAULT_SSH_KEY:-}` beside `${A2KAY_VAULT_SSH_KEY_FILE:-}`, the one `:-` among them | An ssh remote needs one of the two (an https remote needs none), which `:?` cannot say; the server refuses an ssh remote with neither, both set, and an unreadable or empty file, at start. The file form keeps the key out of `docker inspect` |

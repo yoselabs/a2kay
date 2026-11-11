@@ -1,6 +1,6 @@
 # The gate
 
-One command decides done. Humans, agents, hooks and CI all call the same one.
+One command decides done. Humans, agents and hooks all call the same one.
 
 | item | value |
 |---|---|
@@ -34,12 +34,13 @@ After a clone, in this order, as plain commands (until `mise trust` every mise s
 `uv sync --locked`, `bd bootstrap` (the database comes from refs/dolt/data, not from git), then `prek install`.
 After a pin bump: `uv run just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
-## CI
+## Local gate only
 
-CI runs `just check` and nothing else of its own. A CI step missing from `just check` is a gate gap: move it in.
-The one split: CI runs `just check` on three runners at once, each with `A2KAY_TEST_SHARD=i/3` (its third of
-the suite), and a last job runs `just coverage-floor` over the three shards' combined coverage. A shard
-skips only the floor, which a slice of the suite cannot judge.
+The owner retired all GitHub Actions pipelines on 2026-11-09 (ADR 0079). Run the full
+`uv run just check` locally before publishing, and retain its commit and result in the bead.
+The pre-push hook enforces the same gate. No hosted check is required evidence of Done.
+Automatic image publishing/deployment and scheduled evals are retired too. Local `just eval`
+commands remain separate from the gate; deployment and model runs require their own authorization.
 
 ## Adding a check
 

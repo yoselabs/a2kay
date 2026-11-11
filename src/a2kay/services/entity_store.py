@@ -206,6 +206,13 @@ class EntityStore(Protocol):
 
     def exists(self, ref: EntityURI) -> bool: ...
 
+    def recover_entities(self, type_: str) -> list[Entity]:
+        """Read a kind from source files and repair missing index rows, inside ``write()``.
+
+        Used when a composed write may have stopped after saving a file but before indexing it.
+        """
+        ...
+
     def create(
         self,
         type_: str,

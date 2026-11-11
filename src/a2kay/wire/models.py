@@ -56,6 +56,8 @@ class TypeSummary(BaseModel):
 
     name: str
     file_pattern: str
+    #: ``container`` when entities of the kind can hold others, else ``leaf`` (the web UI shows a tree only for the former).
+    shape: Literal["leaf", "container"]
 
 
 class IdView(BaseModel):
@@ -400,6 +402,20 @@ class EdgeRow(BaseModel):
     origin: str
 
 
+class RecentRow(BaseModel):
+    """One entity for ``graph.recent``: when it was made and last written, and which it is.
+
+    ``change`` is ``new`` for an entity written once and ``changed`` once it was written again.
+    """
+
+    ref: str
+    type: str
+    title: str | None = None
+    change: Literal["new", "changed"]
+    created: str | None = None
+    updated: str | None = None
+
+
 class OutlineEntry(BaseModel):
     # One section a budgeted read left out: its `id` goes back as `section`.
     id: str
@@ -514,6 +530,7 @@ class EntityRead(_Lean):
         "sensitivity",
         "withheld_fields",
         "omitted_fields",
+        "source_line_gone",
     )
     #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
@@ -545,6 +562,8 @@ class EntityRead(_Lean):
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
     link_counts: dict[str, int] | None = None
+
+    source_line_gone: bool | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -616,6 +635,24 @@ class WriteResult(_Lean):
     #: The SHA-256 of the body as stored, when the write read it from a ``body_file``: what the
     #: agent checks to know the file landed whole without reading it back.
     body_sha256: str | None = None
+
+
+class ActionReview(BaseModel):
+    """One action-item decision."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_key: str
+    decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
+
+
+class ActionReviewResult(WriteResult):
+    """The reviewed conversation and its existing or newly created task."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "task")
+
+    decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
+    task: RefTitle | None = None
 
 
 class Candidate(_Lean):
@@ -1205,6 +1242,15 @@ class TypeCount(BaseModel):
     count: int
 
 
+class ModelBudgetSummary(BaseModel):
+    """UTC-day model attempts, not an estimate of token usage or currency cost."""
+
+    day: str
+    jobs: int
+    attempts: int
+    exhausted: int
+
+
 class StatsSection(BaseModel):
     """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
 
@@ -1217,10 +1263,11 @@ class StatsSection(BaseModel):
     #: How many entities are private and restricted, left out of every other number here
     #: (entity-sensitivity); absent when there are none.
     sensitive: dict[str, int] | None = None
+    model_budget: ModelBudgetSummary | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("sensitive", "inline_items"))
+        return _drop_none(handler(self), ("sensitive", "inline_items", "model_budget"))
 
 
 class KindField(_Lean):

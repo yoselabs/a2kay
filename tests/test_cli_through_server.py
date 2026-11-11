@@ -1,7 +1,7 @@
 """A CLI verb runs through the server that owns the vault (cli-through-the-server).
 
 The owner here is a real `a2kay serve` process. The CLI finds its endpoint in `cli.url`,
-calls the verb there with the CLI token, and prints what the server returned: reads and
+calls the verb there (Host/Origin-protected, no token), and prints what the server returned: reads and
 writes alike, attributed to principal `cli`, committed by the server.
 """
 
@@ -27,7 +27,6 @@ from a2kay.core.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.services.search import embed
 from a2kay.transport.endpoint import serve_mcp
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from tests._children import kill_group, spawn
 from tests._cli import run_cli
 from tests._helpers import run
@@ -100,7 +99,7 @@ def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Ite
         assert child.stdin is not None
         child.stdin.close()
         try:
-            child.wait(timeout=30)
+            child.wait(timeout=90)  # a host under load (2026-11-10) took over 30 s to stop a server
         finally:
             kill_group(child)
     assert not url.exists(), "a stopped server leaves no cli.url"
@@ -172,12 +171,11 @@ def test_a_server_that_has_not_opened_its_endpoint_says_retry(tmp_path: Path) ->
 def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
     """serve-single-owner "An agent cannot claim the CLI principal"."""
     c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    token = resolve_server_token(c.layout)
     server = build_serve_server(c, transport="http", enable_spoke=False)
 
     async def scenario() -> None:
-        async with serve_mcp(build_agent_http_app(server, token)) as url:
-            transport = StreamableHttpTransport(url, headers={SERVER_TOKEN_HEADER: token})
+        async with serve_mcp(build_agent_http_app(server)) as url:
+            transport = StreamableHttpTransport(url)
             async with Client(transport, client_info=Implementation(name="a2kay-cli", version="1")) as client:
                 made = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "9", "title": "Orion"})
                 assert not made.is_error

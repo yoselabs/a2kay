@@ -104,7 +104,7 @@ from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phras
     (the CLI decides from `cli.url` before it takes the owner lock, so this process's own lock
     does not let it through), and `a2kay sync` waits on the server.
   - `the vault is served over HTTP` is `a2kay serve --transport http --port $PORT` as a child
-    process, ready once its `/healthz` says so; sessions then connect over HTTP with the token.
+    process, ready once its `/healthz` says so; sessions then connect over HTTP.
     `over HTTP from this process` runs the same HTTP server on a thread here, until it is ready
     (or refused, or held by a blocker such as the conflict lock); `, paused at its "<stage>"
     stage` holds it at that readiness stage's first progress, and `the server resumes` lets it
@@ -139,7 +139,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{who}` | `the owner`, `another machine` |
 | `{place}` | `vault`, `config home`, `home`, `inbox`, `calls folder`, `attachment` (path `<ref>/<name>`) |
 | `{file_state}` | `deleted`, `corrupted`, `truncated`, `over the size cap`, `still being written`, `a git-lfs pointer` |
-| `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
 | `{serving}` | `over HTTP`, `over HTTP from this process`, `over HTTP from this process, paused at its "<stage>" stage`, `over HTTP from this process, and it refuses to start`, `with its job runtime` |
 | `{model_cache}` | `is empty`, `holds the pinned models` |
 | `{model_hub}` | `serves the pinned models`, `fails with "<reason>"` |
@@ -151,7 +150,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{server_event}` | `stops`, `starts`, `resumes`, `stops answering`, `process dies`, `process exits because another owner holds the vault` |
 | `{checks}` | `once`, `every second for <n> seconds` |
 | `{lease}` | `lease "<token>"`, `the lease the last run of "<name>" returned` |
-| `{credential}` | `the token`, `no token`; either may end ` as host "<host>"` |
 | `{task}` | `push`, `sync`, `file watcher` |
 | `{when}` | `once`, `<n> seconds after the last commit`, `after failing for <n> hours` |
 | `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server status`, `server log` (what the HTTP server printed since it started), `server start count`, `job "<name>" run count`, `fake "<program>" log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
@@ -178,7 +176,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build), like every vault; says the scenario reads its history |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
 | `the owner works in another folder, with A2KAY_VAULT naming the vault` | implemented | sets `A2KAY_VAULT` to the vault; the owner's commands, and a server or client they start, run in a folder outside it (`docker exec a2kay a2kay ...`) |
-| `a vault with {jobs}` | implemented | a git vault made as `a2kay init` makes it, shipped with no bundled job or only the named one (`init_vault(jobs=...)`), committed |
+| `a vault with no jobs` | implemented | a git vault made as `a2kay init` makes it (no job in it: a2kay's own run from its package, ADR 0080), committed |
 | `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (its models fake, through `A2KAY_FAKE_MODELS`), or the same HTTP server on a thread here (optionally held at a readiness stage), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
 | `the model cache {model_cache}` | implemented | points `HF_HOME` at a folder of the scenario's own, empty or holding the search models at their pinned commits; the pins keep the real repositories, commits and file names, with a few KB of fake bytes each |
 | `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
@@ -194,6 +192,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 ## Given or When: changes to the world, before or during the scenario
 
 | phrase | status | does |
+| `the next action review fails at "{stage}"` | implemented | injects one failure at `task index` or `review decision`, after the task file was written; both stages exercise retry recovery |
+| `two reviewers submit this action decision concurrently:` + JSON | implemented | sends the same version and review through two MCP sessions; a version conflict rereads and retries, retaining both returned task refs; exercised for confirmed and waiting |
 |---|---|---|
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
 | `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
@@ -208,8 +208,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner deletes the search index and keeps the embed cache` | implemented | stops the server and removes `search.sqlite` (and its WAL files); `embed-cache.sqlite` stays |
 | `the embed cache is emptied` | implemented | stops the server and removes `embed-cache.sqlite` |
 | `the graph index still holds "{key}" as a name of "{ref}"` | implemented | stops the server and writes one `node_key` row into the graph index by hand, as an older build's key rule left it |
-| `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, token, trust, history status, audit log |
-| `the owner notes the agent token` | implemented | runs `a2kay token` and remembers what it printed |
+| `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, trust, history status, audit log |
 | `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |
 | `the vault is copied aside` | implemented | a backup of the whole vault folder, `.git` included, in the scenario's folder |
 | `the vault is replaced by the copy made aside` | implemented | stops the server and swaps the vault's contents for that copy (the folder itself stays); the config home is left as it is, so the indexes are newer than the files. `the vault's files, not its git history, are replaced by ...` leaves `.git` as it is |
@@ -237,10 +236,12 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent reads "{ref}"` | implemented | `read` of `ref` (may be refused); remembers its version |
 | `the agent reads resource "{uri}"` | implemented | MCP `resources/read`; the result is `{"text": ...}`, a failure is the refusal |
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
+| `only the bundled jobs "{names}" run` | implemented | from here on the scheduler sees only these of the package's own jobs (comma-separated); every other test sees none unless tagged `@bundled_jobs` |
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
+| `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
 | `the search warm-up runs at once, and its rerankers {behaviour}` | implemented | cuts the warm service's settle window and tick to nothing; a reranker load then waits until `the rerank warm-up finishes`, or fails as a missing model does (`wait until released`, `fail to load`) |
@@ -250,7 +251,13 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the rerank warm-up finishes` | implemented | lets a held reranker load go, then waits until the warm-up has loaded both rerankers and the embedder, or failed |
 | `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
 | `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |
-| `a caller reaches the server with {credential}` | implemented | one MCP `initialize` to the HTTP server's URL with or without the agent token, and the `Host` header it names (the URL's own when it names none); the status is the `server status` |
+| `a caller reaches the server` / `... as host "{host}"` | implemented | one MCP `initialize` to the HTTP server's URL, with no token, and the `Host` header it names (`$PORT` allowed) |
+| `a caller reaches the CLI endpoint` / `... as host "{host}"` / `... from origin "{origin}"` | implemented | one MCP `initialize` to the URL in `cli.url`, with the `Host` or browser `Origin` it names; the status is read by `the server status is` |
+| `the owner's browser asks for "{verb}" over the server's API:` | implemented | one POST of the JSON docstring to `/api/<verb>` on the HTTP server (`verb` is a spoke name such as `entity_read`); the status is the `server status`, the JSON body the `result` |
+| `the owner's browser opens "{path}"` | implemented | one GET of `path` on the HTTP server, redirects not followed; the status is the `server status`; the body, content type and `Location` are kept for the `page` steps |
+| `the page says "{text}"` / `the page does not say "{text}"` | implemented | the body of the last page the owner's browser opened contains (or lacks) the text |
+| `the page is served as "{kind}"` | implemented | the last page's content type starts with `kind` |
+| `the browser is sent to "{path}"` | implemented | the last page's `Location` header is `path` |
 | `the background {task} runs {when}` | implemented | one pass of the history push (at a time after the last commit, or after an outage of that length), the periodic sync, or one debounced file-watcher burst |
 | `the owner answers the ask "{title}" with "{answer}"` | implemented | sets `answer` on the ask with that title |
 
@@ -282,7 +289,6 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
 | `the vault's files and commit are as they were noted` | implemented | every vault file's content hash and `HEAD` equal what `are noted` remembered |
-| `the agent token is not the one the owner noted` | implemented | `a2kay token` prints a token that is not empty and not the noted one |
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |
 | `the last {n:d} commits name different sessions` | implemented | single use: the `A2kay-Session` trailers of the last `n` commits are present and distinct |

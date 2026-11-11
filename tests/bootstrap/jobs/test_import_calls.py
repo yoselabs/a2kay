@@ -139,13 +139,20 @@ def test_a_failed_transcription_is_skipped_with_its_reason(tmp_path: Path) -> No
     assert ctx.created == []
 
 
+@pytest.mark.parametrize("argument", ["limit", "max_imports"])
+@pytest.mark.parametrize("value", [True, -1, 1.5, "2"])
+def test_a_scan_bound_is_a_nonnegative_whole_number(tmp_path: Path, argument: str, value: object) -> None:
+    with pytest.raises(InvalidArgumentError, match=argument):
+        job.run(_Ctx(), {"folder": str(tmp_path), argument: value})
+
+
 def test_a_file_that_is_not_utf8_is_failed_not_raised(tmp_path: Path) -> None:
     path = tmp_path / "r.md"
     path.write_bytes(b"---\n\xff\xfe\n---\n")
     assert job.import_call(_Ctx(), path)["outcome"] == "failed"
 
 
-def test_the_folder_is_the_argument_else_the_environment_and_a_missing_one_is_an_error(
+def test_the_folder_is_the_argument_else_the_environment_and_a_missing_one_is_an_error_but_none_is_not(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     other = tmp_path / "other"
@@ -156,8 +163,7 @@ def test_the_folder_is_the_argument_else_the_environment_and_a_missing_one_is_an
     with pytest.raises(InvalidArgumentError, match="does not exist"):
         job.calls_folder({"folder": str(tmp_path / "nope")})
     monkeypatch.delenv(job.CALLS_ENV)
-    with pytest.raises(InvalidArgumentError, match=job.CALLS_ENV):
-        job.calls_folder({"folder": "  "})
+    assert job.calls_folder({"folder": "  "}) is None
 
 
 def test_the_recorders_hidden_staging_folder_is_never_read(tmp_path: Path) -> None:

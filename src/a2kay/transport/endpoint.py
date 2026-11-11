@@ -52,6 +52,11 @@ async def serve_mcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> AsyncGe
         yield f"{base_url}{MCP_PATH}"
 
 
+#: How long the MCP handshake may take. Unbounded (fastmcp's default), a server that accepts the request and
+#: never completes the response hung the caller forever: the gate hung on it, with every worker idle (2026-11-10).
+INIT_TIMEOUT_S = 30.0
+
+
 def connect(url: str, *, headers: dict[str, str] | None = None, read_timeout: timedelta | None = None) -> Client[Any]:
     """A FastMCP ``Client`` speaking Streamable HTTP to ``url``.
 
@@ -63,7 +68,7 @@ def connect(url: str, *, headers: dict[str, str] | None = None, read_timeout: ti
     from fastmcp import Client  # noqa: PLC0415 — lazy: connect-only cold-start
     from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415
 
-    return Client(StreamableHttpTransport(url, headers=headers or {}), timeout=read_timeout)
+    return Client(StreamableHttpTransport(url, headers=headers or {}), timeout=read_timeout, init_timeout=INIT_TIMEOUT_S)
 
 
-__all__ = ["LOOPBACK", "MCP_PATH", "connect", "serve_mcp"]
+__all__ = ["INIT_TIMEOUT_S", "LOOPBACK", "MCP_PATH", "connect", "serve_mcp"]

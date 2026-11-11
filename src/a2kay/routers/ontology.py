@@ -85,6 +85,8 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
 # exposes the ontology to agents; register/update-type redesign is deferred. The
 # methods + behavior stay for operators.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
+#: The kinds list is a read the owner's web UI menu needs (ADR 0078); the rest of the ontology verbs stay CLI-only.
+_CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class OntologyRouter(verb.Router):
@@ -112,11 +114,11 @@ class OntologyRouter(verb.Router):
 
     # --- list/describe (read) --------------------------------------------
 
-    @verb.list_(surfaces=_CLI)
+    @verb.list_(surfaces=_CLI_API)
     @audited("ontology.list")
     async def list_types(self) -> list[TypeSummary]:
         """List the vault's registered kinds, each with the file pattern its entities live under."""
-        return [TypeSummary(name=s.name, file_pattern=s.file_pattern) for s in self._store.schemas.values()]
+        return [TypeSummary(name=s.name, file_pattern=s.file_pattern, shape=s.shape) for s in self._store.schemas.values()]
 
     @verb.read(surfaces=_CLI)
     @audited("ontology.describe")

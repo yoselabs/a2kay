@@ -22,8 +22,6 @@ from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
 from a2kay.app import init_vault
-from a2kay.bootstrap import jobs as bundled_jobs
-from a2kay.services.jobs.manifest import discover
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -80,23 +78,16 @@ def _another_folder(agent: Agent) -> None:
     agent.extra["workdir"] = agent.elsewhere
 
 
-@given(parsers.re(r'a vault with (?P<jobs>no jobs|only the shipped job "(?P<keep>[^"]+)")'))
-def _vault_with_jobs(agent: Agent, jobs: str, keep: str | None) -> None:
+@given("a vault with no jobs")
+def _vault_with_no_jobs(agent: Agent) -> None:
     # The owner's vault, under git as production keeps one, made as `a2kay init` makes it
-    # but shipped with exactly the jobs the scenario names; committed whole, so boot
+    # (no job in it: a2kay's own run from its package, ADR 0080); committed whole, so boot
     # recovery finds nothing.
     agent.vault.mkdir()
     git(agent.vault, "init", "-q", "-b", "main")
-    init_vault(vault_root=agent.vault, jobs=() if keep is None else (_shipped_job_file(keep),))
+    init_vault(vault_root=agent.vault)
     git(agent.vault, "add", "-A")
     git(agent.vault, "commit", "-qm", "bootstrap")
-
-
-def _shipped_job_file(name: str) -> str:
-    """The stem of the bundled job file that declares the job `name`."""
-    files = {r.meta.name: r.path.stem for r in discover(Path(bundled_jobs.__file__).parent) if r.meta is not None}
-    assert name in files, f"no shipped job is named {name!r}: {sorted(files)}"
-    return files[name]
 
 
 @given(parsers.re(r'a fake "(?P<program>[^"]+)" on the path that exits (?P<code>\d+)'))
@@ -105,6 +96,9 @@ def _fake(agent: Agent, program: str, code: str, docstring: str | None = None) -
     printed = f"cat <<'A2KAY_FAKE_OUT'\n{docstring}\nA2KAY_FAKE_OUT\n" if docstring else ""
     fake.write_text(f'#!/bin/sh\necho "$@" >> "{fake}.log"\n{printed}exit {code}\n', encoding="utf-8")
     fake.chmod(0o755)
+    if program == "claude":
+        # Only this explicitly installed fake may pass the suite's hermetic provider probe.
+        agent.monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
 
 
 # --- what the owner does ----------------------------------------------------------------
@@ -242,15 +236,6 @@ def _file_state(agent: Agent, place: str, path: str, state: str) -> None:
         target.write_text(_LFS_POINTER.format(oid="0" * 64, size=size), encoding="utf-8")
 
 
-@given("the owner notes the agent token")
-@when("the owner notes the agent token")
-def _note_token(agent: Agent) -> None:
-    run_owner(agent, "a2kay token")
-    assert agent.output is not None
-    assert agent.output[2] == 0, agent.output
-    agent.extra["noted token"] = agent.output[0].strip()
-
-
 @given("the config home is deleted")
 @when("the config home is deleted")
 def _config_home_deleted(agent: Agent) -> None:
@@ -315,14 +300,6 @@ def _replace_vault(agent: Agent, files: str | None) -> None:
 
 
 # --- what the owner sees ----------------------------------------------------------------
-
-
-@then("the agent token is not the one the owner noted")
-def _token_changed(agent: Agent) -> None:
-    noted = agent.extra["noted token"]
-    run_owner(agent, "a2kay token")
-    assert agent.output is not None
-    assert agent.output[0].strip() not in {"", noted}, agent.output
 
 
 @then(parsers.re(r"the " + _PLACE + r' (?P<holds>holds no|holds) "(?P<glob>[^"]+)"'))

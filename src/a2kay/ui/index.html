@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2K</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<header class="flex items-center gap-4 border-b border-slate-200 bg-white px-5 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+  <a class="font-bold tracking-widest text-slate-900 no-underline hover:no-underline dark:text-slate-100" href="#/">A2K</a>
+  <form id="search" role="search" autocomplete="off" class="max-w-md flex-1">
+    <input id="q" type="search" placeholder="Search the vault" aria-label="Search the vault">
+  </form>
+</header>
+<div class="layout mx-auto max-w-[1500px] lg:grid lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-5">
+  <aside id="sidebar" aria-label="Sidebar" class="p-3 text-sm lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto lg:px-0 lg:pb-10">
+    <nav id="menu" aria-label="Views" class="space-y-0.5">
+      <a class="nav-link" href="#/">Browse</a>
+      <a class="nav-link" href="#/asks">Asks</a>
+      <a class="nav-link" href="#/board">Board</a>
+      <a class="nav-link" href="#/actions">Action items</a>
+      <a class="nav-link" href="#/recent">Recent</a>
+      <a class="nav-link" href="#/problems">Problems</a>
+    </nav>
+    <h2 class="nav-title">Kinds</h2>
+    <div id="kinds"></div>
+  </aside>
+  <main id="view" class="min-w-0 px-5 pt-5 pb-16 lg:px-0"></main>
+</div>
+<script type="module" src="/ui/app.js"></script>
+</body>
+</html>

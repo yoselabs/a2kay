@@ -1,0 +1,13 @@
+{
+  "name": "a2kay-ui",
+  "private": true,
+  "type": "module",
+  "description": "Build tooling for the owner web UI's stylesheet only (ADR 0078 item 6). Nothing here ships: style.css is committed.",
+  "scripts": {
+    "ui-css": "tailwindcss -i src/a2kay/ui/tailwind.css -o src/a2kay/ui/style.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.1.11",
+    "tailwindcss": "4.1.11"
+  }
+}

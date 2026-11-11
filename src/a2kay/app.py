@@ -48,6 +48,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.history import GitHistory
 from a2kay.services.history_sync import MergeLock
 from a2kay.services.indexes import IndexSet
+from a2kay.services.llm.budget import job_budgets
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.reconciler import reconcile
 from a2kay.services.retrieval import Retrieval
@@ -55,7 +56,7 @@ from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
 
     from a2kay.routers._base import Router
 
@@ -127,7 +128,6 @@ def init_vault(
     vault_root: Path | None = None,
     config_root: Path | None = None,
     plugin: str | Sequence[str] | None = None,
-    jobs: Collection[str] | None = None,
 ) -> VaultLayout:
     """Make a folder a vault, or re-assert an existing one's config tree and git files (`a2kay init`).
 
@@ -135,8 +135,8 @@ def init_vault(
     ``.gitattributes``, and installs the selected ontology plugin into
     ``.a2kay/ontology/`` (ADR 0014), whose ``plugin.yml`` marks the folder as a
     vault. The plugin is chosen by ``plugin``, else ``$A2KAY_PLUGIN``, else the neutral ``kernel``
-    default; ``"none"`` is a clean slate (zero kinds). ``jobs`` picks the bundled jobs a new
-    vault gets (``None``: all of them; see :func:`install_bootstrap`). Idempotent: an existing vault gets
+    default; ``"none"`` is a clean slate (zero kinds). A new vault gets no job: a2kay's own run from its
+    package (ADR 0080). Idempotent: an existing vault gets
     only what is missing and a refreshed managed region; its plugin is never re-selected. Runs
     no git command (init-only-vaults D3, D7). Init is greenfield: an older vault is brought up to date by
     ``a2kay migrate`` (:mod:`a2kay_migrations`), which core never imports.
@@ -155,7 +155,7 @@ def init_vault(
     layout.ensure_derived()
     if not layout.is_vault():
         selected = plugin if plugin is not None else os.environ.get("A2KAY_PLUGIN", DEFAULT_PLUGIN)
-        install_bootstrap(layout, plugin=selected, jobs=jobs)
+        install_bootstrap(layout, plugin=selected)
         # Only a new vault is stamped: an existing one without the record is older, and `a2kay migrate` stamps it (ADR 0051).
         write_format(layout.vault_root)
     return layout
@@ -340,6 +340,7 @@ def build_components(
             vault=layout.vault_root,
             retrieval=retrieval,
             jobs_dir=layout.jobs_dir,
+            budget_status=lambda: job_budgets(layout),
             guard=write_scope.guard,
         )
         # Feedback sink (feedback-loop): reads a recent window of the audit log at write

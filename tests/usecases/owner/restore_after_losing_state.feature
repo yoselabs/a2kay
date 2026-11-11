@@ -2,7 +2,7 @@
 Feature: Restore after losing state
   The vault's files and their git history are the truth; everything in the config home is
   derived or can be granted again (ADR 0066, ADR 0073): the search and graph indexes, the embed
-  cache, the agent token, the job trust, the history status and the audit log. Losing it costs
+  cache, the job trust, the history status and the audit log. Losing it costs
   time and a few acts of the owner, never the vault. Restoring an older copy of the vault under a
   newer index is caught up by the start, and the history sync never rewrites the remote.
 
@@ -21,7 +21,6 @@ Feature: Restore after losing state
     And the owner runs "git commit -qm 'the stamp job'"
     And the owner runs "a2kay admin trust_vault"
     And the owner runs "a2kay admin run_job --name stamp"
-    And the owner notes the agent token
     And the vault's files and commit are noted
     When the config home is deleted
     And the vault is served over HTTP from this process
@@ -38,7 +37,6 @@ Feature: Restore after losing state
     Then the exit code is "77"
     And the output contains "trust_required"
     And the output contains "review the jobs, then run `a2kay admin trust_vault`"
-    And the agent token is not the one the owner noted
     And the vault's files and commit are as they were noted
     When the owner runs "git status --porcelain"
     Then the output is ""
@@ -167,14 +165,12 @@ Feature: Restore after losing state
       Move the harbor.
       """
     And the vault's remote is shared with another machine
-    And the owner notes the agent token
     And the vault's files and commit are noted
     When the config home is deleted
     And the server starts
     And the owner runs "a2kay sync"
     Then the output field "state" is "ok"
     And the vault's files and commit are as they were noted
-    And the agent token is not the one the owner noted
     When the agent calls "update" with:
       """
       {"ref": "project/7", "body": "## Plan\nMove the harbor in June.\n"}

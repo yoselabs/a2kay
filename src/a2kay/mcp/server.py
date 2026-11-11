@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, cast, override
 
 from a2effect import UnexpectedDefect
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
 from lean_wire import is_empty
@@ -37,7 +38,7 @@ from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     import mcp.types as mt
 
@@ -404,6 +405,48 @@ def build_internal_server(c: Components) -> FastMCP:
         server.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name))
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     return server
+
+
+def _listed(texts: list[str]) -> dict[str, Any]:
+    """A list verb's reply, which carries no structured content: its text blocks (one JSON array, or none
+    for an empty list) as ``{"items": [...]}``, the shape of a page. Text that is not JSON stays a ``text`` list."""
+    if not texts:
+        return {"items": []}
+    try:
+        value = json.loads(texts[0]) if len(texts) == 1 else None
+    except ValueError:
+        value = None
+    return {"items": value} if isinstance(value, list) else {"text": texts}
+
+
+def owner_api(c: Components) -> tuple[Callable[[str, dict[str, Any]], Awaitable[tuple[bool, Any]]], frozenset[str]]:
+    """What the owner API (ADR 0078) calls and may call: a server of the ``api`` verbs that only read.
+
+    It is built like the agent surface (no output schema, the lean reply), so a verb answers the
+    owner's browser with the shape it gives an agent. The reads are the ones whose hints say
+    read-only; a verb that writes is not registered, so the API refuses it as it does an unknown
+    name. A failed call comes back as its error envelope.
+    """
+    reads = [d for d in _descriptors_for(c, "api") if d.hints.read_only]
+    internal = FastMCP(name="a2kay-owner-api", version=_a2kay_version())
+    for desc in reads:
+        internal.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name, output_schema=None))
+    internal.add_middleware(LeanReplyMiddleware())
+    internal.add_middleware(ArgumentErrorMiddleware(_argument_result))
+
+    async def call(name: str, arguments: dict[str, Any]) -> tuple[bool, Any]:
+        try:
+            result = await internal.call_tool(name, arguments)
+        except ToolError as exc:
+            return True, {"error": {"code": "tool_error", "message": str(exc)}}
+        if not isinstance(result, ToolResult):
+            return True, {"error": {"code": "unexpected_reply", "message": "the verb answered with a task, not a result"}}
+        failed = bool(getattr(result, "is_error", False))
+        if result.structured_content is not None:
+            return failed, result.structured_content
+        return failed, _listed([b.text for b in result.content if isinstance(b, TextContent)])
+
+    return call, frozenset(d.name for d in reads)
 
 
 def build_cli_server(c: Components) -> FastMCP:

@@ -10,8 +10,8 @@ Two homes, deliberately split:
 - **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
   enter the vault or its git history: the instance registry, ``graph.sqlite``,
   ``search.sqlite``, ``audit.jsonl``, ``runs.sqlite``, the ``owner.lock``, the
-  conversion cache, and provider tokens. All of it is reconstructable from the vault
-  (graph, search), a machine-local log (audit, runs) or a machine-local secret (tokens).
+  conversion cache, and provider tokens. Graph and search are reconstructable from the vault;
+  logs, model-attempt accounting and secrets are machine state that backups must preserve.
 
 A vault is also kept git-ready: a2kay's regions of ``.gitignore`` and ``.gitattributes``
 are kept current by ``a2kay init``. Writing them is all this module does with
@@ -258,7 +258,7 @@ class VaultLayout:
 
     @property
     def runs_db(self) -> Path:
-        # job-scheduler: durable run history (one append-only row per job run).
+        # Durable run history and model-attempt accounting; pruning history never refunds attempts.
         # Its own SQLite sidecar; replaces the process-local last-run dict so
         # `job_status` survives a serve restart and the scheduler's "is this job
         # due?" check has a durable `last_run_at`.

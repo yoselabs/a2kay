@@ -50,6 +50,186 @@ Feature: Import recorded calls from the recorder's folder
       Times are relative to the start of the recording. Recording timezone: UTC.
       """
 
+  @scheduler @net @subprocess
+  Scenario: Periodic scans catch missed intervals and reuse durable progress after restart
+    When the server stops
+    Given only the bundled jobs "import-calls" run
+    When the owner runs "a2kay admin trust_vault"
+    Given the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "import-calls" run count is "1"
+    And the last run of "import-calls" field "result" matches:
+      """
+      {"imported": 1, "unchanged": 0}
+      """
+    When the scheduler ticks
+    Then the job "import-calls" run count is "1"
+    Given the owner puts the file "later.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-07T10:00:00Z'
+      status: ok
+      ---
+      [00:04] me: Catch this call on the next scan.
+      """
+    When the clock moves on "5m"
+    And the scheduler ticks
+    Then the job "import-calls" run count is "2"
+    And the last run of "import-calls" field "result" matches:
+      """
+      {"imported": 1, "unchanged": 1}
+      """
+    When the server stops
+    And the server starts
+    And the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"imported": 0, "unchanged": 2}
+      """
+    And "conversation/2026-10-06_10-00-00Z" has 1 attachment
+    And "conversation/2026-10-07_10-00-00Z" has 1 attachment
+
+  Scenario: An explicit import bound leaves a completed call waiting until the next allowed scan
+    Given the owner puts the file "later.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-07T10:00:00Z'
+      status: ok
+      ---
+      [00:04] me: A second call waits for the next batch.
+      """
+    When the job "import-calls" runs with:
+      """
+      {"max_imports": 0}
+      """
+    Then the result field "imported" is "0"
+    And the result field "waiting" is "2"
+    When the job "import-calls" runs with:
+      """
+      {"max_imports": 1}
+      """
+    Then the result field "imported" is "1"
+    And the result field "waiting" is "1"
+    When the job "import-calls" runs with:
+      """
+      {"max_imports": 0}
+      """
+    Then the result field "unchanged" is "1"
+    And the result field "waiting" is "1"
+    When the job "import-calls" runs with:
+      """
+      {"max_imports": 1}
+      """
+    Then the result field "imported" is "1"
+    And the result field "unchanged" is "1"
+    And the result field "waiting" is "0"
+
+  Scenario: Recorder failures and unfinished transcripts are visible separately from vault failures
+    Given the owner puts the file "pending.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-07T10:00:00Z'
+      status: pending
+      ---
+      """
+    And the owner puts the file "failed.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-08T10:00:00Z'
+      status: failed
+      failure_reason: model_unavailable
+      ---
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "imported" is "1"
+    And the result field "waiting" is "1"
+    And the result field "transcription_failed" is "1"
+    And the result field "failed" is "0"
+
+  @bug:a2kay-ww3h.9
+  Scenario: Repeated revisions of one format preserve authored minutes and the confirmed task
+    Given the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"minutes": null}, "body": "## Summary\nHarbor planning.\n\n## Action items\n- [ ] (me) Send the tide report\n"}
+      """
+    Then the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is not set
+    Given the agent has read "conversation/2026-10-06_10-00-00Z"
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "confirmed"}}
+      """
+    And the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-06T10:00:00Z'
+      status: ok
+      ---
+      [00:04] S1: First revised transcript.
+      """
+    When the job "import-calls" runs with:
+      """
+      {"retranscribed": "attach"}
+      """
+    Then the result field "retranscribed" is "1"
+    Given the owner puts the file "2026-10-06/2026-10-06_10-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-06T10:00:00Z'
+      status: ok
+      ---
+      [00:04] S1: Second revised transcript.
+      """
+    When the job "import-calls" runs with:
+      """
+      {"retranscribed": "attach"}
+      """
+    Then the result field "retranscribed" is "1"
+    And "conversation/2026-10-06_10-00-00Z" has 3 attachments
+    And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.v3.md" contains "First revised transcript"
+    And the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {"fields": {"actions_reviewed": {"4c6ba9044bef": "confirmed"}}, "body": "## Summary\nHarbor planning.\n\n## Action items\n- [ ] (me) Send the tide report\n"}
+      """
+    When the server stops
+    And the server starts
+    And the job "import-calls" runs with:
+      """
+      {"retranscribed": "attach"}
+      """
+    Then the result field "unchanged" is "1"
+    And "conversation/2026-10-06_10-00-00Z" has 3 attachments
+    When the agent reads "conversation/2026-10-06_10-00-00Z"
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "confirmed"}}
+      """
+    Then the result matches:
+      """
+      {"changed": false, "task": {"ref": "task/1"}}
+      """
+
   Scenario: A recording becomes one conversation, marked low trust, with the audio referenced and nothing guessed
     When the job "import-calls" runs with:
       """
@@ -277,7 +457,7 @@ Feature: Import recorded calls from the recorder's folder
       ]}
       """
 
-  Scenario: A calls folder that is not there is a clear error, and so is none configured
+  Scenario: A calls folder that is not there is a clear error; none configured is a quiet skip, as for the inbox
     Given the owner sets "A2KAY_CALLS_DIR" to "/nonexistent/Calls" in the environment
     When the job "import-calls" runs with:
       """
@@ -289,7 +469,8 @@ Feature: Import recorded calls from the recorder's folder
       """
       {}
       """
-    Then the refusal field "message" contains "A2KAY_CALLS_DIR"
+    Then the result field "not_configured" contains "A2KAY_CALLS_DIR"
+    And the result field "imported" is "0"
     When the agent calls "find" with:
       """
       {"type": "conversation"}

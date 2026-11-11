@@ -20,6 +20,7 @@ import rumps
 
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.vault_config import read_vault_config
+from a2kay.menubar.dock import hide_dock_icon
 from a2kay.menubar.state_view import menu_model
 from a2kay.menubar.worker import Worker
 from a2kay.owner import login_item as owner_login_item
@@ -79,6 +80,7 @@ class MenuBarApp(rumps.App):
         self._clients = [rumps.MenuItem("") for _ in range(3)]
         self._restart = rumps.MenuItem("Restart", callback=self._on_restart)
         self._sync = rumps.MenuItem("Sync now", callback=self._on_sync)
+        self._ui = rumps.MenuItem("Open UI", callback=self._on_open_ui)
         self._login_item = rumps.MenuItem("Start at login", callback=self._on_toggle_login_item)
         self.menu = [
             self._info,
@@ -87,10 +89,10 @@ class MenuBarApp(rumps.App):
             self._vault,
             self._inbox,
             None,
+            self._ui,
             *self._clients,
             None,
             rumps.MenuItem("Copy .mcp.json snippet", callback=self._on_copy_snippet),
-            rumps.MenuItem("Copy token", callback=self._on_copy_token),
             rumps.MenuItem("Open logs", callback=self._on_open_logs),
             self._sync,
             self._restart,
@@ -141,6 +143,7 @@ class MenuBarApp(rumps.App):
             item.title = line
         self._restart.set_callback(self._on_restart if model.restart_enabled else None)
         self._sync.set_callback(self._on_sync if model.sync_enabled else None)
+        self._ui.set_callback(self._on_open_ui if model.ui_enabled else None)
         self._login_item.state = int(self._login_item_status().loaded)
 
     def _login_item_status(self) -> owner_login_item.LoginItemStatus:
@@ -174,6 +177,9 @@ class MenuBarApp(rumps.App):
                 rumps.alert("Start at login failed", str(exc))
         self._refresh()
 
+    def _on_open_ui(self, _sender: object) -> None:
+        subprocess.run(["open", self._daemon.ui_url()], check=False)
+
     def _on_open_vault(self, _sender: object) -> None:
         if self._daemon.vault_root is not None:
             subprocess.run(["open", str(self._daemon.vault_root)], check=False)
@@ -185,9 +191,6 @@ class MenuBarApp(rumps.App):
 
     def _on_copy_snippet(self, _sender: object) -> None:
         _pbcopy(self._daemon.attach_snippet())
-
-    def _on_copy_token(self, _sender: object) -> None:
-        _pbcopy(self._daemon.token())
 
     def _on_open_logs(self, _sender: object) -> None:
         log = self._daemon.log_path()
@@ -217,6 +220,7 @@ def main() -> None:
     # child must not be killed as if it were stuck.
     vault = os.environ.get("A2KAY_VAULT")
     daemon = OwnerDaemon(vault_root=Path(vault), startup_timeout=300.0) if vault else OwnerDaemon(startup_timeout=300.0)
+    hide_dock_icon()
     MenuBarApp(daemon).run()
 
 

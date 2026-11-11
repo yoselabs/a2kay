@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import os
 import re
 import sqlite3
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
@@ -345,6 +347,12 @@ def pytest_configure(config: pytest.Config) -> None:
     from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
 
     os.environ[embed.FAKE_MODELS_ENV] = "1"
+    # Pytest deletes all but the newest three `pytest-N` folders of its temp root when a session starts, so two checkouts
+    # running the suite at the same time delete each other's live folders. One root per checkout; xdist workers inherit it.
+    if "PYTEST_DEBUG_TEMPROOT" not in os.environ:
+        root = Path(tempfile.gettempdir()) / f"a2kay-pytest-{hashlib.sha1(str(config.rootpath).encode()).hexdigest()[:8]}"  # noqa: S324 — a folder name, not a secret
+        root.mkdir(exist_ok=True)
+        os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -406,3 +414,32 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if dropped:
         config.hook.pytest_deselected(items=dropped)
     items[:] = kept
+
+
+@pytest.fixture(autouse=True)
+def _no_bundled_jobs(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test server runs a2kay's own jobs unless the test asks (`@pytest.mark.bundled_jobs`).
+
+    Bundled jobs run from the package with no copy and no trust (ADR 0080), so every scheduler a test
+    starts would find them and spawn real job subprocesses that call back into that same test server:
+    the gate then hung near its end, with every worker idle (2026-11-10).
+    """
+    if request.node.get_closest_marker("bundled_jobs") is not None:
+        return
+    from a2kay.services.jobs import manifest  # noqa: PLC0415
+
+    empty = tmp_path_factory.mktemp("no-bundled-jobs")
+    monkeypatch.setattr(manifest, "bundled_jobs_dir", lambda: empty)
+
+
+@pytest.fixture(autouse=True)
+def _sse_shutdown_state_is_this_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No server a test starts inherits a shutdown flag from an earlier test in the same process.
+
+    sse-starlette ends every event stream once a process-wide flag, or the `should_exit` of whichever uvicorn
+    server owns the SIGTERM handler, is set: a stream then closes before its first result (2026-11-10).
+    """
+    from sse_starlette import sse  # noqa: PLC0415
+
+    sse.AppStatus.should_exit = False
+    monkeypatch.setattr(sse, "_get_uvicorn_server", lambda: None)

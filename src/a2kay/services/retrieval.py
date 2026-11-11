@@ -1533,14 +1533,14 @@ def _columns(shape: QueryShape, fields: Sequence[str] | None) -> Columns:
     chosen: list[FacetOn] = []
     for name in fields:
         field = shape.field(name)
-        if field is None or shape.opaque(name) or field.kind in {"column", "when", "time"}:
+        if field is None or shape.opaque(name) or field.kind in {"column", "when"}:
             allowed = sorted(
                 n
                 for n in shape.names()
                 if n != VIRTUAL_TIME_FIELD
                 and not shape.opaque(n)
                 and (f := shape.field(n)) is not None
-                and f.kind not in {"column", "when", "time"}
+                and f.kind not in {"column", "when"}
             )
             msg = f"invalid_argument: {name!r} is not a field a row can carry"
             details = {"argument": "fields", "value": name, "allowed": allowed}

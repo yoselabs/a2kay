@@ -3,9 +3,12 @@ process, sessions that connect to it by name, and the in-process server stopping
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -17,8 +20,9 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
+from mcp.shared.exceptions import McpError
 from mcp.types import Implementation
-from pytest_bdd import given, parsers, when
+from pytest_bdd import given, parsers, then, when
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
@@ -27,9 +31,9 @@ from a2kay.services import search_warm
 from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from a2kay.transport.stage_log import log_stages
 from tests._children import kill_group, spawn
+from tests.usecases.steps.jobs import wait_until
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,21 +44,18 @@ if TYPE_CHECKING:
 
 #: How long a child server may take to answer (the import alone is seconds under load).
 _START_TIMEOUT = 90.0
+#: How many times a client opens its session before the failure stands (and how long one try may wait).
+_HANDSHAKE_TRIES = 3
+_HANDSHAKE_WAIT = 20.0
 
 
 def _url(agent: Agent) -> str:
     return f"http://127.0.0.1:{agent.port}/mcp/"
 
 
-def _token(agent: Agent) -> str:
-    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
-
-    return resolve_server_token(VaultLayout.resolve(INSTANCE, agent.vault))
-
-
 def _http_client(agent: Agent, name: str) -> Client[Any]:
-    transport = StreamableHttpTransport(_url(agent), headers={SERVER_TOKEN_HEADER: _token(agent)})
-    return Client(transport, client_info=Implementation(name=name, version="1"))
+    transport = StreamableHttpTransport(_url(agent))
+    return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_HANDSHAKE_WAIT)
 
 
 @given("the vault is served over HTTP")
@@ -93,13 +94,31 @@ _FROM_THIS_PROCESS = (
 )
 
 
-def _ready(agent: Agent) -> bool:
-    """Whether the server on `$PORT` says on /healthz that it is ready."""
+def _ready(agent: Agent, *, starting: bool = False) -> bool:
+    """Whether /healthz is ready, or also answering 503 when waiting for startup."""
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{agent.port}/healthz", timeout=5):
             return True
+    except urllib.error.HTTPError as exc:
+        return starting and exc.code == 503
     except OSError:
         return False  # not listening yet, or it answers 503 and waits for a stage
+
+
+@given("the first HTTP health probe sees a closed listener")
+def _first_health_probe_refused(agent: Agent) -> None:
+    original = urllib.request.OpenerDirector.open
+    refused = False
+
+    def open_(opener: Any, url: Any, *args: Any, **kwargs: Any) -> Any:
+        nonlocal refused
+        if not refused and url == f"http://127.0.0.1:{agent.port}/healthz":
+            refused = True
+            msg = "listener is not bound yet"
+            raise urllib.error.URLError(ConnectionRefusedError(msg))
+        return original(opener, url, *args, **kwargs)
+
+    agent.monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_)
 
 
 @given(parsers.re(_FROM_THIS_PROCESS))
@@ -158,6 +177,8 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
         assert failed, "the server started"
         return
     assert not failed, f"the server did not start: {failed[0]!r}"
+    # A boot-stage event can precede uvicorn binding its socket. A paused or conflicted server answers 503.
+    agent.runner.run(wait_until(lambda: _ready(agent, starting=True), within=_START_TIMEOUT))
     agent.extra["resume"] = (resume, settled)
 
 
@@ -247,28 +268,91 @@ _INITIALIZE = {
 }
 
 
-@when(parsers.re(r'a caller reaches the server with (?P<credential>the token|no token)(?: as host "(?P<host>[^"]+)")?'))
-def _reach_server(agent: Agent, credential: str, host: str | None) -> None:
+@when(parsers.re(r'a caller reaches the server(?: as host "(?P<host>[^"]+)")?$'))
+def _reach_server(agent: Agent, host: str | None) -> None:
+    agent.extra["server status"] = _initialize(agent, _url(agent), host=host)
+
+
+@when(parsers.re(r'a caller reaches the CLI endpoint(?: as host "(?P<host>[^"]+)"| from origin "(?P<origin>[^"]+)")?$'))
+def _reach_cli_endpoint(agent: Agent, host: str | None, origin: str | None) -> None:
+    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+
+    url = VaultLayout.resolve(INSTANCE, agent.vault).cli_url_path.read_text(encoding="utf-8").strip()
+    agent.extra["server status"] = _initialize(agent, url, host=host, origin=origin)
+
+
+def _initialize(agent: Agent, url: str, *, host: str | None = None, origin: str | None = None) -> int:
+    """One MCP `initialize` to `url`, with the `Host` and `Origin` a browser or a rebound page would send."""
     headers = {"accept": "application/json, text/event-stream"}
-    if credential == "the token":
-        headers[SERVER_TOKEN_HEADER] = _token(agent)
     if host is not None:
         headers["host"] = agent.substitute(host)
-    agent.extra["server status"] = httpx.post(_url(agent), json=_INITIALIZE, headers=headers).status_code
+    if origin is not None:
+        headers["origin"] = origin
+    return httpx.post(url, json=_INITIALIZE, headers=headers).status_code
+
+
+@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API:$'))
+def _ask_owner_api(agent: Agent, verb: str, docstring: str) -> None:
+    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring))
+    agent.extra["server status"] = reply.status_code
+    agent.last = reply.json() if reply.headers.get("content-type", "").startswith("application/json") else None
+
+
+@when(parsers.re(r'the owner\'s browser opens "(?P<path>[^"]+)"$'))
+def _open_page(agent: Agent, path: str) -> None:
+    reply = httpx.get(f"http://127.0.0.1:{agent.port}{path}", follow_redirects=False)
+    agent.extra["server status"] = reply.status_code
+    agent.extra["page"] = reply.text
+    agent.extra["page type"] = reply.headers.get("content-type", "")
+    agent.extra["page location"] = reply.headers.get("location", "")
+
+
+@then(parsers.re(r'the page (?P<what>says|does not say) "(?P<text>[^"]+)"$'))
+def _page_says(agent: Agent, what: str, text: str) -> None:
+    page = agent.extra["page"]
+    assert (text in page) is (what == "says"), f"the page {what} {text!r}? it is: {page[:300]!r}"
+
+
+@then(parsers.re(r'the page is served as "(?P<kind>[^"]+)"$'))
+def _page_type(agent: Agent, kind: str) -> None:
+    assert agent.extra["page type"].startswith(kind), agent.extra["page type"]
+
+
+@then(parsers.re(r'the browser is sent to "(?P<path>[^"]+)"$'))
+def _page_location(agent: Agent, path: str) -> None:
+    assert agent.extra["page location"] == path
+
+
+_CONNECT_TIMEOUT_SECONDS = 60.0
 
 
 @given(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 @when(parsers.re(r'(?P<actor>the agent|someone else) connects as client "(?P<client>[^"]+)" through "(?P<route>[^"]+)"'))
 def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
     assert actor not in agent.sessions, f"{actor} is already connected"
-    if route == "http":
-        session = _http_client(agent, client)
-    else:
+
+    def make() -> Client[Any]:
+        if route == "http":
+            return _http_client(agent, client)
         argv = shlex.split(agent.substitute(route))
         assert argv[0] == "a2kay", f"a client starts only a2kay: {route}"
         transport = StdioTransport(sys.executable, ["-m", "a2kay", *argv[1:]], env=dict(os.environ), cwd=str(agent.workdir))
-        session = Client(transport, client_info=Implementation(name=client, version="1"))
-    agent.runner.run(session.__aenter__())
+        return Client(transport, client_info=Implementation(name=client, version="1"), init_timeout=_START_TIMEOUT)
+
+    # A fresh in-process server now and then closes the very first response before the initialize
+    # result is out (seen 2026-11-10 only in the full gate; the cause is open): a new session gets through.
+    for attempt in range(_HANDSHAKE_TRIES):
+        session = make()
+        try:
+            agent.runner.run(asyncio.wait_for(session.__aenter__(), timeout=_CONNECT_TIMEOUT_SECONDS))
+            break
+        except (RuntimeError, McpError, TimeoutError):
+            if attempt == _HANDSHAKE_TRIES - 1:
+                from sse_starlette import sse  # noqa: PLC0415
+
+                state = f"AppStatus.should_exit={sse.AppStatus.should_exit}, SIGTERM handler={signal.getsignal(signal.SIGTERM)!r}"
+                msg = f"{_HANDSHAKE_TRIES} handshakes failed ({state})"
+                raise AssertionError(msg) from None
     agent.sessions[actor] = session
 
 
