@@ -187,6 +187,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a supervised server that {behaviour}` | implemented | the menu-bar supervisor over a fake child, a fake probe and the injected clock |
 | `a local file "{name}" outside the attach folders containing:` + docstring | implemented | a desk-side file in a folder the attach guard refuses |
 | `a local file "{name}" in an agent scratchpad containing:` + docstring | implemented | a file in a Claude-Code-shaped session scratchpad beside the desk; the scratchpad pattern is the only thing that allows it |
+| `a local file "{name}" in a Codex worktree containing:` + docstring | implemented | a file under `~/.codex/worktrees/<id>/<repo>` of a home folder beside the desk, with the default patterns |
+| `a local file "{name}" in the Codex folder outside its worktrees containing:` + docstring | implemented | a file under `~/.codex/sessions`: Codex's own folder, which no pattern allows |
+| `a local file "{name}" in the home folder's .ssh containing:` + docstring | implemented | a file under `~/.ssh` of that home folder |
 | `a local file "{name}" of {size}` | implemented | a generated desk file: numbered lines from a template, or random bytes |
 
 ## Given or When: changes to the world, before or during the scenario
