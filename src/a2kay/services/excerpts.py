@@ -1,7 +1,7 @@
 """Excerpt rules (ADR 0065): the passage of a cited record that an observation or a judgement rests on.
 
-An entity's ``excerpts`` are ``{record, at, quote}`` items. Two rules refuse (the record is one the entity
-cites; ``at`` reads as a position), two advise (a cited record with something to quote has no excerpt; a quote
+An entity's ``excerpts`` are ``{record, at, quote, lang, translation}`` items. Two rules refuse (the record is one the entity
+cites or rests on, ADR 0081; ``at`` reads as a position), two advise (a cited record with something to quote has no excerpt; a quote
 is not in the record's text). Each is stated here once: ``ValidationService.validate_entity`` runs them, so a
 write and the doctor cannot disagree (ADR 0052). A quote is never refused: the text may be a projection the
 converter has not written yet, and a transcript is read as the owner's tool wrote it.
@@ -33,6 +33,9 @@ if TYPE_CHECKING:
 #: The inline kind an ``excerpts`` field lists, and the field its ``record`` must be among.
 EXCERPT_KIND = "excerpt"
 CITED = "derived_from"
+#: The links an excerpt's ``record`` may also be among: what the entity rests on (ADR 0081 item 5). Only ``derived_from``
+#: is owed an excerpt; these records may be quoted, never demanded.
+RESTED_ON = ("evidence", "counter_evidence")
 #: The escape field a judgement gives one reason in when it cites a record and quotes none of it (ADR 0072).
 NO_EXCERPT = "no_excerpt"
 
@@ -99,23 +102,36 @@ def _items(fields: Mapping[str, Any], name: str) -> list[Mapping[str, Any]]:
 
 
 def _cited(fields: Mapping[str, Any]) -> list[str]:
-    raw = fields.get(CITED)
+    return _anchors(fields, CITED)
+
+
+def _anchors(fields: Mapping[str, Any], name: str) -> list[str]:
+    """The records ``name`` (a link field) holds, as the anchors a quote's ``record`` is compared with."""
+    raw = fields.get(name)
     values = cast("list[object]", raw) if isinstance(raw, list) else [raw]
     return [a for v in values if (a := _anchor(v)) is not None]
 
 
+def _quotable(fields: Mapping[str, Any]) -> list[str]:
+    """Every record an excerpt may name: the ones the entity was stated in, then the ones it rests on."""
+    return list(dict.fromkeys([*_cited(fields), *(a for f in RESTED_ON for a in _anchors(fields, f))]))
+
+
 def refusals(schema: EntityType, fields: Mapping[str, Any]) -> list[Finding]:
-    """``invalid_value`` for an excerpt of a record the entity does not cite, and for an ``at`` that is no position."""
+    """``invalid_value`` for an excerpt of a record the entity neither cites nor rests on, and for an ``at`` that is no position."""
     name = _excerpt_field(schema)
     if name is None:
         return []
-    cited = _cited(fields)
+    cited = _quotable(fields)
     out: list[Finding] = []
     for i, item in enumerate(_items(fields, name)):
         record = _anchor(item.get("record"))
         if record is not None and record not in cited:
             held = ", ".join(cited) or "none"
-            reason = f"{name}.{i}.record: {record} is not one of {CITED} ({held}); cite it in {CITED}, or excerpt a record that is"
+            reason = (
+                f"{name}.{i}.record: {record} is not one of {CITED}, {' or '.join(RESTED_ON)} ({held}); "
+                f"cite it in {CITED}, or excerpt a record that is"
+            )
             out.append(Finding("invalid_value", reason, field=name))
         at = item.get("at")
         if isinstance(at, str) and not is_empty(at) and (why := at_error(at)) is not None:
@@ -169,4 +185,16 @@ def advice(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[
     return out
 
 
-__all__ = ["AT_FORMS", "CITED", "EXCERPT_KIND", "NO_EXCERPT", "RecordText", "advice", "at_error", "quote_in", "record_text_of", "refusals"]
+__all__ = [
+    "AT_FORMS",
+    "CITED",
+    "EXCERPT_KIND",
+    "NO_EXCERPT",
+    "RESTED_ON",
+    "RecordText",
+    "advice",
+    "at_error",
+    "quote_in",
+    "record_text_of",
+    "refusals",
+]

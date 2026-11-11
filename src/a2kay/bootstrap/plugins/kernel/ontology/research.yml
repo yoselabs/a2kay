@@ -9,7 +9,7 @@ guidance: >-
   when one exists; an ongoing research keeps adding lines), Question (what we are after
   and where the edges are, since the title may name only a topic), Why now, Approach.
   Findings that could be wrong are assessments under the research; a cited document is one
-  source.
+  source. A topic followed for years is a research with `horizon: ongoing`.
 shape: container
 body: expected
 fields:

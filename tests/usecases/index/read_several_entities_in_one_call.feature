@@ -99,6 +99,19 @@ Feature: Read several entities in one call
     And the result field "results.7.code" is "invalid_argument"
     And the result field "results.8.ref" is "project/9"
 
+  @bug:a2kay-jqro.5
+  Scenario: An item takes its options flat, beside its ref; nested under `options` it is refused with the keys that work
+    When the agent calls "read" with:
+      """
+      {"refs": [{"ref": "project/7", "digest": true}, {"ref": "project/7", "options": {"digest": true}}, {"ref": "project/9", "section": "plan"}]}
+      """
+    Then the result field "results.0.ref" is "project/7"
+    And the result field "results.0.body" is not set
+    And the result field "results.1.code" is "invalid_argument"
+    And the result field "results.1.message" contains "refs[1].options"
+    And the result field "results.1.hint" contains "section, aspect, digest, sensitive"
+    And the result field "results.2.ref" is "project/9"
+
   Scenario: A default no ref can take is refused on that ref, not the call, while an unknown option is refused outright
     When the agent calls "read" with:
       """

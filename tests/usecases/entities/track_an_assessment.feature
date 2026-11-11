@@ -26,11 +26,11 @@ Feature: Track an assessment and its evidence
   Scenario: The agent states an assessment, then marks it supported by an observation
     When the agent calls "create" with:
       """
-      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"source_lost": "fixture", "confidence": "medium"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"source_lost": "fixture"}, "body": "Notes on Tide tables are wrong.\n"}
       """
     Then the entity "assessment/31" matches:
       """
-      {"fields": {"status": "open", "confidence": "medium"}}
+      {"fields": {"status": "open"}}
       """
     When the agent calls "update" with:
       """
@@ -74,7 +74,7 @@ Feature: Track an assessment and its evidence
       """
     When the agent calls "update" with:
       """
-      {"ref": "assessment/31", "version": null, "fields": {"confidence": "high"}, "add": {"evidence": ["observation/gauge-drift"]}}
+      {"ref": "assessment/31", "version": null, "fields": {"status": "supported"}, "add": {"evidence": ["observation/gauge-drift"]}}
       """
     Then the call is refused with "invalid_argument"
     And the refusal matches:
@@ -139,20 +139,19 @@ Feature: Track an assessment and its evidence
       {"details": {"field": "evidence", "actual_kind": "assessment", "accepted_kinds": ["conversation", "doc", "observation", "source"]}}
       """
 
-  Scenario: A confidence outside low, medium and high is refused with the values allowed
-    When the agent calls "create" with:
+  Scenario: The write contract teaches how a claim is kept: counter-searches, vendor-only support, topics
+    When the agent calls "intro" with:
       """
-      {"type": "assessment", "title": "Tide tables are wrong", "parent": "project/7", "fields": {"source_lost": "fixture", "confidence": "sure"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"kinds": ["assessment"], "purpose": "write"}
       """
-    Then the call is refused with "validation_failed"
-    And the refusal matches:
+    Then the result field "kinds.0.guidance" contains "found nothing"
+    And the result field "kinds.0.guidance" contains "counter_evidence"
+    And the result field "kinds.0.guidance" contains "own vendor"
+    When the agent calls "intro" with:
       """
-      {"details": {"findings": [{"check": "invalid_value", "field": "confidence"}]}}
+      {"kinds": ["research"], "purpose": "write"}
       """
-    And the refusal matches:
-      """
-      {"details": {"findings": [{"field": "confidence", "allowed": ["low", "medium", "high"]}]}}
-      """
+    Then the result field "kinds.0.guidance" contains "ongoing"
 
   @spec:low-trust
   Scenario: An assessment that rests on an observation of a low-trust source reads as low, through the whole chain

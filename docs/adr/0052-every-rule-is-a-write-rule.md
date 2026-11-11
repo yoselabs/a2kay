@@ -59,7 +59,7 @@ must not be able to write anything that breaks its own rules.
 8. **`intro(kinds=[…], purpose="write")` is the kind's whole contract**: guidance, id rule, handle, placement, body policy with when it may
    stay empty, the conditions (`required_when` on each field, `rules` for the rest), unique fields, the attach shape and
    the vault's constitution sections scoped to its fields. `ontology.describe` reads the same helpers; a test pins that
-   the two agree. Budget: 5,120 B per kind. `intro` L0 drops whole paragraphs and rules, never half of one, and says how
+   the two agree. Budget: 5,400 B per kind (was 5,120 B; ADR 0081). `intro` L0 drops whole paragraphs and rules, never half of one, and says how
    many it left out.
 
 ## Consequences
@@ -84,3 +84,4 @@ must not be able to write anything that breaks its own rules.
   aliases and handles and makes its `duplicate_alias` a refusal for what a write adds; amends
   [[0029-two-layer-validation-jsonschema-ratchet]] (`body_policy` and the content checks block at write and at the gate).
 - 2026-10-23: amended by [[0072-the-warning-tier-retires-block-with-an-escape-or-a-counted-work-down]]: `shadowed_name` is no longer doctor-only; a write that adds a hiding alias or handle is refused unless the entity lists the name in `shadows`, and the doctor lists the old ones as info.
+- 2026-11-11: the per-kind budget rose from 5,120 B to 5,400 B ([[0081-a-claim-is-an-assessment-under-a-research-a-quote-carries-its-language]]): an excerpt's `lang` and `translation` left the observation contract 3 B from the old ceiling, so an owner's own rule shed the kind's constitution.

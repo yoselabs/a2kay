@@ -181,7 +181,7 @@ def test_explicit_constitution_has_complete_global_rules_without_scope_spine(tmp
     follow = run(meta.intro(view="constitution"))
     assert follow.constitution is not None
     assert (follow.constitution.vault_rules or "").strip() == rules.strip()
-    assert len(contract.model_dump_json().encode()) <= 5120
+    assert len(contract.model_dump_json().encode()) <= 5400
 
 
 def test_intro_asks_lists_only_the_open_ones(tmp_path: Path) -> None:

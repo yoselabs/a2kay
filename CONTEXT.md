@@ -622,7 +622,7 @@ containers  project · research · person · org
 **A document someone else wrote that we read, or a tool run** — a paper, an article, a vendor page, a file a
 client handed over; or the result of a query an agent ran (`trust: low`, no author: the query in `title`, the
 tool and session in `origin`; agents and jobs are strings, never entities). One per document (`url` is unique,
-so a run has none); never holds our conclusions.
+so a run has none); never holds our conclusions. It names its `author` (a person or org) and its `lang`; `provided_by` is who handed it over (ADR 0081).
 
 ### conversation
 **People talking**: a call, a meeting, a chat thread or an email thread, its `medium` (default `call`;
@@ -663,7 +663,7 @@ sources. The body opens with `## Findings`, a list of what we found, each line l
 then `## Question`, since the title may name only a topic. A research has a `horizon` like a project
 and no verdict field. One `find(parent=<research>, type="assessment")` lists every assessment with its
 status. A project takes the same parts; a part lives under whoever made it and the other links to
-it. Not a report (that is a doc).
+it. A topic followed for years is a research with `horizon: ongoing`. Not a report (that is a doc). _Avoid_: topic (as a kind).
 
 ### observation
 **One dated, attributed act: what someone said, did or measured**, true even if the words were wrong.
@@ -692,7 +692,9 @@ agent calls `feedback`.
 `at` reads as `H:MM:SS` or `M:SS` (a recording), `#n` (a message) or `p.n` (a page), refused otherwise. Never
 required: a cited conversation holding a transcript, or a source or doc with a written projection, and no excerpt
 earns the warning `excerpt_missing`; a `quote` its text lacks (case and whitespace aside) earns `quote_not_found`,
-at write when the text is written, else in the doctor (ADR 0065). A quote is never refused.
+at write when the text is written, else in the doctor (ADR 0065). A quote is never refused. An excerpt carries its
+own `lang` and, when that is not English, a `translation`; `quote` stays in the source's language. `record` may also be
+one of the entity's `evidence` or `counter_evidence` (ADR 0081).
 
 ### restates
 **An observation's link to the same point said earlier by another speaker.** Corroboration is how many
@@ -712,7 +714,9 @@ title twice under a parent, which is refused).
 **A proposition that could be wrong.** A hypothesis is an open assessment that names what would prove it
 wrong; a finding is a supported assessment, usually with `expires`; a need ("clients lack X") is an assessment.
 Backed by `evidence`, weakened by `counter_evidence`; how sure we are is read from its status and the
-strength of its evidence, never written as a field. _Avoid_: statement, hypothesis (as a kind).
+strength of its evidence, never written as a field. A **claim** (a statement specific enough to be wrong, re-checked
+on a schedule) is an assessment under a research; a search that found nothing is a tool-run `source` in
+`counter_evidence`, never `evidence` (ADR 0081). _Avoid_: statement, hypothesis (as a kind), claim (as a kind).
 
 ### option
 **Something we could build or do**, resting on assessments (`evidence`) or undercut by them

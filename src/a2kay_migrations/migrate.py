@@ -33,6 +33,10 @@ Steps:
 - Conversation speakers (ADR 0076, ``speakers.py``): fill an unassigned ``me`` only when the owner profile names exactly
   one person; keep held assignments and report every unmatched label. The shipped-kind step refreshes an unedited
   conversation kind; an edited copy remains the owner's to refresh explicitly.
+- Excerpt language (ADR 0081, ``excerpts.py``): ``no_excerpt: translated`` is retired; each entity holding it gets
+  ``paraphrased``, one line, since the excerpt now carries its own ``lang`` and ``translation``.
+- Assessment confidence (ADR 0081, ``assessments.py``): the ``confidence`` line is dropped from every assessment's
+  front matter; status and the evidence say how sure we are.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -104,8 +108,10 @@ from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
 from a2kay_migrations.action_items import migrate_action_items
+from a2kay_migrations.assessments import migrate_assessments
 from a2kay_migrations.constitution import split_constitution
 from a2kay_migrations.conversations import migrate_conversations
+from a2kay_migrations.excerpts import migrate_excerpts
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.observations import migrate_observations
@@ -251,6 +257,8 @@ def migrate_vault(
     migrate_provenance(layout, say)
     migrate_action_items(layout, say)
     migrate_speakers(layout, say)
+    migrate_excerpts(layout, say)
+    migrate_assessments(layout, say)
     _job_copies(layout, say)
     _record_format(layout, say)
 

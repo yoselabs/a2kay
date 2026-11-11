@@ -62,7 +62,7 @@ fields:
   - name: no_excerpt
     type: string
     required: false
-    enum: [not_quotable, translated, paraphrased, source_unavailable]
+    enum: [not_quotable, paraphrased, source_unavailable]
   # The same point said earlier by another speaker; corroboration is how many restate it.
   - name: restates
     type: set[link[observation]]
