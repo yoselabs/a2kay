@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import AppError, ValidationFailedError
+from a2kay.core.typed_errors import ValidationFailedError
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -25,17 +25,6 @@ def test_a_call_keeps_its_event_title_organiser_and_attendees_as_names(c: Compon
     fields = {"event_title": "Quarterly planning", "organiser": "Robin Doe", "participants": ["Robin Doe", "Sam Roe"]}
     ref = run(c.entity_router.create(type_="conversation", id_="2026-05-29_17-00-00Z", title="Planning", fields=fields, body="x")).ref
     assert {k: v for k, v in run(c.entity_router.read(ref=ref)).fields.items() if k in fields} == fields
-
-
-def test_an_assessment_says_how_sure_we_are(c: Components) -> None:
-    ref = run(
-        c.entity_router.create(
-            type_="assessment", title="Caching halves latency", fields={"source_lost": "fixture", "confidence": "low"}, body="x"
-        )
-    ).ref
-    assert run(c.entity_router.read(ref=ref)).fields["confidence"] == "low"
-    with pytest.raises(AppError):
-        run(c.entity_router.create(type_="assessment", title="Another", fields={"source_lost": "fixture", "confidence": "M"}, body="x"))
 
 
 def test_a_decision_says_who_decided(c: Components) -> None:

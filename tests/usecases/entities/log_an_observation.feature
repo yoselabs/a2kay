@@ -628,7 +628,7 @@ Feature: Log an observation
       | kind       | own                                |
       | decision   | "decided_by": "person/robin"       |
       | question   | "kind": "request"                  |
-      | assessment | "confidence": "high"               |
+      | assessment | "status": "open"                     |
       | option     | "status": "proposed"               |
 
   @bug:a2kay-ba8o.1

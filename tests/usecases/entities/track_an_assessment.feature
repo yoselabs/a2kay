@@ -26,11 +26,11 @@ Feature: Track an assessment and its evidence
   Scenario: The agent states an assessment, then marks it supported by an observation
     When the agent calls "create" with:
       """
-      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"source_lost": "fixture", "confidence": "medium"}, "body": "Notes on Tide tables are wrong.\n"}
+      {"type": "assessment", "title": "Tide tables are wrong", "id": "31", "parent": "project/7", "fields": {"source_lost": "fixture"}, "body": "Notes on Tide tables are wrong.\n"}
       """
     Then the entity "assessment/31" matches:
       """
-      {"fields": {"status": "open", "confidence": "medium"}}
+      {"fields": {"status": "open"}}
       """
     When the agent calls "update" with:
       """
@@ -74,7 +74,7 @@ Feature: Track an assessment and its evidence
       """
     When the agent calls "update" with:
       """
-      {"ref": "assessment/31", "version": null, "fields": {"confidence": "high"}, "add": {"evidence": ["observation/gauge-drift"]}}
+      {"ref": "assessment/31", "version": null, "fields": {"status": "supported"}, "add": {"evidence": ["observation/gauge-drift"]}}
       """
     Then the call is refused with "invalid_argument"
     And the refusal matches:
@@ -137,21 +137,6 @@ Feature: Track an assessment and its evidence
     And the refusal matches:
       """
       {"details": {"field": "evidence", "actual_kind": "assessment", "accepted_kinds": ["conversation", "doc", "observation", "source"]}}
-      """
-
-  Scenario: A confidence outside low, medium and high is refused with the values allowed
-    When the agent calls "create" with:
-      """
-      {"type": "assessment", "title": "Tide tables are wrong", "parent": "project/7", "fields": {"source_lost": "fixture", "confidence": "sure"}, "body": "Notes on Tide tables are wrong.\n"}
-      """
-    Then the call is refused with "validation_failed"
-    And the refusal matches:
-      """
-      {"details": {"findings": [{"check": "invalid_value", "field": "confidence"}]}}
-      """
-    And the refusal matches:
-      """
-      {"details": {"findings": [{"field": "confidence", "allowed": ["low", "medium", "high"]}]}}
       """
 
   @spec:low-trust

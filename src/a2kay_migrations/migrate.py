@@ -35,6 +35,8 @@ Steps:
   conversation kind; an edited copy remains the owner's to refresh explicitly.
 - Excerpt language (ADR 0081, ``excerpts.py``): ``no_excerpt: translated`` is retired; each entity holding it gets
   ``paraphrased``, one line, since the excerpt now carries its own ``lang`` and ``translation``.
+- Assessment confidence (ADR 0081, ``assessments.py``): the ``confidence`` line is dropped from every assessment's
+  front matter; status and the evidence say how sure we are.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -110,6 +112,7 @@ from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
 from a2kay_migrations.action_items import migrate_action_items
+from a2kay_migrations.assessments import migrate_assessments
 from a2kay_migrations.constitution import split_constitution
 from a2kay_migrations.conversations import migrate_conversations
 from a2kay_migrations.excerpts import migrate_excerpts
@@ -261,6 +264,7 @@ def migrate_vault(
     migrate_action_items(layout, say)
     migrate_speakers(layout, say)
     migrate_excerpts(layout, say)
+    migrate_assessments(layout, say)
     _retired_jobs(layout, say)
     _missing_jobs(layout, say)
     _stale_jobs(layout, say, refresh=refresh_jobs)
