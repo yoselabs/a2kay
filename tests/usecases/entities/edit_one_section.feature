@@ -47,6 +47,13 @@ Feature: Edit one section of a long document
       """
       {"details": {"argument": "body", "reason": "partial_read"}}
       """
+    And the refusal field "message" contains "over about 12 KB reads as its lead and an outline"
+    And the refusal field "message" contains "ends in ~part"
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "project/7", "version": "$version_read", "body": "## Plan\nMove the harbor.\n"}]}
+      """
+    Then the result field "results.0.message" contains "over about 12 KB reads as its lead and an outline"
     When the agent reads section "*" of "project/7"
     Then the section text contains "Two million."
 
