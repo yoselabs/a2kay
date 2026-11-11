@@ -63,7 +63,19 @@
   .card { @apply mb-2 rounded-lg bg-white px-3 py-2 ring-1 ring-slate-200/70 dark:bg-slate-950 dark:ring-slate-800; }
   .card .meta, .ask .meta { @apply mt-0.5 text-sm text-slate-500 dark:text-slate-400; }
   .ask { @apply border-b border-slate-200 py-3 dark:border-slate-800; }
-  .call { @apply mt-5; }
+  .call { @apply mt-3 rounded-xl bg-white/70 px-3.5 py-2.5 ring-1 ring-slate-200/70 dark:bg-slate-900/50 dark:ring-slate-800; }
+  .call > h3 { @apply mb-0.5 flex items-baseline gap-2 text-[13px] font-semibold; }
+  .call ul.rows { @apply divide-slate-100 dark:divide-slate-800/70; }
+  .call ul.rows li { @apply py-2; }
+  .btn-sm { @apply px-2 py-0.5 text-xs shadow-none; }
+
+  /* Triage: the counts across the top, then the sections. */
+  .tiles { @apply my-4 grid grid-cols-2 gap-3 sm:grid-cols-4; }
+  .tile { @apply rounded-xl bg-white/70 px-3.5 py-2.5 ring-1 ring-slate-200/70 dark:bg-slate-900/50 dark:ring-slate-800; }
+  .tile-n { @apply text-2xl font-semibold tracking-tight tabular-nums; }
+  .tile-l { @apply text-xs text-slate-500 dark:text-slate-400; }
+  .tile-late .tile-n { @apply text-red-600 dark:text-red-400; }
+  .sect { @apply mt-7 mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase; }
 
   /* The entity page: title and body on the left, panels on the right. */
   .entity { @apply grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start; }

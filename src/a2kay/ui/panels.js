@@ -65,7 +65,7 @@ export function dueFact(due, status, now) {
 export const ageFact = (when, now) => ({ icon: "age", text: `${span(daysBetween(when, now))} old`, title: utc(when) });
 
 // An action item: its text, who owes it, when it is due, and how long it has waited while open.
-function itemRow(item, now, entity) {
+export function itemRow(item, now, entity) {
   const f = item.fields || {};
   const open = f.status === "open";
   const facts = [f.owed_by && ownerFact(f.owed_by), f.due && dueFact(f.due, f.status, now), open && item.when && ageFact(item.when, now)].filter(Boolean);

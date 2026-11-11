@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
-_UI = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "ui"
+from tests.ui._node import UI as _UI
+
 _VENDORED = {"markdown-it.js"}
 _HTML_SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "DOMParser", "createContextualFragment", "srcdoc")
 

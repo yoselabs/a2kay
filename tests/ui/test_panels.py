@@ -7,40 +7,24 @@ node (``plan`` writes the questions, ``shape`` turns an answer into rows) and an
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from tests._helpers import run
 from tests._vault import init_and_build
+from tests.ui._node import js_map
 
 if TYPE_CHECKING:
     from a2kay.app import Components
 
-_UI = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "ui"
-_DRIVER = f"""
-import {{ plan, shape }} from {json.dumps((_UI / "panels.js").as_uri())};
-let raw = "";
-for await (const chunk of process.stdin) raw += chunk;
-const ops = JSON.parse(raw);
-process.stdout.write(JSON.stringify(ops.map((o) => (o.op === "plan" ? plan(o.entity) : shape(o.panel, o.entity, o.answer, o.now)))));
-"""
 _NOW = "2026-11-11"
 _CALL = "conversation/2026-10-06_10-00-00Z"
 
 
 def _node(ops: list[dict[str, Any]]) -> list[Any]:
-    node = shutil.which("node")
-    assert node, "node is pinned in mise.toml and the gate's dclint step needs it too"
-    cmd = [node, "--input-type=module", "-e", _DRIVER]
-    done = subprocess.run(cmd, input=json.dumps(ops), capture_output=True, text=True, check=False, timeout=60)
-    assert done.returncode == 0, done.stderr
-    out: list[Any] = json.loads(done.stdout)
-    return out
+    expression = 'x.op === "plan" ? m.plan(x.entity) : m.shape(x.panel, x.entity, x.answer, x.now)'
+    return js_map("panels.js", expression, ops)
 
 
 @pytest.fixture(scope="module")
