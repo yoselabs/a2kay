@@ -4,6 +4,7 @@
 import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { look } from "./look.js";
+import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
 import { graph, pick, settle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
@@ -39,7 +40,7 @@ const timeEl = (value) => el("time", { datetime: value, title: utc(value) }, ago
 const model = new Map();
 async function loadModel() {
   try {
-    for (const kind of (await api("ontology_ui")).kinds || []) model.set(kind.name, kind);
+    for (const [name, kind] of kindsOf(await api("ontology_ui"))) model.set(name, kind);
   } catch { /* the pages still draw, every kind with the plain look */ }
 }
 const pluralOf = (word) => (/s$/.test(word) ? word : `${word}s`);
