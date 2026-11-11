@@ -665,8 +665,17 @@ class InlineKind(_Spec):
     key: str
     when_to_use: str = ""
     fields: tuple[FieldSpec, ...] = ()
+    #: The datetime field(s) holding when an item happened, as on a file kind: the owner UI's calendar places it by this.
+    time: str | tuple[str, ...] | None = None
     #: Hints for the owner UI (ADR 0082), a queue above all: an action item waits for the owner.
     ui: UiHints | None = None
+
+    @property
+    def time_fields(self) -> tuple[str, ...]:
+        """The declared domain-time fields, in the order they are tried; empty for none."""
+        if self.time is None:
+            return ()
+        return (self.time,) if isinstance(self.time, str) else self.time
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

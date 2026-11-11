@@ -5,6 +5,7 @@ import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
+import { calendar, queries as calendarQueries } from "./calendar.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -303,6 +304,50 @@ async function showQueueKind(kind, filter) {
   view.replaceChildren(page);
 }
 
+// The calendar: a month of days with what happened on each, by every kind's own time (the ontology's `time`).
+// `#/calendar` is this month, `#/calendar/2026-10` a month, `#/calendar/2026-10-06` a month with that day open.
+async function showCalendar(arg) {
+  const today = nowIso().slice(0, 10);
+  const picked = /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : /^\d{4}-\d{2}$/.test(arg) ? null : today;
+  const month = (picked || arg || today).slice(0, 7);
+  const asked = calendarQueries(model, month);
+  const [answers, recent] = await Promise.all([
+    Promise.all(asked.map(async (q) => ({ def: model.get(q.kind), field: q.field, page: await api("graph_query", q.query) }))),
+    api("graph_recent", { limit: 200 }),
+  ]);
+  const cal = calendar(answers, recent.items || [], month, today);
+  const head = el("div", { class: "cal-head" }, el("a", { href: `#/calendar/${cal.prev}` }, "‹"), el("h2", {}, cal.title), el("a", { href: `#/calendar/${cal.next}` }, "›"), el("a", { class: "cal-today", href: "#/calendar" }, "Today"));
+  const grid = el("div", { class: "cal" });
+  for (const name of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) grid.append(el("div", { class: "cal-dow" }, name));
+  for (const week of cal.weeks) {
+    for (const d of week) {
+      const cell = el("a", { class: `cal-day${d.inMonth ? "" : " out"}${d.today ? " today" : ""}${d.date === picked ? " picked" : ""}`, href: `#/calendar/${d.date}` }, el("span", { class: "cal-n" }, String(Number(d.date.slice(8)))));
+      for (const k of d.kinds) {
+        const look = kindLook(k.kind);
+        cell.append(el("span", { class: `chip tone-${look.tone}`, title: `${labelOf(k.kind)}: ${k.count}` }, `${look.icon} ${k.count}`));
+      }
+      grid.append(cell);
+    }
+  }
+  const page = el("section", {}, head, grid);
+  if (picked) {
+    const day = cal.days[picked] || { groups: [], changes: [] };
+    page.append(el("h3", { class: "day", title: picked }, `${ago(picked, nowIso())} (${picked})`));
+    if (!day.groups.length && !day.changes.length) page.append(el("p", { class: "empty" }, "Nothing on this day."));
+    for (const g of day.groups) {
+      const list = el("ul", { class: "rows" });
+      for (const r of g.rows) list.append(el("li", {}, el("div", { class: "row-main" }, r.to === null ? el("span", {}, r.title) : entityLink(r.to || r.ref, r.title), ...(r.chip ? [el("span", { class: `chip ${r.tone || r.chip}` }, r.chip)] : [])), ...(r.facts.length ? [factsEl(r.facts)] : [])));
+      page.append(el("div", { class: "call" }, el("h3", {}, kindChip(g.kind, pluralOf(labelOf(g.kind)))), list));
+    }
+    if (day.changes.length) {
+      const list = el("ul", { class: "rows" });
+      for (const c of day.changes) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(c.ref, c.title), kindChip(c.kind), el("span", { class: "fact" }, c.change === "new" ? "✨ new" : "✎ changed"))));
+      page.append(el("div", { class: "call" }, el("h3", {}, "Created or changed"), list));
+    }
+  }
+  view.replaceChildren(page);
+}
+
 // What changed lately, newest first across kinds; each row says whether the entity is new or was changed.
 async function showRecent() {
   const rows_ = (await api("graph_recent", { limit: 50 })).items || [];
@@ -527,6 +572,7 @@ async function route() {
     else if (hash === "triage") await showTriage();
     else if (hash.startsWith("board/")) await showBoard(hash.slice(6));
     else if (hash.startsWith("queue/")) await showQueueKind(...hash.slice(6).split("/"));
+    else if (hash === "calendar" || hash.startsWith("calendar/")) await showCalendar(hash.slice(9));
     else if (hash === "recent") await showRecent();
     else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
