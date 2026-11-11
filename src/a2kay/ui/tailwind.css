@@ -28,12 +28,15 @@
   #kinds details[open] > summary::before { content: "▾"; }
   #kinds > details > summary { @apply mt-3 text-[11px] font-semibold tracking-widest text-slate-400 uppercase hover:bg-transparent dark:text-slate-500 dark:hover:bg-transparent; }
   #kinds > details > summary::before { @apply text-slate-300 dark:text-slate-600; }
-  #kinds details details { @apply ml-2; }
-  #kinds ul { @apply m-0 ml-2 list-none p-0; }
+  /* A guide line under each folder's chevron, so a nested row reads as inside its parent. */
+  #kinds details > details, #kinds details > ul { @apply m-0 ml-[13px] list-none border-l border-slate-200/80 p-0 pl-1.5 dark:border-slate-800; }
+  #kinds details details > summary { @apply font-medium; }
+  .kind-row { @apply flex items-center gap-1.5; }
+  .ico { @apply inline-block w-4 text-center text-[13px] leading-none; }
   #kinds li { @apply whitespace-nowrap; }
   #kinds li a { @apply inline-block max-w-[170px] truncate rounded-md px-1.5 py-0.5 align-bottom text-slate-700 no-underline hover:bg-white hover:no-underline dark:text-slate-300 dark:hover:bg-slate-900; }
   #kinds .empty, #kinds .error { @apply my-0.5 px-2 text-xs; }
-  #kinds li a { @apply text-[13px]; }
+  #kinds li a { @apply text-[13px] text-slate-500 dark:text-slate-400; }
   .twisty { @apply inline-block w-4 cursor-pointer border-0 bg-transparent p-0 text-[10px] text-slate-400; }
 
   /* A count shown beside a name: right-aligned, tabular, quiet. */
@@ -41,7 +44,9 @@
   .chip { @apply ml-1.5 inline-block rounded-full bg-indigo-50 px-2 text-xs leading-5 font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200; }
   .btn { @apply inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800; }
 
-  .kind { @apply text-sm text-slate-500 dark:text-slate-400; }
+  .kind { @apply flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400; }
+  .kind code { @apply font-mono text-xs; }
+  .kind .chip, .row-main .chip { @apply ml-0; }
   .crumbs { @apply mb-2 text-sm text-slate-500 dark:text-slate-400; }
   .snippet { @apply text-sm text-slate-500 dark:text-slate-400; }
   .error { @apply text-red-600 dark:text-red-400; }
@@ -55,7 +60,7 @@
   .board { @apply grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] items-start gap-3; }
   .column { @apply rounded-xl bg-slate-100 p-2 dark:bg-slate-900; }
   .column h3 { @apply mx-1 mt-0.5 mb-2 text-[11px] font-semibold tracking-widest text-slate-400 uppercase; }
-  .card { @apply mb-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-950; }
+  .card { @apply mb-2 rounded-lg bg-white px-3 py-2 ring-1 ring-slate-200/70 dark:bg-slate-950 dark:ring-slate-800; }
   .card .meta, .ask .meta { @apply mt-0.5 text-sm text-slate-500 dark:text-slate-400; }
   .ask { @apply border-b border-slate-200 py-3 dark:border-slate-800; }
   .call { @apply mt-5; }
@@ -64,14 +69,40 @@
   .entity { @apply grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start; }
   .entity-head { @apply mb-5; }
   .entity-head .chip.first { @apply ml-0; }
-  .rail { @apply space-y-4 lg:sticky lg:top-4; }
-  .panel { @apply overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900; }
-  .panel > h3 { @apply flex items-center justify-between border-b border-slate-200 px-3 py-2 text-[11px] font-semibold tracking-widest text-slate-400 uppercase dark:border-slate-800; }
-  .panel .count { @apply ml-auto; }
-  .panel dl { @apply px-3 py-2; }
-  .panel ul.rows { @apply px-3; }
-  .panel ul.rows li { @apply py-1.5; }
-  .panel > p.empty { @apply px-3 py-2; }
+  .rail { @apply flex flex-col gap-4 lg:sticky lg:top-4; }
+  .panel { @apply overflow-hidden rounded-xl bg-white/70 text-sm ring-1 ring-slate-200/70 dark:bg-slate-900/50 dark:ring-slate-800; }
+  .panel > h3 { @apply flex items-center px-3.5 pt-3 pb-1 text-[13px] font-semibold text-slate-600 dark:text-slate-300; }
+  .panel .count { @apply ml-2 bg-transparent px-0 text-slate-400 dark:bg-transparent; }
+  .panel dl { @apply px-3.5 pt-1 pb-3; }
+  .panel ul.rows { @apply px-3.5 pb-1; }
+  .panel ul.rows li { @apply py-2; }
+  .panel ul.rows { @apply divide-slate-100 dark:divide-slate-800/70; }
+  .row-main { @apply flex items-baseline justify-between gap-2; }
+  .row-main .chip { @apply ml-0 shrink-0; }
+  /* Facts: small things said under a row, spaced apart instead of strung with dots. */
+  .facts { @apply mt-1 flex flex-wrap items-center gap-x-3 gap-y-1; }
+  .fact { @apply inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400; }
+  .fact-late { @apply font-medium text-red-600 dark:text-red-400; }
+  .who { @apply inline-flex items-center gap-2; }
+  .avatar { @apply inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-[8px] font-semibold; }
+  .av-0 { @apply bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-200; }
+  .av-1 { @apply bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-200; }
+  .av-2 { @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200; }
+  .av-3 { @apply bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-200; }
+  .av-4 { @apply bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-200; }
+  .av-5 { @apply bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-200; }
+  .av-me { @apply bg-indigo-600 text-white; }
+  .av-others { @apply bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300; }
+  .tone-sky { @apply bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-200; }
+  .tone-violet { @apply bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-200; }
+  .tone-emerald { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200; }
+  .tone-amber { @apply bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-200; }
+  .tone-rose { @apply bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-200; }
+  .tone-slate { @apply bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300; }
+  .day { @apply mt-6 mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase; }
+  .chip.late { @apply bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300; }
+  .chip.done, .chip.dropped, .chip.reviewed { @apply bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400; }
+  .panel > p.empty { @apply px-3.5 py-2; }
   .body { @apply max-w-3xl; }
 
   /* A body's Markdown (ui/markdown.js draws plain elements; this is their look). */

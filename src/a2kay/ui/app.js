@@ -2,6 +2,9 @@
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
 import { toDom } from "./markdown.js";
+import { ago, fieldView, utc } from "./humanize.js";
+import { kindStyle } from "./kinds.js";
+import { ageFact, dueFact, labelOf, ownerFact, plan, shape } from "./panels.js";
 
 const view = document.getElementById("view");
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
@@ -22,10 +25,37 @@ function el(tag, attrs = {}, ...kids) {
   return node;
 }
 
-// A catalog name (plugin, group, kind) as a label: "action_item" reads "Action item".
-const labelOf = (name) => { const t = String(name).replace(/[_-]+/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
-
 const entityLink = (ref, text) => el("a", { href: `#/e/${ref}` }, text || ref);
+
+const nowIso = () => new Date().toISOString();
+
+// A time as plain words ("last month"), its exact UTC time on hover.
+const timeEl = (value) => el("time", { datetime: value, title: utc(value) }, ago(value, nowIso()));
+
+// A kind as a chip: its icon and colour, the same everywhere the kind is named.
+function kindChip(kind, text) {
+  const { icon, tone } = kindStyle(kind);
+  return el("span", { class: `chip tone-${tone}` }, `${icon} ${text || labelOf(kind)}`);
+}
+
+// A person as round initials. "me" and "others" are the owner and everyone else; the rest get a colour from the name.
+function avatar(name) {
+  const text = String(name);
+  const words = text.trim().split(/\s+/);
+  const initials = text === "others" ? "+" : (words.length > 1 ? words[0][0] + words[words.length - 1][0] : text.slice(0, 2)).toUpperCase();
+  let hash = 0;
+  for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) % 6;
+  const tone = text === "me" ? "me" : text === "others" ? "others" : String(hash);
+  return el("span", { class: `avatar av-${tone}`, "aria-hidden": "true" }, initials);
+}
+const personName = (name) => (name === "me" ? "Me" : name === "others" ? "Others" : name);
+
+// One small thing said about a row (panels.js `facts`): who, when due, how long it has waited.
+function factEl(f) {
+  const body = f.icon === "person" ? [avatar(f.text), personName(f.text)] : [el("span", { class: "ico" }, f.icon === "due" ? "📅" : f.icon === "age" ? "⏳" : "🕒"), f.text];
+  return el("span", { class: `fact${f.tone ? ` fact-${f.tone}` : ""}`, ...(f.title ? { title: f.title } : {}) }, ...body);
+}
+const factsEl = (facts) => el("div", { class: "facts" }, ...facts.map(factEl));
 
 // A search snippet is a few lines of text: wikilinks become links, everything else stays a text node.
 function renderSnippet(text) {
@@ -65,29 +95,63 @@ function panel(title, body, count) {
   return el("section", { class: "panel" }, head, body);
 }
 
+// One row of a related panel: the name (a link when it has a page), a chip, and the facts under it.
+function panelRow(row) {
+  const name = row.to === null ? el("span", {}, row.title) : entityLink(row.to || row.ref, row.title);
+  const main = el("div", { class: "row-main" }, row.kind === "person" ? el("span", { class: "who" }, avatar(row.title), name) : name);
+  if (row.chip) main.append(row.kind ? kindChip(row.kind, row.chip) : el("span", { class: `chip ${row.tone || row.chip}` }, row.chip));
+  const li = el("li", {}, main);
+  if (row.facts?.length) li.append(factsEl(row.facts));
+  return li;
+}
+
+// The related panels fill in as their questions are answered; an empty one stays out of the page.
+function fillPanels(rail, entity, article, covered) {
+  const today = nowIso();
+  const panels = plan(entity);
+  const slots = panels.map(() => rail.appendChild(el("div", { class: "contents" })));
+  const fields = Object.entries(entity.fields || {}).filter(([k]) => !covered.has(k));
+  if (fields.length) {
+    const list = el("dl");
+    fields.forEach(([k, v]) => {
+      const view_ = fieldView(k, v, nowIso());
+      list.append(el("dt", {}, view_.label), el("dd", {}, view_.kind === "raw" ? renderValue(v) : view_.kind === "time" ? timeEl(v) : view_.text));
+    });
+    const at = panels.findIndex((p) => p.title === "Links" || p.title === "Linked from");
+    slots[at].before(panel("Fields", list));
+  }
+  panels.forEach(async (p, i) => {
+    let answer = null;
+    try {
+      if (p.query) answer = await api("graph_query", p.query);
+    } catch (error) {
+      if (view.firstChild === article) slots[i].append(panel(p.title, el("p", { class: "error" }, error.message)));
+      return;
+    }
+    if (view.firstChild !== article) return; // the owner moved on
+    const shaped = shape(p, entity, answer, today);
+    if (!shaped.rows.length) return;
+    const list = el("ul", { class: "rows" });
+    shaped.rows.forEach((row) => list.append(panelRow(row)));
+    slots[i].append(panel(p.title, list, shaped.total));
+  });
+}
+
 async function showEntity(ref) {
+  const entity = await api("entity_read", { ref });
   const [type, ...rest] = ref.split("/");
-  const id = rest.join("/");
-  const [entity, back] = await Promise.all([api("entity_read", { ref }), api("graph_backlinks", { type, id })]);
   const crumbs = el("div", { class: "crumbs" });
   (entity.ancestors || []).forEach((a) => { crumbs.append(entityLink(a.ref, a.title), " / "); });
-  const head = el("header", { class: "entity-head" }, crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, el("span", { class: "chip first" }, labelOf(type)), ` ${id}${entity.handle ? ` · ${entity.handle}` : ""}`));
+  const head = el("header", { class: "entity-head" }, crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, kindChip(type), el("code", {}, rest.join("/")), ...(entity.handle ? [el("span", {}, entity.handle)] : [])));
   const mainCol = el("div", { class: "min-w-0" }, head);
   if (entity.body) mainCol.append(el("div", { class: "body" }, toDom(entity.body)));
   else mainCol.append(el("p", { class: "empty" }, "No body."));
-
   const rail = el("aside", { class: "rail" });
-  const fields = Object.entries(entity.fields || {});
-  if (fields.length) {
-    const list = el("dl");
-    fields.forEach(([k, v]) => list.append(el("dt", {}, k), el("dd", {}, renderValue(v))));
-    rail.append(panel("Fields", list));
-  }
-  const outs = (entity.links || []).filter((l) => l.dir === "out");
-  rail.append(panel("Links", rows(outs.map((l) => [l.ref, l.title, l.edge])), outs.length));
-  const items = back.items || [];
-  rail.append(panel("Backlinks", rows(items.map((b) => [refOfUri(b.source_uri), null, b.edge_type])), items.length));
-  view.replaceChildren(el("article", { class: "entity" }, mainCol, rail));
+  const article = el("article", { class: "entity" }, mainCol, rail);
+  view.replaceChildren(article);
+  // Fields that a panel already lists as links are left out of Fields.
+  const covered = new Set(plan(entity).flatMap((p) => p.edges || (p.edge ? [p.edge] : [])));
+  fillPanels(rail, entity, article, covered);
 }
 
 function rows(entries) {
@@ -122,9 +186,9 @@ async function showAsks() {
   if (!asks.length) page.append(el("p", { class: "empty" }, "No open asks."));
   for (const ask of asks) {
     const f = ask.fields || {};
-    const meta = el("div", { class: "meta" }, `asked by ${f.asked_by || "?"}`);
-    if (f.about) meta.append(" · about ", renderValue(f.about));
-    if (f.options?.length) meta.append(" · options: ", f.options.join(" / "));
+    const meta = el("div", { class: "facts" }, factEl(ownerFact(f.asked_by || "?")));
+    if (f.about) meta.append(el("span", { class: "fact" }, "about ", renderValue(f.about)));
+    for (const option of f.options || []) meta.append(el("span", { class: "chip" }, option));
     page.append(el("div", { class: "ask" }, entityLink(ask.ref, ask.title), meta));
   }
   view.replaceChildren(page);
@@ -153,12 +217,14 @@ async function showActions(filter) {
   const page = el("section", {}, el("h2", {}, `Action items of calls (${found.total ?? lines.length})`), tabs);
   if (!lines.length) page.append(el("p", { class: "empty" }, "No action items."));
   for (const [day, byCall] of days) {
-    page.append(el("h3", { class: "day" }, day));
+    page.append(el("h3", { class: "day", title: day }, day === "undated" ? day : ago(day, nowIso())));
     for (const [ref, items] of byCall) {
       const list = el("ul", { class: "rows" });
       for (const item of items) {
         const done = item.fields?.status === "done";
-        list.append(el("li", { class: done ? "done" : "" }, `${done ? "☑" : "☐"} ${item.fields?.text || item.title}`, el("span", { class: "chip" }, item.fields?.owed_by || ""), ...(item.fields?.due ? [el("span", { class: "chip" }, `due ${String(item.fields.due).slice(0, 10)}`)] : [])));
+        const f = item.fields || {};
+        const facts = [f.owed_by && ownerFact(f.owed_by), f.due && dueFact(f.due, f.status, nowIso())].filter(Boolean);
+        list.append(el("li", { class: done ? "done" : "" }, el("div", { class: "row-main" }, el("span", {}, `${done ? "☑" : "☐"} ${f.text || item.title}`)), ...(facts.length ? [factsEl(facts)] : [])));
       }
       page.append(el("div", { class: "call" }, el("h3", {}, entityLink(ref, titles.get(ref))), list));
     }
@@ -174,7 +240,7 @@ async function showRecent() {
   const list = el("ul", { class: "rows" });
   for (const row of rows_) {
     const when = (row.change === "new" ? row.created : row.updated) || "";
-    list.append(el("li", {}, entityLink(row.ref, row.title), el("span", { class: "chip" }, row.change), el("span", { class: "chip" }, row.type), el("span", { class: "chip" }, when.replace("T", " ").slice(0, 16))));
+    list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "✨ new " : "✎ changed ", when ? timeEl(when) : ""))));
   }
   page.append(list);
   view.replaceChildren(page);
@@ -258,8 +324,9 @@ async function showBoard() {
     const column = el("div", { class: "column" }, el("h3", {}, status));
     for (const task of tasks.filter((t) => (t.fields?.status || "open") === status)) {
       const f = task.fields || {};
-      const meta = [f.urgency, f.owed_by && `owed by ${f.owed_by}`, f.waiting_on && `waiting on ${f.waiting_on}`, !task.when_source && task.when && `due ${task.when.slice(0, 10)}`];
-      column.append(el("div", { class: "card" }, entityLink(task.ref, task.title), el("div", { class: "meta" }, meta.filter(Boolean).join(" · "))));
+      const facts = [f.owed_by && ownerFact(f.owed_by), !task.when_source && task.when && dueFact(task.when, f.status, nowIso())].filter(Boolean);
+      const extra = [f.urgency && el("span", { class: "chip" }, f.urgency), f.waiting_on && el("span", { class: "fact" }, "waiting on ", f.waiting_on)].filter(Boolean);
+      column.append(el("div", { class: "card" }, entityLink(task.ref, task.title), el("div", { class: "facts" }, ...facts.map(factEl), ...extra)));
     }
     board.append(column);
   }
@@ -286,8 +353,9 @@ async function catalog(args) {
 const shapes = new Map();
 
 // A folder that fills when first opened.
-function folderOf(label, fill) {
-  const folder = el("details", {}, el("summary", {}, labelOf(label)));
+function folderOf(label, fill, kind) {
+  const title = kind ? el("span", { class: "kind-row" }, el("span", { class: "ico" }, kindStyle(kind).icon), labelOf(label)) : labelOf(label);
+  const folder = el("details", {}, el("summary", {}, title));
   folder.addEventListener("toggle", async () => {
     if (!folder.open || folder.dataset.filled) return;
     folder.dataset.filled = "1";
@@ -306,7 +374,7 @@ async function buildSidebar() {
       box.append(folderOf(plugin.name, async (folder) => {
         for (const group of await catalog(plugin.next.args)) {
           folder.append(folderOf(group.name, async (inner) => {
-            for (const kind of await catalog(group.next.args)) inner.append(folderOf(kind.name, (leaf) => fillKind(leaf, kind.name)));
+            for (const kind of await catalog(group.next.args)) inner.append(folderOf(kind.name, (leaf) => fillKind(leaf, kind.name), kind.name));
           }));
         }
       }));
