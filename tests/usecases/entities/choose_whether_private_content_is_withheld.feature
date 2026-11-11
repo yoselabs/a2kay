@@ -107,3 +107,31 @@ Feature: Choose whether private content is withheld
       | setting              | profile_visibility | questions |
       |                      | is set             | 1         |
       | , with sensitivity on | is not set        | 0         |
+
+  @bug:a2kay-ba8o.3
+  Scenario Outline: A malformed sensitive argument is refused with its shape: both levels, and that reason is required
+    Given a fresh vault served over MCP, with sensitivity on
+    When the agent calls "<tool>" with:
+      """
+      <arguments>
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "private"
+    And the refusal field "message" contains "restricted"
+    And the refusal field "message" contains "reason is required"
+
+    Examples:
+      | tool | arguments                                                |
+      | find | {"text": "tide", "sensitive": true}                      |
+      | find | {"text": "tide", "sensitive": {"reason": "asked"}}       |
+      | read | {"ref": "project/11", "sensitive": {"level": "private"}} |
+
+  @bug:a2kay-ba8o.3
+  Scenario: A malformed sensitive inside a batch refuses that item with the same shape
+    Given a fresh vault served over MCP, with sensitivity on
+    When the agent calls "read" with:
+      """
+      {"refs": [{"ref": "project/11", "sensitive": "private"}]}
+      """
+    Then the result field "results.0.code" is "invalid_argument"
+    And the result field "results.0.message" contains "reason is required"

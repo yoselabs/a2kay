@@ -221,8 +221,10 @@ class EntityStore(Protocol):
         parent: EntityURI | None = None,
         fields: Mapping[str, Any] = {},
         body: str | None = None,
+        dry_run: bool = False,
     ) -> CreateOutcome:
-        """Create an entity of ``type_``.
+        """Create an entity of ``type_``. ``dry_run`` runs every check and stores nothing: the outcome is the entity
+        that would be written, with no companions.
 
         ``id_`` absent: a numbered kind mints one; a slug-named kind takes the slug of
         ``fields["title"]``; with neither, ``id_required``.
@@ -240,8 +242,9 @@ class EntityStore(Protocol):
         if_version: str | None = None,
         force: bool = False,
         anchored: Mapping[str, Any] = {},
+        dry_run: bool = False,
     ) -> SaveOutcome:
-        """Patch an entity's fields and body, as :func:`a2kay.core.field_patch.apply_patch` says.
+        """Patch an entity's fields and body (``dry_run``: check, store nothing), as :func:`a2kay.core.field_patch.apply_patch` says.
 
         ``anchored`` holds link fields the caller did not send, re-written in anchored form
         (links-as-values D7a). They are written only when ``fields``/``add``/``remove``/``body``

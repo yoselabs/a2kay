@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from a2kay.core.typed_errors import A2KayError, DependencyFailedError, InvalidArgumentError
 from a2kay.routers.entity_args import split_title
-from a2kay.wire.models import Attach, BodyEdit, BodyFile
+from a2kay.wire.models import SENSITIVE_SHAPE, Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -40,7 +40,7 @@ _BODY_LINK = re.compile(r"\[\[([^\]|#]+)")
 
 
 class _Item(BaseModel):
-    """One item as the wire sends it: a single create's arguments but ``body_file``, and ``ref_as``."""
+    """One item as the wire sends it: a single create's arguments, and ``ref_as``."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -51,6 +51,7 @@ class _Item(BaseModel):
     fields: dict[str, Any] | None = None
     body: str | None = None
     attach: Attach | str | None = None
+    body_file: BodyFile | str | None = None
     transcript: str | None = None
     ref_as: str | None = None
 
@@ -160,7 +161,7 @@ def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaul
     try:
         model.model_validate(defaults)
     except ValidationError as exc:
-        refusal = invalid("", exc)
+        refusal = invalid("", exc, model)
         raise refusal from exc
     return [_each(i, raw, defaults, model) for i, raw in enumerate(items)]
 
@@ -171,7 +172,7 @@ def _each(index: int, raw: object, shared: Mapping[str, Any], model: type[_Updat
     try:
         item = model.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
     except ValidationError as exc:
-        return Each(index, refusal=invalid(f"items[{index}]", exc))
+        return Each(index, refusal=invalid(f"items[{index}]", exc, model))
     if item.ref is None:
         msg = f"invalid_argument: items[{index}] has no ref"
         return Each(index, refusal=InvalidArgumentError(msg, details={"argument": f"items[{index}].ref"}))
@@ -262,7 +263,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     try:
         item = _Item.model_validate(raw)
     except ValidationError as exc:
-        return Step(index=index, refusal=invalid(f"items[{index}]", exc))
+        return Step(index=index, refusal=invalid(f"items[{index}]", exc, _Item))
     try:
         title, own = split_title(item.title, item.fields)
     except InvalidArgumentError as exc:
@@ -295,6 +296,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
         "fields": fields,
         "body": item.body,
         "attach": attach,
+        "body_file": item.body_file,
         "transcript": item.transcript,
     }
     needs = tuple(dict.fromkeys(_names_in([parent, fields, item.body])))
@@ -325,15 +327,25 @@ def _refuse_unused_defaults(shared: _Defaults, steps: Sequence[Step], declared: 
         raise InvalidArgumentError(msg, hint=hint, details={"argument": "fields", "value": unused})
 
 
-def invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
-    """A pydantic failure as the one ``invalid_argument`` an agent can act on."""
+def _keys_of(model: type[BaseModel]) -> str:
+    """The keys ``model`` takes, as an agent writes them (a field's alias when it has one)."""
+    return ", ".join(f.alias or name for name, f in model.model_fields.items())
+
+
+def invalid(argument: str, exc: ValidationError, takes: type[BaseModel] | None = None, advice: str = "") -> InvalidArgumentError:
+    """A pydantic failure as the one ``invalid_argument`` an agent can act on.
+
+    An argument the item does not take, with ``takes`` (the item's model), names the keys it does, and ``advice``
+    says what to do instead when the key is a likely misreading (``fields`` on a ``read``; a2kay-ba8o.51)."""
     first = exc.errors()[0]
     # A union of models adds the member's class name to the location (`attach.Attach.local_file`); a field is never capitalised.
     where = ".".join(str(p) for p in first["loc"] if not (isinstance(p, str) and p[:1].isupper()))
     at = f"{argument}.{where}" if argument and where else where or argument
     reason = "is not an argument an item takes" if first["type"] == "extra_forbidden" else first["msg"].lower()
-    msg = f"invalid_argument: {at} {reason}"
-    return InvalidArgumentError(msg, details={"argument": at})
+    shape = f"; {SENSITIVE_SHAPE}" if "sensitive" in re.split(r"[.\[\]]", at) else ""
+    msg = f"invalid_argument: {at} {reason}{shape}"
+    hint = f"an item takes: {_keys_of(takes)}{advice}" if takes is not None and first["type"] == "extra_forbidden" else None
+    return InvalidArgumentError(msg, hint=hint, details={"argument": at})
 
 
 __all__ = ["MAX_ITEMS", "Each", "Step", "bind", "invalid", "order", "plan", "plan_each", "without_names"]

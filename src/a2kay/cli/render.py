@@ -74,6 +74,7 @@ WORK_DOWN = frozenset(
     {
         "shadowed_name",
         "source_lost",
+        "source_unpicked",
         "provenance_predates",
         "job_kinds_missing",
         "broken_ref",
@@ -97,7 +98,7 @@ def exit_for(verb: tuple[str, str], payload: Any) -> int:
     if verb == ("graph", "doctor"):
         findings: list[dict[str, Any]] = found.get("schema_findings") or []
         failing = [f for f in findings if f.get("severity") in {"warn", "block"} and f.get("check") not in WORK_DOWN]
-        return 1 if failing or found.get("broken_refs") else 0
+        return 1 if failing or found.get("broken_refs") or found.get("dependency_mismatches") else 0
     return 0
 
 

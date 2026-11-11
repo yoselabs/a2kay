@@ -674,11 +674,13 @@ class WriteResult(_Lean):
     whether it changed something is incomplete (AGENTS.md §2).
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
 
     ref: str
     version: str
     changed: bool = True
+    #: True when the call sent ``validate_only``: every check ran, nothing was written (a2kay-sdz9).
+    validate_only: bool | None = None
     warnings: list[str] = []
     unresolved_mentions: list[UnresolvedMention] = []
     #: Each set the update's ``add``/``remove`` named, by dotted path, with its members after
@@ -739,7 +741,7 @@ class CreateResult(WriteResult):
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
     sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only")
 
     #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
     #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
@@ -899,8 +901,13 @@ class BodyEdit(BaseModel):
     replace_all: bool = False
 
 
+#: Said by every refusal of a malformed ``sensitive``: a bad value never saw the schema (a2kay-ba8o.3).
+#: The levels are :data:`Sensitivity`; ``reason`` is shown to the owner when restricted asks.
+SENSITIVE_SHAPE = '`sensitive` is {"level": "private" or "restricted", "reason": "why"}; reason is required'
+
+
 class Sensitive(BaseModel):
-    """Only when the user asked; restricted asks them to approve."""
+    """Opt in; restricted asks the user."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -972,6 +979,9 @@ class ValidateVaultReport(BaseModel):
     #: The doctor's count of entities lacking each required field, by kind then field (``{observation: {derived_from: 9}}``):
     #: data that arrived before the field was required, which the next write to each one asks for.
     missing: dict[str, dict[str, int]] = {}
+    #: The doctor's installed dists that differ from ``uv.lock`` (``name: installed X, uv.lock pins Y``): this
+    #: environment runs other dependencies than the checkout was tested with. Reinstall with ``just install-owner``.
+    dependency_mismatches: list[str] = []
 
 
 # --- admin ------------------------------------------------------------------
@@ -1202,9 +1212,27 @@ class UserSection(_Lean):
     # `fallback` when there is none but a person carries the `self` tag — then only that
     # person's `ref` and title, never its fields or body; `missing` when there is
     # neither. `fix` is present exactly when `status` is not `ok`.
-    _OMIT: ClassVar[tuple[str, ...]] = ("text", "ref", "name", "aliases", "person", "fix")
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "text",
+        "ref",
+        "name",
+        "aliases",
+        "person",
+        "fix",
+        "guide",
+        "standing_docs",
+        "standing_docs_total",
+        "complete",
+    )
 
     text: str | None = None
+    #: How big the profile body should be, sent with an authored profile (a2kay-ba8o.19).
+    guide: str | None = None
+    #: The owner's working docs the profile links, a bounded list; ``complete`` is false and
+    #: ``standing_docs_total`` says how many exist when it is cut (a2kay-ba8o.20).
+    standing_docs: list[RefTitle] | None = None
+    standing_docs_total: int | None = None
+    complete: bool | None = None
     status: Literal["ok", "fallback", "missing"] = "missing"
     ref: str | None = None
     name: str | None = None
@@ -1619,9 +1647,12 @@ class IntroResult(_Lean):
         "plugin_guidance",
         "global_rules",
         "complete",
+        "health",
     )
 
     catalog: CatalogPage | None = None
+    #: Set only while the knowledge base is locked by a merge conflict: why, which files, and the way out (a2kay-ba8o.39).
+    health: str | None = None
     purpose: Literal["read", "write", "both"] | None = None
     plugin_guidance: list[str] | None = None
     global_rules: str | None = None

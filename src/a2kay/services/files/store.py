@@ -205,6 +205,7 @@ class VaultEntityStore:
         parent: EntityURI | None = None,
         fields: Mapping[str, Any] = {},
         body: str | None = None,
+        dry_run: bool = False,
     ) -> CreateOutcome:
         refuse_server_owned(fields)
         body = plain_quotes(body) if body is not None else None
@@ -242,6 +243,9 @@ class VaultEntityStore:
         render_stamps(doc.frontmatter, created=now, updated=now)
         warnings = self._validate_or_raise(type_, doc, parent=parent)
         duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
+        if dry_run:
+            would = unwritten(type_, doc, self._ontology.schemas).model_copy(update={"id": resolved_id})
+            return CreateOutcome(entity=would, companions=[], warnings=warnings)
         frontmatter_io.write(path, doc)
         emitted = self._emit_companions(schema, parent_dir=path.parent, now=now)
         WriteScope.touched(self._placement.rel(path), *emitted, entity=str(ref))
@@ -264,6 +268,7 @@ class VaultEntityStore:
         if_version: str | None = None,
         force: bool = False,
         anchored: Mapping[str, Any] = {},
+        dry_run: bool = False,
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
         body = plain_quotes(body) if body is not None else None
@@ -279,7 +284,9 @@ class VaultEntityStore:
         def anchor(fm: dict[str, Any]) -> None:
             fm.update(anchored)
 
-        return self._rewrite(ref, patch, body=body, if_version=if_version, force=force, on_change=anchor if anchored else None)
+        return self._rewrite(
+            ref, patch, body=body, if_version=if_version, force=force, on_change=anchor if anchored else None, dry_run=dry_run
+        )
 
     def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
         recorded = [e.model_dump() for e in entries]
@@ -295,6 +302,7 @@ class VaultEntityStore:
         if_version: str | None = None,
         force: bool = False,
         on_change: Callable[[dict[str, Any]], None] | None = None,
+        dry_run: bool = False,
     ) -> SaveOutcome:
         """Read-patch-write one entity's file: comments, key order and keys the patch does
         not name survive (D5). Stamps ``updated`` only when the patch changes something.
@@ -335,6 +343,11 @@ class VaultEntityStore:
             duplicate_value(self._schema(ref.type), out.frontmatter, self._holders(ref.type), ref)
             return out
 
+        if dry_run:
+            # Every check the write makes, none of its effects: the precondition, then the merged document validated.
+            self._check_precondition(ref, path, if_version, force=force)
+            merge(current)
+            return SaveOutcome(entity=self._entity(ref, path, current), changed=True, warnings=warnings)
         try:
             version.write_with_precondition(path, merge=merge, if_version=if_version, force=force)
         except VersionConflictError as exc:

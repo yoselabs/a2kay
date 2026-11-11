@@ -139,13 +139,17 @@ class EntityHelpers:
             # error alone instead of guessing or asking.
             allowed = sorted(child_schema.parents)
             where = f"a {child_type} goes under: {', '.join(allowed)}" if allowed else f"{child_type} declares no parents"
+            # A root kind is linked to what it concerns by a field, not filed under it (a2kay-ba8o.2): say which.
+            linking = [f.name for f in child_schema.fields if f.link_target == parent_node.type]
+            if linking:
+                fields = " / ".join(linking)
+                where += f"; to link a {child_type} to a {parent_node.type}, set its {fields} field to {parent_node.type}/… (not `parent`)"
             msg = f"child_type_not_permitted: {child_type} under {parent_node.type} — {where}"
             permitted = children_of(parent_node.type, self._ontology.schemas.values())
-            raise ChildTypeNotPermittedError(
-                msg,
-                hint=where,
-                details={"parent_type": parent_node.type, "child_type": child_type, "permitted": permitted},
-            )
+            details: dict[str, Any] = {"parent_type": parent_node.type, "child_type": child_type, "permitted": permitted}
+            if linking:
+                details["linked_by"] = linking
+            raise ChildTypeNotPermittedError(msg, hint=where, details=details)
 
     def _required_referrers(self, uri: str) -> list[str]:
         """Source URIs that are structural children of ``uri`` per composition.

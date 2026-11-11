@@ -51,6 +51,31 @@ Feature: File a long text from a local file
       """
     Then the entity "project/7" field "body" contains "Move the harbor cranes before the storm season."
 
+  @bug:a2kay-ba8o.24
+  Scenario: Each item of a batch create takes its own body file, and one that cannot be read refuses only itself
+    Given a local file "host-keys.txt" outside the attach folders containing:
+      """
+      Host *
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "doc", "parent": "project/7",
+        "items": [
+          {"title": "Harbor brief", "id": "harbor-brief", "body_file": {"local_file": "brief.md", "strip_front_matter": true}},
+          {"title": "Plain brief", "id": "plain-brief", "body_file": "brief.md"},
+          {"title": "Host notes", "id": "host-notes", "body_file": {"local_file": "host-keys.txt"}},
+          {"title": "Typed brief", "id": "typed-brief", "body": "Typed.", "body_file": "brief.md"}
+        ]
+      }
+      """
+    Then the result field "results.0.body_sha256" is "aaffdbdf5db644b33706f0672bc2d546b814b9583f83000dc444b5bb0d58adb8"
+    And the result field "results.1.ref" is "doc/plain-brief"
+    And the result field "results.2.code" is "invalid_argument"
+    And the result field "results.3.code" is "invalid_argument"
+    And the entity "doc/harbor-brief" field "body" does not contain "recorder"
+    And "doc/host-notes" does not exist
+
   Scenario: The tool list shows the body file object's shape, and a plain path beside it
     Then the tool list field "create.body_file.anyOf.0.properties.strip_front_matter.type" is "boolean"
     And the tool list field "update.body_file.anyOf.1.type" is "string"

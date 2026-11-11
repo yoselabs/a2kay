@@ -6,7 +6,7 @@ when_to_use: >-
   People talking: a call, meeting, chat or email thread, keyed by its start. A dictation is an inbox item.
 guidance: >-
   Minutes: Summary, Decisions & agreements, Action items, Key facts; `minutes: pending` until written.
-  Attach transcripts/exports as role `transcript`, listed in `records`. Id: first recording/message/mail instant.
+  Attach transcripts/exports as role `transcript`, listed in `records`. Id: first recording/message/mail instant. A start needs a time and a zone (`started_at` with an offset, or local with `tz`); a rough one is `time_approximate: true`.
   Re-exports update the same conversation; the new span contains the old. Never append. `thread` names the chat.
   Our document is a doc; one received mail is a source.
 shape: leaf
@@ -46,6 +46,10 @@ fields:
     ui: {format: duration}
   - name: tz
     type: string
+    required: false
+  # True when the start is an estimate ("it was in the morning" is about 11:00): a guess is never silent.
+  - name: time_approximate
+    type: bool
     required: false
   # Which chat, group, room or mail thread inside the channel (ADR 0065): the same people talk in different ones.
   # `unknown` is the reserved value for a source that carries none (ADR 0072): it is no thread, and groups nothing.

@@ -8,6 +8,7 @@ root_pattern: "Observations/{yyyy}/{mm}/{slug}.md"
 when_to_use: "Dated and attributed: what was said, done or measured, true even if the words were wrong."
 guidance: >-
   Body: Observed, Why it matters, Caveats. `excerpts` `at`: 1:02:33, #12, p.3.
+  `date` is when it happened, not when it was reported (that is the cited record's); a year alone is fine (filed under its January).
 shape: leaf
 time: date
 summary: [date, nature, strength, status]

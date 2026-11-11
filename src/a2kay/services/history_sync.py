@@ -78,7 +78,7 @@ LOCK_HINT = (
 
 #: The verbs that still answer while the knowledge base is locked: they report the lock or
 #: lift it, and read no entity (D34).
-LOCK_EXEMPT = frozenset({"admin.health", "admin.history_status", "admin.instance_info", "admin.sync"})
+LOCK_EXEMPT = frozenset({"meta.intro", "admin.health", "admin.history_status", "admin.instance_info", "admin.sync"})
 
 
 @dataclass(frozen=True)
@@ -223,13 +223,19 @@ class MergeLock:
         remembered = read_status(self.status_path).conflicted if self.status_path is not None else ()
         return remembered or tuple(git.unmerged_paths(self.vault))
 
+    def message(self) -> str | None:
+        """What a locked knowledge base says, with the conflicted files; ``None`` when it is not locked."""
+        if not self.locked():
+            return None
+        files = self.conflicted()
+        return f"{LOCK_HINT}. Conflicted: {', '.join(files) or 'see `git status` in the vault'}"
+
     def refuse(self, verb: str) -> None:
         """Raise :class:`VaultLockedError` when locked, unless ``verb`` reports or lifts the lock."""
         if verb in LOCK_EXEMPT or not self.locked():
             return
-        files = self.conflicted()
-        msg = f"{LOCK_HINT}. Conflicted: {', '.join(files) or 'see `git status` in the vault'}"
-        raise VaultLockedError(msg, hint="run `a2kay sync` once the markers are gone", details={"files": list(files)})
+        msg = self.message() or LOCK_HINT
+        raise VaultLockedError(msg, hint="run `a2kay sync` once the markers are gone", details={"files": list(self.conflicted())})
 
 
 def sync_result(status: HistoryStatus) -> HistorySyncResult:

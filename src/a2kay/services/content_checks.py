@@ -473,6 +473,34 @@ def _label_finding(target: Entity, label: str, where: str, names: NameIndex, sch
     return [Finding("link_label_mismatch", reason, field=where, facts={"target": ref, "label": label, "names": known})]
 
 
+def stranded_labels(
+    target: Entity, dropped: Collection[str], sources: Iterable[Entity], schemas: Mapping[str, EntityType]
+) -> list[Finding]:
+    """``link_label_mismatch`` findings for the links in ``sources`` that are labelled with an alias ``target`` is
+    dropping: after the write each would be a label the target no longer answers to (a2kay-6x01.29). ``target`` is
+    the entity as it will be, ``dropped`` the aliases it loses."""
+    ref = short_ref(target)
+    gone = {resolution_key(a) for a in dropped}
+    schema = schemas.get(target.type)
+    keys = name_keys(target, schema)
+    out: list[Finding] = []
+    for source in sources:
+        if short_ref(source) == ref:
+            continue
+        for anchor, label, where in _anchored_links(source, schemas.get(source.type)):
+            if anchor != ref or resolution_key(label) not in gone or resolution_key(label) in keys:
+                continue
+            if _shares_a_name_word(label, (*names_of(target, schema), target.id)):
+                continue
+            reason = (
+                f"{short_ref(source)} {where}: [[{ref}|{label}]] is labelled with {label!r}, an alias this update removes from {ref}. "
+                f"Relabel that link with one of {ref}'s names, or keep {label!r} in its aliases"
+            )
+            facts = {"target": ref, "label": label, "used_by": short_ref(source), "in": where}
+            out.append(Finding("link_label_mismatch", reason, field="aliases", facts=facts))
+    return out
+
+
 def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, str, str]]:
     """``(where, key, "empty" | "different")`` for each key in ``extra`` that is a declared field of the kind holding something else."""
     declared = {f.name for f in schema.fields} - {"extra"}
@@ -733,16 +761,32 @@ def near_duplicates(entities: Sequence[Entity], schemas: Mapping[str, EntityType
     return out
 
 
-def sources_lost(entities: Sequence[Entity]) -> list[ContentFinding]:
+def _named_records(reason: str, kinds: Collection[str]) -> list[str]:
+    """The ``type/id`` records ``reason`` names (a ``[[…]]`` or a bare ref of a registered kind), in order, once each."""
+    found = [m[1].strip() for m in _ANCHOR.finditer(reason) if "/" in m[1]]
+    if kinds:
+        bare = re.compile(r"(?<![\w/\[])(" + "|".join(re.escape(k) for k in sorted(kinds, key=len, reverse=True)) + r")/([\w][\w.:-]*[\w])")
+        found += [f"{m[1]}/{m[2]}" for m in bare.finditer(reason)]
+    return list(dict.fromkeys(found))
+
+
+def sources_lost(entities: Sequence[Entity], kinds: Collection[str] = ()) -> list[ContentFinding]:
     """``source_lost``: an entity saying why it cites no source (ADR 0062), one finding each, so the
-    doctor's count is the list the owner works down."""
+    doctor's count is the list the owner works down. A reason that names candidate records is not lost,
+    it is a source to pick: ``source_unpicked``, listed apart (a2kay-6x01.30)."""
     out: list[ContentFinding] = []
     for entity in entities:
         why = entity.fields.get("source_lost")
         if isinstance(why, str) and why.strip():
             reason = " ".join(why.split())
             check: CheckName = "provenance_predates" if reason == PREDATES_PROVENANCE else "source_lost"
-            out.append(ContentFinding(check, entity.type, f"{short_ref(entity)}: source lost: {reason}"))
+            named = _named_records(reason, kinds) if check == "source_lost" else list[str]()
+            if named:
+                could = ", ".join(named)
+                text = f"{short_ref(entity)}: source unpicked: could be {could}; pick one into derived_from and drop source_lost ({reason})"
+                out.append(ContentFinding("source_unpicked", entity.type, text))
+            else:
+                out.append(ContentFinding(check, entity.type, f"{short_ref(entity)}: source lost: {reason}"))
     return out
 
 
@@ -761,7 +805,7 @@ def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityTyp
         check: CheckName = "duplicate_entity" if how == "same title" else "duplicate_body"
         out.append(ContentFinding(check, members[0].type, f"{refs}: {how}"))
     out.extend(near_duplicates(entities, schemas))
-    out.extend(sources_lost(entities))
+    out.extend(sources_lost(entities, schemas.keys()))
     return out
 
 

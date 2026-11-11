@@ -17,6 +17,20 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
+  @bug:a2kay-p0h0.1
+  Scenario: Doctor reports an installed dependency that differs from the lock, and passes when they agree
+    Given the lock pins "pydantic" at "0.0.1"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "pydantic: installed"
+    And the output contains "uv.lock pins 0.0.1"
+
+  @bug:a2kay-p0h0.1
+  Scenario: A lock that matches the installed dependencies leaves doctor passing
+    Given the lock pins "pydantic" at "the installed version"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+
   @bug:a2kay-6x01.28
   Scenario: A vault whose findings are only work-down lists passes doctor, each counted
     Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
@@ -406,6 +420,25 @@ Feature: Check vault health
     And the output contains "source_lost"
     And the output contains "observation/gauge-high: source lost: Archive research fact"
     And the output contains "info"
+
+  @spec:observation-kind @bug:a2kay-6x01.30
+  Scenario: A source_lost that names candidate records is listed apart as a source to pick, on every kind that takes it
+    When the owner puts the file "Observations/2026/10/gauge-high.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: Robin Vale reported gauge 3 reads 40 cm high
+      date: 2026-10-09
+      source_lost: Either [[conversation/2026-10-09_10-00-00Z]] or conversation/2026-10-09_15-00-00Z held it
+      ---
+      ## Observed
+      Gauge 3 read 40 cm high.
+      """
+    And the owner runs "a2kay doctor"
+    Then the exit code is "0"
+    And the output contains "source_unpicked"
+    And the output contains "observation/gauge-high: source unpicked: could be conversation/2026-10-09_10-00-00Z, conversation/2026-10-09_15-00-00Z"
+    And the output does not contain "source lost"
 
   Scenario: A decision that names no record and does not say it is lost is reported, as it is refused on write
     When the owner puts the file "Projects/8/README.md" in the vault containing:

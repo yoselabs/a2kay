@@ -28,6 +28,33 @@ Feature: Sync the vault with a remote
     When the agent finds "piles"
     Then the first result is "project/12"
 
+  @bug:a2kay-ba8o.39
+  Scenario: Two machines editing different entities converge with no lock
+    Given another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nMove the harbor in June.\n"}
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "merged"
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "health" is not set
+    When the agent reads "project/12"
+    Then the section text contains "Drive new piles."
+
   Scenario: A local commit is pushed about 30 seconds after it was made
     Given a project "Dock lighting" with id "15" and body:
       """

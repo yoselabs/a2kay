@@ -217,12 +217,20 @@ _DEFAULT_ATTACH_DIRS = ("~/Workspaces", "~/Downloads")
 #: file). Claude Code: ``/tmp/claude-<uid>/<cwd, "/" as "-">/<session>/scratchpad``. The Mac and
 #: Claude Desktop forms are not known yet: add them here or in ``A2KAY_ATTACH_SCRATCH_GLOBS``.
 ATTACH_SCRATCH_GLOBS_ENV = "A2KAY_ATTACH_SCRATCH_GLOBS"
-_DEFAULT_SCRATCH_GLOBS = (f"/tmp/claude-{os.getuid()}/*/*/scratchpad",)  # noqa: S108
+#: Codex keeps each task's checkout under ``~/.codex/worktrees/<id>/<repo>``: those folders and no other part of
+#: ``~/.codex`` (its auth, sessions and logs are not files to attach). Never all of ``/tmp``: it is shared.
+_DEFAULT_SCRATCH_GLOBS = (f"/tmp/claude-{os.getuid()}/*/*/scratchpad", "~/.codex/worktrees/*/*")  # noqa: S108
 
 
 def _expand(pattern: Path) -> list[Path]:
     """The folders an absolute glob pattern matches now."""
     return sorted(Path(pattern.anchor).glob(str(pattern.relative_to(pattern.anchor)))) if pattern.is_absolute() else []
+
+
+def scratch_globs() -> list[str]:
+    """The patterns of the agents' scratch and working folders (Claude Code's scratchpads, Codex's worktrees)."""
+    raw = os.environ.get(ATTACH_SCRATCH_GLOBS_ENV)
+    return [g for g in (raw.split(os.pathsep) if raw else _DEFAULT_SCRATCH_GLOBS) if g.strip()]
 
 
 def attach_roots(vault: Path) -> list[Path]:
@@ -233,9 +241,7 @@ def attach_roots(vault: Path) -> list[Path]:
         dirs.append(inbox)
     if calls := os.environ.get("A2KAY_CALLS_DIR"):  # the recorder's folder, read by the import-calls job
         dirs.append(calls)
-    raw_globs = os.environ.get(ATTACH_SCRATCH_GLOBS_ENV)
-    globs = raw_globs.split(os.pathsep) if raw_globs else list(_DEFAULT_SCRATCH_GLOBS)
-    scratch = [d.resolve() for g in globs if g.strip() for d in _expand(Path(g).expanduser()) if d.is_dir()]
+    scratch = [d.resolve() for g in scratch_globs() for d in _expand(Path(g).expanduser()) if d.is_dir()]
     return [vault.resolve(), *(Path(d).expanduser().resolve() for d in dirs if d.strip()), *scratch]
 
 
@@ -252,8 +258,14 @@ def allowed_ingest_path(file_path: str, vault: Path, *, argument: str = "file_pa
         allowed = [str(r) for r in roots]
         # A symlink or `..` sits in an allowed folder by its name: say where it leads.
         where = f"{file_path} resolves to {resolved}, which is" if resolved != given.absolute() else f"{file_path} is"
-        msg = f"attachment_path_not_allowed: {where} outside the folders a file may be attached from: {', '.join(allowed)}"
-        raise InvalidArgumentError(msg, details={"argument": argument, "value": file_path, "allowed": allowed})
+        patterns = scratch_globs()
+        msg = (
+            f"attachment_path_not_allowed: {where} outside the folders a file may be attached from: {', '.join(allowed)}; "
+            f"nor in an agent scratchpad or worktree matching: {', '.join(patterns)}"
+        )
+        raise InvalidArgumentError(
+            msg, details={"argument": argument, "value": file_path, "allowed": allowed, "allowed_patterns": patterns}
+        )
     return resolved
 
 

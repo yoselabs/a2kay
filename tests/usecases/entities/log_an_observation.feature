@@ -523,6 +523,22 @@ Feature: Log an observation
       """
     Then the entity "doc/two" field "body" does not contain "said \"
 
+  @bug:a2kay-df9l
+  Scenario: intro says an observation's date is when it happened, and a year alone is written
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["observation"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.guidance" contains "when it happened"
+    And the result field "kinds.0.guidance" contains "not when it was reported"
+    And the result is under 5400 bytes
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "id": "year-only", "title": "Robin: the launch slipped in 2025", "fields": {"date": "2025", "derived_from": ["source/tide-report"]}, "body": "Observed\n"}
+      """
+    Then the entity "observation/year-only" field "fields.date" starts with "2025"
+    And the vault holds "Observations/2025/01/year-only.md"
+
   Scenario: Changing an observation's date does not move its file
     Given an observation "Robin: gauge 3 reads 40 cm high" with:
       """

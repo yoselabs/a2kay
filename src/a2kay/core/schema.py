@@ -103,6 +103,8 @@ CheckName = Literal[
     "near_duplicate",
     # An entity says honestly that its source is lost (ADR 0062): a count the owner works down. Info.
     "source_lost",
+    # A source_lost that names records the source may be (a2kay-6x01.30): a source to pick, listed apart from the lost. Info.
+    "source_unpicked",
     # An excerpt's record has text to point at and the entity names no passage of it; a quote the text lacks (ADR 0065). Advice.
     "excerpt_missing",
     "quote_not_found",

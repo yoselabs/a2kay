@@ -36,6 +36,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
+from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -73,6 +74,18 @@ _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
 _WIRE = ErrorWire(UnexpectedDefect, trace_id=trace_of, logger=_LOG)
 
 
+#: The arguments each tool of the agent surface takes, by name, set as the surface is composed: an unknown argument
+#: is refused naming them, so the agent sees what the tool does take (a2kay-ba8o.51).
+_TOOL_ARGUMENTS: dict[str, tuple[str, ...]] = {}
+#: What to do instead of an argument a tool lacks but another has: a `fields` on a `read`, which only `find` takes.
+_INSTEAD: dict[tuple[str, str], str] = {
+    ("read", "fields"): (
+        "trim a read with digest=true (outline, no body), section=<id> (one part) or aspect=<name> (a plugin's fields alone); "
+        "to change part of a body, update takes `edits`"
+    ),
+}
+
+
 def _argument_result(fault: ArgumentFault) -> ToolResult:
     """A call whose arguments do not fit the tool's schema, as the agent error wire.
 
@@ -83,8 +96,19 @@ def _argument_result(fault: ArgumentFault) -> ToolResult:
     """
     details = {"argument": fault.argument, "tool": fault.tool}
     if fault.unknown:
-        return _WIRE.result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
-    return _WIRE.result(InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}", details={"argument": fault.argument}))
+        takes = _TOOL_ARGUMENTS.get(fault.tool)
+        message = f"unknown_argument: {fault.message}" + (f"; it takes {', '.join(takes)}" if takes else "")
+        instead = _INSTEAD.get((fault.tool, fault.argument))
+        hint = (
+            f"{instead}. Or, if your client's tool list is stale, reconnect the MCP server (in Claude Code: /mcp)"
+            if instead
+            else fault.hint
+        )
+        return _WIRE.result(UnknownArgumentError(message, hint=hint, details=details))
+    shape = f"; {SENSITIVE_SHAPE}" if fault.argument.split(".")[0] == _SENSITIVE_PARAM else ""
+    return _WIRE.result(
+        InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}{shape}", details={"argument": fault.argument})
+    )
 
 
 #: Where a rendering rides: the result's ``_meta``, never its structured content.
@@ -286,7 +310,9 @@ def fastmcp_server_from_components(
         if not enforced and desc.mcp_name in _SENSITIVE_VERBS:
             description = _without_sensitivity(description)
         tool = FunctionTool.from_function(wrapped, name=desc.mcp_name, description=description, annotations=annotations, output_schema=None)
-        server.add_tool(tool.model_copy(update={"parameters": _without_null_defaults(tool.parameters)}))
+        shown = tool.model_copy(update={"parameters": _open_nested(_without_null_defaults(tool.parameters))})
+        _TOOL_ARGUMENTS[desc.mcp_name] = tuple(shown.parameters.get("properties", {}))
+        server.add_tool(shown)
     server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
@@ -359,12 +385,32 @@ def _without_null_defaults(schema: object) -> object:
     return schema
 
 
+def _open_nested(schema: object) -> object:
+    """``schema`` with the ``"additionalProperties": false`` of every object inside an argument left out (28 bytes each, on
+    ten of them, a2kay-sdz9). The tool's own is kept, and the server still refuses an unknown key: the schema only
+    stops saying so, and a stray key is named by that refusal."""
+
+    def strip(node: object) -> object:
+        if isinstance(node, dict):
+            members = cast("dict[str, object]", node)
+            return {k: strip(v) for k, v in members.items() if not (k == "additionalProperties" and v is False)}
+        if isinstance(node, list):
+            return [strip(v) for v in cast("list[object]", node)]
+        return node
+
+    if not isinstance(schema, dict):
+        return schema
+    members = cast("dict[str, object]", schema)
+    return {k: (strip(v) if k in {"properties", "$defs"} else v) for k, v in members.items()}
+
+
 _NULL: dict[str, str] = {"type": "null"}
 
 
 def _is_implied(key: str, value: object) -> bool:
-    """A schema member that says what its absence says."""
-    return (key == "default" and value is None) or (key == "additionalProperties" and value is True)
+    """A schema member that says what its absence says: a ``null`` default, an open object, a ``false`` default
+    (a boolean left out is false; 16 bytes on each of the eight, a2kay-sdz9)."""
+    return (key == "default" and (value is None or value is False)) or (key == "additionalProperties" and value is True)
 
 
 def _a2kay_version() -> str:

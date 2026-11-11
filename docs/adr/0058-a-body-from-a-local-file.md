@@ -48,3 +48,9 @@ server runs on; `attach.local_file` could store it, but only as an attachment, n
 ## History
 
 - 2026-10-18: proposed (agent, a2kay-6x01.1); the owner decides whether it is accepted.
+- 2026-11-11: owner (a2kay-ba8o.40): the folders a file may be read from stay an explicit allowlist, one rule for attach and
+  `body_file`, agents and non-agents alike: the vault, `~/Workspaces`, `~/Downloads`, `A2KAY_ATTACH_DIRS`, the inbox and
+  calls folders, Claude Code's scratchpads (`/tmp/claude-<uid>/*/*/scratchpad`) and Codex's task checkouts
+  (`~/.codex/worktrees/*/*`). Not a home-wide rule (`~/.ssh/config`, `~/.kube/config` and `~/.bash_history` are no
+  secret file *names*), not all of `/tmp`, not `~/.codex` as a whole, not `~/Documents`. The secret-name guard and
+  symlink and `..` resolution are unchanged; a refusal names the folders and the scratch patterns.

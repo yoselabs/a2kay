@@ -39,11 +39,11 @@ def test_a_call_wide_fault_refuses_the_whole_call(items: list[Any], defaults: di
     [
         ({"title": "A"}, "has no type"),
         ({"type": "source"}, "items[0].title field required"),
-        ({"type": "source", "title": "A", "body_file": "x.md"}, "items[0].body_file is not an argument an item takes"),
+        ({"type": "source", "title": "A", "shelf": "x.md"}, "items[0].shelf is not an argument an item takes"),
         ({"type": "source", "title": "A", "attach": {"name": "x"}}, "items[0].attach.local_file field required"),
         ({"type": "source", "title": "A", "parent": "$nobody"}, "$nobody, which no item is given"),
     ],
-    ids=["no type", "no title", "a body file", "an attach without a file", "an unknown name"],
+    ids=["no type", "no title", "an unknown argument", "an attach without a file", "an unknown name"],
 )
 def test_a_fault_in_one_item_refuses_that_item(item: dict[str, Any], message: str) -> None:
     (step,) = plan([item], None, _declared)

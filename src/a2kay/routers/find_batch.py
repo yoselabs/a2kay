@@ -71,7 +71,7 @@ def plan(queries: Sequence[object], defaults: Mapping[str, Any]) -> list[Ask]:
     try:
         _Question.model_validate(defaults)
     except ValidationError as exc:
-        refusal = invalid("", exc)
+        refusal = invalid("", exc, _Question)
         raise refusal from exc
     return [_ask(i, raw, defaults) for i, raw in enumerate(queries)]
 
@@ -85,7 +85,7 @@ def _ask(index: int, raw: object, shared: Mapping[str, Any]) -> Ask:
     try:
         question = _Question.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
     except ValidationError as exc:
-        return Ask(index, refusal=invalid(f"queries[{index}]", exc))
+        return Ask(index, refusal=invalid(f"queries[{index}]", exc, _Question))
     if question.text is None or is_empty(question.text):
         msg = f"invalid_argument: queries[{index}] has no text; a question is words to look for"
         return Ask(index, refusal=InvalidArgumentError(msg, details={"argument": f"queries[{index}].text"}))

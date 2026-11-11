@@ -4,7 +4,8 @@
 new ones). Each step is idempotent and reports in a sentence what it changed, so a
 second run says nothing. A step edits the vault's files in place and runs no git command: the
 owner's history sees an ordinary edit. (The ``a2kay migrate`` command, not these steps, tags ``HEAD``
-before a run that changes the vault's format, and refuses a dirty tree: ``cli.py``.)
+before a run that changes the vault's format, refuses a dirty tree, and commits what the run changed as
+one commit naming the format when the tree was clean: ``cli.py``.)
 
 The ontology files are edited as YAML documents (comments and order kept, an unchanged file
 untouched). Entity files are edited as text, only on the lines a step names, so nothing else in

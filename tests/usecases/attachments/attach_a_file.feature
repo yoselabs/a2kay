@@ -79,6 +79,40 @@ Feature: Attach a file
       """
     Then the entity "project/7" field "body" contains "Scratch notes."
 
+  @bug:a2kay-ba8o.40
+  Scenario: A file in a Codex worktree is attached and read as a body, with no copy step
+    Given a local file "codex-notes.txt" in a Codex worktree containing:
+      """
+      Notes from a Codex task.
+      """
+    When the agent attaches "codex-notes.txt" to "project/7"
+    Then "project/7" has attachment "codex-notes.txt" of type "text/plain"
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "body_file": "codex-notes.txt"}
+      """
+    Then the entity "project/7" field "body" contains "Notes from a Codex task."
+
+  @bug:a2kay-ba8o.40
+  Scenario Outline: A file under ~/.ssh, in Codex's own folders outside its worktrees, or in no allowed folder is refused, naming the folders allowed
+    Given a local file "<name>" <where> containing:
+      """
+      Host *
+      """
+    And the agent has read "project/7"
+    When the agent attaches "<name>" to "project/7" with the version it read
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "attachment_path_not_allowed"
+    And the refusal field "message" contains ".codex/worktrees"
+    And the refusal field "message" contains "scratchpad"
+    And "project/7" has 0 attachments
+
+    Examples:
+      | name       | where                                          |
+      | config     | in the home folder's .ssh                      |
+      | notes.txt  | in the Codex folder outside its worktrees      |
+      | stray.txt  | outside the attach folders                     |
+
   Scenario: A .jsonl transcript attaches as newline-delimited JSON and reads back as text
     Given a local file "standup.jsonl" containing:
       """

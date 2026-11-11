@@ -13,8 +13,10 @@ import json
 import types
 import typing
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ValidationError
 from verb_cli import kwargs_of as _shelf_kwargs_of
 
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -36,11 +38,53 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]:
         value = getattr(ns, spec.dest, None)
         if spec.needs_json and isinstance(value, str) and not hasattr(spec.base, "model_validate") and not _parses(value):
             setattr(ns, spec.dest, json.dumps(value))
-    kwargs = _shelf_kwargs_of(ns, specs)
+    try:
+        kwargs = _shelf_kwargs_of(ns, specs)
+    except ValidationError as exc:
+        raise _model_refusal(ns, specs, exc) from exc
     for spec in specs:
         if spec.dest in kwargs and spec.needs_json:
             _refuse_non_object(spec, kwargs[spec.dest])
     return kwargs
+
+
+def _model_of(base: Any) -> type[BaseModel] | None:
+    """The pydantic model a flag's type is, alone or optional; ``None`` for any other type."""
+    members = typing.get_args(base) if isinstance(base, types.UnionType) or typing.get_origin(base) is typing.Union else (base,)
+    found = [m for m in members if isinstance(m, type) and issubclass(m, BaseModel)]
+    return found[0] if len(found) == 1 else None
+
+
+def _shape(model: type[BaseModel]) -> str:
+    """``{"level": …, "reason": …}``: the keys a model-typed flag takes, so help and a refusal can show them."""
+    return "{" + ", ".join(f'"{name}": …' for name in model.model_fields) + "}"
+
+
+def describe_model_flags(specs: list[FlagSpec]) -> list[FlagSpec]:
+    """``specs`` where a model-typed flag with no help of its own says it takes a JSON object and which keys
+    (``--sensitive`` is ``{"level": …, "reason": …}``, not ``true``; a2kay-6x01.31)."""
+    out: list[FlagSpec] = []
+    for spec in specs:
+        model = _model_of(spec.base)
+        out.append(replace(spec, help=f"a JSON object {_shape(model)}") if model is not None and spec.help is None else spec)
+    return out
+
+
+def _model_refusal(ns: argparse.Namespace, specs: list[FlagSpec], exc: ValidationError) -> InvalidArgumentError:
+    """A model-typed flag's value the model refused, as a typed refusal naming the keys the flag takes."""
+    for spec in specs:
+        model = _model_of(spec.base)
+        value = getattr(ns, spec.dest, None)
+        if model is None or value is None:
+            continue
+        try:
+            model.model_validate(json.loads(value) if isinstance(value, str) else value)
+        except (ValidationError, json.JSONDecodeError):
+            shape = _shape(model)
+            reason = exc.errors()[0]["msg"]
+            msg = f"invalid_argument: {spec.dest} takes a JSON object {shape}, not {value!r}: {reason}"
+            return InvalidArgumentError(msg, hint=f"write {spec.dest}={shape}", details={"argument": spec.dest, "value": value})
+    return InvalidArgumentError(f"invalid_argument: {exc.errors()[0]['msg']}", details={"argument": "unknown"})
 
 
 #: What an object-typed argument takes, as an example of the call, where one reads better than the generic.

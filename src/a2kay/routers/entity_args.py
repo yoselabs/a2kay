@@ -126,10 +126,13 @@ def body_change(
     _, part = split_partial(version)
     if part and (body is not None or from_file is not None):
         argument = "body" if body is not None else "body_file"
-        msg = f"invalid_argument: this version is from a read that did not show the whole body, so {argument} would delete the rest"
+        msg = (
+            f"invalid_argument: this version ends in ~part: it comes from a read that showed only part of the body "
+            f"(a document over about 12 KB reads as its lead and an outline), so {argument} would delete the rest"
+        )
         raise InvalidArgumentError(
             msg,
-            hint=f"change the body with edits, or read with section='*' and send its version with {argument}",
+            hint=f"change the text with edits (old_string/new_string), or read with section='*' and send that version with {argument}",
             details={"argument": argument, "reason": "partial_read"},
         )
     return BodyChange(edits=changes, part=part, body_file=from_file)

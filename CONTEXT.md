@@ -610,6 +610,9 @@ The vault is an analyst's notebook: an observation is dated and attributed, even
 is our judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
 A call is a `conversation`, a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
 `intro(view="constitution")` exposes the kernel brief explicitly; the overview is a bounded plugin directory (ADR 0068).
+**Standing doc.** A `doc` with `status: working` that the owner profile links; `intro(view="user")` lists up to eight
+(`user.standing_docs`) and, when more exist, says so (`standing_docs_total`, `complete=false`). The overview and the
+connection pitch never list them (ADR 0068); the profile body stays pointers and one-line rules (`user.guide`).
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
@@ -675,7 +678,7 @@ it. A topic followed for years is a research with `horizon: ongoing`. Not a repo
 **One dated, attributed act: what someone said, did or measured**, true even if the words were wrong.
 Who said it is `attributed_to`; the record it came from is `derived_from` (a conversation, source, doc, inbox item,
 journal or experiment), or, when no record exists any more, `source_lost`: a short plain-text reason. Exactly
-one of the two (ADR 0062); the doctor counts the `source_lost` ones as an info-level list to work down. It passes five tests (act, task, one point, new, bears: the
+one of the two (ADR 0062); the doctor counts the `source_lost` ones as an info-level list to work down (one that names candidate records, `conversation/x`, is `source_unpicked`, listed apart: a source to pick). It passes five tests (act, task, one point, new, bears: the
 kernel constitution's `## nature`). `nature` is how it was got (said, observed, measured, estimated,
 simulated), never its force. Filed under the month it happened. A fact about an org is an observation
 `about` it. It can go stale but cannot be wrong about having happened (ADR 0055).
