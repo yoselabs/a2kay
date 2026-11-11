@@ -83,7 +83,13 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         when_to_use=schema.when_to_use,
         guidance=schema.guidance,
         body=schema.body,
+        ui=_ui_hints(schema),
     )
+
+
+def _ui_hints(schema: EntityType | InlineKind) -> dict[str, Any] | None:
+    """The kind's ``ui`` hints as written (the model is the codec), or ``None`` when it declares none."""
+    return schema.ui.model_dump(mode="json", exclude_defaults=True) or None if schema.ui is not None else None
 
 
 def _ui_field(spec: FieldSpec) -> UiField:
@@ -101,6 +107,7 @@ def _ui_field(spec: FieldSpec) -> UiField:
         enum=list(spec.allowed_values) if spec.allowed_values else None,
         classes={k: list(v) for k, v in spec.classes.items()} if spec.classes else None,
         required=spec.required,
+        format=spec.ui.format if spec.ui is not None else None,
     )
 
 
@@ -133,11 +140,19 @@ def _ui_model(schemas: Iterable[EntityType], inline: Iterable[InlineKind] = ()) 
             summary=list(s.summary),
             fields=[_ui_field(f) for f in _ui_fields(s)],
             incoming=incoming[s.name],
+            ui=_ui_hints(s),
         )
         for s in kinds
     ]
     listed += [
-        UiKind(name=i.name, storage="inline", shape="leaf", fields=[_ui_field(f) for f in _ui_fields(i)], incoming=incoming[i.name])
+        UiKind(
+            name=i.name,
+            storage="inline",
+            shape="leaf",
+            fields=[_ui_field(f) for f in _ui_fields(i)],
+            incoming=incoming[i.name],
+            ui=_ui_hints(i),
+        )
         for i in inlines
     ]
     return UiModel(kinds=listed)

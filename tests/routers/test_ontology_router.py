@@ -325,3 +325,19 @@ def test_the_ui_model_is_a_read_on_the_api_and_never_on_mcp(tmp_path: Path) -> N
     assert "mcp" not in marker.expose
     assert "api" in marker.expose
     assert marker.hints.read_only
+
+
+def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:
+    kinds = _ui(tmp_path)
+    assert kinds["action_item"]["ui"]["queue"] == {"status": "status", "waiting": "live", "owner": "owed_by", "due": "due"}
+    assert kinds["conversation"]["ui"]["together"] == [["started_at", "ended_at", "duration_sec"]]
+    duration = next(f for f in kinds["conversation"]["fields"] if f["name"] == "duration_sec")
+    assert duration["format"] == "duration"
+    assert "ui" not in kinds["person"], "a kind with no hints says none"
+
+
+def test_a_registered_kind_keeps_its_ui_hints_through_describe(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    definition = {**_project_schema_dict(), "ui": {"hide": ["code"]}}
+    asyncio.run(router.register(definition=definition))
+    assert asyncio.run(router.describe(type_="project")).ui == {"hide": ["code"]}

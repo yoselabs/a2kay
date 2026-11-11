@@ -40,7 +40,7 @@ not want a UI edit for each change: a new kind should have a page, a renamed fie
    - `together`: fields or panels that are shown as one block (`[started_at, ended_at, duration_sec]`);
    - `hide`: fields or panels that are noise on a page (`line_key`, `trust`);
    - `options`: the views a kind offers (group a board by `status`, order a list by `time`, a calendar on or off);
-   - `queue`: `{waiting: <status class>, owner: <field>, due: <field>}` makes the kind a source of Triage; any kind may
+   - `queue`: `{status: <enum field>, waiting: <its class>, owner: <field>, due: <field>}` makes the kind a source of Triage; any kind may
      have one, and Triage lists every declared queue;
    - on a field, `format`: a unit the type cannot say (`duration` for seconds).
    The UI may ignore a hint. A missing hint never breaks a page.
@@ -60,3 +60,4 @@ not want a UI edit for each change: a new kind should have a page, a renamed fie
 - 2026-11-11 — proposed after the owner asked that the UI follow the ontology as it evolves. The owner chose: no look in
   the ontology, hints only; a custom verb is acceptable; triage as a `queue` block, shown in several layouts to judge.
 - 2026-11-11 — accepted by the owner, with the epic `a2kay-bfxg` filed; the first ticket is the `ontology_ui` verb.
+- 2026-11-11 — the `queue` hint names the enum field (`status`) that carries the class, since classes belong to a field; and `options` is `{board, sort, calendar}` (a board's enum field, a list's order, a calendar on or off). Built in `a2kay-bfxg.2`.

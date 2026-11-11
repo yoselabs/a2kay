@@ -388,3 +388,74 @@ def test_a_kinds_group_and_routes_are_checked(extra: dict[str, object], reason: 
         assert reasons == []
     else:
         assert any(reason in r for r in reasons), reasons
+
+
+# --- ui hints (ADR 0082): what the owner UI may be told about a kind, checked against the kind's own fields -----------------
+
+_UI_KIND = {
+    **_DOC,
+    "fields": [
+        {"name": "title", "type": "string"},
+        {"name": "status", "type": "string", "enum": ["open", "done"], "classes": {"live": ["open"], "done": ["done"]}},
+        {"name": "owner", "type": "string"},
+        {"name": "due", "type": "datetime"},
+        {"name": "started_at", "type": "datetime"},
+        {"name": "ended_at", "type": "datetime"},
+        {"name": "duration_sec", "type": "int", "ui": {"format": "duration"}},
+    ],
+}
+
+
+def _ui_reasons(ui: object) -> list[str]:
+    return [r for r in validate_type_definition({**_UI_KIND, "ui": ui}) if r.startswith("ui")]
+
+
+def test_a_full_ui_block_is_accepted() -> None:
+    ui = {
+        "order": ["status", "owner"],
+        "together": [["started_at", "ended_at", "duration_sec"]],
+        "hide": ["title"],
+        "options": {"board": "status", "sort": "-started_at", "calendar": False},
+        "queue": {"status": "status", "waiting": "live", "owner": "owner", "due": "due"},
+    }
+    assert validate_type_definition({**_UI_KIND, "ui": ui}) == []
+
+
+@pytest.mark.parametrize(
+    ("ui", "named"),
+    [
+        pytest.param({"colour": "red"}, "colour", id="a-look-is-not-a-hint"),
+        pytest.param({"together": [["started_at", "nope"]]}, "nope", id="together-unknown-field"),
+        pytest.param({"together": [["started_at"]]}, "together", id="together-needs-two"),
+        pytest.param({"together": [["started_at", "ended_at"], ["ended_at", "due"]]}, "ended_at", id="field-in-two-groups"),
+        pytest.param({"options": {"board": "title"}}, "title", id="board-needs-an-enum"),
+        pytest.param({"options": {"sort": "-nope"}}, "nope", id="sort-unknown-field"),
+        pytest.param({"options": {"calendar": "yes"}}, "calendar", id="calendar-is-a-bool"),
+        pytest.param({"queue": {"status": "nope", "waiting": "live", "owner": "owner"}}, "nope", id="queue-status-unknown"),
+        pytest.param({"queue": {"status": "status", "waiting": "gone", "owner": "owner"}}, "gone", id="queue-class-unknown"),
+        pytest.param({"queue": {"status": "status", "waiting": "live", "owner": "nope"}}, "nope", id="queue-owner-unknown"),
+        pytest.param(
+            {"queue": {"status": "status", "waiting": "live", "owner": "owner", "due": "title"}}, "title", id="queue-due-not-a-datetime"
+        ),
+        pytest.param({"queue": {"status": "status", "owner": "owner"}}, "waiting", id="queue-needs-waiting"),
+        pytest.param({"order": ["status", "status"]}, "status", id="order-repeats"),
+    ],
+)
+def test_a_ui_hint_the_kind_cannot_honour_is_refused_naming_it(ui: object, named: str) -> None:
+    reasons = _ui_reasons(ui)
+    assert reasons, "the hint was accepted"
+    assert any(named in r for r in reasons), reasons
+
+
+@pytest.mark.parametrize(
+    ("field", "named"),
+    [
+        pytest.param({"name": "title", "type": "string", "ui": {"format": "duration"}}, "title", id="duration-on-a-string"),
+        pytest.param({"name": "n", "type": "int", "ui": {"format": "percent"}}, "percent", id="unknown-format"),
+        pytest.param({"name": "n", "type": "int", "ui": {"look": "big"}}, "look", id="unknown-field-hint"),
+    ],
+)
+def test_a_field_hint_that_does_not_fit_the_field_is_refused(field: dict[str, object], named: str) -> None:
+    reasons = [r for r in validate_type_definition({**_DOC, "fields": [field]}) if "ui" in r]
+    assert reasons, "the hint was accepted"
+    assert any(named in r for r in reasons), reasons

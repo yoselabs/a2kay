@@ -133,6 +133,47 @@ CheckName = Literal[
 BodyPolicy = Literal["optional", "expected", "none"]
 
 
+class FieldUi(_Spec):
+    """What the owner UI may be told about one field (ADR 0082): a unit the type cannot say. Never a look."""
+
+    format: Literal["duration"] | None = None
+
+
+class QueueSpec(_Spec):
+    """A kind's queue: the entities that wait for the owner (ADR 0082). Triage lists every declared queue.
+
+    ``status`` names the enum field whose ``classes`` say what waits, ``waiting`` the class (``live``), ``owner`` the
+    field saying who owes it, ``due`` the datetime field saying when.
+    """
+
+    status: str
+    waiting: str
+    owner: str
+    due: str | None = None
+
+
+class UiOptions(_Spec):
+    """The views a kind offers (ADR 0082): the enum a board groups by, how a list is ordered, whether it has a calendar."""
+
+    board: str | None = None
+    sort: str | None = None
+    calendar: bool | None = None
+
+
+class UiHints(_Spec):
+    """Hints for the owner UI (ADR 0082): the UI decides how a kind looks and what it shows; these say what it cannot know.
+
+    ``order`` puts fields first, ``together`` names fields shown as one block, ``hide`` fields that are noise on a page,
+    ``options`` the views offered, ``queue`` makes the kind a source of Triage. The UI may ignore any of them.
+    """
+
+    order: tuple[str, ...] = ()
+    together: tuple[tuple[str, ...], ...] = ()
+    hide: tuple[str, ...] = ()
+    options: UiOptions | None = None
+    queue: QueueSpec | None = None
+
+
 class FieldSpec(_Spec):
     """Declared frontmatter field on a type.
 
@@ -173,6 +214,8 @@ class FieldSpec(_Spec):
     # The value must read on its own, away from where it was written (ADR 0055): a pronoun or a
     # relative date in it (``they``, ``next week``) earns an ``unresolved_deictic`` finding (ADR 0072).
     standalone: bool | None = None
+    # What the owner UI may be told about the field: a unit the type cannot say (ADR 0082).
+    ui: FieldUi | None = None
     # The strings are names of persons (a conversation's ``participants``): a first name that more than one person
     # answers to is an ``ambiguous_name`` (ADR 0076), so the writer gives the full name.
     person_names: bool | None = None
@@ -516,6 +559,8 @@ class EntityType(_Spec):
     group: str = ""
     #: The calls that answer this kind's everyday questions (at most 3), shown by ``intro(kinds=[…])``.
     routes: tuple[RouteSpec, ...] = ()
+    #: Hints for the owner UI (ADR 0082); ``None``: the UI decides everything.
+    ui: UiHints | None = None
 
     @property
     def speaker_fields(self) -> tuple[FieldSpec, ...]:
@@ -620,6 +665,8 @@ class InlineKind(_Spec):
     key: str
     when_to_use: str = ""
     fields: tuple[FieldSpec, ...] = ()
+    #: Hints for the owner UI (ADR 0082), a queue above all: an action item waits for the owner.
+    ui: UiHints | None = None
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

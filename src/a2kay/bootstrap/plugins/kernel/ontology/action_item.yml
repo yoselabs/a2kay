@@ -4,6 +4,10 @@ key: text
 when_to_use: >-
   One line of a conversation's Action items, derived from its minutes: never written, found with `find`
   (`status` open, done or reviewed, `owed_by`, `due`, the `conversation` and its date `started_at`).
+# Hints for the owner UI (ADR 0082): an open action item waits for the owner, so the kind is a queue.
+ui:
+  hide: [line_key, trust, started_at]
+  queue: {status: status, waiting: live, owner: owed_by, due: due}
 fields:
   - name: text
     type: string
