@@ -85,7 +85,7 @@ from a2kay.services.content_checks import (
     shadow_clashes,
     twin_findings,
 )
-from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, span_of, twin_warnings
+from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, require_time, span_of, twin_warnings
 from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
@@ -391,6 +391,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         body = plain_quotes(body) if body is not None else None
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
+        if type_ == transcripts.KIND:
+            sent = require_time(sent, supplied_id=args.supplied_id)
         parent_ref = self._under_root(type_, args.supplied_id, self._parent(parent, visibility))
         scope = self._writing_scope(parent_ref)
         # Read and checked before anything is written: a refused attach used to leave the
