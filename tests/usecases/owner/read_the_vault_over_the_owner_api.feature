@@ -224,3 +224,12 @@ Feature: Read the vault over the server's owner API
     Then the server status is "200"
     And the result field "items.0.name" is "ask"
     And the result field "items.0.shape" is "leaf"
+
+  Scenario: The owner's browser reads the whole ontology as the UI needs it
+    When the owner's browser asks for "ontology_ui" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "kinds.*.name" contains "conversation"
+    And the result field "kinds.*.name" contains "person"

@@ -79,6 +79,7 @@ the file holds the reasons, the rejected options and the history.
 - [0060](0060-find-degrades-partial-then-related-and-says-what-it-filtered.md) **find degrades through partial matches before meaning, and says what its filter left out**: find ranks entities holding most of a question's terms before meaning, names the kinds a where field left out, and echoes the call when total is 0.
 - [0066](0066-a2kay-runs-as-a-container.md) **a2kay runs as a container — one vault, one server, no token, a network boundary**: A public image serves one vault, clones into an empty volume, keeps models in a volume, reports its wait on /healthz, and holds no token: the network is the boundary.
 - [0078](0078-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md) **The web UI is a read-only, owner-only surface over the same verbs**: a2kay's own light web UI, served to the owner on a local address, calls only the existing read verbs and is read-only in v1; Obsidian reads the vault but is never bundled.
+- [0082](0082-the-owner-ui-is-derived-from-the-ontology-and-the-ontology-only-hints.md) **The owner UI is derived from the ontology; the ontology only hints**: The owner UI is drawn from a model the server derives from the ontology; a kind's optional `ui:` block holds hints only (order, grouping, hiding, options, a queue), never look; no script names a kind.
 
 ## storage
 

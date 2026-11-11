@@ -73,6 +73,52 @@ class HandleView(BaseModel):
     scope: str
 
 
+class UiField(BaseModel):
+    """One field of a kind as the web UI draws it (ontology.ui, ADR 0082)."""
+
+    name: str
+    #: What the value is: ``string``, ``int``, ``datetime``, ``bool``, ``object``, ``link`` or ``inline``.
+    type: str
+    #: A list or set of that type.
+    many: bool = False
+    #: The kinds a ``link`` field points to; an empty list is ``any``; ``None`` for a field that is not a link.
+    link_to: list[str] | None = None
+    enum: list[str] | None = None
+    #: Lifecycle classes over the enum's values (``live``, ``done``): class name to values.
+    classes: dict[str, list[str]] | None = None
+    required: bool = False
+
+
+class UiIncoming(BaseModel):
+    """A field of another kind that links to this kind: ``conversation.people`` for a person."""
+
+    kind: str
+    field: str
+
+
+class UiKind(BaseModel):
+    """One kind as the web UI needs it: what it holds, how it is timed and summarized, and who links to it."""
+
+    name: str
+    #: ``inline`` kinds (an action item) live inside their owner's file and have no page of their own.
+    storage: Literal["file", "inline"] = "file"
+    group: str = ""
+    shape: Literal["leaf", "container"]
+    parents: list[str] = Field(default_factory=list)
+    children: list[str] = Field(default_factory=list)
+    #: The datetime field(s) holding when an entity happened (the kind's domain time).
+    time: list[str] = Field(default_factory=list)
+    summary: list[str] = Field(default_factory=list)
+    fields: list[UiField] = Field(default_factory=list)
+    incoming: list[UiIncoming] = Field(default_factory=list)
+
+
+class UiModel(BaseModel):
+    """The whole ontology as the web UI reads it (ontology.ui): every kind, with its links in both directions."""
+
+    kinds: list[UiKind] = Field(default_factory=list)
+
+
 class TypeDescription(BaseModel):
     """The EntityType-derived description of a registered type (ontology.describe)."""
 

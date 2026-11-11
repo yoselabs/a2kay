@@ -76,6 +76,7 @@ _GOLDEN: dict[str, list[str]] = {
     "ontology_describe": [],
     "ontology_list_types": ["api"],
     "ontology_register": [],
+    "ontology_ui": ["api"],
     "ontology_update": [],
     "ontology_validate_type": [],
     "search_search": ["api"],

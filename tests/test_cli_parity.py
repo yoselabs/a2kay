@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 # delete, except exists/next_id). The CLI mounts every runtime verb regardless of
 # surfaces=; per-surface MCP visibility is asserted below via `expose`.
 _EXPECTED: dict[str, set[str]] = {
-    "ontology": {"list_types", "describe", "register", "update", "delete_type", "validate_type"},
+    "ontology": {"list_types", "ui", "describe", "register", "update", "delete_type", "validate_type"},
     "entity": {"read", "create", "update", "delete", "write_distilled", "attachment"},
     "graph": {"query", "backlinks", "broken_refs", "contains", "contained_in", "walk", "validate_vault", "mention_clusters", "pending"},
     "admin": {"health", "instance_info", "reindex", "reconcile", "audit_log", "profile_get", "profile_set", "export_vault"},

@@ -74,6 +74,7 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
         "meta.suggest_profile": meta.suggest_profile,
         "ontology.describe": lambda: onto.describe(type_="person"),
         "ontology.list_types": onto.list_types,
+        "ontology.ui": onto.ui,
         "ontology.validate_type": lambda: onto.validate_type(type_="person", frontmatter={"title": "Sam Okoro"}),
         "search.search": lambda: c.search_router.search(query="Acme"),
     }

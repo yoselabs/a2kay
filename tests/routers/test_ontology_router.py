@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import OntologyInvalidError
+from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import Entity, ValidationService
+from tests._helpers import run
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -273,3 +276,52 @@ def test_the_admission_ladder_is_taught_where_a_kind_is_added_not_in_every_agent
     ):
         assert taught in doc, taught
     assert "admission ladder" in (inspect.getdoc(OntologyRouter.update) or "")
+
+
+# --- ontology_ui: the whole ontology as the web UI needs it (ADR 0082) ---------------------------------------------------
+
+
+def _ui(tmp_path: Path) -> dict[str, dict]:
+    """The kernel kinds as the UI model gives them, by name."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    model = run(c.ontology_router.ui()).model_dump(mode="json", exclude_none=True)
+    return {k["name"]: k for k in model["kinds"]}
+
+
+def test_a_link_field_says_which_kinds_it_points_to(tmp_path: Path) -> None:
+    kinds = _ui(tmp_path)
+    people = next(f for f in kinds["conversation"]["fields"] if f["name"] == "people")
+    assert (people["type"], people["many"], people["link_to"]) == ("link", True, ["person"])
+
+
+def test_a_kind_lists_the_fields_of_other_kinds_that_link_to_it(tmp_path: Path) -> None:
+    kinds = _ui(tmp_path)
+    assert {"kind": "conversation", "field": "people"} in kinds["person"]["incoming"]
+    assert {"kind": "task", "field": "sources"} in kinds["conversation"]["incoming"]
+    assert {"kind": "action_item", "field": "conversation"} in kinds["conversation"]["incoming"], "an inline kind links too"
+
+
+def test_a_kind_carries_its_time_summary_shape_and_status_classes(tmp_path: Path) -> None:
+    kinds = _ui(tmp_path)
+    assert kinds["conversation"]["time"] == ["started_at"]
+    assert kinds["conversation"]["shape"] == "leaf"
+    assert kinds["project"]["shape"] == "container"
+    assert kinds["action_item"]["storage"] == "inline"
+    assert kinds["conversation"]["storage"] == "file"
+    status = next(f for f in kinds["action_item"]["fields"] if f["name"] == "status")
+    assert status["enum"] == ["open", "done", "reviewed"]
+    assert status["classes"] == {"live": ["open"], "done": ["done"]}
+
+
+def test_a_container_names_the_kinds_it_may_hold(tmp_path: Path) -> None:
+    kinds = _ui(tmp_path)
+    assert "task" in kinds["project"]["children"]
+    assert kinds["task"]["parents"] and "project" in kinds["task"]["parents"]
+
+
+def test_the_ui_model_is_a_read_on_the_api_and_never_on_mcp(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    marker = getattr(router.ui, VERB_MARKER_ATTR)
+    assert "mcp" not in marker.expose
+    assert "api" in marker.expose
+    assert marker.hints.read_only
