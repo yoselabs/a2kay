@@ -1,6 +1,8 @@
 // The owner's read-only web UI (ADR 0078): plain ES modules, no build, no dependencies.
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
+import { toDom } from "./markdown.js";
+
 const view = document.getElementById("view");
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
 
@@ -22,8 +24,8 @@ function el(tag, attrs = {}, ...kids) {
 
 const entityLink = (ref, text) => el("a", { href: `#/e/${ref}` }, text || ref);
 
-// A body is text: wikilinks become links, everything else stays a text node (nothing is parsed as HTML).
-function renderBody(text) {
+// A search snippet is a few lines of text: wikilinks become links, everything else stays a text node.
+function renderSnippet(text) {
   const out = document.createDocumentFragment();
   let last = 0;
   for (const m of text.matchAll(WIKILINK)) {
@@ -67,7 +69,7 @@ async function showEntity(ref) {
     fields.forEach(([k, v]) => list.append(el("dt", {}, k), el("dd", {}, renderValue(v))));
     page.append(el("h2", {}, "Fields"), list);
   }
-  if (entity.body) page.append(el("h2", {}, "Body"), el("div", { class: "body" }, renderBody(entity.body)));
+  if (entity.body) page.append(el("h2", {}, "Body"), el("div", { class: "body" }, toDom(entity.body)));
   const outs = (entity.links || []).filter((l) => l.dir === "out");
   page.append(el("h2", {}, "Links"), rows(outs.map((l) => [l.ref, l.title, l.edge])));
   const items = back.items || [];
@@ -93,7 +95,7 @@ async function showSearch(text) {
   if (!items.length) page.append(el("p", { class: "empty" }, "Nothing found."));
   const list = el("ul", { class: "rows" });
   for (const hit of items) {
-    list.append(el("li", {}, entityLink(hit.ref, hit.title), el("span", { class: "chip" }, hit.type), el("div", { class: "snippet" }, renderBody(hit.snippet || ""))));
+    list.append(el("li", {}, entityLink(hit.ref, hit.title), el("span", { class: "chip" }, hit.type), el("div", { class: "snippet" }, renderSnippet(hit.snippet || ""))));
   }
   page.append(list);
   view.replaceChildren(page);
