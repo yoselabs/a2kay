@@ -17,6 +17,20 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
+  @bug:a2kay-p0h0.1
+  Scenario: Doctor reports an installed dependency that differs from the lock, and passes when they agree
+    Given the lock pins "pydantic" at "0.0.1"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "1"
+    And the output contains "pydantic: installed"
+    And the output contains "uv.lock pins 0.0.1"
+
+  @bug:a2kay-p0h0.1
+  Scenario: A lock that matches the installed dependencies leaves doctor passing
+    Given the lock pins "pydantic" at "the installed version"
+    When the owner runs "a2kay doctor"
+    Then the exit code is "0"
+
   @bug:a2kay-6x01.28
   Scenario: A vault whose findings are only work-down lists passes doctor, each counted
     Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:

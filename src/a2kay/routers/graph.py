@@ -10,9 +10,11 @@ exact-id per ADR 0006.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 from dataclasses import asdict
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
 
 from async_scope import to_thread_joined
@@ -20,6 +22,7 @@ from lean_wire import is_empty
 from page_tsv import Page
 from pydantic import Field
 
+from a2kay.core import lock_drift
 from a2kay.core import uri as kay_uri
 from a2kay.core.aspects import plugin_of, removed_keys
 from a2kay.core.attachments import attachments_dir
@@ -60,7 +63,6 @@ from a2kay.wire.models import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
-    from pathlib import Path
 
     from a2kay.core.entity import Entity
     from a2kay.services.graph_store import Edge, GraphReads, GraphStore
@@ -612,7 +614,18 @@ class GraphRouter(verb.Router):
             schema_findings=rows,
             summary=summary,
             missing={k: dict(sorted(v.items())) for k, v in sorted(missing.items())},
+            dependency_mismatches=self._dependency_mismatches(),
         )
+
+    @staticmethod
+    def _dependency_mismatches() -> list[str]:
+        """The installed dists that differ from ``uv.lock``: the startup log's check (a2kay-spf5), reported by the doctor too.
+
+        ``$A2KAY_LOCK_FILE`` names another lock, for a check made elsewhere than in a checkout.
+        """
+        named = os.environ.get("A2KAY_LOCK_FILE")
+        drift = lock_drift.check(Path(named) if named else lock_drift.find_lock())
+        return [f"{m.name}: installed {m.installed}, uv.lock pins {' or '.join(m.locked)}" for m in drift.mismatches]
 
     def _removed_plugin_notes(self, entities: Sequence[Entity]) -> list[SchemaFindingRow]:
         """One note per plugin that is gone but whose prefixed fields entities still hold (ADR 0042 item 11).

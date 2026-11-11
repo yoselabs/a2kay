@@ -972,6 +972,9 @@ class ValidateVaultReport(BaseModel):
     #: The doctor's count of entities lacking each required field, by kind then field (``{observation: {derived_from: 9}}``):
     #: data that arrived before the field was required, which the next write to each one asks for.
     missing: dict[str, dict[str, int]] = {}
+    #: The doctor's installed dists that differ from ``uv.lock`` (``name: installed X, uv.lock pins Y``): this
+    #: environment runs other dependencies than the checkout was tested with. Reinstall with ``just install-owner``.
+    dependency_mismatches: list[str] = []
 
 
 # --- admin ------------------------------------------------------------------

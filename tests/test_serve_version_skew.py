@@ -166,3 +166,56 @@ def test_a_hooks_git_variables_leave_the_identity_alone(tmp_path: Path, monkeypa
     expected = build_identity(pkg)
     monkeypatch.setenv(leak, str(other.parents[1] / ".git") if leak == "GIT_DIR" else str(other.parents[1]))
     assert build_identity(pkg) == expected
+
+
+def _repo_with_lock(root: Path, lock: str) -> Path:
+    import subprocess  # noqa: PLC0415
+
+    git = ["git", "-C", str(root), "-c", "user.name=S", "-c", "user.email=s@example.com"]
+    pkg = root / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    (pkg / "code.py").write_text("x = 1\n")
+    (root / "uv.lock").write_text(lock)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "code"], check=True)
+    return pkg
+
+
+def test_the_identity_carries_the_lock_hash_and_a_lock_edit_changes_it(tmp_path: Path) -> None:
+    """A dependency change with no src commit is still a different build (a2kay-p0h0.1)."""
+    pkg = _repo_with_lock(tmp_path, "version = 1\n")
+    before = build_identity(pkg)
+    assert before.startswith("0.1.0+1.g")
+    assert ".l" in before.rsplit("+", 1)[1]
+    (tmp_path / "uv.lock").write_text("version = 1\n# bumped\n")
+    assert build_identity(pkg) != before
+
+
+def test_a_lock_commit_counts_as_a_new_build(tmp_path: Path) -> None:
+    import subprocess  # noqa: PLC0415
+
+    pkg = _repo_with_lock(tmp_path, "version = 1\n")
+    (tmp_path / "uv.lock").write_text("version = 1\n# bumped\n")
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qam", "lock"], check=True
+    )
+    assert build_identity(pkg).startswith("0.1.0+2.g")
+
+
+class TestLockSkew:
+    def test_equal_commit_count_with_another_lock_refuses_and_says_reinstall(self) -> None:
+        with pytest.raises(ServerVersionSkewError, match=r"uv\.lock"):
+            check_attach_version("0.1.0+100.gabc1234.laaaaaaaa", "0.1.0+100.gabc1234.lbbbbbbbb")
+
+    @pytest.mark.parametrize(
+        ("client", "server"),
+        [
+            ("0.1.0+100.gabc1234.laaaaaaaa", "0.1.0+100.gabc1234.laaaaaaaa"),
+            ("0.1.0+100.gabc1234.laaaaaaaa", "0.1.0+100.gabc1234"),
+            ("0.1.0+99.gabc1234.laaaaaaaa", "0.1.0+100.gabc1234.lbbbbbbbb"),
+        ],
+        ids=["same-lock", "server-without-lock-hash", "older-client"],
+    )
+    def test_the_rest_attaches(self, client: str, server: str) -> None:
+        check_attach_version(client, server)

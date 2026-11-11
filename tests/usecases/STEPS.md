@@ -219,6 +219,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
 | `the owner sets "{name}" to "{value}" in the environment` | implemented | sets an environment variable for the rest of the scenario: the owner's commands and a server they start see it |
+| `the lock pins "{dist}" at "{version}"` | implemented | writes a `uv.lock` pinning that one dist (`the installed version` for what is installed) and points `A2KAY_LOCK_FILE` at it, so `doctor` compares the environment against it |
 | `the owner runs "{command}"` | implemented | the CLI in process (`a2kay ...`) or `git -C <vault> ...`, split with `shlex`; remembers output and exit code |
 
 ## When: the action under test
