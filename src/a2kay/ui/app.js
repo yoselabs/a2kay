@@ -3,7 +3,7 @@
 
 import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
-import { kindStyle } from "./kinds.js";
+import { look } from "./look.js";
 import { dueFact, labelOf, ownerFact, plan, shape } from "./panels.js";
 import { QUERY as TRIAGE_QUERY, queue } from "./triage.js";
 
@@ -33,9 +33,18 @@ const nowIso = () => new Date().toISOString();
 // A time as plain words ("last month"), its exact UTC time on hover.
 const timeEl = (value) => el("time", { datetime: value, title: utc(value) }, ago(value, nowIso()));
 
+// The ontology as the server derives it (ontology_ui), read once at start: every kind by name.
+const model = new Map();
+async function loadModel() {
+  try {
+    for (const kind of (await api("ontology_ui")).kinds || []) model.set(kind.name, kind);
+  } catch { /* the pages still draw, every kind with the plain look */ }
+}
+const kindLook = (kind) => look(kind, model.get(kind)?.shape);
+
 // A kind as a chip: its icon and colour, the same everywhere the kind is named.
 function kindChip(kind, text) {
-  const { icon, tone } = kindStyle(kind);
+  const { icon, tone } = kindLook(kind);
   return el("span", { class: `chip tone-${tone}` }, `${icon} ${text || labelOf(kind)}`);
 }
 
@@ -407,12 +416,9 @@ async function catalog(args) {
   return items;
 }
 
-// What kinds can hold others: only their entities get a twisty in the sidebar.
-const shapes = new Map();
-
 // A folder that fills when first opened.
 function folderOf(label, fill, kind) {
-  const title = kind ? el("span", { class: "kind-row" }, el("span", { class: "ico" }, kindStyle(kind).icon), labelOf(label)) : labelOf(label);
+  const title = kind ? el("span", { class: "kind-row" }, el("span", { class: "ico" }, kindLook(kind).icon), labelOf(label)) : labelOf(label);
   const folder = el("details", {}, el("summary", {}, title));
   folder.addEventListener("toggle", async () => {
     if (!folder.open || folder.dataset.filled) return;
@@ -427,7 +433,6 @@ function folderOf(label, fill, kind) {
 async function buildSidebar() {
   const box = document.getElementById("kinds");
   try {
-    for (const kind of (await api("ontology_list_types")).items || []) shapes.set(kind.name, kind.shape);
     for (const plugin of await catalog({})) {
       box.append(folderOf(plugin.name, async (folder) => {
         for (const group of await catalog(plugin.next.args)) {
@@ -447,7 +452,7 @@ async function fillKind(folder, type) {
   const items = (await api("graph_query", { type, limit: 200 })).items || [];
   if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
   const list = el("ul");
-  for (const item of items) list.append(treeRow(item.ref, item.title, shapes.get(type) === "container"));
+  for (const item of items) list.append(treeRow(item.ref, item.title, model.get(type)?.shape === "container"));
   folder.append(list);
 }
 
@@ -477,7 +482,7 @@ function treeRow(ref, title, canHold) {
       try {
         const found = (await api("graph_contains", { type, id: rest.join("/"), transitive: false })).items || [];
         if (!found.length) children.append(el("li", { class: "empty" }, "Nothing inside."));
-        for (const child of found) children.append(treeRow(refOfUri(child.source_uri), child.title, shapes.get(child.type) === "container"));
+        for (const child of found) children.append(treeRow(refOfUri(child.source_uri), child.title, model.get(child.type)?.shape === "container"));
       } catch (error) {
         children.append(el("li", { class: "error" }, error.message));
       }
@@ -522,6 +527,5 @@ document.getElementById("search").addEventListener("submit", (event) => {
 });
 
 window.addEventListener("hashchange", () => { markHere(); route(); });
-route();
-buildSidebar();
+loadModel().then(() => { route(); buildSidebar(); });
 refreshTriageCount();
