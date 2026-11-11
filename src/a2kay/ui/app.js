@@ -4,7 +4,7 @@
 import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { look } from "./look.js";
-import { dueFact, fieldLayout, labelOf, ownerFact, plan, shape } from "./panels.js";
+import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -40,6 +40,7 @@ async function loadModel() {
     for (const kind of (await api("ontology_ui")).kinds || []) model.set(kind.name, kind);
   } catch { /* the pages still draw, every kind with the plain look */ }
 }
+const pluralOf = (word) => (/s$/.test(word) ? word : `${word}s`);
 const kindLook = (kind) => look(kind, model.get(kind)?.shape);
 
 // A kind as a chip: its icon and colour, the same everywhere the kind is named.
@@ -62,7 +63,7 @@ const personName = (name) => (name === "me" ? "Me" : name === "others" ? "Others
 
 // One small thing said about a row (panels.js `facts`): who, when due, how long it has waited.
 function factEl(f) {
-  const body = f.icon === "person" ? [avatar(f.text), personName(f.text)] : f.icon === "text" ? [f.text] : [el("span", { class: "ico" }, f.icon === "due" ? "📅" : f.icon === "age" ? "⏳" : "🕒"), f.text];
+  const body = f.icon === "owner" ? [avatar(f.text), personName(f.text)] : f.icon === "text" ? [f.text] : [el("span", { class: "ico" }, f.icon === "due" ? "📅" : f.icon === "age" ? "⏳" : "🕒"), f.text];
   return el("span", { class: `fact${f.tone ? ` fact-${f.tone}` : ""}`, ...(f.title ? { title: f.title } : {}) }, ...body);
 }
 const factsEl = (facts) => el("div", { class: "facts" }, ...facts.map(factEl));
@@ -108,7 +109,7 @@ function panel(title, body, count) {
 // One row of a related panel: the name (a link when it has a page), a chip, and the facts under it.
 function panelRow(row) {
   const name = row.to === null ? el("span", {}, row.title) : entityLink(row.to || row.ref, row.title);
-  const main = el("div", { class: "row-main" }, row.kind === "person" ? el("span", { class: "who" }, avatar(row.title), name) : name);
+  const main = el("div", { class: "row-main" }, name);
   if (row.chip) main.append(row.kind ? kindChip(row.kind, row.chip) : el("span", { class: `chip ${row.tone || row.chip}` }, row.chip));
   const li = el("li", {}, main);
   if (row.facts?.length) li.append(factsEl(row.facts));
@@ -194,22 +195,6 @@ async function showSearch(text) {
   view.replaceChildren(page);
 }
 
-// Open asks: the ask entities nobody has answered yet. View only; an answer is set elsewhere.
-async function showAsks() {
-  const found = (await api("graph_query", { type: "ask", limit: 200 })).items || [];
-  const asks = (await Promise.all(found.map((i) => api("entity_read", { ref: i.ref })))).filter((a) => !a.fields?.answer);
-  const page = el("section", {}, el("h2", {}, `Needs my attention (${asks.length})`));
-  if (!asks.length) page.append(el("p", { class: "empty" }, "No open asks."));
-  for (const ask of asks) {
-    const f = ask.fields || {};
-    const meta = el("div", { class: "facts" }, factEl(ownerFact(f.asked_by || "?")));
-    if (f.about) meta.append(el("span", { class: "fact" }, "about ", renderValue(f.about)));
-    for (const option of f.options || []) meta.append(el("span", { class: "chip" }, option));
-    page.append(el("div", { class: "ask" }, entityLink(ask.ref, ask.title), meta));
-  }
-  view.replaceChildren(page);
-}
-
 // The nav's count of what waits in triage: open action items. A missing count hides the badge.
 function setTriageCount(total) {
   const badge = document.getElementById("triage-count");
@@ -279,39 +264,40 @@ async function showTriage() {
   view.replaceChildren(root);
 }
 
-// Action items of calls on a timeline: day headings by the call's date, newest first, then the call, then its lines.
-// A filter picks open, done or all (default all). View only: filing or dismissing a line happens elsewhere (ADR 0075).
-const ACTION_FILTERS = { all: {}, open: { where: { status: "@live" } }, done: { where: { status: "@done" } } };
-
-async function showActions(filter) {
-  const pick = ACTION_FILTERS[filter] ? filter : "all";
-  const query = { type: "action_item", ...ACTION_FILTERS[pick], order: "-when", fields: ["text", "status", "owed_by", "due", "conversation"], limit: 200 };
-  const [found, calls] = await Promise.all([api("graph_query", query), api("graph_query", { type: "conversation", limit: 200 })]);
-  const lines = found.items || [];
-  const titles = new Map((calls.items || []).map((c) => [c.ref, c.title]));
+// The history of a queue kind (the ontology's `ui.queue` hint) by day of where its items came from, newest first.
+// A filter picks one of the status field's classes (default all). View only: filing an item happens elsewhere (ADR 0075).
+async function showQueueKind(kind, filter) {
+  const def = model.get(kind);
+  const entry = queues(model).find((q) => q.kind === kind);
+  if (!def || !entry) throw new Error(`${kind} has no queue`);
+  const hint = def.ui.queue;
+  const classes = Object.keys(def.fields.find((f) => f.name === hint.status)?.classes || {});
+  const pick = classes.includes(filter) ? filter : "all";
+  const { where, ...base } = entry.query;
+  const found = await api("graph_query", { ...base, ...(pick === "all" ? {} : { where: { [hint.status]: `@${pick}` } }), order: "-when" });
+  const items = found.items || [];
+  const titles = await originTitles([{ page: found }]);
+  const row = rowOf(rowSpec(def));
   const days = new Map();
-  for (const line of lines) {
-    const day = (line.when || "").slice(0, 10) || "undated";
-    const call = line.fields?.conversation || line.derived_from;
+  for (const item of items) {
+    const day = (item.when || "").slice(0, 10) || "undated";
     if (!days.has(day)) days.set(day, new Map());
-    if (!days.get(day).has(call)) days.get(day).set(call, []);
-    days.get(day).get(call).push(line);
+    if (!days.get(day).has(item.derived_from)) days.get(day).set(item.derived_from, []);
+    days.get(day).get(item.derived_from).push(item);
   }
   const tabs = el("div", { class: "tabs" });
-  for (const name of Object.keys(ACTION_FILTERS)) tabs.append(el("a", { href: `#/actions/${name}`, class: name === pick ? "here" : "" }, name));
-  const page = el("section", {}, el("h2", {}, `Action items of calls (${found.total ?? lines.length})`), tabs);
-  if (!lines.length) page.append(el("p", { class: "empty" }, "No action items."));
-  for (const [day, byCall] of days) {
+  for (const name of ["all", ...classes]) tabs.append(el("a", { href: `#/queue/${kind}/${name}`, class: name === pick ? "here" : "" }, name));
+  const page = el("section", {}, el("h2", {}, `${pluralOf(labelOf(kind))} (${found.total ?? items.length})`), tabs);
+  if (!items.length) page.append(el("p", { class: "empty" }, "Nothing here."));
+  for (const [day, byOrigin] of days) {
     page.append(el("h3", { class: "day", title: day }, day === "undated" ? day : ago(day, nowIso())));
-    for (const [ref, items] of byCall) {
+    for (const [origin, group] of byOrigin) {
       const list = el("ul", { class: "rows" });
-      for (const item of items) {
-        const done = item.fields?.status === "done";
-        const f = item.fields || {};
-        const facts = [f.owed_by && ownerFact(f.owed_by), f.due && dueFact(f.due, f.status, nowIso())].filter(Boolean);
-        list.append(el("li", { class: done ? "done" : "" }, el("div", { class: "row-main" }, el("span", {}, `${done ? "☑" : "☐"} ${f.text || item.title}`)), ...(facts.length ? [factsEl(facts)] : [])));
+      for (const item of group) {
+        const r = row(item, nowIso(), { ref: null });
+        list.append(el("li", { class: r.tone === "done" ? "done" : "" }, el("div", { class: "row-main" }, el("span", {}, `${r.tone === "done" ? "☑" : "☐"} ${r.title}`)), ...(r.facts.length ? [factsEl(r.facts)] : [])));
       }
-      page.append(el("div", { class: "call" }, el("h3", {}, entityLink(ref, titles.get(ref))), list));
+      page.append(el("div", { class: "call" }, el("h3", {}, origin ? entityLink(origin, titles[origin]) : "No origin"), list));
     }
   }
   view.replaceChildren(page);
@@ -399,23 +385,37 @@ async function showProblems() {
   view.replaceChildren(el("section", {}, el("h2", {}, "Problems"), vault, pipeline, quality, server));
 }
 
-const COLUMNS = ["open", "doing", "done", "dropped"];
-
-// The board: tasks as columns by status, in the order the verb returns them. No card moves.
-async function showBoard() {
-  const tasks = (await api("graph_query", { type: "task", fields: ["status", "urgency", "owed_by", "waiting_on"], limit: 200 })).items || [];
+// A kind's board (its `ui.options.board` hint names the enum field): columns by that field's values, in the order the
+// ontology lists them, cards by the kind's summary. No card moves.
+async function showBoard(kind) {
+  const def = model.get(kind);
+  const field = def?.fields.find((f) => f.name === def.ui?.options?.board);
+  if (!field) throw new Error(`${kind} has no board`);
+  const spec = rowSpec(def);
+  const found = await api("graph_query", { type: kind, fields: [...new Set([...fieldsOf(spec), field.name])], limit: 200 });
+  const items = found.items || [];
+  const row = rowOf(spec);
   const board = el("div", { class: "board" });
-  for (const status of COLUMNS) {
-    const column = el("div", { class: "column" }, el("h3", {}, status));
-    for (const task of tasks.filter((t) => (t.fields?.status || "open") === status)) {
-      const f = task.fields || {};
-      const facts = [f.owed_by && ownerFact(f.owed_by), !task.when_source && task.when && dueFact(task.when, f.status, nowIso())].filter(Boolean);
-      const extra = [f.urgency && el("span", { class: "chip" }, f.urgency), f.waiting_on && el("span", { class: "fact" }, "waiting on ", f.waiting_on)].filter(Boolean);
-      column.append(el("div", { class: "card" }, entityLink(task.ref, task.title), el("div", { class: "facts" }, ...facts.map(factEl), ...extra)));
+  (field.enum || []).forEach((value, at) => {
+    const column = el("div", { class: "column" }, el("h3", {}, value));
+    for (const item of items.filter((i) => (i.fields?.[field.name] ?? field.enum[0]) === value)) {
+      const r = row(item, nowIso(), { ref: null });
+      column.append(el("div", { class: "card" }, entityLink(r.to || r.ref, r.title), el("div", { class: "facts" }, ...r.facts.map(factEl))));
     }
     board.append(column);
+  });
+  view.replaceChildren(el("section", {}, el("h2", {}, `${labelOf(kind)} board (${found.total ?? items.length})`), board));
+}
+
+// The views the ontology's hints offer, as nav links: a board per kind that names one, a history per queue kind.
+function buildViewLinks() {
+  const after = document.getElementById("menu").querySelector('a[href="#/triage"]');
+  const links = [];
+  for (const def of model.values()) {
+    if (def.ui?.options?.board) links.push([`#/board/${def.name}`, `${labelOf(def.name)} board`]);
+    if (def.ui?.queue) links.push([`#/queue/${def.name}`, pluralOf(labelOf(def.name))]);
   }
-  view.replaceChildren(el("section", {}, el("h2", {}, `Board (${tasks.length})`), board));
+  after.after(...links.map(([href, text]) => el("a", { class: "nav-link", href }, text)));
 }
 
 function showHome() {
@@ -525,9 +525,8 @@ async function route() {
   try {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
     else if (hash === "triage") await showTriage();
-    else if (hash === "asks") await showAsks();
-    else if (hash === "board") await showBoard();
-    else if (hash === "actions" || hash.startsWith("actions/")) await showActions(hash.slice(8));
+    else if (hash.startsWith("board/")) await showBoard(hash.slice(6));
+    else if (hash.startsWith("queue/")) await showQueueKind(...hash.slice(6).split("/"));
     else if (hash === "recent") await showRecent();
     else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
@@ -545,5 +544,5 @@ document.getElementById("search").addEventListener("submit", (event) => {
 });
 
 window.addEventListener("hashchange", () => { markHere(); route(); });
-loadModel().then(() => { route(); buildSidebar(); });
+loadModel().then(() => { buildViewLinks(); route(); buildSidebar(); });
 refreshTriageCount();
