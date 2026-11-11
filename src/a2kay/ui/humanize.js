@@ -62,17 +62,29 @@ export function duration(seconds) {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
 }
 
-/** A field name as a label: "started_at" reads "Started", "owed_by" reads "Owed by". */
-export function label(name) {
-  const base = String(name).replace(/_(at|sec|seconds)$/, "").replace(/[_-]+/g, " ").trim();
+const isNumber = (value) => typeof value === "number";
+
+/** A field name as a label: "owed_by" reads "Owed by". The unit its type or format already says is dropped:
+ * a datetime's trailing `_at` ("started_at" reads "Started"), a duration's `_sec`. */
+export function label(name, field) {
+  const noise = field?.type === "datetime" ? /_at$/ : field?.format === "duration" ? /_(sec|seconds)$/ : null;
+  const base = String(name).replace(noise || /$^/, "").replace(/[_-]+/g, " ").trim();
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
-/** A field of an entity as the page shows it: {label, text, kind, title?}; `kind` "raw" is left to the page to draw. */
-export function fieldView(key, value, now) {
-  const name = label(key);
-  if (isTimestamp(value)) return { label: name, text: ago(value, now), title: utc(value), kind: "time", value };
-  if (/_(sec|seconds)$/.test(key) && typeof value === "number") return { label: name, text: duration(value), kind: "duration" };
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return { label: name, text: String(value), kind: "text" };
+/** A field of an entity as the page shows it, by its type and `format` hint in the ontology model (`field`, the
+ * `ontology_ui` field; absent for a key the kind does not declare): {label, text, kind, title?}. `kind` is "time",
+ * "duration", "chip" (an enum with lifecycle classes; `tone` "done" for a finished value), "text", or "raw", left to the
+ * page to draw (a link, a list, an object). */
+export function fieldView(key, value, now, field) {
+  const name = label(key, field);
+  const type = field?.type ?? (isTimestamp(value) ? "datetime" : null);
+  if (type === "datetime" && isTimestamp(value)) return { label: name, text: ago(value, now), title: utc(value), kind: "time", value };
+  if (field?.format === "duration" && isNumber(value)) return { label: name, text: duration(value), kind: "duration" };
+  if (field?.classes && typeof value === "string") {
+    const done = (field.classes.done || []).includes(value);
+    return { label: name, text: value, kind: "chip", ...(done ? { tone: "done" } : {}) };
+  }
+  if (typeof value === "string" || isNumber(value) || typeof value === "boolean") return { label: name, text: String(value), kind: "text" };
   return { label: name, kind: "raw" };
 }
