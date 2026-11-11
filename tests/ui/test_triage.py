@@ -1,5 +1,5 @@
-"""The triage queue (``ui/triage.js``, a2kay-d824.3): the open action items of every call, oldest first, overdue and the
-owner's own pinned on top, grouped by call, each with its age. The queue's one question is answered by the real ``find``
+"""The triage queue (``ui/triage.js``, ADR 0082): every kind whose ontology ``ui.queue`` hint says its items wait, drawn as
+age lanes of cards, oldest first. The questions come from the real ontology model and are answered by the real ``find``
 verb over a throwaway vault, so the page can neither ask something the verb refuses nor order what it returns wrongly."""
 
 from __future__ import annotations
@@ -40,36 +40,52 @@ def vault(tmp_path_factory: pytest.TempPathFactory) -> Components:
     return c
 
 
+def _kinds(c: Components) -> dict[str, Any]:
+    model = run(c.ontology_router.ui()).model_dump(mode="json", exclude_none=True)
+    return {k["name"]: k for k in model["kinds"]}
+
+
 def _queue(c: Components) -> dict[str, Any]:
-    (question,) = js_map("triage.js", "m.QUERY", [None])
-    args = {("type_" if k == "type" else k): v for k, v in question.items()}
-    page = run(c.graph_router.query(**args)).model_dump(mode="json", by_alias=True, exclude_none=True)
+    kinds = _kinds(c)
+    asked = js_map("triage.js", "m.queues(new Map(Object.entries(x))).map((q) => ({kind: q.kind, query: q.query}))", [kinds])[0]
+    sources, refs = [], set()
+    for ask in asked:
+        args = {("type_" if k == "type" else k): v for k, v in ask["query"].items()}
+        page = run(c.graph_router.query(**args)).model_dump(mode="json", by_alias=True, exclude_none=True)
+        sources.append({"def": kinds[ask["kind"]], "page": page})
+        refs |= {i["derived_from"] for i in page["items"] if i.get("derived_from")}
     calls = run(c.graph_router.query(type_="conversation", limit=200)).model_dump(mode="json", by_alias=True, exclude_none=True)
-    (queue,) = js_map("triage.js", "m.queue(x.page, x.calls, x.now)", [{"page": page, "calls": calls, "now": _NOW}])
+    titles = {i["ref"]: i["title"] for i in calls["items"]}
+    expression = "m.queue(x.sources, x.titles, x.now)"
+    (queue,) = js_map("triage.js", expression, [{"sources": sources, "titles": titles, "now": _NOW}])
     out: dict[str, Any] = queue
     return out
 
 
-def _shown(queue: dict[str, Any]) -> list[tuple[str, str, list[tuple[str, str]]]]:
-    """Section title, call title, then the rows of that call as (text, what is said under it)."""
+def _lanes(queue: dict[str, Any]) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """Lane title, then its cards as (text, the call it came from, what is said under it)."""
     return [
-        (s["title"], g["call"]["title"], [(r["title"], " | ".join(f["text"] for f in r["facts"])) for r in g["rows"]])
-        for s in queue["sections"]
-        for g in s["groups"]
+        (lane["title"], [(c["title"], c["origin"]["title"], " | ".join(f["text"] for f in c["facts"])) for c in lane["cards"]])
+        for lane in queue["lanes"]
     ]
 
 
-def test_the_queue_pins_overdue_then_mine_and_groups_by_call_oldest_first(vault: Components) -> None:
-    assert _shown(_queue(vault)) == [
-        ("Overdue", "Harbor weekly", [("Send the tide report", "me | overdue by 4 weeks | 5 weeks old")]),
-        ("Mine", "Berth review", [("Review the berth plan", "me | 3 weeks old")]),
-        ("Mine", "Crane call", [("Confirm the crane slot", "me | due next week | 2 days old")]),
-        ("Waiting on others", "Harbor weekly", [("Chase the buoys", "others | 5 weeks old")]),
+def test_the_queue_is_age_lanes_oldest_first_with_each_item_its_call_and_facts(vault: Components) -> None:
+    assert _lanes(_queue(vault)) == [
+        (
+            "Waited over a month",
+            [
+                ("Send the tide report", "Harbor weekly", "me | overdue by 4 weeks | 5 weeks old"),
+                ("Chase the buoys", "Harbor weekly", "others | 5 weeks old"),
+            ],
+        ),
+        ("Two to four weeks", [("Review the berth plan", "Berth review", "me | 3 weeks old")]),
+        ("Under two weeks", [("Confirm the crane slot", "Crane call", "me | due next week | 2 days old")]),
     ]
 
 
 def test_a_done_item_is_not_in_the_queue(vault: Components) -> None:
-    titles = [r["title"] for s in _queue(vault)["sections"] for g in s["groups"] for r in g["rows"]]
+    titles = [c["title"] for lane in _queue(vault)["lanes"] for c in lane["cards"]]
     assert "Book the pilot boat" not in titles
 
 
@@ -77,19 +93,58 @@ def test_the_queue_counts_what_it_holds_and_how_long_the_oldest_has_waited(vault
     queue = _queue(vault)
     assert queue["counts"] == {"total": 4, "overdue": 1, "mine": 3, "others": 1}
     assert queue["oldest"] == "5 weeks"
+    assert queue["total"] == 4
 
 
-def test_a_row_carries_the_text_an_agent_needs_to_review_it(vault: Components) -> None:
-    rows = {r["title"]: r for s in _queue(vault)["sections"] for g in s["groups"] for r in g["rows"]}
-    text = rows["Send the tide report"]["copy"]
+def test_an_overdue_card_is_marked_late(vault: Components) -> None:
+    cards = {c["title"]: c for lane in _queue(vault)["lanes"] for c in lane["cards"]}
+    assert cards["Send the tide report"]["tone"] == "late"
+    assert "tone" not in cards["Chase the buoys"]
+
+
+def test_a_card_carries_the_text_an_agent_needs_to_review_it(vault: Components) -> None:
+    cards = {c["title"]: c for lane in _queue(vault)["lanes"] for c in lane["cards"]}
+    text = cards["Send the tide report"]["copy"]
     assert "Send the tide report" in text
     assert "Harbor weekly" in text
     assert "conversation/2026-10-06_10-00-00Z" in text
-    assert "line key" in text.lower()
+    assert "line_key:" in text
     assert "confirmed" in text
     assert "dismissed" in text
 
 
-def test_a_row_links_to_its_call(vault: Components) -> None:
-    rows = {r["title"]: r for s in _queue(vault)["sections"] for g in s["groups"] for r in g["rows"]}
-    assert rows["Review the berth plan"]["to"] == "conversation/2026-10-20_09-00-00Z"
+def test_a_card_links_to_its_call(vault: Components) -> None:
+    cards = {c["title"]: c for lane in _queue(vault)["lanes"] for c in lane["cards"]}
+    assert cards["Review the berth plan"]["to"] == "conversation/2026-10-20_09-00-00Z"
+
+
+def test_a_kind_given_a_queue_hint_gets_a_question_with_no_change_to_the_ui() -> None:
+    hint = {"queue": {"status": "state", "waiting": "pending", "owner": "pilot", "due": "eta"}}
+    kinds = {
+        "berth_request": {
+            "name": "berth_request",
+            "ui": hint,
+            "fields": [
+                {"name": "state", "type": "string", "classes": {"pending": ["asked"]}},
+                {"name": "pilot", "type": "string"},
+                {"name": "eta", "type": "datetime"},
+                {"name": "notes", "type": "string", "many": True},
+            ],
+            "time": [],
+            "summary": [],
+        },
+        "person": {"name": "person", "fields": [], "time": [], "summary": []},
+    }
+    (asked,) = js_map("triage.js", "m.queues(new Map(Object.entries(x))).map((q) => ({kind: q.kind, query: q.query}))", [kinds])
+    assert asked == [
+        {
+            "kind": "berth_request",
+            "query": {
+                "type": "berth_request",
+                "where": {"state": "@pending"},
+                "fields": ["state", "pilot", "eta"],
+                "order": "when",
+                "limit": 200,
+            },
+        }
+    ]
