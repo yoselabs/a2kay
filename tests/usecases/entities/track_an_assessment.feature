@@ -139,6 +139,20 @@ Feature: Track an assessment and its evidence
       {"details": {"field": "evidence", "actual_kind": "assessment", "accepted_kinds": ["conversation", "doc", "observation", "source"]}}
       """
 
+  Scenario: The write contract teaches how a claim is kept: counter-searches, vendor-only support, topics
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["assessment"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.guidance" contains "found nothing"
+    And the result field "kinds.0.guidance" contains "counter_evidence"
+    And the result field "kinds.0.guidance" contains "own vendor"
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["research"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.guidance" contains "ongoing"
+
   @spec:low-trust
   Scenario: An assessment that rests on an observation of a low-trust source reads as low, through the whole chain
     Given a source "Forwarded vendor mail" with:

@@ -8,8 +8,9 @@ guidance: >-
   Body sections: Assessment (one sentence), Reasoning, Falsifier (what would prove it
   wrong), Cheapest test, If true then, Trail (dated lines, append-only). Point
   `evidence` and `counter_evidence` at observations, sources, conversations or docs.
-  The title states the assessment and its scope in one sentence. From a
-  paper, write only the assessments we reason with, each pointing at the paper's one source.
+  A search that found nothing is a tool-run source cited in `counter_evidence`, never `evidence`.
+  A claim resting only on its own vendor's sources is not `supported`. The title states the
+  assessment and its scope in one sentence. From a paper, write only the assessments we reason with, each pointing at the paper's one source.
 shape: leaf
 body: expected
 parents: [project, research]
