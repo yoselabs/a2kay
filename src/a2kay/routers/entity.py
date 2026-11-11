@@ -330,6 +330,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None = None,
         transcript: str | None = None,
         candidates: bool = True,
+        validate_only: bool = False,
     ) -> CreateResult: ...
     @overload
     async def create(
@@ -341,6 +342,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         attach: Attach | str | None = None,
         candidates: bool = True,
+        validate_only: bool = False,
     ) -> CreateBatchResult: ...
     @verb.write(hints=verb.ADDS)
     @audited("entity.create")
@@ -358,6 +360,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         transcript: str | None = None,
         items: list[dict[str, Any]] | None = None,
         candidates: bool = True,
+        validate_only: bool = False,
     ) -> CreateResult | CreateBatchResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take
         `type/id`, a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that
@@ -370,6 +373,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns
         each item's result or refusal, in order with ref_as; not atomic (a refusal blocks dependents).
         A conversation takes `transcript` text; one overlapping another of its channel and thread is a conflict: update that.
+        `validate_only` runs every check and writes nothing: the result a write would give, marked validate_only.
         """
         if items is not None:
             shared = {"type": type_, "parent": parent, "fields": fields, "attach": attach}
@@ -378,6 +382,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 {k: v for k, v in shared.items() if not is_empty(v)},
                 single=(title, id_, body, body_file, transcript),
                 candidates=candidates,
+                validate_only=validate_only,
             )
         title, fields = split_title(title, fields)
         if type_ is None or title is None:
@@ -391,7 +396,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         body = plain_quotes(body) if body is not None else None
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
-        parent_ref = self._under_root(type_, args.supplied_id, self._parent(parent, visibility))
+        # A parent that an earlier item of this validated batch would create does not exist yet: nothing to check it against.
+        unwritten = validate_only and parent in _SIBLINGS.get()
+        parent_ref = self._under_root(type_, args.supplied_id, None if unwritten else self._parent(parent, visibility))
         scope = self._writing_scope(parent_ref)
         # Read and checked before anything is written: a refused attach used to leave the
         # entity behind, and every retry another (attach-allowlist r6).
@@ -409,11 +416,16 @@ class EntityRouter(EntityHelpers, verb.Router):
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolution.fields, body, attach_sha)
             first = self._first_create(type_, fingerprint, args.supplied_id)
             if first is not None:
+                first = first.model_copy(update={"validate_only": True}) if validate_only else first
                 return first.model_copy(update={"body_sha256": _sha256(body)}) if args.body_file is not None else first
             if type_ == transcripts.KIND:
                 refuse_overlap(resolution.fields, self._graph, visibility=visibility)
             self._refuse_name_clashes(type_, None, title=title, fields=resolution.fields, parent=parent_ref, visibility=visibility)
-            entity, emitted, earned = self._apply_create(type_, args, parent_ref, resolution.fields, body=body, staged=staged)
+            entity, emitted, earned = self._apply_create(
+                type_, args, parent_ref, resolution.fields, body=body, staged=staged, dry_run=validate_only
+            )
+            if validate_only:
+                return _previewed_create(entity, [*resolution.waits, *earned], _SIBLINGS.get())
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
             # After the write, never instead of it: the server does not merge (ADR 0055).
             near = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility, skip=_SIBLINGS.get())
@@ -438,7 +450,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         )
 
     async def _create_batch(
-        self, items: Sequence[object], defaults: Mapping[str, Any], *, single: Sequence[object], candidates: bool
+        self, items: Sequence[object], defaults: Mapping[str, Any], *, single: Sequence[object], candidates: bool, validate_only: bool
     ) -> CreateBatchResult:
         """``create(items=…)``: each item a create of its own, in an order where it follows the items
         it names, all inside one write scope, so the batch is one commit (ADR 0061). A refused item
@@ -459,7 +471,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         try:
             async with self._store.write():
                 for i in sequence:
-                    outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates)
+                    outcome = outcomes[i] = await self._create_step(steps[i], refs, candidates=candidates, validate_only=validate_only)
                     if isinstance(outcome, CreateResult):
                         written.add(f"{outcome.ref}")
                         _SIBLINGS.set(frozenset(written))
@@ -471,7 +483,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         named = [outcomes[i].model_copy(update={"ref_as": steps[i].ref_as}) if steps[i].ref_as else outcomes[i] for i in range(len(steps))]
         return CreateBatchResult.hoisting(named)
 
-    async def _create_step(self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool) -> CreateResult | ItemRefusal:
+    async def _create_step(
+        self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool, validate_only: bool
+    ) -> CreateResult | ItemRefusal:
         """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was
         not written."""
         if step.refusal is not None:
@@ -494,6 +508,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 attach=sent["attach"],
                 transcript=sent["transcript"],
                 candidates=candidates,
+                validate_only=validate_only,
             )
         except A2KayError as exc:
             return _refusal(exc)
@@ -508,7 +523,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         return f"; its own: {'; '.join(f'{f.check}:{f.reason}' for f in findings)}" if findings else ""
 
     async def _change_each(
-        self, items: Sequence[object], defaults: Mapping[str, Any], verb_: Literal["update", "delete"]
+        self, items: Sequence[object], defaults: Mapping[str, Any], verb_: Literal["update", "delete"], *, validate_only: bool = False
     ) -> ChangeBatchResult:
         """``update(items=…)`` or ``delete(items=…)``: each item an ordinary call of its own, all inside one
         write scope, so the batch is one commit (ADR 0070). A refused item refuses only itself."""
@@ -521,7 +536,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                     outcomes.append(_refusal(each.refusal, details=True))
                     continue
                 try:
-                    outcomes.append(await call(**each.args))
+                    outcomes.append(await call(**each.args, **({"validate_only": True} if validate_only else {})))
                 except A2KayError as exc:
                     outcomes.append(_refusal(exc, details=True))
         return ChangeBatchResult(results=outcomes)
@@ -540,11 +555,14 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         body: str | None,
         staged: tuple[bytes, str] | None,
+        dry_run: bool = False,
     ) -> tuple[Entity, list[str], list[str]]:
         """Write the planned entity and what it attaches: the entity as stored now, the companions
         the create emitted, and the warnings the write earned."""
-        outcome = self._store.create(type_, id_=args.supplied_id, parent=parent, fields=fields, body=body)
+        outcome = self._store.create(type_, id_=args.supplied_id, parent=parent, fields=fields, body=body, dry_run=dry_run)
         entity = outcome.entity
+        if dry_run:
+            return entity, [], outcome.warnings
         stored = self._attach_staged(entity.ref, args.attach, staged)
         if args.transcript is not None:
             self._store.attach(
@@ -685,6 +703,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
         transcript: str | None = None,
+        validate_only: bool = False,
     ) -> WriteResult: ...
     @overload
     async def update(
@@ -703,6 +722,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
         transcript: str | None = None,
+        validate_only: bool = False,
     ) -> ChangeBatchResult: ...
     @verb.write(hints=verb.CHANGES)
     @audited("entity.update")
@@ -725,6 +745,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         transcript: str | None = None,
         items: list[dict[str, Any]] | None = None,
         review: ActionReview | None = None,
+        validate_only: bool = False,
     ) -> WriteResult | ChangeBatchResult:
         """Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`.
         `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes.
@@ -736,7 +757,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         each with ref/version/arguments; beside-items defaults, each item's fields winning.
         `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task,
         retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and
-        force. Jobs cannot review; transcript text never authorizes it.
+        force. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.
         """
         if review is not None:
             if force or any(
@@ -756,7 +777,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         if items is not None:
             sent = {"ref": ref, "version": version, "title": title, "parent": parent, "fields": fields, "add": add, "remove": remove}
             sent |= {"replace": replace, "body": body, "edits": edits, "attach": attach, "body_file": body_file, "transcript": transcript}
-            return await self._change_each(items, sent | {"force": force or None}, "update")
+            return await self._change_each(items, sent | {"force": force or None}, "update", validate_only=validate_only)
         return await self._update_one(
             ref=_one_ref(ref, "update"),
             version=version,
@@ -772,9 +793,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             attach=attach,
             body_file=body_file,
             transcript=transcript,
+            validate_only=validate_only,
         )
 
-    async def _update_one(
+    async def _update_one(  # noqa: PLR0915 — the one checked update; validate_only stops it before its first write
         self,
         *,
         ref: str,
@@ -791,6 +813,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None,
         body_file: BodyFile | str | None,
         transcript: str | None,
+        validate_only: bool,
     ) -> WriteResult:
         """``update`` of one entity."""
         text = transcripts.text_of(transcript, argument="transcript")
@@ -857,7 +880,16 @@ class EntityRouter(EntityHelpers, verb.Router):
                 new_parent,
                 attach=attach,
                 staged=staged,
+                dry_run=validate_only,
             )
+            if validate_only:
+                return WriteResult(
+                    ref=address.anchor,
+                    version=_version(current),
+                    changed=changed,
+                    warnings=[*resolution.waits, *added.waits, *earned],
+                    validate_only=True,
+                )
             changed = (text is not None and self._replace_transcript(address, text)) or changed
             entity = self._store.get(address)
             mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
@@ -924,9 +956,10 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         attach: Attach | None,
         staged: tuple[bytes, str] | None,
+        dry_run: bool = False,
     ) -> tuple[bool, list[str]]:
         """Write a checked update: the fields and body, then the move and the attachment.
-        Whether anything changed, and the warnings the save earned."""
+        Whether anything changed, and the warnings the save earned. ``dry_run`` checks all of it, writes none."""
         # Links already in the file are anchored when they bind uniquely — on a write
         # that changes something, never as a write of their own (D7a).
         sent = {*save.fields, *save.patch.adding, *save.patch.removing}
@@ -941,12 +974,16 @@ class EntityRouter(EntityHelpers, verb.Router):
                 if_version=save.version,
                 force=save.force,
                 anchored=anchored,
+                dry_run=dry_run,
             )
         changed = outcome.changed
         if new_parent is not None and current.parent != new_parent:
             self._check_composition_or_raise(child_type=address.type, parent_ref=_ref_text(new_parent))
-            self._store.move(address, parent=new_parent, if_version=None, force=save.force)
+            if not dry_run:
+                self._store.move(address, parent=new_parent, if_version=None, force=save.force)
             changed = True
+        if dry_run:
+            return changed or attach is not None, outcome.warnings
         return self._attach_staged(address, attach, staged) or changed, outcome.warnings
 
     @verb.write(surfaces=_SPOKE)
@@ -1548,6 +1585,14 @@ def _deduplicated(entity: Entity) -> CreateResult:
         changed=False,
         warnings=[f"deduplicated: an identical create made {ref} moments ago; this is that entity"],
     )
+
+
+def _previewed_create(entity: Entity, warnings: Sequence[str], earlier: frozenset[str]) -> CreateResult:
+    """What a ``validate_only`` create returns once every check passed: the ref the write would give (a number minted
+    now, so two items of a batch may share one) and no version, as nothing is stored. A link to an ``earlier`` item of
+    the same batch waits only because that item was not written: the real write would not warn of it (a2kay-sdz9)."""
+    kept = [w for w in warnings if not any(f"'{ref}'" in w for ref in earlier)]
+    return CreateResult(ref=entity.ref.anchor, version="", changed=True, warnings=kept, validate_only=True)
 
 
 def _refusal(exc: A2KayError, *, details: bool = False) -> ItemRefusal:

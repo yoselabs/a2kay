@@ -330,3 +330,37 @@ Feature: File many entities in one call
       """
     Then the result field "results.0.ref" is "note/pier-lamp-notes"
     And the result field "results.1.message" contains "given twice and differs"
+
+  @bug:a2kay-sdz9
+  Scenario: With validate_only the batch is checked and answered as a real call would, and nothing is written
+    Given the vault's files and commit are noted
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "validate_only": true,
+        "items": [
+          {"type": "source", "title": "Quay survey", "id": "quay-survey", "ref_as": "survey", "parent": null},
+          {"title": "Gauge 3 reads high", "ref_as": "gauge", "fields": {"date": "2026-10-09", "nature": "measured", "derived_from": ["$survey"]}, "body": "## Observed\nGauge 3 read high.\n"},
+          {"title": "Berth 2 floods", "fields": {"date": "2026-10-09", "nature": "guessed", "derived_from": ["$survey"]}}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "source/quay-survey"
+    And the result field "results.0.validate_only" is "true"
+    And the result field "results.1.validate_only" is "true"
+    And the result field "results.2.code" is "validation_failed"
+    And the vault's files and commit are as they were noted
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7",
+        "items": [
+          {"type": "source", "title": "Quay survey", "id": "quay-survey", "ref_as": "survey", "parent": null},
+          {"title": "Gauge 3 reads high", "ref_as": "gauge", "fields": {"date": "2026-10-09", "nature": "measured", "derived_from": ["$survey"]}, "body": "## Observed\nGauge 3 read high.\n"},
+          {"title": "Berth 2 floods", "fields": {"date": "2026-10-09", "nature": "guessed", "derived_from": ["$survey"]}}
+        ]
+      }
+      """
+    Then the result field "results.2.code" is "validation_failed"
+    And the result field "results.0.ref" is "source/quay-survey"
+    And the result field "results.1.validate_only" is not set

@@ -30,6 +30,10 @@ of ``list_tools()`` with unset members left out:
   `sensitive` and its sentences gone from find and read; a vault that turns it on gets the former list, 12,288 B, the
   same budget (`test_a_vault_that_enforces_sensitivity_offers_the_opt_in_inside_the_same_budget`).
 
+- `validate_only` on create and update (a2kay-sdz9): two arguments and a sentence on each, paid for by leaving out the
+  `"default": false` of every boolean and the `"additionalProperties": false` of every object inside an argument (the
+  server still refuses an unknown key), and a shorter `sensitive` note: snapshot 11,549 B, sensitivity on 12,110 B.
+
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
 """

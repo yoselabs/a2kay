@@ -180,6 +180,7 @@ class MemoryEntityStore:
         parent: EntityURI | None = None,
         fields: Mapping[str, Any] = {},
         body: str | None = None,
+        dry_run: bool = False,
     ) -> CreateOutcome:
         refuse_server_owned(fields)
         body = plain_quotes(body) if body is not None else None
@@ -220,6 +221,10 @@ class MemoryEntityStore:
             aspects=attached(held_fields, schema),
         )
         warnings = self._validate_or_raise(held)
+        if dry_run:
+            if id_ is None and schema.id.type == "number":
+                self._minted[type_] -= 1
+            return CreateOutcome(entity=held.entity(), warnings=warnings)
         self._held[str(ref)] = held
         return CreateOutcome(entity=held.entity(), warnings=warnings)
 
@@ -234,6 +239,7 @@ class MemoryEntityStore:
         if_version: str | None = None,
         force: bool = False,
         anchored: Mapping[str, Any] = {},
+        dry_run: bool = False,
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
         body = plain_quotes(body) if body is not None else None
@@ -244,7 +250,14 @@ class MemoryEntityStore:
         apply_patch(patched, specs, kinds, fields=self._links(ref.type, fields), add=self._links(ref.type, add), remove=remove)
         also = self._links(ref.type, anchored) if anchored else None
         return self._rewrite(
-            ref, held, fields=patched, body=held.body if body is None else body, if_version=if_version, force=force, also=also
+            ref,
+            held,
+            fields=patched,
+            body=held.body if body is None else body,
+            if_version=if_version,
+            force=force,
+            also=also,
+            dry_run=dry_run,
         )
 
     def _links(self, type_: str, fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -285,6 +298,7 @@ class MemoryEntityStore:
         if_version: str | None = None,
         force: bool = False,
         also: Mapping[str, Any] | None = None,
+        dry_run: bool = False,
     ) -> SaveOutcome:
         current = held.entity()
         candidate = _Held(
@@ -315,7 +329,8 @@ class MemoryEntityStore:
             candidate.fields = {**candidate.fields, **also}  # anchoring rides on a real change only
         candidate.updated = datetime.now(UTC)
         warnings = self._validate_or_raise(candidate, before=current)
-        self._held[str(ref)] = candidate
+        if not dry_run:
+            self._held[str(ref)] = candidate
         return SaveOutcome(entity=candidate.entity(), changed=True, warnings=warnings)
 
     def _check_version(self, ref: EntityURI, if_version: str | None, *, force: bool) -> None:

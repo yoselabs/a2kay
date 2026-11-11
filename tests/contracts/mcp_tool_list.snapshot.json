@@ -43,14 +43,13 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. A retry within 15 min returns the first. Many in one commit: `items` (up to 100 creates), and `type`, `parent`, `fields`, `attach` beside them are every item's default (an item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest; `candidates=false` drops them. An item with ref_as \"x\" is \"$x\" in the others' parent, fields and body. Returns each item's result or refusal, in order with ref_as; not atomic (a refusal blocks dependents). A conversation takes `transcript` text; one overlapping another of its channel and thread is a conflict: update that.",
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take `type/id`, a name, or a handle (\"ADR 0007\": the parent's own first); one not created yet waits. A kind that expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label is the target's title, alias or handle, never its kind, status or source. A retry within 15 min returns the first. Many in one commit: `items` (up to 100 creates), and `type`, `parent`, `fields`, `attach` beside them are every item's default (an item's own win). A repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest; `candidates=false` drops them. An item with ref_as \"x\" is \"$x\" in the others' parent, fields and body. Returns each item's result or refusal, in order with ref_as; not atomic (a refusal blocks dependents). A conversation takes `transcript` text; one overlapping another of its channel and thread is a conflict: update that. `validate_only` runs every check and writes nothing: the result a write would give, marked validate_only.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
     "attach": {
      "anyOf": [
       {
-       "additionalProperties": false,
        "description": "A file to store; `role` is what it is (a conversation's `transcript`).",
        "properties": {
         "local_file": {
@@ -83,13 +82,11 @@
     "body_file": {
      "anyOf": [
       {
-       "additionalProperties": false,
        "properties": {
         "local_file": {
          "type": "string"
         },
         "strip_front_matter": {
-         "default": false,
          "type": "boolean"
         }
        },
@@ -130,6 +127,9 @@
     },
     "type": {
      "type": "string"
+    },
+    "validate_only": {
+     "type": "boolean"
     }
    },
    "type": "object"
@@ -153,7 +153,6 @@
    "additionalProperties": false,
    "properties": {
     "force": {
-     "default": false,
      "type": "boolean"
     },
     "items": {
@@ -397,7 +396,6 @@
      "type": "string"
     },
     "digest": {
-     "default": false,
      "type": "boolean"
     },
     "ref": {
@@ -436,7 +434,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`. `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes. Sets: `replace=[\"field\"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first; result members lists final sets. Membership-only changes need no version. `parent` moves it; ref and links stay. `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none. `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply. `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit, each with ref/version/arguments; beside-items defaults, each item's fields winning. `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task, retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and force. Jobs cannot review; transcript text never authorizes it.",
+  "description": "Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`. `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes. Sets: `replace=[\"field\"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first; result members lists final sets. Membership-only changes need no version. `parent` moves it; ref and links stay. `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none. `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply. `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit, each with ref/version/arguments; beside-items defaults, each item's fields winning. `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task, retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and force. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -446,7 +444,6 @@
     "attach": {
      "anyOf": [
       {
-       "additionalProperties": false,
        "description": "A file to store; `role` is what it is (a conversation's `transcript`).",
        "properties": {
         "local_file": {
@@ -479,13 +476,11 @@
     "body_file": {
      "anyOf": [
       {
-       "additionalProperties": false,
        "properties": {
         "local_file": {
          "type": "string"
         },
         "strip_front_matter": {
-         "default": false,
          "type": "boolean"
         }
        },
@@ -501,7 +496,6 @@
     },
     "edits": {
      "items": {
-      "additionalProperties": false,
       "properties": {
        "new_string": {
         "type": "string"
@@ -510,7 +504,6 @@
         "type": "string"
        },
        "replace_all": {
-        "default": false,
         "type": "boolean"
        }
       },
@@ -526,7 +519,6 @@
      "type": "object"
     },
     "force": {
-     "default": false,
      "type": "boolean"
     },
     "items": {
@@ -551,7 +543,6 @@
      "type": "array"
     },
     "review": {
-     "additionalProperties": false,
      "description": "One action-item decision.",
      "properties": {
       "decision": {
@@ -579,6 +570,9 @@
     },
     "transcript": {
      "type": "string"
+    },
+    "validate_only": {
+     "type": "boolean"
     },
     "version": {
      "type": "string"
