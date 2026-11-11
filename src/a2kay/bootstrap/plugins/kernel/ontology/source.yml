@@ -25,6 +25,14 @@ fields:
   - name: fetched
     type: datetime
     required: false
+  # Who wrote it. `provided_by` is who handed it over (ADR 0081).
+  - name: author
+    type: set[link[person|org]]
+    required: false
+  # The language of its text, a BCP 47 tag (`de`, `pt-BR`).
+  - name: lang
+    type: string
+    required: false
   - name: provided_by
     type: link[person|org]
     required: false
