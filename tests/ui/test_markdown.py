@@ -7,22 +7,13 @@ no DOM: every source goes in one call, and the trees are written back as HTML-sh
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
 from html import escape
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-_UI = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "ui"
-_DRIVER = f"""
-import {{ tree }} from {json.dumps((_UI / "markdown.js").as_uri())};
-let raw = "";
-for await (const chunk of process.stdin) raw += chunk;
-process.stdout.write(JSON.stringify(JSON.parse(raw).map(tree)));
-"""
+from tests.ui._node import js_map
+
 _VOID = {"br", "hr", "input"}
 _LINK = 'rel="noopener noreferrer" target="_blank"'
 
@@ -79,12 +70,8 @@ def _html(node: Any) -> str:
 
 @pytest.fixture(scope="module")
 def pages() -> dict[str, str]:
-    node = shutil.which("node")
-    assert node, "node is pinned in mise.toml and the gate's dclint step needs it too"
-    cmd = [node, "--input-type=module", "-e", _DRIVER]
-    done = subprocess.run(cmd, input=json.dumps(list(CASES)), capture_output=True, text=True, check=False, timeout=60)
-    assert done.returncode == 0, done.stderr
-    return {src: "".join(_html(n) for n in tree) for src, tree in zip(CASES, json.loads(done.stdout), strict=True)}
+    trees = js_map("markdown.js", "m.tree(x)", list(CASES))
+    return {src: "".join(_html(n) for n in tree) for src, tree in zip(CASES, trees, strict=True)}
 
 
 @pytest.mark.parametrize("source", list(CASES), ids=lambda s: s.replace("\n", "\\n")[:40] or "empty")

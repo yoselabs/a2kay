@@ -3,23 +3,13 @@
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-_UI = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "ui"
-_NOW = "2026-11-11T12:00:00Z"
-_DRIVER = f"""
-import * as h from {json.dumps((_UI / "humanize.js").as_uri())};
-let raw = "";
-for await (const chunk of process.stdin) raw += chunk;
-process.stdout.write(JSON.stringify(JSON.parse(raw).map(([fn, ...args]) => h[fn](...args))));
-"""
+from tests.ui._node import js_map
 
+_NOW = "2026-11-11T12:00:00Z"
 # (function, arguments) -> what it says.
 CASES: list[tuple[list[Any], Any]] = [
     # Relative time: minutes and hours inside today, then days, weeks, months, years; the future mirrors the past.
@@ -80,13 +70,7 @@ CASES: list[tuple[list[Any], Any]] = [
 
 @pytest.fixture(scope="module")
 def answers() -> list[Any]:
-    node = shutil.which("node")
-    assert node, "node is pinned in mise.toml and the gate's dclint step needs it too"
-    cmd = [node, "--input-type=module", "-e", _DRIVER]
-    done = subprocess.run(cmd, input=json.dumps([c for c, _ in CASES]), capture_output=True, text=True, check=False, timeout=60)
-    assert done.returncode == 0, done.stderr
-    out: list[Any] = json.loads(done.stdout)
-    return out
+    return js_map("humanize.js", "m[x[0]](...x.slice(1))", [c for c, _ in CASES])
 
 
 @pytest.mark.parametrize("index", range(len(CASES)), ids=lambda i: " ".join(str(a) for a in CASES[i][0])[:60])

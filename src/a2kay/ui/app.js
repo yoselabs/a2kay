@@ -4,7 +4,8 @@
 import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { kindStyle } from "./kinds.js";
-import { ageFact, dueFact, labelOf, ownerFact, plan, shape } from "./panels.js";
+import { dueFact, labelOf, ownerFact, plan, shape } from "./panels.js";
+import { QUERY as TRIAGE_QUERY, queue } from "./triage.js";
 
 const view = document.getElementById("view");
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
@@ -192,6 +193,63 @@ async function showAsks() {
     page.append(el("div", { class: "ask" }, entityLink(ask.ref, ask.title), meta));
   }
   view.replaceChildren(page);
+}
+
+// The nav's count of what waits in triage: open action items. A missing count hides the badge.
+function setTriageCount(total) {
+  const badge = document.getElementById("triage-count");
+  if (!badge) return;
+  badge.textContent = total ? String(total) : "";
+  badge.hidden = !total;
+}
+async function refreshTriageCount() {
+  try { setTriageCount((await api("graph_query", { type: "action_item", where: TRIAGE_QUERY.where, limit: 0 })).total); } catch { setTriageCount(0); }
+}
+
+// Put text on the clipboard; the button says it did.
+function copyButton(text) {
+  const button = el("button", { class: "btn btn-sm", type: "button", title: "Copy a request to hand to your agent" }, "Copy for agent");
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = el("textarea", { class: "sr-only" }); area.value = text; document.body.append(area); area.select(); document.execCommand("copy"); area.remove();
+    }
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy for agent"; }, 1600);
+  });
+  return button;
+}
+
+const tile = (value, label, tone) => el("div", { class: `tile${tone ? ` tile-${tone}` : ""}` }, el("div", { class: "tile-n" }, String(value ?? "–")), el("div", { class: "tile-l" }, label));
+
+// The triage queue: what waits for a decision, oldest first. Overdue and mine come first; each call's items sit together.
+// View only (ADR 0078): to file or dismiss an item the owner hands the copied request to an agent.
+async function showTriage() {
+  const [page, calls] = await Promise.all([api("graph_query", TRIAGE_QUERY), api("graph_query", { type: "conversation", limit: 200 })]);
+  const q = queue(page, calls, nowIso());
+  setTriageCount(q.total);
+  const root = el("section", {}, el("h2", {}, "Triage", el("span", { class: "count" }, String(q.total))));
+  if (!q.counts.total) {
+    root.append(el("p", { class: "empty" }, "Nothing waits. Every action item is filed or done."));
+    view.replaceChildren(root);
+    return;
+  }
+  root.append(el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.counts.mine, "mine"), tile(q.counts.others, "waiting on others"), tile(q.oldest, "longest wait")));
+  for (const section of q.sections) {
+    root.append(el("h3", { class: "sect" }, section.title));
+    for (const group of section.groups) {
+      const list = el("ul", { class: "rows" });
+      for (const row of group.rows) {
+        list.append(el("li", {}, el("div", { class: "row-main" }, el("span", {}, row.title), copyButton(row.copy)), factsEl(row.facts)));
+      }
+      const head = el("h3", {}, entityLink(group.call.ref, group.call.title));
+      if (group.call.when) head.append(el("span", { class: "fact" }, timeEl(group.call.when)));
+      root.append(el("div", { class: "call" }, head, list));
+    }
+  }
+  if (q.total > q.counts.total) root.append(el("p", { class: "empty" }, `Showing the ${q.counts.total} oldest of ${q.total}.`));
+  view.replaceChildren(root);
 }
 
 // Action items of calls on a timeline: day headings by the call's date, newest first, then the call, then its lines.
@@ -443,6 +501,7 @@ async function route() {
   const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   try {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
+    else if (hash === "triage") await showTriage();
     else if (hash === "asks") await showAsks();
     else if (hash === "board") await showBoard();
     else if (hash === "actions" || hash.startsWith("actions/")) await showActions(hash.slice(8));
@@ -465,3 +524,4 @@ document.getElementById("search").addEventListener("submit", (event) => {
 window.addEventListener("hashchange", () => { markHere(); route(); });
 route();
 buildSidebar();
+refreshTriageCount();
