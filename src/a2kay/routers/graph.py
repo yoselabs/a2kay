@@ -38,6 +38,7 @@ from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import EntityNames, content_findings, short_ref
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
+from a2kay.services.gaps import gap_findings
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.jobs.manifest import discover_all as discover_jobs
@@ -611,7 +612,7 @@ class GraphRouter(verb.Router):
         # The cross-entity content rules (content-homes D3, ADR 0052): over the same entities.
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
-            for f in content_findings(read, schemas)
+            for f in (*content_findings(read, schemas), *gap_findings(read, schemas))
         )
         summary = {"broken_ref": len(report.broken_refs)}
         for row in rows:

@@ -160,6 +160,10 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "circular_evidence": "warn",
     # A body or text field naming a file on the writer's machine outside the vault (a2kay-ba8o.22): advice, never a refusal.
     "local_path_outside_vault": "warn",
+    # The doctor's structural gap check (a2kay-g0wf.2): places to look, counted as work-down, never a refusal.
+    "gap_unsupported": "info",
+    "gap_stale_evidence": "info",
+    "gap_conflict": "info",
     # A call or meeting without the chat it was in (ADR 0065): a thread is optional for it, so the old ones are a counted
     # work-down list, as is a thread written `unknown` (ADR 0072). A chat or an email without one is `required_field`.
     "thread_missing": "info",
