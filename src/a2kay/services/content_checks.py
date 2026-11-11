@@ -473,6 +473,34 @@ def _label_finding(target: Entity, label: str, where: str, names: NameIndex, sch
     return [Finding("link_label_mismatch", reason, field=where, facts={"target": ref, "label": label, "names": known})]
 
 
+def stranded_labels(
+    target: Entity, dropped: Collection[str], sources: Iterable[Entity], schemas: Mapping[str, EntityType]
+) -> list[Finding]:
+    """``link_label_mismatch`` findings for the links in ``sources`` that are labelled with an alias ``target`` is
+    dropping: after the write each would be a label the target no longer answers to (a2kay-6x01.29). ``target`` is
+    the entity as it will be, ``dropped`` the aliases it loses."""
+    ref = short_ref(target)
+    gone = {resolution_key(a) for a in dropped}
+    schema = schemas.get(target.type)
+    keys = name_keys(target, schema)
+    out: list[Finding] = []
+    for source in sources:
+        if short_ref(source) == ref:
+            continue
+        for anchor, label, where in _anchored_links(source, schemas.get(source.type)):
+            if anchor != ref or resolution_key(label) not in gone or resolution_key(label) in keys:
+                continue
+            if _shares_a_name_word(label, (*names_of(target, schema), target.id)):
+                continue
+            reason = (
+                f"{short_ref(source)} {where}: [[{ref}|{label}]] is labelled with {label!r}, an alias this update removes from {ref}. "
+                f"Relabel that link with one of {ref}'s names, or keep {label!r} in its aliases"
+            )
+            facts = {"target": ref, "label": label, "used_by": short_ref(source), "in": where}
+            out.append(Finding("link_label_mismatch", reason, field="aliases", facts=facts))
+    return out
+
+
 def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, str, str]]:
     """``(where, key, "empty" | "different")`` for each key in ``extra`` that is a declared field of the kind holding something else."""
     declared = {f.name for f in schema.fields} - {"extra"}
