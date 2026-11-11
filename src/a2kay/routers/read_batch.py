@@ -30,6 +30,11 @@ REPLY_BYTES = 200_000
 
 #: What an item takes, said where a nested `options` is refused (ADR 0074: flat, beside the ref).
 ITEM_KEYS_HINT = "an item is flat: {ref, section, aspect, digest, sensitive}, not {ref, options: {...}}"
+#: What to do instead of a `fields` on a read, which has none (only `find` does; a2kay-ba8o.51).
+TRIM_ADVICE = (
+    "; read has no `fields`: trim with digest=true (outline, no body), section=<id> (one part) or aspect=<name> "
+    "(a plugin's fields alone); to change part of a body, update takes `edits`"
+)
 
 
 class _ReadItem(BaseModel):
@@ -55,7 +60,7 @@ def plan(refs: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
     try:
         _ReadItem.model_validate(defaults)
     except ValidationError as exc:
-        refusal = invalid("", exc)
+        refusal = invalid("", exc, _ReadItem, TRIM_ADVICE if "fields" in defaults else "")
         raise refusal from exc
     return [_each(i, raw, defaults) for i, raw in enumerate(refs)]
 
@@ -67,7 +72,7 @@ def _each(index: int, raw: object, shared: Mapping[str, Any]) -> Each:
     try:
         item = _ReadItem.model_validate({**shared, **cast("Mapping[str, Any]", item_)})
     except ValidationError as exc:
-        refusal = invalid(f"refs[{index}]", exc)
+        refusal = invalid(f"refs[{index}]", exc, _ReadItem, TRIM_ADVICE if "fields" in item_ else "")
         if "options" in item_:
             refusal = InvalidArgumentError(str(refusal), hint=ITEM_KEYS_HINT, details=refusal.details)
         return Each(index, refusal=refusal)
@@ -77,4 +82,4 @@ def _each(index: int, raw: object, shared: Mapping[str, Any]) -> Each:
     return Each(index, args={name: getattr(item, name) for name in item.model_fields_set})
 
 
-__all__ = ["ITEM_KEYS_HINT", "MAX_REFS", "REPLY_BYTES", "plan"]
+__all__ = ["ITEM_KEYS_HINT", "MAX_REFS", "REPLY_BYTES", "TRIM_ADVICE", "plan"]
