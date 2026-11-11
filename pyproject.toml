@@ -288,7 +288,8 @@ pyrefly-includes-omitted = []
 # `secrets` is the gitleaks scan of the history (a gate step): a2kay is written to be published, so no
 # secret may sit in any commit; the shelf's preset justfile has no such recipe.
 # `install-owner` installs the owner's uv tool at the versions uv.lock pins (a2kay-spf5); the shelf has no tool to install.
-recipes-extra = ["archlint", "app", "secrets", "change-report", "clean", "compose-check", "coverage-floor", "dev", "eval", "eval-filing", "fixture-vault", "install-owner", "lineage", "prune", "test-fast", "test-slow"]
+# `ui-css` compiles the owner web UI's stylesheet with Tailwind (ADR 0078 item 6); the shelf has no web UI.
+recipes-extra = ["archlint", "app", "secrets", "change-report", "clean", "compose-check", "coverage-floor", "dev", "eval", "eval-filing", "fixture-vault", "install-owner", "lineage", "prune", "test-fast", "test-slow", "ui-css"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 # `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to
@@ -816,7 +817,7 @@ forbidden_modules = ["evals", "tests"]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
 # The stopword list is data:
 # `cant`, `thats` are the tokens a query drops, apostrophes already stripped.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,.prune,.lineage,src/a2kay/services/search/stopwords_en.txt,src/a2kay/ui/markdown-it.js"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,.prune,.lineage,src/a2kay/services/search/stopwords_en.txt,src/a2kay/ui/markdown-it.js,src/a2kay/ui/style.css"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
 # codespell prefers `unparsable`.

@@ -53,7 +53,7 @@ and newly added entities.
    built as text nodes, never as HTML. A framework is revisited only if a view needs one. One exception (2026-11-11):
    a library that does a job the UI must not hand-roll may be vendored as a single pinned file, built once from its
    release with the recipe in the file's header, and used only so the page still builds text nodes. The first is
-   `markdown-it` (its tokens, never its HTML output) for the Markdown of a body.
+   `markdown-it` (its tokens, never its HTML output) for the Markdown of a body. The stylesheet is compiled by Tailwind (2026-11-11, the owner's choice): `just ui-css` runs Tailwind (npm, pinned exactly in `package.json`, node pinned in `mise.toml`) over `ui/tailwind.css` and writes `ui/style.css`, which is committed, so the server still serves plain files and a test fails when the committed file is stale.
 7. **The UI and its API carry no authentication.** The owner decided (2026-11-10) that the UI asks for no token and
    the API does no Host or Origin check. Both are read-only. Who may reach them is the deployment's call: run a2kay
    on a local address, or behind the operator's own reverse proxy (nginx, Traefik), which protects it. Securing the
@@ -62,3 +62,4 @@ and newly added entities.
 ## History
 - 2026-11-09 — decided by the owner in a grill: own light web UI, served by the server, read-only first, owner only and local, Obsidian compatible but not bundled.
 - 2026-11-11 — item 6: the owner allowed a vendored library for Markdown (hand-rolling it was an option, not a requirement); the page still builds text nodes from tokens. The views to build next are the epic `a2kay-d824`.
+- 2026-11-11 — item 6: the owner chose Tailwind for the look (Pico was a close second and may replace it once the UI settles); a compile step for CSS only, output committed.
