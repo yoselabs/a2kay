@@ -43,6 +43,29 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
     assert any("decision" in e["source_uri"] or "timeline" in e["source_uri"] for e in contained)
 
 
+def test_a_walk_names_every_node_it_reaches(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    run(entity.create(type_="decision", fields=decider(entity), id_="0001", parent="project/136", title="Pick the pier", body="Notes.\n"))
+    walked = run(graph.walk(type_="project", id_="136"))
+    assert walked.titles["kay://entity/project/136"] == "Harbour survey"
+    assert set(walked.titles) == set(walked.nodes)
+    assert not walked.truncated
+
+
+def test_a_walk_stops_at_its_limit_and_says_so(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    for n in range(1, 4):
+        run(
+            entity.create(type_="decision", fields=decider(entity), id_=f"000{n}", parent="project/136", title=f"Pier {n}", body="Notes.\n")
+        )
+    walked = run(graph.walk(type_="project", id_="136", limit=2))
+    assert len(walked.nodes) == 2
+    assert walked.truncated
+    assert {edge.source_uri for edge in walked.edges} | {edge.target_uri for edge in walked.edges} <= set(walked.nodes)
+
+
 def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
