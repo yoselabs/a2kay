@@ -76,6 +76,12 @@ def plan(queries: Sequence[object], defaults: Mapping[str, Any]) -> list[Ask]:
     return [_ask(i, raw, defaults) for i, raw in enumerate(queries)]
 
 
+def _selects(question: _Question) -> bool:
+    """Whether a question with no text names what to list: a kind, a parent, a link side or a field predicate."""
+    chosen = (question.type_, question.parent, question.backlinks_of, question.outgoing_of, question.where)
+    return any(not is_empty(value) for value in chosen)
+
+
 def _ask(index: int, raw: object, shared: Mapping[str, Any]) -> Ask:
     if isinstance(raw, str):
         raw = {"text": raw}
@@ -86,8 +92,14 @@ def _ask(index: int, raw: object, shared: Mapping[str, Any]) -> Ask:
         question = _Question.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
     except ValidationError as exc:
         return Ask(index, refusal=invalid(f"queries[{index}]", exc, _Question))
-    if question.text is None or is_empty(question.text):
+    if "text" in question.model_fields_set and (question.text is None or is_empty(question.text)):
         msg = f"invalid_argument: queries[{index}] has no text; a question is words to look for"
+        return Ask(index, refusal=InvalidArgumentError(msg, details={"argument": f"queries[{index}].text"}))
+    if "text" not in question.model_fields_set and not _selects(question):
+        msg = (
+            f"invalid_argument: queries[{index}] has no text and no filter; a question is words to look for, "
+            f"or a filter to list by (type, parent, backlinks_of, outgoing_of, where); a bare listing is find(type=...)"
+        )
         return Ask(index, refusal=InvalidArgumentError(msg, details={"argument": f"queries[{index}].text"}))
     args = {name: getattr(question, name) for name in question.model_fields_set}
     # An explicit `rows: null` is no choice: compact, as when a question says nothing.
