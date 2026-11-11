@@ -52,6 +52,7 @@ _DEMOTED = {
     "search_search",
     "meta_suggest_profile",
     "ontology_list_types",
+    "ontology_ui",
     "ontology_describe",
     "ontology_register",
     "ontology_update",
@@ -73,6 +74,7 @@ _SPOKE_CALLABLE = {
     "graph_validate_vault",
     "search_search",
     "ontology_list_types",
+    "ontology_ui",
     "graph_contains",
     "graph_contained_in",
 }

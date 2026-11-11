@@ -18,11 +18,12 @@ from pydantic import Field
 
 from a2kay.core import constitution
 from a2kay.core.entity import SERVER_OWNED, Entity
-from a2kay.core.meta_schema import validate_type_definition
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
-from a2kay.core.schema import EntityType, children_of
+from a2kay.core.field_types import type_family
+from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.schema import EntityType, FieldSpec, InlineKind, children_of
 from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -38,6 +39,10 @@ from a2kay.wire.models import (
     TypeDescription,
     TypeSummary,
     TypeValidation,
+    UiField,
+    UiIncoming,
+    UiKind,
+    UiModel,
 )
 
 if TYPE_CHECKING:
@@ -81,6 +86,63 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
     )
 
 
+def _ui_field(spec: FieldSpec) -> UiField:
+    """A field as the UI draws it: the kind of value (a list or set noted apart), where a link points, the enum and its classes."""
+    family = type_family(spec.type)
+    many = family.startswith(("list[", "set["))
+    base = family.removesuffix("]").split("[", 1)[1] if many else family
+    kinds = spec.link_kinds
+    link_to = (sorted(kinds) if kinds is not None else []) if spec.link_target is not None else None
+    return UiField(
+        name=spec.name,
+        type=base,
+        many=many,
+        link_to=link_to,
+        enum=list(spec.allowed_values) if spec.allowed_values else None,
+        classes={k: list(v) for k, v in spec.classes.items()} if spec.classes else None,
+        required=spec.required,
+    )
+
+
+def _ui_fields(schema: EntityType | InlineKind) -> list[FieldSpec]:
+    """The fields a page shows: the same set ``describe`` lists (no aspect, derived or escape field)."""
+    return [f for f in schema.fields if not f.aspects and not f.derived and f.name not in ESCAPE_FIELDS]
+
+
+def _ui_model(schemas: Iterable[EntityType], inline: Iterable[InlineKind] = ()) -> UiModel:
+    """The whole ontology for the web UI: each kind, and for each the fields of other kinds that link to it.
+
+    An inline kind (an action item) is listed too, flagged: it has fields to find and show but no page.
+    A projection to a different contract for a different reader, not a codec (ADR 0082)."""
+    kinds = sorted(schemas, key=lambda s: s.name)
+    inlines = sorted(inline, key=lambda s: s.name)
+    incoming: dict[str, list[UiIncoming]] = {s.name: [] for s in (*kinds, *inlines)}
+    for schema in (*kinds, *inlines):
+        for spec in _ui_fields(schema):
+            for target in sorted(spec.link_kinds or ()):
+                if target in incoming:
+                    incoming[target].append(UiIncoming(kind=schema.name, field=spec.name))
+    listed = [
+        UiKind(
+            name=s.name,
+            group=s.group,
+            shape=s.shape,
+            parents=list(s.parents),
+            children=children_of(s.name, kinds),
+            time=list(s.time_fields),
+            summary=list(s.summary),
+            fields=[_ui_field(f) for f in _ui_fields(s)],
+            incoming=incoming[s.name],
+        )
+        for s in kinds
+    ]
+    listed += [
+        UiKind(name=i.name, storage="inline", shape="leaf", fields=[_ui_field(f) for f in _ui_fields(i)], incoming=incoming[i.name])
+        for i in inlines
+    ]
+    return UiModel(kinds=listed)
+
+
 # Ontology CRUD is CLI-only on the MCP surface (lean-mcp-surface D-4): `intro`
 # exposes the ontology to agents; register/update-type redesign is deferred. The
 # methods + behavior stay for operators.
@@ -119,6 +181,13 @@ class OntologyRouter(verb.Router):
     async def list_types(self) -> list[TypeSummary]:
         """List the vault's registered kinds, each with the file pattern its entities live under."""
         return [TypeSummary(name=s.name, file_pattern=s.file_pattern, shape=s.shape) for s in self._store.schemas.values()]
+
+    @verb.read(surfaces=_CLI_API)
+    @audited("ontology.ui")
+    async def ui(self) -> UiModel:
+        """Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
+        fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082)."""
+        return _ui_model(self._store.schemas.values(), self._store.inline_kinds.values())
 
     @verb.read(surfaces=_CLI)
     @audited("ontology.describe")
@@ -282,6 +351,7 @@ class OntologyRouter(verb.Router):
 
     tools = (
         list_types,
+        ui,
         describe,
         register,
         update,

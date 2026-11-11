@@ -185,6 +185,12 @@ value; `type_` as a Python param) and from the [meta-schema](#meta-schema) (the 
 validates a type *definition*). These three — `EntityType` / `type` / `meta_schema` — are a deliberate
 three-way distinction, never a synonym set.
 
+### UI model
+The ontology **as the owner's web UI reads it** (ADR 0082): every kind with its fields, where each link points, its time and
+summary fields, the kinds that may live under it, and the fields of other kinds that link to it. Read with the `api`-only
+verb `ontology_ui` (never MCP); code: `UiModel`, `UiKind`, `UiField`. A projection for one reader, not an
+[EntityType](#entitytype) and not `describe`. The UI draws every kind from it, so no UI script names a kind.
+
 ### Field
 A typed frontmatter slot declared on an [EntityType](#entitytype). Canonical: **field** (never
 "attribute" or "property" as a domain term). Code: `FieldSpec`, `FieldDescription`.
