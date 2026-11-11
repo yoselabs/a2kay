@@ -4,7 +4,7 @@
 import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { look } from "./look.js";
-import { dueFact, labelOf, ownerFact, plan, shape } from "./panels.js";
+import { dueFact, fieldLayout, labelOf, ownerFact, plan, shape } from "./panels.js";
 import { QUERY as TRIAGE_QUERY, queue } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -62,7 +62,7 @@ const personName = (name) => (name === "me" ? "Me" : name === "others" ? "Others
 
 // One small thing said about a row (panels.js `facts`): who, when due, how long it has waited.
 function factEl(f) {
-  const body = f.icon === "person" ? [avatar(f.text), personName(f.text)] : [el("span", { class: "ico" }, f.icon === "due" ? "📅" : f.icon === "age" ? "⏳" : "🕒"), f.text];
+  const body = f.icon === "person" ? [avatar(f.text), personName(f.text)] : f.icon === "text" ? [f.text] : [el("span", { class: "ico" }, f.icon === "due" ? "📅" : f.icon === "age" ? "⏳" : "🕒"), f.text];
   return el("span", { class: `fact${f.tone ? ` fact-${f.tone}` : ""}`, ...(f.title ? { title: f.title } : {}) }, ...body);
 }
 const factsEl = (facts) => el("div", { class: "facts" }, ...facts.map(factEl));
@@ -116,18 +116,25 @@ function panelRow(row) {
 }
 
 // The related panels fill in as their questions are answered; an empty one stays out of the page.
-function fillPanels(rail, entity, article, covered) {
+function fillPanels(rail, entity, article) {
   const today = nowIso();
-  const panels = plan(entity);
+  const panels = plan(entity, model);
   const slots = panels.map(() => rail.appendChild(el("div", { class: "contents" })));
-  const fields = Object.entries(entity.fields || {}).filter(([k]) => !covered.has(k));
-  if (fields.length) {
+  const blocks = fieldLayout(entity, model);
+  if (blocks.length) {
     const list = el("dl");
-    fields.forEach(([k, v]) => {
-      const view_ = fieldView(k, v, nowIso());
-      list.append(el("dt", {}, view_.label), el("dd", {}, view_.kind === "raw" ? renderValue(v) : view_.kind === "time" ? timeEl(v) : view_.text));
+    const one = ({ name, value }) => fieldView(name, value, nowIso());
+    const drawn = (v, value) => (v.kind === "raw" ? renderValue(value) : v.kind === "time" ? timeEl(value) : v.text);
+    blocks.forEach((b) => {
+      if (b.group) {
+        const facts = b.group.map((e) => { const v = one(e); return el("span", { class: "fact" }, `${v.label} `, drawn(v, e.value)); });
+        list.append(el("dt", {}), el("dd", {}, el("div", { class: "facts" }, ...facts)));
+      } else {
+        const v = one(b);
+        list.append(el("dt", {}, v.label), el("dd", {}, drawn(v, b.value)));
+      }
     });
-    const at = panels.findIndex((p) => p.title === "Links" || p.title === "Linked from");
+    const at = panels.findIndex((p) => p.key === "links" || p.key === "linked_from");
     slots[at].before(panel("Fields", list));
   }
   panels.forEach(async (p, i) => {
@@ -159,9 +166,7 @@ async function showEntity(ref) {
   const rail = el("aside", { class: "rail" });
   const article = el("article", { class: "entity" }, mainCol, rail);
   view.replaceChildren(article);
-  // Fields that a panel already lists as links are left out of Fields.
-  const covered = new Set(plan(entity).flatMap((p) => p.edges || (p.edge ? [p.edge] : [])));
-  fillPanels(rail, entity, article, covered);
+  fillPanels(rail, entity, article);
 }
 
 function rows(entries) {
