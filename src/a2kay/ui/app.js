@@ -2,7 +2,7 @@
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
 import { toDom } from "./markdown.js";
-import { ago, fieldView, utc } from "./humanize.js";
+import { ago, fieldView, parts, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
@@ -95,7 +95,9 @@ function renderValue(value) {
   if (typeof value === "object") {
     if ("ref" in value && value.ref) return entityLink(value.ref, value.title);
     if ("ref" in value) return document.createTextNode(value.title || "");
-    return document.createTextNode(JSON.stringify(value));
+    const nested = el("dl", { class: "nested" });
+    for (const part of parts(value)) nested.append(el("dt", {}, part.label), el("dd", {}, renderValue(part.value)));
+    return nested;
   }
   return document.createTextNode(String(value));
 }
@@ -659,6 +661,7 @@ async function route() {
     else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
     else showHome();
   } catch (error) {
+    console.error(error); // the page says it in words; the console keeps the stack
     view.replaceChildren(el("p", { class: "error" }, error.message));
   }
 }

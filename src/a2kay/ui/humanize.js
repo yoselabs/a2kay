@@ -72,6 +72,13 @@ export function label(name, field) {
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
+/** The labelled parts of a nested object value (`[{label, value}]`, one per key); null for anything that is not a plain object
+ * (a list, a scalar, or a `{ref, title}` link, which the page draws as a link). */
+export function parts(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || "ref" in value) return null;
+  return Object.entries(value).map(([key, v]) => ({ label: label(key), value: v }));
+}
+
 /** A field of an entity as the page shows it, by its type and `format` hint in the ontology model (`field`, the
  * `ontology_ui` field; absent for a key the kind does not declare): {label, text, kind, title?}. `kind` is "time",
  * "duration", "chip" (an enum with lifecycle classes; `tone` "done" for a finished value), "text", or "raw", left to the
