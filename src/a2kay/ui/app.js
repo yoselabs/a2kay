@@ -5,7 +5,7 @@ import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { dueFact, fieldLayout, labelOf, ownerFact, plan, shape } from "./panels.js";
-import { QUERY as TRIAGE_QUERY, queue } from "./triage.js";
+import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
@@ -217,8 +217,12 @@ function setTriageCount(total) {
   badge.textContent = total ? String(total) : "";
   badge.hidden = !total;
 }
+// Every queue the ontology declares, one question each.
+async function askQueues(args = {}) {
+  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await api("graph_query", { ...q.query, ...args }) })));
+}
 async function refreshTriageCount() {
-  try { setTriageCount((await api("graph_query", { type: "action_item", where: TRIAGE_QUERY.where, limit: 0 })).total); } catch { setTriageCount(0); }
+  try { setTriageCount((await askQueues({ limit: 0 })).reduce((sum, { page }) => sum + (page.total ?? 0), 0)); } catch { setTriageCount(0); }
 }
 
 // Put text on the clipboard; the button says it did.
@@ -238,30 +242,38 @@ function copyButton(text) {
 
 const tile = (value, label, tone) => el("div", { class: `tile${tone ? ` tile-${tone}` : ""}` }, el("div", { class: "tile-n" }, String(value ?? "–")), el("div", { class: "tile-l" }, label));
 
-// The triage queue: what waits for a decision, oldest first. Overdue and mine come first; each call's items sit together.
+// Titles of where the waiting items came from (a call, a note...), by the kind each origin ref names.
+async function originTitles(sources) {
+  const kinds = new Set(sources.flatMap(({ page }) => (page.items || []).map((i) => i.derived_from).filter(Boolean).map((r) => r.split("/")[0])));
+  const titles = {};
+  for (const kind of kinds) for (const row of (await api("graph_query", { type: kind, limit: 200 })).items || []) titles[row.ref] = row.title;
+  return titles;
+}
+
+// One waiting item: its words, where it came from, the facts under it and a button to hand it to an agent.
+function card(c) {
+  const head = el("div", { class: "row-main" }, c.to ? entityLink(c.to, c.title) : el("span", {}, c.title), copyButton(c.copy));
+  const from = c.origin ? el("div", { class: "facts" }, el("span", { class: "fact" }, "from ", entityLink(c.origin.ref, c.origin.title))) : "";
+  return el("li", { class: `card${c.tone === "late" ? " ring-red-400 dark:ring-red-500" : ""}` }, head, from, factsEl(c.facts));
+}
+
+// Triage: everything the ontology says waits for the owner, in lanes by how long it has waited, oldest lane first.
 // View only (ADR 0078): to file or dismiss an item the owner hands the copied request to an agent.
 async function showTriage() {
-  const [page, calls] = await Promise.all([api("graph_query", TRIAGE_QUERY), api("graph_query", { type: "conversation", limit: 200 })]);
-  const q = queue(page, calls, nowIso());
+  const sources = await askQueues();
+  const q = queue(sources, await originTitles(sources), nowIso());
   setTriageCount(q.total);
   const root = el("section", {}, el("h2", {}, "Triage", el("span", { class: "count" }, String(q.total))));
   if (!q.counts.total) {
-    root.append(el("p", { class: "empty" }, "Nothing waits. Every action item is filed or done."));
+    root.append(el("p", { class: "empty" }, "Nothing waits."));
     view.replaceChildren(root);
     return;
   }
   root.append(el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.counts.mine, "mine"), tile(q.counts.others, "waiting on others"), tile(q.oldest, "longest wait")));
-  for (const section of q.sections) {
-    root.append(el("h3", { class: "sect" }, section.title));
-    for (const group of section.groups) {
-      const list = el("ul", { class: "rows" });
-      for (const row of group.rows) {
-        list.append(el("li", {}, el("div", { class: "row-main" }, el("span", {}, row.title), copyButton(row.copy)), factsEl(row.facts)));
-      }
-      const head = el("h3", {}, entityLink(group.call.ref, group.call.title));
-      if (group.call.when) head.append(el("span", { class: "fact" }, timeEl(group.call.when)));
-      root.append(el("div", { class: "call" }, head, list));
-    }
+  for (const lane of q.lanes) {
+    const list = el("ul", { class: "m-0 list-none p-0" });
+    lane.cards.forEach((c) => list.append(card(c)));
+    root.append(el("h3", { class: "sect" }, lane.title, el("span", { class: "count" }, String(lane.cards.length))), list);
   }
   if (q.total > q.counts.total) root.append(el("p", { class: "empty" }, `Showing the ${q.counts.total} oldest of ${q.total}.`));
   view.replaceChildren(root);

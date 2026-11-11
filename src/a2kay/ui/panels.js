@@ -19,7 +19,7 @@ const PAGE = 10;
 
 // What a row of a kind needs to be drawn, read once from the model: its status field and classes, the queue hint's
 // owner and due fields, the scalar summary fields. Data, so `shape` stays pure and the panel carries it.
-function rowSpec(def) {
+export function rowSpec(def) {
   const field = (name) => def.fields.find((f) => f.name === name);
   const queue = def.ui?.queue || null;
   const status = field(queue?.status) || def.fields.find((f) => f.classes && Object.keys(f.classes).length);
@@ -100,21 +100,10 @@ function lateFact(due, waiting, now) {
 }
 export const ageFact = (when, now) => ({ icon: "age", text: `${span(daysBetween(when, now))} old`, title: utc(when) });
 
-// An action item: its text, who owes it, when it is due, and how long it has waited while open.
-export function itemRow(item, now, entity) {
-  const f = item.fields || {};
-  const open = f.status === "open";
-  const facts = [f.owed_by && ownerFact(f.owed_by), f.due && dueFact(f.due, f.status, now), open && item.when && ageFact(item.when, now)].filter(Boolean);
-  const late = facts.some((x) => x.tone === "late");
-  // An action item has no page of its own: it links to its call, unless this is that call.
-  const to = item.derived_from && item.derived_from !== entity.ref ? item.derived_from : null;
-  return { ref: item.ref, to, title: f.text || item.title, facts, chip: f.status || "", ...(late ? { tone: "late" } : {}) };
-}
-
 const kindRow = (r) => ({ ref: r.ref, kind: kindOf(r.ref), title: r.title, chip: labelOf(kindOf(r.ref)) });
 
 // A row of any kind, by its spec: the status as a chip (toned by its class), the queue's owner and due, the summary.
-function rowOf(spec) {
+export function rowOf(spec) {
   return (r, now, entity) => {
     const f = r.fields || {};
     const q = spec.queue;
@@ -133,7 +122,7 @@ function rowOf(spec) {
     // An inline kind has no page of its own: it links to its owner, unless this is that owner.
     const to = spec.inline ? (r.derived_from && r.derived_from !== entity.ref ? r.derived_from : null) : r.ref;
     const tone = late ? "late" : done ? "done" : "";
-    return { ref: r.ref, to, title: (spec.inline && f.text) || r.title, facts, chip: status || "", ...(tone ? { tone } : {}) };
+    return { ref: r.ref, to, title: r.title, facts, chip: status || "", ...(tone ? { tone } : {}) };
   };
 }
 
