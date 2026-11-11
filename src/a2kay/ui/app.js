@@ -5,6 +5,7 @@ import { toDom } from "./markdown.js";
 import { ago, fieldView, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
+import { graph, pick, settle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { queue, queues } from "./triage.js";
 
@@ -117,11 +118,89 @@ function panelRow(row) {
   return li;
 }
 
+// Canvas colours for the tone names `look` hands out (a canvas cannot use the `.tone-*` classes).
+const TONE_FILL = { sky: "#0ea5e9", violet: "#8b5cf6", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", slate: "#64748b" };
+
+// The local graph: one entity's neighbourhood, asked for when the owner opens it (a page never pays for it unasked).
+function graphPanel(ref) {
+  const [type, ...rest] = ref.split("/");
+  const body = el("div", { class: "graph" });
+  const open = el("button", { class: "btn btn-sm", type: "button" }, "Show graph");
+  body.append(open);
+  const hidden = { kinds: new Set(), edges: new Set() };
+  let steps = 1;
+  let positions = {};
+  let shown = null;
+  const canvas = el("canvas", { class: "graph-canvas", height: "300", "aria-label": "Graph of what this entity links to" });
+  const controls = el("div", { class: "graph-controls" });
+  const note = el("p", { class: "empty" });
+  let whole = null;
+
+  const draw = () => {
+    const ctx = canvas.getContext("2d");
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = dark ? "#334155" : "#cbd5e1";
+    for (const e of shown.edges) {
+      const a = positions[e.from];
+      const b = positions[e.to];
+      if (!a || !b) continue;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    ctx.font = "11px system-ui, sans-serif";
+    for (const n of shown.nodes) {
+      const [x, y] = positions[n.uri];
+      ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
+      ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
+      if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
+      if (n.center || n.degree > 2) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(n.title.slice(0, 24), x + n.radius + 3, y + 4); }
+    }
+  };
+  const relayout = () => {
+    shown = visible(whole, { kinds: [...hidden.kinds], edges: [...hidden.edges] });
+    canvas.width = Math.max(240, body.clientWidth || 320);
+    positions = settle(shown, { width: canvas.width, height: canvas.height }, 200);
+    draw();
+  };
+  const toggle = (set, name, label) => {
+    const box = el("input", { type: "checkbox", checked: "" });
+    box.addEventListener("change", () => { if (box.checked) set.delete(name); else set.add(name); relayout(); });
+    return el("label", { class: "graph-filter" }, box, ` ${label}`);
+  };
+  const load = async () => {
+    open.disabled = true;
+    try {
+      const walk = await api("graph_walk", { type, id: rest.join("/"), steps });
+      whole = graph(walk, ref);
+      controls.replaceChildren(
+        ...whole.kinds.map((k) => toggle(hidden.kinds, k, k)),
+        ...whole.edgeTypes.map((t) => toggle(hidden.edges, t, t)),
+      );
+      note.textContent = whole.truncated ? `Showing the first ${whole.nodes.length} entities; there are more.` : whole.nodes.length < 2 ? "Nothing links here yet." : "";
+      relayout();
+    } catch (error) {
+      note.textContent = error.message;
+    }
+    open.disabled = false;
+  };
+  const hops = el("button", { class: "btn btn-sm", type: "button" }, "2 hops");
+  hops.addEventListener("click", async () => { steps = steps === 1 ? 2 : 1; hops.textContent = steps === 1 ? "2 hops" : "1 hop"; await load(); });
+  canvas.addEventListener("click", (event) => {
+    const box = canvas.getBoundingClientRect();
+    const hit = shown && pick(shown, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
+    if (hit) location.hash = `#/e/${refOfUri(hit)}`;
+  });
+  open.addEventListener("click", async () => { open.hidden = true; body.append(canvas, controls, el("div", {}, hops), note); await load(); });
+  return panel("Graph", body);
+}
+
 // The related panels fill in as their questions are answered; an empty one stays out of the page.
 function fillPanels(rail, entity, article) {
   const today = nowIso();
   const panels = plan(entity, model);
   const slots = panels.map(() => rail.appendChild(el("div", { class: "contents" })));
+  rail.append(graphPanel(entity.ref));
   const blocks = fieldLayout(entity, model);
   const fieldsOfKind = new Map((model.get(entity.ref.split("/")[0])?.fields || []).map((f) => [f.name, f]));
   if (blocks.length) {

@@ -258,17 +258,19 @@ class GraphRouter(verb.Router):
         id_: Annotated[str, Field(alias="id")],
         steps: int = 1,
         edge_filter: list[str] | None = None,
+        limit: int = 300,
     ) -> WalkResult:
         """Walk the link graph from one entity, both directions, up to `steps` hops.
 
         `edge_filter` keeps only those edge types. Returns the entities reached and the edges walked; a
-        withheld entity is not reached.
+        withheld entity is not reached. At most `limit` entities are reached; `truncated` says more were met.
         """
         start = str(kay_uri.ref(type_, id_))
         visibility = base_visibility(current_call())
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
         frontier = [start]
+        truncated = False
         for _ in range(max(1, steps)):
             next_frontier: list[str] = []
             for node_uri in frontier:
@@ -278,6 +280,9 @@ class GraphRouter(verb.Router):
                     neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
                     if neighbor is None or not visibility.admits(self._graph.levels([neighbor]).get(neighbor, 0)):
                         continue
+                    if neighbor not in visited and len(visited) >= max(1, limit):
+                        truncated = True
+                        continue
                     walked = WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type)
                     if walked not in edges_seen:  # two spellings of one link are one edge walked
                         edges_seen.append(walked)
@@ -285,7 +290,9 @@ class GraphRouter(verb.Router):
                         visited.add(neighbor)
                         next_frontier.append(neighbor)
             frontier = next_frontier
-        return WalkResult(nodes=sorted(visited), edges=edges_seen)
+        named = self._graph.nodes_at_uris(sorted(visited), visibility=visibility)
+        titles = {n.uri: n.title or n.id for n in named}
+        return WalkResult(nodes=sorted(visited), titles=titles, edges=edges_seen, truncated=truncated)
 
     @overload
     async def query(

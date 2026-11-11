@@ -936,7 +936,11 @@ class WalkEdge(BaseModel):
 
 class WalkResult(BaseModel):
     nodes: list[str] = []
+    #: Each node's title by uri, so a reader can label what it drew without a read per node.
+    titles: dict[str, str] = {}
     edges: list[WalkEdge] = []
+    #: The walk met more entities than its `limit` and left the rest out.
+    truncated: bool = False
 
 
 class BrokenRefRow(BaseModel):
