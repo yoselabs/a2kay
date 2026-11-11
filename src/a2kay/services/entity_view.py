@@ -213,6 +213,9 @@ def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, v
     )
     room = sections.READ_BYTES - _wire_bytes(header) - _BODY_KEY_BYTES
     view = sections.budgeted_section(entity.body, section, budget=room, room=room - _CUT_BYTES)
+    if view is None and not section.startswith("lines:"):
+        # The outline's id is the heading's slug; a caller who read the heading, in any case, means that section.
+        view = sections.budgeted_section(entity.body, sections.slug(section.strip()), budget=room, room=room - _CUT_BYTES)
     if view is None:
         msg = f"unknown_section: {section!r} — pick an id from the read's outline"
         allowed = sections.hint(entity.body)
