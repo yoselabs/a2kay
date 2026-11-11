@@ -11,12 +11,15 @@ import git_porcelain as git
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format
+from a2kay.services.git_write_lock import git_write_lock
+from a2kay.services.history import COMMITTER, SERVER_COMMIT_CONFIG, refused
 from a2kay_migrations.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import legacy_marker, migrate_vault, plan_migration, rename_legacy_marker
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+_AUTHOR = git.Identity("a2kay migrate", "migrate@a2kay.invalid")
 DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (idempotent)."
 
 
@@ -73,6 +76,7 @@ def run(argv: list[str]) -> None:
         return
     if layout.is_vault() or legacy_marker(layout).is_file():
         _tag_before_format_change(layout.vault_root, recorded, allow_dirty=args.allow_dirty, say=say)
+    dirty_before = _dirty_rels(layout.vault_root)
     rename_legacy_marker(layout)
     if not layout.is_vault():
         msg = f"a2kay: {layout.vault_root} is not an a2kay vault (run `a2kay init`)"
@@ -81,7 +85,54 @@ def run(argv: list[str]) -> None:
     _clear_trust_of_an_empty_jobs_folder(layout)
     if args.extract_sources:
         extract_shared_sources(layout, say, apply=args.apply)
+    _commit_migration(layout.vault_root, recorded, dirty_before, say)
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
+
+
+def _dirty_rels(vault: Path) -> list[str] | None:
+    """The vault's uncommitted paths, or ``None`` when it is not a git repository of its own (or git cannot say)."""
+    try:
+        if not git.is_repo(vault) or Path(git.run_git(vault, "rev-parse", "--show-toplevel").strip()).resolve() != vault.resolve():
+            return None
+        return git.dirty_rels(vault)
+    except git.GitError:
+        return None
+
+
+def _commit_migration(vault: Path, recorded: int | None, dirty_before: list[str] | None, say: Callable[[str], None]) -> None:
+    """Commit what the run changed as one commit naming the format, so a running server's history sync cannot commit it piecemeal.
+
+    Only a vault that is a git repository of its own, and was clean when the run began, is committed: with
+    unrelated uncommitted changes of the owner's a commit would sweep them in, so the run says it left everything as it is.
+    The commit holds exactly the paths git reports changed, none of the files history refuses (secret names)."""
+    if dirty_before is None:
+        return
+    after = _dirty_rels(vault)
+    if not after:
+        return
+    if dirty_before:
+        say(
+            f"left uncommitted: the vault had {len(dirty_before)} uncommitted change(s) before this run, "
+            "so a commit would hold them too; review with git status"
+        )
+        return
+    paths = [rel for rel in after if not refused(rel)]
+    if not paths:
+        return
+    what = (
+        f"vault format {'none' if recorded is None else recorded} -> {VAULT_FORMAT}"
+        if recorded != VAULT_FORMAT
+        else f"refresh the vault's files (format {VAULT_FORMAT})"
+    )
+    subject = f"a2kay migrate: {what}"
+    try:
+        with git_write_lock(vault):
+            sha = git.commit_paths(vault, paths, subject, author=_AUTHOR, committer=COMMITTER, config=SERVER_COMMIT_CONFIG)
+    except git.GitError as exc:
+        say(f"left uncommitted: could not commit the migration ({exc}); review with git status")
+        return
+    if sha:
+        say(f"committed {len(paths)} file(s) as {sha[:7]}: {subject}")
 
 
 def _clear_trust_of_an_empty_jobs_folder(layout: VaultLayout) -> None:

@@ -1465,3 +1465,11 @@ Feature: Migrate an older vault
       | job           |
       | profile_regen |
       | intro_regen   |
+
+  @bug:a2kay-6x01.26
+  Scenario: Migrate on a vault that is not under version control commits nothing and says nothing of git
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/vault-format.yml" is deleted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output does not contain "committed"

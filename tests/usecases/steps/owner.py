@@ -167,6 +167,16 @@ def _owner_sets_env(agent: Agent, name: str, value: str) -> None:
     agent.monkeypatch.setenv(name, value)
 
 
+@given(parsers.re(r'the lock pins "(?P<dist>[^"]+)" at "(?P<version>[^"]+)"'))
+def _lock_pins(agent: Agent, dist: str, version: str) -> None:
+    from importlib import metadata  # noqa: PLC0415 — only this step reads installed versions
+
+    pinned = metadata.version(dist) if version == "the installed version" else version
+    lock = agent.root / "uv.lock"
+    lock.write_text(f'version = 1\n\n[[package]]\nname = "{dist}"\nversion = "{pinned}"\n', encoding="utf-8")
+    agent.monkeypatch.setenv("A2KAY_LOCK_FILE", str(lock))
+
+
 @given(parsers.parse('the owner runs "{command}"'))
 @when(parsers.parse('the owner runs "{command}"'))
 def _owner_runs(agent: Agent, command: str) -> None:
