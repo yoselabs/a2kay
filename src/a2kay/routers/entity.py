@@ -232,8 +232,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; "*" has every one. `digest=true`
         returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for
         any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
-        `refs` (up to 20 refs or {ref, options}): one result per ref, in order, a bad or withheld one refusing only
-        itself; options beside it are every ref's default, an item's own win.
+        `refs` (up to 20 refs or {ref, section, aspect, digest, sensitive}): one result per ref, in order, a bad or
+        withheld one refusing itself; keys beside it default every ref, an item's own win.
         """
         if refs is not None:
             # An empty value is no default (one notion of absence, once, here); the options default every ref.

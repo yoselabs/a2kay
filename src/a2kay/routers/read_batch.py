@@ -28,6 +28,10 @@ MAX_REFS = 20
 REPLY_BYTES = 200_000
 
 
+#: What an item takes, said where a nested `options` is refused (ADR 0074: flat, beside the ref).
+ITEM_KEYS_HINT = "an item is flat: {ref, section, aspect, digest, sensitive}, not {ref, options: {...}}"
+
+
 class _ReadItem(BaseModel):
     """One ref as the wire sends it: a single ``read``'s arguments."""
 
@@ -63,11 +67,14 @@ def _each(index: int, raw: object, shared: Mapping[str, Any]) -> Each:
     try:
         item = _ReadItem.model_validate({**shared, **cast("Mapping[str, Any]", item_)})
     except ValidationError as exc:
-        return Each(index, refusal=invalid(f"refs[{index}]", exc))
+        refusal = invalid(f"refs[{index}]", exc)
+        if "options" in item_:
+            refusal = InvalidArgumentError(str(refusal), hint=ITEM_KEYS_HINT, details=refusal.details)
+        return Each(index, refusal=refusal)
     if item.ref is None or is_empty(item.ref):
         msg = f"invalid_argument: refs[{index}] has no ref"
         return Each(index, refusal=InvalidArgumentError(msg, details={"argument": f"refs[{index}].ref"}))
     return Each(index, args={name: getattr(item, name) for name in item.model_fields_set})
 
 
-__all__ = ["MAX_REFS", "REPLY_BYTES", "plan"]
+__all__ = ["ITEM_KEYS_HINT", "MAX_REFS", "REPLY_BYTES", "plan"]
