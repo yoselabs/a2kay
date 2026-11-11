@@ -423,6 +423,49 @@ Feature: Record a decision and link it to what it chose
       {"details": {"findings": [{"check": "duplicate_alias", "name": "ADR 0001", "existing": ["decision/1"]}]}}
       """
 
+  @bug:a2kay-6x01.29
+  Scenario: Removing an alias a link is labelled with is refused, naming the link and the ways out, on update and in a batch
+    Given an assessment "Tide verdict" with:
+      """
+      {"id": "40", "parent": "project/7", "fields": {"aliases": ["WBS"]}}
+      """
+    And a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"source_lost": "fixture", "decided_by": "person/robin"}, "body": "Rests on [[assessment/40|WBS]].\n"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/40", "remove": {"aliases": ["WBS"]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "link_label_mismatch", "target": "assessment/40", "label": "WBS", "used_by": "decision/1", "in": "body"}]}}
+      """
+    And the refusal field "message" contains "decision/1 body: [[assessment/40|WBS]]"
+    And the refusal field "message" contains "Relabel that link"
+    And the refusal field "message" contains "keep 'WBS' in its aliases"
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/40", "fields": {"aliases": ["Other"]}, "replace": ["aliases"]}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "assessment/40", "remove": {"aliases": ["WBS"]}}]}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    And the result field "results.0.message" contains "Relabel that link"
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "body": "Rests on [[assessment/40|Tide verdict]].\n"}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "assessment/40", "remove": {"aliases": ["WBS"]}}
+      """
+    Then the result field "ref" is "assessment/40"
+
   Scenario Outline: A judgement that names no record and does not say it is lost is refused, on every kind
     When the agent calls "create" with:
       """

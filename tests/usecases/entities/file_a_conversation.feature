@@ -573,13 +573,34 @@ Feature: File a conversation and link the project it was about
     Then the call is refused with "child_type_not_permitted"
     And the refusal matches:
       """
-      {"details": {"parent_type": "project", "child_type": "conversation"}}
+      {"details": {"parent_type": "project", "child_type": "conversation", "linked_by": ["projects"]}}
       """
+    And the refusal field "message" contains "set its projects field"
+
     When the agent calls "find" with:
       """
       {"type": "conversation"}
       """
     Then nothing is found
+
+  @bug:a2kay-ba8o.2
+  Scenario: A conversation moved or batched under a project is refused naming the field that links it, as a create is
+    Given a conversation "Harbor weekly" with:
+      """
+      {"id": "2026-10-06_10-00-00Z", "fields": {"medium": "call"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "parent": "project/7"}
+      """
+    Then the call is refused with "child_type_not_permitted"
+    And the refusal field "message" contains "set its projects field"
+    When the agent calls "create" with:
+      """
+      {"items": [{"type": "conversation", "title": "Harbor sync", "parent": "project/7", "body": "Notes.\n"}]}
+      """
+    Then the result field "results.0.code" is "child_type_not_permitted"
+    And the result field "results.0.message" contains "set its projects field"
 
   Scenario: A transcript outside the attach folders is refused and no conversation is written
     Given a local file "secret.txt" outside the attach folders containing:

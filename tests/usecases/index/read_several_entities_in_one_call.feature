@@ -112,6 +112,47 @@ Feature: Read several entities in one call
     And the result field "results.1.hint" contains "section, aspect, digest, sensitive"
     And the result field "results.2.ref" is "project/9"
 
+  @bug:a2kay-ba8o.51
+  Scenario: A `fields` sent to a read, in any of its three spellings, is refused with what read takes and how to trim
+    When the agent calls "read" with:
+      """
+      {"refs": ["project/7"], "fields": ["title"]}
+      """
+    Then the call is refused with "unknown_argument"
+    And the refusal field "message" contains "it takes ref, section, aspect, digest, sensitive, refs"
+    And the refusal field "hint" contains "digest=true"
+    And the refusal field "hint" contains "update takes `edits`"
+    When the agent calls "read" with:
+      """
+      {"ref": "project/7", "fields": ["title"]}
+      """
+    Then the call is refused with "unknown_argument"
+    And the refusal field "message" contains "it takes ref, section, aspect, digest, sensitive, refs"
+    And the refusal field "hint" contains "section=<id>"
+    When the agent calls "read" with:
+      """
+      {"refs": [{"ref": "project/7", "fields": ["title"]}, "project/9"]}
+      """
+    Then the result field "results.0.code" is "invalid_argument"
+    And the result field "results.0.message" contains "refs[0].fields"
+    And the result field "results.0.hint" contains "an item takes: ref, section, aspect, digest, sensitive"
+    And the result field "results.0.hint" contains "aspect=<name>"
+    And the result field "results.1.ref" is "project/9"
+
+  @bug:a2kay-ba8o.51
+  Scenario: An item key the verb does not take is refused with the keys it does, on update and delete too
+    When the agent calls "delete" with:
+      """
+      {"items": [{"ref": "project/9", "fields": ["title"]}]}
+      """
+    Then the result field "results.0.code" is "invalid_argument"
+    And the result field "results.0.hint" contains "an item takes: ref, version, force"
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "project/9", "version": "v", "colour": "red"}]}
+      """
+    Then the result field "results.0.hint" contains "an item takes: ref, version, title"
+
   Scenario: A default no ref can take is refused on that ref, not the call, while an unknown option is refused outright
     When the agent calls "read" with:
       """

@@ -83,6 +83,7 @@ from a2kay.services.content_checks import (
     normalized_title,
     plain_quotes,
     shadow_clashes,
+    stranded_labels,
     twin_findings,
 )
 from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, span_of, twin_warnings
@@ -796,7 +797,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             validate_only=validate_only,
         )
 
-    async def _update_one(  # noqa: PLR0915 — the one checked update; validate_only stops it before its first write
+    async def _update_one(
         self,
         *,
         ref: str,
@@ -865,14 +866,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             body = plain_quotes(edited) if edited is not None else None
             if body is not None:
                 self._refuse_new_broken_links(address, current, plan.sent, body, visibility)
-            if "aliases" in plan.sent or "aliases" in patch.adding or new_parent is not None:
-                held = plan.sent.get("aliases", current.fields.get("aliases"))
-                aliases = [*_alias_list(held), *_alias_list(patch.adding.get("aliases"))]
-                shadows = [*_alias_list(plan.sent.get("shadows", current.fields.get("shadows"))), *_alias_list(patch.adding.get("shadows"))]
-                where = new_parent if new_parent is not None else current.parent
-                self._refuse_name_clashes(
-                    address.type, current, title=None, fields={"aliases": aliases, "shadows": shadows}, parent=where, visibility=visibility
-                )
+            self._refuse_alias_changes(address, current, sent=plan.sent, patch=patch, new_parent=new_parent, visibility=visibility)
             changed, earned = self._apply_update(
                 address,
                 current,
@@ -1476,6 +1470,46 @@ class EntityRouter(EntityHelpers, verb.Router):
         for uri in self._graph.created_with(type_, fingerprint, since=since):
             return _deduplicated(self._store.get(parse_uri(uri)))
         return None
+
+    def _refuse_alias_changes(
+        self,
+        address: EntityURI,
+        current: Entity,
+        *,
+        sent: Mapping[str, Any],
+        patch: Patch,
+        new_parent: EntityURI | None,
+        visibility: Visibility,
+    ) -> None:
+        """Refuse an update whose aliases (or new parent) make a name clash, or strand a link's label."""
+        if "aliases" in sent or "aliases" in patch.adding or new_parent is not None:
+            held = sent.get("aliases", current.fields.get("aliases"))
+            aliases = [*_alias_list(held), *_alias_list(patch.adding.get("aliases"))]
+            shadows = [*_alias_list(sent.get("shadows", current.fields.get("shadows"))), *_alias_list(patch.adding.get("shadows"))]
+            where = new_parent if new_parent is not None else current.parent
+            self._refuse_name_clashes(
+                address.type, current, title=None, fields={"aliases": aliases, "shadows": shadows}, parent=where, visibility=visibility
+            )
+        self._refuse_stranded_labels(address, current, sent, patch)
+
+    def _refuse_stranded_labels(self, address: EntityURI, current: Entity, sent: Mapping[str, Any], patch: Patch) -> None:
+        """Refuse an update that drops an alias a ``[[link]]`` elsewhere is labelled with: the link would be a
+        ``link_label_mismatch`` the moment it lands (a2kay-6x01.29)."""
+        if not ({"aliases"} & {*sent, *patch.adding, *patch.removing}):
+            return
+        held = _alias_list(current.fields.get("aliases"))
+        kept = _alias_list(sent["aliases"]) if "aliases" in sent else held
+        gone = {resolution_key(a) for a in _alias_list(patch.removing.get("aliases"))}
+        kept = [a for a in [*kept, *_alias_list(patch.adding.get("aliases"))] if resolution_key(a) not in gone]
+        kept_keys = {resolution_key(a) for a in kept}
+        dropped = [a for a in held if resolution_key(a) not in kept_keys]
+        if not dropped:
+            return
+        after = current.model_copy(update={"fields": {**current.fields, "aliases": kept}})
+        sources = [self._store.get(parse_uri(e.source_uri)) for e in self._graph.backlinks(str(address)) if e.origin == "wikilink"]
+        found = stranded_labels(after, dropped, sources, self._ontology.schemas)
+        if found:
+            refuse_blocked(ValidationResult(severity="block", errors=tuple(found)))
 
     def _linked_names(self, address: EntityURI, fields: Mapping[str, Any]) -> frozenset[str]:
         """The resolution keys the ``[[links]]`` to ``address`` are written with, when the

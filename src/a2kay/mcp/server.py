@@ -74,6 +74,18 @@ _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
 _WIRE = ErrorWire(UnexpectedDefect, trace_id=trace_of, logger=_LOG)
 
 
+#: The arguments each tool of the agent surface takes, by name, set as the surface is composed: an unknown argument
+#: is refused naming them, so the agent sees what the tool does take (a2kay-ba8o.51).
+_TOOL_ARGUMENTS: dict[str, tuple[str, ...]] = {}
+#: What to do instead of an argument a tool lacks but another has: a `fields` on a `read`, which only `find` takes.
+_INSTEAD: dict[tuple[str, str], str] = {
+    ("read", "fields"): (
+        "trim a read with digest=true (outline, no body), section=<id> (one part) or aspect=<name> (a plugin's fields alone); "
+        "to change part of a body, update takes `edits`"
+    ),
+}
+
+
 def _argument_result(fault: ArgumentFault) -> ToolResult:
     """A call whose arguments do not fit the tool's schema, as the agent error wire.
 
@@ -84,7 +96,15 @@ def _argument_result(fault: ArgumentFault) -> ToolResult:
     """
     details = {"argument": fault.argument, "tool": fault.tool}
     if fault.unknown:
-        return _WIRE.result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
+        takes = _TOOL_ARGUMENTS.get(fault.tool)
+        message = f"unknown_argument: {fault.message}" + (f"; it takes {', '.join(takes)}" if takes else "")
+        instead = _INSTEAD.get((fault.tool, fault.argument))
+        hint = (
+            f"{instead}. Or, if your client's tool list is stale, reconnect the MCP server (in Claude Code: /mcp)"
+            if instead
+            else fault.hint
+        )
+        return _WIRE.result(UnknownArgumentError(message, hint=hint, details=details))
     shape = f"; {SENSITIVE_SHAPE}" if fault.argument.split(".")[0] == _SENSITIVE_PARAM else ""
     return _WIRE.result(
         InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}{shape}", details={"argument": fault.argument})
@@ -290,7 +310,9 @@ def fastmcp_server_from_components(
         if not enforced and desc.mcp_name in _SENSITIVE_VERBS:
             description = _without_sensitivity(description)
         tool = FunctionTool.from_function(wrapped, name=desc.mcp_name, description=description, annotations=annotations, output_schema=None)
-        server.add_tool(tool.model_copy(update={"parameters": _open_nested(_without_null_defaults(tool.parameters))}))
+        shown = tool.model_copy(update={"parameters": _open_nested(_without_null_defaults(tool.parameters))})
+        _TOOL_ARGUMENTS[desc.mcp_name] = tuple(shown.parameters.get("properties", {}))
+        server.add_tool(shown)
     server.add_middleware(LeanReplyMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
