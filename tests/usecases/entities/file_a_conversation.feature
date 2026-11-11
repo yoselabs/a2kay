@@ -652,6 +652,50 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "ref" is "conversation/2026-09-30_15-30-00Z"
 
+  @bug:a2kay-ba8o.12
+  Scenario Outline: A conversation with no time, a date only, or a local time and no zone is refused with what to supply, in create and in a batch
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": <fields>, "body": "## Summary\nWe ship on Friday.\n"}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "<says>"
+    And the refusal field "hint" contains "<hint>"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation", "fields": {"minutes": "pending"},
+        "items": [
+          {"title": "Pier call", "fields": {"started_at": "2026-10-05T08:15:00Z"}},
+          {"title": "Harbor weekly", "fields": <fields>}
+        ]
+      }
+      """
+    Then the result field "results.0.ref" is "conversation/2026-10-05_08-15-00Z"
+    And the result field "results.1.code" is "invalid_argument"
+    And the result field "results.1.hint" contains "<hint>"
+
+    Examples:
+      | fields                                         | says                      | hint                |
+      | {}                                             | no start time             | time_approximate    |
+      | {"started_at": "2026-09-30"}                   | no time of day            | with tz             |
+      | {"started_at": "2026-09-30T15:30:00"}          | no time zone is known     | IANA name           |
+      | {"started_at": "2026-09-30T15:30:00", "tz": "Mars/Olympus"} | not a time zone name | IANA name |
+
+  @bug:a2kay-ba8o.12
+  Scenario: A local time with its zone is written as the UTC instant, and an estimate carries a visible marker
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "fields": {"started_at": "2026-10-14T18:01:00", "tz": "Europe/Moscow"}, "body": "## Summary\nWe ship on Friday.\n"}
+      """
+    Then the result field "ref" is "conversation/2026-10-14_15-01-00Z"
+    When the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Berth call", "fields": {"started_at": "2026-10-15T11:00:00+00:00", "time_approximate": true}, "body": "## Summary\nIn the morning.\n"}
+      """
+    Then the result field "ref" is "conversation/2026-10-15_11-00-00Z"
+    And the entity "conversation/2026-10-15_11-00-00Z" field "fields.time_approximate" is "true"
+
   Scenario: Notes that link a file path instead of an entity are refused with the link to write
     When the agent calls "create" with:
       """

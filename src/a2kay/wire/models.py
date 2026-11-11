@@ -1212,9 +1212,27 @@ class UserSection(_Lean):
     # `fallback` when there is none but a person carries the `self` tag — then only that
     # person's `ref` and title, never its fields or body; `missing` when there is
     # neither. `fix` is present exactly when `status` is not `ok`.
-    _OMIT: ClassVar[tuple[str, ...]] = ("text", "ref", "name", "aliases", "person", "fix")
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "text",
+        "ref",
+        "name",
+        "aliases",
+        "person",
+        "fix",
+        "guide",
+        "standing_docs",
+        "standing_docs_total",
+        "complete",
+    )
 
     text: str | None = None
+    #: How big the profile body should be, sent with an authored profile (a2kay-ba8o.19).
+    guide: str | None = None
+    #: The owner's working docs the profile links, a bounded list; ``complete`` is false and
+    #: ``standing_docs_total`` says how many exist when it is cut (a2kay-ba8o.20).
+    standing_docs: list[RefTitle] | None = None
+    standing_docs_total: int | None = None
+    complete: bool | None = None
     status: Literal["ok", "fallback", "missing"] = "missing"
     ref: str | None = None
     name: str | None = None
@@ -1629,9 +1647,12 @@ class IntroResult(_Lean):
         "plugin_guidance",
         "global_rules",
         "complete",
+        "health",
     )
 
     catalog: CatalogPage | None = None
+    #: Set only while the knowledge base is locked by a merge conflict: why, which files, and the way out (a2kay-ba8o.39).
+    health: str | None = None
     purpose: Literal["read", "write", "both"] | None = None
     plugin_guidance: list[str] | None = None
     global_rules: str | None = None

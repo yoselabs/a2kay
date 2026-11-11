@@ -86,7 +86,7 @@ from a2kay.services.content_checks import (
     stranded_labels,
     twin_findings,
 )
-from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, span_of, twin_warnings
+from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, require_time, span_of, twin_warnings
 from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
@@ -329,6 +329,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         body: str | None = None,
         attach: Attach | str | None = None,
+        body_file: BodyFile | str | None = None,
         transcript: str | None = None,
         candidates: bool = True,
         validate_only: bool = False,
@@ -397,6 +398,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         body = plain_quotes(body) if body is not None else None
         visibility = base_visibility(current_call())
         sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
+        if type_ == transcripts.KIND:
+            sent = require_time(sent, supplied_id=args.supplied_id)
         # A parent that an earlier item of this validated batch would create does not exist yet: nothing to check it against.
         unwritten = validate_only and parent in _SIBLINGS.get()
         parent_ref = self._under_root(type_, args.supplied_id, None if unwritten else self._parent(parent, visibility))
@@ -459,7 +462,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         if any(not is_empty(a) for a in single):
             msg = (
                 "invalid_argument: beside `items`, send only `type`, `parent`, `fields`, `attach` (every item's default), "
-                "not one entity's title, id, body or transcript"
+                "not one entity's title, id, body, body_file or transcript"
             )
             hint = 'many: type="note", items=[{"title":"A"}]; one: type="note", title="A"'
             raise InvalidArgumentError(msg, hint=hint, details={"argument": "items"})
@@ -507,6 +510,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 fields=sent["fields"],
                 body=sent["body"],
                 attach=sent["attach"],
+                body_file=sent["body_file"],
                 transcript=sent["transcript"],
                 candidates=candidates,
                 validate_only=validate_only,

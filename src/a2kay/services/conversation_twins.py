@@ -11,11 +11,13 @@ is refused, not warned (ADR 0065): :func:`refuse_overlap`, and :func:`refuse_nar
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from a2kay.core.schema import is_unknown_thread
-from a2kay.core.typed_errors import ConflictError
+from a2kay.core.typed_errors import ConflictError, InvalidArgumentError
 from a2kay.services.graph_indexer import ATTACHMENT_SHA
 from a2kay.services.graph_store import Predicate
 
@@ -29,6 +31,7 @@ if TYPE_CHECKING:
 Span = tuple[datetime, datetime]
 
 _KIND = "conversation"
+_INSTANT_ID = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z(-\d+)?")
 _STARTED = "started_at"
 _PARTICIPANTS = "participants"
 _ENDED = "ended_at"
@@ -114,6 +117,53 @@ def refuse_narrowing(held: Mapping[str, Any], new: Mapping[str, Any]) -> None:
         msg = f"conflict: the new span {shown(now)} does not contain the span this conversation holds, {shown(old)}"
         hint = "a fuller version covers all of the old: send started_at and ended_at that include it"
         raise ConflictError(msg, hint=hint, details={"held": shown(old), "new": shown(now)})
+
+
+_CLOCK = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
+_ZONED = re.compile(r"(?:Z|[+-]\d{2}(?::?\d{2})?)$", re.IGNORECASE)
+_TZ = "tz"
+_APPROXIMATE = "time_approximate"
+
+
+def _needs_time(why: str, hint: str, argument: str) -> NoReturn:
+    msg = f"invalid_argument: {why}"
+    raise InvalidArgumentError(msg, hint=hint, details={"argument": argument, "kind": _KIND})
+
+
+def require_time(fields: Mapping[str, Any], *, supplied_id: str | None = None) -> dict[str, Any]:
+    """``fields`` of a new conversation with its start as an instant, or a refusal that asks for what is missing.
+
+    A conversation needs the time it started and a time zone (ADR 0046's neighbour, a2kay-ba8o.12): ``started_at``
+    carries a zone (``Z``, ``+03:00``), or a local time comes with ``tz`` (an IANA name) and is converted to the
+    UTC instant the id keeps. A start the caller can only estimate is written with ``time_approximate: true``,
+    which stays on the entity: a guess is never silent. An id that is already an instant stands for the start."""
+    out = dict(fields)
+    raw = out.get(_STARTED)
+    text = raw.isoformat() if isinstance(raw, datetime) else (raw.strip() if isinstance(raw, str) else "")
+    zone = out.get(_TZ)
+    if not text and supplied_id is not None and _INSTANT_ID.fullmatch(supplied_id):
+        return out
+    if not text or not _CLOCK.match(text):
+        what = "no start time" if not text else f"{text!r} has a date but no time of day"
+        _needs_time(
+            f"a conversation needs the time it started and its time zone; {what}. Ask the user, or estimate it and say so",
+            "supply started_at as an instant with a zone (2026-10-14T15:01:00+03:00), or local time with tz (Europe/Berlin); "
+            "when only roughly known, estimate (morning is about 11:00) and add time_approximate: true",
+            _STARTED,
+        )
+    if not _ZONED.search(text):
+        if not isinstance(zone, str) or not zone.strip():
+            _needs_time(
+                f"started_at {text!r} is local time and no time zone is known; never assume one",
+                "ask the user which time zone it was, then send tz (an IANA name, Europe/Berlin) with it, or started_at with an offset",
+                _TZ,
+            )
+        try:
+            local = datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone.strip()))
+        except (ZoneInfoNotFoundError, ValueError):
+            _needs_time(f"tz {zone!r} is not a time zone name", "use an IANA name such as Europe/Berlin or America/New_York", _TZ)
+        out[_STARTED] = local.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return out
 
 
 def _instant(value: object) -> datetime | None:

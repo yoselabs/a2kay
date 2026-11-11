@@ -40,7 +40,7 @@ _BODY_LINK = re.compile(r"\[\[([^\]|#]+)")
 
 
 class _Item(BaseModel):
-    """One item as the wire sends it: a single create's arguments but ``body_file``, and ``ref_as``."""
+    """One item as the wire sends it: a single create's arguments, and ``ref_as``."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -51,6 +51,7 @@ class _Item(BaseModel):
     fields: dict[str, Any] | None = None
     body: str | None = None
     attach: Attach | str | None = None
+    body_file: BodyFile | str | None = None
     transcript: str | None = None
     ref_as: str | None = None
 
@@ -295,6 +296,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
         "fields": fields,
         "body": item.body,
         "attach": attach,
+        "body_file": item.body_file,
         "transcript": item.transcript,
     }
     needs = tuple(dict.fromkeys(_names_in([parent, fields, item.body])))

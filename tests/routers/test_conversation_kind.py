@@ -145,6 +145,10 @@ def test_a_date_with_a_stray_digit_derives_nothing(tmp_path: Path) -> None:
     entity, _, _v = _setup(tmp_path)
     # An id that is no instant is refused before it is placed, with what a conversation id is (a2kay-6x01.10).
     with pytest.raises(A2KayError, match="invalid_id") as exc:
-        run(entity.create(type_="conversation", id_="2026-08-201", title="Not a date", body=TRANSCRIPT))
+        run(
+            entity.create(
+                type_="conversation", id_="2026-08-201", title="Not a date", fields={"started_at": "2026-08-20T10:00:00Z"}, body=TRANSCRIPT
+            )
+        )
     assert exc.value.code == "validation_failed"
     assert "YYYY-MM-DD_HH-MM-SSZ" in str(exc.value)

@@ -153,5 +153,6 @@ def test_a_scratchpad_is_a_root_and_the_refusal_names_it(c: Components, tmp_path
     assert str(pad.resolve()) in str(err.value.details)
 
 
-def test_the_default_scratchpad_pattern_is_claude_codes_and_not_all_of_tmp() -> None:
-    assert (f"/tmp/claude-{os.getuid()}/*/*/scratchpad",) == attachments._DEFAULT_SCRATCH_GLOBS  # noqa: S108
+def test_the_default_scratch_patterns_are_claude_codes_and_codexs_worktrees_and_not_all_of_tmp_or_codex() -> None:
+    expected = (f"/tmp/claude-{os.getuid()}/*/*/scratchpad", "~/.codex/worktrees/*/*")  # noqa: S108
+    assert expected == attachments._DEFAULT_SCRATCH_GLOBS

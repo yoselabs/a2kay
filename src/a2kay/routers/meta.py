@@ -14,6 +14,7 @@ from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
 from a2kay.services.discovery_catalog import DiscoveryCatalog
 from a2kay.services.discovery_views import DiscoveryViews
+from a2kay.services.history_sync import MergeLock
 from a2kay.transport.version import build_identity
 from a2kay.wire.models import DiscoveryCall, FeedbackResult, IntroResult, ProfileSuggestResult
 
@@ -44,6 +45,7 @@ class MetaRouter(verb.Router):
     ) -> None:
         super().__init__()
         self._layout = layout
+        self._lock = MergeLock(layout.vault_root, layout.history_status_path)
         self._ontology = ontology
         self._graph: GraphReads = graph  # reads only (architecture review 4)
         # The shared write scope (one per serve process, also held by the entity store) so
@@ -69,6 +71,8 @@ class MetaRouter(verb.Router):
         Choose view/plugin/kinds (nonempty canonical array); group requires plugin. Purpose: read (default), write rules, or both.
         complete=false requires next_call before writing. Pass cursors unchanged. Find/read work directly; owner context is explicit.
         """
+        if (locked := self._lock.message()) is not None:
+            return IntroResult(health=locked, build=build_identity())
         if sum(value is not None for value in (view, plugin, kinds)) > 1:
             msg = "view, plugin and kinds are mutually exclusive"
             raise InvalidArgumentError(msg, hint='choose one selector, e.g. intro(view="overview")')

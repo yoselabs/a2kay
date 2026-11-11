@@ -241,6 +241,32 @@ def _scratchpad_file(agent: Agent, name: str, docstring: str) -> None:
     agent.local_paths[name] = pad / name
 
 
+def _home_file(agent: Agent, relative: str, name: str, docstring: str) -> None:
+    # A home folder of its own beside the desk, so the patterns that start at `~` can be told apart.
+    home = agent.elsewhere / "home"
+    agent.monkeypatch.setenv("HOME", str(home))
+    agent.monkeypatch.setenv(ATTACH_DIRS_ENV, str(agent.files))
+    folder = home / relative
+    folder.mkdir(parents=True)
+    (folder / name).write_text(docstring + "\n")
+    agent.local_paths[name] = folder / name
+
+
+@given(parsers.parse('a local file "{name}" in a Codex worktree containing:'))
+def _codex_worktree_file(agent: Agent, name: str, docstring: str) -> None:
+    _home_file(agent, ".codex/worktrees/4c25/a2kay", name, docstring)
+
+
+@given(parsers.parse('a local file "{name}" in the Codex folder outside its worktrees containing:'))
+def _codex_other_file(agent: Agent, name: str, docstring: str) -> None:
+    _home_file(agent, ".codex/sessions", name, docstring)
+
+
+@given(parsers.parse('a local file "{name}" in the home folder\'s .ssh containing:'))
+def _ssh_file(agent: Agent, name: str, docstring: str) -> None:
+    _home_file(agent, ".ssh", name, docstring)
+
+
 @given(parsers.re(r'a local file "(?P<name>[^"]+)" of (?P<count>\d+) lines like "(?P<template>[^"]+)"'))
 def _file_of_lines(agent: Agent, name: str, count: str, template: str) -> None:
     lines = (template.replace("{n}", str(n)) for n in range(1, int(count) + 1))
