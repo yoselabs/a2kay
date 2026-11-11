@@ -166,6 +166,97 @@ Feature: Get oriented in a vault I have never seen
     And the result field "user.guide" contains "one-line rules"
     And the result field "user.guide" contains "pointers"
 
+  @bug:a2kay-ba8o.20
+  Scenario: The user view lists the working docs the profile links, and not other docs
+    Given a doc "Games preferences" with:
+      """
+      {"id": "games-preferences", "fields": {"status": "working"}}
+      """
+    And a doc "Old brief" with:
+      """
+      {"id": "old-brief", "fields": {"status": "delivered"}}
+      """
+    And a doc "Unlinked working" with:
+      """
+      {"id": "unlinked", "fields": {"status": "working"}}
+      """
+    And a profile "Dana Reyes" with id "me" and body:
+      """
+      ## Preferences
+      - Games: [[doc/games-preferences]]
+      - Past: [[doc/old-brief]]
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "user"}
+      """
+    Then the result field "user.standing_docs.*.ref" is "doc/games-preferences"
+    And the result field "user.complete" is not set
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "user" is not set
+
+  @bug:a2kay-ba8o.20
+  Scenario: Too many standing docs are cut at eight and the view says so
+    Given a doc "Standing 1" with:
+      """
+      {"id": "standing-1", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 2" with:
+      """
+      {"id": "standing-2", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 3" with:
+      """
+      {"id": "standing-3", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 4" with:
+      """
+      {"id": "standing-4", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 5" with:
+      """
+      {"id": "standing-5", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 6" with:
+      """
+      {"id": "standing-6", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 7" with:
+      """
+      {"id": "standing-7", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 8" with:
+      """
+      {"id": "standing-8", "fields": {"status": "working"}}
+      """
+    And a doc "Standing 9" with:
+      """
+      {"id": "standing-9", "fields": {"status": "working"}}
+      """
+    And a profile "Dana Reyes" with id "me" and body:
+      """
+      ## Standing docs
+      - [[doc/standing-1]]
+      - [[doc/standing-2]]
+      - [[doc/standing-3]]
+      - [[doc/standing-4]]
+      - [[doc/standing-5]]
+      - [[doc/standing-6]]
+      - [[doc/standing-7]]
+      - [[doc/standing-8]]
+      - [[doc/standing-9]]
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "user"}
+      """
+    Then the result field "user.standing_docs" has 8 items
+    And the result field "user.complete" is "false"
+    And the result field "user.standing_docs_total" is "9"
+
   Scenario: A kernel vault's first screen carries the kernel brief, and no note to the file's author is sent
     When the agent calls "intro" with:
       """

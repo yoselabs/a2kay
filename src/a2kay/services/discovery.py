@@ -158,6 +158,22 @@ PROFILE_GUIDE = (
 )
 
 
+#: How many standing docs the user view lists; the rest are counted, not shown.
+STANDING_DOCS_MAX = 8
+
+
+def _standing_docs(graph: GraphReads | None, visibility: Visibility) -> tuple[list[RefTitle] | None, int | None]:
+    """The `working` docs the profile links, bounded: the list, and when it is cut, the total (else ``None``)."""
+    if graph is None:
+        return None, None
+    found = graph.query_nodes(
+        type_="doc", where={"status": "working"}, outgoing_of=str(kay_uri.ref("profile", "me")), limit=STANDING_DOCS_MAX + 1000
+    )
+    docs = sorted((n for n in found if visibility.admits(n.sensitivity_eff)), key=lambda n: n.id)
+    shown = [RefTitle(ref=f"{n.type}/{n.id}", title=n.title) for n in docs[:STANDING_DOCS_MAX]]
+    return shown or None, (len(docs) if len(docs) > STANDING_DOCS_MAX else None)
+
+
 def user_section(
     layout: VaultLayout, schemas: dict[str, EntityType], graph: GraphReads | None = None, *, detail: bool = False, visibility: Visibility
 ) -> UserSection:
@@ -180,6 +196,7 @@ def user_section(
     if doc is not None:
         title = doc.frontmatter.get("title")
         aliases = doc.frontmatter.get("aliases")
+        standing, total = _standing_docs(graph, visibility)
         return UserSection(
             status="ok",
             ref="profile/me",
@@ -187,6 +204,9 @@ def user_section(
             aliases=list(str_seq(aliases)) or None,
             text=_truncate(doc.body or "", detail=detail) or None,
             guide=PROFILE_GUIDE,
+            standing_docs=standing,
+            standing_docs_total=total,
+            complete=False if total else None,
         )
     person = _self_person(graph, visibility) if graph is not None else None
     if person is not None:

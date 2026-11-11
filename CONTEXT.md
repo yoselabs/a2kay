@@ -610,6 +610,9 @@ The vault is an analyst's notebook: an observation is dated and attributed, even
 is our judgement and could be wrong; options, decisions, questions and experiments are what we do about it.
 A call is a `conversation`, a dictation an `inbox` item; a document is ours (`doc`) or theirs (`source`).
 `intro(view="constitution")` exposes the kernel brief explicitly; the overview is a bounded plugin directory (ADR 0068).
+**Standing doc.** A `doc` with `status: working` that the owner profile links; `intro(view="user")` lists up to eight
+(`user.standing_docs`) and, when more exist, says so (`standing_docs_total`, `complete=false`). The overview and the
+connection pitch never list them (ADR 0068); the profile body stays pointers and one-line rules (`user.guide`).
 
 Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
 inbox and containers:
