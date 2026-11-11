@@ -28,7 +28,7 @@ export function rowSpec(def) {
   return { inline: def.storage === "inline", status: status ? { name: status.name, classes: status.classes || {} } : null, queue, summary };
 }
 
-const fieldsOf = (spec) => [...new Set([spec.status?.name, spec.queue?.owner, spec.queue?.due, ...spec.summary.map((f) => f.name)].filter(Boolean))];
+export const fieldsOf = (spec) => [...new Set([spec.status?.name, spec.queue?.owner, spec.queue?.due, ...spec.summary.map((f) => f.name)].filter(Boolean))];
 
 const incoming = (def, ref, kinds) => {
   const other = kinds.get(def.name);
@@ -91,7 +91,7 @@ export function fieldLayout(entity, kinds) {
 
 // A fact is one small thing said about a row: who, when it is due, how long it has waited. `text` is plain words and
 // `title` the exact UTC time for the hover. Facts replace the "a · b · c" strings: the page draws each its own way.
-export const ownerFact = (name) => ({ icon: "person", text: name });
+export const ownerFact = (name) => ({ icon: "owner", text: name });
 export function dueFact(due, status, now) { return lateFact(due, status === "open", now); }
 function lateFact(due, waiting, now) {
   const late = waiting && day(due) < day(now);
