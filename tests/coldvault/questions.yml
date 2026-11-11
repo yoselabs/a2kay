@@ -141,7 +141,7 @@ questions:
     call: {tool: intro, args: {kinds: [inbox], purpose: read}}
     expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
     # This compact read disclosure pins valid filter fields/classes. Full write contracts
-    # have their own public scenarios and the unchanged 5,120-byte ceiling (ADR 0068).
+    # have their own public scenarios and the 5,400-byte per-kind ceiling (ADR 0052, 0081).
     max_bytes: 2200
     needs: []
 

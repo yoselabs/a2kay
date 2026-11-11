@@ -52,7 +52,7 @@ fields:
   - name: no_excerpt
     type: string
     required: false
-    enum: [not_quotable, translated, paraphrased, source_unavailable]
+    enum: [not_quotable, paraphrased, source_unavailable]
   - name: stage
     type: string
     required: false

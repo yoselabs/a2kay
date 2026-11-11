@@ -15,3 +15,11 @@ fields:
   - name: quote
     type: string
     required: false
+  # The language of `quote` as a BCP 47 tag (`de`, `pt-BR`); the quote stays in the source's own language.
+  - name: lang
+    type: string
+    required: false
+  # `quote` in English, when the source is not: the reader's text, never the one a2kay checks (ADR 0081).
+  - name: translation
+    type: string
+    required: false

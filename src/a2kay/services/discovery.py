@@ -293,7 +293,7 @@ def kind_contract(
                 ),
             )
         )
-    budget = 5120 if len(named) == 1 else 22000
+    budget = 5400 if len(named) == 1 else 22000
     if len(result.model_dump_json().encode()) > budget and result.global_rules:
         result.global_rules, result.complete = None, False
         result.next_call = DiscoveryCall(args={"view": "constitution"})
@@ -527,7 +527,7 @@ def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None)
 
 
 #: Escape fields a refusal names at the moment they are needed (``shadows``, ADR 0072): every kind has
-#: them, no kind's contract spends bytes on them (the per-kind budget is 5,120 B). ``no_excerpt`` is not one: only the kinds that
+#: them, no kind's contract spends bytes on them (the per-kind budget is 5,400 B). ``no_excerpt`` is not one: only the kinds that
 #: enforce excerpts declare it, and their contract lists it beside ``excerpts``.
 ESCAPE_FIELDS = frozenset({"shadows"})
 

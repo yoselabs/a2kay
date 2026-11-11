@@ -579,7 +579,7 @@ Feature: Log an observation
       {"details": {"findings": [{"check": "excerpt_missing", "field": "excerpts", "record": "conversation/2026-10-09_09-00-00Z"}]}}
       """
     And the refusal field "message" contains "no_excerpt"
-    And the refusal field "message" contains "not_quotable, translated, paraphrased, source_unavailable"
+    And the refusal field "message" contains "not_quotable, paraphrased, source_unavailable"
     When the agent calls "create" with:
       """
       {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "no_excerpt": "because the minutes say so"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
@@ -639,7 +639,7 @@ Feature: Log an observation
       """
     Then the result matches:
       """
-      {"kinds": [{"fields": [{"name": "excerpts", "fields": [{"name": "record"}, {"name": "at"}, {"name": "quote"}]}, {"name": "no_excerpt", "enum": ["not_quotable", "translated", "paraphrased", "source_unavailable"]}]}]}
+      {"kinds": [{"fields": [{"name": "excerpts", "fields": [{"name": "record"}, {"name": "at"}, {"name": "quote"}, {"name": "lang"}, {"name": "translation"}]}, {"name": "no_excerpt", "enum": ["not_quotable", "paraphrased", "source_unavailable"]}]}]}
       """
 
     Examples:
@@ -706,7 +706,7 @@ Feature: Log an observation
     And the result field "results.1.ref" is "observation/robin-gauge-3-reads-40-cm-high"
     When the agent calls "update" with:
       """
-      {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "fields": {"no_excerpt": "translated"}}
+      {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "fields": {"no_excerpt": "paraphrased"}}
       """
     Then the result field "changed" is "true"
 
@@ -734,6 +734,47 @@ Feature: Log an observation
     Then the result field "results.0.code" is "validation_failed"
     And the result field "results.1.ref" is "observation/sam-gauge-4-reads-20-cm-low"
     And the result field "results.2.ref" is "observation/sam-the-tide-table-is-out"
+
+  Scenario: A quote keeps its own language and carries an English translation, and the quote is checked against the original
+    Given a local file "pegel-call.transcript.md" containing:
+      """
+      [00:04] S2: Pegel drei zeigt vierzig Zentimeter zu hoch.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "pegel-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04", "quote": "Pegel drei zeigt vierzig Zentimeter zu hoch.", "lang": "de", "translation": "Gauge three reads forty centimetres too high."}]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the result field "ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    And the result field "warnings" does not contain "quote_not_found"
+    And the entity "observation/robin-gauge-3-reads-40-cm-high" matches:
+      """
+      {"fields": {"excerpts": [{"quote": "Pegel drei zeigt vierzig Zentimeter zu hoch.", "lang": "de", "translation": "Gauge three reads forty centimetres too high."}]}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Sam: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/sam"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04", "quote": "Gauge three reads forty centimetres too high.", "lang": "de"}]}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the result field "warnings" contains "quote_not_found: conversation/2026-10-09_09-00-00Z"
+
+  Scenario: Translated is no reason a quote cannot be given, so no_excerpt no longer takes it
+    Given a local file "pegel-call.transcript.md" containing:
+      """
+      [00:04] S2: Pegel drei zeigt vierzig Zentimeter zu hoch.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "pegel-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: gauge 3 reads 40 cm high", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "derived_from": ["conversation/2026-10-09_09-00-00Z"], "no_excerpt": "translated"}, "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "not_quotable, paraphrased, source_unavailable"
 
   Scenario: A quote the transcript does not hold is advised against and the write lands
     Given a local file "gauge-call.transcript.md" containing:
