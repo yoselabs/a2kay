@@ -336,6 +336,12 @@ def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:
     assert "ui" not in kinds["person"], "a kind with no hints says none"
 
 
+def test_an_inline_kind_says_when_its_items_happened(tmp_path: Path) -> None:
+    kinds = _ui(tmp_path)
+    assert kinds["action_item"]["time"] == ["started_at"], "the calendar places an action item on the day of its call"
+    assert kinds["conversation"]["time"] == ["started_at"]
+
+
 def test_a_registered_kind_keeps_its_ui_hints_through_describe(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     definition = {**_project_schema_dict(), "ui": {"hide": ["code"]}}

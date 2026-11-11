@@ -149,6 +149,7 @@ def _ui_model(schemas: Iterable[EntityType], inline: Iterable[InlineKind] = ()) 
             name=i.name,
             storage="inline",
             shape="leaf",
+            time=list(i.time_fields),
             fields=[_ui_field(f) for f in _ui_fields(i)],
             incoming=incoming[i.name],
             ui=_ui_hints(i),

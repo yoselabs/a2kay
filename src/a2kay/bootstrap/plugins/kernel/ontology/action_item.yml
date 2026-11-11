@@ -1,5 +1,6 @@
 name: action_item
 storage: inline
+time: started_at
 key: text
 when_to_use: >-
   One line of a conversation's Action items, derived from its minutes: never written, found with `find`
