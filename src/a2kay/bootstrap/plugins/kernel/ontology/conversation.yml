@@ -14,6 +14,10 @@ time: started_at
 action_items: action-items
 summary: [started_at, medium, duration_sec]
 body: expected
+# Hints for the owner UI (ADR 0082): the timing fields read as one block; the review ledger is noise on a page.
+ui:
+  together: [[started_at, ended_at, duration_sec]]
+  hide: [actions_reviewed, trust]
 fields:
   - name: title
     type: string
@@ -39,6 +43,7 @@ fields:
   - name: duration_sec
     type: int
     required: false
+    ui: {format: duration}
   - name: tz
     type: string
     required: false

@@ -87,6 +87,8 @@ class UiField(BaseModel):
     #: Lifecycle classes over the enum's values (``live``, ``done``): class name to values.
     classes: dict[str, list[str]] | None = None
     required: bool = False
+    #: A unit the type cannot say (``duration`` for seconds), from the field's ``ui`` hint.
+    format: str | None = None
 
 
 class UiIncoming(BaseModel):
@@ -111,6 +113,8 @@ class UiKind(BaseModel):
     summary: list[str] = Field(default_factory=list)
     fields: list[UiField] = Field(default_factory=list)
     incoming: list[UiIncoming] = Field(default_factory=list)
+    #: The kind's ``ui`` hints as written (``order``, ``together``, ``hide``, ``options``, ``queue``); absent: none.
+    ui: dict[str, Any] | None = None
 
 
 class UiModel(BaseModel):
@@ -149,6 +153,8 @@ class TypeDescription(BaseModel):
     guidance: str = ""
     # What the body is for, as authored (expected|none|optional); when it may stay empty is a condition's `body: optional`.
     body: str | None = None
+    #: Hints for the owner UI as authored (ADR 0082); absent: none.
+    ui: dict[str, Any] | None = None
     # The ingestion-constitution slice relevant to this type: the `global` rules plus
     # any scoped section whose heading matches a field this type declares. Read-only
     # prose sourced from `.a2kay/constitution.md`; null when absent (ingestion-constitution).

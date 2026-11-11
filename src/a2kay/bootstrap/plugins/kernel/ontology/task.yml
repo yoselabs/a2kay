@@ -15,6 +15,9 @@ time: due
 summary: [due, status, urgency]
 body: expected
 parents: [project, research]
+# Hints for the owner UI (ADR 0082): a board of tasks groups by status.
+ui:
+  options: {board: status}
 fields:
   - name: title
     type: string
