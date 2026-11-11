@@ -22,6 +22,9 @@ function el(tag, attrs = {}, ...kids) {
   return node;
 }
 
+// A catalog name (plugin, group, kind) as a label: "action_item" reads "Action item".
+const labelOf = (name) => { const t = String(name).replace(/[_-]+/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+
 const entityLink = (ref, text) => el("a", { href: `#/e/${ref}` }, text || ref);
 
 // A search snippet is a few lines of text: wikilinks become links, everything else stays a text node.
@@ -55,26 +58,36 @@ function renderValue(value) {
 
 const refOfUri = (uri) => uri.replace(/^kay:\/\/entity\//, "");
 
+// A titled card for the entity page's side rail.
+function panel(title, body, count) {
+  const head = el("h3", {}, title);
+  if (count !== undefined) head.append(el("span", { class: "count" }, String(count)));
+  return el("section", { class: "panel" }, head, body);
+}
+
 async function showEntity(ref) {
   const [type, ...rest] = ref.split("/");
   const id = rest.join("/");
   const [entity, back] = await Promise.all([api("entity_read", { ref }), api("graph_backlinks", { type, id })]);
-  const page = el("article");
   const crumbs = el("div", { class: "crumbs" });
   (entity.ancestors || []).forEach((a) => { crumbs.append(entityLink(a.ref, a.title), " / "); });
-  page.append(crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, `${ref}${entity.handle ? ` · ${entity.handle}` : ""}`));
+  const head = el("header", { class: "entity-head" }, crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, el("span", { class: "chip first" }, labelOf(type)), ` ${id}${entity.handle ? ` · ${entity.handle}` : ""}`));
+  const mainCol = el("div", { class: "min-w-0" }, head);
+  if (entity.body) mainCol.append(el("div", { class: "body" }, toDom(entity.body)));
+  else mainCol.append(el("p", { class: "empty" }, "No body."));
+
+  const rail = el("aside", { class: "rail" });
   const fields = Object.entries(entity.fields || {});
   if (fields.length) {
     const list = el("dl");
     fields.forEach(([k, v]) => list.append(el("dt", {}, k), el("dd", {}, renderValue(v))));
-    page.append(el("h2", {}, "Fields"), list);
+    rail.append(panel("Fields", list));
   }
-  if (entity.body) page.append(el("h2", {}, "Body"), el("div", { class: "body" }, toDom(entity.body)));
   const outs = (entity.links || []).filter((l) => l.dir === "out");
-  page.append(el("h2", {}, "Links"), rows(outs.map((l) => [l.ref, l.title, l.edge])));
+  rail.append(panel("Links", rows(outs.map((l) => [l.ref, l.title, l.edge])), outs.length));
   const items = back.items || [];
-  page.append(el("h2", {}, "Backlinks"), rows(items.map((b) => [refOfUri(b.source_uri), null, b.edge_type])));
-  view.replaceChildren(page);
+  rail.append(panel("Backlinks", rows(items.map((b) => [refOfUri(b.source_uri), null, b.edge_type])), items.length));
+  view.replaceChildren(el("article", { class: "entity" }, mainCol, rail));
 }
 
 function rows(entries) {
@@ -274,7 +287,7 @@ const shapes = new Map();
 
 // A folder that fills when first opened.
 function folderOf(label, fill) {
-  const folder = el("details", {}, el("summary", {}, label));
+  const folder = el("details", {}, el("summary", {}, labelOf(label)));
   folder.addEventListener("toggle", async () => {
     if (!folder.open || folder.dataset.filled) return;
     folder.dataset.filled = "1";
@@ -353,7 +366,7 @@ function treeRow(ref, title, canHold) {
 async function showKind(type) {
   const result = await api("graph_query", { type, limit: 200 });
   const items = result.items || [];
-  const page = el("section", {}, el("h2", {}, `${type} (${result.total ?? items.length})`));
+  const page = el("section", {}, el("h2", {}, labelOf(type), el("span", { class: "count" }, String(result.total ?? items.length))));
   page.append(rows(items.map((i) => [i.ref, i.title, null])));
   view.replaceChildren(page);
 }

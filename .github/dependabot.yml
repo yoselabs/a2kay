@@ -1,5 +1,6 @@
 # Base-image bumps are reviewed with the full local gate and an explicitly authorized image build.
 # Python dependencies move by uv lock --upgrade in their own commit.
+# The UI's stylesheet tooling (Tailwind, package.json) is reviewed with the full local gate: `just ui-css` rebuilds style.css.
 version: 2
 updates:
   - package-ecosystem: docker
@@ -9,3 +10,7 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
