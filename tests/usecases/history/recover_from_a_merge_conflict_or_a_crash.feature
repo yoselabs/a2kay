@@ -49,6 +49,23 @@ Feature: Recover from a merge conflict or a crash
     When the agent reads "project/7"
     Then the section text contains "Move the harbor in May, finish in June."
 
+  @bug:a2kay-ba8o.39
+  Scenario: While the vault is locked, intro says so and names the files and the way out
+    When the owner runs "a2kay sync"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "health" contains "merge conflict"
+    And the result field "health" contains "Projects/7/README.md"
+    And the result field "health" contains "a2kay sync"
+    And the result field "catalog" is not set
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["project"]}
+      """
+    Then the result field "health" contains "Projects/7/README.md"
+
   Scenario: A sync with a conflict marker still in the file changes nothing
     When the owner runs "a2kay sync"
     And the owner runs "a2kay sync"

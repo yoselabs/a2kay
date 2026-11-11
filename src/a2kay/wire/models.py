@@ -1637,9 +1637,12 @@ class IntroResult(_Lean):
         "plugin_guidance",
         "global_rules",
         "complete",
+        "health",
     )
 
     catalog: CatalogPage | None = None
+    #: Set only while the knowledge base is locked by a merge conflict: why, which files, and the way out (a2kay-ba8o.39).
+    health: str | None = None
     purpose: Literal["read", "write", "both"] | None = None
     plugin_guidance: list[str] | None = None
     global_rules: str | None = None
