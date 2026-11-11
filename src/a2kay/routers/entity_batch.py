@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from a2kay.core.typed_errors import A2KayError, DependencyFailedError, InvalidArgumentError
 from a2kay.routers.entity_args import split_title
-from a2kay.wire.models import Attach, BodyEdit, BodyFile
+from a2kay.wire.models import SENSITIVE_SHAPE, Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -332,7 +332,8 @@ def invalid(argument: str, exc: ValidationError) -> InvalidArgumentError:
     where = ".".join(str(p) for p in first["loc"] if not (isinstance(p, str) and p[:1].isupper()))
     at = f"{argument}.{where}" if argument and where else where or argument
     reason = "is not an argument an item takes" if first["type"] == "extra_forbidden" else first["msg"].lower()
-    msg = f"invalid_argument: {at} {reason}"
+    shape = f"; {SENSITIVE_SHAPE}" if "sensitive" in re.split(r"[.\[\]]", at) else ""
+    msg = f"invalid_argument: {at} {reason}{shape}"
     return InvalidArgumentError(msg, details={"argument": at})
 
 

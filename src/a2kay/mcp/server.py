@@ -36,6 +36,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
+from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -84,7 +85,10 @@ def _argument_result(fault: ArgumentFault) -> ToolResult:
     details = {"argument": fault.argument, "tool": fault.tool}
     if fault.unknown:
         return _WIRE.result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
-    return _WIRE.result(InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}", details={"argument": fault.argument}))
+    shape = f"; {SENSITIVE_SHAPE}" if fault.argument.split(".")[0] == _SENSITIVE_PARAM else ""
+    return _WIRE.result(
+        InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}{shape}", details={"argument": fault.argument})
+    )
 
 
 #: Where a rendering rides: the result's ``_meta``, never its structured content.

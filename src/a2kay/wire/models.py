@@ -899,6 +899,11 @@ class BodyEdit(BaseModel):
     replace_all: bool = False
 
 
+#: Said by every refusal of a malformed ``sensitive``: a bad value never saw the schema (a2kay-ba8o.3).
+#: The levels are :data:`Sensitivity`; ``reason`` is shown to the owner when restricted asks.
+SENSITIVE_SHAPE = '`sensitive` is {"level": "private" or "restricted", "reason": "why"}; reason is required'
+
+
 class Sensitive(BaseModel):
     """Only when the user asked; restricted asks them to approve."""
 
