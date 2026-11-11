@@ -146,6 +146,26 @@ Feature: Get oriented in a vault I have never seen
       {"user": {"status": "ok", "name": "Dana Reyes"}}
       """
 
+  @bug:a2kay-ba8o.19
+  Scenario: The connection message carries no owner context; the user view says how big the profile body should be
+    Given a profile "Dana Reyes" with id "me" and body:
+      """
+      ## Preferences
+      - Games: see doc/games-preferences.
+      """
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "user" is not set
+    When the agent calls "intro" with:
+      """
+      {"view": "user"}
+      """
+    Then the result field "user.text" contains "Games: see doc/games-preferences"
+    And the result field "user.guide" contains "one-line rules"
+    And the result field "user.guide" contains "pointers"
+
   Scenario: A kernel vault's first screen carries the kernel brief, and no note to the file's author is sent
     When the agent calls "intro" with:
       """

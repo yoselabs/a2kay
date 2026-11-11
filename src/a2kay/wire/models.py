@@ -1202,9 +1202,11 @@ class UserSection(_Lean):
     # `fallback` when there is none but a person carries the `self` tag — then only that
     # person's `ref` and title, never its fields or body; `missing` when there is
     # neither. `fix` is present exactly when `status` is not `ok`.
-    _OMIT: ClassVar[tuple[str, ...]] = ("text", "ref", "name", "aliases", "person", "fix")
+    _OMIT: ClassVar[tuple[str, ...]] = ("text", "ref", "name", "aliases", "person", "fix", "guide")
 
     text: str | None = None
+    #: How big the profile body should be, sent with an authored profile (a2kay-ba8o.19).
+    guide: str | None = None
     status: Literal["ok", "fallback", "missing"] = "missing"
     ref: str | None = None
     name: str | None = None

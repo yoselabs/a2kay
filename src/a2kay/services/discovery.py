@@ -151,6 +151,13 @@ _FIX_FALLBACK = (
 )
 
 
+#: What the profile body is for: it is read whole by every `intro(view="user")`, so it stays a map, not the content.
+PROFILE_GUIDE = (
+    "Keep the profile body short: pointers to standing docs and one-line rules, not content. "
+    "Long preferences belong in a doc linked from here."
+)
+
+
 def user_section(
     layout: VaultLayout, schemas: dict[str, EntityType], graph: GraphReads | None = None, *, detail: bool = False, visibility: Visibility
 ) -> UserSection:
@@ -179,6 +186,7 @@ def user_section(
             name=str(title) if title else None,
             aliases=list(str_seq(aliases)) or None,
             text=_truncate(doc.body or "", detail=detail) or None,
+            guide=PROFILE_GUIDE,
         )
     person = _self_person(graph, visibility) if graph is not None else None
     if person is not None:
