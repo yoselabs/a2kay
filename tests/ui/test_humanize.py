@@ -85,6 +85,18 @@ CASES: list[tuple[list[Any], Any]] = [
     (["isTimestamp", "2026-10-06"], True),
     (["isTimestamp", "call"], False),
     (["isTimestamp", "2026-10-06 and more"], False),
+    # A nested object is drawn as labelled parts, one per key, never as JSON text; a ref-carrying object is a link, not parts.
+    (
+        ["parts", {"conversation": {"ref": "conversation/1", "title": "Call"}, "line_key": "abc", "quote": "- [ ] Draft"}],
+        [
+            {"label": "Conversation", "value": {"ref": "conversation/1", "title": "Call"}},
+            {"label": "Line key", "value": "abc"},
+            {"label": "Quote", "value": "- [ ] Draft"},
+        ],
+    ),
+    (["parts", {"ref": "conversation/1", "title": "Call"}], None),
+    (["parts", ["a", "b"]], None),
+    (["parts", "text"], None),
 ]
 
 
