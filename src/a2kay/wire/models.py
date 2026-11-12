@@ -573,7 +573,8 @@ class EntityRead(_Lean):
     ``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),
     without ``title`` and without any server-owned key. ``ancestors`` is the containment
     chain, root first, the parent last. ``links`` lists up to 20 authored links in and
-    out; ``link_counts`` totals them per ``<dir>:<type>:<edge>`` when any was left out.
+    out that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``
+    totals them per ``<dir>:<type>:<edge>`` when any was left out.
     A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A
     ``digest`` read is leaner still: the body's digest and outline in place of the body.
     """

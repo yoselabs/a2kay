@@ -214,6 +214,29 @@ Feature: Record a decision and link it to what it chose
       {"links": [{"dir": "in", "ref": "decision/1", "edge": "decided_by"}]}
       """
 
+  @bug:a2kay-6cwt.21
+  Scenario: A link field's value is read once, in fields, and links lists only what fields do not hold
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"source_lost": "fixture", "chooses": ["option/9"], "evidence": ["assessment/31"], "decided_by": "person/robin"}, "body": "Chosen with [[person/robin|Robin]].\n"}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {
+        "fields": {
+          "decided_by": {"ref": "person/robin", "title": "Robin Vale"},
+          "chooses": [{"ref": "option/9", "title": "Use tide gauges"}],
+          "evidence": [{"ref": "assessment/31", "title": "Tide tables are wrong"}]
+        },
+        "links": [{"dir": "out", "ref": "person/robin", "edge": "mention"}]
+      }
+      """
+    And the entity "decision/1" field "links" has 1 items
+    And the entity "person/robin" matches:
+      """
+      {"links": [{"dir": "in", "ref": "decision/1", "edge": "decided_by"}]}
+      """
+
   Scenario: A decision that names nobody is refused
     When the agent calls "create" with:
       """

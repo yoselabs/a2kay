@@ -128,12 +128,21 @@ export function rowOf(spec) {
 
 const ROWS = { plain: kindRow, backlink: kindRow };
 
+/** The outgoing links of an entity as rows: the `links` of a read, plus what its link fields hold. A read shows a link
+ * field's value once, as `{ref, title}` in `fields`, and lists in `links` only what no field holds (a2kay-6cwt.21). */
+function outLinks(entity) {
+  const held = Object.entries(entity.fields || {}).flatMap(([edge, value]) =>
+    (Array.isArray(value) ? value : [value]).filter((v) => v && typeof v.ref === "string").map((v) => ({ ref: v.ref, title: v.title, edge })),
+  );
+  return [...held, ...(entity.links || []).filter((l) => l.dir === "out")];
+}
+
 /** A panel's rows. `answer` is the `find` page its query got; a panel of links reads the entity's own. `now` is a date. */
 export function shape(panel, entity, answer, now) {
   const edges = panel.edges || (panel.edge ? [panel.edge] : null);
   const make = panel.row === "kind" ? rowOf(panel.spec) : ROWS[panel.row];
   const rows = edges
-    ? (entity.links || []).filter((l) => l.dir === "out" && edges.includes(l.edge)).map((l) => ({ ref: l.ref, kind: kindOf(l.ref), title: l.title, ...(panel.edges ? { chip: l.edge } : {}) }))
+    ? outLinks(entity).filter((l) => l.edge && edges.includes(l.edge)).map((l) => ({ ref: l.ref, kind: kindOf(l.ref), title: l.title, ...(panel.edges ? { chip: l.edge } : {}) }))
     : ((answer && answer.items) || []).filter((r) => r.ref !== entity.ref).map((r) => make(r, now, entity));
   return { title: panel.title, rows, total: edges ? rows.length : Math.max(answer?.total ?? 0, rows.length) };
 }

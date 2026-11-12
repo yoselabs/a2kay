@@ -23,14 +23,11 @@ Feature: Walk what surrounds an entity
       {"id": "42", "parent": "project/7", "fields": {"evidence": ["assessment/1", "assessment/2", "assessment/3", "assessment/4", "assessment/5", "assessment/6", "assessment/7", "assessment/8", "assessment/9", "assessment/10", "assessment/11", "assessment/12", "assessment/13", "assessment/14", "assessment/15", "assessment/16", "assessment/17", "assessment/18", "assessment/19", "assessment/20", "assessment/21", "assessment/22"], "decided_by": "person/robin"}}
       """
 
-  Scenario: The agent reads the decision, then lists the evidence the read left out
+  Scenario: The agent reads the decision and finds all its evidence in the fields, once, then lists it
     When the agent reads "decision/42"
-    Then the result field "links" has 20 items
-    And the result matches:
-      """
-      {"links": [{"dir": "out", "ref": "assessment/1", "edge": "evidence"}]}
-      """
-    And the result field "link_counts.out:assessment:evidence" is "22"
+    Then the result field "fields.evidence" has 22 items
+    And the result field "links" has 0 items
+    And the result field "link_counts" is not set
     When the agent calls "find" with:
       """
       {"outgoing_of": "decision/42", "edge": "evidence", "limit": 50}

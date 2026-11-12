@@ -13,7 +13,7 @@ linked entities are joined in one query, never read per row.
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import Markdown
 
@@ -35,7 +35,7 @@ from a2kay.services.link_resolution import mask_withheld_links, read_view
 from a2kay.wire.models import AttachmentInfo, BodyDigest, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
@@ -118,7 +118,7 @@ def entity_view(
     omitted: list[str] = sorted([*(k for k in OMITTED_FIELDS if k in fields), *kept]) if section != sections.ALL else []
     own_aspects = set(aspect_fields(schema)) if section != sections.ALL else set()
     fields = {k: v for k, v in fields.items() if k not in omitted and k not in own_aspects}
-    links, counts = link_rows(graph, uri, entity.body, visibility=visibility)
+    links, counts = link_rows(graph, uri, entity.body, visibility=visibility, held=fields)
     chain = graph.ancestors(uri, visibility=visibility)
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
     links = [r.model_copy(update={"children": children.get(f"{_ENTITY}{r.ref}")}) if r.ref else r for r in links]
@@ -263,7 +263,9 @@ def meta_of(entity: Entity) -> EntityMeta:
     )
 
 
-def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibility) -> tuple[list[LinkRow], dict[str, int] | None]:
+def link_rows(
+    graph: GraphReads, uri: str, body: str = "", *, visibility: Visibility, held: Mapping[str, Any] | None = None
+) -> tuple[list[LinkRow], dict[str, int] | None]:
     """The authored links of ``uri`` as rows, capped at :data:`LINKS_SHOWN`, and their counts.
 
     Containment is never a row (the parent is ``ancestors``, the children ``find(parent=…)``)
@@ -274,8 +276,14 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
     ``(edge, dir)`` group keeps its first :data:`GROUP_SHARE` rows and the rest fill in that
     order. ``link_counts`` is set whenever a link was left out: a child, or a row past the
     cap. A child ``visibility`` withholds is in neither.
+
+    ``held`` are the fields the read shows: an outgoing link a field there already holds, by that
+    field's name, is not a row again (a2kay-6cwt.21: each such value was sent twice, as ``{ref, title}``
+    and as a row, and the rows took the cap from the links no field shows). A field the read leaves
+    out (an aspect's, ``extra``) holds nothing, so its links stay rows.
     """
     sources = _mention_sources(body)
+    shown = {name: _held_refs(value) for name, value in (held or {}).items()}
     rows: dict[tuple[str, str, str], LinkRow] = {}
     children = 0
     counted: dict[str, set[str]] = {}
@@ -290,6 +298,8 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
                 _count(counted, end)
             continue
         row = _row(end, sources, visibility)
+        if row.ref is not None and row.dir == "out" and row.ref in shown.get(row.edge, ()):
+            continue
         key = (row.ref or f"?{row.title}", row.edge, row.dir)
         if key not in rows:
             rows[key] = row
@@ -315,6 +325,16 @@ def made_links(graph: GraphReads, uri: str, *, visibility: Visibility) -> dict[s
         if target not in made.setdefault(end.edge_type, []):
             made[end.edge_type].append(target)
     return {edge: sorted(targets) for edge, targets in sorted(made.items())}
+
+
+def _held_refs(value: object) -> set[str]:
+    """The refs a field's shown value names: ``{ref, title}``, or a list of them."""
+    if isinstance(value, dict):
+        ref = cast("dict[str, Any]", value).get("ref")
+        return {ref} if isinstance(ref, str) else set()
+    if isinstance(value, list):
+        return set().union(*(_held_refs(v) for v in cast("list[Any]", value)))
+    return set()
 
 
 def _row_order(r: LinkRow) -> tuple[bool, bool, str, str, str]:

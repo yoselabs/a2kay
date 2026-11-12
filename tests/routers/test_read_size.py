@@ -269,26 +269,23 @@ def test_a_big_extra_no_longer_crowds_out_the_body(vault: Vault) -> None:
 
 
 def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None:
-    """A→Z by edge let `about` fill all twenty rows and hid every `depends_on` link."""
+    """A→Z by edge let one group fill all twenty rows and hid the other's. Outgoing link fields are in
+    ``fields`` (a2kay-6cwt.21), so the groups left in ``links`` are the incoming ones."""
     router = vault.entity_router()
-    projects = [_project(router, n) for n in range(1, 23)]
-    assessments = [
-        run(router.create(type_="assessment", fields={"source_lost": "fixture"}, title=f"Premise {n}", body="Notes.\n")).ref
-        for n in range(22)
-    ]
-    made = run(
-        router.create(
-            type_="assessment",
-            title="The case",
-            fields={"source_lost": "fixture", "about": projects, "depends_on": assessments},
-            body="Notes.\n",
+    target = run(router.create(type_="assessment", fields={"source_lost": "fixture"}, title="The case", body="Notes.\n")).ref
+
+    for n in range(22):
+        run(
+            router.create(
+                type_="assessment", fields={"source_lost": "fixture", "depends_on": [target]}, title=f"Premise {n}", body="Notes.\n"
+            )
         )
-    )
-    out = run(router.read(ref=made.ref))
+        run(router.create(type_="assessment", fields={"source_lost": "fixture"}, title=f"Echo {n}", body=f"See [[{target}]].\n"))
+    out = run(router.read(ref=target))
     edges = [r.edge for r in out.links]
     assert len(out.links) == 20
-    assert "about" in edges
     assert "depends_on" in edges
+    assert "mention" in edges
     assert out.link_counts is not None
 
 
