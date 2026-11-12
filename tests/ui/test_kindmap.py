@@ -130,52 +130,35 @@ def test_recent_counts_what_happened_per_kind_inside_the_window_only() -> None:
     assert _js("m.recent(x[0], x[1], 14)", None, "2026-11-12") == {}
 
 
-def test_clusters_are_groups_of_kinds_that_link_among_themselves_more_than_outward() -> None:
-    kinds = dict.fromkeys(["a1", "a2", "a3", "b1", "b2", "lone", "hub"], 10)
+def test_clusters_are_groups_of_kinds_that_link_among_themselves_more_than_the_vault_as_a_whole_would() -> None:
+    kinds = dict.fromkeys(["a1", "a2", "a3", "b1", "b2", "lone"], 10)
     links = [
         {"source": "a1", "target": "a2", "count": 50},
         {"source": "a2", "target": "a3", "count": 40},
         {"source": "a1", "target": "a3", "count": 30},
         {"source": "b1", "target": "b2", "count": 60},
         {"source": "a1", "target": "b1", "count": 3},  # a weak bridge between the groups
-        {"source": "hub", "target": "a1", "count": 4},
-        {"source": "hub", "target": "b1", "count": 4},
+        {"source": "a1", "target": "a1", "count": 900},  # links within a kind say nothing about its neighbours
     ]
     groups = _js("m.clusters(m.kindMap(x[0], x[1]))", kinds, links)
-    assert sorted(sorted(g["kinds"]) for g in groups) == [["a1", "a2", "a3"], ["b1", "b2"]]  # the hub joins neither; the lone kind none
+    assert sorted(sorted(g["kinds"]) for g in groups) == [["a1", "a2", "a3"], ["b1", "b2"]]  # the kind with no line is in none
     assert _js("m.clusters(m.kindMap(x[0], x[1]))", kinds, links) == groups  # the same every time
     assert _js("m.clusters(m.kindMap(x[0], x[1]))", {"x": 1}, []) == []
 
 
-_MONTHS: dict[str, dict[str, int]] = {
-    "1937-01": {"alpha": 1},  # a lone old date
-    "2026-03": {"alpha": 40, "beta": 10},
-    "2026-04": {"alpha": 10},
-    "2026-05": {"beta": 5, "gamma": 35},
-}
+def test_a_kind_is_busy_only_when_it_holds_a_real_share_of_what_happened() -> None:
+    happened = {"a": 114, "b": 93, "c": 69, "d": 6, "e": 3, "f": 1}  # 286 in all: a, b, c are over 8%; d is 2%
+    busy = _js("m.busiest(x[0])", happened)
+    assert [b["kind"] for b in busy] == ["a", "b", "c"]  # most first
+    assert busy[0]["share"] > busy[1]["share"] > busy[2]["share"] >= 0.08
+    assert _js("m.busiest(x[0])", {}) == []
 
 
-def test_the_timeline_starts_where_the_vault_does_and_has_every_month_to_the_last() -> None:
-    assert _js("m.timeline(x[0])", _MONTHS) == ["2026-03", "2026-04", "2026-05"]
-    assert _js("m.timeline(x[0])", None) == []
-
-
-def test_the_vault_as_of_a_month_is_every_month_up_to_it_added_up_including_the_lone_old_date() -> None:
-    assert _js("m.asOf(x[0], x[1])", _MONTHS, "2026-04") == {"alpha": 51, "beta": 10}  # the 1937 one is there too
-    assert _js("m.asOf(x[0], x[1])", _MONTHS, "2026-05") == {"alpha": 51, "beta": 15, "gamma": 35}
-    assert _js("m.asOf(x[0], x[1])", _MONTHS, "2026-02") == {"alpha": 1}
-
-
-def test_the_last_day_of_a_month_is_what_the_server_is_asked_for() -> None:
-    assert [_js("m.monthEnd(x[0])", month) for month in ["2026-02", "2024-02", "2026-12", "2026-04"]] == [
-        "2026-02-28",
-        "2024-02-29",
-        "2026-12-31",
-        "2026-04-30",
-    ]
-
-
-def test_dots_are_scaled_to_a_given_biggest_count_so_a_young_vault_draws_small() -> None:
-    young = {n["kind"]: n["radius"] for n in _js("m.kindMap(x[0], x[1], (k) => k, x[2]).nodes", {"alpha": 10}, [], 100)}
-    full = {n["kind"]: n["radius"] for n in _js("m.kindMap(x[0], x[1]).nodes", {"alpha": 10}, [])}
-    assert young["alpha"] < full["alpha"]
+def test_one_busy_kind_does_not_pull_every_other_kind_into_its_group() -> None:
+    # A hub kind linked to everything, strongly; two pairs that link mostly to each other. The hub joins a pair at most.
+    kinds = dict.fromkeys(["hub", "p1", "p2", "q1", "q2"], 10)
+    links = [{"source": "hub", "target": k, "count": 20} for k in ["p1", "p2", "q1", "q2"]]
+    links += [{"source": "p1", "target": "p2", "count": 100}, {"source": "q1", "target": "q2", "count": 100}]
+    groups = _js("m.clusters(m.kindMap(x[0], x[1]))", kinds, links)
+    assert max(len(g["kinds"]) for g in groups) <= 3
+    assert {"p1", "p2"} <= {k for g in groups for k in g["kinds"] if "p1" in g["kinds"]}

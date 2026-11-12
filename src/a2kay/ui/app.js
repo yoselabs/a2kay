@@ -9,7 +9,7 @@ import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./p
 import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
-import { asOf, clusters, countSpots, focus, kindMap, monthEnd, recent, settleMap, strongest, timeline } from "./kindmap.js";
+import { asOf, busiest, clusters, countSpots, focus, kindMap, monthEnd, recent, settleMap, strongest, timeline } from "./kindmap.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -850,17 +850,21 @@ async function showMap() {
     const near = shown.near && new Set(shown.near);
     const groups = clusters(map);
     const cutOff = present.filter((n) => n.degree === 0 && n.count > 0);
-    const hot = Math.max(1, ...present.map((n) => view.happening[n.kind] || 0));
+    const busy = new Map(busiest(view.happening).map((b) => [b.kind, b]));
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.font = "12px system-ui, sans-serif";
     if (!focused) groups.forEach((g, i) => {
-      const ps = g.kinds.map((k) => positions[k]);
-      const cx = ps.reduce((sum, p) => sum + p[0], 0) / ps.length;
-      const cy = ps.reduce((sum, p) => sum + p[1], 0) / ps.length;
-      const r = Math.max(...ps.map((p) => Math.hypot(p[0] - cx, p[1] - cy))) + 44;
       ctx.globalAlpha = dark ? 0.16 : 0.1;
       ctx.fillStyle = CLUSTER_FILL[i % CLUSTER_FILL.length];
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+      ctx.beginPath(); // one path for the whole group, so where its circles overlap the shade is not doubled
+      for (const kind of g.kinds) {
+        const n = present.find((p) => p.uri === kind);
+        const [x, y] = positions[kind];
+        const r = (n ? n.radius : 8) + 26;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, 2 * Math.PI);
+      }
+      ctx.fill();
     });
     ctx.strokeStyle = dark ? "#475569" : "#94a3b8";
     ctx.globalAlpha = focused ? 0.8 : 0.55;
@@ -875,8 +879,8 @@ async function showMap() {
       const [x, y] = positions[n.uri];
       const faded = near && !near.has(n.uri);
       ctx.globalAlpha = faded ? 0.15 : 1;
-      const busy = view.happening[n.kind] || 0;
-      if (busy > 0) { ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2 + 3 * (busy / hot); ctx.beginPath(); ctx.arc(x, y, n.radius + 3 + ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.stroke(); }
+      const hot = busy.get(n.kind);
+      if (hot) { ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2 + 8 * hot.share; ctx.beginPath(); ctx.arc(x, y, n.radius + 3 + ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.stroke(); }
       ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
       ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
       if (n.degree === 0 && n.count > 0) { ctx.strokeStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, n.radius + 2, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]); }
@@ -892,16 +896,16 @@ async function showMap() {
     }
     const list = (title, rows, empty) => el("div", { class: "home-block" }, el("h3", { class: "sect" }, title), rows.length ? el("ul", { class: "rows" }, ...rows) : el("p", { class: "empty" }, empty));
     const row = (kind, text) => el("li", {}, el("div", { class: "row-main" }, el("a", { href: `#/kind/${kind}` }, labelOf(kind)), el("span", { class: "count" }, text)));
-    const happening = present.filter((n) => view.happening[n.kind]).sort((a, b) => view.happening[b.kind] - view.happening[a.kind]).slice(0, 6);
+    const happening = [...busy.values()].slice(0, 6);
     const unlinked = present.filter((n) => view.alone[n.kind] > 0 && n.count > 0).sort((a, b) => view.alone[b.kind] / b.count - view.alone[a.kind] / a.count).slice(0, 6);
     side.replaceChildren(
-      list(view.month ? `New in ${view.month}` : "New in the last 30 days", happening.map((n) => row(n.kind, String(view.happening[n.kind]))), "Nothing."),
+      list(view.month ? `New in ${view.month}` : "New in the last 30 days", happening.map((b) => row(b.kind, `${b.count} · ${Math.round(b.share * 100)}%`)), "Nothing."),
       list("Kinds that link in groups", groups.map((g) => el("li", {}, el("div", { class: "row-main" }, g.kinds.map(labelOf).join(", "), el("span", { class: "count" }, String(g.count))))), "No groups."),
       list("Entities with no link at all", [...cutOff.map((n) => row(n.kind, "no links to other kinds")), ...unlinked.map((n) => row(n.kind, `${view.alone[n.kind]} of ${n.count}`))], "Everything is linked."),
     );
     status.replaceChildren(...(focused
       ? [`${labelOf(focused)}: ${shown.edges.length} linked kinds. `, el("a", { href: `#/kind/${focused}` }, `Open ${labelOf(focused)}`), " · click it again or empty space to go back."]
-      : [`The vault ${view.label}. Size is how much a kind holds; the strongest links are drawn; an amber ring is where things are happening; a dashed ring is a kind with no links to the others; shaded areas are kinds that link among themselves. Click a kind to see all of its links.`]));
+      : [`The vault ${view.label}. Size is how much a kind holds; the strongest links are drawn; an amber ring is a kind with a big share of what is new; a dashed ring is a kind with no links to the others; shaded areas are kinds that link among themselves. Click a kind to see all of its links.`]));
   };
 
   const show = async (index) => {

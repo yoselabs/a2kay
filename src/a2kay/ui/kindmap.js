@@ -66,6 +66,16 @@ export function focus(map, kind) {
   return { edges, near: [...new Set([kind, ...edges.flatMap((e) => [e.from, e.to])])] };
 }
 
+/** The kinds that hold a real share (at least `floor`) of what happened, most first, each with its count and share: a ring
+ * on nearly every kind says nothing, so only these get one. `happened` is `{kind: count}`. */
+export function busiest(happened, floor = 0.08) {
+  const total = Object.values(happened || {}).reduce((a, b) => a + b, 0);
+  return Object.entries(happened || {})
+    .map(([kind, count]) => ({ kind, count, share: count / total }))
+    .filter((k) => k.share >= floor)
+    .sort((a, b) => b.count - a.count || (a.kind < b.kind ? -1 : 1));
+}
+
 /** The months to step through: from the first month holding over 1% of everything dated (one old date alone does not
  * start the story) to the last. */
 export function timeline(months) {
@@ -103,41 +113,51 @@ export function recent(days, today, window = 30) {
   return out;
 }
 
-/** Groups of kinds that link among themselves more than outward: each line is weighed against how much both of its ends
- * link in all (so one busy kind does not pull everything to it), and kinds settle on the group they link to most, in a
- * fixed order so it is the same every time. A kind that stays alone, or whose pull is shared out, is in no group. */
+/** Groups of kinds that link among themselves more than the links of the vault as a whole would give: kinds start alone and
+ * the two groups whose merge adds most modularity are joined, again and again, and the cut with the best modularity is
+ * kept. Lines count as written (loops inside a kind do not), and ties break by name, so it is the same every time. A kind
+ * with no line to another is in no group; the rest are in the group they link to most. */
 export function clusters(map) {
+  const w = new Map();
   const total = new Map();
-  for (const e of map.edges) for (const end of [e.from, e.to]) total.set(end, (total.get(end) || 0) + e.count);
-  const near = new Map(map.nodes.map((n) => [n.uri, []]));
+  let m2 = 0;
   for (const e of map.edges) {
-    const w = e.count / Math.sqrt(total.get(e.from) * total.get(e.to));
-    near.get(e.from).push([e.to, w]);
-    near.get(e.to).push([e.from, w]);
+    w.set(`${e.from}|${e.to}`, e.count);
+    w.set(`${e.to}|${e.from}`, e.count);
+    total.set(e.from, (total.get(e.from) || 0) + e.count);
+    total.set(e.to, (total.get(e.to) || 0) + e.count);
+    m2 += 2 * e.count;
   }
-  const label = new Map(map.nodes.map((n) => [n.uri, n.uri]));
-  const order = [...label.keys()].sort();
-  for (let round = 0; round < 25; round += 1) {
-    let moved = false;
-    for (const kind of order) {
-      const pull = new Map();
-      for (const [other, w] of near.get(kind)) pull.set(label.get(other), (pull.get(label.get(other)) || 0) + w);
-      const best = [...pull.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0];
-      if (best && best[0] !== label.get(kind)) { label.set(kind, best[0]); moved = true; }
+  if (!m2) return [];
+  let groups = new Map([...total.keys()].sort().map((k) => [k, [k]]));
+  const degree = (members) => members.reduce((sum, k) => sum + total.get(k), 0);
+  const between = (x, y) => x.reduce((sum, a) => sum + y.reduce((s, b) => s + (w.get(`${a}|${b}`) || 0), 0), 0);
+  const quality = (all) => [...all.values()].reduce((q, members) => q + between(members, members) / m2 - (degree(members) / m2) ** 2, 0);
+  let best = quality(groups);
+  let bestGroups = new Map(groups);
+  for (;;) {
+    const names = [...groups.keys()].sort();
+    let pick = null;
+    let gain = -Infinity;
+    for (let i = 0; i < names.length; i += 1) {
+      for (let j = i + 1; j < names.length; j += 1) {
+        const link = between(groups.get(names[i]), groups.get(names[j]));
+        if (!link) continue;
+        const dq = 2 * (link / m2 - (degree(groups.get(names[i])) * degree(groups.get(names[j]))) / (m2 * m2));
+        if (dq > gain) { gain = dq; pick = [names[i], names[j]]; }
+      }
     }
-    if (!moved) break;
-  }
-  const groups = new Map();
-  for (const [kind, name] of label) {
-    const pulls = near.get(kind);
-    const inside = pulls.filter(([other]) => label.get(other) === name).reduce((sum, [, w]) => sum + w, 0);
-    const all = pulls.reduce((sum, [, w]) => sum + w, 0);
-    if (all > 0 && inside / all >= 0.6) groups.set(name, [...(groups.get(name) || []), kind]); // most of its pull goes to this group
+    if (!pick) break;
+    groups = new Map(groups);
+    groups.set(pick[0], [...groups.get(pick[0]), ...groups.get(pick[1])]);
+    groups.delete(pick[1]);
+    const q = quality(groups);
+    if (q > best) { best = q; bestGroups = new Map(groups); }
   }
   const count = new Map(map.nodes.map((n) => [n.uri, n.count]));
-  return [...groups.values()]
-    .filter((kinds) => kinds.length > 1 && kinds.every((k) => near.get(k).some(([other]) => kinds.includes(other))))
-    .map((kinds) => ({ kinds: kinds.sort(), count: kinds.reduce((sum, k) => sum + count.get(k), 0) }))
+  return [...bestGroups.values()]
+    .filter((kinds) => kinds.length > 1)
+    .map((kinds) => ({ kinds: [...kinds].sort(), count: kinds.reduce((sum, k) => sum + count.get(k), 0) }))
     .sort((a, b) => b.count - a.count || (a.kinds[0] < b.kinds[0] ? -1 : 1));
 }
 
