@@ -61,15 +61,15 @@ def test_each_entry_lands_on_its_research_and_the_field_leaves_the_project(tmp_p
     said, inquiry = _run(layout)
     assert not inquiry.open
     assert _read(layout, _HARBOR) == _project(research="")
-    assert "projects:\n- '[[project/harbor|Harbor]]'\n" in _read(layout, _TIDES)
-    assert "projects:\n- '[[project/harbor|Harbor]]'\n" in _read(layout, _SILT)
+    assert "projects:\n  - '[[project/harbor|Harbor]]'\n" in _read(layout, _TIDES)
+    assert "projects:\n  - '[[project/harbor|Harbor]]'\n" in _read(layout, _SILT)
     assert any("harbor" in s and "2" in s for s in said)
 
 
 def test_an_existing_projects_list_gains_the_project_once(tmp_path: Path) -> None:
     layout = _vault(tmp_path)
     _put(layout, _HARBOR, _project("research: [research/tides]\n"))
-    _put(layout, _TIDES, _research("tides", "projects:\n- '[[project/quay|Quay]]'\n"))
+    _put(layout, _TIDES, _research("tides", "projects:\n  - '[[project/quay|Quay]]'\n"))
     _run(layout)
     text = _read(layout, _TIDES)
     assert "[[project/quay|Quay]]" in text

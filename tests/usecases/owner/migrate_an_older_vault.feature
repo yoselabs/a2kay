@@ -1962,3 +1962,45 @@ Feature: Migrate an older vault
       | verb                    | command                                                                                                                                         |
       | a split to validate     | a2kay entity split --ref conversation/2026-10-06_10-00-00Z --version {version} --validate-only --parts '[{"title": "A"}, {"at": "00:58:32", "title": "B"}]' |
       | the one_call answer     | a2kay entity update --ref conversation/2026-10-06_10-00-00Z --version {version} --fields '{"split_decision": "one_call"}'                     |
+
+  @bug:a2kay-ba8o.71
+  Scenario: A vault that has just been migrated has nothing left for a dry run to list (no step leaves a file another step rewrites)
+    Given the owner runs "a2kay init"
+    And the owner runs "git init -q"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 8
+      """
+    And the owner puts the file "Projects/reef/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Reef
+      research: [research/tides, research/winds]
+      ---
+      What.
+      """
+    And the owner puts the file "Researches/tides/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Tides
+      ---
+      Question.
+      """
+    And the owner puts the file "Researches/winds/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Winds
+      projects: ['[[project/dune|Dune]]']
+      ---
+      Question.
+      """
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "nothing to migrate"
+    And the output does not contain "would change"
