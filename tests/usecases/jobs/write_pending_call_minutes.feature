@@ -192,6 +192,7 @@ Feature: Turn pending call transcripts into reviewable minutes
     Then the fake "claude" log contains "--safe-mode --setting-sources  --tools  --strict-mcp-config --disable-slash-commands --no-session-persistence --max-turns 1 --system-prompt"
     And the fake "claude" log does not contain "--bare"
     And the fake "claude" log does not contain "--resume"
+    And the fake "claude" log contains "--model claude-sonnet-5-5"
 
   @net @subprocess @bug:a2kay-ypd8
   Scenario: A half-hourly backstop catches a missed creation event and does not regenerate completed minutes

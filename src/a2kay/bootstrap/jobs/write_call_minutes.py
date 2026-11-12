@@ -46,6 +46,9 @@ __a2kay_job__ = {
 # the rest of the backlog waits for the next run (a2kay-tbu5).
 _STOP_AFTER_SECONDS = 420
 
+# The owner pinned the minutes to this model (2026-11-13, a2kay-ww3h.17); the CLI's own default is never used.
+_MODEL = "claude-sonnet-5-5"
+
 _HEADINGS = {"summary", "decisions & agreements", "action items", "key facts"}
 # Refuse excessive input rather than silently lose evidence. 250 KB is about 60k tokens: inside a model's
 # context, and the first long calls (90-250 KB) were refused at the earlier 90 KB bound on 2026-11-09.
@@ -229,7 +232,7 @@ def _write(ctx: JobCtx, ref: str, room: int) -> str:
         msg = "call already has authored minutes or review decisions; owner review needed"
         raise InvalidArgumentError(msg)
     prompt = _prompt(ctx, held)
-    text = ctx.llm.complete(prompt)
+    text = ctx.llm.complete(prompt, model=_MODEL)
     parts = None if held.fields.get("split_decision") else _verdict(text)
     if parts is not None:
         if room <= 0:
