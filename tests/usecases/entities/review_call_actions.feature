@@ -49,7 +49,7 @@ Feature: Review a call's action items into commitments
       """
       {"type": "task"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
 
   Scenario: A stale review creates no task
     Given someone else retitles "conversation/2026-10-06_10-00-00Z" to "Harbor planning"
@@ -142,7 +142,7 @@ Feature: Review a call's action items into commitments
       """
       {"type": "task"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
 
     Examples:
       | stage           |
@@ -183,7 +183,7 @@ Feature: Review a call's action items into commitments
       """
       {"type": "task"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
 
     Examples:
       | decision  |

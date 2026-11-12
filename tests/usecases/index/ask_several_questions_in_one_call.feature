@@ -32,7 +32,7 @@ Feature: Ask several questions in one call
       """
     Then the result field "results.0.items.0.ref" is "project/7"
     And the result field "results.1.items.0.ref" is "project/9"
-    And the result field "results.0.total" is "1"
+    And the result field "results.0.items" has 1 item
     And the result field "results.2.total" is "0"
     And the result field "results.2.items" is not set
     And the result field "results.0.items.0.passages" is not set

@@ -76,7 +76,7 @@ def test_listing_registers_leaves_the_restricted_ones_out(rig: Rig) -> None:
     assert not reply.error, reply.raw
     assert _refs(reply.data.get("items", [])) == {rig.refs["normal_register"]}
     assert "withheld" not in reply.data  # restricted is never counted
-    assert reply.data["total"] == 1
+    assert "total" not in reply.data  # one row beside a count of one
 
 
 def test_a_private_match_is_counted_not_shown(rig: Rig) -> None:

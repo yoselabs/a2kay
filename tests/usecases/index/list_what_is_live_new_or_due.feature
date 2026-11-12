@@ -88,7 +88,7 @@ Feature: List what is live, new or due
       """
     Then the result matches:
       """
-      {"total": 4, "items": [{"ref": "decision/1", "title": "Keep the old cranes", "status": "reversed"}, {"ref": "decision/4", "title": "Hire the ops team", "status": "accepted"}]}
+      {"items": [{"ref": "decision/1", "title": "Keep the old cranes", "status": "reversed"}, {"ref": "decision/4", "title": "Hire the ops team", "status": "accepted"}]}
       """
     And the result field "items.0.type" is not set
     And the result field "items.0.when" is not set

@@ -29,7 +29,7 @@ Feature: See what is pending from the calls
       """
     Then the result matches:
       """
-      {"total": 2, "items": [
+      {"items": [
         {"title": "Chase the buoys", "when": "2026-10-09T12:00:00Z", "derived_from": "conversation/2026-10-09_12-00-00Z",
          "fields": {"owed_by": "others", "conversation": "conversation/2026-10-09_12-00-00Z"}},
         {"title": "Send the tide report", "when": "2026-10-06T10:00:00Z", "derived_from": "conversation/2026-10-06_10-00-00Z",
@@ -44,7 +44,7 @@ Feature: See what is pending from the calls
       """
     Then the result matches:
       """
-      {"total": 1, "items": [{"title": "Book the pilot boat", "fields": {"owed_by": "others — Ana Ortiz", "status": "done"}}]}
+      {"items": [{"title": "Book the pilot boat", "fields": {"owed_by": "others — Ana Ortiz", "status": "done"}}]}
       """
 
   Scenario: The lines owed by me are the ones labelled me, and a line with a date can be asked by its day
@@ -54,7 +54,7 @@ Feature: See what is pending from the calls
       """
     Then the result matches:
       """
-      {"total": 1, "items": [{"title": "Send the tide report"}]}
+      {"items": [{"title": "Send the tide report"}]}
       """
 
   Scenario: A section that says none and a call with no section list nothing
@@ -78,5 +78,5 @@ Feature: See what is pending from the calls
       """
     Then the result matches:
       """
-      {"total": 1, "items": [{"title": "Call the pilot"}]}
+      {"items": [{"title": "Call the pilot"}]}
       """
