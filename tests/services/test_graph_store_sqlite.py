@@ -99,3 +99,15 @@ def test_binding_counts_the_rows_it_bound() -> None:
         store.upsert_node(Node(uri="kay://entity/org/acme", type="org", id="acme", title="Acme"))
         assert store.bind_all_pending() == 2
         assert store.pending_edges() == []
+
+
+def test_activity_counts_each_kind_and_buckets_what_happened_by_day_and_month() -> None:
+    with GraphStore.open(":memory:") as store:
+        for uri, kind, day in [("a", "call", 3), ("b", "call", 3), ("c", "call", 20), ("d", "note", 3)]:
+            store.upsert_node(Node(uri=f"kay://entity/{kind}/{uri}", type=kind, id=uri, when_lo=_at(day)))
+        store.upsert_node(Node(uri="kay://entity/note/old", type="note", id="old", when_lo=datetime(2025, 1, 5)))  # noqa: DTZ001
+        store.upsert_node(Node(uri="kay://entity/note/undated", type="note", id="undated"))
+        seen = store.activity(since="2026-07-01", visibility=FULL)
+        assert seen.kinds == {"call": 3, "note": 3}
+        assert seen.days == {"2026-07-03": {"call": 2, "note": 1}, "2026-07-20": {"call": 1}}  # the year's days, not the old one
+        assert seen.months == {"2025-01": {"note": 1}, "2026-07": {"call": 3, "note": 1}}  # every month there is

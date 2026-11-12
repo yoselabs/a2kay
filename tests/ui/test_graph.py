@@ -110,3 +110,19 @@ def test_a_hub_with_hundreds_of_spokes_fills_the_canvas_and_does_not_hug_its_bor
     assert len(on_border) < 0.1 * len(pos)
     inner = [1 for x, y in pos.values() if abs(x - 400) < 150 and abs(y - 230) < 100]
     assert len(inner) > 0.2 * len(pos)
+
+
+def test_labels_go_to_the_centre_and_the_biggest_nodes_and_never_overlap(walked: dict[str, Any]) -> None:
+    # A hub with spokes all drawn close to it: every label would land on the next, so only those that clear each other show.
+    edges = [{"source_uri": f"kay://entity/note/{i}", "target_uri": "kay://entity/note/0", "edge_type": "mention"} for i in range(1, 40)]
+    titles = {f"kay://entity/note/{i}": f"A long title number {i}" for i in range(40)}
+    big = {"nodes": [f"kay://entity/note/{i}" for i in range(40)], "titles": titles, "truncated": False, "edges": edges}
+    pos = {f"kay://entity/note/{i}": [400 + (i % 5), 230 + (i % 3)] for i in range(40)}
+    pos["kay://entity/note/0"] = [400, 230]
+    shown = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 8)", big, pos)
+    assert shown[0] == "kay://entity/note/0"  # the centre is always named
+    assert 1 <= len(shown) <= 8
+    boxes = [(pos[u][0], pos[u][1]) for u in shown]
+    for i, (x1, y1) in enumerate(boxes):
+        for x2, y2 in boxes[i + 1 :]:
+            assert abs(y1 - y2) >= 12 or abs(x1 - x2) >= 120  # two names never sit on one another

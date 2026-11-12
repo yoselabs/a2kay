@@ -93,6 +93,17 @@
   .tile-n { @apply text-2xl font-semibold tracking-tight tabular-nums; }
   .tile-l { @apply text-xs text-slate-500 dark:text-slate-400; }
   .tile-late .tile-n { @apply text-red-600 dark:text-red-400; }
+  a.tile { @apply block text-slate-900 no-underline hover:bg-white hover:no-underline dark:text-slate-100 dark:hover:bg-slate-900; }
+  .home-grid { @apply grid gap-8 lg:grid-cols-2; }
+  .heat { @apply w-full; }
+  .heat rect { @apply fill-slate-200 dark:fill-slate-800; }
+  .heat .heat-1 { @apply fill-indigo-200 dark:fill-indigo-950; }
+  .heat .heat-2 { @apply fill-indigo-300 dark:fill-indigo-800; }
+  .heat .heat-3 { @apply fill-indigo-500 dark:fill-indigo-600; }
+  .heat .heat-4 { @apply fill-indigo-700 dark:fill-indigo-400; }
+  .growth { @apply h-32 w-full; }
+  .growth-area { @apply fill-indigo-500/15; }
+  .growth-line { @apply stroke-indigo-600 dark:stroke-indigo-400; stroke-width: 2; vector-effect: non-scaling-stroke; }
   .sect { @apply mt-7 mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase; }
 
   /* The entity page: title and body on the left, panels on the right. */

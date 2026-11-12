@@ -946,6 +946,14 @@ class WalkResult(BaseModel):
     truncated: bool = False
 
 
+class ActivityResult(BaseModel):
+    """The vault's shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month."""
+
+    kinds: dict[str, int] = {}
+    days: dict[str, dict[str, int]] = {}
+    months: dict[str, dict[str, int]] = {}
+
+
 class BrokenRefRow(BaseModel):
     source_uri: str
     link_text: str | None = None

@@ -13,7 +13,7 @@ import asyncio
 import os
 import re
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
 
@@ -48,6 +48,7 @@ from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.services.search import embed, stages
 from a2kay.wire.models import (
+    ActivityResult,
     BrokenRefRow,
     EdgeRow,
     FindBatchResult,
@@ -250,6 +251,18 @@ class GraphRouter(verb.Router):
                 for n, created, updated in found
             ]
         )
+
+    @verb.read(surfaces=_SPOKE)
+    @audited("graph.activity")
+    async def activity(self) -> ActivityResult:
+        """Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
+
+        The owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.
+        """
+        visibility = base_visibility(current_call())
+        since = (datetime.now(UTC) - timedelta(days=366)).date().isoformat()
+        found = await to_thread_joined(lambda: self._graph.activity(since=since, visibility=visibility))
+        return ActivityResult(kinds=found.kinds, days=found.days, months=found.months)
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
