@@ -24,6 +24,22 @@ Feature: Find, then read
     Then the section text contains "Tide tables are wrong."
     And the section text does not contain "Move the harbor."
 
+  @bug:a2kay-6cwt.18
+  Scenario: A text row names a linked entity only when that entity is a hit too
+    Given a decision "Cache the tide tables" with:
+      """
+      {"id": "1", "parent": "project/7", "fields": {"decided_by": "person/robin", "source_lost": "fixture"}, "body": "We cache them for one day.\n"}
+      """
+    When the agent finds "cache"
+    Then the first result is "decision/1"
+    And the result field "items.0.related" is not set
+    And the result field "items.0.related_more" is not set
+    When the agent finds "tide"
+    Then the result matches:
+      """
+      {"items": [{"ref": "decision/1", "related": [{"ref": "project/7", "edge": "contained_in"}]}]}
+      """
+
   @bug:a2kay-rded
   Scenario: A read leaves out the kind and id its ref says, and the fields it defaulted
     When the agent reads "project/7"

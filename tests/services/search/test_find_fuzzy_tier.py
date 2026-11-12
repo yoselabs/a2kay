@@ -99,7 +99,7 @@ def test_the_reranker_orders_the_related_tier(c: Components, monkeypatch: pytest
     assert related[0] == "inbox/2"
 
 
-def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entities(c: Components) -> None:
+def test_a_row_shows_passages_with_the_section_read_opens_and_no_linked_entity_the_query_did_not_find(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="Checkout", body="Notes.\n"))
     body = "Intro.\n\n## Pool sizing\n\nThe connection pool holds twenty.\n"
     created = run(
@@ -110,13 +110,7 @@ def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entitie
     assert row.passages
     assert row.passages[0].section == "pool-sizing"
     assert "twenty" in run(c.entity_router.read(ref=row.ref, section=row.passages[0].section)).body
-    assert row.related
-    assert (row.related[0].ref, row.related[0].type, row.related[0].edge, row.related[0].dir) == (
-        "project/1",
-        "project",
-        "contained_in",
-        "out",
-    )
+    assert row.related is None  # project/1 holds the decision but is not a hit of this query (a2kay-6cwt.18)
 
 
 def test_a_neighbour_says_which_way_its_edge_points(c: Components) -> None:
@@ -188,9 +182,8 @@ def test_a_passage_leaves_out_the_heading_its_section_already_names(c: Component
 
 
 def test_only_the_first_rows_name_their_linked_entities(c: Components) -> None:
-    run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     for i in range(1, NEIGHBOUR_ROWS + 3):
-        body = "The connection pool, said [[person/1|Robin]]."
+        body = "The connection pool." if i == 1 else "The connection pool, said [[inbox/1]]."  # a link to a note the query finds too
         run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Pool note {i}", body=body))
     rows = run(c.graph_router.query(text="connection pool", type_="inbox", limit=NEIGHBOUR_ROWS + 2)).items
     assert len(rows) == NEIGHBOUR_ROWS + 2
