@@ -42,3 +42,29 @@ Feature: File a source with its author and language
     Then the call is refused with "link_target_kind"
     And the refusal field "message" contains "person"
     And the refusal field "message" contains "org"
+
+  @bug:a2kay-ba8o.22
+  Scenario: A source or a doc naming a file on this machine outside the vault is warned, and a URL or a plain relative name is not
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Old agent memory", "id": "old-memory", "fields": {"url": "~/Documents/Agents/Claude/x.md"}}
+      """
+    Then the result field "ref" is "source/old-memory"
+    And the result field "warnings" contains "local_path_outside_vault"
+    And the result field "warnings" contains "~/Documents/Agents/Claude/x.md"
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Harbor notes", "id": "harbor-notes", "body": "See ~/Documents/Agents/Claude/x.md and /Users/robin/notes/y.md for the origin.\n"}
+      """
+    Then the result field "ref" is "doc/harbor-notes"
+    And the result field "warnings" contains "local_path_outside_vault: body"
+    When the agent calls "create" with:
+      """
+      {"type": "doc", "title": "Harbor links", "id": "harbor-links", "body": "See https://example.com/home/robin/x.md and `~/Documents/x.md` and Agents/Claude/x.md.\n"}
+      """
+    Then the result field "warnings" does not contain "local_path_outside_vault"
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Pegel web page", "id": "pegel-web", "fields": {"url": "https://example.com/pegel"}}
+      """
+    Then the result field "warnings" does not contain "local_path_outside_vault"

@@ -33,8 +33,19 @@ Feature: Find, then read
     And the result field "meta.defaulted" is not set
     And the result field "fields.status" is "scoping"
 
-  Scenario: A section asked for by its heading is refused with the ids to use
-    When the agent reads section "Risks" of "project/7"
+  @bug:a2kay-ba8o.57
+  Scenario Outline: A section asked for by its heading text, or in any case, is the section
+    When the agent reads section "<asked>" of "project/7"
+    Then the section text contains "Tide tables are wrong."
+
+    Examples:
+      | asked |
+      | risks |
+      | Risks |
+      | RISKS |
+
+  Scenario: A section no heading names is refused with the ids to use
+    When the agent reads section "Costs" of "project/7"
     Then the call is refused with "unknown_section"
     And the refusal allows "plan, risks"
 

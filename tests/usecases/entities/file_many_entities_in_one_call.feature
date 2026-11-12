@@ -16,6 +16,22 @@ Feature: File many entities in one call
       Move the harbor.
       """
 
+  @bug:a2kay-ba8o.59
+  Scenario: Each created item says which links it made, by link field
+    When the agent calls "create" with:
+      """
+      {
+        "type": "observation", "parent": "project/7", "fields": {"date": "2026-10-09", "nature": "measured", "attributed_to": ["person/robin"], "derived_from": ["$survey"]},
+        "items": [
+          {"type": "source", "title": "Quay survey", "ref_as": "survey", "parent": null},
+          {"title": "Robin: gauge 3 reads 40 cm high", "body": "## Observed\nGauge 3 read 40 cm high.\n"}
+        ]
+      }
+      """
+    Then the result field "results.0.links" is not set
+    And the result field "results.1.links.derived_from" is "source/quay-survey"
+    And the result field "results.1.links.attributed_to" is "person/robin"
+
   Scenario: The agent files a source, what it says and an assessment on it in one call
     When the agent calls "create" with:
       """

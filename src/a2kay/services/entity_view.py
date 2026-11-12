@@ -213,6 +213,9 @@ def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, v
     )
     room = sections.READ_BYTES - _wire_bytes(header) - _BODY_KEY_BYTES
     view = sections.budgeted_section(entity.body, section, budget=room, room=room - _CUT_BYTES)
+    if view is None and not section.startswith("lines:"):
+        # The outline's id is the heading's slug; a caller who read the heading, in any case, means that section.
+        view = sections.budgeted_section(entity.body, sections.slug(section.strip()), budget=room, room=room - _CUT_BYTES)
     if view is None:
         msg = f"unknown_section: {section!r} — pick an id from the read's outline"
         allowed = sections.hint(entity.body)
@@ -296,6 +299,22 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
         return ordered, None
     counts = {key: len(others) for key, others in sorted(counted.items())}
     return _shared(ordered), counts
+
+
+def made_links(graph: GraphReads, uri: str, *, visibility: Visibility) -> dict[str, list[str]]:
+    """The links an entity holds in its link fields, by field: each target's ref, or the text of one still waiting.
+
+    What a create reports as made: no mention (the body shows those), no containment (the ref's path does), no
+    inline item. A target ``visibility`` withholds is named by its ref alone, as a link row does.
+    """
+    made: dict[str, list[str]] = {}
+    for end in graph.link_ends(uri, visibility=visibility):
+        if end.dir != "out" or end.edge_type in {MENTION, CONTAINED_IN} or end.other_derived or end.origin == "derived":
+            continue
+        target = ref_of(end.other) if end.other is not None else end.text
+        if target not in made.setdefault(end.edge_type, []):
+            made[end.edge_type].append(target)
+    return {edge: sorted(targets) for edge, targets in sorted(made.items())}
 
 
 def _row_order(r: LinkRow) -> tuple[bool, bool, str, str, str]:

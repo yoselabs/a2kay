@@ -108,12 +108,13 @@ def fields_of(doc: Document, schemas: Mapping[str, EntityType], type_: str) -> d
     return parse_link_fields(schema.fields, fields, schemas.keys()) if schema is not None else fields
 
 
-def unwritten(type_: str, doc: Document, schemas: Mapping[str, EntityType]) -> Entity:
+def unwritten(type_: str, doc: Document, schemas: Mapping[str, EntityType], parent: EntityURI | None = None) -> Entity:
     """A composed or patched document as the entity it will be — what a write validates.
 
-    No address yet, no meta: the store validates before it writes.
+    No address yet, no meta: the store validates before it writes. ``parent`` is where the write puts it, for
+    a rule that reads what the entity sits under.
     """
-    return Entity(type=type_, fields=fields_of(doc, schemas, type_), body=doc.body)
+    return Entity(type=type_, parent=parent, fields=fields_of(doc, schemas, type_), body=doc.body)
 
 
 def parse(

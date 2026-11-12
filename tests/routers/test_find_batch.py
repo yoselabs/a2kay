@@ -54,7 +54,7 @@ def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: 
 @pytest.mark.parametrize(
     ("question", "message"),
     [
-        ({"type": "project"}, "queries[0] has no text"),
+        ({"limit": 3}, "find(type=...)"),
         ({"text": []}, "queries[0] has no text"),
         ({"text": ""}, "queries[0] has no text"),
         ({"text": "a", "colour": "red"}, "queries[0].colour is not an argument an item takes"),
@@ -63,12 +63,49 @@ def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: 
         (["a", "b"], "queries[0] is not text or an object"),
         (None, "queries[0] is not text or an object"),
     ],
-    ids=["no text", "an empty list", "an empty string", "unknown argument", "wrong type", "not an object", "a nested list", "null"],
+    ids=[
+        "no text and no filter",
+        "an empty list",
+        "an empty string",
+        "unknown argument",
+        "wrong type",
+        "not an object",
+        "a nested list",
+        "null",
+    ],
 )
 def test_a_fault_in_one_question_refuses_that_question(question: Any, message: str) -> None:
     (ask,) = plan([question], {})
     assert ask.refusal is not None
     assert message in str(ask.refusal)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        {"type": "project", "limit": 3},
+        {"parent": "project/7"},
+        {"backlinks_of": "project/7"},
+        {"outgoing_of": "project/7"},
+        {"where": {"status": "live"}},
+    ],
+    ids=["type", "parent", "backlinks_of", "outgoing_of", "where"],
+)
+def test_a_question_with_a_filter_and_no_text_is_a_listing(question: dict[str, Any]) -> None:
+    (ask,) = plan([question], {})
+    assert ask.refusal is None
+    assert "text" not in ask.args
+    assert ask.args["rows"] == "compact"
+
+
+def test_a_filter_beside_queries_makes_a_text_free_question_a_listing() -> None:
+    (ask,) = plan([{"limit": 3}], {"type": "project"})
+    assert ask.refusal is None
+
+
+def test_a_filter_does_not_excuse_a_text_that_is_given_and_empty() -> None:
+    (ask,) = plan([{"type": "project", "text": ""}], {})
+    assert ask.refusal is not None
 
 
 def test_a_plain_string_is_a_question_with_that_text() -> None:

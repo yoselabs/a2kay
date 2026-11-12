@@ -735,7 +735,8 @@ class Nearest(RefTitle):
 class CreateResult(WriteResult):
     """What ``create`` returns: the new entity's ref (its id minted when none was given),
     its version, and the companions created beside it as refs. A retried create returns
-    the first entity with ``changed`` false and a ``deduplicated:`` warning. ``candidates``:
+    the first entity with ``changed`` false and a ``deduplicated:`` warning. ``links``: the link fields it was
+    written with and each one's targets, so an agent need not read it back to see its ``about`` landed. ``candidates``:
     for a kind that declares ``novelty``, the entities it most likely repeats (the same speaker, a title
     overlapping at least 0.6), at most five, best first. With none that close, ``near_matches`` counts the weaker
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
@@ -747,6 +748,8 @@ class CreateResult(WriteResult):
     #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
     ref_as: str | None = None
     emitted: list[str] = []
+    #: The links the entity was written with, by link field: each target's ref, or the text of one still waiting.
+    links: dict[str, list[str]] = {}
     candidates: list[Candidate] | None = None
     nearest: Nearest | None = None
     near_matches: int | None = None

@@ -89,7 +89,7 @@ from a2kay.services.content_checks import (
 from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, require_time, span_of, twin_warnings
 from a2kay.services.discovery import field_definition, required_when
 from a2kay.services.entity_store import refuse_blocked
-from a2kay.services.entity_view import entity_level, entity_view
+from a2kay.services.entity_view import entity_level, entity_view, made_links
 from a2kay.services.files import attachments as attach_rules
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.body_file import read_body_file
@@ -439,6 +439,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             version=_version(entity),
             changed=True,
             emitted=emitted,
+            links=made_links(self._graph, str(entity.ref), visibility=visibility),
             warnings=[
                 *resolution.waits,
                 *earned,

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, cast, override
 
 from a2effect import UnexpectedDefect
 from fastmcp import FastMCP
+from fastmcp.exceptions import NotFoundError as ToolNotFoundError
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
@@ -32,7 +33,7 @@ from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 
 from a2kay.core.call_context import trace_of, via_cli_endpoint
 from a2kay.core.lean_reply import lean, wire_json
-from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
 from a2kay.verb_derivation import derive_descriptors
@@ -136,6 +137,33 @@ class RenderMiddleware(Middleware):
         if html is not None:
             result.meta = {**(result.meta or {}), HTML_META_KEY: html}
         return result
+
+
+class UnknownToolMiddleware(Middleware):
+    """A call to a tool this server does not have names the ones it does (a2kay-ba8o.54).
+
+    FastMCP's own refusal is ``Unknown tool: 'x'`` and nothing else. An agent whose client lists ``intro`` and
+    gets that is talking through a list of another server or a prefixed one; the names here are what it can send.
+    """
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        try:
+            return await call_next(context)
+        except ToolNotFoundError:
+            tools = sorted(_TOOL_ARGUMENTS)
+            name = context.message.name
+            error = NotFoundError(
+                f"not_found: this server has no tool {name!r}; it has {', '.join(tools)}",
+                hint=(
+                    "send the bare tool name, as listed here (find, not a2kay_find or mcp__a2kay__find); if your client "
+                    "showed this name, its tool list is another server's or stale: reconnect, or use the connection that answers"
+                ),
+                details={"tool": name, "tools": tools},
+            )
+            return _WIRE.result(error)
 
 
 class CliEndpointMiddleware(Middleware):
@@ -314,6 +342,7 @@ def fastmcp_server_from_components(
         _TOOL_ARGUMENTS[desc.mcp_name] = tuple(shown.parameters.get("properties", {}))
         server.add_tool(shown)
     server.add_middleware(LeanReplyMiddleware())
+    server.add_middleware(UnknownToolMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     if renderer is not None:

@@ -4,12 +4,17 @@ entities of a ``novelty`` kind that say one thing. The write path is the scenari
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec, NoveltySpec
-from a2kay.services.content_checks import entity_findings, near_duplicates, plain_quotes, title_overlap
+from a2kay.services.content_checks import EntityNames, entity_findings, local_paths, near_duplicates, plain_quotes, title_overlap
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _KIND = EntityType(
     id=IdSpec(type="slug"),
@@ -130,3 +135,25 @@ def test_plain_quotes_drops_the_backslash_before_a_double_quote_outside_code_and
 def test_plain_quotes_leaves_an_odd_run_of_three_backslashes_alone_because_an_even_run_is_a_real_escaped_backslash() -> None:
     # Intended (ADR 0072): `\\"` is a backslash then a quote; telling it from a double-escaped `\"` is a guess.
     assert plain_quotes('a \\\\\\"b\\\\\\" c') == 'a \\\\\\"b\\\\\\" c'
+
+
+@pytest.mark.parametrize(
+    ("text", "paths"),
+    [
+        ("see ~/Documents/Agents/Claude/x.md.", ["~/Documents/Agents/Claude/x.md"]),
+        ("at /Users/robin/a.md and /home/sam/b.md", ["/Users/robin/a.md", "/home/sam/b.md"]),
+        ("C:\\Users\\robin\\a.md", ["C:\\Users\\robin\\a.md"]),
+        ("https://example.com/home/robin/x.md", []),
+        ("`~/code.md` and ```\n~/fenced.md\n```", []),
+        ("Agents/Claude/x.md and a ratio of 3/4", []),
+    ],
+)
+def test_local_paths_reads_each_spelling_and_skips_urls_and_code(text: str, paths: list[str]) -> None:
+    assert local_paths(text) == paths
+
+
+def test_a_local_path_inside_the_vault_is_no_warning(tmp_path: Path) -> None:
+    doc = Entity(type="remark", id="r", fields={"title": "Remark"}, body=f"see {tmp_path}/Notes/x.md and ~/elsewhere/y.md")
+    names = EntityNames([], {"remark": _KIND}, vault=tmp_path)
+    found = [f for f in entity_findings(doc, _KIND, {"remark": _KIND}, names) if f.check == "local_path_outside_vault"]
+    assert [f.facts["path"] for f in found if f.facts] == ["~/elsewhere/y.md"]

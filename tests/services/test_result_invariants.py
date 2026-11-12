@@ -320,3 +320,17 @@ def test_search_total_counts_only_the_entities_it_can_return(c: Components) -> N
     run(c.admin_router.reindex())
     page = run(c.search_router.search(query="quokka census", limit=8))
     assert page.total == sum(1 for h in page.items if h.match in {"name", "text"}) == 1
+
+
+def test_a_text_pages_cursor_stays_short_and_the_next_page_still_follows(c: Components) -> None:
+    """The cursor carried a question's ranked head, up to 30 refs: 600 to 900 characters an agent paid for on every
+    page. The head stays on the server; a cursor is a position (a2kay-ba8o.56)."""
+    for i in range(1, 41):
+        run(c.entity_router.create(type_="note", title=f"Sizing notes for the harbour pool {i}", body="The connection pool holds twenty."))
+    run(c.retrieval.ensure_search(c.write_scope.guard))
+    first = run(c.graph_router.query(text="connection pool sizing", limit=5))
+    assert first.next_cursor is not None
+    assert len(first.next_cursor) < 160, len(first.next_cursor)
+    second = run(c.graph_router.query(text="connection pool sizing", limit=5, cursor=first.next_cursor))
+    assert second.items
+    assert not {r.ref for r in first.items} & {r.ref for r in second.items}

@@ -84,10 +84,21 @@ Feature: Ask several questions in one call
     Then the result field "results.0.items.0.ref" is "project/7"
     And the result field "results.1.items.0.ref" is "project/9"
 
+  @bug:a2kay-ba8o.55
+  Scenario: A question with a filter and no text lists by that filter, as a single find does
+    When the agent calls "find" with:
+      """
+      {"queries": [{"type": "project", "limit": 1}, {"type": "person"}, {"type": "no_such_kind"}]}
+      """
+    Then the result field "results.0.total" is "2"
+    And the result field "results.0.items" has 1 items
+    And the result field "results.1.items.0.ref" is "person/robin"
+    And the result field "results.2.code" is "unknown_type"
+
   Scenario: A bad question refuses only itself
     When the agent calls "find" with:
       """
-      {"queries": [{"text": "tide tables"}, {"text": "  "}, {"type": "project"}, {"text": "quay", "type": "no_such_kind"}, {"text": "quay", "colour": "red"}, {"text": []}, {"text": "quay budget"}]}
+      {"queries": [{"text": "tide tables"}, {"text": "  "}, {"limit": 3}, {"text": "quay", "type": "no_such_kind"}, {"text": "quay", "colour": "red"}, {"text": []}, {"text": "quay budget"}]}
       """
     Then the result field "results.0.items.0.ref" is "project/7"
     And the result field "results.1.code" is "invalid_argument"

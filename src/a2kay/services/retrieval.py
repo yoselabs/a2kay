@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections import Counter
+from collections import Counter, OrderedDict
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
@@ -95,6 +95,8 @@ _FACET_VALUES = 20
 _EVERY_KIND = 10_000
 #: Most entities a related tier offers.
 _RELATED_POOL = 50
+#: How many questions' heads a service keeps for paging: a few agents each paging a handful of questions.
+_HEADS_KEPT = 256
 #: The `text` rows a question's own-order leg reads (qmd caps its every-word list alike).
 _TEXT_LEG = 20
 #: Longest passage text a row shows: the words around the match, not the section.
@@ -142,8 +144,26 @@ class Retrieval:
         self._progress: tuple[int, int] | None = None
         #: The finds running, which the background embedding pass waits out (ADR 0073).
         self.finds = FindGate()
+        #: The ranked head of each recent text question by token, which its cursors carry in place of the head
+        #: itself (a2kay-ba8o.56). A cursor whose head left (restart, eviction) ranks the question again.
+        self._heads: OrderedDict[str, list[str]] = OrderedDict()
 
     # --- paged node queries -----------------------------------------------
+
+    def _remember(self, refs: list[str]) -> str:
+        """Keep a question's head and return its token: what a cursor carries for it."""
+        token = cursor_codec.fingerprint(refs)
+        self._heads[token] = refs
+        self._heads.move_to_end(token)
+        while len(self._heads) > _HEADS_KEPT:
+            self._heads.popitem(last=False)
+        return token
+
+    def _carried(self, after: tuple[object, str] | None) -> list[str] | None:
+        """The head a question's cursor stands for: kept here, or carried whole by a cursor minted before tokens;
+        ``None`` on the first page, or when the head left and the question ranks again."""
+        carried = _carried(after)
+        return self._heads.get(carried) if isinstance(carried, str) else carried
 
     async def page(
         self,
@@ -414,7 +434,7 @@ class Retrieval:
         if question:
             # One ranking of text and related rows: ranked (and reranked) on the first page,
             # carried in the cursor after it, so a later page never reranks (a2kay-t053).
-            carried = _carried(after)
+            carried = self._carried(after)
             if carried is None:
                 head = await to_thread_joined(
                     lambda: self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
@@ -425,7 +445,7 @@ class Retrieval:
                 head = await to_thread_joined(lambda: _partial_first(self._partial(text, allowed, vis), head))
             ranked = _blend(base, head)
             related = sum(1 for m in head if m.tier == "related")
-            win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=[ref_of(m.uri) for m in head])
+            win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=self._remember([ref_of(m.uri) for m in head]))
         else:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
 
@@ -1272,9 +1292,7 @@ class _Window:
     next_cursor: str | None
 
 
-def _window(
-    ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, print_: str, head: Sequence[str] = ()
-) -> _Window:
+def _window(ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, print_: str, head: str = "") -> _Window:
     """The page of ``ranked`` after the cursor's row, by keyset on :attr:`_Match.key`.
 
     The anchor is looked up in the ranking as it is now, so a write that moves every score
@@ -1297,7 +1315,7 @@ def _window(
         last = page[-1]
         value: list[object] = [last.rank, last.score, last.label, fills]
         if fills:
-            value.append(list(head))
+            value.append(head)
         return _Window(page, cursor_codec.encode_bound(value, last.uri, print_))
     return _Window(page, None)
 
@@ -1371,12 +1389,14 @@ def _filled(after: tuple[object, str]) -> bool:
     return bool(cast("list[object]", after[0])[3])
 
 
-def _carried(after: tuple[object, str] | None) -> list[str] | None:
-    """The head a question's cursor carries, or ``None`` on the first page."""
+def _carried(after: tuple[object, str] | None) -> list[str] | str | None:
+    """The head a question's cursor stands for, as its token (or whole, in a cursor minted before tokens), or ``None`` on the first page."""
     if after is None:
         return None
     value = cast("list[object]", after[0])
     head = value[4] if len(value) > 4 else None  # the fifth slot of a text cursor
+    if isinstance(head, str):
+        return head
     if not isinstance(head, list) or not all(isinstance(r, str) for r in cast("list[object]", head)):
         msg = "malformed cursor"
         raise InvalidArgumentError(msg, details={"argument": "cursor"})
