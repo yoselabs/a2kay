@@ -269,23 +269,30 @@ class GraphRouter(verb.Router):
         visibility = base_visibility(current_call())
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
+        seen_keys: set[tuple[str | None, str | None, str]] = set()
         frontier = [start]
         truncated = False
         for _ in range(max(1, steps)):
             next_frontier: list[str] = []
             for node_uri in frontier:
-                for e in [*self._graph.outgoing(node_uri), *self._graph.backlinks(node_uri)]:
-                    if edge_filter and e.edge_type not in edge_filter:
-                        continue
+                reached = [
+                    e
+                    for e in [*self._graph.outgoing(node_uri), *self._graph.backlinks(node_uri)]
+                    if not (edge_filter and e.edge_type not in edge_filter)
+                ]
+                ends = {end for e in reached if (end := e.target_uri if e.source_uri == node_uri else e.source_uri) is not None}
+                levels = self._graph.levels(sorted(ends))  # one read for the node's whole neighbourhood
+                for e in reached:
                     neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
-                    if neighbor is None or not visibility.admits(self._graph.levels([neighbor]).get(neighbor, 0)):
+                    if neighbor is None or not visibility.admits(levels.get(neighbor, 0)):
                         continue
                     if neighbor not in visited and len(visited) >= max(1, limit):
                         truncated = True
                         continue
-                    walked = WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type)
-                    if walked not in edges_seen:  # two spellings of one link are one edge walked
-                        edges_seen.append(walked)
+                    key = (e.source_uri, e.target_uri, e.edge_type)
+                    if key not in seen_keys:  # two spellings of one link are one edge walked
+                        seen_keys.add(key)
+                        edges_seen.append(WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type))
                     if neighbor not in visited:
                         visited.add(neighbor)
                         next_frontier.append(neighbor)

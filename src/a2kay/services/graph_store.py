@@ -503,7 +503,7 @@ def _whole[**P, R](read: Callable[Concatenate[GraphStore, P], R]) -> Callable[Co
 
     @functools.wraps(read)
     def held(self: GraphStore, *args: P.args, **kwargs: P.kwargs) -> R:
-        with self._lock:
+        with self._snapshot():
             return read(self, *args, **kwargs)
 
     return held
@@ -512,13 +512,21 @@ def _whole[**P, R](read: Callable[Concatenate[GraphStore, P], R]) -> Callable[Co
 class GraphStore:
     """Thin wrapper around one SQLite connection with the schema applied on open.
 
-    Use ``GraphStore.open(path)`` to obtain a store; pass ``":memory:"`` in tests. One
-    connection, shared by every caller in the owning process (SQLite's serialized mode
-    makes that safe; the write guard keeps writes one at a time).
+    Use ``GraphStore.open(path)`` to obtain a store; pass ``":memory:"`` in tests. Writes go
+    through one connection under one lock, one at a time. A file store has a second,
+    read-only connection for reads: in WAL mode a reader never waits for the writer, so a
+    page's reads no longer queue behind an index pass or a long check (the owner UI waited
+    26-38 s for reads that take milliseconds). A memory store has one connection for both.
     """
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, reader: sqlite3.Connection | None = None) -> None:
         self._conn = conn
+        # The read-only connection (a file store), its own lock, and whether this thread is inside a write
+        # transaction: it reads through the writer then, so it sees what it has not yet committed.
+        self._reader = reader
+        self._read_lock = threading.RLock()
+        self._writing = threading.local()
+        self._snapshotting = False
         # A find reads in a worker thread while a write runs on the loop (a2kay-6x01.48): a statement, with
         # its rows fetched, and a whole transaction each hold this, so a read never sees half of a write.
         # Re-entrant: a transaction nests, and a read runs inside one.
@@ -557,14 +565,40 @@ class GraphStore:
         store = cls(conn)
         store.path = None if str(path) == ":memory:" else Path(path)
         store._migrate()
+        if store.path is not None:  # after the schema, so the reader sees the tables
+            store._reader = connect(store.path, read_only=True)
+            store._reader.create_function("py_lower", 1, str.lower, deterministic=True)
         return store
 
     def exclusive(self) -> AbstractContextManager[object]:
         """Held for a write of several statements, so a read in a worker thread sees the graph before it or after it."""
         return self._lock
 
+    @contextmanager
+    def write_unit(self) -> Generator[None]:
+        """Several writes seen whole by a reader: it sees the graph before them or after them, never between.
+
+        Unlike :meth:`transaction` it commits what was done when the block raises: an index pass that fails midway
+        leaves its writes in place and what it still owes in memory, for the next pass to finish.
+        """
+        with self._lock:
+            if getattr(self._writing, "depth", 0):  # inside a transaction: the outer unit decides
+                yield
+                return
+            self._conn.execute("BEGIN IMMEDIATE")
+            self._writing.depth = 1
+            try:
+                yield
+            finally:
+                self._writing.depth = 0
+                if self._conn.in_transaction:
+                    self._conn.execute("COMMIT")
+
     def close(self) -> None:
         with self._lock:
+            if self._reader is not None:
+                with self._read_lock:
+                    self._reader.close()
             self._conn.close()
 
     def __enter__(self) -> Self:
@@ -584,13 +618,46 @@ class GraphStore:
         with self._lock:
             return self._conn.execute(sql, [_param(p) for p in params])
 
+    def _reads_aside(self, sql: str) -> bool:
+        """Whether this statement may run on the read-only connection: a plain ``SELECT``, from a thread that is not
+        inside a write transaction (that one reads its own unsaved writes through the writer)."""
+        return self._reader is not None and not getattr(self._writing, "depth", 0) and sql.lstrip()[:6].upper() == "SELECT"
+
     def _one(self, sql: str, params: Sequence[object] = ()) -> tuple[Any, ...] | None:
+        if self._reads_aside(sql):
+            assert self._reader is not None  # noqa: S101 — narrows what `_reads_aside` checked
+            with self._read_lock:
+                return cast("tuple[Any, ...] | None", self._reader.execute(sql, [_param(p) for p in params]).fetchone())
         with self._lock:
             return cast("tuple[Any, ...] | None", self._exec(sql, params).fetchone())
 
     def _all(self, sql: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
+        if self._reads_aside(sql):
+            assert self._reader is not None  # noqa: S101 — narrows what `_reads_aside` checked
+            with self._read_lock:
+                return cast("list[tuple[Any, ...]]", self._reader.execute(sql, [_param(p) for p in params]).fetchall())
         with self._lock:
             return cast("list[tuple[Any, ...]]", self._exec(sql, params).fetchall())
+
+    @contextmanager
+    def _snapshot(self) -> Generator[None]:
+        """Several reads as one: one snapshot of the file on the read connection (a write cannot land between them),
+        or the write lock on a memory store and inside a write transaction (a2kay-6x01.48)."""
+        if self._reader is None or getattr(self._writing, "depth", 0):
+            with self._lock:
+                yield
+            return
+        with self._read_lock:
+            if self._snapshotting:  # a whole read inside a whole read: the outer one's snapshot holds
+                yield
+                return
+            self._reader.execute("BEGIN")
+            self._snapshotting = True
+            try:
+                yield
+            finally:
+                self._snapshotting = False
+                self._reader.execute("COMMIT")
 
     @property
     def schema_version(self) -> int:
@@ -603,7 +670,12 @@ class GraphStore:
     def transaction(self) -> Generator[None]:
         """One unit, committed whole or not at all; nests as a savepoint inside another."""
         with self._lock, transaction(self._conn):
-            yield
+            before: int = getattr(self._writing, "depth", 0)
+            self._writing.depth = before + 1
+            try:
+                yield
+            finally:
+                self._writing.depth = before
 
     # --- nodes -------------------------------------------------------------
 

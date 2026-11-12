@@ -163,7 +163,7 @@ class GraphIndex:
 
     def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = (), reader: VaultReader | None = None) -> None:
         # One unit for a find in a worker thread (a2kay-6x01.48): it sees the graph before this write or after it.
-        with self._store.exclusive():
+        with self._store.write_unit():
             self._apply(changed=changed, removed=removed, reader=reader)
 
     def _apply(self, *, changed: Sequence[str], removed: Sequence[str], reader: VaultReader | None) -> None:
