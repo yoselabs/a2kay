@@ -47,6 +47,12 @@ vault) found two causes that need no change of meaning: every successful reply c
    `total` stays where rows are left, and where it is `0` (how a reply says nothing matched). The owner API, the spoke and `--json` keep every
    counter; a job pages by them.
 
+9. **A read's links are one TSV string** (a2kay-6cwt.21): `ref, title, edge, dir`, and a mention row's `text` only where the ref does not say it
+   (an alias, or a target still pending). The body holds each wikilink as written and the row names it by ref, so the text was a copy.
+   Not done, on the numbers: defaults stay filled in `fields` (a `status: accepted` is 18 B a read, and absence-means-default would change
+   what every consumer, job and the owner UI may assume), and an ancestor keeps its title (about 45 B, and the one thing that says where an
+   entity sits without a second read).
+
 ## Options not taken
 
 - A new wire format of our own (plain text, no JSON envelope): the shelf already owns this one, with its escaping contract.

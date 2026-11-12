@@ -160,7 +160,8 @@ def test_ancestors_of_a_visible_child_of_nothing_withheld_keep_their_titles(rig:
     assert reply.data["ancestors"] == [{"ref": rig.refs["normal"], "title": "Acme Rollout", "children": 2}]
     # The decision links the restricted source: a stub, no title.
     (src,) = [row for row in reply.data["links"] if row["ref"] == rig.refs["source"]]
-    assert src == {"ref": rig.refs["source"], "edge": "mention", "dir": "out", "sensitivity": "restricted", "text": src["text"]}
+    # Its wikilink text is the ref and a label, which the body holds: the row leaves it out (a2kay-6cwt.21).
+    assert src == {"ref": rig.refs["source"], "edge": "mention", "dir": "out", "sensitivity": "restricted"}
     assert reply.leaked() == []
 
 

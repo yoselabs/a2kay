@@ -71,6 +71,18 @@ Feature: Find, then read
     Then the result field "results.0.total" is not set
     And the result field "results.1.total" is "2"
 
+  @bug:a2kay-6cwt.21
+  Scenario: A read's links are one TSV string, and a mention row does not repeat the wikilink its body holds
+    Given a project "Quay plan" with id "12" and body:
+      """
+      Staffed by [[person/robin|Robin]], inside [[project/7|Harbor]].
+      """
+    When the agent reads "project/12"
+    Then the result field "links.*.ref" is "person/robin, project/7"
+    And the result field "links.0.title" is "Robin Vale"
+    And the result field "links.0.text" is not set
+    And the result field "body" contains "[[person/robin|Robin]]"
+
   @bug:a2kay-6cwt.16
   Scenario: The command line prints a find's rows as TSV, and --json pins the objects
     When the owner runs "a2kay find type=project"
