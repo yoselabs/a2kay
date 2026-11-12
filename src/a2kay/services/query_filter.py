@@ -37,7 +37,7 @@ from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.addressing import ref_of
 from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
-from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
+from a2kay.services.graph_store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -119,6 +119,10 @@ def _plain_kinds(by_kind: Mapping[str, Sequence[FieldSpec]]) -> dict[str, list[s
     return out
 
 
+#: The sha256 of each file attached to an entity, as the index holds it: computed, never authored.
+_ATTACHMENT_SHA_FIELD = FieldSpec(name=ATTACHMENT_SHA, type="list[string]", required=False)
+
+
 class QueryShape:
     """The filterable fields of the kinds a query ranges over: some kinds, or all of them."""
 
@@ -137,6 +141,8 @@ class QueryShape:
             if schema is not None and (speakers := schema.speaker_fields):
                 level = max((f.sensitivity for f in speakers), key=rank)
                 by_kind[kind] = (*fields, FieldSpec(name="unmatched_speakers", type="bool", required=False, sensitivity=level))
+        # Every kind may hold attachments, and the index keeps each one's sha256 (a2kay-z7pn).
+        by_kind = {kind: (*fields, _ATTACHMENT_SHA_FIELD) for kind, fields in by_kind.items()}
         kinds = list(by_kind.values())
         #: Each kind in scope and the fields it declares: what :meth:`lacking` reads.
         self._declared = {kind: {spec.name for spec in fields} for kind, fields in by_kind.items()}

@@ -43,6 +43,11 @@ SCHEMA_VERSION = 27
 # that query — no error, just nothing found.
 NODE_FIELD_COLUMNS: frozenset[str] = frozenset({"type", "id", "title", "path"})
 
+#: The property key under which each attachment's sha256 is indexed (schema 24): a create finds the entity that already
+#: holds the same bytes (a2kay-wl94.17), and ``find`` filters on it and carries it as a column, so a job learns which files
+#: are on file in one paged query instead of a read per entity (a2kay-z7pn). Computed, never authored.
+ATTACHMENT_SHA = "attachment_sha256"
+
 # And NOT ``declared_id`` / ``declared_type``. Those hold what the FILE said, beside the
 # columns holding what a2kay resolved — the pair `validate_vault` compares. They are
 # spelled differently from their frontmatter keys precisely so they are not the column
@@ -196,4 +201,4 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.execute(_CREATE_FP_INDEX_DDL)
 
 
-__all__ = ["NODE_FIELD_COLUMNS", "SCHEMA_VERSION", "migrate"]
+__all__ = ["ATTACHMENT_SHA", "NODE_FIELD_COLUMNS", "SCHEMA_VERSION", "migrate"]
