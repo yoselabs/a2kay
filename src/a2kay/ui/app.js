@@ -9,7 +9,7 @@ import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./p
 import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
-import { kindMap, settleMap } from "./kindmap.js";
+import { focus, kindMap, settleMap, strongest } from "./kindmap.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -779,9 +779,10 @@ async function showGraph() {
   });
   const since = el("input", { type: "date", "aria-label": "From" });
   const until = el("input", { type: "date", "aria-label": "To" });
-  const degree = el("select", { "aria-label": "At least this many links" }, ...[1, 2, 3, 5, 10, 20].map((n) => new Option(`${n}+ links`, String(n), n === 2, n === 2)));
+  const degree = el("select", { "aria-label": "At least this many links" }, ...[1, 2, 3, 5, 10, 20].map((n) => new Option(`${n}+ links`, String(n), n === 1, n === 1)));
+  const size = el("select", { "aria-label": "How many entities at most" }, ...[40, 60, 150, 300].map((n) => new Option(`top ${n}`, String(n), n === 60, n === 60)));
   const draw = el("button", { class: "btn btn-sm", type: "button" }, "Draw");
-  const note = el("p", { class: "empty" }, "Pick kinds and days, or just draw the most linked.");
+  const note = el("p", { class: "empty" }, "Pick kinds and days, or just draw the most linked. Fewer entities read better.");
   const canvas = el("canvas", { class: "graph-canvas", height: "560", "aria-label": "The most linked entities of the vault" });
   let shown = null;
   let positions = {};
@@ -789,11 +790,11 @@ async function showGraph() {
     draw.disabled = true;
     note.textContent = "Drawing…";
     try {
-      const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: 300 });
+      const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
       shown = graph(walk, null);
       canvas.width = Math.max(320, canvas.parentElement.clientWidth || 900);
       positions = settle(shown, { width: canvas.width - 120, height: canvas.height }, 300, 22);
-      drawGraph(canvas, shown, positions, 25);
+      drawGraph(canvas, shown, positions, shown.nodes.length > 150 ? 25 : 45);
       note.textContent = shown.nodes.length ? `${shown.nodes.length} entities${shown.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
     } catch (error) {
       note.textContent = error.message;
@@ -806,7 +807,7 @@ async function showGraph() {
     if (hit) location.hash = `#/e/${refOfUri(hit)}`;
   });
   paint(mine, el("section", {}, el("h2", {}, "Graph"),
-    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, draw)), note, canvas));
+    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)), note, canvas));
 }
 
 // The map: one dot per kind sized by how much it holds, one line per pair of kinds that reference each other, thicker the
@@ -828,27 +829,51 @@ async function showMap() {
   const positions = settleMap(map, { width: canvas.width, height: canvas.height });
   const ctx = canvas.getContext("2d");
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  ctx.strokeStyle = dark ? "#475569" : "#94a3b8";
-  for (const e of map.edges) {
-    const a = positions[e.from];
-    const b = positions[e.to];
-    ctx.lineWidth = e.width;
-    ctx.globalAlpha = 0.55;
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  ctx.font = "12px system-ui, sans-serif";
-  const named = new Set(labelled(map, positions, map.nodes.length, (text) => ctx.measureText(text).width));
-  for (const n of map.nodes) {
-    const [x, y] = positions[n.uri];
-    ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
-    ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
-    if (named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
-  }
+  const strong = strongest(map);
+  const status = el("p", { class: "empty" }, "The strongest links. Click a kind to see all of its links.");
+  page.insertBefore(status, canvas);
+  // Unfocused: the strongest lines and every dot. Focused on a kind: only its lines, counted, and only the dots they reach.
+  const draw = (kind) => {
+    const shown = kind ? focus(map, kind) : { edges: strong, near: null };
+    const near = shown.near && new Set(shown.near);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.strokeStyle = dark ? "#475569" : "#94a3b8";
+    ctx.globalAlpha = kind ? 0.8 : 0.55;
+    for (const e of shown.edges) {
+      const a = positions[e.from];
+      const b = positions[e.to];
+      ctx.lineWidth = e.width;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const named = new Set(labelled(map, positions, map.nodes.length, (text) => ctx.measureText(text).width));
+    for (const n of map.nodes) {
+      const [x, y] = positions[n.uri];
+      const faded = near && !near.has(n.uri);
+      ctx.globalAlpha = faded ? 0.15 : 1;
+      ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
+      ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
+      if (named.has(n.uri) || n.uri === kind) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
+    }
+    ctx.globalAlpha = 1;
+    if (kind) for (const e of shown.edges) {
+      const a = positions[e.from];
+      const b = positions[e.to];
+      ctx.fillStyle = dark ? "#f8fafc" : "#0f172a";
+      ctx.fillText(String(e.count), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    }
+    status.replaceChildren(...(kind
+      ? [`${labelOf(kind)}: ${shown.edges.length} linked kinds. `, el("a", { href: `#/kind/${kind}` }, `Open ${labelOf(kind)}`), " · click it again or empty space to go back."]
+      : ["The strongest links. Click a kind to see all of its links."]));
+  };
+  draw(null);
+  let focused = null;
   canvas.addEventListener("click", (event) => {
     const box = canvas.getBoundingClientRect();
     const hit = pick(map, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
-    if (hit) location.hash = `#/kind/${hit}`;
+    focused = hit && hit !== focused ? hit : null;
+    draw(focused);
   });
 }
 
