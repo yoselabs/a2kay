@@ -155,7 +155,8 @@ def test_closing_waits_for_a_statement_in_flight(tmp_path: Path) -> None:
     """Shutdown beside a find (a2kay-6x01.48, a2kay-6x01.38): a connection closed under a running statement crashes the process."""
     in_flight, release = threading.Event(), threading.Event()
     store = GraphStore.open(tmp_path / "graph.sqlite")
-    real = store._conn
+    real = store._reader  # a read runs on the read connection
+    assert real is not None
 
     class Held:
         def execute(self, sql: str, params: Any = ()) -> Any:
@@ -166,7 +167,7 @@ def test_closing_waits_for_a_statement_in_flight(tmp_path: Path) -> None:
         def close(self) -> None:
             real.close()
 
-    store._conn = Held()  # type: ignore[assignment] — a stand-in that stops mid-statement
+    store._reader = Held()  # type: ignore[assignment] — a stand-in that stops mid-statement
     reader = threading.Thread(target=lambda: store.get_node("kay://entity/note/n1"))
     reader.start()
     assert in_flight.wait(10)
@@ -488,3 +489,55 @@ def test_a_current_graph_is_left_alone(tmp_path: Path) -> None:
         node = store.get_node("kay://entity/note/n1")
         assert node is not None
         assert node.content_hash == "def456"
+
+
+# --- reads do not queue behind a write (the owner UI waited 26-38 s behind the indexer) ---------------------------------
+
+
+def _node(n: int) -> Node:
+    return Node(uri=f"kay://entity/note/{n}", type="note", id=str(n), title=f"Note {n}")
+
+
+def _in_thread(fn: Any) -> Any:
+    """Run ``fn`` on another thread and return its result; a call still waiting after 5 s is the failure."""
+    out: list[Any] = []
+    worker = threading.Thread(target=lambda: out.append(fn()))
+    worker.start()
+    worker.join(timeout=5)
+    assert not worker.is_alive(), "the read is waiting behind the write"
+    return out[0]
+
+
+def test_a_read_on_another_thread_does_not_wait_for_a_write_in_flight(tmp_path: Path) -> None:
+    with GraphStore.open(tmp_path / "graph.db") as store:
+        store.upsert_node(_node(1))
+        with store.transaction():
+            store.upsert_node(_node(2))
+            # The write holds the store; the read still answers, and sees the graph from before it.
+            assert _in_thread(lambda: store.get_node("kay://entity/note/1")) is not None
+            assert _in_thread(lambda: store.get_node("kay://entity/note/2")) is None
+        assert _in_thread(lambda: store.get_node("kay://entity/note/2")) is not None
+
+
+def test_a_read_on_another_thread_does_not_wait_for_a_held_exclusive_section(tmp_path: Path) -> None:
+    with GraphStore.open(tmp_path / "graph.db") as store:
+        store.upsert_node(_node(1))
+        with store.exclusive():
+            assert _in_thread(lambda: store.query_nodes(type_="note", limit=10))
+
+
+def test_the_writer_reads_its_own_unsaved_write(tmp_path: Path) -> None:
+    with GraphStore.open(tmp_path / "graph.db") as store, store.transaction():
+        store.upsert_node(_node(7))
+        assert store.get_node("kay://entity/note/7") is not None
+        assert [n.id for n in store.query_nodes(type_="note", limit=10)] == ["7"]
+
+
+def test_a_write_unit_is_seen_whole_and_keeps_what_it_did_when_it_raises(tmp_path: Path) -> None:
+    with GraphStore.open(tmp_path / "graph.db") as store:
+        with pytest.raises(RuntimeError, match="boom"), store.write_unit():
+            store.upsert_node(_node(1))
+            assert _in_thread(lambda: store.get_node("kay://entity/note/1")) is None  # not seen half-done
+            msg = "boom"
+            raise RuntimeError(msg)
+        assert _in_thread(lambda: store.get_node("kay://entity/note/1")) is not None  # kept: the next pass finishes the rest
