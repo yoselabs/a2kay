@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from typing import TYPE_CHECKING, Any
 
 from any_markdown import Markdown
@@ -37,8 +38,13 @@ __a2kay_job__ = {
     # The creation trigger writes a new call's minutes at once; the sweep is only the backstop for a missed event.
     "schedule": "30m",
     "triggers": ["conversation.created"],
-    "timeout_seconds": 300,
+    "timeout_seconds": 600,
 }
+
+# No new completion starts after this many seconds of a run, so the run ends before its timeout kills it
+# mid-call: a killed completion stays charged and writes nothing. One call has taken 96 s (2026-11-12);
+# the rest of the backlog waits for the next run (a2kay-tbu5).
+_STOP_AFTER_SECONDS = 420
 
 _HEADINGS = {"summary", "decisions & agreements", "action items", "key facts"}
 # Refuse excessive input rather than silently lose evidence. 250 KB is about 60k tokens: inside a model's
@@ -236,7 +242,9 @@ def _write(ctx: JobCtx, ref: str, room: int) -> str:
     return "written"
 
 
-def run(ctx: JobCtx, _args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+    started = time.monotonic()
+    stop_after = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
     splits = _apply_answers(ctx)  # answers first: a `one_call` unblocks its conversation for this very run
     blocked = {about for ask in splits if (about := _about(ask))}
     room = _MAX_OPEN_SPLITS - sum(not ask.fields.get("answer") for ask in splits)
@@ -245,7 +253,11 @@ def run(ctx: JobCtx, _args: dict[str, Any]) -> dict[str, Any]:
     results: list[dict[str, str]] = []
     through: str | None = None
     prefix = True
-    for ref in refs:
+    out_of_time = 0
+    for i, ref in enumerate(refs):
+        if time.monotonic() - started >= stop_after:
+            out_of_time = len(refs) - i
+            break
         try:
             outcome = _write(ctx, ref, room)
         except ModelBudgetExceededError as exc:
@@ -272,6 +284,7 @@ def run(ctx: JobCtx, _args: dict[str, Any]) -> dict[str, Any]:
         "asked": sum(r["outcome"] == "asked" for r in results),
         "failed": sum(r["outcome"] == "failed" for r in results),
         "blocked": sum(r["outcome"] == "blocked" for r in results),
+        "out_of_time": out_of_time,
         "waiting": waiting,
         "coverage": {"eligible": len(refs), "complete": waiting == 0, "through": through},
         "results": results,

@@ -142,6 +142,23 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result field "total" is "1"
 
+  @bug:a2kay-tbu5
+  Scenario: A run out of time starts no new completion and leaves the rest to the next run
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "This must not be requested."}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {"stop_after_seconds": 0}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "out_of_time": 1, "waiting": 1, "coverage": {"eligible": 1, "complete": false}}
+      """
+    And the fake "claude" log does not contain "Write call minutes"
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
+
   Scenario: Authored minutes are preserved even if the pending marker was left on the call
     Given the agent calls "update" with:
       """
