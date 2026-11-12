@@ -15,14 +15,14 @@ Feature: Report friction mid-task
       """
 
   Scenario: After a confusing refusal the agent reports it and finishes the read
-    When the agent reads section "Risks" of "project/7"
+    When the agent reads section "Costs" of "project/7"
     Then the call is refused with "unknown_section"
     When the agent calls "feedback" with:
       """
       {
         "situation": "reading the risks of the Harbor migration",
-        "friction": "section wanted the heading slug, not the heading",
-        "suggestion": "accept the heading as written",
+        "friction": "the section name I used is not one of the ids",
+        "suggestion": "name the ids in the refusal",
         "kind": "confusion"
       }
       """

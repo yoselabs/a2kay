@@ -79,10 +79,19 @@ Feature: Read several entities in one call
     And the result field "results.2.meta.version" is set
     And the result field "results.2.body" is set
 
+  @bug:a2kay-ba8o.57
+  Scenario: A ref may name its section by heading text, as a single read may
+    When the agent calls "read" with:
+      """
+      {"refs": [{"ref": "project/7", "section": "Risks"}, {"ref": "project/7", "section": "risks"}]}
+      """
+    Then the result field "results.0.body" contains "Tide tables are wrong."
+    And the result field "results.1.body" contains "Tide tables are wrong."
+
   Scenario: A bad ref refuses only itself, with the details a single read's refusal carries
     When the agent calls "read" with:
       """
-      {"refs": ["project/7", "project/404", {"ref": "project/7", "section": "Risks"}, {"ref": "project/7", "digest": true, "section": "plan"}, {"ref": "project/7", "colour": "red"}, {"ref": "project/7", "attach": "/etc/hosts"}, {"section": "plan"}, "", "project/9"]}
+      {"refs": ["project/7", "project/404", {"ref": "project/7", "section": "Costs"}, {"ref": "project/7", "digest": true, "section": "plan"}, {"ref": "project/7", "colour": "red"}, {"ref": "project/7", "attach": "/etc/hosts"}, {"section": "plan"}, "", "project/9"]}
       """
     Then the result field "results.0.ref" is "project/7"
     And the result field "results.1.code" is "not_found"

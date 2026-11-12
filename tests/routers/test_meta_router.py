@@ -463,3 +463,15 @@ def test_batch_contracts_preserve_each_kinds_guidance(tmp_path: Path) -> None:
         assert card.children is None and whole.children is None
         assert card.body == whole.body
         assert card.rules == whole.rules
+
+
+def test_the_source_contract_says_how_to_record_a_partial_read_within_the_budget(tmp_path: Path) -> None:
+    """A source seen in part (a thumbnail, metadata, a refused download) is recorded lower and says what was not seen
+    (a2kay-ba8o.58); `source_type` is free text, so the contract points at the values already in use."""
+    c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
+    contract = run(c.meta_router.intro(kinds=["source"], purpose="write"))
+    (source,) = contract.kinds
+    assert "in part" in (source.guidance or "")
+    assert "strength" in (source.guidance or "")
+    assert "counts=[source_type]" in (source.guidance or "")
+    assert len(contract.model_dump_json().encode()) <= 5400
