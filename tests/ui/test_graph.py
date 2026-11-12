@@ -126,3 +126,13 @@ def test_labels_go_to_the_centre_and_the_biggest_nodes_and_never_overlap(walked:
     for i, (x1, y1) in enumerate(boxes):
         for x2, y2 in boxes[i + 1 :]:
             assert abs(y1 - y2) >= 16 or abs(x1 - x2) >= 120  # two names never sit on one another
+
+
+def test_a_label_is_skipped_when_it_would_cover_another_node(walked: dict[str, Any]) -> None:
+    # Node 1 sits just left of the centre: its name, set to its right, would run across the centre's circle.
+    edges = [{"source_uri": "kay://entity/note/1", "target_uri": "kay://entity/note/0", "edge_type": "mention"}]
+    titles = {"kay://entity/note/0": "Centre", "kay://entity/note/1": "Left neighbour"}
+    two = {"nodes": ["kay://entity/note/0", "kay://entity/note/1"], "titles": titles, "truncated": False, "edges": edges}
+    pos = {"kay://entity/note/0": [400, 230], "kay://entity/note/1": [305, 230]}
+    shown = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 6)", two, pos)
+    assert shown == ["kay://entity/note/0"]

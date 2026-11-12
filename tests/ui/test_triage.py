@@ -111,6 +111,7 @@ def test_a_card_carries_the_text_an_agent_needs_to_review_it(vault: Components) 
     assert "line_key:" in text
     assert "confirmed" in text
     assert "dismissed" in text
+    assert "update" in text and "review={line_key, decision}" in text  # the MCP verb an agent has; there is no MCP "review" verb
 
 
 def test_a_card_links_to_its_call(vault: Components) -> None:

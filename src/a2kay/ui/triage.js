@@ -28,14 +28,14 @@ export function queues(kinds) {
 const day = (iso) => String(iso || "").slice(0, 10);
 const daysBetween = (from, to) => Math.round((Date.parse(day(to)) - Date.parse(day(from))) / 86400000);
 
-/** What the owner pastes to an agent to review one item: the review verb only runs after the owner decides in chat. */
+/** What the owner pastes to an agent to review one item: the decision is filed only after the owner decides in chat. */
 export function command(card) {
   return [
     "Review this item with me, and file it only after I decide.",
     `Where it came from: ${card.origin?.title || card.origin?.ref || "unknown"} (${card.origin?.ref || card.ref})`,
     `Item: "${card.title}", ${card.facts.map((f) => f.text).join(", ")}`,
     ...Object.entries(card.fields).map(([name, value]) => `${name}: ${value}`),
-    "Read the origin for its version, then use the review verb on it with my decision: confirmed, waiting, done, not_mine or dismissed.",
+    "Read the origin for its version, then call update(ref, version, review={line_key, decision}) with my decision: confirmed, waiting, done, not_mine or dismissed.",
   ].join("\n");
 }
 

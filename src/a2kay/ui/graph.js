@@ -120,7 +120,7 @@ export function pick(g, positions, x, y) {
 export const shortTitle = (title) => (title.length > 22 ? `${title.slice(0, 21).trimEnd()}…` : title);
 
 /** The uris whose names are drawn: the centre first, then the most linked, at most `limit`, and a name is skipped when it
- * would land on one already placed (a name is about 6 px a letter and 12 px tall, set beside its node). */
+ * would land on one already placed or on another node's circle (a name is about 6 px a letter and 12 px tall, set beside its node). */
 export function labelled(g, positions, limit = 6, widthOf = (text) => text.length * 6) {
   const ranked = [...g.nodes].sort((a, b) => Number(b.center) - Number(a.center) || b.degree - a.degree);
   const boxes = [];
@@ -129,8 +129,12 @@ export function labelled(g, positions, limit = 6, widthOf = (text) => text.lengt
     const p = positions[n.uri];
     if (!p || shown.length >= limit) continue;
     const box = { x: p[0] + n.radius + 3, y: p[1] - 9, w: widthOf(shortTitle(n.title)) + 6, h: 16 };
-    const clash = boxes.some((o) => box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h);
-    if (clash) continue;
+    const hits = (o) => box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h;
+    const onNode = g.nodes.some((o) => {
+      const q = positions[o.uri];
+      return o !== n && q && hits({ x: q[0] - o.radius, y: q[1] - o.radius, w: 2 * o.radius, h: 2 * o.radius });
+    });
+    if (onNode || boxes.some(hits)) continue;
     boxes.push(box);
     shown.push(n.uri);
   }
