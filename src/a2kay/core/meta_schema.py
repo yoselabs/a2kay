@@ -127,11 +127,11 @@ META_SCHEMA: dict[str, Any] = {
                 },
                 "queue": {
                     "type": "object",
-                    "required": ["status", "waiting", "owner"],
                     "additionalProperties": False,
                     "properties": {
                         "status": {"type": "string", "minLength": 1},
                         "waiting": {"type": "string", "minLength": 1},
+                        "empty": {"type": "string", "minLength": 1},
                         "owner": {"type": "string", "minLength": 1},
                         "due": {"type": "string", "minLength": 1},
                     },
@@ -353,14 +353,24 @@ def _ui_options_reasons(options: dict[str, Any], fields: dict[object, dict[str, 
 
 
 def _ui_queue_reasons(queue: dict[str, Any], fields: dict[object, dict[str, Any]], known: Callable[[str, object], bool]) -> list[str]:
-    """A queue's status field has the waiting class; its owner and due fields exist, and ``due`` is a datetime."""
+    """A queue waits by a class (``status`` and ``waiting``) or while a field is empty (``empty``), never both nor neither;
+    the fields it names exist, and ``due`` is a datetime."""
     reasons: list[str] = []
-    status = queue.get("status")
-    if known("queue.status", status):
-        classes = fields[status].get("classes") or {}
-        if queue.get("waiting") not in classes:
-            reasons.append(f"ui.queue:{queue.get('waiting')!r} is not a class of {status!r} — its classes are {sorted(classes)}")
-    known("queue.owner", queue.get("owner"))
+    by_class = "status" in queue or "waiting" in queue
+    if by_class == ("empty" in queue):
+        reasons.append("ui.queue: say either status and waiting, or empty — exactly one way of waiting")
+    elif by_class:
+        status = queue.get("status")
+        if "waiting" not in queue or "status" not in queue:
+            reasons.append("ui.queue: status and waiting go together")
+        elif known("queue.status", status):
+            classes = fields[status].get("classes") or {}
+            if queue.get("waiting") not in classes:
+                reasons.append(f"ui.queue:{queue.get('waiting')!r} is not a class of {status!r} — its classes are {sorted(classes)}")
+    else:
+        known("queue.empty", queue.get("empty"))
+    if "owner" in queue:
+        known("queue.owner", queue.get("owner"))
     due = queue.get("due")
     if due is not None and known("queue.due", due) and fields[due].get("type") != "datetime":
         reasons.append(f"ui.queue.due:{due!r} is {fields[due].get('type', 'string')!r}, but a due date must be a datetime field")

@@ -40,8 +40,9 @@ not want a UI edit for each change: a new kind should have a page, a renamed fie
    - `together`: fields or panels that are shown as one block (`[started_at, ended_at, duration_sec]`);
    - `hide`: fields or panels that are noise on a page (`line_key`, `trust`);
    - `options`: the views a kind offers (group a board by `status`, order a list by `time`, a calendar on or off);
-   - `queue`: `{status: <enum field>, waiting: <its class>, owner: <field>, due: <field>}` makes the kind a source of Triage; any kind may
-     have one, and Triage lists every declared queue;
+   - `queue`: `{status: <enum field>, waiting: <its class>}` or `{empty: <field>}` (waiting while that field is empty), with optional
+     `owner: <field>` and `due: <field>`, makes the kind a source of Triage; any kind may have one, and Triage lists every declared
+     queue (the empty-test form: ADR 0086);
    - on a field, `format`: a unit the type cannot say (`duration` for seconds).
    The UI may ignore a hint. A missing hint never breaks a page.
 5. **Hints are checked like the rest of the ontology.** The meta-schema refuses an unknown `ui` key, a field a hint
@@ -61,3 +62,4 @@ not want a UI edit for each change: a new kind should have a page, a renamed fie
   the ontology, hints only; a custom verb is acceptable; triage as a `queue` block, shown in several layouts to judge.
 - 2026-11-11 — accepted by the owner, with the epic `a2kay-bfxg` filed; the first ticket is the `ontology_ui` verb.
 - 2026-11-11 — the `queue` hint names the enum field (`status`) that carries the class, since classes belong to a field; and `options` is `{board, sort, calendar}` (a board's enum field, a list's order, a calendar on or off). Built in `a2kay-bfxg.2`.
+- 2026-11-12 — a queue may wait while one field is empty, and `owner` is optional (ADR 0086, a2kay-ba8o.68): an ask is a queue.

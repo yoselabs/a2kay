@@ -108,7 +108,7 @@ export function rowOf(spec) {
     const f = r.fields || {};
     const q = spec.queue;
     const status = spec.status && f[spec.status.name];
-    const waiting = Boolean(q && status && (spec.status.classes[q.waiting] || []).includes(status));
+    const waiting = Boolean(q && (q.empty ? !f[q.empty] : status && (spec.status.classes[q.waiting] || []).includes(status)));
     const facts = [];
     if (q?.owner && f[q.owner]) facts.push(ownerFact(f[q.owner]));
     if (q?.due && f[q.due]) facts.push(lateFact(f[q.due], waiting, now));

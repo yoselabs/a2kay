@@ -154,15 +154,18 @@ class FieldUi(_Spec):
 
 
 class QueueSpec(_Spec):
-    """A kind's queue: the entities that wait for the owner (ADR 0082). Triage lists every declared queue.
+    """A kind's queue: the entities that wait for the owner (ADR 0082, amended by ADR 0086). Triage lists every declared queue.
 
-    ``status`` names the enum field whose ``classes`` say what waits, ``waiting`` the class (``live``), ``owner`` the
-    field saying who owes it, ``due`` the datetime field saying when.
+    An item waits in one of two ways, and a queue says exactly one. ``status`` names the enum field whose ``classes``
+    say what waits, ``waiting`` the class (``live``). Or ``empty`` names a field and the item waits while that field is
+    empty (an ask while it has no ``answer``). ``owner`` is the field saying who owes it, ``due`` the datetime field
+    saying when; both are optional. That is the whole grammar: one equality or one empty-test on one field.
     """
 
-    status: str
-    waiting: str
-    owner: str
+    status: str | None = None
+    waiting: str | None = None
+    empty: str | None = None
+    owner: str | None = None
     due: str | None = None
 
 

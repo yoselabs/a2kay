@@ -574,11 +574,13 @@ that is a link absorbs it. _Avoid_: inbox file, dropped file.
 
 ### ask
 **A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
-`title` (the question), `about`, `options`, `answer`, `asked_by`. Open while it has no `answer`;
+`title` (the question), `about`, `options`, `answer`, `asked_by`, `payload`, and an optional `on` (its time: the day it is about). Open while it has no `answer`;
 answering is an ordinary update, limited to `options` when there are any. The asker (a job, or the
 engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks (only when there is one), and a tool
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
+
+An open ask is a Triage queue (`ui.queue: {empty: answer}`, ADR 0086) and sits on the calendar at `on`.
 
 Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
 hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;

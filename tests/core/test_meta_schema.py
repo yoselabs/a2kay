@@ -421,6 +421,10 @@ def test_a_full_ui_block_is_accepted() -> None:
     assert validate_type_definition({**_UI_KIND, "ui": ui}) == []
 
 
+def test_a_queue_that_waits_while_a_field_is_empty_needs_no_owner() -> None:
+    assert validate_type_definition({**_UI_KIND, "ui": {"queue": {"empty": "due"}}}) == []
+
+
 @pytest.mark.parametrize(
     ("ui", "named"),
     [
@@ -438,6 +442,9 @@ def test_a_full_ui_block_is_accepted() -> None:
             {"queue": {"status": "status", "waiting": "live", "owner": "owner", "due": "title"}}, "title", id="queue-due-not-a-datetime"
         ),
         pytest.param({"queue": {"status": "status", "owner": "owner"}}, "waiting", id="queue-needs-waiting"),
+        pytest.param({"queue": {"empty": "nope"}}, "nope", id="queue-empty-unknown-field"),
+        pytest.param({"queue": {"empty": "due", "status": "status", "waiting": "live"}}, "exactly one", id="queue-both-ways"),
+        pytest.param({"queue": {"owner": "owner"}}, "exactly one", id="queue-neither-way"),
         pytest.param({"order": ["status", "status"]}, "status", id="order-repeats"),
     ],
 )

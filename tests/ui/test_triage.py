@@ -149,3 +149,36 @@ def test_a_kind_given_a_queue_hint_gets_a_question_with_no_change_to_the_ui() ->
             },
         }
     ]
+
+
+def test_an_empty_test_queue_asks_for_every_item_and_keeps_those_whose_field_is_blank() -> None:
+    kinds = {
+        "ask": {
+            "name": "ask",
+            "ui": {"queue": {"empty": "answer"}},
+            "fields": [{"name": "answer", "type": "string"}, {"name": "on", "type": "datetime"}],
+            "time": ["on"],
+            "summary": [],
+        }
+    }
+    (asked,) = js_map("triage.js", "m.queues(new Map(Object.entries(x))).map((q) => q.query)", [kinds])
+    assert "where" not in asked[0]
+    items = [
+        {"ref": "ask/1", "title": "Open", "when": "2026-11-01T10:00:00Z", "fields": {}},
+        {"ref": "ask/2", "title": "Answered", "when": "2026-11-02T10:00:00Z", "fields": {"answer": "yes"}},
+    ]
+    sources = [{"def": kinds["ask"], "page": {"items": items, "total": 2}}]
+    (queue,) = js_map("triage.js", "m.queue(x.sources, {}, x.now)", [{"sources": sources, "now": _NOW}])
+    titles = [c["title"] for lane in queue["lanes"] for c in lane["cards"]]
+    assert titles == ["Open"]
+    assert queue["total"] == 1
+    assert queue["counts"]["others"] == 0  # an ask has no owner field: it is not "waiting on others"
+
+
+def test_an_open_ask_is_in_the_queue_of_the_real_ontology_until_it_is_answered(tmp_path: Any) -> None:
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    run(c.entity_router.create(type_="ask", title="Was this one call?", fields={"asked_by": "housekeeping", "on": "2026-11-09T15:00:00Z"}))
+    assert [card["title"] for lane in _queue(c)["lanes"] for card in lane["cards"]] == ["Was this one call?"]
+    version = run(c.entity_router.read(ref="ask/1")).meta.version
+    run(c.entity_router.update(ref="ask/1", version=version, fields={"answer": "yes"}))
+    assert _queue(c)["lanes"] == []
