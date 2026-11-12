@@ -150,6 +150,17 @@ dev: bootstrap
 install-owner:
     python3 scripts/install_owner.py
 
+# The archive gate's frozen reinstall (a2kay-p0h0.100): `git archive` HEAD into a temp dir (so no .git, and
+# only committed files), reinstall it from uv.lock into a disposable venv and compare the installed
+# distributions with the lock (core/lock_drift). Never touches the owner's uv tool, vault or config.
+# Needs a uv cache or network for the locked wheels, so it is a release lane, not a `check` step.
+archive-verify:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+    git archive HEAD | tar -x -C "$dir"
+    python3 -I "$dir/scripts/frozen_reinstall.py" --root "$dir"
+
 # The pinned tools (mise.toml, locked by mise.lock; the shelf's ADR 0024). The user's own config is
 # left out: its unlocked tools (`latest`) would make `--locked` refuse the whole install.
 tools:
