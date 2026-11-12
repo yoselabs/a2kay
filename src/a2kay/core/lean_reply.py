@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from typing import Any, cast
 
-from lean_wire import is_empty
+from lean_wire import derive_columns, encode_tsv, is_empty
 
 
 def lean(value: Any) -> Any:
@@ -27,9 +27,37 @@ def lean(value: Any) -> Any:
     return value
 
 
-def wire_json(value: Any) -> str:
-    """``value`` as the compact JSON a client receives: lean, UTF-8 as itself."""
-    return json.dumps(lean(value), separators=(",", ":"), ensure_ascii=False, default=str)
+def _tsv_page(page: Any) -> Any:
+    """``page`` with its ``items`` as one TSV string and ``_items_format: "tsv"``, when they are rows (page-tsv's wire form).
+
+    A row's nested value (``passages``, ``fields``) stays JSON in its cell; a cell never holds a raw tab or newline."""
+    if not isinstance(page, dict):
+        return page
+    members = cast("dict[str, Any]", page)
+    rows = members.get("items")
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
+        return page
+    table = cast("list[dict[str, Any]]", rows)
+    return {**members, "items": encode_tsv(table, columns=derive_columns(table)), "_items_format": "tsv"}
 
 
-__all__ = ["lean", "wire_json"]
+def tsv_rows(value: Any) -> Any:
+    """``value`` with its row list as TSV: its own ``items``, and the ``items`` of each question of a batch ``results``.
+
+    Only those two places: ``catalog.items`` and the rest of a reply keep their shape."""
+    if not isinstance(value, dict):
+        return value
+    members = cast("dict[str, Any]", value)
+    results = members.get("results")
+    if isinstance(results, list):
+        return {**members, "results": [_tsv_page(r) for r in cast("list[Any]", results)]}
+    return _tsv_page(members)
+
+
+def wire_json(value: Any, *, tsv: bool = False) -> str:
+    """``value`` as the compact JSON a client receives: lean, UTF-8 as itself; ``tsv`` sends its row lists as TSV."""
+    data = tsv_rows(lean(value)) if tsv else lean(value)
+    return json.dumps(data, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
+__all__ = ["lean", "tsv_rows", "wire_json"]

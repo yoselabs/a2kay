@@ -283,7 +283,7 @@ def link_rows(
     out (an aspect's, ``extra``) holds nothing, so its links stay rows.
     """
     sources = _mention_sources(body)
-    shown = {name: _held_refs(value) for name, value in (held or {}).items()}
+    shown = _held_by_edge(held)
     rows: dict[tuple[str, str, str], LinkRow] = {}
     children = 0
     counted: dict[str, set[str]] = {}
@@ -298,7 +298,7 @@ def link_rows(
                 _count(counted, end)
             continue
         row = _row(end, sources, visibility)
-        if row.ref is not None and row.dir == "out" and row.ref in shown.get(row.edge, ()):
+        if _is_held(row, shown):
             continue
         key = (row.ref or f"?{row.title}", row.edge, row.dir)
         if key not in rows:
@@ -325,6 +325,16 @@ def made_links(graph: GraphReads, uri: str, *, visibility: Visibility) -> dict[s
         if target not in made.setdefault(end.edge_type, []):
             made[end.edge_type].append(target)
     return {edge: sorted(targets) for edge, targets in sorted(made.items())}
+
+
+def _held_by_edge(held: Mapping[str, Any] | None) -> dict[str, set[str]]:
+    """The refs each shown field names, by field name."""
+    return {name: _held_refs(value) for name, value in (held or {}).items()}
+
+
+def _is_held(row: LinkRow, shown: Mapping[str, set[str]]) -> bool:
+    """Whether an outgoing ``row`` is a link a shown field holds."""
+    return row.ref is not None and row.dir == "out" and row.ref in shown.get(row.edge, ())
 
 
 def _held_refs(value: object) -> set[str]:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -52,11 +53,44 @@ def write_job(layout: VaultLayout, name: str, src: str) -> Path:
     return path
 
 
+_UNESCAPE = {"t": "\t", "n": "\n", "r": "\r", "\\": "\\"}
+
+
+def _cell(text: str) -> Any:
+    """One TSV cell back to a value, as the codec wrote it: a JSON blob, an int, a bool or the text."""
+    raw = re.sub(r"\\(.)", lambda m: _UNESCAPE.get(m.group(1), m.group(0)), text)
+    if raw[:1] in "[{":
+        return json.loads(raw)
+    if re.fullmatch(r"-?\d+", raw):
+        return int(raw)
+    return {"True": True, "False": False}.get(raw, raw)
+
+
+def rows_of_tsv(tsv: str) -> list[dict[str, Any]]:
+    """The rows of a page-tsv ``items`` string (header line, one row per line); an empty cell is a key left out."""
+    header, *lines = tsv.rstrip("\n").split("\n")
+    columns = [re.sub(r"\\(.)", lambda m: _UNESCAPE.get(m.group(1), m.group(0)), c) for c in header.split("\t")]
+    return [{col: _cell(cell) for col, cell in zip(columns, line.split("\t"), strict=False) if cell != ""} for line in lines]
+
+
+def untsv(reply: Any) -> Any:
+    """``reply`` with every page-tsv ``items`` string, at any depth of a ``results`` list, read back as rows (a2kay-6cwt.9)."""
+    if isinstance(reply, dict):
+        out = {k: untsv(v) for k, v in reply.items() if k != "_items_format"}
+        if reply.get("_items_format") == "tsv" and isinstance(reply.get("items"), str):
+            out["items"] = rows_of_tsv(reply["items"])
+        return out
+    if isinstance(reply, list):
+        return [untsv(v) for v in reply]
+    return reply
+
+
 def structured(result: object) -> dict[str, Any]:
     """A tool call's reply as a dict: its `structured_content`, or the JSON of its first text block.
 
-    The agent surface sends a successful reply once, as text (a2kay-6cwt.17); the CLI endpoint and an
-    error still carry `structured_content`. Either way a `None` or a non-object here is a verb that stopped
+    The agent surface sends a successful reply once, as text (a2kay-6cwt.17), with a row list as TSV
+    (a2kay-6cwt.9): read back here as the rows it was. The CLI endpoint and an error still carry
+    `structured_content`. Either way a `None` or a non-object here is a verb that stopped
     answering with a model: a test failure worth reading, rather than the `NoneType is not subscriptable`
     the caller would otherwise get two lines later.
     """
@@ -64,7 +98,7 @@ def structured(result: object) -> dict[str, Any]:
     if content is None:
         blocks = getattr(result, "content", None) or []
         text = getattr(blocks[0], "text", None) if blocks else None
-        content = json.loads(text) if isinstance(text, str) else None
+        content = untsv(json.loads(text)) if isinstance(text, str) else None
     assert isinstance(content, dict), f"expected a reply object, got {content!r}"
     return content
 

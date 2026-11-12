@@ -44,6 +44,38 @@ def empties(value: Any, path: str = "") -> list[str]:
     return found
 
 
+def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp_path: Path) -> None:
+    """a2kay-6cwt.9: ``items`` is one TSV string (header line, a row a line) on the agent surface, in a find and in each
+    question of a batch find; the CLI endpoint keeps its rows as objects. A nested value stays JSON in its cell."""
+
+    async def _call() -> dict[str, Any]:
+        c = components(tmp_path)
+        async with Client(fastmcp_server_from_components(c)) as client:
+            for n in range(3):
+                await client.call_tool("create", {"type": "project", "title": f"Harbor {n}", "body": "Notes.\n"})
+            out = {
+                "find": await client.call_tool("find", {"type": "project"}),
+                "batch": await client.call_tool("find", {"queries": ["Harbor", {"type": "project", "limit": 2}]}),
+                "empty": await client.call_tool("find", {"type": "decision"}),
+            }
+        async with Client(build_cli_server(c)) as client:
+            out["cli"] = await client.call_tool("graph_query", {"type": "project"})
+        return out
+
+    calls = asyncio.run(_call())
+    page = json.loads(calls["find"].content[0].text)
+    assert page["_items_format"] == "tsv"
+    header, *rows = page["items"].rstrip("\n").split("\n")
+    assert header.split("\t")[:2] == ["ref", "title"]
+    assert [r.split("\t")[0] for r in rows] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
+    batch = json.loads(calls["batch"].content[0].text)["results"]
+    assert [q["_items_format"] for q in batch] == ["tsv", "tsv"]
+    assert len(batch[1]["items"].rstrip("\n").split("\n")) == 3  # a header and two rows
+    assert "items" not in json.loads(calls["empty"].content[0].text)
+    assert [r["ref"] for r in calls["cli"].structured_content["items"]] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
+    assert [r["ref"] for r in structured(calls["find"])["items"]] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
+
+
 def test_every_tool_replies_without_an_empty_value(tmp_path: Path) -> None:
     replies = seeded_calls(components(tmp_path), tmp_path)
     assert {name: empties(reply, name) for name, reply in replies.items() if empties(reply, name)} == {}
