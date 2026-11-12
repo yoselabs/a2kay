@@ -162,3 +162,32 @@ def test_a_catalog_and_an_empty_asks_section_count_nothing_the_reader_cannot_see
     assert sent == {"catalog": {"items": [{"name": "core"}, {"name": "kernel"}]}}
     assert tsv_rows({"asks": {"total": 2}}) == {"asks": {"total": 2}}
     assert tsv_rows({"catalog": {"items": [{"name": "core"}], "total": 9}}) == {"catalog": {"items": [{"name": "core"}], "total": 9}}
+
+
+_LINKS: list[dict[str, Any]] = [
+    {"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out", "text": "person/robin|Robin"},
+    {"ref": "project/harbor", "title": "Harbor", "edge": "mention", "dir": "out", "text": "project/harbor", "children": 2},
+    {"ref": "person/ana", "title": "Ana Ortiz", "edge": "mention", "dir": "out", "text": "Ana"},
+    {"ref": None, "title": "Quay budget", "edge": "mention", "dir": "out", "text": "Quay budget"},
+    {"ref": "decision/4", "title": "Keep the cranes", "edge": "evidence", "dir": "in"},
+]
+
+
+def test_links_are_one_tsv_string_and_a_mention_text_is_sent_only_where_the_ref_does_not_say_it() -> None:
+    """a2kay-6cwt.21: the body holds each wikilink as written; a row names it by its ref, so ``text`` that starts with the
+    ref is the body's own and is left out. An alias (``Ana``) or a pending target's text is the only way to match it, so it stays."""
+    sent = tsv_rows({"ref": "decision/1", "links": _LINKS})
+    assert sent["_links_format"] == "tsv"
+    assert rows_of_tsv(sent["links"]) == [
+        {"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out"},
+        {"ref": "project/harbor", "title": "Harbor", "edge": "mention", "dir": "out", "children": 2},
+        {"ref": "person/ana", "title": "Ana Ortiz", "edge": "mention", "dir": "out", "text": "Ana"},
+        {"title": "Quay budget", "edge": "mention", "dir": "out", "text": "Quay budget"},
+        {"ref": "decision/4", "title": "Keep the cranes", "edge": "evidence", "dir": "in"},
+    ]
+
+
+def test_a_batch_read_sends_each_links_list_the_same_way_and_a_read_without_links_is_left_alone() -> None:
+    sent = tsv_rows({"results": [{"ref": "decision/1", "links": _LINKS[:1]}, {"ref": "decision/2", "title": "No links"}]})
+    assert rows_of_tsv(sent["results"][0]["links"]) == [{"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out"}]
+    assert sent["results"][1] == {"ref": "decision/2", "title": "No links"}

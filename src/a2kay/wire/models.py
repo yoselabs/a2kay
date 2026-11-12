@@ -485,7 +485,8 @@ class LinkRow(_Lean):
     ``dir`` is ``out`` for a link the entity holds, ``in`` for one held to it. ``edge`` is
     the link field's name, or ``mention`` for a body wikilink. ``ref`` is null while the
     link waits for its target; ``title`` is then the text as written. ``text`` is a
-    mention's wikilink source, so a client matches each body link to its row.
+    mention's wikilink source, so a client matches each body link to its row (the agent wire leaves it out
+    where it is the ref and a label, which the body holds).
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("text", "children", "sensitivity")

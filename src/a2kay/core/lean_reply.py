@@ -93,6 +93,30 @@ def _tsv_outline(read: Any) -> Any:
     return {**members, "outline": encode_tsv(table, columns=["heading", "level", "chars", "id"]), "_outline_format": "tsv"}
 
 
+def _link_row(row: dict[str, Any]) -> dict[str, Any]:
+    """A link row without a ``text`` its ``ref`` already says (a2kay-6cwt.21).
+
+    A mention's ``text`` is its wikilink as the body writes it, so a client matches each body link to its row. When it is the
+    ref (``project/7``) or starts with it (``project/7|Harbor``), the body's link names the row by ref and the text is a copy of
+    the body. An alias (``Ana``) or a pending target's text is the only way to match the row, so it stays."""
+    text, ref = row.get("text"), row.get("ref")
+    if isinstance(text, str) and isinstance(ref, str) and (text == ref or text.startswith(f"{ref}|")):
+        return {k: v for k, v in row.items() if k != "text"}
+    return row
+
+
+def _tsv_links(read: Any) -> Any:
+    """``read`` with its ``links`` as one TSV string and ``_links_format: "tsv"``."""
+    if not isinstance(read, dict):
+        return read
+    members = cast("dict[str, Any]", read)
+    rows = members.get("links")
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
+        return read
+    table = [_link_row(r) for r in cast("list[dict[str, Any]]", rows)]
+    return {**members, "links": encode_tsv(table, columns=derive_columns(table)), "_links_format": "tsv"}
+
+
 def _counted_sections(item: Any) -> Any:
     """``item`` without the counters of its ``catalog`` (as many ``items`` as ``total``) and an ``asks`` that counts none."""
     if not isinstance(item, dict):
@@ -112,11 +136,11 @@ def _counted_sections(item: Any) -> Any:
 
 
 def _agent_item(item: Any) -> Any:
-    return _counted_sections(_tsv_outline(_tsv_page(item)))
+    return _counted_sections(_tsv_links(_tsv_outline(_tsv_page(item))))
 
 
 def tsv_rows(value: Any) -> Any:
-    """``value`` with its row lists as TSV: its own ``items`` and ``outline``, and those of each entry of a batch ``results``.
+    """``value`` with its row lists as TSV: its own ``items``, ``outline`` and ``links``, and those of each entry of a batch ``results``.
 
     Only those places: ``catalog.items`` and the rest of a reply keep their shape. Counters a reader already has are left
     out of it (``_without_counters``, ``_counted_sections``)."""
