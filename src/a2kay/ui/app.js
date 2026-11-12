@@ -102,6 +102,11 @@ function renderValue(value) {
   return document.createTextNode(String(value));
 }
 
+// Each navigation is a number. A page that was slow to answer paints only while it is still the page asked for, so it
+// never covers the one the owner moved on to.
+let navigation = 0;
+const paint = (mine, ...nodes) => { if (mine === navigation) view.replaceChildren(...nodes); };
+
 const refOfUri = (uri) => uri.replace(/^kay:\/\/entity\//, "");
 
 // A titled card for the entity page's side rail.
@@ -134,8 +139,9 @@ function graphPanel(ref) {
   let steps = 1;
   let positions = {};
   let shown = null;
-  const canvas = el("canvas", { class: "graph-canvas", height: "300", "aria-label": "Graph of what this entity links to" });
+  const canvas = el("canvas", { class: "graph-canvas", height: "460", "aria-label": "Graph of what this entity links to" });
   const controls = el("div", { class: "graph-controls" });
+  const filters = el("details", { class: "graph-filters" }, el("summary", {}, "Filters"), controls);
   const note = el("p", { class: "empty" });
   let whole = null;
 
@@ -152,17 +158,18 @@ function graphPanel(ref) {
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
     ctx.font = "11px system-ui, sans-serif";
+    const named = new Set([...shown.nodes].sort((a, b) => b.degree - a.degree).slice(0, 8).map((n) => n.uri)); // only the hubs say their names, or the labels pile up
     for (const n of shown.nodes) {
       const [x, y] = positions[n.uri];
       ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
       ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
       if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
-      if (n.center || n.degree > 2) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(n.title.slice(0, 24), x + n.radius + 3, y + 4); }
+      if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(n.title.slice(0, 24), x + n.radius + 3, y + 4); }
     }
   };
   const relayout = () => {
     shown = visible(whole, { kinds: [...hidden.kinds], edges: [...hidden.edges] });
-    canvas.width = Math.max(240, body.clientWidth || 320);
+    canvas.width = Math.max(240, (body.clientWidth || 320) - 28);
     positions = settle(shown, { width: canvas.width, height: canvas.height }, 200);
     draw();
   };
@@ -177,8 +184,8 @@ function graphPanel(ref) {
       const walk = await api("graph_walk", { type, id: rest.join("/"), steps });
       whole = graph(walk, ref);
       controls.replaceChildren(
-        ...whole.kinds.map((k) => toggle(hidden.kinds, k, k)),
-        ...whole.edgeTypes.map((t) => toggle(hidden.edges, t, t)),
+        ...whole.kinds.map((k) => toggle(hidden.kinds, k, labelOf(k))),
+        ...whole.edgeTypes.map((t) => toggle(hidden.edges, t, labelOf(t))),
       );
       note.textContent = whole.truncated ? `Showing the first ${whole.nodes.length} entities; there are more.` : whole.nodes.length < 2 ? "Nothing links here yet." : "";
       relayout();
@@ -194,7 +201,7 @@ function graphPanel(ref) {
     const hit = shown && pick(shown, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
     if (hit) location.hash = `#/e/${refOfUri(hit)}`;
   });
-  open.addEventListener("click", async () => { open.hidden = true; body.append(canvas, controls, el("div", {}, hops), note); await load(); });
+  open.addEventListener("click", async () => { open.hidden = true; body.append(canvas, el("div", { class: "graph-bar" }, hops, filters), note); await load(); });
   return panel("Graph", body);
 }
 
@@ -203,7 +210,7 @@ function fillPanels(rail, entity, article) {
   const today = nowIso();
   const panels = plan(entity, model);
   const slots = panels.map(() => rail.appendChild(el("div", { class: "contents" })));
-  rail.append(graphPanel(entity.ref));
+  article.firstChild.append(graphPanel(entity.ref)); // wide, under the body: a graph needs room
   const blocks = fieldLayout(entity, model);
   const fieldsOfKind = new Map((model.get(entity.ref.split("/")[0])?.fields || []).map((f) => [f.name, f]));
   if (blocks.length) {
@@ -240,6 +247,7 @@ function fillPanels(rail, entity, article) {
 }
 
 async function showEntity(ref) {
+  const mine = navigation;
   const entity = await api("entity_read", { ref });
   const [type, ...rest] = ref.split("/");
   const crumbs = el("div", { class: "crumbs" });
@@ -250,7 +258,7 @@ async function showEntity(ref) {
   else mainCol.append(el("p", { class: "empty" }, "No body."));
   const rail = el("aside", { class: "rail" });
   const article = el("article", { class: "entity" }, mainCol, rail);
-  view.replaceChildren(article);
+  paint(mine, article);
   fillPanels(rail, entity, article);
 }
 
@@ -266,6 +274,7 @@ function rows(entries) {
 }
 
 async function showSearch(text) {
+  const mine = navigation;
   const result = await api("search_search", { query: text, limit: 25 });
   const items = result.items || [];
   const page = el("section", {}, el("h2", {}, `Search: ${text}`));
@@ -275,7 +284,7 @@ async function showSearch(text) {
     list.append(el("li", {}, entityLink(hit.ref, hit.title), el("span", { class: "chip" }, hit.type), el("div", { class: "snippet" }, renderSnippet(hit.snippet || ""))));
   }
   page.append(list);
-  view.replaceChildren(page);
+  paint(mine, page);
 }
 
 // The nav's count of what waits in triage: open action items. A missing count hides the badge.
@@ -328,13 +337,14 @@ function card(c) {
 // Triage: everything the ontology says waits for the owner, in lanes by how long it has waited, oldest lane first.
 // View only (ADR 0078): to file or dismiss an item the owner hands the copied request to an agent.
 async function showTriage() {
+  const mine = navigation;
   const sources = await askQueues();
   const q = queue(sources, await originTitles(sources), nowIso());
   setTriageCount(q.total);
   const root = el("section", {}, el("h2", {}, "Triage", el("span", { class: "count" }, String(q.total))));
   if (!q.counts.total) {
     root.append(el("p", { class: "empty" }, "Nothing waits."));
-    view.replaceChildren(root);
+    paint(mine, root);
     return;
   }
   root.append(el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.counts.mine, "mine"), tile(q.counts.others, "waiting on others"), tile(q.oldest, "longest wait")));
@@ -344,12 +354,13 @@ async function showTriage() {
     root.append(el("h3", { class: "sect" }, lane.title, el("span", { class: "count" }, String(lane.cards.length))), list);
   }
   if (q.total > q.counts.total) root.append(el("p", { class: "empty" }, `Showing the ${q.counts.total} oldest of ${q.total}.`));
-  view.replaceChildren(root);
+  paint(mine, root);
 }
 
 // The history of a queue kind (the ontology's `ui.queue` hint) by day of where its items came from, newest first.
 // A filter picks one of the status field's classes (default all). View only: filing an item happens elsewhere (ADR 0075).
 async function showQueueKind(kind, filter) {
+  const mine = navigation;
   const def = model.get(kind);
   const entry = queues(model).find((q) => q.kind === kind);
   if (!def || !entry) throw new Error(`${kind} has no queue`);
@@ -383,12 +394,13 @@ async function showQueueKind(kind, filter) {
       page.append(el("div", { class: "call" }, el("h3", {}, origin ? entityLink(origin, titles[origin]) : "No origin"), list));
     }
   }
-  view.replaceChildren(page);
+  paint(mine, page);
 }
 
 // The calendar: a month of days with what happened on each, by every kind's own time (the ontology's `time`).
 // `#/calendar` is this month, `#/calendar/2026-10` a month, `#/calendar/2026-10-06` a month with that day open.
 async function showCalendar(arg) {
+  const mine = navigation;
   const today = nowIso().slice(0, 10);
   const picked = /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : /^\d{4}-\d{2}$/.test(arg) ? null : today;
   const month = (picked || arg || today).slice(0, 7);
@@ -397,7 +409,7 @@ async function showCalendar(arg) {
     Promise.all(asked.map(async (q) => ({ def: model.get(q.kind), field: q.field, page: await api("graph_query", q.query) }))),
     api("graph_recent", { limit: 200 }),
   ]);
-  const cal = calendar(answers, recent.items || [], month, today);
+  const cal = calendar(answers, recent.items || [], month, today, nowIso());
   const head = el("div", { class: "cal-head" }, el("a", { href: `#/calendar/${cal.prev}` }, "‹"), el("h2", {}, cal.title), el("a", { href: `#/calendar/${cal.next}` }, "›"), el("a", { class: "cal-today", href: "#/calendar" }, "Today"));
   const grid = el("div", { class: "cal" });
   for (const name of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) grid.append(el("div", { class: "cal-dow" }, name));
@@ -427,11 +439,12 @@ async function showCalendar(arg) {
       page.append(el("div", { class: "call" }, el("h3", {}, "Created or changed"), list));
     }
   }
-  view.replaceChildren(page);
+  paint(mine, page);
 }
 
 // What changed lately, newest first across kinds; each row says whether the entity is new or was changed.
 async function showRecent() {
+  const mine = navigation;
   const rows_ = (await api("graph_recent", { limit: 50 })).items || [];
   const page = el("section", {}, el("h2", {}, "Recent"));
   if (!rows_.length) page.append(el("p", { class: "empty" }, "Nothing yet."));
@@ -441,15 +454,16 @@ async function showRecent() {
     list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "✨ new " : "✎ changed ", when ? timeEl(when) : ""))));
   }
   page.append(list);
-  view.replaceChildren(page);
+  paint(mine, page);
 }
 
 // Problems: four groups, each from its reads. A group is "ok" with nothing listed, or says what is wrong; a read
 // that fails is that group's problem, not the page's.
 const HISTORY_FINE = new Set(["ok", "pending", "no_remote", "off", "untracked"]);
 
-async function settled(call) {
-  try { return { value: await call() }; } catch (error) { return { error: error.message }; }
+// A read that fails says which one, and keeps only the first line of the server's message (its trace id is for the log).
+async function settled(call, name = "") {
+  try { return { value: await call() }; } catch (error) { return { error: `${name ? `${name}: ` : ""}${String(error.message).split(";")[0]}` }; }
 }
 
 function group(title, parts, facts) {
@@ -466,55 +480,76 @@ function group(title, parts, facts) {
 const asProblems = (r, fn) => (r.error ? r : { problems: fn(r.value) });
 
 async function showProblems() {
-  const [health, hist, valid, doctor, pending, jobs, info] = await Promise.all([
-    settled(() => api("admin_health")), settled(() => api("admin_history_status")), settled(() => api("graph_validate_vault")),
-    settled(() => api("graph_doctor")), settled(() => api("graph_pending")), settled(() => api("admin_list_jobs")),
-    settled(() => api("admin_instance_info")),
-  ]);
-  const healthz = await settled(async () => (await fetch("/healthz")).json());
-  const statuses = jobs.value ? await Promise.all((jobs.value.items || []).map((j) => settled(() => api("admin_job_status", { name: j.name })))) : [];
-  const h = health.value || {};
-  const history = hist.value?.history || h.history || {};
+  const mine = navigation;
+  const slot = (title) => el("div", { class: "group" }, el("h3", {}, title, " ", el("span", { class: "empty" }, "checking…")));
+  const slots = { vault: slot("Vault health"), pipeline: slot("Pipeline state"), server: slot("Server state") };
+  const quality = el("div", { class: "group" });
+  paint(mine, el("section", {}, el("h2", {}, "Problems"), slots.vault, slots.pipeline, quality, slots.server));
+  const fill = (key, box) => { if (mine === navigation) slots[key].replaceWith(box); };
+  const healthz = settled(async () => (await fetch("/healthz")).json(), "healthz");
 
-  const vault = group("Vault health", [
-    asProblems(health, (v) => [
-      ...["vault_writable", "dot_a2kay_present", "graph_db_present", "config_readable"].filter((k) => v[k] === false).map((k) => `${k} is false`),
-      ...(v.vault_format !== v.code_format ? [`vault format ${v.vault_format} differs from code format ${v.code_format}`] : []),
-    ]),
-    asProblems(hist, (v) => [
-      ...(HISTORY_FINE.has(v.history?.state) ? [] : [`history is ${v.history?.state}`]),
-      ...(v.history?.unpushed > 0 ? [`${v.history.unpushed} commit(s) not pushed`] : []),
-    ]),
-  ], [["history", history.state], ["unpushed", history.unpushed], ["kinds registered", h.types_registered]]);
+  // The two reads that walk the whole vault (validate, doctor) wait for the owner: on a large vault they take minutes.
+  const dataChecks = () => {
+    const button = el("button", { class: "btn btn-sm", type: "button" }, "Run the data checks");
+    quality.replaceChildren(el("h3", {}, "Data quality"), el("p", { class: "empty" }, "These read the whole vault and can take a while."), button);
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "Checking…";
+      const [valid, doctor] = await Promise.all([settled(() => api("graph_validate_vault"), "graph_validate_vault"), settled(() => api("graph_doctor"), "graph_doctor")]);
+      const findings = doctor.value?.schema_findings || [];
+      if (mine !== navigation) return;
+      quality.replaceWith(group("Data quality", [
+        asProblems(valid, (v) => Object.entries(v.summary || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k.replaceAll("_", " ")}`)),
+        asProblems(doctor, () => findings.filter((f) => f.severity !== "info").map((f) => `${f.type}: ${f.reason}`)),
+      ], [["notes (info)", findings.filter((f) => f.severity === "info").length]]));
+    });
+  };
+  dataChecks();
 
-  const findings = (doctor.value?.schema_findings || []);
-  const quality = group("Data quality", [
-    asProblems(valid, (v) => Object.entries(v.summary || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k.replaceAll("_", " ")}`)),
-    asProblems(doctor, () => findings.filter((f) => f.severity !== "info").map((f) => `${f.type}: ${f.reason}`)),
-  ], [["notes (info)", findings.filter((f) => f.severity === "info").length]]);
+  (async () => {
+    const [health, hist] = await Promise.all([settled(() => api("admin_health"), "admin_health"), settled(() => api("admin_history_status"), "admin_history_status")]);
+    const h = health.value || {};
+    const history = hist.value?.history || h.history || {};
+    fill("vault", group("Vault health", [
+      asProblems(health, (v) => [
+        ...["vault_writable", "dot_a2kay_present", "graph_db_present", "config_readable"].filter((k) => v[k] === false).map((k) => `${k} is false`),
+        ...(v.vault_format !== v.code_format ? [`vault format ${v.vault_format} differs from code format ${v.code_format}`] : []),
+      ]),
+      asProblems(hist, (v) => [
+        ...(HISTORY_FINE.has(v.history?.state) ? [] : [`history is ${v.history?.state}`]),
+        ...(v.history?.unpushed > 0 ? [`${v.history.unpushed} commit(s) not pushed`] : []),
+      ]),
+    ], [["history", history.state], ["unpushed", history.unpushed], ["kinds registered", h.types_registered]]));
+  })();
 
-  const cov = healthz.value?.search?.coverage || {};
-  const pipeline = group("Pipeline state", [
-    asProblems(pending, (v) => ((v.items || []).length ? [`${v.items.length} link(s) pending in the projection queue`] : [])),
-    asProblems(healthz, () => (cov.pending > 0 ? [`${cov.pending} entity(ies) waiting to be embedded`] : [])),
-    ...statuses.map((s, i) => asProblems(s, (v) => (v.found && v.status && v.status !== "success" ? [`job ${(jobs.value.items[i]).name}: ${v.status}${v.error ? ` (${v.error})` : ""}`] : []))),
-  ], [
-    ["embedded", cov.total === undefined ? undefined : `${cov.embedded} / ${cov.total} (${cov.percent}%)`],
-    ["jobs", (jobs.value?.items || []).map((j, i) => `${j.name}${j.schedule ? ` every ${j.schedule}` : ""}: ${statuses[i]?.value?.found ? statuses[i].value.status : "never ran"}`).join("; ")],
-  ]);
+  (async () => {
+    const [pending, jobs, z] = await Promise.all([settled(() => api("graph_pending"), "graph_pending"), settled(() => api("admin_list_jobs"), "admin_list_jobs"), healthz]);
+    const statuses = jobs.value ? await Promise.all((jobs.value.items || []).map((j) => settled(() => api("admin_job_status", { name: j.name }), "admin_job_status"))) : [];
+    const cov = z.value?.search?.coverage || {};
+    fill("pipeline", group("Pipeline state", [
+      asProblems(pending, (v) => ((v.items || []).length ? [`${v.items.length} link(s) pending in the projection queue`] : [])),
+      asProblems(z, () => (cov.pending > 0 ? [`${cov.pending} entity(ies) waiting to be embedded`] : [])),
+      ...statuses.map((st, i) => asProblems(st, (v) => (v.found && v.status && v.status !== "success" ? [`job ${(jobs.value.items[i]).name}: ${v.status}${v.error ? ` (${v.error})` : ""}`] : []))),
+    ], [
+      ["embedded", cov.total === undefined ? undefined : `${cov.embedded} / ${cov.total} (${cov.percent}%)`],
+      ["jobs", (jobs.value?.items || []).map((j, i) => `${j.name}${j.schedule ? ` every ${j.schedule}` : ""}: ${statuses[i]?.value?.found ? statuses[i].value.status : "never ran"}`).join("; ")],
+    ]));
+  })();
 
-  const z = healthz.value || {};
-  const server = group("Server state", [
-    asProblems(healthz, () => [...(z.ready ? [] : [`not ready: ${z.stage} ${z.message || ""}`]), ...(z.lock?.state && z.lock.state !== "ok" ? [`lock is ${z.lock.state}`] : [])]),
-    info.error ? info : { problems: [] },
-  ], [["version", z.version], ["stage", z.stage], ["search", z.search?.state], ["rerank", z.rerank?.state], ["instance", info.value?.instance], ["entities", info.value?.node_count]]);
-
-  view.replaceChildren(el("section", {}, el("h2", {}, "Problems"), vault, pipeline, quality, server));
+  (async () => {
+    const [info, z] = await Promise.all([settled(() => api("admin_instance_info"), "admin_instance_info"), healthz]);
+    const zv = z.value || {};
+    fill("server", group("Server state", [
+      asProblems(z, () => [...(zv.ready ? [] : [`not ready: ${zv.stage} ${zv.message || ""}`]), ...(zv.lock?.state && zv.lock.state !== "ok" ? [`lock is ${zv.lock.state}`] : [])]),
+      info.error ? info : { problems: [] },
+    ], [["version", zv.version], ["stage", zv.stage], ["search", zv.search?.state], ["rerank", zv.rerank?.state], ["instance", info.value?.instance], ["entities", info.value?.node_count]]));
+  })();
 }
 
 // A kind's board (its `ui.options.board` hint names the enum field): columns by that field's values, in the order the
 // ontology lists them, cards by the kind's summary. No card moves.
 async function showBoard(kind) {
+  const mine = navigation;
   const def = model.get(kind);
   const field = def?.fields.find((f) => f.name === def.ui?.options?.board);
   if (!field) throw new Error(`${kind} has no board`);
@@ -531,7 +566,7 @@ async function showBoard(kind) {
     }
     board.append(column);
   });
-  view.replaceChildren(el("section", {}, el("h2", {}, `${labelOf(kind)} board (${found.total ?? items.length})`), board));
+  paint(mine, el("section", {}, el("h2", {}, `${labelOf(kind)} board (${found.total ?? items.length})`), board));
 }
 
 // The views the ontology's hints offer, as nav links: a board per kind that names one, a history per queue kind.
@@ -640,14 +675,17 @@ function treeRow(ref, title, canHold) {
 }
 
 async function showKind(type) {
+  const mine = navigation;
   const result = await api("graph_query", { type, limit: 200 });
   const items = result.items || [];
   const page = el("section", {}, el("h2", {}, labelOf(type), el("span", { class: "count" }, String(result.total ?? items.length))));
   page.append(rows(items.map((i) => [i.ref, i.title, null])));
-  view.replaceChildren(page);
+  paint(mine, page);
 }
 
 async function route() {
+  navigation += 1;
+  const mine = navigation;
   const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   try {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
@@ -662,7 +700,7 @@ async function route() {
     else showHome();
   } catch (error) {
     console.error(error); // the page says it in words; the console keeps the stack
-    view.replaceChildren(el("p", { class: "error" }, error.message));
+    paint(mine, el("p", { class: "error" }, error.message));
   }
 }
 
