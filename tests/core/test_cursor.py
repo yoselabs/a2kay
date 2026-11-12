@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.cursor import decode, decode_bound, encode, encode_bound
+from a2kay.core.cursor import HeldCursors, decode, decode_bound, encode, encode_bound
 from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -84,4 +84,55 @@ def test_a_bound_cursor_round_trips_deflated() -> None:
 def test_a_bound_cursor_from_another_build_or_corrupted_is_an_input_error(bad: str) -> None:
     with pytest.raises(A2KayError) as exc:
         decode_bound(bad, "abcd1234")
+    assert exc.value.code == "invalid_argument"
+
+
+# --- a cursor the server holds (a2kay-6cwt.24) ---------------------------------------------------------------------
+
+
+def test_a_held_cursor_is_short_and_resumes_the_position_it_was_minted_for() -> None:
+    held = HeldCursors()
+    value = [0, 1.0, "a title that is long enough to make a deflated cursor long " * 2, True, "4f53cda1"]
+    cursor = held.mint(value, "kay://entity/project/" + "a-long-slug-" * 6, "a9f8006c")
+    assert len(cursor) <= 14
+    assert held.resolve(cursor, "a9f8006c") == (value, "kay://entity/project/" + "a-long-slug-" * 6)
+    assert held.resolve(None, "a9f8006c") is None
+    assert held.resolve("", "a9f8006c") is None
+
+
+def test_the_same_position_is_the_same_cursor() -> None:
+    held = HeldCursors()
+    assert held.mint("x", "kay://entity/a/1", "f1") == held.mint("x", "kay://entity/a/1", "f1")
+    assert held.mint("x", "kay://entity/a/1", "f1") != held.mint("x", "kay://entity/a/2", "f1")
+
+
+def test_a_cursor_from_another_query_is_refused_loud() -> None:
+    held = HeldCursors()
+    cursor = held.mint(None, "kay://entity/a/1", "f1")
+    with pytest.raises(A2KayError) as exc:
+        held.resolve(cursor, "another")
+    assert exc.value.code == "cursor_mismatch"
+
+
+@pytest.mark.parametrize("gone", ["restart", "unknown", "evicted"])
+def test_a_cursor_the_server_no_longer_holds_is_expired_not_malformed(gone: str) -> None:
+    held = HeldCursors(keep=2)
+    first = held.mint(None, "kay://entity/a/1", "f1")
+    if gone == "restart":
+        held = HeldCursors()
+    elif gone == "evicted":
+        held.mint(None, "kay://entity/a/2", "f1")
+        held.mint(None, "kay://entity/a/3", "f1")
+    else:
+        first = "k4.0000000000"
+    with pytest.raises(A2KayError) as exc:
+        held.resolve(first, "f1")
+    assert (exc.value.kind, exc.value.code) == ("input", "cursor_expired")
+    assert "first page" in (exc.value.hint or "")
+
+
+@pytest.mark.parametrize("bad", ["3", "k3.abc", "k4.", "k4.@@@@@@@@@@", "🙂"])
+def test_a_held_cursor_that_is_no_token_is_malformed(bad: str) -> None:
+    with pytest.raises(A2KayError) as exc:
+        HeldCursors().resolve(bad, "f1")
     assert exc.value.code == "invalid_argument"

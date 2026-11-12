@@ -74,6 +74,7 @@ def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
         ("find", {"type": "project", "order": "-priority"}, "bad_order"),
         ("find", {"type": "project", "cursor": "not-a-cursor"}, "invalid_argument"),
         ("find", {"type": "note", "cursor": cursor}, "cursor_mismatch"),
+        ("find", {"type": "project", "cursor": "k4.0000000000"}, "cursor_expired"),
         ("find", {"type": "starship"}, "unknown_type"),
         ("find", {"parent": "project/404"}, "not_found"),
         ("intro", {"bogus": 1}, "unknown_argument"),

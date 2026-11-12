@@ -269,3 +269,19 @@ Feature: List what is live, new or due
       {"type": "assessment", "limit": 2, "cursor": "$next_cursor"}
       """
     Then the call is refused with "cursor_mismatch"
+
+  @bug:a2kay-6cwt.24
+  Scenario: A cursor the server no longer holds is expired, and a page of a find carries a short one
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "limit": 2}
+      """
+    Then the result field "next_cursor" starts with "k4."
+    When the server stops
+    And the server starts
+    And the agent calls "find" with:
+      """
+      {"type": "decision", "limit": 2, "cursor": "$next_cursor"}
+      """
+    Then the call is refused with "cursor_expired"
+    And the refusal field "hint" contains "first page"
