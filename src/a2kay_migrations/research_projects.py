@@ -127,7 +127,7 @@ def _report(say: Callable[[str], None], slug: str, moved: int, *, settled: bool)
 def _make_research(target: Path, research: str, label: str | None, link: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     title = label or research.replace("-", " ").capitalize()
-    atomic_write_text(target, f"---\ntype: research\ntitle: {_quote(title)}\nprojects:\n- {_quote(link)}\n---\n")
+    atomic_write_text(target, f"---\ntype: research\ntitle: {_quote(title)}\nprojects:\n  - {_quote(link)}\n---\n")
 
 
 def _add_project(target: Path, slug: str, link: str) -> int:
@@ -140,6 +140,6 @@ def _add_project(target: Path, slug: str, link: str) -> int:
     if any(f"project/{slug}" in item and re.search(rf"project/{re.escape(slug)}(?![\w-])", item) for item in held):
         return 0
     head = _PROJECTS.sub("", front.group(2), count=1).rstrip("\n")
-    block = "projects:\n" + "".join(f"- {_quote(item)}\n" for item in [*held, link])
+    block = "projects:\n" + "".join(f"  - {_quote(item)}\n" for item in [*held, link])
     atomic_write_text(target, front.group(1) + head + "\n" + block.rstrip("\n") + text[front.end(2) :])
     return 1
