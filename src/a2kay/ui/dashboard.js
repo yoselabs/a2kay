@@ -33,17 +33,21 @@ export function heat(days, today) {
   return { weeks, max, total };
 }
 
-/** Month by month from the first to the last month with anything: what was added, and the running total. */
+/** Month by month from where the vault really starts to the last month: what was added, and the running total. A lone old
+ * date (one entity dated 1937) must not stretch the chart, so the months before the first one holding over 1% of everything
+ * dated fold into the starting total, which stays the true running total. */
 export function growth(months) {
   const keys = Object.keys(months || {}).sort();
   if (!keys.length) return [];
+  const all = sum(Object.fromEntries(keys.map((k) => [k, sum(months[k])])));
+  const first = keys.find((k) => sum(months[k]) > all * 0.01) || keys[0];
+  let total = keys.filter((k) => k < first).reduce((n, k) => n + sum(months[k]), 0);
   const out = [];
-  let total = 0;
-  let [y, m] = keys[0].split("-").map(Number);
+  let [y, m] = first.split("-").map(Number);
   const last = keys[keys.length - 1];
   for (;;) {
     const month = `${y}-${String(m).padStart(2, "0")}`;
-    const added = sum((months || {})[month]);
+    const added = sum(months[month]);
     total += added;
     out.push({ month, added, total });
     if (month >= last) break;

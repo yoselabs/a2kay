@@ -633,7 +633,7 @@ function showHome() {
       const look = kindLook(kind);
       grid.append(el("a", { class: "tile", href: `#/kind/${kind}` }, el("div", { class: "tile-n" }, String(count)), el("div", { class: "tile-l" }, `${look.icon} ${labelOf(kind)}`)));
     }
-    fill("kinds", grid);
+    fill("kinds", grid, el("p", { class: "empty" }, "Entities with a file of their own; the items inside them (speakers, list entries) are not counted."));
     fill("heat", heatmap(a.days, nowIso().slice(0, 10)));
     fill("growth", growthChart(a.months));
   }).catch((error) => { for (const key of ["kinds", "heat", "growth"]) failed(key)(error); });
