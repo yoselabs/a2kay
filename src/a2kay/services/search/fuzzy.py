@@ -71,6 +71,10 @@ class Settings:
     graph_boost: float = 0.5
     #: Weight of the first phrasing's legs against each extra phrasing's (1.0 each).
     first_weight: float = 2.0
+    #: The main reranker's P(relevant) under which a ``related`` row is left out. A conservative
+    #: provisional value: ``python -m evals.retrieval --floor`` measures true against noise rows on the
+    #: real models and prints the value to set (a2kay-ba8o.60). ``None`` keeps every row.
+    related_floor: float | None = 0.01
 
 
 SETTINGS = Settings()
@@ -83,6 +87,10 @@ class Related:
     key: str
     cids: tuple[int, ...]
     score: float
+    #: The main reranker read it and rated it under :attr:`Settings.related_floor` (a graph answer never is).
+    weak: bool = False
+    #: ``score`` is the main reranker's rating (the head it read), not a fused score.
+    scored: bool = False
 
 
 def candidates(
@@ -195,7 +203,9 @@ def rerank(store: SearchStore, question: str, found: list[Related], answers: Seq
         # A row shows its passages in the reranker's order, best first.
         ordered = tuple(sorted(r.cids, key=lambda c: -scores[c]))
         best = scores[ordered[0]] + (SETTINGS.graph_boost if r.key in answered else 0.0)
-        ranked.append((best, position, Related(r.key, ordered, best)))
+        floor = SETTINGS.related_floor
+        weak = floor is not None and best < floor and r.key not in answered
+        ranked.append((best, position, Related(r.key, ordered, best, weak, scored=True)))
     ranked.sort(key=lambda x: (-x[0], x[1]))
     return [r for _, _, r in ranked] + tail
 

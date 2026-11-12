@@ -110,6 +110,9 @@ CheckName = Literal[
     "quote_not_found",
     # An observation above `reported` whose only record is a doc under its own research: the claim vouches for itself. Advice.
     "circular_evidence",
+    # A page's `stage` is a stage of another project (ADR 0083): refused at write. Its date outside its stage's range is advice.
+    "stage_not_of_project",
+    "outside_stage_range",
     # A body or a text field names a file on this machine outside the vault: the reader cannot follow it. Advice.
     "local_path_outside_vault",
     # The doctor's structural gap check (a2kay-g0wf.2): a statement that claims more than it shows, one whose cited

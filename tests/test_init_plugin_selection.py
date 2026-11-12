@@ -34,6 +34,7 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "experiment",
         "list",
         "list_item",
+        "stage",
         "task",
         "inbox",
         "journal",

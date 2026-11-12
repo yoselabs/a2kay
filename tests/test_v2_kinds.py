@@ -235,7 +235,7 @@ def test_an_observation_names_the_source_it_was_said_in(kb: _Kb) -> None:
 
 def test_the_removed_kinds_are_not_shipped(kb: _Kb) -> None:
     shipped = set(kb.v.ontology.schemas) | set(kb.v.ontology.inline_kinds)
-    gone = {"scoping_doc", "timeline", "stage", "purchase_list", "dropped_file"}
+    gone = {"scoping_doc", "timeline", "purchase_list", "dropped_file"}
     assert not gone & shipped
     project = kb.store.get(entity_ref("project", "7"))
     assert kb.store.locate(project.ref) == "Projects/007-acme/README.md"

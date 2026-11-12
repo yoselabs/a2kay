@@ -31,7 +31,7 @@ fields:
     classes: {live: [open, running], done: [done, abandoned]}
     default: open
   - name: stage
-    type: string
+    type: link[stage]
     required: false
 conditions:
   - when: {status: [running, done]}

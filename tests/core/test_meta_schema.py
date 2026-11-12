@@ -174,7 +174,7 @@ def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     # kernel (17, and the inline `record` and `speaker`) + the core `ask` and `profile` (ADR 0037) = 21 shipped kind definitions;
     # the numbered test plugin's kinds are held to the same schema.
     yml_files += sorted((Path(__file__).resolve().parents[1] / "fixture_plugins" / "numbered" / "ontology").glob("*.yml"))
-    assert len(yml_files) == 24 + 6, f"expected 24 shipped and 6 numbered kind files, found {len(yml_files)}"
+    assert len(yml_files) == 25 + 6, f"expected 25 shipped and 6 numbered kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

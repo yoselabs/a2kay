@@ -139,6 +139,43 @@ Feature: Check vault health
     And the output field "summary.duplicate_alias" is "1"
     And the exit code is "1"
 
+  @spec:ontology-engine
+  Scenario: A page dated outside its stage is a counted advice row and a page naming another project's stage is a finding
+    Given the owner puts the file "Projects/7/stages/0001-survey.md" in the vault containing:
+      """
+      ---
+      type: stage
+      title: Survey
+      starts_on: 2026-09-01
+      ends_on: 2026-09-30
+      ---
+      """
+    And the owner puts the file "Projects/7/docs/chart.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Seabed chart
+      date: 2026-11-02
+      stage: stage/1
+      ---
+      The chart.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.outside_stage_range" is "1"
+    And the exit code is "0"
+    Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Pier notes
+      stage: stage/1
+      ---
+      The pier.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.stage_not_of_project" is "1"
+    And the exit code is "1"
+
   @net @subprocess
   Scenario: Beside a running server, doctor still runs and status reports the server and its history
     Given the vault is served over HTTP

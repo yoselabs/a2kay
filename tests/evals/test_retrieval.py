@@ -209,3 +209,24 @@ def test_the_recorded_baseline_is_a_full_warm_run() -> None:
     recorded = json.loads(BASELINE.read_text(encoding="utf-8"))
     assert recorded["meta"]["warm"] is True
     assert recorded["overall"]["n"] == len(load_queries()), "a change to the queries re-records the baseline"
+
+
+def test_the_floor_eval_labels_related_rows_and_picks_a_floor() -> None:
+    from evals.retrieval import floor  # noqa: PLC0415
+
+    rows = [floor.Scored("q", f"r/{i}", 2 if i < 3 else 1, 0.6 + i / 100) for i in range(10)]
+    rows += [floor.Scored("q", f"n/{i}", 0, s) for i, s in enumerate((0.0004, 0.001, 0.004, 0.03, 0.2))]
+    assert floor.pick(rows) == 0.5  # drops all five noise rows, no true one
+    assert floor.pick([*rows, floor.Scored("q", "a/1", 3, 0.003)]) == 0.002  # an answer at 0.003 caps the floor under it
+    text = floor.render(rows)
+    assert "noise dropped" in text
+    assert "pick: 0.5" in text
+
+
+def test_the_floor_eval_runs_end_to_end_on_a_few_queries() -> None:
+    from evals.retrieval import floor  # noqa: PLC0415
+
+    queries = [q for q in load_queries() if q.category in {"paraphrase", "fuzzy_decision"}][:5]
+    rows = floor.collect(queries, warm=False)
+    assert rows
+    assert {r.score for r in rows} == {0.5}  # the suite's stub reranker rates every passage alike

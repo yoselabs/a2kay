@@ -41,7 +41,7 @@ def test_health_reports_state(tmp_path: Path) -> None:
     assert health.dot_a2kay_present is True
     # kernel's 14 kinds (10 original + list/list_item/journal/stage)
     # + k's 3 additions (scoping_doc, profile, org) = 17.
-    assert health.types_registered == 21
+    assert health.types_registered == 22
     assert health.vault_format == health.code_format == VAULT_FORMAT
 
 
