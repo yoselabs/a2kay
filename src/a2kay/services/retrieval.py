@@ -754,8 +754,8 @@ class Retrieval:
     ) -> dict[str, _Shown]:
         """What each row of a text query shows: how it matched (for a name reached through an
         alias, which alias: ``P168`` read as ``research/166`` looked like a miss), its passages
-        (the section ``read`` opens, and the words there) and the entities linked to it — those
-        among ``in_results`` and the rows first."""
+        (the section ``read`` opens, and the words there) and the other hits it is linked to. A linked
+        entity the query did not find is not named: ``read`` and ``find(backlinks_of=…)`` list it (a2kay-6cwt.18)."""
         from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_exact`
 
         shown: dict[str, _Shown] = {}
@@ -777,25 +777,25 @@ class Retrieval:
                 text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
                 if all((p.section, p.attachment) != (found[0], found[2]) and p.text != text for p in passages):
                     passages.append(Passage(section=found[0], text=text, attachment=found[2]))
-            near, more = neighbours.get(node.uri, ([], 0))
+            near = neighbours.get(node.uri, [])
             shown[node.uri] = _Shown(
                 ev.tier,
                 ev.hits,
                 passages or None,
                 near or None,
-                more or None,
                 aliases.get(node.uri),
                 list(ev.missing) or None,
                 weak=ev.weak or None,
             )
         return shown
 
-    def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, tuple[list[Neighbour], int]]:
-        """Up to :data:`_NEIGHBOURS` linked entities per uri, and how many more there are.
+    def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, list[Neighbour]]:
+        """Up to :data:`_NEIGHBOURS` entities per uri that are linked to it and are hits of the query too.
 
-        Ranked: those in the results first; among them, a child last (a container's own
-        children crowded out the result it is confused with); then declared links and
-        containment, then body mentions."""
+        A neighbour the query did not find is left out: the agent that reads a hit gets every link in the read,
+        and paying a title for it under each row repeated the same few entities across a page (a2kay-6cwt.18).
+        Ranked: a child last (a container's own children crowded out the result it is confused with); then
+        declared links and containment, then body mentions."""
         ends: dict[str, list[tuple[str, str, Literal["in", "out"]]]] = {}
         for uri in uris:
             pairs: list[tuple[str | None, str, Literal["in", "out"]]] = [
@@ -811,7 +811,7 @@ class Retrieval:
             other, edge, way = end
             return (other not in in_results, edge == CONTAINED_IN and way == "in", edge in {MENTION, REFERENCES})
 
-        out: dict[str, tuple[list[Neighbour], int]] = {}
+        out: dict[str, list[Neighbour]] = {}
         for uri, linked in ends.items():
             seen: dict[str, Neighbour] = {}
             ranked = sorted(linked, key=rank)
@@ -819,9 +819,10 @@ class Retrieval:
                 node = nodes.get(other)
                 if node is None or node.derived_from is not None or node.type in _UNSEARCHED or other in seen:
                     continue
+                if other not in in_results:
+                    continue
                 seen[other] = Neighbour(ref=ref_of(other), title=node.title, type=node.type, edge=edge, dir=way)
-            shown = list(seen.values())
-            out[uri] = (shown[:_NEIGHBOURS], max(len(shown) - _NEIGHBOURS, 0))
+            out[uri] = list(seen.values())[:_NEIGHBOURS]
         return out
 
     def _owners(self, keys: Sequence[str], visibility: Visibility) -> dict[str, tuple[str, int]]:
@@ -883,7 +884,6 @@ class Retrieval:
                     weak=row.weak,
                     passages=row.passages,
                     related=row.related,
-                    related_more=row.related_more,
                     alias=row.alias,
                     fields=chosen.get(node.uri),
                 )
@@ -1446,7 +1446,6 @@ class _Shown:
     hits: int | None = None
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None
-    related_more: int | None = None
     alias: str | None = None
     missing: list[str] | None = None
     weak: bool | None = None

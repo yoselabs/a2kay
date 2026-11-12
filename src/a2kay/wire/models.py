@@ -277,9 +277,9 @@ class EntityRow(_Lean):
     declares a time field and the entity's was empty; a kind with none has ``created`` for its time,
     which says nothing more. ``summary`` is the kind's declared one-line summary, without the fields
     held at their default. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``
-    opens) and ``related`` (at most three linked entities) are set when the query had
-    ``text``; ``alias`` on a ``name`` row an alias found. ``derived_from`` is the ref of the entity that holds an
-    inline item.
+    opens) and ``related`` (at most three other hits of the query it links to; a neighbour the query did
+    not find is in the ``read``) are set when the query had ``text``; ``alias`` on a ``name`` row an alias
+    found. ``derived_from`` is the ref of the entity that holds an inline item.
 
     ``type`` and ``id`` are in the ``ref``: a row never sends ``id``, and one read back (a job over the
     spoke) takes both from it. A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``,
@@ -303,7 +303,6 @@ class EntityRow(_Lean):
         "weak",
         "passages",
         "related",
-        "related_more",
         "sensitivity",
         "withheld",
         "fields",
@@ -339,9 +338,6 @@ class EntityRow(_Lean):
     missing: list[str] | None = None
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None
-    #: How many more linked entities there are than ``related`` names (``find(backlinks_of=…)``
-    #: and ``outgoing_of`` list them); absent when ``related`` named them all.
-    related_more: int | None = None
     #: The values of the columns ``find(fields=[…])`` asked for; a field the entity holds
     #: nothing for is left out. One value is a string, several are a list.
     fields: dict[str, str | list[str]] | None = None

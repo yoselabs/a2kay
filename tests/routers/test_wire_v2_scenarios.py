@@ -298,15 +298,15 @@ def test_a_link_facet_value_carries_its_title(c: Components) -> None:
     assert all(v.title is None for v in status.counts[0].values)
 
 
-def test_a_row_says_how_many_linked_entities_its_related_left_out(c: Components) -> None:
+def test_a_row_names_only_the_linked_entities_that_are_hits_too(c: Components) -> None:
+    """a2kay-6cwt.18: a neighbour the query did not find is one ``read`` or ``find(backlinks_of=…)`` away, not a title paid per row."""
     for n in range(2, 8):
         run(c.entity_router.create(type_="project", id_=str(n), title=f"Partner {n}", body="Notes.\n"))
     body = "Quillback rollout. " + " ".join(f"[[project/{n}]]" for n in range(2, 8))
     run(c.entity_router.create(type_="project", id_="1", title="Quillback", body=body))
     row = next(r for r in run(c.graph_router.query(text="Quillback")).items if r.ref == "project/1")
-    assert row.related is not None
-    assert len(row.related) == 3
-    assert row.related_more == 3
+    assert row.related is None
+    assert not hasattr(row, "related_more")
 
 
 def test_a_linked_result_is_a_related_neighbour_before_a_child(c: Components) -> None:

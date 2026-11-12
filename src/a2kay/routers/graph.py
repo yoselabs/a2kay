@@ -444,7 +444,7 @@ class GraphRouter(verb.Router):
         first; ids, dates, "quoted phrases" and one word are looked up whole. A row's match is name, text (every word),
         partial (most words; missing names the rest) or related (close in meaning); total counts name and text. `text`
         may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the
-        `section` `read` opens) and related entities (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take
+        `section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take
         `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
         "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; "@live" matches a status class; {"due":
         null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
