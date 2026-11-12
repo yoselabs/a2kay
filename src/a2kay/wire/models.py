@@ -973,6 +973,8 @@ class KindLinksResult(BaseModel):
     """The vault's map for the owner: every pair of kinds that reference each other, with the number of references."""
 
     links: list[KindPair] = []
+    #: Per kind, the entities with no link at all (kinds with none are left out).
+    alone: dict[str, int] = {}
 
 
 class BrokenRefRow(BaseModel):

@@ -178,3 +178,21 @@ def test_overview_filters_by_kind_window_and_degree_and_is_capped() -> None:
         capped = store.overview(kinds=None, since=None, until=None, min_degree=1, limit=2, visibility=FULL)
         assert [n.uri for n in capped.nodes] == ["kay://entity/project/p", "kay://entity/call/a"]
         assert capped.truncated is True
+
+
+def test_kind_links_as_of_a_day_count_only_links_between_entities_that_already_existed() -> None:
+    with GraphStore.open(":memory:") as store:
+        _overview_vault(store)  # call a day 3, call b day 20, project p day 5, q day 6, note n day 7
+        assert store.kind_links(visibility=FULL, until="2026-07-06") == {
+            ("call", "project"): 3
+        }  # a→p, a→q and a's containment; b and n are not there yet
+        assert store.kind_links(visibility=FULL, until="2026-06-01") == {}  # before anything
+        assert sum(store.kind_links(visibility=FULL).values()) == 5  # with no day: all of it
+
+
+def test_kind_alone_counts_file_entities_with_no_link_at_all_per_kind() -> None:
+    with GraphStore.open(":memory:") as store:
+        _overview_vault(store)
+        assert store.kind_alone(visibility=FULL) == {"note": 1}  # the lone note; every call and project links, the item counting for call b
+        assert store.kind_alone(visibility=FULL, until="2026-07-06") == {}  # a, p and q are all there is, and they link
+        assert store.kind_alone(visibility=FULL, until="2026-07-08") == {"note": 1}  # the lone note arrives on day 8

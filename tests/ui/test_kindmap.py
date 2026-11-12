@@ -83,3 +83,99 @@ def test_focusing_a_kind_gives_all_its_lines_and_the_kinds_they_reach() -> None:
     seen = _js("m.focus(m.kindMap(x[0], x[1]), x[2])", kinds, links, "a")
     assert sorted((e["from"], e["to"], e["count"]) for e in seen["edges"]) == [("a", "b", 5), ("a", "c", 3)]
     assert sorted(seen["near"]) == ["a", "b", "c"]  # the kind itself and what it links to, never d
+
+
+def _spots(positions: dict[str, list[int]], obstacles: list[dict[str, float]] | None = None) -> list[dict[str, Any]]:
+    kinds = {"hub": 100, "a": 5, "b": 5, "c": 5}
+    links = [
+        {"source": "hub", "target": "a", "count": 900},
+        {"source": "hub", "target": "b", "count": 80},
+        {"source": "hub", "target": "c", "count": 7},
+    ]
+    spots: list[dict[str, Any]] = js_map(
+        "kindmap.js",
+        "m.countSpots(m.focus(m.kindMap(x[0], x[1]), 'hub').edges, x[2], m.kindMap(x[0], x[1]).nodes, x[3])",
+        [[kinds, links, positions, obstacles or []]],
+    )[0]
+    return spots
+
+
+def test_counts_sit_on_their_line_beside_the_small_end_and_never_on_each_other_or_a_dot() -> None:
+    # Three lines leave a big hub in nearly one direction: their counts would pile up beside it.
+    pos = {"hub": [100, 100], "a": [400, 100], "b": [400, 110], "c": [400, 120]}
+    spots = _spots(pos)
+    assert [s["count"] for s in spots] == [900, 80, 7]  # the strongest first
+    for s in spots:
+        assert s["x"] > 160  # not crowded against the hub's dot (radius 30)
+    boxes = [(s["x"], s["y"]) for s in spots]
+    for i, (x1, y1) in enumerate(boxes):
+        for x2, y2 in boxes[i + 1 :]:
+            assert abs(x1 - x2) >= 24 or abs(y1 - y2) >= 14  # a count is about 24 px wide and 14 tall
+
+
+def test_a_count_with_no_clear_spot_is_left_out_rather_than_drawn_on_something() -> None:
+    pos = {"hub": [100, 100], "a": [140, 100], "b": [100, 140], "c": [100, 60]}  # lines too short to hold any count
+    spots = _spots(pos)
+    assert spots == []
+
+
+def test_recent_counts_what_happened_per_kind_inside_the_window_only() -> None:
+    days = {
+        "2026-11-10": {"alpha": 2, "beta": 1},
+        "2026-11-02": {"alpha": 3},
+        "2026-10-01": {"alpha": 40},  # older than the window
+        "2026-11-12": {"gamma": 1},
+    }
+    assert _js("m.recent(x[0], x[1], 14)", days, "2026-11-12") == {"alpha": 5, "beta": 1, "gamma": 1}
+    assert _js("m.recent(x[0], x[1], 14)", None, "2026-11-12") == {}
+
+
+def test_clusters_are_groups_of_kinds_that_link_among_themselves_more_than_outward() -> None:
+    kinds = dict.fromkeys(["a1", "a2", "a3", "b1", "b2", "lone", "hub"], 10)
+    links = [
+        {"source": "a1", "target": "a2", "count": 50},
+        {"source": "a2", "target": "a3", "count": 40},
+        {"source": "a1", "target": "a3", "count": 30},
+        {"source": "b1", "target": "b2", "count": 60},
+        {"source": "a1", "target": "b1", "count": 3},  # a weak bridge between the groups
+        {"source": "hub", "target": "a1", "count": 4},
+        {"source": "hub", "target": "b1", "count": 4},
+    ]
+    groups = _js("m.clusters(m.kindMap(x[0], x[1]))", kinds, links)
+    assert sorted(sorted(g["kinds"]) for g in groups) == [["a1", "a2", "a3"], ["b1", "b2"]]  # the hub joins neither; the lone kind none
+    assert _js("m.clusters(m.kindMap(x[0], x[1]))", kinds, links) == groups  # the same every time
+    assert _js("m.clusters(m.kindMap(x[0], x[1]))", {"x": 1}, []) == []
+
+
+_MONTHS: dict[str, dict[str, int]] = {
+    "1937-01": {"alpha": 1},  # a lone old date
+    "2026-03": {"alpha": 40, "beta": 10},
+    "2026-04": {"alpha": 10},
+    "2026-05": {"beta": 5, "gamma": 35},
+}
+
+
+def test_the_timeline_starts_where_the_vault_does_and_has_every_month_to_the_last() -> None:
+    assert _js("m.timeline(x[0])", _MONTHS) == ["2026-03", "2026-04", "2026-05"]
+    assert _js("m.timeline(x[0])", None) == []
+
+
+def test_the_vault_as_of_a_month_is_every_month_up_to_it_added_up_including_the_lone_old_date() -> None:
+    assert _js("m.asOf(x[0], x[1])", _MONTHS, "2026-04") == {"alpha": 51, "beta": 10}  # the 1937 one is there too
+    assert _js("m.asOf(x[0], x[1])", _MONTHS, "2026-05") == {"alpha": 51, "beta": 15, "gamma": 35}
+    assert _js("m.asOf(x[0], x[1])", _MONTHS, "2026-02") == {"alpha": 1}
+
+
+def test_the_last_day_of_a_month_is_what_the_server_is_asked_for() -> None:
+    assert [_js("m.monthEnd(x[0])", month) for month in ["2026-02", "2024-02", "2026-12", "2026-04"]] == [
+        "2026-02-28",
+        "2024-02-29",
+        "2026-12-31",
+        "2026-04-30",
+    ]
+
+
+def test_dots_are_scaled_to_a_given_biggest_count_so_a_young_vault_draws_small() -> None:
+    young = {n["kind"]: n["radius"] for n in _js("m.kindMap(x[0], x[1], (k) => k, x[2]).nodes", {"alpha": 10}, [], 100)}
+    full = {n["kind"]: n["radius"] for n in _js("m.kindMap(x[0], x[1]).nodes", {"alpha": 10}, [])}
+    assert young["alpha"] < full["alpha"]
