@@ -100,6 +100,22 @@ def budget_summary(layout: VaultLayout) -> ModelBudgetSummary | None:
     return ModelBudgetSummary(day=rows[0].day, jobs=len(rows), attempts=sum(r.used for r in rows), exhausted=sum(r.exhausted for r in rows))
 
 
+def spent_today(layout: VaultLayout, job: str, now: datetime) -> bool:
+    """Whether the limit refused ``job`` on ``now``'s UTC day and still would.
+
+    The scheduler starts no such run: it could only be refused again, and a refused run still
+    reads the vault and records its failure (a2kay-ypd8). A raised limit or a new UTC day lifts it.
+    A malformed limit is not spent: the run reports it.
+    """
+    store = ModelAttempts(layout.runs_db, clock=lambda: now)
+    if not store.refused(job):
+        return False
+    try:
+        return store.used(job) >= daily_limit(layout.registry_path, job)
+    except InvalidArgumentError:
+        return False
+
+
 class ModelAttempts:
     """Atomic reservations shared by every execution path and preserved across restarts."""
 
@@ -154,7 +170,8 @@ class ModelAttempts:
             msg = f"daily model attempt limit reached for {job}"
             raise ModelBudgetExceededError(
                 msg,
-                hint=f"wait until the next UTC day, or have the owner review llm.daily_attempt_limits.{job}; default is zero",
+                hint=f"wait until the next UTC day, or have the owner raise llm.daily_attempt_limits.{job} in a2kay's registry.yml; "
+                "a job with no limit set gets zero attempts",
                 details={"job": job, "day": day, "limit": limit, "used": self.used(job, day=day)},
             )
         return cast("int", row[0])

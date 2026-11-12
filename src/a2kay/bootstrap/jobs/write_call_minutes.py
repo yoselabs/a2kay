@@ -28,7 +28,8 @@ __a2kay_job__ = {
     "name": "write-call-minutes",
     "needs": ["llm"],
     "kinds": ["conversation"],
-    "schedule": "1m",
+    # The creation trigger writes a new call's minutes at once; the sweep is only the backstop for a missed event.
+    "schedule": "30m",
     "triggers": ["conversation.created"],
     "timeout_seconds": 300,
 }

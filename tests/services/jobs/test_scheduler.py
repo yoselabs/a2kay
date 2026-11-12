@@ -10,14 +10,18 @@ from __future__ import annotations
 import asyncio
 import threading
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+
+import pytest
 
 from a2kay.core.events import ChangeEvent
 from a2kay.core.layout import VaultLayout
+from a2kay.core.typed_errors import ModelBudgetExceededError
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.runner import JobRunResult
 from a2kay.services.jobs.scheduler import JobScheduler
+from a2kay.services.llm.budget import ModelAttempts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -186,6 +190,53 @@ def test_a_job_is_not_triggered_by_its_own_writes_but_other_jobs_are(tmp_path: P
 
     asyncio.run(go())
     assert [name for name, _ in spawner.calls] == ["also-on-project"]
+    history.close()
+
+
+def _spent_model_job(layout: VaultLayout, *, limit: int) -> None:
+    """A model job on a schedule and a trigger, whose daily limit refused it at _T0."""
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    meta = "{'name': 'minutes', 'needs': ['llm'], 'schedule': '30s', 'triggers': ['project.*']}"
+    (layout.jobs_dir / "minutes.py").write_text(f"__a2kay_job__ = {meta}\ndef run(ctx):\n    return 1\n", encoding="utf-8")
+    _set_limit(layout, limit)
+    attempts = ModelAttempts(layout.runs_db, clock=lambda: _T0)
+    for _ in range(limit):
+        attempts.reserve("minutes", limit)
+    with pytest.raises(ModelBudgetExceededError):
+        attempts.reserve("minutes", limit)
+
+
+def _set_limit(layout: VaultLayout, limit: int) -> None:
+    layout.registry_path.parent.mkdir(parents=True, exist_ok=True)
+    layout.registry_path.write_text(f"llm:\n  daily_attempt_limits:\n    minutes: {limit}\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("later", "limit", "runs"),
+    [
+        (timedelta(hours=1), 1, 0),  # the same UTC day: neither the clock nor a write starts it
+        (timedelta(days=1), 1, 2),  # a new UTC day has a new allowance
+        (timedelta(hours=1), 2, 2),  # the owner raised the limit
+    ],
+)
+def test_a_model_job_its_daily_limit_refused_is_not_started_again_that_day(tmp_path: Path, later: timedelta, limit: int, runs: int) -> None:
+    """write-call-minutes, refused for want of a limit, still ran every minute: 775 runs on 2026-11-11 (a2kay-ypd8)."""
+    layout = _layout(tmp_path)
+    _spent_model_job(layout, limit=1)
+    _set_limit(layout, limit)
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0 + later)
+        await sched.tick()
+        await sched.drain()
+        sched.on_change(_change("project", "updated"))
+        await sched.drain()
+        sched.close()
+
+    asyncio.run(go())
+    assert len(spawner.calls) == runs
     history.close()
 
 

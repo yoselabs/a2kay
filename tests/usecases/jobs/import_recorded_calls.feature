@@ -50,8 +50,8 @@ Feature: Import recorded calls from the recorder's folder
       Times are relative to the start of the recording. Recording timezone: UTC.
       """
 
-  @scheduler @net @subprocess
-  Scenario: Periodic scans catch missed intervals and reuse durable progress after restart
+  @scheduler @net @subprocess @bug:a2kay-ypd8
+  Scenario: Five-minute scans catch missed intervals and reuse durable progress after restart
     When the server stops
     Given only the bundled jobs "import-calls" run
     When the owner runs "a2kay admin trust_vault"
@@ -74,7 +74,10 @@ Feature: Import recorded calls from the recorder's folder
       ---
       [00:04] me: Catch this call on the next scan.
       """
-    When the clock moves on "5m"
+    When the clock moves on "2m"
+    And the scheduler ticks
+    Then the job "import-calls" run count is "1"
+    When the clock moves on "3m"
     And the scheduler ticks
     Then the job "import-calls" run count is "2"
     And the last run of "import-calls" field "result" matches:

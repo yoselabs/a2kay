@@ -130,11 +130,11 @@ Feature: Connect an MCP client to the running server
 
   @bug:a2kay-1k99
   Scenario: serve --help lists the serve options and starts no server
-    When the owner runs "a2kay serve --help"
+    When the owner runs "a2kay serve --port $PORT --help"
     Then the exit code is "0"
     And the output contains "--transport"
     And the output contains "--vault"
-    When the owner runs "a2kay status"
+    When the owner runs "a2kay status --port $PORT"
     Then the output does not contain "server up"
 
   @bug:a2kay-1k99

@@ -148,7 +148,7 @@ Feature: Run a job on demand and see its outcome
     Then the output contains "tripwire"
     And the vault holds no "tripped.txt"
 
-  @subprocess @net @spec:llm-adapter @spec:asks
+  @subprocess @net @spec:llm-adapter @spec:asks @bug:a2kay-ypd8
   Scenario: A provider setup failure is durable and announced with its fix after restart
     Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
       """
@@ -178,8 +178,10 @@ Feature: Run a job on demand and see its outcome
     Then the result field "total" is "1"
     And the result field "notices" contains "model-probe"
     And the result field "notices" contains "claude-code-cli"
-    When the owner runs "a2kay admin run_job --name model-probe"
-    And the agent calls "find" with:
+    When the agent reads "ask/1"
+    And the owner runs "a2kay admin run_job --name model-probe"
+    Then the entity "ask/1" field "meta.version" is "$version_read"
+    When the agent calls "find" with:
       """
       {"type": "ask"}
       """
@@ -201,7 +203,7 @@ Feature: Run a job on demand and see its outcome
     And the owner runs "a2kay admin run_job --name model-probe"
     Then the last run of "model-probe" field "status" is "failed"
     And the entity "ask/1" field "fields.answer" is not set
-    And the entity "ask/1" field "fields.payload.occurrences" is "3"
+    And the entity "ask/1" field "fields.payload.occurrences" is not set
 
   Scenario: A job that never ran has no outcome yet
     When the owner runs "a2kay admin job_status --name tally"

@@ -25,7 +25,8 @@ minutes, title, participants, projects or trust), and the old attachment keeps i
 are attached in one run, so a vault takes them in batches. Further revisions of the same format
 use their content hash in the name, retaining every earlier attachment.
 
-The one-minute schedule rescans the folder, including missed recordings. Stored attachment hashes
+The five-minute schedule rescans the folder, including missed recordings. A rescan reads every recording on
+file (about 90 s for 670 of them on 2026-11-12), so a one-minute schedule ran it back to back (a2kay-ypd8). Stored attachment hashes
 are its durable progress; no cursor can strand a file. ``max_imports`` bounds new conversations
 per run (zero defers new calls); it does not prevent checking existing recordings. Results
 separate ``waiting`` and ``transcription_failed`` from vault failures. No model is invoked.
@@ -65,7 +66,7 @@ if TYPE_CHECKING:
 __a2kay_job__: dict[str, Any] = {
     "name": "import-calls",
     "kinds": ["conversation"],
-    "schedule": "1m",
+    "schedule": "5m",
     "timeout_seconds": 600,
 }
 

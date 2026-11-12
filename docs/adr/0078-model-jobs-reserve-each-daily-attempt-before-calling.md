@@ -5,7 +5,7 @@ statement: Each job needs an explicit machine-local UTC-day completion-attempt l
 concerns: [job-runtime, llm-adapter]
 status: accepted
 decided_by: owner
-updated: 2026-11-09
+updated: 2026-11-12
 ---
 
 # 0078 — Model jobs reserve each daily attempt before calling
@@ -33,9 +33,13 @@ The owner approved an explicit daily attempt limit with default zero for future 
   from charged attempts; a successful reservation clears its previous refusal marker.
 - Job failures, including provider setup before a context exists, reuse one durable ask per job/error code.
   The next MCP call names the reason and library hint, including after reconnect; repeats are deduplicated.
+  A repeat that changes nothing writes nothing: a rewrite is a change event, and other jobs trigger on
+  change events. The ask carries no occurrence count; run history has every failure.
   Supported provider names come from anyllm. Typed diagnostics and tracebacks stay in machine-local run
   history. Acknowledgement changes no configuration, trust, budget or pending work. A successful completion
-  resolves only unchanged earlier failure asks, preserving failures created or updated during that run.
+  resolves only earlier failure asks the run did not raise again.
+- The scheduler does not start a model job its limit refused on the current UTC day, by schedule or by
+  event: it could only be refused again. A new UTC day or a raised limit lifts this.
   A cheap successful provider factory check can resolve an earlier setup error without a paid probe.
 - The engine and deterministic ingestion remain model-free. This policy does not enable jobs,
   approve a paid run, or grant permission to process the live vault.
@@ -51,3 +55,6 @@ The owner approved an explicit daily attempt limit with default zero for future 
 
 - 2026-11-09: owner selected explicit daily attempt limits, default zero, after reviewing the
   difference between an attempt ceiling and a dollar ceiling. No live processing authorized.
+- 2026-11-12: a2kay-ypd8. A refused write-call-minutes ran every minute (775 runs on 2026-11-11), and
+  each run's rewritten ask woke match-evidence and project-attachment. Unchanged repeats no longer
+  write; a refused job waits for the next UTC day.

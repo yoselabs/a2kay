@@ -162,8 +162,8 @@ Feature: Turn pending call transcripts into reviewable minutes
     And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "The owner's existing minutes."
     And the fake "claude" log does not contain "Write call minutes"
 
-  @net @subprocess
-  Scenario: A scheduled backstop catches a missed creation event and does not regenerate completed minutes
+  @net @subprocess @bug:a2kay-ypd8
+  Scenario: A half-hourly backstop catches a missed creation event and does not regenerate completed minutes
     Given a fake "claude" on the path that exits 0
       """
       {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
@@ -178,6 +178,9 @@ Feature: Turn pending call transcripts into reviewable minutes
       {"written": 1, "waiting": 0}
       """
     When the clock moves on "2m"
+    And the scheduler ticks
+    Then the job "write-call-minutes" run count is "1"
+    When the clock moves on "28m"
     And the scheduler ticks
     Then the job "write-call-minutes" run count is "2"
     And the last run of "write-call-minutes" field "result" matches:
@@ -210,8 +213,8 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result field "stats.model_budget" is not set
 
-  @net @subprocess @bug:a2kay-ww3h.5
-  Scenario: A repeated failed draft remains visible after another successful model completion
+  @net @subprocess @bug:a2kay-ww3h.5 @bug:a2kay-ypd8
+  Scenario: A repeated failed draft remains visible, unrewritten, after another successful model completion
     Given a fake "claude" on the path that exits 0
       """
       {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nA malformed candidate.\n\n## Key facts\n_(none)_\n"}
@@ -222,14 +225,15 @@ Feature: Turn pending call transcripts into reviewable minutes
     Given the vault is served with its job runtime
     When the scheduler ticks
     Then the last run of "write-call-minutes" field "result.failed" is "1"
+    When the agent reads "ask/1"
     Given the owner puts the file "a2kay/registry.yml" in the config home containing:
       """
       llm:
         daily_attempt_limits:
           write-call-minutes: 2
       """
-    When the clock moves on "2m"
+    When the clock moves on "30m"
     And the scheduler ticks
     Then the last run of "write-call-minutes" field "result.failed" is "1"
-    And the entity "ask/1" field "fields.payload.occurrences" is "2"
+    And the entity "ask/1" field "meta.version" is "$version_read"
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"

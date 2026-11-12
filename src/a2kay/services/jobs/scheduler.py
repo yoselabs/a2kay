@@ -37,6 +37,7 @@ from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
 from a2kay.services.jobs.manifest import discover_all, missing_kinds
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
+from a2kay.services.llm.budget import spent_today
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Coroutine
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeEvent, ChangeEventBus
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
+    from a2kay.services.jobs.manifest import JobMeta
     from a2kay.services.jobs.runner import JobRunResult
 
 log = logging.getLogger(__name__)
@@ -174,7 +176,13 @@ class JobScheduler:
             # `schedule_is_due` routes interval vs cron vs invalid (never-due).
             if not schedule_is_due(meta.schedule, self._history.last_run_at(name), now):
                 continue
+            if self._spent(meta, now):
+                continue
             self._schedule(name, loop)
+
+    def _spent(self, meta: JobMeta, now: datetime) -> bool:
+        """A model job its daily limit refused today waits for the next UTC day or a raised limit."""
+        return "llm" in meta.needs and spent_today(self._layout, meta.name, now)
 
     def on_change(self, event: ChangeEvent) -> None:
         """Change-bus subscriber (sync): handle triggers off the write's critical path.
@@ -198,10 +206,15 @@ class JobScheduler:
         # ``args["node_uris"]`` to act on exactly what changed (JSON over STDIN). A
         # one-arg ``run(ctx)`` job ignores it.
         registered = self._registered() if self._registered is not None else None
-        for name in jobs_for_event(discover_all(self._layout.jobs_dir), event, registered=registered):
+        records = discover_all(self._layout.jobs_dir)
+        metas = {r.meta.name: r.meta for r in records if r.meta is not None}
+        now = self._now()
+        for name in jobs_for_event(records, event, registered=registered):
             # A job's own writes never re-trigger it: a job that failed and updated its failure ask
             # triggered itself about once a second (16,991 runs on 2026-11-10). Its schedule still sweeps.
             if event.principal == f"job:{name}":
+                continue
+            if self._spent(metas[name], now):
                 continue
             self._schedule(name, loop, uris=[event.uri])
 

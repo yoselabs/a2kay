@@ -25,7 +25,7 @@ from any_proc.run import emit, read_args
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
-from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
+from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
 from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.llm.budget import BudgetedLLM
 
@@ -140,9 +140,10 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
         prior: list[EntityRead] = failure_asks(ctx, str(meta["name"])) if model_job else []
         ready = [a for a in prior if (a.fields.get("payload") or {}).get("code") == "no_provider"]
         resolve_failure_asks(ctx, ready)  # factory readiness is cheap; no model call is needed to verify setup
-        result: Any = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)  # a job returns arbitrary JSON
-        if model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed:
-            resolve_failure_asks(ctx, prior)
+        with failure_run():  # a question this run raises again is not one it resolves
+            result: Any = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)  # a job returns arbitrary JSON
+            if model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed:
+                resolve_failure_asks(ctx, prior)
         return result
 
     loopback = SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ
