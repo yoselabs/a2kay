@@ -627,3 +627,109 @@ Feature: Check vault health
     And the owner runs "a2kay doctor"
     Then the output field "summary.unresolved_deictic" is "1"
     And the exit code is "0"
+
+  @spec:gap-check
+  Scenario: Doctor lists a statement that stands on nothing it can quote, as a counted work-down row
+    Given the owner puts the file "Observations/2026/10/berth-length.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: "Robin: berth 4 is 80 m long"
+      date: 2026-10-09
+      strength: measured
+      source_lost: fixture
+      ---
+      ## Observed
+      Berth 4 is 80 m.
+      """
+    And the owner puts the file "Assessments/1-berth-fits.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: The new crane fits berth 4
+      status: supported
+      source_lost: fixture
+      ---
+      ## Assessment
+      It fits.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.gap_unsupported" is "2"
+    And the output contains "observation/berth-length"
+    And the output contains "assessment/1"
+    And the exit code is "0"
+
+  @spec:gap-check
+  Scenario: Doctor lists a statement whose cited record changed after the statement was last written
+    Given the owner puts the file "Observations/2026/10/berth-length.md" in the vault containing:
+      """
+      ---
+      type: observation
+      title: "Robin: berth 4 is 80 m long"
+      date: 2026-10-09
+      source_lost: fixture
+      updated: 2026-10-20T00:00:00Z
+      ---
+      ## Observed
+      Berth 4 is 80 m.
+      """
+    And the owner puts the file "Assessments/1-berth-fits.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: The new crane fits berth 4
+      status: supported
+      evidence: [observation/berth-length]
+      updated: 2026-10-01T00:00:00Z
+      ---
+      ## Assessment
+      It fits.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.gap_stale_evidence" is "1"
+    And the output contains "assessment/1: evidence observation/berth-length changed"
+    And the exit code is "0"
+
+  @spec:gap-check
+  Scenario: Doctor lists two live assessments one of which contradicts the other, and not once either is done
+    Given the owner puts the file "Assessments/1-berth-fits.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: The new crane fits berth 4
+      status: supported
+      source_lost: fixture
+      contradicts: [assessment/2]
+      ---
+      ## Assessment
+      It fits.
+      """
+    And the owner puts the file "Assessments/2-berth-too-short.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: Berth 4 is too short for the new crane
+      status: open
+      source_lost: fixture
+      ---
+      ## Assessment
+      It does not fit.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.gap_conflict" is "1"
+    And the output contains "assessment/1, assessment/2"
+    And the exit code is "0"
+    When the owner puts the file "Assessments/2-berth-too-short.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: Berth 4 is too short for the new crane
+      status: refuted
+      source_lost: fixture
+      counter_evidence: [source/tide-report]
+      ---
+      ## Assessment
+      It does not fit.
+      """
+    And the owner runs "a2kay doctor"
+    Then the output field "summary.gap_conflict" is ""

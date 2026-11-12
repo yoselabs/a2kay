@@ -606,9 +606,11 @@ class VaultEntityStore:
         """Refuse a document its kind or a content rule blocks; a list item is also held to the item fields
         of the list it sits in. The label rule reads the linked entities' names from this store."""
         above = self._entity_above(parent) if type_ == ITEM_KIND else None
-        entity = unwritten(type_, doc, self._ontology.schemas)
+        entity = unwritten(type_, doc, self._ontology.schemas, parent)
         return refuse_blocked(
-            self._validation.validate_entity(entity, parent=above, names=_StoredNames(self, self._graph), held=held, writing=True)
+            self._validation.validate_entity(
+                entity, parent=above, names=_StoredNames(self, self._graph, self._vault), held=held, writing=True
+            )
         )
 
     def _entity_above(self, parent: EntityURI | None) -> Entity | None:
@@ -694,9 +696,10 @@ __all__ = ["VaultEntityStore"]
 class _StoredNames:
     """The names a write's links point at, read from the store and the graph (content_checks.NameIndex)."""
 
-    def __init__(self, store: VaultEntityStore, graph: GraphStore) -> None:
+    def __init__(self, store: VaultEntityStore, graph: GraphStore, vault: Path) -> None:
         self._store = store
         self._graph = graph
+        self.vault = vault
 
     def entity(self, ref: str) -> Entity | None:
         try:

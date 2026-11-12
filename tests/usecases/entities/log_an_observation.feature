@@ -884,3 +884,39 @@ Feature: Log an observation
       {"ref": "observation/hidden-cite", "sensitive": {"level": "private", "reason": "the owner asked about the mail"}}
       """
     Then the result field "meta.effective_trust" is "low"
+
+  @bug:a2kay-ba8o.16
+  Scenario: An observation resting only on a doc under its own research, at a strength above reported, is told it is circular
+    Given a research "Berth survey" with:
+      """
+      {"id": "berth-survey"}
+      """
+    And a doc "Berth survey notes" with:
+      """
+      {"id": "own-notes", "parent": "research/berth-survey"}
+      """
+    And a doc "Harbor authority circular" with:
+      """
+      {"id": "other-doc", "parent": "project/7"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: berth 4 is 80 m long", "parent": "research/berth-survey", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "strength": "documented", "derived_from": ["doc/own-notes"]}, "body": "## Observed\nBerth 4 is 80 m.\n"}
+      """
+    Then the result field "ref" is "observation/robin-berth-4-is-80-m-long"
+    And the result field "warnings" contains "circular_evidence"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: berth 5 is 90 m long", "parent": "research/berth-survey", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "strength": "reported", "derived_from": ["doc/own-notes"]}, "body": "## Observed\nBerth 5 is 90 m.\n"}
+      """
+    Then the result field "warnings" does not contain "circular_evidence"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: berth 6 is 70 m long", "parent": "research/berth-survey", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "strength": "documented", "derived_from": ["source/tide-report"]}, "body": "## Observed\nBerth 6 is 70 m.\n"}
+      """
+    Then the result field "warnings" does not contain "circular_evidence"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Robin: berth 7 is 60 m long", "parent": "research/berth-survey", "fields": {"date": "2026-10-09", "attributed_to": ["person/robin"], "strength": "documented", "derived_from": ["doc/other-doc"]}, "body": "## Observed\nBerth 7 is 60 m.\n"}
+      """
+    Then the result field "warnings" does not contain "circular_evidence"
