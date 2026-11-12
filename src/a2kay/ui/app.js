@@ -829,7 +829,7 @@ async function showMap() {
   let focused = null;
   let asked = 0;
 
-  const canvas = el("canvas", { class: "graph-canvas", height: "520", "aria-label": "Map of how the kinds of entity link to one another" });
+  const canvas = el("canvas", { class: "graph-canvas", height: String(Math.min(760, Math.max(480, innerHeight - 280))), "aria-label": "Map of how the kinds of entity link to one another" });
   const status = el("p", { class: "empty" });
   const side = el("div", { class: "home-grid" });
   const slider = el("input", { type: "range", min: "0", max: String(months.length), value: String(months.length), "aria-label": "Month shown" });

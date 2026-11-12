@@ -162,3 +162,15 @@ def test_one_busy_kind_does_not_pull_every_other_kind_into_its_group() -> None:
     groups = _js("m.clusters(m.kindMap(x[0], x[1]))", kinds, links)
     assert max(len(g["kinds"]) for g in groups) <= 3
     assert {"p1", "p2"} <= {k for g in groups for k in g["kinds"] if "p1" in g["kinds"]}
+
+
+def test_big_dots_on_the_map_keep_a_gap_between_them() -> None:
+    kinds = {k: 1000 - 100 * i for i, k in enumerate("abcdefgh")}
+    links = [{"source": a, "target": b, "count": 500} for a in "abcd" for b in "abcd" if a < b]
+    graph = _js("m.kindMap(x[0], x[1])", kinds, links)
+    pos = _js("m.settleMap(m.kindMap(x[0], x[1]), x[2])", kinds, links, {"width": 800, "height": 520})
+    nodes = graph["nodes"]
+    for i, a in enumerate(nodes):
+        for b in nodes[i + 1 :]:
+            d = ((pos[a["uri"]][0] - pos[b["uri"]][0]) ** 2 + (pos[a["uri"]][1] - pos[b["uri"]][1]) ** 2) ** 0.5
+            assert d >= a["radius"] + b["radius"] + 10, (a["uri"], b["uri"], d)
