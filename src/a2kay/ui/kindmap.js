@@ -5,6 +5,7 @@
 import { settle } from "./graph.js";
 
 const RADIUS = { min: 8, max: 30 };
+const NAME_ROOM = 120; // a name is set to the right of its dot
 const WIDTH = { min: 1, max: 8 };
 
 /** Nodes (kind, count, loops inside the kind, how many other kinds it reaches, radius), and one undirected line per pair
@@ -46,5 +47,9 @@ export function kindMap(kinds, links, titleOf = (kind) => kind) {
   return { nodes, edges };
 }
 
-/** Where each kind goes: the local graph's layout, which keys nodes by `uri`. */
-export const settleMap = (map, size) => settle(map, size, 300);
+/** Where each kind goes: the local graph's layout, which keys nodes by `uri`, held back from the edges by the biggest dot
+ * (so none is cut off) and from the right edge by the room a name needs. */
+export function settleMap(map, { width, height }) {
+  const margin = Math.ceil(Math.max(RADIUS.min, ...map.nodes.map((n) => n.radius))) + 2;
+  return settle(map, { width: width - NAME_ROOM, height }, 300, margin);
+}

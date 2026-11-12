@@ -49,8 +49,12 @@ def test_the_wire_leaves_empties_out_so_missing_kinds_or_links_are_an_empty_map(
     assert graph["nodes"] == [] and graph["edges"] == []
 
 
-def test_the_map_settles_with_the_ordinary_layout_and_every_kind_stays_on_the_canvas() -> None:
+def test_the_map_settles_and_no_dot_is_cut_off_by_the_edge_and_room_is_left_for_the_names() -> None:
     size = {"width": 800, "height": 500}
+    graph = _js("m.kindMap(x[0], x[1])", _KINDS, _LINKS)
     pos = _js("m.settleMap(m.kindMap(x[0], x[1]), x[2])", _KINDS, _LINKS, size)
     assert set(pos) == {"alpha", "beta", "gamma", "lonely", "ghost"}
-    assert all(8 <= x <= 792 and 8 <= y <= 492 for x, y in pos.values())
+    for node in graph["nodes"]:
+        x, y = pos[node["uri"]]
+        r = node["radius"]
+        assert r <= x <= 800 - 120 and r <= y <= 500 - r  # the whole dot is on the canvas, and a name has room to its right
