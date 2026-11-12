@@ -2,7 +2,7 @@ name: research
 group: work
 id: {type: slug}
 file_pattern: Researches/{slug}/README.md
-when_to_use: "An inquiry into a question. An undertaking is a project."
+when_to_use: "An inquiry into a question. When it ends we know something; if we have something, a project."
 summary: [status, horizon]
 guidance: >-
   Body sections: Findings (first: a list of what we found, each line linking its assessment
@@ -34,6 +34,9 @@ fields:
     default: bounded
   - name: stages
     type: list[string]
+    required: false
+  - name: projects
+    type: set[link[project]]
     required: false
 routes:
   - ask: The latest research

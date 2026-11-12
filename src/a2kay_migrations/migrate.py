@@ -42,6 +42,8 @@ Steps:
   named one link it, the list is dropped; what it cannot decide (a name no stage has, an order a sorted list may have lost,
   a stage with no dates) becomes a question (ADR 0084, ``questions.py``): ``a2kay migrate`` prints them and exits 3, and
   ``--answers FILE`` finishes the run.
+- Research projects (ADR 0085, ``research_projects.py``): a project's ``research`` list is copied onto each research's
+  ``projects`` and dropped; an entry whose research does not exist is a question (``research-missing``).
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -123,6 +125,7 @@ from a2kay_migrations.observations import migrate_observations
 from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.questions import Inquiry, Question
 from a2kay_migrations.records import migrate_records
+from a2kay_migrations.research_projects import migrate_research_projects
 from a2kay_migrations.speakers import migrate_speakers
 from a2kay_migrations.stages import migrate_stages
 
@@ -222,6 +225,8 @@ class _Tally:
 
 #: The vault format whose migration asks questions: a vault already in it is never asked again (ADR 0084).
 STAGE_FORMAT = 11
+#: The format whose research step asks (ADR 0085): a vault already in it is never asked about a research list again.
+RESEARCH_FORMAT = 12
 
 
 def migrate_vault(
@@ -276,6 +281,8 @@ def migrate_vault(
     migrate_excerpts(layout, say)
     migrate_assessments(layout, say)
     migrate_stages(layout, say, inquiry)
+    inquiry.active = recorded is None or recorded < RESEARCH_FORMAT
+    migrate_research_projects(layout, say, inquiry)
     _job_copies(layout, say)
     for unused in inquiry.unused():
         say(f"answer {unused!r} matches no question of this run; it was not used")
