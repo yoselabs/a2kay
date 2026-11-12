@@ -31,6 +31,10 @@ the file holds the reasons, the rejected options and the history.
 - [0074](0074-read-takes-refs.md) **Several reads are one read call with refs; each ref its own result, read as a single read of it**: read takes refs (up to 20), each a ref or an object with its own options; options beside refs are defaults, an item's own win; each ref has its own result, in order; a bad ref refuses only itself.
 - [0077](0077-sensitivity-is-a-vault-setting-off-by-default.md) **Sensitivity is a vault setting, off by default**: config.yml says sensitivity on or off; off (the default) admits every entity to every call and drops the sensitive argument and withheld counts from tools and replies; file marks stay.
 
+## migration
+
+- [0084](0084-a-migration-that-cannot-decide-asks-the-owner-and-finishes-from-the-answers.md) **A migration that cannot decide asks the owner and finishes from the answers**: A migration step that cannot decide returns questions, not a silent leftover; `a2kay migrate` prints them and exits 3, and `--answers FILE` finishes the run idempotently.
+
 ## node-model
 
 - [0026](0026-everything-is-a-node-registered-kinds.md) **Everything is a node; all registered kinds (light↔heavy), no loose docs**: Every .md concept file is a node of a registered kind, heavy or light; there are no loose documents, and a new document type needs cheap kind registration.

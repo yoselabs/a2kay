@@ -7,9 +7,10 @@ matches nothing is reported and left; a second run finds nothing to do.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.app import init_vault
+from a2kay_migrations.questions import Inquiry
 from a2kay_migrations.stages import migrate_stages
 
 if TYPE_CHECKING:
@@ -37,10 +38,19 @@ def _read(layout: VaultLayout, rel: str) -> str:
     return (layout.vault_root / rel).read_text(encoding="utf-8")
 
 
-def _run(layout: VaultLayout) -> list[str]:
+def _ask(layout: VaultLayout, answers: dict[str, Any] | None = None) -> tuple[list[str], Inquiry]:
     said: list[str] = []
-    migrate_stages(layout, said.append)
-    return said
+    inquiry = Inquiry(answers)
+    migrate_stages(layout, said.append, inquiry)
+    return said, inquiry
+
+
+def _run(layout: VaultLayout, answers: dict[str, Any] | None = None) -> list[str]:
+    return _ask(layout, answers)[0]
+
+
+def _ids(inquiry: Inquiry) -> list[str]:
+    return [q.id for q in inquiry.open]
 
 
 def _project(stages: str = "stages: [Survey, Dredging]\n") -> str:
@@ -83,13 +93,118 @@ def test_a_page_under_the_project_and_a_conversation_naming_it_get_the_link(tmp_
     assert "stage: '[[stage/1|Survey]]'" in _read(layout, "Conversations/2026/10/2026-10-02_09-00-00Z.md")
 
 
-def test_a_name_no_stage_has_is_reported_and_left(tmp_path: Path) -> None:
+_CHART = "Projects/harbor/docs/chart.md"
+_NAME = "stage-name:harbor:Launch"
+
+
+def test_a_name_no_stage_has_is_asked_about_and_the_page_left(tmp_path: Path) -> None:
     layout = _vault(tmp_path)
     _put(layout, _README, _project())
-    _put(layout, "Projects/harbor/docs/chart.md", _page("Launch"))
-    said = _run(layout)
-    assert _read(layout, "Projects/harbor/docs/chart.md") == _page("Launch")
-    assert any("Projects/harbor/docs/chart.md" in line and "Launch" in line for line in said)
+    _put(layout, _CHART, _page("Launch"))
+    _, inquiry = _ask(layout)
+    assert _read(layout, _CHART) == _page("Launch")
+    question = next(q for q in inquiry.open if q.id == _NAME)
+    assert question.ref == "project/harbor"
+    assert question.options == ("create", "drop", "map:Survey", "map:Dredging")
+    assert _CHART in question.ask
+
+
+def test_create_makes_the_stage_and_links_the_page(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project())
+    _put(layout, _CHART, _page("Launch"))
+    _ask(layout)
+    _, inquiry = _ask(layout, {_NAME: "create"})
+    assert _read(layout, _CHART) == _page("'[[stage/3|Launch]]'")
+    assert "title: Launch" in _read(layout, "Projects/harbor/stages/0003-launch.md")
+    assert "handle: 3" in _read(layout, "Projects/harbor/stages/0003-launch.md")
+    assert _NAME not in _ids(inquiry)
+
+
+def test_map_links_the_named_stage_and_drop_removes_the_line(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project())
+    _put(layout, _CHART, _page("Launch"))
+    _put(layout, "Projects/harbor/docs/other.md", _page("Launch"))
+    _ask(layout)
+    _ask(layout, {_NAME: "map:Survey"})
+    assert _read(layout, _CHART) == _page("'[[stage/1|Survey]]'")
+    assert _read(layout, "Projects/harbor/docs/other.md") == _page("'[[stage/1|Survey]]'")
+    _put(layout, _CHART, _page("Launch"))
+    _ask(layout, {_NAME: "drop"})
+    assert _read(layout, _CHART) == "---\ntype: doc\ntitle: Chart\n---\nBody mentions stage: Survey.\n"
+
+
+def test_an_answer_that_is_not_allowed_reopens_the_question_and_leaves_the_page(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project())
+    _put(layout, _CHART, _page("Launch"))
+    _, inquiry = _ask(layout, {_NAME: "map:Nowhere"})
+    assert _read(layout, _CHART) == _page("Launch")
+    assert "'map:Nowhere' is not allowed" in next(q.ask for q in inquiry.open if q.id == _NAME)
+
+
+def test_an_alphabetical_list_asks_for_its_order_and_defers_the_project(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project(stages="stages: [Dredging, Survey]\n"))
+    _, inquiry = _ask(layout)
+    assert "stage-order:harbor" in _ids(inquiry)
+    assert "stages: [Dredging, Survey]" in _read(layout, _README)
+    assert not (layout.vault_root / "Projects/harbor/stages").exists()
+    _ask(layout, {"stage-order:harbor": ["Survey", "Dredging"]})
+    assert "title: Survey" in _read(layout, _STAGE_1)
+    assert "stages:" not in _read(layout, _README)
+
+
+def test_keep_accepts_the_alphabetical_order(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project(stages="stages: [Dredging, Survey]\n"))
+    _ask(layout, {"stage-order:harbor": "keep"})
+    assert "title: Dredging" in _read(layout, "Projects/harbor/stages/0001-dredging.md")
+
+
+def test_an_order_that_is_not_the_same_names_is_refused(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project(stages="stages: [Dredging, Survey]\n"))
+    _, inquiry = _ask(layout, {"stage-order:harbor": ["Survey", "Launch"]})
+    assert "stage-order:harbor" in _ids(inquiry)
+    assert "stages: [Dredging, Survey]" in _read(layout, _README)
+
+
+def test_an_undated_stage_asks_for_dates_and_an_answer_writes_them(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project())
+    _, inquiry = _ask(layout)
+    assert _ids(inquiry) == ["stage-dates:stage/1", "stage-dates:stage/2"]
+    _, inquiry = _ask(layout, {"stage-dates:stage/1": "2026-01-05..2026-02-01", "stage-dates:stage/2": "unknown"})
+    assert "starts_on: 2026-01-05\nends_on: 2026-02-01\n---" in _read(layout, _STAGE_1)
+    assert inquiry.open == []
+
+
+def test_a_half_open_range_and_a_backwards_one(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project())
+    _, inquiry = _ask(layout, {"stage-dates:stage/1": "..2026-02-01", "stage-dates:stage/2": "2026-03-01..2026-02-01"})
+    assert "ends_on: 2026-02-01" in _read(layout, _STAGE_1)
+    assert "starts_on" not in _read(layout, _STAGE_1)
+    assert _ids(inquiry) == ["stage-dates:stage/2"]
+
+
+def test_the_answered_migration_is_idempotent_and_asks_nothing_once_the_vault_is_past_the_format(tmp_path: Path) -> None:
+    layout = _vault(tmp_path)
+    _put(layout, _README, _project())
+    _put(layout, _CHART, _page("Launch"))
+    answers = {_NAME: "create", "stage-dates:stage/1": "unknown", "stage-dates:stage/2": "unknown", "stage-dates:stage/3": "unknown"}
+    _ask(layout)
+    _ask(layout, answers)
+    before = {p: p.read_text(encoding="utf-8") for p in layout.vault_root.rglob("*.md")}
+    said, inquiry = _ask(layout, answers)
+    assert said == []
+    assert inquiry.open == []
+    assert before == {p: p.read_text(encoding="utf-8") for p in layout.vault_root.rglob("*.md")}
+    done = Inquiry(active=False)
+    migrate_stages(layout, lambda _s: None, done)
+    assert done.open == []
 
 
 def test_a_second_run_changes_nothing(tmp_path: Path) -> None:

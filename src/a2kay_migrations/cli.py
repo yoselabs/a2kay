@@ -15,9 +15,12 @@ from a2kay.services.git_write_lock import git_write_lock
 from a2kay.services.history import COMMITTER, SERVER_COMMIT_CONFIG, refused
 from a2kay_migrations.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import legacy_marker, migrate_vault, plan_migration, rename_legacy_marker
+from a2kay_migrations.questions import EXIT_QUESTIONS, Inquiry, load_answers
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from a2kay_migrations.questions import Question
 
 _AUTHOR = git.Identity("a2kay migrate", "migrate@a2kay.invalid")
 DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (idempotent)."
@@ -55,12 +58,23 @@ def run(argv: list[str]) -> None:
         action="store_true",
         help="migrate a version-controlled vault that has uncommitted changes (to finish an interrupted migration)",
     )
+    parser.add_argument(
+        "--answers",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help=(
+            "the owner's answers to the questions an earlier run printed (YAML: the printed list with `answer` filled in, or a "
+            "mapping of question id to answer); a run with open questions exits 3"
+        ),
+    )
     parser.add_argument("--apply", action="store_true", help="with --extract-sources: create the entities (default: report only)")
     args = parser.parse_args(argv)
     if args.apply and not args.extract_sources:
         parser.error("--apply goes with --extract-sources")
     layout = VaultLayout.resolve(args.instance, args.vault, args.config)
     say = _say
+    answers = load_answers(args.answers) if args.answers else None
     recorded = read_format(layout.vault_root)
     if recorded is not None and recorded > VAULT_FORMAT:
         # Migrating forward only: stamping an older number would hide that a newer a2kay wrote this vault.
@@ -68,9 +82,10 @@ def run(argv: list[str]) -> None:
         raise SystemExit(msg)
     if args.dry_run:
         if layout.is_vault() or legacy_marker(layout).is_file():
-            plan_migration(layout, say, refresh_ontology=args.refresh_ontology)
+            asked = plan_migration(layout, say, refresh_ontology=args.refresh_ontology, answers=answers)
             if args.extract_sources:
                 extract_shared_sources(layout, say)
+            _print_questions(asked, args)
         else:
             say("dry run: this folder is not a vault; nothing to migrate")
         return
@@ -81,12 +96,30 @@ def run(argv: list[str]) -> None:
     if not layout.is_vault():
         msg = f"a2kay: {layout.vault_root} is not an a2kay vault (run `a2kay init`)"
         raise SystemExit(msg)
-    migrate_vault(layout, say, refresh_ontology=args.refresh_ontology)
+    asked = migrate_vault(layout, say, refresh_ontology=args.refresh_ontology, answers=answers)
     _clear_trust_of_an_empty_jobs_folder(layout)
     if args.extract_sources:
         extract_shared_sources(layout, say, apply=args.apply)
+    if asked:
+        # What the run could do is written but not committed: the owner's answers finish it, and the rerun needs --allow-dirty.
+        _print_questions(asked, args)
+        raise SystemExit(EXIT_QUESTIONS)
     _commit_migration(layout.vault_root, recorded, dirty_before, say)
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
+
+
+def _print_questions(asked: list[Question], args: argparse.Namespace) -> None:
+    """Print the open questions as YAML, then how to answer them. Nothing is printed when none is open."""
+    if not asked:
+        return
+    inquiry = Inquiry()
+    inquiry.open = asked
+    print(inquiry.render(), end="")
+    again = "a2kay migrate" + (f" --vault {args.vault}" if args.vault else "") + " --answers FILE --allow-dirty"
+    print(
+        f"a2kay: {len(asked)} question(s) the migration cannot decide. Ask the owner, write each `answer` "
+        f"(an option verbatim, or the format named) into FILE, then rerun: {again}"
+    )
 
 
 def _dirty_rels(vault: Path) -> list[str] | None:
