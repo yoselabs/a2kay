@@ -27,6 +27,8 @@ Format 10 retires ``no_excerpt: translated``, rewriting it to ``paraphrased`` (A
 Format 11 makes ``stage`` a kind: a project's ``stages`` list becomes stage entities and a page's ``stage`` a link to one
 (ADR 0083, ``a2kay_migrations/stages.py``).
 Format 12 moves a project's ``research`` list onto each research's ``projects`` (ADR 0085, ``a2kay_migrations/research_projects.py``).
+Format 13 brings every vault kind file that is any version a2kay shipped up to the current one, and asks about an edited one
+that lacks a declaration (ADR 0088, ``a2kay_migrations/shipped_kinds.py``).
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
-VAULT_FORMAT: Final = 12
+VAULT_FORMAT: Final = 13
 
 #: The ``source_lost`` reason the format 7 migration stamps on a judgement that predates provenance fields (ADR 0065 item 7);
 #: the doctor counts it apart from the reasons an owner or agent wrote.

@@ -1,0 +1,28 @@
+name: ask
+group: system
+id: {type: number}
+file_pattern: Asks/{id:03}-{slug}.md
+when_to_use: >-
+  A question from the system to the owner. Answer by setting `answer` (one of
+  `options`, when set); the asker applies it and deletes the ask.
+shape: leaf
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: about
+    type: set[link[any]]
+    required: false
+  - name: options
+    type: list[string]
+    required: false
+  - name: answer
+    type: string
+    required: false
+    one_of: options
+  - name: asked_by
+    type: string
+    required: true
+  - name: payload
+    type: object
+    required: false

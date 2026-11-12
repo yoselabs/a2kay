@@ -126,6 +126,7 @@ from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.questions import Inquiry, Question
 from a2kay_migrations.records import migrate_records
 from a2kay_migrations.research_projects import migrate_research_projects
+from a2kay_migrations.shipped_kinds import was_shipped
 from a2kay_migrations.speakers import migrate_speakers
 from a2kay_migrations.stages import migrate_stages
 
@@ -227,6 +228,8 @@ class _Tally:
 STAGE_FORMAT = 11
 #: The format whose research step asks (ADR 0085): a vault already in it is never asked about a research list again.
 RESEARCH_FORMAT = 12
+#: The format whose shipped-kind step asks about an edited kind copy that lacks what the kernel declares (ADR 0088).
+KIND_FORMAT = 13
 
 
 def migrate_vault(
@@ -248,7 +251,9 @@ def migrate_vault(
     migrate_conversations(layout, say)
     tally = _Tally()
     _migrate_ontology(layout, tally)
-    _refresh_shipped_kinds(layout, tally, refresh_ontology)
+    inquiry.active = recorded is None or recorded < KIND_FORMAT
+    _refresh_shipped_kinds(layout, tally, refresh_ontology, inquiry)
+    inquiry.active = recorded is None or recorded < STAGE_FORMAT
     split_constitution(layout, say)
     _refresh_seed_files(layout, tally, refresh_ontology)
     positions = migrate_kinds(layout, say)
@@ -412,11 +417,13 @@ def _fields_by_name(doc: Any) -> Any:
     return doc
 
 
-def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None) -> None:
+def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None, inquiry: Inquiry) -> None:
     """Bring each shipped kind file the vault holds up to the shipped one; report the ones it leaves.
 
-    Equal as parsed YAML: nothing to do. Different and unedited (the copy's digest is the ledger's): replaced.
-    Different and edited or unknown: replaced only when ``refresh`` names its kind (or is empty), else reported and kept.
+    Equal as parsed YAML: nothing to do. Different and unedited (the copy's digest is the ledger's, or is any version of the kind a2kay ever
+    shipped, ``shipped_kinds.json``, ADR 0088): replaced.
+    Different and edited or unknown: replaced only when ``refresh`` names its kind (or is empty), else reported and kept;
+    when it also lacks something the shipped file declares, the owner is asked once (format 13) whether to replace it.
     """
     shipped = shipped_ontology(_installed_plugins(layout))
     ledger = read_ledger(layout)
@@ -433,10 +440,23 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
         copy = layout.ontology_dir / name
         if not copy.is_file() or (digest := kind_digest(copy)) == kind_digest(src):
             continue
-        stale = digest is not None and ledger.get(name) == digest
+        stale = digest is not None and (ledger.get(name) == digest or was_shipped(name, digest))
         named = asked is not None and (not asked or name.removesuffix(".yml") in asked)
         found = _differences(_fields_by_name(_load_plain(copy)), _fields_by_name(_load_plain(src))) or ["the file changed"]
         detail = "; ".join(found[:6]) + ("; ..." if len(found) > 6 else "")
+        missing = [d for d in found if d.endswith(" missing")]
+        if not (stale or named) and missing and inquiry.active:
+            answer = inquiry.ask(
+                Question(
+                    f"kind-copy:{name.removesuffix('.yml')}",
+                    f"ontology/{name}",
+                    f"your ontology/{name} differs from the one this a2kay ships and lacks what it declares ({'; '.join(missing[:6])}), "
+                    "so a write that needs it is refused. `refresh` replaces it with the shipped file (an edit of yours is lost; git "
+                    "keeps it), `keep` leaves it as it is",
+                    ("refresh", "keep"),
+                )
+            )
+            named = answer == "refresh"
         if stale or named:
             atomic_write_text(copy, src.read_text(encoding="utf-8"))
             tally.notes.append(f"refreshed ontology/{name} from the one this a2kay ships ({detail})")

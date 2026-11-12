@@ -1,0 +1,134 @@
+name: conversation
+group: record
+id: {type: instant}
+file_pattern: "Conversations/{yyyy}/{mm}/{id}.md"
+when_to_use: >-
+  People talking: a call, meeting, chat or email thread, keyed by its start. A dictation is an inbox item.
+guidance: >-
+  Minutes: Summary, Decisions & agreements, Action items, Key facts; `minutes: pending` until written.
+  Attach transcripts/exports as role `transcript`, listed in `records`. Id: first recording/message/mail instant. A start needs a time and a zone (`started_at` with an offset, or local with `tz`); a rough one is `time_approximate: true`.
+  Re-exports update the same conversation; the new span contains the old. Never append. `thread` names the chat.
+  Our document is a doc; one received mail is a source.
+shape: leaf
+time: started_at
+action_items: action-items
+summary: [started_at, medium, duration_sec]
+body: expected
+# Hints for the owner UI (ADR 0082): the timing fields read as one block; the review ledger is noise on a page.
+ui:
+  together: [[started_at, ended_at, duration_sec]]
+  hide: [actions_reviewed, trust]
+fields:
+  - name: title
+    type: string
+    required: true
+  # The kind of channel: a voice or video call, a meeting in person, a chat thread, an email thread.
+  # The product (Telegram, Zoom, Gmail) goes in `channel`.
+  - name: medium
+    type: string
+    required: false
+    enum: [call, meeting, chat, email]
+    default: call
+  - name: channel
+    type: string
+    required: false
+  - name: started_at
+    type: datetime
+    required: false
+  # A thread: when it was last heard from (required for a chat and an email).
+  - name: ended_at
+    type: datetime
+    required: false
+  # A recording's length; empty on a thread.
+  - name: duration_sec
+    type: int
+    required: false
+    ui: {format: duration}
+  - name: tz
+    type: string
+    required: false
+  # True when the start is an estimate ("it was in the morning" is about 11:00): a guess is never silent.
+  - name: time_approximate
+    type: bool
+    required: false
+  # Which chat, group, room or mail thread inside the channel (ADR 0065): the same people talk in different ones.
+  # `unknown` is the reserved value for a source that carries none (ADR 0072): it is no thread, and groups nothing.
+  - name: thread
+    type: string
+    required: false
+  # Every file of the conversation — the recording, the transcript, AI notes, a chat export, the mails — kept or not.
+  - name: records
+    type: list[record]
+    required: false
+  # Who each label is (a diarizer label, a handle, an address): written once per conversation.
+  - name: speakers
+    type: list[speaker]
+    required: false
+  # The calendar event it was: its title and who organised it, as the invite named them.
+  - name: event_title
+    type: string
+    required: false
+  - name: organiser
+    type: string
+    required: false
+  # Who took part, as plain names: the event's attendees and the speaker labels the
+  # transcript carries. Never a link; `people` holds the matched persons.
+  - name: participants
+    type: set[string]
+    required: false
+    person_names: true
+  # Who and what the conversation involved, matched: each value is an edge named by its field.
+  - name: projects
+    type: set[link[project]]
+    required: false
+  - name: people
+    type: set[link[person]]
+    required: false
+  - name: companies
+    type: set[link[org]]
+    required: false
+  - name: stage
+    type: link[stage]
+    required: false
+  - name: strength
+    type: enum[felt < asserted < reported < documented < measured]
+    required: false
+    default: documented
+  # Set while the minutes are not written yet: the body may stay empty until then.
+  - name: minutes
+    type: string
+    required: false
+    enum: [pending]
+  # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
+  - name: trust
+    type: string
+    required: false
+    enum: [low]
+  - name: actions_reviewed
+    type: object
+    required: false
+    hint: "Review-only decisions by line key."
+conditions:
+  - when: {minutes: pending}
+    body: optional
+  # A chat or an email is told apart by its thread and bounded by its last message, so a later export is a real span;
+  # a source with no thread says `unknown`. A call or meeting needs neither. The doctor counts every `unknown` and
+  # every call or meeting without a thread (ADR 0072).
+  - when: {medium: [chat, email]}
+    require: [ended_at]
+    warn: [thread]
+  - when: {medium: [chat, email]}
+    require: [thread]
+    hint: "name the chat, group, room or mail thread; if the export carries none, write unknown"
+  - when: {medium: [call, meeting]}
+    warn: [thread]
+routes:
+  - ask: The latest calls and meetings
+    verb: find
+    args: {type: conversation, order: -when, limit: 5, rows: compact}
+  - ask: Which conversations still need their minutes
+    verb: find
+    args: {type: conversation, where: {minutes: pending}, order: -when, rows: compact}
+  - ask: Unmatched speaker tracks
+    verb: find
+    args: {type: conversation, where: {unmatched_speakers: "true"}, order: -when, rows: compact}
