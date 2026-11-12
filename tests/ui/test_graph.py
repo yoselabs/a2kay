@@ -99,3 +99,14 @@ def test_a_click_finds_the_node_under_it_and_nothing_elsewhere(walked: dict[str,
     hit, miss, uri = _js(expr, walked, _SIZE)
     assert hit == uri
     assert miss is None
+
+
+def test_a_hub_with_hundreds_of_spokes_fills_the_canvas_and_does_not_hug_its_border(walked: dict[str, Any]) -> None:
+    edges = [{"source_uri": f"kay://entity/note/{i}", "target_uri": "kay://entity/note/0", "edge_type": "mention"} for i in range(1, 300)]
+    big = {"nodes": [f"kay://entity/note/{i}" for i in range(300)], "titles": {}, "truncated": True, "edges": edges}
+    size = {"width": 800, "height": 460}
+    pos = _js("m.settle(m.graph(x.walk, 'note/0'), x.args[0], 200)", big, size)
+    on_border = [1 for x, y in pos.values() if x < 24 or x > size["width"] - 24 or y < 24 or y > size["height"] - 24]
+    assert len(on_border) < 0.1 * len(pos)
+    inner = [1 for x, y in pos.values() if abs(x - 400) < 150 and abs(y - 230) < 100]
+    assert len(inner) > 0.2 * len(pos)

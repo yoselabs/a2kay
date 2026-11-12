@@ -2,7 +2,7 @@
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
 import { toDom } from "./markdown.js";
-import { ago, fieldView, parts, utc } from "./humanize.js";
+import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
@@ -72,7 +72,8 @@ function factEl(f) {
 const factsEl = (facts) => el("div", { class: "facts" }, ...facts.map(factEl));
 
 // A search snippet is a few lines of text: wikilinks become links, everything else stays a text node.
-function renderSnippet(text) {
+function renderSnippet(raw) {
+  const text = tidy(raw);
   const out = document.createDocumentFragment();
   let last = 0;
   for (const m of text.matchAll(WIKILINK)) {
@@ -180,6 +181,7 @@ function graphPanel(ref) {
   };
   const load = async () => {
     open.disabled = true;
+    note.textContent = "Walking the links…";
     try {
       const walk = await api("graph_walk", { type, id: rest.join("/"), steps });
       whole = graph(walk, ref);

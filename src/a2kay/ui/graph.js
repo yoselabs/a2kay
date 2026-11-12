@@ -64,6 +64,7 @@ export function settle(g, { width, height }, rounds = 200) {
   const list = [...at.values()];
   const keys = [...at.keys()];
   const ideal = Math.sqrt((width * height) / Math.max(1, n)) * 0.6;
+  const reach = ideal * 3;
   for (let round = 0; round < rounds; round += 1) {
     const heat = 1 - round / rounds;
     for (let i = 0; i < n; i += 1) {
@@ -72,6 +73,7 @@ export function settle(g, { width, height }, rounds = 200) {
         let dy = list[i].y - list[j].y;
         let d2 = dx * dx + dy * dy;
         if (d2 < 0.01) { dx = (i % 7) - 3 || 1; dy = (j % 5) - 2 || 1; d2 = dx * dx + dy * dy; }
+        if (d2 > reach * reach) continue; // a push only reaches a few spacings, or hundreds of spokes shove each other to the wall
         const push = (ideal * ideal) / d2;
         list[i].vx += dx * push; list[i].vy += dy * push;
         list[j].vx -= dx * push; list[j].vy -= dy * push;
@@ -84,13 +86,13 @@ export function settle(g, { width, height }, rounds = 200) {
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const pull = (d - ideal) / d * 0.05;
+      const pull = (d - ideal) / d * 0.08;
       a.vx += dx * pull; a.vy += dy * pull;
       b.vx -= dx * pull; b.vy -= dy * pull;
     }
     for (const p of list) {
-      p.vx += (width / 2 - p.x) * 0.01;
-      p.vy += (height / 2 - p.y) * 0.01;
+      p.vx += (width / 2 - p.x) * 0.08;
+      p.vy += (height / 2 - p.y) * 0.08;
       const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
       const step = Math.min(speed, ideal * 0.3 * heat + 0.5) / speed;
       p.x = p.center ? width / 2 : Math.min(width - 8, Math.max(8, p.x + p.vx * step));

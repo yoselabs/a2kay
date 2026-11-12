@@ -96,6 +96,12 @@ CASES: list[tuple[list[Any], Any]] = [
     ),
     (["parts", {"ref": "conversation/1", "title": "Call"}], None),
     (["parts", ["a", "b"]], None),
+    # A search snippet is cut anywhere, so a wikilink cut at either end is shown as its words, never as raw brackets.
+    (["tidy", "-10-16_16-33-09Z|10-16 peer review]] - and [[doc/a|Deck]] more"], "10-16 peer review - and [[doc/a|Deck]] more"),
+    (["tidy", "see [[doc/zocdoc-ghost|CMS & Ghost Network Proposal (PD"], "see CMS & Ghost Network Proposal (PD"),
+    (["tidy", "tail of a/link]] after"], " after"),
+    (["tidy", "see [[doc/a"], "see "),
+    (["tidy", "whole [[doc/a|Deck]] stays"], "whole [[doc/a|Deck]] stays"),
     (["parts", "text"], None),
 ]
 
