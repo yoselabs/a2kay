@@ -26,6 +26,7 @@ to the unique person named by the owner profile and reports unmatched labels (AD
 Format 10 retires ``no_excerpt: translated``, rewriting it to ``paraphrased`` (ADR 0081, ``a2kay_migrations/excerpts.py``).
 Format 11 makes ``stage`` a kind: a project's ``stages`` list becomes stage entities and a page's ``stage`` a link to one
 (ADR 0083, ``a2kay_migrations/stages.py``).
+Format 12 moves a project's ``research`` list onto each research's ``projects`` (ADR 0085, ``a2kay_migrations/research_projects.py``).
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
-VAULT_FORMAT: Final = 11
+VAULT_FORMAT: Final = 12
 
 #: The ``source_lost`` reason the format 7 migration stamps on a judgement that predates provenance fields (ADR 0065 item 7);
 #: the doctor counts it apart from the reasons an owner or agent wrote.

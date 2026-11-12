@@ -666,13 +666,23 @@ never a reason to discard the task or its evidence. Source trust and sensitivity
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
 `doc_type` says which. At the root when it belongs to no project. Absorbed `scoping_doc` and `note`.
 
+### project
+**An undertaking: something we set out to have.** `horizon: bounded` ends with a delivery, a build, a trip;
+`ongoing` (career, home) never ends and has no done status. The test against a [research](#research): when it ends, do I
+*have* something (project) or *know* something (research)? A project holds no list of its researches: each research
+names the projects it serves, so the dependent side carries the link (ADR 0085, as `part_of`, `conversation.projects`
+and a page's `stage` do). Its phases are `stage` entities under it (ADR 0083). _Avoid_: area.
+
 ### research
-**A question and the reasoning that answers it.** Its findings are assessments, backed by observations and
+**A question and the reasoning that answers it.** The test against a project: when it ends, do I *know* something
+(research) or *have* something (project)? Its findings are assessments, backed by observations and
 sources. The body opens with `## Findings`, a list of what we found, each line linking its assessment;
 then `## Question`, since the title may name only a topic. A research has a `horizon` like a project
 and no verdict field. One `find(parent=<research>, type="assessment")` lists every assessment with its
-status. A project takes the same parts; a part lives under whoever made it and the other links to
-it. A topic followed for years is a research with `horizon: ongoing`. Not a report (that is a doc). _Avoid_: topic (as a kind).
+status. A research is a root kind, never filed under a project: it names the projects it serves in `projects`
+(M:N, the dependent side; ADR 0085), and `find(backlinks_of=<project>, edge=projects)` lists a project's researches.
+A part lives under whoever made it and the other links to it. A topic followed for years is a research with
+`horizon: ongoing`. Not a report (that is a doc). _Avoid_: topic (as a kind).
 
 ### observation
 **One dated, attributed act: what someone said, did or measured**, true even if the words were wrong.
