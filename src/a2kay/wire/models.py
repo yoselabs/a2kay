@@ -300,6 +300,7 @@ class EntityRow(_Lean):
         "alias",
         "hits",
         "missing",
+        "weak",
         "passages",
         "related",
         "related_more",
@@ -328,6 +329,8 @@ class EntityRow(_Lean):
     # How many entities it directly contains, when it contains any.
     children: int | None = None
     match: SearchMatch | None = None
+    #: A ``related`` row the reranker rated under the floor: kept, never dropped (a2kay-ba8o.61).
+    weak: bool | None = None
     #: The alias a ``name`` row was found by (``P168`` finds ``research/166``); absent when
     #: its ref, id or title was.
     alias: str | None = None
@@ -413,11 +416,14 @@ class FindPage(Page[EntityRow]):
     on a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some
     not yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.
     ``rerank: warming`` says the related rows keep the fused order because serve is still loading the
-    rerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row was
-    checked against the floor that drops the ones the reranker finds unrelated (a2kay-ba8o.60)."""
+    rerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row
+    was checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept
+    and marked ``weak: true`` (a2kay-ba8o.61)."""
 
     total: int = 0
     related: int | None = None
+    #: How many ``related`` rows carry ``weak: true``.
+    weak: int | None = None
     counts: list[Facets] | None = None
     withheld: int | None = None
     undeclared: dict[str, list[str]] | None = None
@@ -435,7 +441,7 @@ class FindPage(Page[EntityRow]):
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        absent = ("next_cursor", "related", "counts", "withheld", "undeclared", "filter", "semantic", "rerank")
+        absent = ("next_cursor", "related", "weak", "counts", "withheld", "undeclared", "filter", "semantic", "rerank")
         return _drop_none(handler(self), (*absent, "withheld_kinds", "note", "did_you_mean", "words"))
 
 

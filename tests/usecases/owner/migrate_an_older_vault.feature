@@ -1473,3 +1473,52 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the output does not contain "committed"
+
+  @spec:stage
+  Scenario: Migrate asks what it cannot decide, exits 3, and finishes from the owner's answers (ADR 0084)
+    Given the owner runs "a2kay init"
+    And the vault file ".a2kay/vault-format.yml" is deleted
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      stages: [Survey, Dredging]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/harbor/docs/chart.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Chart
+      stage: Launch
+      ---
+      Body.
+      """
+    And the owner runs "git init -q"
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "3"
+    And the output contains "id: stage-name:harbor:Launch"
+    And the output contains "id: stage-dates:stage/1"
+    And the output contains "--answers FILE"
+    And the vault holds no ".a2kay/vault-format.yml"
+    And the vault file "Projects/harbor/docs/chart.md" contains "stage: Launch"
+    Given the owner puts the file "answers.yml" in the vault containing:
+      """
+      stage-name:harbor:Launch: create
+      stage-dates:stage/1: 2026-01-05..2026-02-01
+      stage-dates:stage/2: unknown
+      stage-dates:stage/3: unknown
+      """
+    When the owner runs "a2kay migrate --answers answers.yml --allow-dirty"
+    Then the exit code is "0"
+    And the vault file "Projects/harbor/docs/chart.md" contains "[[stage/3|Launch]]"
+    And the vault file "Projects/harbor/stages/0001-survey.md" contains "starts_on: 2026-01-05"
+    And the vault holds ".a2kay/vault-format.yml"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --answers answers.yml"
+    Then the exit code is "0"
+    And the vault's files and commit are as they were noted

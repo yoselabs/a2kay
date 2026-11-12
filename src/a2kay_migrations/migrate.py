@@ -39,7 +39,9 @@ Steps:
 - Assessment confidence (ADR 0081, ``assessments.py``): the ``confidence`` line is dropped from every assessment's
   front matter; status and the evidence say how sure we are.
 - Stages (ADR 0083, ``stages.py``): a project's ``stages`` list becomes stage entities in the list's order, the pages that
-  named one link it, the list is dropped; a name no stage has is reported and left.
+  named one link it, the list is dropped; what it cannot decide (a name no stage has, an order a sorted list may have lost,
+  a stage with no dates) becomes a question (ADR 0084, ``questions.py``): ``a2kay migrate`` prints them and exits 3, and
+  ``--answers FILE`` finishes the run.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -119,12 +121,13 @@ from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_w
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.observations import migrate_observations
 from a2kay_migrations.provenance import migrate_provenance
+from a2kay_migrations.questions import Inquiry, Question
 from a2kay_migrations.records import migrate_records
 from a2kay_migrations.speakers import migrate_speakers
 from a2kay_migrations.stages import migrate_stages
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable, Collection, Mapping
 
     from a2kay.core.layout import VaultLayout
 
@@ -217,16 +220,25 @@ class _Tally:
     decided_by_refreshed: bool = False
 
 
+#: The vault format whose migration asks questions: a vault already in it is never asked again (ADR 0084).
+STAGE_FORMAT = 11
+
+
 def migrate_vault(
     layout: VaultLayout,
     say: Callable[[str], None],
     *,
     refresh_ontology: Collection[str] | None = None,
-) -> None:
+    answers: Mapping[str, Any] | None = None,
+) -> list[Question]:
     """Run every step on the vault at ``layout``, calling ``say`` with a sentence for each that changed something.
 
     ``refresh_ontology`` names the shipped kinds whose edited copies are replaced too (empty: every one); ``None`` replaces none.
+    ``answers`` are the owner's answers to questions an earlier run asked (ADR 0084). Returns the questions still open: while
+    any is, the format is not stamped, so the vault stays a vault that has to be migrated.
     """
+    recorded = read_format(layout.vault_root)
+    inquiry = Inquiry(answers, active=recorded is None or recorded < STAGE_FORMAT)
     rename_kernel_kinds(layout, say)
     migrate_conversations(layout, say)
     tally = _Tally()
@@ -263,9 +275,15 @@ def migrate_vault(
     migrate_speakers(layout, say)
     migrate_excerpts(layout, say)
     migrate_assessments(layout, say)
-    migrate_stages(layout, say)
+    migrate_stages(layout, say, inquiry)
     _job_copies(layout, say)
+    for unused in inquiry.unused():
+        say(f"answer {unused!r} matches no question of this run; it was not used")
+    if inquiry.open:
+        say(f"{len(inquiry.open)} question(s) open: the vault format is not recorded until they are answered")
+        return inquiry.open
     _record_format(layout, say)
+    return []
 
 
 def _record_format(layout: VaultLayout, say: Callable[[str], None]) -> None:
@@ -282,7 +300,8 @@ def plan_migration(
     say: Callable[[str], None],
     *,
     refresh_ontology: Collection[str] | None = None,
-) -> None:
+    answers: Mapping[str, Any] | None = None,
+) -> list[Question]:
     """Run every step on a copy of the vault's notes and kind files, say what each would change and which files, and touch nothing."""
     said: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:
@@ -295,7 +314,7 @@ def plan_migration(
             said.append(sentence)
             say(sentence)
 
-        migrate_vault(trial, hear, refresh_ontology=refresh_ontology)
+        open_questions = migrate_vault(trial, hear, refresh_ontology=refresh_ontology, answers=answers)
         before, after = _snapshot(layout.vault_root), _snapshot(copy)
     moves = [(rel, f"would remove {rel}") for rel in before.keys() - after.keys()]
     moves += [(rel, f"would write {rel}") for rel in after.keys() - before.keys()]
@@ -312,6 +331,7 @@ def plan_migration(
             ):
                 say(f"    {row}")
     say("dry run: nothing was written" if moves or said else "dry run: nothing to migrate")
+    return open_questions
 
 
 def _not_a_note_or_kind_file(folder: str, names: list[str]) -> set[str]:

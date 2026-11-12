@@ -271,13 +271,15 @@ eval *names:
     #!/usr/bin/env bash
     set -euo pipefail
     all=(); for d in evals/*/__main__.py; do d=${d%/__main__.py}; all+=("${d#evals/}"); done
-    picked=({{ names }}); [ "${#picked[@]}" -gt 0 ] || picked=("${all[@]}")
+    # Words starting with "-" are flags for each eval (`just eval retrieval --floor`); the rest are eval names.
+    picked=(); flags=(); for w in {{ names }}; do case "$w" in -*) flags+=("$w");; *) picked+=("$w");; esac; done
+    [ "${#picked[@]}" -gt 0 ] || picked=("${all[@]}")
     for n in "${picked[@]}"; do
         [ -f "evals/$n/__main__.py" ] || { echo "eval: no eval named $n (evals: ${all[*]})" >&2; exit 2; }
     done
     for n in "${picked[@]}"; do
         echo "--- eval $n" >&2
-        uv run python -m "evals.$n" --out-dir ".eval/$n"
+        uv run python -m "evals.$n" --out-dir ".eval/$n" ${flags[@]+"${flags[@]}"}
     done
 
 # Filing eval (a2kay-wl94.20): cold agents file fictional call, 1:1 and dictation material into a
