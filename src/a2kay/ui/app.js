@@ -9,6 +9,7 @@ import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./p
 import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
+import { kindMap, settleMap } from "./kindmap.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -759,6 +760,49 @@ async function showKind(type) {
   paint(mine, page);
 }
 
+// The map: one dot per kind sized by how much it holds, one line per pair of kinds that reference each other, thicker the
+// more they do. A click opens the kind. The lines are listed under it in words for anyone who cannot see the picture.
+async function showMap() {
+  const mine = navigation;
+  paint(mine, el("section", {}, el("h2", {}, "Map"), el("p", { class: "empty" }, "Drawing the kinds…")));
+  const [activity, found] = await Promise.all([api("graph_activity"), api("graph_kind_links")]);
+  if (mine !== navigation) return;
+  const map = kindMap(activity.kinds, found.links, labelOf);
+  const canvas = el("canvas", { class: "graph-canvas", height: "520", "aria-label": "Map of how the kinds of entity link to one another" });
+  const list = el("ul", { class: "rows" });
+  const busiest = [...map.edges].slice(0, 12);
+  for (const e of busiest) list.append(el("li", {}, el("div", { class: "row-main" }, el("a", { href: `#/kind/${e.from}` }, labelOf(e.from)), " ↔ ", el("a", { href: `#/kind/${e.to}` }, labelOf(e.to)), el("span", { class: "count" }, String(e.count)))));
+  const page = el("section", {}, el("h2", {}, "Map", el("span", { class: "count" }, String(map.nodes.length))), canvas,
+    el("p", { class: "empty" }, "Size is how many entities a kind holds; a line is the references between two kinds, thicker for more."), el("h3", { class: "sect" }, "Most linked kinds"), list);
+  paint(mine, page);
+  canvas.width = Math.max(320, canvas.parentElement.clientWidth || 800);
+  const positions = settleMap(map, { width: canvas.width, height: canvas.height });
+  const ctx = canvas.getContext("2d");
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  ctx.strokeStyle = dark ? "#475569" : "#94a3b8";
+  for (const e of map.edges) {
+    const a = positions[e.from];
+    const b = positions[e.to];
+    ctx.lineWidth = e.width;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.font = "12px system-ui, sans-serif";
+  const named = new Set(labelled(map, positions, map.nodes.length, (text) => ctx.measureText(text).width));
+  for (const n of map.nodes) {
+    const [x, y] = positions[n.uri];
+    ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
+    ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
+    if (named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
+  }
+  canvas.addEventListener("click", (event) => {
+    const box = canvas.getBoundingClientRect();
+    const hit = pick(map, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
+    if (hit) location.hash = `#/kind/${hit}`;
+  });
+}
+
 async function route() {
   navigation += 1;
   const mine = navigation;
@@ -769,6 +813,7 @@ async function route() {
     else if (hash.startsWith("board/")) await showBoard(hash.slice(6));
     else if (hash.startsWith("queue/")) await showQueueKind(...hash.slice(6).split("/"));
     else if (hash === "calendar" || hash.startsWith("calendar/")) await showCalendar(hash.slice(9));
+    else if (hash === "map") await showMap();
     else if (hash === "recent") await showRecent();
     else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));

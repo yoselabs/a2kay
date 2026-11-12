@@ -54,6 +54,8 @@ from a2kay.wire.models import (
     FindBatchResult,
     FindPage,
     ItemRefusal,
+    KindLinksResult,
+    KindPair,
     MentionClusterRow,
     RecentRow,
     SchemaFindingRow,
@@ -263,6 +265,18 @@ class GraphRouter(verb.Router):
         since = (datetime.now(UTC) - timedelta(days=366)).date().isoformat()
         found = await to_thread_joined(lambda: self._graph.activity(since=since, visibility=visibility))
         return ActivityResult(kinds=found.kinds, days=found.days, months=found.months)
+
+    @verb.read(surfaces=_SPOKE)
+    @audited("graph.kind_links")
+    async def kind_links(self) -> KindLinksResult:
+        """How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
+
+        Not on MCP: an agent follows links with `walk` and `find`.
+        """
+        visibility = base_visibility(current_call())
+        found = await to_thread_joined(lambda: self._graph.kind_links(visibility=visibility))
+        ordered = sorted(found.items(), key=lambda item: (-item[1], item[0]))
+        return KindLinksResult(links=[KindPair(source=a, target=b, count=n) for (a, b), n in ordered])
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
@@ -713,6 +727,7 @@ class GraphRouter(verb.Router):
         edges,
         recent,
         activity,
+        kind_links,
     )
 
 
