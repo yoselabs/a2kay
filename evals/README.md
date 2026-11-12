@@ -45,9 +45,9 @@ re-record baselines deliberately. Removing the hosted pipeline does not authoriz
 | [filing](filing/) | how well cold agents file fictional call, 1:1 and dictation material into a generated vault. Calls no model itself: a person or an agent runs the prompts, then `just eval-filing measure` counts; `just eval filing` alone says SKIPPED | none (compare runs) |
 | [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault; `--corpus long` gives the same entities real-note-length bodies (below) | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json), [baseline-long.json](retrieval/baseline-long.json) |
 
-### retrieval: the related floor
+### retrieval: the related flag threshold
 
-`python -m evals.retrieval --floor` (`just eval retrieval --floor`) runs the queries with `fuzzy.SETTINGS.related_floor` off, records the main reranker's score for every `related` row, labels it true (judged grade 1+) or noise (grade 0), and prints each side's score distribution, the true, answer and noise rows each candidate floor would drop, and the pick (a2kay-ba8o.60). Set `Settings.related_floor` by it; the shipped value is provisional until that run is recorded.
+`python -m evals.retrieval --floor` (`just eval retrieval --floor`; the recipe passes flags through) runs the queries with `fuzzy.SETTINGS.related_floor` off, records the main reranker's score for every `related` row, labels it true (judged grade 1+) or noise (grade 0), and prints each side's score distribution, the true, answer and noise rows each candidate threshold would flag, and the pick (a2kay-ba8o.60). `find` keeps every related row and marks `weak: true` the ones under `Settings.related_floor` (a2kay-ba8o.63). Measured on the shipped `queries.yml` (2026-11-12): 0.01 flags 79 of 188 true rows, 38 of them answers (grade 2-3), and 94% of the noise rows; 0.0005 still flags 14 answers and 75% of the noise. No threshold separates them, so nothing is dropped; the shipped 0.01 is the flag threshold.
 
 ### retrieval: the short and the long corpus
 

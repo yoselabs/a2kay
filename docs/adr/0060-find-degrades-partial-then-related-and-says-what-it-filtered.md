@@ -48,8 +48,14 @@ everything.
    a time-like name (`date`) no kind declares, and a blank `text` are `invalid_filter` / `invalid_argument`
    naming the kind, the field and what to write.
 
+7. **Weak related rows are flagged, never dropped** (a2kay-ba8o.60, a2kay-ba8o.63). A `related` row the main
+   reranker rates under `Settings.related_floor` (0.01) is kept and carries `weak: true`; the page says how many
+   (`weak`) and, with no reranker, `rerank: off`. A text match is never flagged.
+
 ## Rejected
 
+- Dropping related rows under a reranker floor (shipped 2026-11-12 in a2kay-ba8o.60, reversed the same day): on the
+  real-model eval, 0.01 dropped 79 of 188 true rows, 38 of them answers, and 0.0005 still 14 answers. Flagged instead.
 - Dropping a miss's meaning-only rows unless a word or the graph backs them, or below a reranker score:
   measured on the real-model retrieval eval (2026-10-21), it cut paraphrase nDCG@10 0.83 -> 0.56 and recency
   0.66 -> 0.54, and no score cutoff separates a nonsense query's rows (best 0.010-0.012) from real
@@ -67,6 +73,7 @@ everything.
 
 ## History
 
+- 2026-11-12: clause 7: a reranker floor flags weak related rows instead of dropping them (owner decision).
 - 2026-10-21: clauses 4 to 6 added for a2kay-6x01.32 (review-find): the cold index, the semantic flag, the miss shape,
   compact text rows, question stopwords, the three silent empties.
 - 2026-10-18: accepted by the agent implementing a2kay-6x01.8, for the owner to review.

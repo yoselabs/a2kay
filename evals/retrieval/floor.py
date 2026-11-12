@@ -1,14 +1,17 @@
-"""`python -m evals.retrieval --floor`: where the ``related`` floor goes (a2kay-ba8o.60).
+"""`python -m evals.retrieval --floor`: where the ``related`` flag threshold goes (a2kay-ba8o.60, a2kay-ba8o.63).
 
-`find` leaves a ``related`` row out when the main reranker rates it under
-``fuzzy.SETTINGS.related_floor``. This run turns the floor off, records the reranker's score for
+`find` marks a ``related`` row ``weak`` (and drops nothing) when the main reranker rates it under
+``fuzzy.SETTINGS.related_floor``. This run turns the flag off, records the reranker's score for
 every ``related`` row of every query, and labels each by the corpus's judgments: *true* is a
 row the query grades 1 or more (an answer or context a reader would not mind), *noise* is a row
 it grades 0 (a decoy or an entity it does not list). Then it prints each side's score
-distribution, and for a range of floors how many true and how many noise rows it would drop.
+distribution, and for a range of thresholds how many true and how many noise rows it would flag weak.
 
-The pick is the highest candidate floor that drops no answer row (grade 2 or 3) and at most 2%
-of the true rows; the owner reads the table and sets ``Settings.related_floor`` by it. Real
+The pick is the highest candidate that flags no answer row (grade 2 or 3) and at most 2%
+of the true rows; the owner reads the table and sets ``Settings.related_floor`` by it. Measured on
+the shipped queries (2026-11-12): 0.01 flags 79 of 188 true rows, 38 of them answers, and 94% of the
+noise; 0.0005 flags 14 answers and 75% of the noise. No candidate is clean, so the owner chose to
+flag and drop nothing. Real
 models only: run it as `just eval retrieval --floor`, never in the gate (ADR 0067).
 """
 

@@ -147,17 +147,26 @@ class Retrieval:
         #: The ranked head of each recent text question by token, which its cursors carry in place of the head
         #: itself (a2kay-ba8o.56). A cursor whose head left (restart, eviction) ranks the question again.
         self._heads: OrderedDict[str, list[str]] = OrderedDict()
+        #: Per head token, the related refs the reranker rated under the floor (a2kay-ba8o.61).
+        self._weak_heads: dict[str, frozenset[str]] = {}
 
     # --- paged node queries -----------------------------------------------
 
-    def _remember(self, refs: list[str]) -> str:
-        """Keep a question's head and return its token: what a cursor carries for it."""
+    def _remember(self, refs: list[str], weak: frozenset[str] = frozenset()) -> str:
+        """Keep a question's head (and which of its related rows are weak) and return its token: what a cursor carries for it."""
         token = cursor_codec.fingerprint(refs)
         self._heads[token] = refs
+        self._weak_heads[token] = weak
         self._heads.move_to_end(token)
         while len(self._heads) > _HEADS_KEPT:
-            self._heads.popitem(last=False)
+            gone, _ = self._heads.popitem(last=False)
+            self._weak_heads.pop(gone, None)
         return token
+
+    def _carried_weak(self, after: tuple[object, str] | None) -> frozenset[str]:
+        """The weak related refs of the head a cursor stands for (none when it carries the head whole or the head left)."""
+        carried = _carried(after)
+        return self._weak_heads.get(carried, frozenset()) if isinstance(carried, str) else frozenset()
 
     def _carried(self, after: tuple[object, str] | None) -> list[str] | None:
         """The head a question's cursor stands for: kept here, or carried whole by a cursor minted before tokens;
@@ -431,6 +440,7 @@ class Retrieval:
         question = question and not name_miss
         multi_miss = not found.lookup and not found.exact_only and not base.matches and after is None
         related = 0
+        weak = 0
         if question:
             # One ranking of text and related rows: ranked (and reranked) on the first page,
             # carried in the cursor after it, so a later page never reranks (a2kay-t053).
@@ -440,12 +450,17 @@ class Retrieval:
                     lambda: self._head(text, phrasings, vectors, schemas, base=base, allowed=allowed, visibility=vis)
                 )
             else:
-                head = await to_thread_joined(lambda: self._restore_head(carried, base, vectors[0], allowed, vis))
+                head = await to_thread_joined(
+                    lambda: self._restore_head(carried, base, vectors[0], allowed, vis, weak=self._carried_weak(after))
+                )
             if not base.matches:
                 head = await to_thread_joined(lambda: _partial_first(self._partial(text, allowed, vis), head))
             ranked = _blend(base, head)
             related = sum(1 for m in head if m.tier == "related")
-            win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=self._remember([ref_of(m.uri) for m in head]))
+            weak = sum(1 for m in head if m.weak)
+            weak_refs = frozenset(ref_of(m.uri) for m in head if m.weak)
+            token = self._remember([ref_of(m.uri) for m in head], weak_refs)
+            win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=token)
         else:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
 
@@ -475,6 +490,7 @@ class Retrieval:
                     next_cursor=win.next_cursor,
                     total=len(base.matches) + len(base.named) - gone,
                     related=related or None,
+                    weak=weak or None,
                     counts=counts_page,
                     withheld=withheld or None,
                     withheld_kinds=dict(base.withheld_kinds) if withheld and base.withheld_kinds else None,
@@ -692,15 +708,21 @@ class Retrieval:
             exact = taken.get(owner)
             if exact is not None and exact.tier == "name":
                 continue
-            if exact is None and r.weak:
-                continue  # the reranker read it and it is noise: a text match is never dropped, only a related row
-            out[owner] = exact if exact is not None else _Match(owner, "related", cids=r.cids)
+            # A related row the reranker rated under the floor stays and is flagged; a text match is never flagged (a2kay-ba8o.61).
+            out[owner] = exact if exact is not None else _Match(owner, "related", cids=r.cids, weak=r.weak)
             if len(out) >= fuzzy.SETTINGS.rerank_depth:
                 break
         return tuple(out.values())
 
     def _restore_head(
-        self, refs: Sequence[str], base: _Ranked, vector: list[float] | None, allowed: set[str] | None, visibility: Visibility
+        self,
+        refs: Sequence[str],
+        base: _Ranked,
+        vector: list[float] | None,
+        allowed: set[str] | None,
+        visibility: Visibility,
+        *,
+        weak: frozenset[str] = frozenset(),
     ) -> tuple[_Match, ...]:
         """The head a cursor carried, as the vault is now: a row the caller may no longer see
         or the filters no longer admit is gone; a `related` row shows its chunk nearest the text."""
@@ -716,7 +738,7 @@ class Retrieval:
             if exact is not None and exact.tier != "name":
                 out.append(exact)
             elif exact is None and uri in visible:
-                out.append(_Match(uri, "related", cids=(best[uri],) if uri in best else ()))
+                out.append(_Match(uri, "related", cids=(best[uri],) if uri in best else (), weak=ref_of(uri) in weak))
         return tuple(out)
 
     def _shown(
@@ -757,7 +779,14 @@ class Retrieval:
                     passages.append(Passage(section=found[0], text=text, attachment=found[2]))
             near, more = neighbours.get(node.uri, ([], 0))
             shown[node.uri] = _Shown(
-                ev.tier, ev.hits, passages or None, near or None, more or None, aliases.get(node.uri), list(ev.missing) or None
+                ev.tier,
+                ev.hits,
+                passages or None,
+                near or None,
+                more or None,
+                aliases.get(node.uri),
+                list(ev.missing) or None,
+                weak=ev.weak or None,
             )
         return shown
 
@@ -851,6 +880,7 @@ class Retrieval:
                     match=cast("SearchMatch | None", row.match),
                     hits=row.hits,
                     missing=row.missing,
+                    weak=row.weak,
                     passages=row.passages,
                     related=row.related,
                     related_more=row.related_more,
@@ -896,6 +926,7 @@ class Retrieval:
                     status=next(iter(held.get(node.uri, {}).get("status", [])), None),
                     match=cast("SearchMatch | None", row.match),
                     missing=row.missing,
+                    weak=row.weak,
                     fields=chosen.get(node.uri),
                 )
             )
@@ -1251,6 +1282,8 @@ class _Match:
     band: int | None = None
     #: The words of the text a ``partial`` match lacks.
     missing: tuple[str, ...] = ()
+    #: A ``related`` row the reranker rated under ``Settings.related_floor``: kept, and flagged.
+    weak: bool = False
 
     @property
     def rank(self) -> int:
@@ -1416,6 +1449,7 @@ class _Shown:
     related_more: int | None = None
     alias: str | None = None
     missing: list[str] | None = None
+    weak: bool | None = None
 
 
 _NOT_SHOWN = _Shown()
@@ -1423,7 +1457,7 @@ _NOT_SHOWN = _Shown()
 
 def _how_matched(matches: Iterable[_Match]) -> dict[str, _Shown]:
     """What a compact row of a text query keeps: how it matched, and the words a partial row lacks."""
-    return {m.uri: _Shown(m.tier, missing=list(m.missing) or None) for m in matches}
+    return {m.uri: _Shown(m.tier, missing=list(m.missing) or None, weak=m.weak or None) for m in matches}
 
 
 #: Most linked entities a row names.
