@@ -25,10 +25,13 @@ minutes, title, participants, projects or trust), and the old attachment keeps i
 are attached in one run, so a vault takes them in batches. Further revisions of the same format
 use their content hash in the name, retaining every earlier attachment.
 
-The five-minute schedule rescans the folder, including missed recordings. A rescan reads every recording on
-file (about 90 s for 670 of them on 2026-11-12), so a one-minute schedule ran it back to back (a2kay-ypd8). Stored attachment hashes
-are its durable progress; no cursor can strand a file. ``max_imports`` bounds new conversations
-per run (zero defers new calls); it does not prevent checking existing recordings. Results
+The five-minute schedule rescans the folder, including missed recordings. Stored attachment hashes are its durable
+progress; no cursor can strand a file. A run first pages the conversations with their attachment hashes out of the index
+(:func:`indexed_hashes`, one ``find`` per 500), and a recording whose hash is among its conversation's is ``unchanged``
+with no read. Any other is read and decided as before: the index never says "not on file", so one not yet indexed, a
+withheld one, or a split copy whose hash is only in ``records`` keeps its read, and a rescan costs a read per new or
+changed recording, not per recording (a2kay-z7pn; it was about 90 s for 670 on 2026-11-12). ``max_imports`` bounds new
+conversations per run (zero defers new calls); it does not prevent checking existing recordings. Results
 separate ``waiting`` and ``transcription_failed`` from vault failures. No model is invoked.
 
 The folder is the job argument ``folder``, else ``A2KAY_CALLS_DIR`` (also an allowed attach folder).
@@ -57,9 +60,12 @@ from a2kay.core.typed_errors import (
     PrivateWithheldError,
     RestrictedError,
 )
+from a2kay.services.graph_store_schema import ATTACHMENT_SHA
 from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EntityRead
 
@@ -75,6 +81,8 @@ _KIND = "conversation"
 #: The recorder's transcript formats this job reads. v3 adds diarized tracks (``S1``, ``S2``) of the system audio.
 _FORMAT_VERSIONS = (2, 3)
 _DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
+#: Rows per page of the index read.
+_PAGE = 500
 
 #: Outcomes of one file, as the result names them.
 IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED = "imported", "unchanged", "changed", "retranscribed", "skipped", "failed"
@@ -362,15 +370,36 @@ def owner_person(ctx: JobCtx) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+def indexed_hashes(ctx: JobCtx) -> dict[str, frozenset[str]]:
+    """Each conversation's ref and the sha256 of every file attached to it, as the index holds them, in pages of 500."""
+    found: dict[str, frozenset[str]] = {}
+    cursor: str | None = None
+    while True:
+        page = ctx.graph.query(type_=_KIND, rows="compact", fields=[ATTACHMENT_SHA], limit=_PAGE, cursor=cursor)
+        for row in page.items:
+            held = (row.fields or {}).get(ATTACHMENT_SHA)
+            found[row.ref] = frozenset([held] if isinstance(held, str) else held or [])
+        cursor = page.next_cursor
+        if not cursor:
+            return found
+
+
 def import_call(
-    ctx: JobCtx, path: Path, *, folder: Path | None = None, attach_new: bool = False, owner: str | None = None, allow_new: bool = True
+    ctx: JobCtx,
+    path: Path,
+    *,
+    folder: Path | None = None,
+    attach_new: bool = False,
+    owner: str | None = None,
+    allow_new: bool = True,
+    indexed: Mapping[str, frozenset[str]] | None = None,
 ) -> dict[str, Any]:
     """File one recorder transcript; the outcome as a result row.
 
     Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
     (a failed transcription: empty body, nothing to file; or see :func:`_refusal`). A watcher calls this with the path it saw.
     ``attach_new`` attaches a different transcript of a recording on file beside the old one (``retranscribed``),
-    instead of reporting ``changed``.
+    instead of reporting ``changed``. ``indexed`` (:func:`indexed_hashes`) settles an ``unchanged`` one without a read.
     """
     shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
     row: dict[str, Any] = {"file": shown}
@@ -386,10 +415,13 @@ def import_call(
     digest = hashlib.sha256(data).hexdigest()
     ref = f"{_KIND}/{recording.id}"
     row["ref"] = ref
+    # The index may say a file is on file, never that it is not: anything else is read and decided below.
+    known = indexed is not None and digest in indexed.get(ref, ())
     try:
-        held = _held(ctx, ref)
-        if held is not None:
-            return {**row, **_on_file(ctx, held, recording, path, digest, attach_new=attach_new)}
+        held = None if known else _held(ctx, ref)
+        if known or held is not None:
+            settled = {"outcome": UNCHANGED} if held is None else _on_file(ctx, held, recording, path, digest, attach_new=attach_new)
+            return {**row, **settled}
         if not allow_new:
             return {**row, "outcome": WAITING, "reason": "max_imports reached; not imported"}
         created = ctx.create(
@@ -443,6 +475,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         raise InvalidArgumentError(msg, details={"argument": "max_imports"})
     results: list[dict[str, Any]] = []
     owner = owner_person(ctx)
+    indexed = indexed_hashes(ctx)
     for path in recordings(folder):
         row = import_call(
             ctx,
@@ -451,6 +484,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
             attach_new=attach and (budget is None or budget > 0),
             owner=owner,
             allow_new=max_imports is None or max_imports > 0,
+            indexed=indexed,
         )
         if row["outcome"] == IMPORTED and max_imports is not None:
             max_imports -= 1

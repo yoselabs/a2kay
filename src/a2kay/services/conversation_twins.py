@@ -18,8 +18,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from a2kay.core.schema import is_unknown_thread
 from a2kay.core.typed_errors import ConflictError, InvalidArgumentError
-from a2kay.services.graph_indexer import ATTACHMENT_SHA
 from a2kay.services.graph_store import Predicate
+from a2kay.services.graph_store_schema import ATTACHMENT_SHA
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

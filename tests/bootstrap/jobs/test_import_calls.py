@@ -14,7 +14,7 @@ import pytest
 
 from a2kay.bootstrap.jobs import import_calls as job
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
-from a2kay.wire.models import AttachmentInfo, CreateResult, EntityMeta, EntityRead
+from a2kay.wire.models import AttachmentInfo, CreateResult, EntityMeta, EntityRead, EntityRow, FindPage
 from tests._helpers import FakeCtxBase
 
 if TYPE_CHECKING:
@@ -32,14 +32,34 @@ def recording(*, status: str = "ok", recorded_at: str = "'2026-10-06T10:00:00Z'"
     )
 
 
+class _Graph:
+    """``find`` over the held conversations' attachment hashes, a page of two rows at a time; no person, no owner."""
+
+    def __init__(self, indexed: dict[str, list[str]]) -> None:
+        self.indexed = indexed
+        self.queries: list[dict[str, Any]] = []
+
+    def query(self, **kwargs: Any) -> FindPage:
+        self.queries.append(kwargs)
+        if kwargs.get("type_") != "conversation":
+            return FindPage(items=[])
+        refs = sorted(self.indexed)
+        start = int(kwargs.get("cursor") or 0)
+        rows = [EntityRow(ref=r, fields={"attachment_sha256": self.indexed[r]}) for r in refs[start : start + 2]]
+        return FindPage(items=rows, next_cursor=str(start + 2) if start + 2 < len(refs) else None)
+
+
 class _Ctx(FakeCtxBase):
-    def __init__(self, held: list[str] | None = None) -> None:
+    def __init__(self, held: list[str] | None = None, indexed: dict[str, list[str]] | None = None) -> None:
         self.held = held
         self.created: list[dict[str, Any]] = []
+        self.reads: list[str] = []
+        self.graph = _Graph(indexed or {})
 
     @override
     def read(self, *, ref: str, section: str | None = None) -> EntityRead:
-        if self.held is None:
+        self.reads.append(ref)
+        if ref == "profile/me" or self.held is None:
             msg = "no such conversation"
             raise NotFoundError(msg)
         attachments = [AttachmentInfo(name="t.md", media_type="text/markdown", size=1, role="transcript", sha256=h) for h in self.held]
@@ -188,3 +208,40 @@ def test_a_v3_recording_keeps_its_diarized_tracks_as_tracks_of_the_others_and_a_
         ("S2", "system audio, a diarized track of others"),
     )
     assert job.parse_recording(recording()).speakers == (("me", "microphone"), ("others", "system audio"))
+
+
+def _folder(tmp_path: Path, count: int) -> dict[str, str]:
+    """``count`` recordings a minute apart; each one's ref and the sha256 of its bytes."""
+    import hashlib  # noqa: PLC0415
+
+    shas: dict[str, str] = {}
+    for minute in range(count):
+        stamp = f"2026-10-06T10:{minute:02d}:00Z"
+        path = tmp_path / "2026-10-06" / f"2026-10-06_10-{minute:02d}-00Z.md"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(recording(recorded_at=f"'{stamp}'"), encoding="utf-8")
+        shas[f"conversation/2026-10-06_10-{minute:02d}-00Z"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return shas
+
+
+def test_a_rescan_of_recordings_whose_hash_the_index_holds_reads_none_of_them(tmp_path: Path) -> None:
+    shas = _folder(tmp_path, 5)
+    ctx = _Ctx(held=[], indexed={ref: [sha] for ref, sha in shas.items()})
+    result = job.run(ctx, {"folder": str(tmp_path)})
+    assert (result["unchanged"], result["imported"]) == (5, 0)
+    assert ctx.reads == ["profile/me"]
+    assert len([q for q in ctx.graph.queries if q.get("type_") == "conversation"]) == 3  # pages of two
+
+
+def test_a_recording_the_index_does_not_match_is_still_read_so_nothing_is_decided_from_the_index_alone(tmp_path: Path) -> None:
+    """A different hash (re-transcribed), a ref the index lacks (not yet indexed, or withheld), a split copy whose hash is
+    only in ``records``: each is read, and the read decides, as before."""
+    shas = _folder(tmp_path, 3)
+    refs = sorted(shas)
+    other, missing, same = refs
+    ctx = _Ctx(held=[shas[missing], shas[same]], indexed={other: ["0" * 64], same: [shas[same]]})
+    result = job.run(ctx, {"folder": str(tmp_path)})
+    outcomes = {r["ref"]: r["outcome"] for r in result["results"]}
+    assert outcomes == {other: "changed", missing: "unchanged", same: "unchanged"}
+    assert ctx.reads == ["profile/me", other, missing]
+    assert ctx.created == []

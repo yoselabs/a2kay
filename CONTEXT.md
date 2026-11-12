@@ -128,7 +128,9 @@ checks run where values are used. Never holds a [server-owned key](#server-owned
 **What the server knows about an entity that is not the author's data.** Code: `Entity.meta`
 (`Meta`): `uri`, `version`, `created`, `updated`, `attachments`, `aspects`. Built by the store
 alone. `None` only before the entity is first written. A `created` that does not parse is `None`;
-the raw value stays in the file.
+the raw value stays in the file. The index keeps each attachment's sha256 as the computed field
+`attachment_sha256`, on every kind: `find(where={"attachment_sha256": …})` finds what holds a file, and
+`find(fields=["attachment_sha256"])` lists the hashes, so a job tells files on file from new ones without a read each.
 
 ### server-owned key
 **A key the server writes and an author never does**: `type`, `id`, `parent`, `created`, `updated`,

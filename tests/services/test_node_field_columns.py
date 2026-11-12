@@ -40,7 +40,7 @@ def test_both_field_lists_derive_from_the_node_columns() -> None:
     assert _QUERY_WHERE_FIELDS == NODE_FIELD_COLUMNS
     # Computed values must also ignore authored copies; inline items are nested objects,
     # which the projection leaves out anyway, and each item is a node with its own props.
-    assert NODE_FIELD_COLUMNS | {"unmatched_speakers"} == _PROP_SKIP_FIELDS
+    assert NODE_FIELD_COLUMNS | {"unmatched_speakers", "attachment_sha256"} == _PROP_SKIP_FIELDS
 
 
 def test_every_declared_column_is_a_real_node_column() -> None:

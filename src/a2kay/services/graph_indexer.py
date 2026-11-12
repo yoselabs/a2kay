@@ -69,7 +69,7 @@ from a2kay.services.graph_inline_index import (
     link_values,
 )
 from a2kay.services.graph_store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
-from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
+from a2kay.services.graph_store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -546,11 +546,7 @@ def _index_edges_for(
 # Frontmatter fields NOT projected into node_prop (generic-node-properties D3): the
 # structural fields already held as node columns. An inline-kind field's items are
 # nested objects, which the projection skips; each item is a node with its own props.
-_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS | {"unmatched_speakers"}
-
-#: The property key under which each attachment's sha256 is indexed, so a create can find the entity
-#: that already holds the same bytes (a2kay-wl94.17).
-ATTACHMENT_SHA = "attachment_sha256"
+_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS | {"unmatched_speakers", ATTACHMENT_SHA}
 
 
 def prop_text(value: object) -> str | None:

@@ -539,3 +539,26 @@ Feature: Find, then read
       """
     Then the results are "conversation/2026-10-06_10-00-00Z"
 
+
+  Scenario: A row carries the sha256 of each file attached to it, so a job tells files on file from new ones in one paged find
+    Given a local file "harbor-call.md" containing:
+      """
+      Berth seven is booked.
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor call", "id": "2026-10-09_10-00-00Z", "fields": {"minutes": "pending"}, "attach": {"local_file": "harbor-call.md"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "rows": "compact", "fields": ["attachment_sha256"]}
+      """
+    Then the result matches:
+      """
+      {"items": [{"ref": "conversation/2026-10-09_10-00-00Z", "fields": {"attachment_sha256": "8da4138bfa14775398905069c5721f62443422963d2ec930ae36b550c4cd9d81"}}]}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "conversation", "where": {"attachment_sha256": "8da4138bfa14775398905069c5721f62443422963d2ec930ae36b550c4cd9d81"}}
+      """
+    Then the results are "conversation/2026-10-09_10-00-00Z"
