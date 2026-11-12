@@ -30,6 +30,7 @@ kinds:
   - experiment
   - list
   - list_item
+  - stage
   - task
   - org
   - inbox

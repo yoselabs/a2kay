@@ -1,0 +1,39 @@
+name: stage
+group: work
+id: {type: number}
+# The order of a project's stages is their handle, minted per project (ADR 0050, 0083); the active one is the current stage.
+handle: {format: "Stage {n}", scope: parent}
+file_pattern: "{parent_path}/stages/{id:04}-{slug}.md"
+when_to_use: "A phase of a project with its own dates, goal and exit test (a pipeline step, a rollout wave)."
+guidance: >-
+  One stage per phase; the work of that phase points at it with `stage`. Set `active` on the current one.
+  The body may end in an Outcome section once it is done. A pipeline (hiring, a rollout) is a project with a stage per
+  step (Applied, Screen, Interview, Offer) and a conversation or doc per candidate carrying `stage`; the current step is the
+  active stage.
+shape: leaf
+time: starts_on
+summary: [starts_on, status, ends_on]
+body: optional
+parents: [project]
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: false
+    enum: [planned, active, done, skipped]
+    classes: {live: [planned, active], done: [done, skipped]}
+    default: planned
+  - name: starts_on
+    type: datetime
+    required: false
+  - name: ends_on
+    type: datetime
+    required: false
+  - name: goal
+    type: string
+    required: false
+  - name: exit_criteria
+    type: string
+    required: false

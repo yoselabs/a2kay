@@ -336,6 +336,7 @@ def entity_findings(
     out.extend(_unmatched_speaker_findings(entity, schema))
     out.extend(excerpt_advice(entity, schema, names))
     out.extend(_circular_evidence(entity, names))
+    out.extend(_stage_findings(entity, schema, names))
     out.extend(_local_path_findings(entity, names))
     return out
 
@@ -393,6 +394,30 @@ def _circular_evidence(entity: Entity, names: NameIndex | None) -> list[Finding]
         "needs a record from outside it (a source, a conversation), or say `reported`"
     )
     return [Finding("circular_evidence", reason, field="derived_from", facts={"record": anchor})]
+
+
+def _stage_findings(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[Finding]:
+    """The stage rules (ADR 0083). ``stage_not_of_project``: the page's ``stage`` is a stage of a project the page
+    is not in (its parent, or a project its ``projects`` names). ``outside_stage_range``: its date falls before the
+    stage's ``starts_on`` or after its ``ends_on``; the range may be the wrong one, so it is advice."""
+    anchors = link_anchors(entity.fields.get("stage"))
+    if names is None or entity.type == "stage" or len(anchors) != 1:
+        return []
+    (anchor,) = anchors
+    stage = names.entity(anchor)
+    if stage is None or stage.type != "stage" or stage.parent is None:
+        return []
+    homes = {entity.parent.anchor} if entity.parent is not None else set()
+    homes |= set(link_anchors(entity.fields.get("projects")))
+    if stage.parent.anchor not in homes:
+        reason = f"{anchor} belongs to {stage.parent.anchor}, which this {entity.type} is not in; name a stage of its own project"
+        return [Finding("stage_not_of_project", reason, field="stage", facts={"stage": anchor, "project": stage.parent.anchor})]
+    when = next((str(entity.fields[f])[:10] for f in schema.time_fields if entity.fields.get(f)), "")
+    start, end = (str(stage.fields.get(f) or "")[:10] for f in ("starts_on", "ends_on"))
+    if when and ((start and when < start) or (end and when > end)):
+        reason = f"dated {when}, outside {anchor} ({start or '…'} to {end or '…'}); move it to the stage it belongs to or fix the range"
+        return [Finding("outside_stage_range", reason, field="stage", facts={"stage": anchor, "date": when})]
+    return []
 
 
 #: How many unreadable lines one finding names; the rest are counted.

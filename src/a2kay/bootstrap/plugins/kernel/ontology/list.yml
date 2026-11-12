@@ -18,7 +18,7 @@ fields:
     type: list[string]
     required: false
   - name: stage
-    type: string
+    type: link[stage]
     required: false
   # The fields each item may carry, beyond title, status and date. A name is a field name, so it
   # has the one type it has everywhere in the vault; an item is checked against these.

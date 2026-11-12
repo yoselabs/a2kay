@@ -232,7 +232,7 @@ def _refusal(graph: GraphRouter, **kwargs: Any) -> dict[str, Any]:
 def test_an_unknown_type_is_refused_with_the_registered_set(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
-        _query(graph, type_="stage")
+        _query(graph, type_="nosuchkind")
     assert "inbox" in exc.value.details["registered"]
 
 

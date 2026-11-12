@@ -70,7 +70,7 @@ fields:
     required: false
     enum: [not_quotable, paraphrased, source_unavailable]
   - name: stage
-    type: string
+    type: link[stage]
     required: false
 # What the claim stands on (ADR 0062, 0065): one rule for every claim kind, its hint in the code.
 anchors: [derived_from, source_lost]

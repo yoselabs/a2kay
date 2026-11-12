@@ -59,6 +59,7 @@ the file holds the reasons, the rejected options and the history.
 - [0075](0075-a-task-is-a-commitment-an-action-item-is-a-line-until-the-owner-files-it.md) **A task is a commitment; an action item is a line in the call until the owner files it**: A task is a kind the owner files from a call's action-item line; the lines stay text, each line's review decision is stored on the call, and every task list is a query.
 - [0076](0076-a-conversation-names-its-people-in-full-or-says-it-does-not-know.md) **A conversation names its people in full, or says it does not know**: A person in a conversation is a resolved person or an honest track label (others, S1); me is the owner; a first name that several persons answer to is refused at write.
 - [0081](0081-a-claim-is-an-assessment-under-a-research-a-quote-carries-its-language.md) **A claim is an assessment under a research; a quote carries its language and its translation**: a claim is an assessment under a research, not a new kind or plugin; the kernel gains excerpt lang and translation, evidence-cited excerpts and source author and lang, and loses assessment confidence.
+- [0083](0083-a-stage-is-a-kind-under-a-project-numbered-by-handle.md) **A stage is a kind under a project, numbered by a per-project handle**: stage is a kernel kind under a project, ordered by its per-project handle; a page names it with one link[stage]; project.stages is gone.
 
 ## process
 

@@ -38,6 +38,8 @@ Steps:
   ``paraphrased``, one line, since the excerpt now carries its own ``lang`` and ``translation``.
 - Assessment confidence (ADR 0081, ``assessments.py``): the ``confidence`` line is dropped from every assessment's
   front matter; status and the evidence say how sure we are.
+- Stages (ADR 0083, ``stages.py``): a project's ``stages`` list becomes stage entities in the list's order, the pages that
+  named one link it, the list is dropped; a name no stage has is reported and left.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -119,6 +121,7 @@ from a2kay_migrations.observations import migrate_observations
 from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.records import migrate_records
 from a2kay_migrations.speakers import migrate_speakers
+from a2kay_migrations.stages import migrate_stages
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -260,6 +263,7 @@ def migrate_vault(
     migrate_speakers(layout, say)
     migrate_excerpts(layout, say)
     migrate_assessments(layout, say)
+    migrate_stages(layout, say)
     _job_copies(layout, say)
     _record_format(layout, say)
 
