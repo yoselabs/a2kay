@@ -6,8 +6,9 @@ import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
-import { graph, pick, settle, visible } from "./graph.js";
+import { graph, labelled, pick, settle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
+import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -159,7 +160,7 @@ function graphPanel(ref) {
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
     ctx.font = "11px system-ui, sans-serif";
-    const named = new Set([...shown.nodes].sort((a, b) => b.degree - a.degree).slice(0, 8).map((n) => n.uri)); // only the hubs say their names, or the labels pile up
+    const named = new Set(labelled(shown, positions)); // only the centre and the biggest say their names, and never on one another
     for (const n of shown.nodes) {
       const [x, y] = positions[n.uri];
       ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
@@ -582,8 +583,81 @@ function buildViewLinks() {
   after.after(...links.map(([href, text]) => el("a", { class: "nav-link", href }, text)));
 }
 
+// SVG needs its own namespace; the rest of the page is built with `el`.
+function svg(tag, attrs = {}, ...kids) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  for (const kid of kids) node.append(kid);
+  return node;
+}
+
+// A year of activity: a week per column, Monday at the top, a day darker the more happened on it.
+function heatmap(days, today) {
+  const { weeks, total } = heat(days, today);
+  const cell = 11;
+  const gap = 3;
+  const box = svg("svg", { class: "heat", viewBox: `0 0 ${weeks.length * (cell + gap)} ${7 * (cell + gap)}`, role: "img", "aria-label": `${total} things happened in the last year` });
+  weeks.forEach((week, w) => week.forEach((day, d) => {
+    if (day.future) return;
+    box.append(svg("rect", { class: `heat-${day.level}`, x: w * (cell + gap), y: d * (cell + gap), width: cell, height: cell, rx: 2 }, svg("title", {}, `${day.date}: ${day.count}`)));
+  }));
+  return el("div", { class: "heat-wrap" }, box, el("p", { class: "empty" }, `${total} in the last year`));
+}
+
+// Growth: the running total of entities by month.
+function growthChart(months) {
+  const series = growth(months);
+  if (series.length < 2) return el("p", { class: "empty" }, "Not enough dated history yet.");
+  const width = 640;
+  const height = 120;
+  const { points, max } = line(series.map((m) => m.total), width, height);
+  const path = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const box = svg("svg", { class: "growth", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": `${max} entities dated by month` });
+  box.append(svg("polygon", { class: "growth-area", points: `0,${height} ${path} ${width},${height}` }), svg("polyline", { class: "growth-line", points: path, fill: "none" }));
+  return el("div", { class: "growth-wrap" }, box, el("p", { class: "empty" }, `${series[0].month} to ${series[series.length - 1].month}: ${max} dated`));
+}
+
+// Home: what the vault holds, a year of activity, how it grew, what waits, what changed, and whether anything is wrong.
+// The sections fill as their reads finish, so one slow read never holds the page.
 function showHome() {
-  view.replaceChildren(el("p", { class: "empty" }, "Pick a kind in the sidebar, or search the vault."));
+  const mine = navigation;
+  const slot = (title) => el("div", { class: "home-block" }, el("h3", { class: "sect" }, title), el("p", { class: "empty" }, "Loading…"));
+  const blocks = { kinds: slot("What the vault holds"), heat: slot("The last year"), growth: slot("Growth"), triage: slot("Waiting for you"), recent: slot("Recent"), problems: slot("Problems") };
+  paint(mine, el("section", {}, el("h2", {}, "Home"), blocks.kinds, blocks.heat, blocks.growth, el("div", { class: "home-grid" }, blocks.triage, blocks.recent), blocks.problems));
+  const fill = (key, ...nodes) => { if (mine === navigation) blocks[key].replaceChildren(el("h3", { class: "sect" }, blocks[key].querySelector("h3").textContent), ...nodes); };
+  const failed = (key) => (error) => fill(key, el("p", { class: "error" }, String(error.message).split(";")[0]));
+
+  api("graph_activity").then((a) => {
+    const grid = el("div", { class: "tiles" });
+    for (const { kind, count } of kindTiles(a.kinds)) {
+      const look = kindLook(kind);
+      grid.append(el("a", { class: "tile", href: `#/kind/${kind}` }, el("div", { class: "tile-n" }, String(count)), el("div", { class: "tile-l" }, `${look.icon} ${labelOf(kind)}`)));
+    }
+    fill("kinds", grid);
+    fill("heat", heatmap(a.days, nowIso().slice(0, 10)));
+    fill("growth", growthChart(a.months));
+  }).catch((error) => { for (const key of ["kinds", "heat", "growth"]) failed(key)(error); });
+
+  askQueues({ limit: 5 }).then(async (sources) => {
+    const q = queue(sources, await originTitles(sources), nowIso());
+    setTriageCount(q.total);
+    const list = el("ul", { class: "m-0 list-none p-0" });
+    q.lanes.flatMap((lane) => lane.cards).slice(0, 5).forEach((c) => list.append(card(c)));
+    fill("triage", q.counts.total ? el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.total, "waiting")) : el("p", { class: "empty" }, "Nothing waits."), list, el("p", {}, el("a", { href: "#/triage" }, "All of triage")));
+  }).catch(failed("triage"));
+
+  api("graph_recent", { limit: 8 }).then((r) => {
+    const list = el("ul", { class: "rows" });
+    for (const row of r.items || []) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "✨ new " : "✎ changed ", timeEl((row.change === "new" ? row.created : row.updated) || nowIso())))));
+    fill("recent", list, el("p", {}, el("a", { href: "#/recent" }, "All recent")));
+  }).catch(failed("recent"));
+
+  Promise.all([settled(async () => (await fetch("/healthz")).json(), "healthz"), settled(() => api("admin_health"), "admin_health")]).then(([z, health]) => {
+    const zv = z.value || {};
+    const cov = zv.search?.coverage || {};
+    const trouble = [...(z.error ? [`could not read: ${z.error}`] : zv.ready === false ? [`not ready: ${zv.stage}`] : []), ...(health.error ? [`could not read: ${health.error}`] : []), ...(cov.pending > 0 ? [`${cov.pending} waiting to be embedded`] : [])];
+    fill("problems", el("p", { class: trouble.length ? "bad" : "ok" }, trouble.length ? `${trouble.length} to look at` : "All quiet"), ...(trouble.length ? [el("ul", {}, ...trouble.map((t) => el("li", {}, t)))] : []), el("p", {}, el("a", { href: "#/problems" }, "Problems page")));
+  });
 }
 
 // One page of the catalog (the same `intro` an agent reads), following its cursor to the end.

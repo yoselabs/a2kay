@@ -347,3 +347,13 @@ def test_a_walk_leaves_the_event_loop_free_while_it_reads(tmp_path: Path) -> Non
 
     run(both())
     assert loop_ran.is_set()
+
+
+def test_activity_counts_kinds_and_what_happened_when_without_naming_a_kind(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    run(entity.create(type_="project", id_="137", title="Pier plan", body="Notes.\n"))
+    seen = run(graph.activity())
+    assert seen.kinds["project"] == 2
+    assert sum(counts.get("project", 0) for counts in seen.days.values()) == 2  # both happened today, by their created time
+    assert sum(counts.get("project", 0) for counts in seen.months.values()) == 2

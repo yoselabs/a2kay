@@ -233,6 +233,16 @@ REFERENCES = "references"
 
 
 @dataclass(frozen=True)
+class Activity:
+    """What the vault holds and when: file entities per kind, and per kind what happened on each day and in each month
+    (by each entity's own domain time, ``when_lo``). Kind-agnostic: the kinds are whatever the vault has."""
+
+    kinds: dict[str, int]
+    days: dict[str, dict[str, int]]
+    months: dict[str, dict[str, int]]
+
+
+@dataclass(frozen=True)
 class Edge:
     """One reference as written, and what it is bound to (``None`` while it waits)."""
 
@@ -1026,6 +1036,29 @@ class GraphStore:
             [visibility.ceiling, *([_json(list(types))] if types else []), limit],
         )
         return [(_row_to_node(r[:-2]), r[-2], r[-1]) for r in rows]
+
+    @_whole
+    def activity(self, *, since: str, visibility: Visibility) -> Activity:
+        """File entities counted per kind, and by ``when_lo`` per day from ``since`` ("2026-01-01") and per month throughout.
+
+        Three grouped reads of one snapshot: the dashboard's tiles, heatmap and growth, from SQL rather than the rows.
+        Derived inline nodes are left out, like the recent list.
+        """
+        base = "FROM node WHERE derived_from IS NULL AND sensitivity_eff <= ?"
+        kinds = {str(t): int(c) for t, c in self._all(f"SELECT type, count(*) {base} GROUP BY type", [visibility.ceiling])}
+        days: dict[str, dict[str, int]] = {}
+        for day, kind, n in self._all(
+            f"SELECT substr(when_lo, 1, 10), type, count(*) {base} AND when_lo >= ? GROUP BY 1, 2",
+            [visibility.ceiling, f"{since}"],
+        ):
+            days.setdefault(str(day), {})[str(kind)] = int(n)
+        months: dict[str, dict[str, int]] = {}
+        for month, kind, n in self._all(
+            f"SELECT substr(when_lo, 1, 7), type, count(*) {base} AND when_lo IS NOT NULL GROUP BY 1, 2",
+            [visibility.ceiling],
+        ):
+            months.setdefault(str(month), {})[str(kind)] = int(n)
+        return Activity(kinds=kinds, days=days, months=months)
 
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
         """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
@@ -2013,6 +2046,7 @@ class GraphReads(Protocol):
         self, *, limit: int, visibility: Visibility, types: Sequence[str] | None = None
     ) -> list[tuple[Node, str | None, str | None]]: ...
     def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
+    def activity(self, *, since: str, visibility: Visibility) -> Activity: ...
     def query_nodes(
         self,
         *,
