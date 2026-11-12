@@ -66,6 +66,7 @@ the file holds the reasons, the rejected options and the history.
 - [0083](0083-a-stage-is-a-kind-under-a-project-numbered-by-handle.md) **A stage is a kind under a project, numbered by a per-project handle**: stage is a kernel kind under a project, ordered by its per-project handle; a page names it with one link[stage]; project.stages is gone.
 - [0085](0085-the-research-names-the-projects-it-serves.md) **The research names the projects it serves**: project and research stay two kinds with no nesting; the dependent side names what it serves, so research.projects links the projects and project.research is gone.
 - [0087](0087-a-split-cuts-the-recording-into-conversations.md) **A split cuts one recording into one conversation per call**: The owner verb `entity split` (not MCP) cuts a transcript at cut points into the original (first part) and new conversations; audio stays whole on part one; a record keeps the original file hash.
+- [0088](0088-a-vault-copy-of-any-version-a2kay-shipped-of-a-kind-is-replaced.md) **A vault copy that is any version a2kay shipped of a kind file is replaced; an edited one is asked about**: migrate replaces a vault kind-file copy that equals any shipped version (shipped_kinds.json) and asks about an edited one that lacks a declaration; vault format 13.
 
 ## process
 
