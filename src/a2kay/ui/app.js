@@ -132,6 +132,31 @@ function panelRow(row) {
 // Canvas colours for the tone names `look` hands out (a canvas cannot use the `.tone-*` classes).
 const TONE_FILL = { sky: "#0ea5e9", violet: "#8b5cf6", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", slate: "#64748b" };
 
+// Draw a graph on its canvas: lines, then dots tinted by kind, then the names of the centre and the `limit` most linked
+// (never on one another, nor on a dot). Shared by the local graph and the whole-vault graph.
+function drawGraph(canvas, g, positions, limit) {
+  const ctx = canvas.getContext("2d");
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = dark ? "#334155" : "#cbd5e1";
+  for (const e of g.edges) {
+    const a = positions[e.from];
+    const b = positions[e.to];
+    if (!a || !b) continue;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  ctx.font = "11px system-ui, sans-serif";
+  const named = new Set(labelled(g, positions, limit, (text) => ctx.measureText(text).width));
+  for (const n of g.nodes) {
+    const [x, y] = positions[n.uri];
+    ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
+    ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
+    if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
+    if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
+  }
+}
+
 // The local graph: one entity's neighbourhood, asked for when the owner opens it (a page never pays for it unasked).
 function graphPanel(ref) {
   const [type, ...rest] = ref.split("/");
@@ -148,28 +173,7 @@ function graphPanel(ref) {
   const note = el("p", { class: "empty" });
   let whole = null;
 
-  const draw = () => {
-    const ctx = canvas.getContext("2d");
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = dark ? "#334155" : "#cbd5e1";
-    for (const e of shown.edges) {
-      const a = positions[e.from];
-      const b = positions[e.to];
-      if (!a || !b) continue;
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-    }
-    ctx.font = "11px system-ui, sans-serif";
-    const named = new Set(labelled(shown, positions, 6, (text) => ctx.measureText(text).width)); // only the centre and the biggest say their names, and never on one another
-    for (const n of shown.nodes) {
-      const [x, y] = positions[n.uri];
-      ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
-      ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
-      if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
-      if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
-    }
-  };
+  const draw = () => drawGraph(canvas, shown, positions, 6);
   const relayout = () => {
     shown = visible(whole, { kinds: [...hidden.kinds], edges: [...hidden.edges] });
     canvas.width = Math.max(240, (body.clientWidth || 320) - 28);
@@ -760,6 +764,51 @@ async function showKind(type) {
   paint(mine, page);
 }
 
+// The whole-vault graph, only ever filtered: the most linked entities of the kinds and days chosen, never all of them. The
+// kinds come from the vault's own count (nothing is named here); a click opens the entity.
+async function showGraph() {
+  const mine = navigation;
+  paint(mine, el("section", {}, el("h2", {}, "Graph"), el("p", { class: "empty" }, "Loading…")));
+  const { kinds } = await api("graph_activity");
+  if (mine !== navigation) return;
+  const picked = new Set();
+  const kindBoxes = kindTiles(kinds).map(({ kind }) => {
+    const box = el("input", { type: "checkbox" });
+    box.addEventListener("change", () => { if (box.checked) picked.add(kind); else picked.delete(kind); });
+    return el("label", { class: "graph-filter" }, box, ` ${labelOf(kind)}`);
+  });
+  const since = el("input", { type: "date", "aria-label": "From" });
+  const until = el("input", { type: "date", "aria-label": "To" });
+  const degree = el("select", { "aria-label": "At least this many links" }, ...[1, 2, 3, 5, 10, 20].map((n) => new Option(`${n}+ links`, String(n), n === 2, n === 2)));
+  const draw = el("button", { class: "btn btn-sm", type: "button" }, "Draw");
+  const note = el("p", { class: "empty" }, "Pick kinds and days, or just draw the most linked.");
+  const canvas = el("canvas", { class: "graph-canvas", height: "560", "aria-label": "The most linked entities of the vault" });
+  let shown = null;
+  let positions = {};
+  draw.addEventListener("click", async () => {
+    draw.disabled = true;
+    note.textContent = "Drawing…";
+    try {
+      const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: 300 });
+      shown = graph(walk, null);
+      canvas.width = Math.max(320, canvas.parentElement.clientWidth || 900);
+      positions = settle(shown, { width: canvas.width - 120, height: canvas.height }, 300, 22);
+      drawGraph(canvas, shown, positions, 25);
+      note.textContent = shown.nodes.length ? `${shown.nodes.length} entities${shown.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
+    } catch (error) {
+      note.textContent = error.message;
+    }
+    draw.disabled = false;
+  });
+  canvas.addEventListener("click", (event) => {
+    const box = canvas.getBoundingClientRect();
+    const hit = shown && pick(shown, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
+    if (hit) location.hash = `#/e/${refOfUri(hit)}`;
+  });
+  paint(mine, el("section", {}, el("h2", {}, "Graph"),
+    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, draw)), note, canvas));
+}
+
 // The map: one dot per kind sized by how much it holds, one line per pair of kinds that reference each other, thicker the
 // more they do. A click opens the kind. The lines are listed under it in words for anyone who cannot see the picture.
 async function showMap() {
@@ -814,6 +863,7 @@ async function route() {
     else if (hash.startsWith("queue/")) await showQueueKind(...hash.slice(6).split("/"));
     else if (hash === "calendar" || hash.startsWith("calendar/")) await showCalendar(hash.slice(9));
     else if (hash === "map") await showMap();
+    else if (hash === "graph") await showGraph();
     else if (hash === "recent") await showRecent();
     else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));

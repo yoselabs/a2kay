@@ -30,6 +30,7 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_audit_log": [],
     "graph_activity": ["api"],
     "graph_kind_links": ["api"],
+    "graph_overview": ["api"],
     "admin_baseline_validation": [],
     "admin_export_vault": [],
     "admin_feedback_list": [],

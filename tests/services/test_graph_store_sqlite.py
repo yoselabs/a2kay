@@ -127,3 +127,54 @@ def test_kind_links_count_references_between_kinds_and_roll_inline_items_up_to_t
         store.upsert_edge(link("kay://entity/project/p", "kay://entity/project/q", "q"))  # within one kind
         store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))  # a dangling reference is no link
         assert store.kind_links(visibility=FULL) == {("call", "project"): 3, ("project", "project"): 1}
+
+
+def _overview_vault(store: GraphStore) -> None:
+    def link(source: str, target: str, key: str, edge_type: str = "mention") -> Edge:
+        return Edge(source_uri=source, edge_type=edge_type, key=key, text=key, origin="wikilink", target_uri=target)
+
+    nodes = [("call", "a", 3), ("call", "b", 20), ("project", "p", 5), ("project", "q", 6), ("note", "n", 7), ("note", "alone", 8)]
+    for kind, id_, day in nodes:
+        store.upsert_node(Node(uri=f"kay://entity/{kind}/{id_}", type=kind, id=id_, title=id_.upper(), when_lo=_at(day)))
+    store.upsert_node(Node(uri="kay://entity/item/1", type="item", id="1", derived_from="kay://entity/call/b"))
+    store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p"))
+    store.upsert_edge(link("kay://entity/item/1", "kay://entity/project/p", "p"))  # an item in call b is call b's
+    store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/q", "q"))
+    store.upsert_edge(link("kay://entity/note/n", "kay://entity/project/p", "p"))
+    store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p2", "contained_in"))  # structure, not a reference
+    store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))  # dangling
+
+
+def test_overview_is_the_most_linked_file_entities_and_the_references_among_them() -> None:
+    with GraphStore.open(":memory:") as store:
+        _overview_vault(store)
+        seen = store.overview(kinds=None, since=None, until=None, min_degree=1, limit=10, visibility=FULL)
+        assert [(n.uri, n.degree) for n in seen.nodes] == [
+            ("kay://entity/project/p", 3),
+            ("kay://entity/call/a", 2),
+            ("kay://entity/call/b", 1),
+            ("kay://entity/note/n", 1),
+            ("kay://entity/project/q", 1),
+        ]  # the lone note has no link; the item counted for its call; contained_in and a dangling reference are not links
+        assert sorted(seen.edges) == [
+            ("kay://entity/call/a", "kay://entity/project/p", "mention"),
+            ("kay://entity/call/a", "kay://entity/project/q", "mention"),
+            ("kay://entity/call/b", "kay://entity/project/p", "mention"),
+            ("kay://entity/note/n", "kay://entity/project/p", "mention"),
+        ]
+        assert seen.truncated is False
+
+
+def test_overview_filters_by_kind_window_and_degree_and_is_capped() -> None:
+    with GraphStore.open(":memory:") as store:
+        _overview_vault(store)
+        by_kind = store.overview(kinds=["call", "project"], since=None, until=None, min_degree=1, limit=10, visibility=FULL)
+        assert {n.uri.split("/")[3] for n in by_kind.nodes} == {"call", "project"}
+        assert all("note" not in a + b for a, b, _ in by_kind.edges)  # an edge needs both ends in view
+        windowed = store.overview(kinds=None, since="2026-07-05", until="2026-07-07", min_degree=1, limit=10, visibility=FULL)
+        assert sorted(n.uri for n in windowed.nodes) == ["kay://entity/note/n", "kay://entity/project/p", "kay://entity/project/q"]
+        busy = store.overview(kinds=None, since=None, until=None, min_degree=2, limit=10, visibility=FULL)
+        assert [n.uri for n in busy.nodes] == ["kay://entity/project/p", "kay://entity/call/a"]
+        capped = store.overview(kinds=None, since=None, until=None, min_degree=1, limit=2, visibility=FULL)
+        assert [n.uri for n in capped.nodes] == ["kay://entity/project/p", "kay://entity/call/a"]
+        assert capped.truncated is True
