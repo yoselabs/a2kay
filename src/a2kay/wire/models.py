@@ -413,7 +413,8 @@ class FindPage(Page[EntityRow]):
     on a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some
     not yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.
     ``rerank: warming`` says the related rows keep the fused order because serve is still loading the
-    rerank models (a2kay-6x01.43); it is absent once they are loaded."""
+    rerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row was
+    checked against the floor that drops the ones the reranker finds unrelated (a2kay-ba8o.60)."""
 
     total: int = 0
     related: int | None = None
@@ -422,7 +423,7 @@ class FindPage(Page[EntityRow]):
     undeclared: dict[str, list[str]] | None = None
     filter: dict[str, Any] | None = None
     semantic: Literal["off", "partial"] | None = None
-    rerank: Literal["warming"] | None = None
+    rerank: Literal["warming", "off"] | None = None
     #: ``withheld`` split by kind, so an agent can tell an absent name from one the call may not see.
     withheld_kinds: dict[str, int] | None = None
     #: A one-word text that matches nothing says so here, and lists no rows only close in meaning (a2kay-ba8o.7).

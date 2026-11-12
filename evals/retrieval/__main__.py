@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         "--tokens", nargs="*", default=[], metavar="MODEL=N", help="a rerank model's max_tokens for this run (rerank.MODELS)"
     )
     parser.add_argument("--base", type=Path, default=None, help="keep the vault, index and embeddings here, and reuse them next run")
+    parser.add_argument("--floor", action="store_true", help="score true vs noise related rows and print the related floor to set")
     args = parser.parse_args(argv)
     _apply(args.set)
     _apply_tokens(args.tokens)
@@ -48,6 +49,10 @@ def main(argv: list[str] | None = None) -> int:
         queries = [q for q in queries if q.lang == args.lang]
     if args.phrasings:
         queries = [q if q.category in args.phrasings else replace(q, alt_phrasings=()) for q in queries]
+    if args.floor:
+        from evals.retrieval.floor import run  # noqa: PLC0415 — only this mode
+
+        return run(queries, args.out_dir, length=args.corpus, base=args.base)
     report, corpus = evaluate(queries, warm=not args.cold, phrasings=args.phrasings is not None, length=args.corpus, base=args.base)
     json_path, md_path = write_report(report, corpus, args.out_dir)
     s = report.overall
