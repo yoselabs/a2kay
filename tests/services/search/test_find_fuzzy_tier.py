@@ -430,28 +430,42 @@ def _zebra_only(_question: str, passages: Sequence[str], _model: str = rerank.DE
     return [0.9 if "zebra" in p else 0.0005 for p in passages]
 
 
-def test_a_related_row_under_the_reranker_floor_is_dropped(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_related_row_under_the_reranker_floor_is_kept_and_flagged_weak(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rerank, "score", _zebra_only)
     _noise_and_answer(c)
     page = run(c.graph_router.query(text="animal stripes"))
-    assert [r for r, m in _rows(page) if m == "related"] == ["inbox/2"]
-    assert page.related == 1
+    assert sorted(r for r, m in _rows(page) if m == "related") == ["inbox/1", "inbox/2"]
+    by_ref = {r.ref: r.weak for r in page.items}
+    assert by_ref == {"inbox/1": True, "inbox/2": None}
+    assert page.related == 2
+    assert page.weak == 1
     assert page.rerank is None
 
 
-def test_the_floor_is_a_setting_and_none_keeps_every_related_row(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_weak_flag_survives_the_next_page(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rerank, "score", _zebra_only)
+    _noise_and_answer(c)
+    first = run(c.graph_router.query(text="animal stripes", limit=1))
+    second = run(c.graph_router.query(text="animal stripes", limit=1, cursor=first.next_cursor))
+    assert [r.weak for r in (*first.items, *second.items)] == [None, True]
+
+
+def test_the_flag_threshold_is_a_setting_and_none_flags_nothing(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rerank, "score", _zebra_only)
     monkeypatch.setattr(fuzzy.SETTINGS, "related_floor", None)
     _noise_and_answer(c)
-    refs = [r for r, m in _rows(run(c.graph_router.query(text="animal stripes"))) if m == "related"]
-    assert sorted(refs) == ["inbox/1", "inbox/2"]
+    page = run(c.graph_router.query(text="animal stripes"))
+    assert sorted(r for r, m in _rows(page) if m == "related") == ["inbox/1", "inbox/2"]
+    assert page.weak is None
+    assert all(r.weak is None for r in page.items)
 
 
-def test_the_floor_never_drops_a_text_match(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_floor_never_flags_a_text_match(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rerank, "score", lambda _q, passages, _m=rerank.DEFAULT: [0.0001] * len(passages))
     _noise_and_answer(c)
     page = run(c.graph_router.query(text="zebra"))
     assert ("inbox/2", "text") in _rows(page)
+    assert next(r for r in page.items if r.ref == "inbox/2").weak is None
 
 
 def test_a_page_says_when_semantic_ranking_is_off(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
