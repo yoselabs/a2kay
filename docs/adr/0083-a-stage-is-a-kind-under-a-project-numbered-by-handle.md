@@ -32,9 +32,9 @@ identity question: ids are global per kind and a number under a parent is a decl
    parent is neither the page's parent nor a project in its `projects`. `outside_stage_range` (info, advice for the
    doctor): the page's date is outside the stage's `starts_on`..`ends_on`.
 5. **`project.stages` is dropped.** Vault format 11: `a2kay migrate` makes a stage entity from each name of the list, in the
-   list's order, links the pages under the project (or naming it in `projects`) whose `stage` is that name, drops the list, and
-   reports a name no stage has, leaving it. It is idempotent. It cannot recover an order a list lost, nor date a stage, so it
-   backfills nothing by date; the owner dates the stages and the doctor then names pages outside them.
+   list's order, links the pages under the project (or naming it in `projects`) whose `stage` is that name, and drops the list.
+   What it cannot decide it asks (ADR 0084): a name no stage has, an alphabetical list's order, a stage's dates; it
+   backfills nothing by date, and the doctor names pages outside the dates the owner gives.
 
 ## Consequences
 
@@ -51,3 +51,4 @@ identity question: ids are global per kind and a number under a parent is a decl
 
 ## History
 - 2026-11-12 — accepted with the build (a2kay-ba8o.38, a2kay-rj2w), the owner having chosen ADR 0050's identity on 2026-11-11.
+- 2026-11-12 — item 5 folded with ADR 0084: unmatched names, lost order and missing dates become questions, not leftovers.
