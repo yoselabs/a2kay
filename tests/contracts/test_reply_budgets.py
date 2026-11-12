@@ -40,7 +40,7 @@ CEILINGS: dict[str, int] = {
     "read_long_doc_digest": 800,
     "intro_default": 900,
     "intro_decision_write": 4300,
-    "read_batch_four_refusals": 1100,
+    "read_batch_four_refusals": 700,
 }
 
 #: For the record, not asserted: the same calls at b351f226, before a2kay-6cwt (wire bytes, text-only bytes). The wire halves

@@ -30,7 +30,10 @@ vault) found two causes that need no change of meaning: every successful reply c
    `match` when it is `name` or `text`, the matches `total` counts. A blank match is a match; `partial` and `related` rows keep
    theirs. The `find` description says so. This reverses a2kay-6x01.32's "compact rows keep type, match, missing" for `type` and for
    a full `match`; the owner agreed to both on 2026-11-12.
-4. **Consumers other than an agent keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
+4. **A batch's refusals say what they repeat once** (a2kay-6cwt.13): an item's refusal message leaves off the `code` it starts with, and
+   when two or more items are refused and all carry the same `hint`, the hint is the call's, beside `results`. Results stay one per
+   item, in order. The unknown-argument hint already names the item's flat shape (a2kay-ba8o.51).
+5. **Consumers other than an agent keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
    never sniffed from the caller; jobs over the spoke and the owner's browser read `items` as a list.
 
 ## Options not taken
