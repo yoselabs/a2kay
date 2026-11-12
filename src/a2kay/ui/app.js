@@ -9,7 +9,7 @@ import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./p
 import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
-import { focus, kindMap, settleMap, strongest } from "./kindmap.js";
+import { asOf, clusters, countSpots, focus, kindMap, monthEnd, recent, settleMap, strongest, timeline } from "./kindmap.js";
 import { queue, queues } from "./triage.js";
 
 const view = document.getElementById("view");
@@ -810,71 +810,136 @@ async function showGraph() {
     el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)), note, canvas));
 }
 
-// The map: one dot per kind sized by how much it holds, one line per pair of kinds that reference each other, thicker the
-// more they do. A click opens the kind. The lines are listed under it in words for anyone who cannot see the picture.
+// The map: one dot per kind sized by how much it holds, a line per pair of kinds that reference each other (thicker for more),
+// a ring on the kinds where things happen, shaded groups of kinds that link among themselves, and a dashed ring on kinds cut
+// off from the rest. The slider shows the vault as it was at the end of a month; Play steps through them. A click on a dot
+// shows only that kind's lines, counted. The layout is worked out once from the whole vault, so dots grow in place.
+const CLUSTER_FILL = ["#6366f1", "#14b8a6", "#f43f5e", "#f59e0b", "#0ea5e9", "#8b5cf6"];
+
 async function showMap() {
   const mine = navigation;
   paint(mine, el("section", {}, el("h2", {}, "Map"), el("p", { class: "empty" }, "Drawing the kinds…")));
   const [activity, found] = await Promise.all([api("graph_activity"), api("graph_kind_links")]);
   if (mine !== navigation) return;
-  const map = kindMap(activity.kinds, found.links, labelOf);
+  const today = nowIso().slice(0, 10);
+  const months = timeline(activity.months);
+  const biggest = Math.max(1, ...Object.values(activity.kinds || {}));
+  const whole = kindMap(activity.kinds, found.links, labelOf);
+  let view = { map: whole, alone: found.alone || {}, happening: recent(activity.days, today, 30), label: "now", month: null };
+  let focused = null;
+  let asked = 0;
+
   const canvas = el("canvas", { class: "graph-canvas", height: "520", "aria-label": "Map of how the kinds of entity link to one another" });
-  const list = el("ul", { class: "rows" });
-  const busiest = [...map.edges].slice(0, 12);
-  for (const e of busiest) list.append(el("li", {}, el("div", { class: "row-main" }, el("a", { href: `#/kind/${e.from}` }, labelOf(e.from)), " ↔ ", el("a", { href: `#/kind/${e.to}` }, labelOf(e.to)), el("span", { class: "count" }, String(e.count)))));
-  const page = el("section", {}, el("h2", {}, "Map", el("span", { class: "count" }, String(map.nodes.length))), canvas,
-    el("p", { class: "empty" }, "Size is how many entities a kind holds; a line is the references between two kinds, thicker for more."), el("h3", { class: "sect" }, "Most linked kinds"), list);
-  paint(mine, page);
+  const status = el("p", { class: "empty" });
+  const side = el("div", { class: "home-grid" });
+  const slider = el("input", { type: "range", min: "0", max: String(months.length), value: String(months.length), "aria-label": "Month shown" });
+  if (!months.length) slider.disabled = true;
+  const when = el("span", { class: "fact" }, "now");
+  const play = el("button", { class: "btn btn-sm", type: "button" }, "Play");
+  const bar = el("div", { class: "graph-bar" }, play, slider, when);
+  paint(mine, el("section", {}, el("h2", {}, "Map", el("span", { class: "count" }, String(whole.nodes.length))), bar, status, canvas, side));
   canvas.width = Math.max(320, canvas.parentElement.clientWidth || 800);
-  const positions = settleMap(map, { width: canvas.width, height: canvas.height });
+  const positions = settleMap(whole, { width: canvas.width, height: canvas.height });
   const ctx = canvas.getContext("2d");
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  const strong = strongest(map);
-  const status = el("p", { class: "empty" }, "The strongest links. Click a kind to see all of its links.");
-  page.insertBefore(status, canvas);
-  // Unfocused: the strongest lines and every dot. Focused on a kind: only its lines, counted, and only the dots they reach.
-  const draw = (kind) => {
-    const shown = kind ? focus(map, kind) : { edges: strong, near: null };
+
+  const draw = () => {
+    const present = view.map.nodes.filter((n) => positions[n.uri] && (n.count > 0 || n.degree > 0 || n.self > 0));
+    const map = { nodes: present, edges: view.map.edges.filter((e) => positions[e.from] && positions[e.to]) };
+    const shown = focused ? focus(map, focused) : { edges: strongest(map), near: null };
     const near = shown.near && new Set(shown.near);
+    const groups = clusters(map);
+    const cutOff = present.filter((n) => n.degree === 0 && n.count > 0);
+    const hot = Math.max(1, ...present.map((n) => view.happening[n.kind] || 0));
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.font = "12px system-ui, sans-serif";
+    if (!focused) groups.forEach((g, i) => {
+      const ps = g.kinds.map((k) => positions[k]);
+      const cx = ps.reduce((sum, p) => sum + p[0], 0) / ps.length;
+      const cy = ps.reduce((sum, p) => sum + p[1], 0) / ps.length;
+      const r = Math.max(...ps.map((p) => Math.hypot(p[0] - cx, p[1] - cy))) + 44;
+      ctx.globalAlpha = dark ? 0.16 : 0.1;
+      ctx.fillStyle = CLUSTER_FILL[i % CLUSTER_FILL.length];
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+    });
     ctx.strokeStyle = dark ? "#475569" : "#94a3b8";
-    ctx.globalAlpha = kind ? 0.8 : 0.55;
+    ctx.globalAlpha = focused ? 0.8 : 0.55;
     for (const e of shown.edges) {
       const a = positions[e.from];
       const b = positions[e.to];
       ctx.lineWidth = e.width;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-    const named = new Set(labelled(map, positions, map.nodes.length, (text) => ctx.measureText(text).width));
-    for (const n of map.nodes) {
+    const named = new Set(labelled({ nodes: present }, positions, present.length, (text) => ctx.measureText(text).width));
+    for (const n of present) {
       const [x, y] = positions[n.uri];
       const faded = near && !near.has(n.uri);
       ctx.globalAlpha = faded ? 0.15 : 1;
+      const busy = view.happening[n.kind] || 0;
+      if (busy > 0) { ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2 + 3 * (busy / hot); ctx.beginPath(); ctx.arc(x, y, n.radius + 3 + ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.stroke(); }
       ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
       ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
-      if (named.has(n.uri) || n.uri === kind) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
+      if (n.degree === 0 && n.count > 0) { ctx.strokeStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, n.radius + 2, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]); }
+      if (named.has(n.uri) || n.uri === focused) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
     }
     ctx.globalAlpha = 1;
-    if (kind) for (const e of shown.edges) {
-      const a = positions[e.from];
-      const b = positions[e.to];
+    if (focused) {
+      const names = present.filter((n) => named.has(n.uri) || n.uri === focused).map((n) => ({ x: positions[n.uri][0] + n.radius + 3, y: positions[n.uri][1] - 9, w: ctx.measureText(shortTitle(n.title)).width + 6, h: 16 }));
       ctx.fillStyle = dark ? "#f8fafc" : "#0f172a";
-      ctx.fillText(String(e.count), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      ctx.textAlign = "center";
+      for (const spot of countSpots(shown.edges, positions, present, names, (text) => ctx.measureText(text).width + 6)) ctx.fillText(String(spot.count), spot.x, spot.y + 4);
+      ctx.textAlign = "start";
     }
-    status.replaceChildren(...(kind
-      ? [`${labelOf(kind)}: ${shown.edges.length} linked kinds. `, el("a", { href: `#/kind/${kind}` }, `Open ${labelOf(kind)}`), " · click it again or empty space to go back."]
-      : ["The strongest links. Click a kind to see all of its links."]));
+    const list = (title, rows, empty) => el("div", { class: "home-block" }, el("h3", { class: "sect" }, title), rows.length ? el("ul", { class: "rows" }, ...rows) : el("p", { class: "empty" }, empty));
+    const row = (kind, text) => el("li", {}, el("div", { class: "row-main" }, el("a", { href: `#/kind/${kind}` }, labelOf(kind)), el("span", { class: "count" }, text)));
+    const happening = present.filter((n) => view.happening[n.kind]).sort((a, b) => view.happening[b.kind] - view.happening[a.kind]).slice(0, 6);
+    const unlinked = present.filter((n) => view.alone[n.kind] > 0 && n.count > 0).sort((a, b) => view.alone[b.kind] / b.count - view.alone[a.kind] / a.count).slice(0, 6);
+    side.replaceChildren(
+      list(view.month ? `New in ${view.month}` : "New in the last 30 days", happening.map((n) => row(n.kind, String(view.happening[n.kind]))), "Nothing."),
+      list("Kinds that link in groups", groups.map((g) => el("li", {}, el("div", { class: "row-main" }, g.kinds.map(labelOf).join(", "), el("span", { class: "count" }, String(g.count))))), "No groups."),
+      list("Entities with no link at all", [...cutOff.map((n) => row(n.kind, "no links to other kinds")), ...unlinked.map((n) => row(n.kind, `${view.alone[n.kind]} of ${n.count}`))], "Everything is linked."),
+    );
+    status.replaceChildren(...(focused
+      ? [`${labelOf(focused)}: ${shown.edges.length} linked kinds. `, el("a", { href: `#/kind/${focused}` }, `Open ${labelOf(focused)}`), " · click it again or empty space to go back."]
+      : [`The vault ${view.label}. Size is how much a kind holds; the strongest links are drawn; an amber ring is where things are happening; a dashed ring is a kind with no links to the others; shaded areas are kinds that link among themselves. Click a kind to see all of its links.`]));
   };
-  draw(null);
-  let focused = null;
+
+  const show = async (index) => {
+    const mineAsk = (asked += 1);
+    when.textContent = index >= months.length ? "now" : months[index];
+    if (index >= months.length) view = { map: whole, alone: found.alone || {}, happening: recent(activity.days, today, 30), label: "now", month: null };
+    else {
+      const month = months[index];
+      const then = await api("graph_kind_links", { until: monthEnd(month) });
+      if (mineAsk !== asked || mine !== navigation) return;
+      view = { map: kindMap(asOf(activity.months, month), then.links, labelOf, biggest), alone: then.alone || {}, happening: activity.months[month] || {}, label: `at the end of ${month}`, month };
+    }
+    draw();
+  };
+  let timer = null;
+  const stop = () => { clearInterval(timer); timer = null; play.textContent = "Play"; };
+  slider.addEventListener("input", () => { stop(); show(Number(slider.value)); });
+  play.addEventListener("click", () => {
+    if (timer) { stop(); return; }
+    play.textContent = "Pause";
+    let index = Number(slider.value) >= months.length ? 0 : Number(slider.value);
+    const step = async () => {
+      if (mine !== navigation) { stop(); return; }
+      slider.value = String(index);
+      await show(index);
+      if (index >= months.length) { stop(); return; }
+      index += 1;
+    };
+    step();
+    timer = setInterval(step, 900);
+  });
   canvas.addEventListener("click", (event) => {
     const box = canvas.getBoundingClientRect();
-    const hit = pick(map, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
+    const hit = pick({ nodes: view.map.nodes.filter((n) => positions[n.uri]) }, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
     focused = hit && hit !== focused ? hit : null;
-    draw(focused);
+    draw();
   });
+  draw();
 }
 
 async function route() {

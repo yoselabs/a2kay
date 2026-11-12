@@ -1139,26 +1139,69 @@ class GraphStore:
         return Overview(nodes, [(str(a), str(b), str(k)) for a, b, k in edges], truncated=len(rows) > limit)
 
     @_whole
-    def kind_links(self, *, visibility: Visibility) -> dict[tuple[str, str], int]:
+    def kind_links(self, *, visibility: Visibility, until: str | None = None) -> dict[tuple[str, str], int]:
         """How many bound references run from one kind to another, as ``(source kind, target kind) → count``.
 
         An inline item counts as the kind of the file it sits in. A reference with no node at its far end is no link.
-        One grouped read, for the owner's map of the vault.
+        With ``until`` ("2026-07-06") only links between entities whose own time is on or before that day count: the
+        vault as it was. One grouped read, for the owner's map of the vault.
         """
+        as_of, args = self._as_of(until, "so", "s", "to_", "t")
         rows = self._all(
-            """
+            f"""
             SELECT COALESCE(so.type, s.type), COALESCE(to_.type, t.type), count(*)
             FROM edge e
             JOIN node s ON s.uri = e.source_uri
             JOIN node t ON t.uri = e.target_uri
             LEFT JOIN node so ON so.uri = s.derived_from
             LEFT JOIN node to_ ON to_.uri = t.derived_from
-            WHERE s.sensitivity_eff <= ? AND t.sensitivity_eff <= ?
+            WHERE s.sensitivity_eff <= ? AND t.sensitivity_eff <= ?{as_of}
             GROUP BY 1, 2
-            """,
-            [visibility.ceiling, visibility.ceiling],
+            """,  # noqa: S608 — constant fragments; every value binds
+            [visibility.ceiling, visibility.ceiling, *args],
         )
         return {(str(a), str(b)): int(n) for a, b, n in rows}
+
+    @_whole
+    def kind_alone(self, *, visibility: Visibility, until: str | None = None) -> dict[str, int]:
+        """Per kind, how many file entities have no link at all, in or out (an inline item counts for its file).
+
+        Kinds with none are left out. With ``until`` only entities on or before that day are counted, against the links
+        there were by then. One grouped read, beside :meth:`kind_links`.
+        """
+        as_of, args = self._as_of(until, "so", "s", "to_", "t")
+        dated = ""
+        dated_args: list[object] = []
+        if until is not None:
+            dated = " AND substr(n.when_lo, 1, 10) <= ?"
+            dated_args = [until]
+        rows = self._all(
+            f"""
+            WITH ends AS (
+                SELECT COALESCE(s.derived_from, s.uri) AS a, COALESCE(t.derived_from, t.uri) AS b
+                FROM edge e
+                JOIN node s ON s.uri = e.source_uri
+                JOIN node t ON t.uri = e.target_uri
+                LEFT JOIN node so ON so.uri = s.derived_from
+                LEFT JOIN node to_ ON to_.uri = t.derived_from
+                WHERE s.sensitivity_eff <= ? AND t.sensitivity_eff <= ?{as_of}
+            )
+            SELECT n.type, count(*) FROM node n
+            WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ?{dated}
+              AND n.uri NOT IN (SELECT a FROM ends WHERE a <> b UNION SELECT b FROM ends WHERE a <> b)
+            GROUP BY n.type
+            """,  # noqa: S608 — constant fragments; every value binds
+            [visibility.ceiling, visibility.ceiling, *args, visibility.ceiling, *dated_args],
+        )
+        return {str(kind): int(n) for kind, n in rows}
+
+    @staticmethod
+    def _as_of(until: str | None, so: str, s: str, to: str, t: str) -> tuple[str, list[object]]:
+        """The condition that both ends of a link, each as its file, are dated on or before ``until``."""
+        if until is None:
+            return "", []
+        day = "substr(COALESCE({o}.when_lo, {n}.when_lo), 1, 10) <= ?"
+        return f" AND {day.format(o=so, n=s)} AND {day.format(o=to, n=t)}", [until, until]
 
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
         """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
@@ -2147,7 +2190,8 @@ class GraphReads(Protocol):
     ) -> list[tuple[Node, str | None, str | None]]: ...
     def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
     def activity(self, *, since: str, visibility: Visibility) -> Activity: ...
-    def kind_links(self, *, visibility: Visibility) -> dict[tuple[str, str], int]: ...
+    def kind_links(self, *, visibility: Visibility, until: str | None = None) -> dict[tuple[str, str], int]: ...
+    def kind_alone(self, *, visibility: Visibility, until: str | None = None) -> dict[str, int]: ...
     def overview(
         self, *, kinds: Sequence[str] | None, since: str | None, until: str | None, min_degree: int, limit: int, visibility: Visibility
     ) -> Overview: ...

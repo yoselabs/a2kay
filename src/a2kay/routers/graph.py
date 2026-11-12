@@ -301,15 +301,21 @@ class GraphRouter(verb.Router):
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.kind_links")
-    async def kind_links(self) -> KindLinksResult:
+    async def kind_links(self, until: str | None = None) -> KindLinksResult:
         """How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
+
+        `alone` is, per kind, how many entities have no link at all. `until` ("2026-07-06") shows the vault as it was on
+        that day: only entities of that day or before, and the links between them.
 
         Not on MCP: an agent follows links with `walk` and `find`.
         """
         visibility = base_visibility(current_call())
-        found = await to_thread_joined(lambda: self._graph.kind_links(visibility=visibility))
+        day = until or None
+        found, alone = await to_thread_joined(
+            lambda: (self._graph.kind_links(visibility=visibility, until=day), self._graph.kind_alone(visibility=visibility, until=day))
+        )
         ordered = sorted(found.items(), key=lambda item: (-item[1], item[0]))
-        return KindLinksResult(links=[KindPair(source=a, target=b, count=n) for (a, b), n in ordered])
+        return KindLinksResult(links=[KindPair(source=a, target=b, count=n) for (a, b), n in ordered], alone=alone)
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")

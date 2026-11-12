@@ -383,3 +383,13 @@ def test_overview_answers_a_walk_shaped_graph_of_the_most_linked_entities_and_is
     capped = run(graph.overview(min_degree=1, limit=1))
     assert capped.nodes == ["kay://entity/project/136"] and capped.truncated is True
     assert run(graph.overview(kinds=["person"], min_degree=1)).nodes == []
+
+
+def test_kind_links_say_how_many_entities_of_each_kind_have_no_link_and_show_the_vault_as_of_a_day(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    run(entity.create(type_="project", id_="137", title="Pier plan", body="Follows [[project/136]].\n"))
+    run(entity.create(type_="note", id_="n1", title="Stray thought", body="Nothing links here.\n"))
+    seen = run(graph.kind_links())
+    assert seen.alone == {"note": 1}
+    assert run(graph.kind_links(until="2000-01-01")).links == []  # before any of it
