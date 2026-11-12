@@ -707,6 +707,28 @@ class ActionReview(BaseModel):
     decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
 
 
+class SplitPart(BaseModel):
+    """One call of a recording being split (a2kay-ba8o.65). The first part is the original conversation, and needs
+    no ``at``; each next one starts at ``at`` (``HH:MM:SS`` into the recording) and needs a ``title``. Its own links."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    at: str | None = None
+    title: str | None = None
+    projects: list[str] | None = None
+    people: list[str] | None = None
+    companies: list[str] | None = None
+    thread: str | None = None
+
+
+class SplitResult(WriteResult):
+    """The conversations a recording became, in order: the original first. ``changed`` is false for a repeat."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
+
+    parts: list[str]
+
+
 class ActionReviewResult(WriteResult):
     """The reviewed conversation and its existing or newly created task."""
 

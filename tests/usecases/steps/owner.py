@@ -337,3 +337,11 @@ def _graph_holds_stale_key(agent: Agent, key: str, ref: str) -> None:
     graph = Path(os.environ["A2KAY_CONFIG_HOME"]) / "a2kay" / "default" / "graph.sqlite"
     with contextlib.closing(sqlite3.connect(graph)) as db, db:
         db.execute("INSERT INTO node_key (node_uri, key, fold) VALUES (?, ?, ?)", [f"kay://entity/{ref}", key, key.casefold()])
+
+
+@given(parsers.parse('the owner splits "{ref}" into parts:'))
+@when(parsers.parse('the owner splits "{ref}" into parts:'))
+def _owner_splits(agent: Agent, ref: str, docstring: str) -> None:
+    """The split verb is the owner's (CLI and API, never MCP): it takes the version the conversation reads at now."""
+    version = agent.ok("read", {"ref": ref}, actor="the owner")["meta"]["version"]
+    run_owner(agent, f"a2kay entity split --ref {ref} --version {version} --parts {shlex.quote(json.dumps(json.loads(docstring)))}")

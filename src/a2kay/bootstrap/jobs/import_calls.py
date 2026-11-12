@@ -332,7 +332,9 @@ def _refusal(exc: A2KayError) -> dict[str, str]:
 
 def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str, *, attach_new: bool) -> dict[str, Any]:
     """The outcome for a recording whose conversation is already on file."""
-    if digest in [a.sha256 for a in held.meta.attachments if a.sha256]:
+    # A record's `sha256` is the file as first filed, kept when a split cut the copy held: the whole recording is still on file.
+    filed = [r.get("sha256") for r in cast("list[dict[str, Any]]", held.fields.get("records") or [])]
+    if digest in [a.sha256 for a in held.meta.attachments if a.sha256] or digest in filed:
         return {"outcome": UNCHANGED}
     if attach_new:
         _attach_beside(ctx, held, recording, path, digest)

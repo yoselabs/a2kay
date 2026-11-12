@@ -264,6 +264,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the browser is sent to "{path}"` | implemented | the last page's `Location` header is `path` |
 | `the background {task} runs {when}` | implemented | one pass of the history push (at a time after the last commit, or after an outage of that length), the periodic sync, or one debounced file-watcher burst |
 | `the owner answers the ask "{title}" with "{answer}"` | implemented | sets `answer` on the ask with that title |
+| `the owner splits "{ref}" into parts:` + JSON | implemented | reads the conversation's version, then runs `a2kay entity split --ref … --version … --parts <JSON>` (the owner's verb, never MCP); remembers the output and exit code |
 
 ## Then: what the actor sees
 
