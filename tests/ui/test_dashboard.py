@@ -64,3 +64,13 @@ def test_a_chart_maps_a_series_into_its_box() -> None:
     chart = _js("m.line(x[0], x[1], x[2])", [0, 5, 10], 200, 100)
     assert chart["max"] == 10
     assert chart["points"] == [[0, 100], [100, 50], [200, 0]]
+
+
+def test_growth_starts_where_the_vault_does_not_at_a_lone_old_date() -> None:
+    # One entity dated 1937 must not stretch the chart over ninety empty years: months before the first holding 1% of the
+    # dated entities fold into the starting total, which stays the true running total.
+    months: dict[str, Any] = {"1937-01": {"note": 1}, "2025-01": {"note": 50}, "2025-02": {"note": 49}}
+    series = _js("m.growth(x[0])", months)
+    assert [m["month"] for m in series] == ["2025-01", "2025-02"]
+    assert [m["total"] for m in series] == [51, 100]
+    assert [m["added"] for m in series] == [50, 49]
