@@ -20,7 +20,7 @@ from mcp.types import TextContent, TextResourceContents
 
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import decider
+from tests._helpers import decider, untsv
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -63,7 +63,7 @@ class Rig:
             result = await client.call_tool(tool, args, raise_on_error=False)
         texts = [b.text for b in result.content if isinstance(b, TextContent)]
         raw = texts[0] if texts else json.dumps(result.structured_content)
-        data = result.structured_content if result.structured_content is not None else json.loads(raw)
+        data = result.structured_content if result.structured_content is not None else untsv(json.loads(raw))
         return Reply(raw=raw, data=data, error=result.is_error)
 
     def client(self, answer: str | list[str] | None = None) -> Client[Any]:

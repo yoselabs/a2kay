@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from tests._helpers import untsv
+
 #: The one `created`/`updated` stamp every node carries (C4): the migration wrote them all
 #: in one run, so system time says nothing about domain time.
 MIGRATION_STAMP = "2026-07-15T09:00:00Z"
@@ -137,7 +139,7 @@ def refs_in(raw: str) -> set[str]:
     """
     found = {f"{t}/{i}" for t, i in _URI_RE.findall(raw)}
     try:
-        data = json.loads(raw)
+        data = untsv(json.loads(raw))
     except ValueError:
         return found
     found.update(ordered_refs(data, bare_uris=True))

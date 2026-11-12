@@ -1,0 +1,48 @@
+---
+id: 0085
+title: An agent reply is sent once, and its row lists are TSV
+statement: On the agent surface a successful reply is its text alone and a find's rows are one TSV string; the CLI endpoint, owner API and spoke keep JSON.
+concerns: [mcp]
+status: accepted
+decided_by: agent
+updated: 2026-11-12
+---
+
+# 0085 — An agent reply is sent once, and its row lists are TSV
+
+## Context
+
+The owner (2026-11-11) found tool replies spending tokens on JSON syntax. A live audit (a2kay-6cwt, key bytes per reply from the live
+vault) found two causes that need no change of meaning: every successful reply crossed the wire twice, as the text block and as a
+`structured_content` copy 4-13% larger; and a row list repeated every key name on every row (`ref`, `type`, `title`, `match`, `status`).
+
+## Decision
+
+1. **A successful reply on the agent surface is the text block alone** (a2kay-6cwt.17). `structured_content` is not sent. The CLI
+   endpoint, the owner API and the internal spoke keep it: they read it. An error keeps both, because its text leaves out `retryable`
+   and cuts long details.
+2. **A row list is one TSV string** (a2kay-6cwt.9): the `items` of a `find` page, and of each question of a batch `find`'s
+   `results`, is the shelf's `page-tsv` form: a JSON envelope (`next_cursor`, `total`, …), `items` a string of a header line and one
+   row a line, and `_items_format: "tsv"`. The header is the union of the rows' keys; an empty cell is a key left out. A nested value
+   (`passages`, `related`, `fields`) stays inline JSON in its cell, and a cell holds no raw tab or newline. The `find` description says so
+   in one sentence. Only those two places change: `catalog.items` and every other reply keep their shape.
+3. **Consumers other than an agent keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
+   never sniffed from the caller; jobs over the spoke and the owner's browser read `items` as a list.
+
+## Options not taken
+
+- A new wire format of our own (plain text, no JSON envelope): the shelf already owns this one, with its escaping contract.
+- TSV for every list (`catalog.items`, `results` of a batch read, `links`): the rows there are not flat; each gets its own ticket.
+- Sending only the structured copy: a host that reads the text block (the MCP spec's back-compat rule) would lose the reply.
+
+## Consequences
+
+- A find page costs about a tenth less on flat rows and more on compact ones; nested cells save nothing.
+- A test or job that reads an agent-surface row list back uses `tests/_helpers.untsv`; the shelf's `mcp-steps` reads only the structured
+  copy, so the use-case harness has a local reader until the shelf's `result_of` falls back to the text block.
+- Not measured: tokens (bytes only), and how each host's model reads the TSV string.
+
+## History
+
+- 2026-11-12: accepted by the agent implementing a2kay-6cwt.17 and .9, for the owner to review; the owner asked for TSV on MCP only,
+  JSON on the API (2026-11-11).

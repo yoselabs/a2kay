@@ -802,14 +802,14 @@ class Retrieval:
                 *((e.target_uri, e.edge_type, "out") for e in self._graph.outgoing(uri)),
                 *((e.source_uri, e.edge_type, "in") for e in self._graph.backlinks(uri)),
             ]
-            ends[uri] = [(other, edge, way) for other, edge, way in pairs if other is not None and other != uri]
+            ends[uri] = [(other, edge, way) for other, edge, way in pairs if other is not None and other != uri and other in in_results]
         # A withheld neighbour is not named at all: a row is no place for a stub.
         linked = list({o for pairs in ends.values() for o, _, _ in pairs})
         nodes = {n.uri: n for n in self._graph.nodes_at_uris(linked, visibility=visibility)}
 
-        def rank(end: tuple[str, str, Literal["in", "out"]]) -> tuple[bool, bool, bool]:
-            other, edge, way = end
-            return (other not in in_results, edge == CONTAINED_IN and way == "in", edge in {MENTION, REFERENCES})
+        def rank(end: tuple[str, str, Literal["in", "out"]]) -> tuple[bool, bool]:
+            _, edge, way = end
+            return (edge == CONTAINED_IN and way == "in", edge in {MENTION, REFERENCES})
 
         out: dict[str, list[Neighbour]] = {}
         for uri, linked in ends.items():
@@ -818,8 +818,6 @@ class Retrieval:
             for other, edge, way in ranked:
                 node = nodes.get(other)
                 if node is None or node.derived_from is not None or node.type in _UNSEARCHED or other in seen:
-                    continue
-                if other not in in_results:
                     continue
                 seen[other] = Neighbour(ref=ref_of(other), title=node.title, type=node.type, edge=edge, dir=way)
             out[uri] = list(seen.values())[:_NEIGHBOURS]

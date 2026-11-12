@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from fastmcp import Client
 from mcp.types import TextContent
 
+from tests._helpers import untsv
 from tests.coldvault.manifest import ordered_refs
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class Answer:
         return len(self.raw.encode())
 
     def data(self) -> Any:
-        return json.loads(self.raw)
+        return untsv(json.loads(self.raw))
 
     def rows(self) -> list[str]:
         """Refs in response order, one per row (a chunk-level hit counts each time)."""
