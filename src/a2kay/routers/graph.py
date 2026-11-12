@@ -82,6 +82,7 @@ _LIST_LIMIT = 20
 #: `recent`: the default page, and the most one call returns.
 _RECENT_LIMIT = 25
 _RECENT_MAX = 200
+MAX_OVERVIEW = 500  # the owner's graph is a filtered view: never more entities than a canvas can draw
 
 # CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
 # folds these; they stay available to operators but leave the agent MCP surface.
@@ -265,6 +266,38 @@ class GraphRouter(verb.Router):
         since = (datetime.now(UTC) - timedelta(days=366)).date().isoformat()
         found = await to_thread_joined(lambda: self._graph.activity(since=since, visibility=visibility))
         return ActivityResult(kinds=found.kinds, days=found.days, months=found.months)
+
+    @verb.read(surfaces=_SPOKE)
+    @audited("graph.overview")
+    async def overview(
+        self,
+        *,
+        kinds: list[str] | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        min_degree: int = 2,
+        limit: int = 300,
+    ) -> WalkResult:
+        """The most linked entities of the vault, as the owner's graph: a filtered view, never all of it.
+
+        `kinds` keeps those kinds, `since` and `until` (days, "2026-01-31") keep what happened in between by each entity's own
+        time, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked
+        first; `truncated` says more passed. Shaped like `walk`. Not on MCP: an agent follows links with `walk` and `find`.
+        """
+        visibility = base_visibility(current_call())
+        capped = max(1, min(limit, MAX_OVERVIEW))
+        want = None if is_empty(kinds) else kinds
+        found = await to_thread_joined(
+            lambda: self._graph.overview(
+                kinds=want, since=since or None, until=until or None, min_degree=max(1, min_degree), limit=capped, visibility=visibility
+            )
+        )
+        return WalkResult(
+            nodes=[n.uri for n in found.nodes],
+            titles={n.uri: n.title for n in found.nodes},
+            edges=[WalkEdge(source_uri=a, target_uri=b, edge_type=k) for a, b, k in found.edges],
+            truncated=found.truncated,
+        )
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.kind_links")
@@ -728,6 +761,7 @@ class GraphRouter(verb.Router):
         recent,
         activity,
         kind_links,
+        overview,
     )
 
 

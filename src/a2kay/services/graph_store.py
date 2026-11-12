@@ -233,6 +233,25 @@ REFERENCES = "references"
 
 
 @dataclass(frozen=True)
+class OverviewNode:
+    """One file entity in the overview: its uri, a title to draw, and how many links it has in the whole vault."""
+
+    uri: str
+    title: str
+    degree: int
+
+
+@dataclass(frozen=True)
+class Overview:
+    """The most linked file entities that pass a filter, the ``(source, target, edge type)`` links among them, and whether
+    more passed than the cap."""
+
+    nodes: list[OverviewNode]
+    edges: list[tuple[str, str, str]]
+    truncated: bool
+
+
+@dataclass(frozen=True)
 class Activity:
     """What the vault holds and when: file entities per kind, and per kind what happened on each day and in each month
     (by each entity's own domain time, ``when_lo``). Kind-agnostic: the kinds are whatever the vault has."""
@@ -1059,6 +1078,65 @@ class GraphStore:
         ):
             months.setdefault(str(month), {})[str(kind)] = int(n)
         return Activity(kinds=kinds, days=days, months=months)
+
+    @_whole
+    def overview(
+        self,
+        *,
+        kinds: Sequence[str] | None,
+        since: str | None,
+        until: str | None,
+        min_degree: int,
+        limit: int,
+        visibility: Visibility,
+    ) -> Overview:
+        """The ``limit`` most linked file entities among those of ``kinds`` whose own time falls in ``since``..``until``
+        (days, both ends in) and that have at least ``min_degree`` links, with the links among them.
+
+        A link runs between two file entities: an inline item counts as the file it sits in, structure
+        (``contained_in``) and a reference with nothing at its far end are not links. Degree is counted over the whole
+        vault, so a filter chooses what to show and never changes how linked a thing is.
+        """
+        links = f"""
+            WITH link AS (
+                SELECT DISTINCT COALESCE(s.derived_from, s.uri) AS a, COALESCE(t.derived_from, t.uri) AS b, e.edge_type AS kind
+                FROM edge e
+                JOIN node s ON s.uri = e.source_uri
+                JOIN node t ON t.uri = e.target_uri
+                WHERE e.edge_type <> '{CONTAINED_IN}' AND s.sensitivity_eff <= ? AND t.sensitivity_eff <= ?
+            )
+        """  # noqa: S608 — a constant edge type; every value binds
+        narrow = ""
+        args: list[object] = [visibility.ceiling, visibility.ceiling, visibility.ceiling, min_degree]
+        if kinds is not None:
+            narrow += f" AND n.type IN {_JSON_LIST}"
+            args.append(_json(kinds))
+        if since is not None:
+            narrow += " AND substr(n.when_lo, 1, 10) >= ?"
+            args.append(since)
+        if until is not None:
+            narrow += " AND substr(n.when_lo, 1, 10) <= ?"
+            args.append(until)
+        rows = self._all(
+            f"""{links}
+            , deg AS (
+                SELECT u, count(*) AS d
+                FROM (SELECT a AS u FROM link WHERE a <> b UNION ALL SELECT b FROM link WHERE a <> b)
+                GROUP BY u
+            )
+            SELECT n.uri, COALESCE(NULLIF(n.title, ''), n.id), deg.d
+            FROM deg JOIN node n ON n.uri = deg.u
+            WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ? AND deg.d >= ?{narrow}
+            ORDER BY deg.d DESC, n.uri LIMIT ?
+            """,  # noqa: S608 — constant fragments; every value binds
+            [*args, limit + 1],
+        )
+        nodes = [OverviewNode(str(u), str(t), int(d)) for u, t, d in rows[:limit]]
+        edges = self._all(
+            f"{links} SELECT a, b, kind FROM link WHERE a <> b AND a IN {_JSON_LIST} AND b IN {_JSON_LIST}",  # noqa: S608
+            [visibility.ceiling, visibility.ceiling, _json(n.uri for n in nodes), _json(n.uri for n in nodes)],
+        )
+        return Overview(nodes, [(str(a), str(b), str(k)) for a, b, k in edges], truncated=len(rows) > limit)
 
     @_whole
     def kind_links(self, *, visibility: Visibility) -> dict[tuple[str, str], int]:
@@ -2070,6 +2148,9 @@ class GraphReads(Protocol):
     def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
     def activity(self, *, since: str, visibility: Visibility) -> Activity: ...
     def kind_links(self, *, visibility: Visibility) -> dict[tuple[str, str], int]: ...
+    def overview(
+        self, *, kinds: Sequence[str] | None, since: str | None, until: str | None, min_degree: int, limit: int, visibility: Visibility
+    ) -> Overview: ...
     def query_nodes(
         self,
         *,

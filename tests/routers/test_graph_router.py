@@ -365,3 +365,21 @@ def test_kind_links_count_references_between_kinds_without_naming_a_kind(tmp_pat
     run(entity.create(type_="project", id_="137", title="Pier plan", body="Follows [[project/136]].\n"))
     seen = run(graph.kind_links())
     assert [(link.source, link.target, link.count) for link in seen.links] == [("project", "project", 1)]
+
+
+def test_overview_answers_a_walk_shaped_graph_of_the_most_linked_entities_and_is_capped(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    run(entity.create(type_="project", id_="137", title="Pier plan", body="Follows [[project/136]].\n"))
+    run(entity.create(type_="project", id_="138", title="Quay plan", body="Follows [[project/136]].\n"))
+    seen = run(graph.overview(min_degree=1))
+    assert seen.nodes[0] == "kay://entity/project/136"  # the most linked first
+    assert seen.titles["kay://entity/project/136"] == "Harbour survey"
+    assert {(e.source_uri, e.target_uri) for e in seen.edges} == {
+        ("kay://entity/project/137", "kay://entity/project/136"),
+        ("kay://entity/project/138", "kay://entity/project/136"),
+    }
+    assert seen.truncated is False
+    capped = run(graph.overview(min_degree=1, limit=1))
+    assert capped.nodes == ["kay://entity/project/136"] and capped.truncated is True
+    assert run(graph.overview(kinds=["person"], min_degree=1)).nodes == []
