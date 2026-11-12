@@ -45,8 +45,8 @@ export function weeks(month) {
 const step = (month, by) => { const [y, m] = month.split("-").map(Number); return iso(Date.UTC(y, m - 1 + by, 1)).slice(0, 7); };
 
 /** A month as a grid, from the answers: `answers` as [{def, field, page}], `changes` the `graph_recent` rows, `today` a
- * date. Each cell carries its count and a count per kind; `days` holds, for a day, its rows by kind and what changed. */
-export function calendar(answers, changes, month, today) {
+ * date, `now` the moment (rows say how long ago from it). Each cell carries its count and a count per kind; `days` holds, for a day, its rows by kind and what changed. */
+export function calendar(answers, changes, month, today, now = today) {
   const days = {};
   const dayOf = (date) => (days[date] ||= { groups: new Map(), changes: [] });
   for (const { def, field, page } of answers) {
@@ -56,7 +56,7 @@ export function calendar(answers, changes, month, today) {
       if (monthOf(date) !== month) continue;
       const group = dayOf(date).groups;
       if (!group.has(def.name)) group.set(def.name, []);
-      group.get(def.name).push(row(item, `${today}`, { ref: null }));
+      group.get(def.name).push(row(item, now, { ref: null }));
     }
   }
   for (const c of changes || []) {

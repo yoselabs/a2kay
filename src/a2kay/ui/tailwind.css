@@ -77,6 +77,8 @@
   .nested dt { @apply text-xs text-slate-400; }
   .graph { @apply p-3.5; }
   .graph-canvas { @apply w-full cursor-pointer rounded-lg bg-slate-50 dark:bg-slate-950; }
+  .graph-bar { @apply flex items-start gap-3 pt-2; }
+  .graph-filters > summary { @apply cursor-pointer text-xs text-slate-500; }
   .graph-controls { @apply flex flex-wrap gap-x-3 gap-y-1 py-2 text-xs text-slate-500 dark:text-slate-400; }
   .cal { @apply grid grid-cols-7 gap-1; }
   .cal-dow { @apply px-1 text-xs font-medium text-slate-500 dark:text-slate-400; }

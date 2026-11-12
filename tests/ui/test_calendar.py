@@ -72,7 +72,7 @@ def _kinds(c: Components) -> dict[str, Any]:
     return {k["name"]: k for k in model["kinds"]}
 
 
-def _month(c: Components, month: str) -> dict[str, Any]:
+def _month(c: Components, month: str, now: str = _TODAY) -> dict[str, Any]:
     kinds = _kinds(c)
     ask = "m.queries(new Map(Object.entries(x.kinds)), x.month).map((q) => ({kind: q.kind, field: q.field, query: q.query}))"
     (asked,) = js_map("calendar.js", ask, [{"kinds": kinds, "month": month}])
@@ -84,8 +84,8 @@ def _month(c: Components, month: str) -> dict[str, Any]:
     changes = run(c.graph_router.recent(limit=200)).model_dump(mode="json", by_alias=True, exclude_none=True)["items"]
     (cal,) = js_map(
         "calendar.js",
-        "m.calendar(x.answers, x.changes, x.month, x.today)",
-        [{"answers": answers, "changes": changes, "month": month, "today": _TODAY}],
+        "m.calendar(x.answers, x.changes, x.month, x.today, x.now)",
+        [{"answers": answers, "changes": changes, "month": month, "today": _TODAY, "now": now}],
     )
     out: dict[str, Any] = cal
     return out
@@ -134,3 +134,12 @@ def test_what_was_written_that_day_is_listed_as_changed(vault: Components) -> No
     days = _month(vault, this_month)["days"]
     written = {(c["title"], c["change"]) for d in days.values() for c in d["changes"]}
     assert ("Harbor migration", "new") in written
+
+
+def test_a_time_earlier_today_reads_as_past_not_future(vault: Components) -> None:
+    """The page's clock is a moment, not a date: a call at 10:00 seen at 20:00 the same day happened hours ago."""
+    day = _month(vault, "2026-10", now="2026-10-06T20:00:00Z")["days"]["2026-10-06"]
+    (group,) = (g for g in day["groups"] if g["kind"] == "conversation")
+    said = [f["text"] for f in group["rows"][0]["facts"]]
+    assert any("ago" in t for t in said), said
+    assert not any(t.startswith("in ") for t in said), said
