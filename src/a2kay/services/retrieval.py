@@ -290,7 +290,7 @@ class Retrieval:
             if has_text:
                 from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
-                warming = "warming" if fuzzy.rerank_warming() else None
+                warming = "off" if fuzzy.SETTINGS.rerank is None else "warming" if fuzzy.rerank_warming() else None
             return found.model_copy(
                 update={"undeclared": undeclared or None, "filter": echo or None, "semantic": semantic, "rerank": warming}
             )
@@ -692,6 +692,8 @@ class Retrieval:
             exact = taken.get(owner)
             if exact is not None and exact.tier == "name":
                 continue
+            if exact is None and r.weak:
+                continue  # the reranker read it and it is noise: a text match is never dropped, only a related row
             out[owner] = exact if exact is not None else _Match(owner, "related", cids=r.cids)
             if len(out) >= fuzzy.SETTINGS.rerank_depth:
                 break

@@ -45,6 +45,10 @@ re-record baselines deliberately. Removing the hosted pipeline does not authoriz
 | [filing](filing/) | how well cold agents file fictional call, 1:1 and dictation material into a generated vault. Calls no model itself: a person or an agent runs the prompts, then `just eval-filing measure` counts; `just eval filing` alone says SKIPPED | none (compare runs) |
 | [retrieval](retrieval/) | ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query category, over a seeded, fictional, bilingual vault; `--corpus long` gives the same entities real-note-length bodies (below) | [baseline.md](retrieval/baseline.md), [baseline.json](retrieval/baseline.json), [baseline-long.json](retrieval/baseline-long.json) |
 
+### retrieval: the related floor
+
+`python -m evals.retrieval --floor` (`just eval retrieval --floor`) runs the queries with `fuzzy.SETTINGS.related_floor` off, records the main reranker's score for every `related` row, labels it true (judged grade 1+) or noise (grade 0), and prints each side's score distribution, the true, answer and noise rows each candidate floor would drop, and the pick (a2kay-ba8o.60). Set `Settings.related_floor` by it; the shipped value is provisional until that run is recorded.
+
 ### retrieval: the short and the long corpus
 
 `python -m evals.retrieval` runs the `short` corpus, the recorded baseline's: bodies of a few
