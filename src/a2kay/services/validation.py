@@ -158,6 +158,10 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "quote_not_found": "warn",
     # Only record is a doc under the observation's own research, strength above reported (a2kay-ba8o.16): advice.
     "circular_evidence": "warn",
+    # A page's stage belongs to another project (ADR 0083): the stage says where the work happened, so it is refused.
+    # A page dated outside its stage's range is advice: the range may be the one that is wrong.
+    "stage_not_of_project": "block",
+    "outside_stage_range": "info",
     # A body or text field naming a file on the writer's machine outside the vault (a2kay-ba8o.22): advice, never a refusal.
     "local_path_outside_vault": "warn",
     # The doctor's structural gap check (a2kay-g0wf.2): places to look, counted as work-down, never a refusal.

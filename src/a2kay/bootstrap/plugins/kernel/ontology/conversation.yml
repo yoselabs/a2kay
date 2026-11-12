@@ -87,6 +87,9 @@ fields:
   - name: companies
     type: set[link[org]]
     required: false
+  - name: stage
+    type: link[stage]
+    required: false
   - name: strength
     type: enum[felt < asserted < reported < documented < measured]
     required: false

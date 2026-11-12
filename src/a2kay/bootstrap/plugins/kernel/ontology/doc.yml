@@ -35,7 +35,7 @@ fields:
     type: link[doc]
     required: false
   - name: stage
-    type: string
+    type: link[stage]
     required: false
 conditions:
   - when: {status: superseded}

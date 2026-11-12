@@ -176,7 +176,7 @@ Feature: Read the vault over the server's owner API
       """
       {"plugin": "kernel", "group": "work"}
       """
-    Then the result field "catalog.items.*.name" is "list, list_item, project, research, task"
+    Then the result field "catalog.items.*.name" is "list, list_item, project, research, stage, task"
 
   Scenario: The owner's browser reads the action items of calls, done ones too, to place them in time
     Given the agent calls "create" with:

@@ -23,5 +23,5 @@ fields:
     enum: [day, month]
     default: day
   - name: stage
-    type: string
+    type: link[stage]
     required: false

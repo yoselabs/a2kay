@@ -60,5 +60,7 @@ def test_the_guard_catches_a_script_that_names_a_kind() -> None:
 def test_no_ui_script_names_an_installed_kind(tmp_path: Path) -> None:
     kinds = _installed_kinds(tmp_path)
     assert {"task", "person", "conversation", "action_item"} <= kinds
+    # `stage` is also a readiness field of /healthz (which startup stage the server waits for), not the kind (ADR 0083).
+    kinds = kinds - {"stage"}
     named = {p.name: sorted(_names(p.read_text(encoding="utf-8"), kinds)) for p in _UI.glob("*.js") if p.name not in _VENDORED}
     assert {name: kinds_ for name, kinds_ in named.items() if kinds_} == {}

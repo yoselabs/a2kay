@@ -36,6 +36,7 @@ _KERNEL_KINDS = {
     "experiment",
     "list",
     "list_item",
+    "stage",
     "task",
     "inbox",
     "journal",
