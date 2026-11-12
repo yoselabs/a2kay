@@ -25,6 +25,7 @@ from mcp.types import Implementation
 from a2kay.owner.bridge import build_proxy
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -61,8 +62,8 @@ def test_two_sessions_one_server(tmp_path: Path) -> None:
                     ca.call_tool("read", {"ref": "project/602"}),
                     cb.call_tool("read", {"ref": "project/601"}),
                 )
-                assert ra.data["ref"] == "project/602"
-                assert rb.data["ref"] == "project/601"
+                assert structured(ra)["ref"] == "project/602"
+                assert structured(rb)["ref"] == "project/601"
 
             # Each write is attributed to its own session — two distinct, non-null session ids.
             sessions = {e.session_id for e in c.audit.query(verb="entity.create")}

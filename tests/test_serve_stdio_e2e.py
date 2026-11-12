@@ -21,6 +21,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
 from a2kay.app import init_vault
+from tests._helpers import structured
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,8 +64,7 @@ def test_a2kay_serve_boots_and_serves_over_real_stdio(tmp_path: Path) -> None:
     read = out["read"]
     read_text = read.content[0].text if read.content else ""
     assert "Smoke" in read_text
-    assert isinstance(read.data, dict)
-    assert read.data["ref"] == "project/p1"
+    assert structured(read)["ref"] == "project/p1"
 
     # Invariant B holds over real stdio: a typed error is an is_error result with the
     # machine-readable envelope in structured_content, not an opaque -32000.

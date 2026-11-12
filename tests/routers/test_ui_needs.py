@@ -14,7 +14,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import decider, run
+from tests._helpers import decider, run, structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -153,7 +153,7 @@ def test_a_renderer_adds_html_to_meta_only(c: Components) -> None:
     plain = _call(c, None, "read", {"ref": "project/acme-rollout"})
     rendered = _call(c, render, "read", {"ref": "project/acme-rollout"})
     assert rendered.meta["a2kay/html"] == "<h1>Acme Rollout</h1>"
-    assert rendered.structured_content == plain.structured_content
+    assert structured(rendered) == structured(plain)
     assert rendered.content[0].text == plain.content[0].text
     assert "a2kay/html" not in (plain.meta or {})
     # A tool the renderer does not render, and a failing call, carry no HTML.

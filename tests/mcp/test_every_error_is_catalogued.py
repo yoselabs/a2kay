@@ -17,7 +17,7 @@ from fastmcp import Client
 
 from a2kay.core.uri import ref as entity_ref
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import decider, run
+from tests._helpers import decider, run, structured
 from tests._vault import init_and_build
 from tests.test_error_catalogue import CATALOGUE
 
@@ -85,7 +85,7 @@ def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
 
 async def _first_cursor(client: Client) -> str:
     page = await client.call_tool("find", {"type": "project", "limit": 1})
-    cursor = (page.structured_content or {}).get("next_cursor")
+    cursor = structured(page).get("next_cursor")
     assert cursor, "the fixture needs a second page to mint a cursor"
     return str(cursor)
 

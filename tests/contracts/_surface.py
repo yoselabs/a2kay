@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -54,7 +55,7 @@ def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
 
             async def call(name: str, args: dict[str, Any]) -> Any:
                 result = await client.call_tool(name, args)
-                return result.structured_content
+                return structured(result)
 
             created = await call("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout", "fields": {"status": "active"}})
             ref = created["ref"]

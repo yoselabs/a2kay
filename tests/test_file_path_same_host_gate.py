@@ -24,6 +24,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.serve import build_serve_server, is_same_host
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -131,7 +132,7 @@ def test_a_batch_read_takes_no_local_file_whatever_the_binding(tmp_path: Path, t
         async with Client(server) as client:
             schema = next(t.inputSchema for t in await client.list_tools() if t.name == "read")
             result = await client.call_tool("read", {"refs": [{"ref": "project/7", "attach": "survey.txt"}]}, raise_on_error=False)
-            return set(schema["properties"]), result.structured_content
+            return set(schema["properties"]), structured(result)
 
     params, reply = asyncio.run(_drive())
     assert not {"attach", "body_file"} & params

@@ -16,6 +16,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -74,9 +75,9 @@ def test_a_type_keyed_create_binds_and_reads_back(tmp_path: Path) -> None:
     async def _run() -> Any:
         async with Client(server) as client:
             created = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout"})
-            return await client.call_tool("read", {"ref": created.data["ref"]})
+            return await client.call_tool("read", {"ref": structured(created)["ref"]})
 
-    read = asyncio.run(_run()).structured_content
+    read = structured(asyncio.run(_run()))
     assert read["title"] == "Acme Rollout"
     assert read["ref"].startswith("project/")
     assert not {"type", "id"} & set(read)  # the ref says both (a2kay-rded)

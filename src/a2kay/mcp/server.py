@@ -188,7 +188,14 @@ class LeanReplyMiddleware(Middleware):
     reads (JSON, the same pruned data). Outermost, so the renderer and the ask notice see the
     reply whole; the notice's own block, after the first, is left alone. An error is left as
     the error wire built it.
+
+    ``keep_structured=False`` (the agent surface, a2kay-6cwt.17) sends a successful reply once, as that text: a
+    structured copy is the same data again, 4-13% larger, and the CLI endpoint and the owner API read it, an agent
+    does not. An error keeps both: its text leaves out ``retryable`` and cuts long details.
     """
+
+    def __init__(self, *, keep_structured: bool = True) -> None:
+        self._keep_structured = keep_structured
 
     @override
     async def on_call_tool(
@@ -198,7 +205,7 @@ class LeanReplyMiddleware(Middleware):
         if result.is_error:
             return result
         if result.structured_content is not None:
-            result.structured_content = lean(result.structured_content)
+            result.structured_content = lean(result.structured_content) if self._keep_structured else None
         first = result.content[0] if result.content else None
         if isinstance(first, TextContent):
             try:
@@ -341,7 +348,7 @@ def fastmcp_server_from_components(
         shown = tool.model_copy(update={"parameters": _open_nested(_without_null_defaults(tool.parameters))})
         _TOOL_ARGUMENTS[desc.mcp_name] = tuple(shown.parameters.get("properties", {}))
         server.add_tool(shown)
-    server.add_middleware(LeanReplyMiddleware())
+    server.add_middleware(LeanReplyMiddleware(keep_structured=False))
     server.add_middleware(UnknownToolMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))

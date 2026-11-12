@@ -16,7 +16,7 @@ from a2kay.core.field_patch import apply_patch
 from a2kay.core.schema import FieldSpec
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
-from tests._helpers import run
+from tests._helpers import run, structured
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
@@ -87,10 +87,10 @@ def test_a_null_in_extra_survives_the_mcp_wire(tmp_path: Path) -> None:
             await client.call_tool(
                 "create", {"type": "project", "body": "Notes.\n", "id": "1", "title": "Acme", "fields": {"extra": _EXTRA}}
             )
-            read: Any = (await client.call_tool("read", {"ref": "project/1"})).structured_content
+            read: Any = structured(await client.call_tool("read", {"ref": "project/1"}))
             version = read["meta"]["version"]
             await client.call_tool("update", {"ref": "project/1", "version": version, "fields": {"extra": {"source": None}}})
-            star: Any = (await client.call_tool("read", {"ref": "project/1", "section": "*"})).structured_content
+            star: Any = structured(await client.call_tool("read", {"ref": "project/1", "section": "*"}))
             return star["fields"]["extra"]
 
     assert asyncio.run(_go()) == {"rows": {"a": 1, "b": 2}}

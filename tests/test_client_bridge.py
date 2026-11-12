@@ -19,6 +19,7 @@ from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from a2kay.owner import bridge
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -52,8 +53,7 @@ def test_a_stdio_client_uses_the_server_through_the_bridge(tmp_path: Path) -> No
                 names = {t.name for t in await relayed.list_tools()}
                 assert {"read", "create", "find"} <= names
                 read = await relayed.call_tool("read", {"ref": "project/701"})
-                assert isinstance(read.data, dict)
-                assert (read.data["ref"], read.data["title"]) == ("project/701", "Relayed")
+                assert (structured(read)["ref"], structured(read)["title"]) == ("project/701", "Relayed")
 
     asyncio.run(scenario())
     c.close()
