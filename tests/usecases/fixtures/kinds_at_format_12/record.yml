@@ -1,0 +1,23 @@
+name: record
+storage: inline
+key: file
+when_to_use: >-
+  One file of a conversation: its recording, transcript, notes, chat export or mails. A stored one
+  is the conversation's attachment named `file`; a recording not kept is `stored: false`.
+fields:
+  - name: file
+    type: string
+    required: true
+  - name: kind
+    type: string
+    required: true
+    enum: [audio, transcript, notes, chat, email]
+  - name: stored
+    type: bool
+    required: false
+  - name: produced_by
+    type: string
+    required: false
+  - name: produced_at
+    type: datetime
+    required: false

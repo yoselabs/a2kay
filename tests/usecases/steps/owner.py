@@ -202,6 +202,47 @@ def _owner_puts(agent: Agent, path: str, place: str, docstring: str = "") -> Non
         agent.extra.setdefault("hand edits", []).append(path)
 
 
+@given(parsers.parse('the owner runs "{command}" with the version of "{ref}"'))
+@when(parsers.parse('the owner runs "{command}" with the version of "{ref}"'))
+def _owner_runs_with_version(agent: Agent, command: str, ref: str) -> None:
+    """Read `ref` at the CLI, then run `command` with its ``{version}`` filled in (the verbs that need one: split, update)."""
+    run_owner(agent, f"a2kay entity read --ref {ref}")
+    assert agent.output is not None
+    out, _err, code = agent.output
+    assert code == 0, f"cannot read {ref}: {out}"
+    version = json.loads(out)["meta"]["version"]
+    run_owner(agent, command.replace("{version}", version))
+
+
+@given(parsers.parse('the owner files the call "{call_id}" lasting {seconds:d} seconds with the transcript:'))
+def _owner_files_call(agent: Agent, call_id: str, seconds: int, docstring: str) -> None:
+    """A call conversation with its transcript attached, made through the CLI's `entity create`."""
+    fields = {"started_at": _started_at(call_id), "medium": "call", "duration_sec": seconds}
+    run_owner(
+        agent,
+        "a2kay entity create --type conversation --title Call --id "
+        f"{call_id} --fields {shlex.quote(json.dumps(fields))} --body Minutes. --transcript {shlex.quote(docstring)}",
+    )
+    assert agent.output is not None
+    assert agent.output[2] == 0, agent.output
+
+
+def _started_at(call_id: str) -> str:
+    """``2026-10-06_10-00-00Z`` as the instant ``2026-10-06T10:00:00Z``."""
+    day, clock = call_id.split("_")
+    return f"{day}T{clock.replace('-', ':')}"
+
+
+_KIND_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "kinds_at_format_12"
+
+
+@given(parsers.parse('the vault holds ".a2kay/ontology/{name}.yml" as a2kay shipped it at format 12'))
+def _vault_holds_old_kind(agent: Agent, name: str) -> None:
+    """The kind file as it stood when format 12 was current (a vault migrated then holds this copy), written over the vault's."""
+    target = place_path(agent, "vault", f".a2kay/ontology/{name}.yml")
+    target.write_text((_KIND_FIXTURES / f"{name}.yml").read_text(encoding="utf-8"), encoding="utf-8")
+
+
 _LFS_POINTER = "version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {size}\n"
 
 

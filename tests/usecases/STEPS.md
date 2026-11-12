@@ -220,6 +220,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the search index is rebuilt from the vault` | implemented | the index's own `build` over the vault, as a first start or a repair does |
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
+| `the vault holds ".a2kay/ontology/{name}.yml" as a2kay shipped it at format 12` | implemented | overwrites the vault's kind file with the copy a vault migrated at format 12 held (`tests/usecases/fixtures/kinds_at_format_12/`: conversation, record, ask) |
+| `the owner runs "{command}" with the version of "{ref}"` | implemented | reads `ref` at the CLI, then runs `command` with `{version}` replaced by the version it read (split and update need one); remembers output and exit code |
+| `the owner files the call "{id}" lasting {n:d} seconds with the transcript:` + docstring | implemented | `a2kay entity create` of a call conversation started at the instant its id spells, with the docstring as its transcript attachment |
 | `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
 | `the owner sets "{name}" to "{value}" in the environment` | implemented | sets an environment variable for the rest of the scenario: the owner's commands and a server they start see it |
 | `the lock pins "{dist}" at "{version}"` | implemented | writes a `uv.lock` pinning that one dist (`the installed version` for what is installed) and points `A2KAY_LOCK_FILE` at it, so `doctor` compares the environment against it |

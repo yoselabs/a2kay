@@ -174,11 +174,16 @@ Feature: Migrate an older vault
       ---
       The harbor master's tide log.
       """
-    When the owner runs "a2kay migrate"
+    And the owner puts the file "answers.yml" in the vault containing:
+      """
+      kind-copy:observation: keep
+      kind-copy:org: keep
+      """
+    When the owner runs "a2kay migrate --answers answers.yml"
     Then the exit code is "0"
     And the output contains "kernel kinds renamed (ADR 0053): signal -> observation, company -> org"
     And the output contains "moved 2 folder(s)"
-    And the output contains "vault format 1 -> 12"
+    And the output contains "vault format 1 -> 13"
     And the vault holds ".a2kay/ontology/observation.yml"
     And the vault holds ".a2kay/ontology/org.yml"
     And the vault holds no ".a2kay/ontology/signal.yml"
@@ -245,7 +250,7 @@ Feature: Migrate an older vault
     And the output contains "1 nature(s) rewritten to the method"
     And the output contains "1 attributed_to wrapped in a list"
     And the output contains "1 observation(s) name no source (derived_from)"
-    And the output contains "vault format 3 -> 12"
+    And the output contains "vault format 3 -> 13"
     And the vault holds no "Projects/harbor/observations/cranes-ready-friday.md"
     And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature: said"
     And the vault file "Projects/harbor/observations/2026/09/cranes-ready-friday.md" contains "nature_was: assertion"
@@ -324,13 +329,17 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate --dry-run"
     Then the output contains "would write Conversations/2026/10/2026-10-06_10-00-00Z.md"
     And the vault holds "Calls/2026/10/2026-10-06_10-00-00Z.md"
-    When the owner runs "a2kay migrate"
+    Given the owner puts the file "answers.yml" in the vault containing:
+      """
+      kind-copy:conversation: keep
+      """
+    When the owner runs "a2kay migrate --answers answers.yml"
     Then the exit code is "0"
     And the output contains "the kind call is conversation now: ontology/call.yml -> conversation.yml"
     And the output contains "moved 1 folder(s) holding 2 file(s) to Conversations/"
     And the output contains "1 conversation(s) retyped, 1 recorded_at renamed started_at, 1 file(s) with links updated"
     And the output contains "looks like a conversation: Docs/re-gauge-quote.md"
-    And the output contains "vault format 5 -> 12"
+    And the output contains "vault format 5 -> 13"
     And the vault holds no ".a2kay/ontology/call.yml"
     And the vault file ".a2kay/ontology/conversation.yml" contains "Conversations/{yyyy}/{mm}/{id}.md"
     And the vault file ".a2kay/ontology/conversation.yml" contains "name: medium"
@@ -978,7 +987,7 @@ Feature: Migrate an older vault
     Then the exit code is "0"
     And the output contains "2 transcript(s) moved out of the body"
     And the output contains "1 body region(s) became projection files"
-    And the output contains "vault format 2 -> 12"
+    And the output contains "vault format 2 -> 13"
     And the vault holds "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.transcript.md" contains "the cranes are ready"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "The harbor ships on Friday."
@@ -1011,12 +1020,12 @@ Feature: Migrate an older vault
     Then the exit code is "1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate --dry-run"
-    Then the output contains "vault format not recorded -> 12"
+    Then the output contains "vault format not recorded -> 13"
     And the output contains "would write .a2kay/vault-format.yml"
     And the vault holds no ".a2kay/vault-format.yml"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 12"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 13"
     When the owner runs "a2kay migrate"
     Then the output does not contain "vault format"
     When the owner runs "a2kay doctor"
@@ -1034,8 +1043,8 @@ Feature: Migrate an older vault
     And the output contains "in format 1"
     And the output contains "run `a2kay migrate`"
     When the owner runs "a2kay migrate"
-    Then the output contains "vault format 1 -> 12"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 12"
+    Then the output contains "vault format 1 -> 13"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 13"
 
   @spec:vault-format
   Scenario: A vault in a newer format is refused by every verb, by status and by migrate, and left as it is
@@ -1046,7 +1055,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay doctor"
     Then the exit code is "1"
-    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 12 - update a2kay and restart"
+    And the output contains "in format 99, written by a newer a2kay; this a2kay reads up to 13 - update a2kay and restart"
     When the owner runs "a2kay admin health"
     Then the exit code is "1"
     And the output contains "update a2kay and restart"
@@ -1056,7 +1065,7 @@ Feature: Migrate an older vault
     And the output contains "a2kay: refused: "
     When the owner runs "a2kay status"
     Then the exit code is "1"
-    And the output contains "vault format 99, this a2kay reads 12"
+    And the output contains "vault format 99, this a2kay reads 13"
     And the output contains "update a2kay and restart"
     When the owner runs "a2kay migrate"
     Then the exit code is "1"
@@ -1109,7 +1118,7 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the output contains "stamped source_lost on 2 judgement(s): 1 decision(s), 1 question(s)"
-    And the output contains "vault format 6 -> 12"
+    And the output contains "vault format 6 -> 13"
     And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "# kept comment"
     And the vault file "Projects/harbor/decisions/0001-use-oak.md" contains "predates provenance fields (format 7)"
     And the vault file "Projects/harbor/questions/1-which-oak.md" contains "predates provenance fields (format 7)"
@@ -1192,7 +1201,7 @@ Feature: Migrate an older vault
       """
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "vault format 7 -> 12"
+    And the output contains "vault format 7 -> 13"
     And the output contains "conversation/2026-10-06_10-00-00Z: owner taken from the sentence"
     And the output contains "conversation/2026-10-06_10-00-00Z: owner not named"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "- [ ] (others — Ana Ortiz) book the pilot boat"
@@ -1343,7 +1352,7 @@ Feature: Migrate an older vault
     And the vault's files and commit are as they were noted
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "vault format 8 -> 12"
+    And the output contains "vault format 8 -> 13"
     And the output contains "<report>"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" <has> "person: '[[person/robin-vale]]'"
     Given the vault's files and commit are noted
@@ -1823,3 +1832,133 @@ Feature: Migrate an older vault
     And the output contains "tundra: 1 research(es) now name it"
     And the output contains "research: 3 link(s) across 3 project(s)"
     And the output contains "would change Researches/winds/README.md"
+
+  @bug:a2kay-ba8o.70 @spec:vault-format
+  Scenario Outline: A vault copy of a kernel kind that is any version a2kay shipped is brought up to the current one, whatever the ledger says
+    Given the owner runs "a2kay init"
+    And the vault holds ".a2kay/ontology/<kind>.yml" as a2kay shipped it at format 12
+    And the vault file ".a2kay/shipped-kinds.yml" is deleted
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 12
+      """
+    And the owner runs "git init -q"
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the exit code is "0"
+    And the output contains "would change .a2kay/ontology/<kind>.yml"
+    And the vault file ".a2kay/ontology/<kind>.yml" does not contain "<declared>"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output contains "refreshed ontology/<kind>.yml"
+    And the output contains "vault format 12 -> 13"
+    And the vault file ".a2kay/ontology/<kind>.yml" contains "<declared>"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault's files and commit are as they were noted
+
+    Examples:
+      | kind         | declared       |
+      | conversation | split_decision |
+      | record       | from_sec       |
+      | ask          | queue:         |
+
+  @bug:a2kay-ba8o.70 @spec:vault-format
+  Scenario: A kind copy the owner edited and that lacks a declaration is asked about, kept on keep, replaced on refresh
+    Given the owner runs "a2kay init"
+    And the vault holds ".a2kay/ontology/conversation.yml" as a2kay shipped it at format 12
+    And the owner puts the file ".a2kay/ontology/conversation.yml" in the vault containing:
+      """
+      name: conversation
+      root_pattern: "Conversations/{id}/README.md"
+      file_pattern: "Conversations/{id}/README.md"
+      shape: leaf
+      body: expected
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 12
+      """
+    And the owner runs "git init -q"
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "3"
+    And the output contains "id: kind-copy:conversation"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 12"
+    Given the owner puts the file "answers.yml" in the vault containing:
+      """
+      kind-copy:conversation: refresh
+      """
+    When the owner runs "a2kay migrate --answers answers.yml --allow-dirty"
+    Then the exit code is "0"
+    And the vault file ".a2kay/ontology/conversation.yml" contains "split_decision"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 13"
+
+  @bug:a2kay-ba8o.70 @spec:vault-format
+  Scenario: A conversation kind the owner edited and keeps is left as it is and not asked about again
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/conversation.yml" in the vault containing:
+      """
+      name: conversation
+      root_pattern: "Conversations/{id}/README.md"
+      file_pattern: "Conversations/{id}/README.md"
+      shape: leaf
+      body: expected
+      fields:
+        - name: title
+          type: string
+          required: true
+      """
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 12
+      """
+    And the owner runs "git init -q"
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    And the owner puts the file "answers.yml" in the vault containing:
+      """
+      kind-copy:conversation: keep
+      """
+    When the owner runs "a2kay migrate --answers answers.yml --allow-dirty"
+    Then the exit code is "0"
+    And the vault file ".a2kay/ontology/conversation.yml" does not contain "split_decision"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the output does not contain "kind-copy"
+
+  @bug:a2kay-ba8o.70 @spec:vault-format
+  Scenario Outline: A vault migrated from the stale conversation kind takes <verb>, and one still holding it is refused
+    Given the owner runs "a2kay init"
+    And the vault holds ".a2kay/ontology/conversation.yml" as a2kay shipped it at format 12
+    And the vault file ".a2kay/shipped-kinds.yml" is deleted
+    And the owner files the call "2026-10-06_10-00-00Z" lasting 4000 seconds with the transcript:
+      """
+      [00:04] me: I will send the tide report.
+      [58:32] S1: The crane review starts now.
+      """
+    When the owner runs "<command>" with the version of "conversation/2026-10-06_10-00-00Z"
+    Then the exit code is "2"
+    And the output contains "undeclared_field:split_decision"
+    Given the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 12
+      """
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output contains "would change .a2kay/ontology/conversation.yml"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    When the owner runs "<command>" with the version of "conversation/2026-10-06_10-00-00Z"
+    Then the exit code is "0"
+
+    Examples:
+      | verb                    | command                                                                                                                                         |
+      | a split to validate     | a2kay entity split --ref conversation/2026-10-06_10-00-00Z --version {version} --validate-only --parts '[{"title": "A"}, {"at": "00:58:32", "title": "B"}]' |
+      | the one_call answer     | a2kay entity update --ref conversation/2026-10-06_10-00-00Z --version {version} --fields '{"split_decision": "one_call"}'                     |
