@@ -5,7 +5,7 @@ statement: Each job needs an explicit machine-local UTC-day completion-attempt l
 concerns: [job-runtime, llm-adapter]
 status: accepted
 decided_by: owner
-updated: 2026-11-12
+updated: 2026-11-13
 ---
 
 # 0078 — Model jobs reserve each daily attempt before calling
@@ -38,6 +38,11 @@ The owner approved an explicit daily attempt limit with default zero for future 
   Supported provider names come from anyllm. Typed diagnostics and tracebacks stay in machine-local run
   history. Acknowledgement changes no configuration, trust, budget or pending work. A successful completion
   resolves only earlier failure asks the run did not raise again.
+- `a2kay admin run_job --max-model-calls N` lets that one run by hand make up to N model calls,
+  whatever the day's ceiling: for development and one-off runs, without editing the registry.
+  Its calls are charged to the same day. It is bounded, never a bare force: a run under
+  development is the one most likely to loop. Scheduled and event runs never get it, and a
+  server started with the variable set does not pass it on.
 - The scheduler does not start a model job its limit refused on the current UTC day, by schedule or by
   event: it could only be refused again. A new UTC day or a raised limit lifts this.
   A cheap successful provider factory check can resolve an earlier setup error without a paid probe.
@@ -58,3 +63,5 @@ The owner approved an explicit daily attempt limit with default zero for future 
 - 2026-11-12: a2kay-ypd8. A refused write-call-minutes ran every minute (775 runs on 2026-11-11), and
   each run's rewritten ask woke match-evidence and project-attachment. Unchanged repeats no longer
   write; a refused job waits for the next UTC day.
+- 2026-11-13: a2kay-zog5. The owner asked to run past the ceiling for development; a bounded per-run
+  `--max-model-calls` instead of an unbounded force flag.

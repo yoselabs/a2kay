@@ -24,6 +24,7 @@ from any_proc.run import ArgsError, Limits, call
 from a2kay.core.typed_errors import JobInvalidError, TrustRequiredError
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import JobRecord, discover_all, missing_kinds
+from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:
@@ -190,6 +191,7 @@ def run_job(
 
 def _child_env(layout: VaultLayout, env_overrides: dict[str, str] | None) -> dict[str, str]:
     env = dict(os.environ)
+    env.pop(MAX_MODEL_CALLS_ENV, None)  # only a run by hand sets it, never the server's environment for every run
     env["A2KAY_INSTANCE"] = layout.instance
     env["A2KAY_VAULT"] = str(layout.vault_root)
     env["A2KAY_CONFIG"] = str(layout.config_root)

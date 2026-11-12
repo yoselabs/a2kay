@@ -92,6 +92,45 @@ Feature: Run a job on demand and see its outcome
       | the vault is served with its job runtime         | 0             | success      |
       | the vault is served with its job runtime         | 1             | failed       |
 
+  @subprocess @net @spec:llm-adapter
+  Scenario Outline: A run by hand may make more model calls than the daily ceiling, bounded and still counted
+    Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
+      def run(ctx):
+          made = 0
+          for _ in range(3):
+              try:
+                  ctx.llm.complete("Summarize a fictional harbor meeting.")
+              except Exception:
+                  break
+              made += 1
+          return made
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "A fictional summary."}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And <runtime>
+    When the owner runs "a2kay admin run_job --name model-probe --max-model-calls 2"
+    Then the last run of "model-probe" field "result" is "2"
+    When the owner runs "a2kay admin run_job --name model-probe"
+    Then the last run of "model-probe" field "result" is "0"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 2, "exhausted": 1}}}
+      """
+
+    Examples:
+      | runtime                                  |
+      | the owner runs "a2kay admin trust_vault" |
+      | the vault is served with its job runtime |
+
   Scenario: Running a job in an untrusted vault is refused with the fix
     When the owner runs "a2kay admin run_job --name tally"
     Then the exit code is "77"

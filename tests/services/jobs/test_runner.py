@@ -9,6 +9,8 @@ import pytest
 from a2kay.core.typed_errors import TrustRequiredError
 from a2kay.services.jobs import run_job
 from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
+from a2kay.services.jobs.runner import _child_env
 from a2kay.services.jobs.trust import TrustStore
 from tests._helpers import write_job
 from tests._vault import init_plugin_vault
@@ -90,3 +92,11 @@ def test_raising_job_reports_failure(tmp_path: Path) -> None:
     result = run_job(layout, "boom")
     assert result.status == "failed"
     assert "kaboom" in (result.error or "")
+
+
+def test_a_run_never_inherits_a_model_call_bound_from_the_servers_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only `admin run_job --max-model-calls` sets the bound, for that child; a server started with it set must not pass it to every run."""
+    monkeypatch.setenv(MAX_MODEL_CALLS_ENV, "500")
+    layout = _layout(tmp_path)
+    assert MAX_MODEL_CALLS_ENV not in _child_env(layout, None)
+    assert _child_env(layout, {MAX_MODEL_CALLS_ENV: "2"})[MAX_MODEL_CALLS_ENV] == "2"

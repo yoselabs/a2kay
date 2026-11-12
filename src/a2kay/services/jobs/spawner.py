@@ -42,7 +42,9 @@ class JobSpawner:
         self._leases = leases
         self._registered = registered
 
-    def run(self, name: str, *, spoke_url: str, args: dict[str, Any] | None = None) -> JobRunResult:
+    def run(
+        self, name: str, *, spoke_url: str, args: dict[str, Any] | None = None, env_overrides: dict[str, str] | None = None
+    ) -> JobRunResult:
         """Run job ``name`` looped back over the spoke at ``spoke_url``.
 
         Refuses untrusted vaults before minting or spawning. Optional ``args`` are
@@ -59,7 +61,7 @@ class JobSpawner:
         try:
             env = _child_env(
                 self._layout,
-                {SPOKE_URL_ENV: spoke_url, SPOKE_TOKEN_ENV: token},
+                {**(env_overrides or {}), SPOKE_URL_ENV: spoke_url, SPOKE_TOKEN_ENV: token},
             )
             return execute_job_subprocess(record, name, env, args=args)
         finally:

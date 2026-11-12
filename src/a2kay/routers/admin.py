@@ -42,6 +42,7 @@ from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
+from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
 from a2kay.services.jobs.runner import resolve_trusted_record
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
@@ -492,18 +493,24 @@ class AdminRouter(verb.Router):
 
     @verb.write(surfaces=_CLI)
     @audited("admin.run_job")
-    async def run_job(self, *, name: str, args: dict[str, Any] | None = None) -> JobRunReport:
+    async def run_job(self, *, name: str, args: dict[str, Any] | None = None, max_model_calls: int | None = None) -> JobRunReport:
         """Run a trusted job by name (refused if the vault is untrusted).
 
         ``args`` is an optional JSON object handed to the job over stdin (a job
         must declare ``run(ctx, args)`` to receive it); it is validated + size-
         capped by the service before the subprocess is spawned. CLI-only (D-4).
+        ``max_model_calls`` lets this one run make up to that many model calls whatever
+        the day's ceiling; each is still charged to the day (ADR 0078).
         """
+        if max_model_calls is not None and (isinstance(max_model_calls, bool) or max_model_calls < 1):
+            msg = "max_model_calls must be a positive integer"
+            raise InvalidArgumentError(msg, hint="pass --max-model-calls N with N of 1 or more", details={"argument": "max_model_calls"})
+        env = {MAX_MODEL_CALLS_ENV: str(max_model_calls)} if max_model_calls is not None else None
         registered = self._ontology.names()
         if self.job_spoke is None or self._leases is None:
-            r = run_job_svc(self._layout, name, args=args, registered=registered)
+            r = run_job_svc(self._layout, name, args=args, env_overrides=env, registered=registered)
         else:
-            r = await self._run_job_looped_back(self.job_spoke, self._leases, name, args=args, registered=registered)
+            r = await self._run_job_looped_back(self.job_spoke, self._leases, name, args=args, env=env, registered=registered)
         return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
 
     async def _run_job_looped_back(
@@ -513,6 +520,7 @@ class AdminRouter(verb.Router):
         name: str,
         *,
         args: dict[str, Any] | None,
+        env: dict[str, str] | None,
         registered: Sequence[str],
     ) -> JobRunResult:
         """Run ``name`` through this process's spoke, off the loop the spoke answers on."""
@@ -520,7 +528,7 @@ class AdminRouter(verb.Router):
         spawner = JobSpawner(self._layout, leases, registered=lambda: registered)
         async with job_spoke() as url:
             started = datetime.now(UTC)
-            r = await asyncio.to_thread(spawner.run, name, spoke_url=url, args=args)
+            r = await asyncio.to_thread(spawner.run, name, spoke_url=url, args=args, env_overrides=env)
             finished = datetime.now(UTC)
         with RunHistoryStore.open(self._layout.runs_db) as history:
             history.record(r, started_at=started, finished_at=finished)

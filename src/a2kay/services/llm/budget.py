@@ -185,16 +185,29 @@ class ModelAttempts:
 class BudgetedLLM:
     """The same job-facing adapter, with a reservation before every completion."""
 
-    def __init__(self, inner: LLMAdapter, *, job: str, limit: int, attempts: ModelAttempts) -> None:
+    def __init__(self, inner: LLMAdapter, *, job: str, limit: int, attempts: ModelAttempts, run_cap: int | None = None) -> None:
         self._inner, self.job, self.limit, self.attempts = inner, job, limit, attempts
         self.name = inner.name
         self.completed = False
+        # An owner's by-hand bound for this run, in place of the day's ceiling (MAX_MODEL_CALLS_ENV).
+        self.run_cap, self.calls = run_cap, 0
 
     def available(self) -> bool:
         return self._inner.available()
 
     def complete(self, prompt: str, *, model: str | None = None) -> str:
-        attempt = self.attempts.reserve(self.job, self.limit)
+        if self.run_cap is None:
+            attempt = self.attempts.reserve(self.job, self.limit)
+        elif self.calls < self.run_cap:
+            attempt = self.attempts.reserve(self.job, self.attempts.used(self.job) + 1)
+        else:
+            msg = f"this run's model call bound is spent for {self.job}"
+            raise ModelBudgetExceededError(
+                msg,
+                hint=f"the run was started with --max-model-calls {self.run_cap}; run it again with a higher bound",
+                details={"job": self.job, "max_model_calls": self.run_cap},
+            )
+        self.calls += 1
         try:
             result = self._inner.complete(prompt, model=model)
         except BaseException:

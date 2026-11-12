@@ -26,7 +26,7 @@ from any_proc.run import emit, read_args
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
-from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
+from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.llm.budget import BudgetedLLM
 
 if TYPE_CHECKING:
@@ -78,7 +78,9 @@ def _resolve_llm(layout: VaultLayout, needs: list[str], job: str) -> LLMAdapter 
     from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts, daily_limit  # noqa: PLC0415
 
     limit = daily_limit(layout.registry_path, job)
-    return BudgetedLLM(select_provider(layout.registry_path), job=job, limit=limit, attempts=ModelAttempts(layout.runs_db))
+    raw = os.environ.get(MAX_MODEL_CALLS_ENV)
+    run_cap = int(raw) if raw else None  # the router validated it; absent means the day's ceiling
+    return BudgetedLLM(select_provider(layout.registry_path), job=job, limit=limit, attempts=ModelAttempts(layout.runs_db), run_cap=run_cap)
 
 
 def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
