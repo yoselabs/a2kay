@@ -1,5 +1,11 @@
 """Write reviewable minutes for pending calls; never file commitments or replace authored minutes.
 
+A recording that holds several calls is not summarised as one: the model may say so and suggest cut points, and the job
+files an ask about the conversation (``asked_by: write-call-minutes:split``, options ``one_call`` / ``split``) instead of
+minutes. A conversation with such an ask, open or answered ``split``, gets no minutes (the split itself is a later verb).
+The next run applies answers first: ``one_call`` records ``split_decision: one_call`` on the conversation (so the model is
+not asked to judge it again, and a deleted ask can never be asked again), deletes the ask and writes the minutes.
+
 Conversation identity and attached source bytes survive every attempt. Successful writes clear
 the pending marker with the read version. Failed validation and budget refusals leave it pending.
 The ordered sweep is the backstop for missed creation events; source revisions never mark a
@@ -16,7 +22,7 @@ from any_markdown import Markdown
 
 from a2kay.core.action_items import parse_section
 from a2kay.core.sections import section
-from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, NotFoundError, VersionConflictError
 from a2kay.services.content_checks import path_links
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
@@ -50,7 +56,20 @@ no intro, no heading note, nothing else in that section. Other empty sections al
 Return only the four sections.
 Preserve uncertainty and distinguish calendar plans from what was said.
 Use plain names, not wikilinks or links to knowledge-base files.
-Source evidence follows as JSON:\n"""
+"""
+_SPLIT_TAG = "SEVERAL CALLS"
+# Offered only while the owner has not said the recording is one call (`split_decision`).
+_SPLIT_INSTRUCTIONS = f"""If the transcript clearly holds several separate calls (a second call began without the first
+ending: other people, another subject), write no minutes. Return only the line {_SPLIT_TAG}, then a JSON list of the parts
+in order, each {{"at": "HH:MM:SS", "topic": "a few words"}}: `at` is where the part starts in the transcript.
+"""
+_EVIDENCE = "Source evidence follows as JSON:\n"
+#: Who asks the split question, and what the owner may answer.
+SPLIT_ASKER = "write-call-minutes:split"
+ONE_CALL = "one_call"
+SPLIT = "split"
+# Open split questions at once: each is a file and a commit (match_evidence caps its own at the same number).
+_MAX_OPEN_SPLITS = 25
 
 
 def _pending(ctx: JobCtx) -> list[str]:
@@ -84,9 +103,15 @@ def _prompt(ctx: JobCtx, held: EntityRead) -> str:
     if not transcripts:
         msg = "pending call has no transcript attachment"
         raise InvalidArgumentError(msg)
-    prompt = _INSTRUCTIONS + json.dumps(
-        {"title": held.title, "notes": held.body, "speakers": held.fields.get("speakers", []), "transcripts": transcripts},
-        ensure_ascii=False,
+    judge = "" if held.fields.get("split_decision") == ONE_CALL else _SPLIT_INSTRUCTIONS
+    prompt = (
+        _INSTRUCTIONS
+        + judge
+        + _EVIDENCE
+        + json.dumps(
+            {"title": held.title, "notes": held.body, "speakers": held.fields.get("speakers", []), "transcripts": transcripts},
+            ensure_ascii=False,
+        )
     )
     if len(prompt.encode()) > _PROMPT_BYTES:
         msg = "call exceeds the minutes prompt bound; left pending without truncating evidence"
@@ -110,29 +135,119 @@ def _draft(text: str) -> str:
     return text.strip() + "\n"
 
 
-def _write(ctx: JobCtx, ref: str) -> bool:
+def _verdict(text: str) -> list[dict[str, str]] | None:
+    """The model's cut points when it says the recording holds several calls, else ``None``."""
+    head, _, rest = text.strip().partition("\n")
+    if head.strip().rstrip(":").casefold() != _SPLIT_TAG.casefold():
+        return None
+    try:
+        parts = json.loads(rest)
+    except ValueError:
+        parts = None
+    if (
+        not isinstance(parts, list)
+        or len(parts) < 2
+        or not all(isinstance(p, dict) and isinstance(p.get("at"), str) and isinstance(p.get("topic"), str) for p in parts)
+    ):
+        msg = f"the model said {_SPLIT_TAG} without a list of at least two parts, each with an at and a topic"
+        raise InvalidArgumentError(msg)
+    return [{"at": p["at"], "topic": p["topic"]} for p in parts]
+
+
+def _split_asks(ctx: JobCtx) -> list[EntityRead]:
+    """Every split question, open, answered or not, with the conversation it is about."""
+    rows: list[EntityRead] = []
+    cursor: str | None = None
+    while True:
+        page = ctx.graph.query(type_="ask", where={"asked_by": SPLIT_ASKER}, limit=200, cursor=cursor)
+        rows.extend(ctx.read(ref=r.ref) for r in page.items)
+        cursor = page.next_cursor
+        if not cursor:
+            return rows
+
+
+def _about(ask: EntityRead) -> str | None:
+    about = [a["ref"] if isinstance(a, dict) else a for a in ask.fields.get("about") or []]
+    return about[0] if about else None
+
+
+def _apply_answers(ctx: JobCtx) -> list[EntityRead]:
+    """Apply the owner's answers; return the split questions that remain (they still block their conversation).
+
+    ``one_call``: record it on the conversation, then delete the ask (in that order, so a stop between them
+    leaves an answered ask that the next run applies again). ``split`` stays: the call is blocked until it is split.
+    """
+    remaining: list[EntityRead] = []
+    for ask in _split_asks(ctx):
+        if ask.fields.get("answer") != ONE_CALL:
+            remaining.append(ask)
+            continue
+        target = _about(ask)
+        try:
+            if target is not None:
+                held = ctx.read(ref=target)
+                if held.fields.get("split_decision") != ONE_CALL:
+                    ctx.update(ref=target, version=held.meta.version, fields={"split_decision": ONE_CALL})
+        except NotFoundError:
+            pass  # the conversation is gone: nothing to record
+        try:
+            ctx.delete(ref=ask.ref, version=ask.meta.version)
+        except (NotFoundError, VersionConflictError):
+            continue
+    return remaining
+
+
+def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]]) -> str:
+    topics = "; ".join(f"{p['at']} {p['topic']}" for p in parts)
+    fields: dict[str, Any] = {
+        "asked_by": SPLIT_ASKER,
+        "options": [ONE_CALL, SPLIT],
+        "about": [held.ref],
+        "payload": {"parts": parts},
+    }
+    if held.fields.get("started_at"):
+        fields["on"] = held.fields["started_at"]
+    title = f"Is “{held.title}” one call or {len(parts)}? Suggested parts: {topics}"[:300]
+    body = "The recording may hold several calls. Answer `one_call` to write its minutes as they are, or `split` to cut it.\n\n" + "".join(
+        f"- {p['at']} {p['topic']}\n" for p in parts
+    )
+    return ctx.create(type_="ask", title=title, fields=fields, body=body).ref
+
+
+def _write(ctx: JobCtx, ref: str, room: int) -> str:
+    """One conversation's outcome: ``written``, ``unchanged``, ``asked`` (a split question filed) or ``deferred`` (no room for one)."""
     held = ctx.read(ref=ref, section="*")
     if held.fields.get("minutes") != "pending":
-        return False
+        return "unchanged"
     if held.fields.get("actions_reviewed") or any(s.heading.casefold() in _HEADINGS for s in Markdown(held.body).sections):
         msg = "call already has authored minutes or review decisions; owner review needed"
         raise InvalidArgumentError(msg)
     prompt = _prompt(ctx, held)
-    draft = _draft(ctx.llm.complete(prompt))
+    text = ctx.llm.complete(prompt)
+    parts = None if held.fields.get("split_decision") == ONE_CALL else _verdict(text)
+    if parts is not None:
+        if room <= 0:
+            return "deferred"
+        _file_split_ask(ctx, held, parts)
+        return "asked"
+    draft = _draft(text)
     body = f"{held.body.rstrip()}\n\n{draft}".lstrip()
     ctx.update(ref=ref, version=held.meta.version, fields={"minutes": None}, body=body)
-    return True
+    return "written"
 
 
 def run(ctx: JobCtx, _args: dict[str, Any]) -> dict[str, Any]:
-    refs = _pending(ctx)  # finish pagination before writes change the index revision
+    splits = _apply_answers(ctx)  # answers first: a `one_call` unblocks its conversation for this very run
+    blocked = {about for ask in splits if (about := _about(ask))}
+    room = _MAX_OPEN_SPLITS - sum(not ask.fields.get("answer") for ask in splits)
+    refs = [r for r in _pending(ctx) if r not in blocked]  # finish pagination before writes change the index revision
     prior = failure_asks(ctx, "write-call-minutes")
     results: list[dict[str, str]] = []
     through: str | None = None
     prefix = True
     for ref in refs:
         try:
-            changed = _write(ctx, ref)
+            outcome = _write(ctx, ref, room)
         except ModelBudgetExceededError as exc:
             ask = ensure_failure_ask(ctx, "write-call-minutes", exc, ref=ref)
             results.append({"ref": ref, "outcome": "blocked", "reason": str(exc), "ask": ask})
@@ -142,7 +257,10 @@ def run(ctx: JobCtx, _args: dict[str, Any]) -> dict[str, Any]:
             results.append({"ref": ref, "outcome": "failed", "reason": str(exc), "ask": ask})
             prefix = False
         else:
-            results.append({"ref": ref, "outcome": "written" if changed else "unchanged"})
+            results.append({"ref": ref, "outcome": outcome})
+            room -= outcome == "asked"
+            if outcome in {"asked", "deferred"}:
+                prefix = False
             if prefix:
                 through = ref.split("/", 1)[1]
     written = sum(r["outcome"] == "written" for r in results)
@@ -151,6 +269,7 @@ def run(ctx: JobCtx, _args: dict[str, Any]) -> dict[str, Any]:
         resolve_failure_asks(ctx, prior)
     return {
         "written": written,
+        "asked": sum(r["outcome"] == "asked" for r in results),
         "failed": sum(r["outcome"] == "failed" for r in results),
         "blocked": sum(r["outcome"] == "blocked" for r in results),
         "waiting": waiting,

@@ -17,7 +17,7 @@ body: expected
 # Hints for the owner UI (ADR 0082): the timing fields read as one block; the review ledger is noise on a page.
 ui:
   together: [[started_at, ended_at, duration_sec]]
-  hide: [actions_reviewed, trust]
+  hide: [actions_reviewed, trust, split_decision]
 fields:
   - name: title
     type: string
@@ -104,6 +104,12 @@ fields:
     type: string
     required: false
     enum: [low]
+  # The owner's answer to "is this recording one call?" (the write-call-minutes job asks when it sees several calls in one).
+  # Kept after the question is deleted, so the job never asks again; absent is normal.
+  - name: split_decision
+    type: string
+    required: false
+    enum: [one_call]
   - name: actions_reviewed
     type: object
     required: false

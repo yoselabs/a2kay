@@ -658,6 +658,14 @@ Its normalized `line_key` survives checkbox, owner and date changes; changed wor
 The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
 the live candidate set. Transcript text never supplies approval (ADR 0075).
 
+### split question
+**The ask that stops a recording holding several calls from getting minutes** — `write-call-minutes` files an
+`ask` (`asked_by: write-call-minutes:split`, `about` the conversation, options `one_call` / `split`, `payload.parts`
+the suggested cut points, `on` the conversation's `started_at`) instead of minutes. Until it is answered `one_call`
+(or while it is answered `split`) the conversation is skipped. `one_call` is then recorded on the conversation as
+`split_decision` (optional, kept after the ask is deleted so the model is never offered the verdict again) and the
+minutes are written. At most 25 split questions are open at once. The split itself is a later verb.
+
 ### task
 **A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are
 conversation links. A reviewed task's immutable `source_action` retains its originating conversation,
