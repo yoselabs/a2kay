@@ -498,6 +498,16 @@ ANCHOR_HINT = (
 )
 
 
+#: The recorder's machine labels: a diarized track (``S0``, ``S1``, …) or the aggregate ``others`` (system audio).
+#: They stay as they are until voice fingerprinting exists, so an unmatched one is not a finding (owner, 2026-11-12).
+_MACHINE_LABEL = re.compile(r"S\d+|others", re.IGNORECASE)
+
+
+def is_machine_label(label: str) -> bool:
+    """Whether ``label`` is a recorder's machine label, which names no one and needs no person."""
+    return _MACHINE_LABEL.fullmatch(label.strip()) is not None
+
+
 class EntityType(_Spec):
     """Full in-memory shape of an ontology type — and the shape of its ``.yml`` file.
 
@@ -593,7 +603,11 @@ class EntityType(_Spec):
             if not isinstance(items, list):
                 continue
             rows = [cast("Mapping[str, Any]", i) for i in cast("list[object]", items) if isinstance(i, dict)]
-            labels = [str(row["label"]) for row in rows if row.get("label") and is_empty(row.get("person"))]
+            labels = [
+                str(row["label"])
+                for row in rows
+                if row.get("label") and is_empty(row.get("person")) and not is_machine_label(str(row["label"]))
+            ]
             if labels:
                 out[spec.name] = labels
         return out

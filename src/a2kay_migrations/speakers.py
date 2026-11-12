@@ -1,7 +1,7 @@
 """Resolve a conversation's ``me`` speaker without guessing (ADR 0076, vault format 9).
 
 Only empty assignments on an existing ``me`` label are filled. Other tracks and held
-assignments stay as authored; each still-unmatched label is named in the report.
+assignments stay as authored; each still-unmatched label is named in the report, except machine labels (``S1``, ``others``).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, cast
 from any_frontmatter import FrontmatterError, read, write
 from lean_wire import is_empty
 
+from a2kay.core.schema import is_machine_label
 from a2kay_migrations.kind_rename import notes
 from a2kay_migrations.owner_names import owner_person
 
@@ -56,6 +57,8 @@ def _fill_me(items: list[object], owner: str | None) -> tuple[int, list[str]]:
             continue
         row = cast("dict[str, object]", item)
         if not row.get("label") or not is_empty(row.get("person")):
+            continue
+        if is_machine_label(str(row["label"])):
             continue
         if row["label"] == "me" and owner is not None:
             row["person"] = f"[[{owner}]]"

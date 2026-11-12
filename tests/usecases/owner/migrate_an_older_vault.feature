@@ -1384,6 +1384,7 @@ Feature: Migrate an older vault
           person: ''
         - label: S2
           person: '[[person/mira-quill]]'
+        - label: Dana Reyes
       ---
       ## Action items
 
@@ -1401,7 +1402,9 @@ Feature: Migrate an older vault
     And the owner runs "git commit -qm fixture"
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
-    And the output contains "Conversations/2026/10/2026-10-06_10-00-00Z.md: unmatched speakers: S1, others"
+    And the output contains "Conversations/2026/10/2026-10-06_10-00-00Z.md: unmatched speakers: Dana Reyes;"
+    And the output does not contain "S1"
+    And the output does not contain "others"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "person: '[[person/robin-vale]]'"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "person: '[[person/mira-quill]]'"
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.md" contains "# keep this comment"
