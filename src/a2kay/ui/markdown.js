@@ -126,10 +126,16 @@ function markTasks(node) {
   node.kids.splice(0, 1, box, node.kids[0].slice(m[0].length));
 }
 
+// A table row splits at every `|`, even the one inside `[[kind/id|name]]`, which would cut the link in two cells. Escaping
+// that pipe on a table row keeps the link whole (markdown-it takes `\|` back to `|` inside the cell).
+const NAMED_LINK = /\[\[[^\]|\n]+\|[^\]\n]*\]\]/g;
+const keepLinksWhole = (text) =>
+  text.split("\n").map((line) => (line.trimStart().startsWith("|") ? line.replace(NAMED_LINK, (m) => m.replace("|", "\\|")) : line)).join("\n");
+
 /** Markdown text to the list of top-level nodes: strings and `{tag, attrs, kids}`. */
 export function tree(text) {
   const root = element("div");
-  build(md.parse(text || "", {}), [root], { links: [] });
+  build(md.parse(keepLinksWhole(text || ""), {}), [root], { links: [] });
   root.kids.forEach(markTasks);
   return root.kids;
 }

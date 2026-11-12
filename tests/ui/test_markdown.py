@@ -34,6 +34,11 @@ CASES: dict[str, str] = {
     "| a | b |\n|---|---|\n| 1 | 2 |": (
         "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
     ),
+    # A named wikilink in a table cell keeps its pipe: the cell is not split in two by it.
+    "| who | link |\n|---|---|\n| a | [[person/7|Robin Vale]] |": (
+        "<table><thead><tr><th>who</th><th>link</th></tr></thead>"
+        '<tbody><tr><td>a</td><td><a href="#/e/person/7">Robin Vale</a></td></tr></tbody></table>'
+    ),
     # Wikilinks: a real target is a link to its page; anything else is the text it was written as.
     "see [[task/7|Seven]] and [[project/3]] and [[plain]]": (
         '<p>see <a href="#/e/task/7">Seven</a> and <a href="#/e/project/3">project/3</a> and [[plain]]</p>'

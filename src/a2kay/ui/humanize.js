@@ -95,3 +95,12 @@ export function fieldView(key, value, now, field) {
   if (typeof value === "string" || isNumber(value) || typeof value === "boolean") return { label: name, text: String(value), kind: "text" };
   return { label: name, kind: "raw" };
 }
+
+/** A search snippet with a wikilink cut at either end made plain: the half at the start (`...|name]]`) and the half at the
+ * end (`[[kind/id|na`) show only their words, so no raw brackets reach the page. A whole link is left for the page to draw. */
+export function tidy(text) {
+  const words = (cut) => (cut.includes("|") ? cut.slice(cut.lastIndexOf("|") + 1) : "");
+  return String(text)
+    .replace(/^([^[]*)\]\]/, (_, cut) => words(cut))
+    .replace(/\[\[([^\]]*)$/, (_, cut) => words(cut));
+}
