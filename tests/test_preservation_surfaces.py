@@ -89,6 +89,7 @@ _FROZEN_ERROR_TABLE = {
     "BadOrderError": ("bad_order", "input"),
     "ChildTypeNotPermittedError": ("child_type_not_permitted", "policy"),
     "ConversionFailedError": ("conversion_failed", "infra"),
+    "CursorExpiredError": ("cursor_expired", "input"),
     "CursorMismatchError": ("cursor_mismatch", "input"),
     "DerivedStoreDamagedError": ("index_drift", "infra"),
     "DoubleEscapedBodyError": ("double_escaped_body", "input"),

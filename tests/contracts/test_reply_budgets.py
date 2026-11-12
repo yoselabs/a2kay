@@ -33,8 +33,8 @@ _BYTES_PER_TOKEN = 3.5
 
 #: ``name -> ceiling in bytes on the wire``: the size on 2026-11-12 with about 10% to spare.
 CEILINGS: dict[str, int] = {
-    "find_batch_six_questions_compact": 4300,
-    "find_text_ten_rows_full": 3100,
+    "find_batch_six_questions_compact": 3800,
+    "find_text_ten_rows_full": 3000,
     "find_type_twelve_rows_compact": 1000,
     "read_decision_plain": 700,
     "read_long_doc_digest": 500,

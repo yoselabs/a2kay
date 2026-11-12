@@ -238,6 +238,14 @@ class CursorMismatchError(A2KayError):
     hint = "start again from the first page of this query"
 
 
+class CursorExpiredError(A2KayError):
+    """A cursor the server no longer holds (a restart, or too many pages since): the question is asked again."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "cursor_expired"
+    hint = "ask the question again from the first page (omit `cursor`)"
+
+
 class UnknownSectionError(A2KayError):
     """A read names a section id the body does not have. ``details``: ``section``,
     ``allowed`` (up to 20 ids)."""

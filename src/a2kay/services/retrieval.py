@@ -149,6 +149,8 @@ class Retrieval:
         self._heads: OrderedDict[str, list[str]] = OrderedDict()
         #: Per head token, the related refs the reranker rated under the floor (a2kay-ba8o.61).
         self._weak_heads: dict[str, frozenset[str]] = {}
+        #: The position each page's cursor stands for, by the short token the cursor carries (a2kay-6cwt.24).
+        self._cursors = cursor_codec.HeldCursors()
 
     # --- paged node queries -----------------------------------------------
 
@@ -249,7 +251,7 @@ class Retrieval:
                     list(phrasings),
                 ]
             )
-            after = cursor_codec.decode_bound(cursor, query_print)
+            after = self._cursors.resolve(cursor, query_print)
             scope = _Scope(
                 type_=types,
                 parent_uri=parent_uri,
@@ -384,7 +386,7 @@ class Retrieval:
         next_cursor = None
         if len(rows) > limit and window:
             last, value = window[-1]
-            next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
+            next_cursor = self._cursors.mint(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
         items = self._rows([n for n, _ in window], schemas, visibility, columns=columns, compact=compact)
         counts_page = self._counts(counts_on, scope)
         withheld = None
@@ -460,9 +462,9 @@ class Retrieval:
             weak = sum(1 for m in head if m.weak)
             weak_refs = frozenset(ref_of(m.uri) for m in head if m.weak)
             token = self._remember([ref_of(m.uri) for m in head], weak_refs)
-            win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=token)
+            win = _window(ranked, after=after, limit=limit, fills=True, head=token)
         else:
-            win = _window(base, after=after, limit=limit, fills=False, print_=print_)
+            win = _window(base, after=after, limit=limit, fills=False)
 
         def rows() -> FindPage:
             with stages.stage("enrich"):
@@ -487,7 +489,7 @@ class Retrieval:
                         *(_named_row(ref, title) for ref, title in base.named if after is None),
                         *self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
                     ],
-                    next_cursor=win.next_cursor,
+                    next_cursor=self._cursors.mint(*win.after, print_) if win.after is not None else None,
                     total=len(base.matches) + len(base.named) - gone,
                     related=related or None,
                     weak=weak or None,
@@ -564,7 +566,7 @@ class Retrieval:
         next_cursor = None
         if len(rows) > limit and window:
             last, value = window[-1]
-            next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
+            next_cursor = self._cursors.mint(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
         nodes = [n for n, _ in window]
         evidence = (
             _how_matched(base.by_uri().values())
@@ -1322,10 +1324,11 @@ class _Window:
     """One page cut from a :class:`_Ranked`: its matches and the cursor to the next."""
 
     matches: tuple[_Match, ...]
-    next_cursor: str | None
+    #: The ``(sort value, uri)`` of the page's last row when more follow: what the next cursor stands for.
+    after: tuple[object, str] | None
 
 
-def _window(ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, print_: str, head: str = "") -> _Window:
+def _window(ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, head: str = "") -> _Window:
     """The page of ``ranked`` after the cursor's row, by keyset on :attr:`_Match.key`.
 
     The anchor is looked up in the ranking as it is now, so a write that moves every score
@@ -1349,7 +1352,7 @@ def _window(ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fi
         value: list[object] = [last.rank, last.score, last.label, fills]
         if fills:
             value.append(head)
-        return _Window(page, cursor_codec.encode_bound(value, last.uri, print_))
+        return _Window(page, (value, last.uri))
     return _Window(page, None)
 
 
