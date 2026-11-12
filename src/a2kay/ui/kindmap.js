@@ -47,6 +47,25 @@ export function kindMap(kinds, links, titleOf = (kind) => kind) {
   return { nodes, edges };
 }
 
+/** The lines worth drawing unasked: the `limit` busiest, and for every kind its own busiest, so none is left floating. */
+export function strongest(map, limit = 30) {
+  const own = new Set();
+  const seen = new Set();
+  for (const e of map.edges) {
+    for (const end of [e.from, e.to]) {
+      if (!seen.has(end)) { seen.add(end); own.add(e); }
+    }
+  }
+  const top = new Set(map.edges.slice(0, limit));
+  return map.edges.filter((e) => top.has(e) || own.has(e));
+}
+
+/** What a click on one kind shows: every line it has, and the kinds those reach (itself included). */
+export function focus(map, kind) {
+  const edges = map.edges.filter((e) => e.from === kind || e.to === kind);
+  return { edges, near: [...new Set([kind, ...edges.flatMap((e) => [e.from, e.to])])] };
+}
+
 /** Where each kind goes: the local graph's layout, which keys nodes by `uri`, held back from the edges by the biggest dot
  * (so none is cut off) and from the right edge by the room a name needs. */
 export function settleMap(map, { width, height }) {

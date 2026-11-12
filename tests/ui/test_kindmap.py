@@ -58,3 +58,28 @@ def test_the_map_settles_and_no_dot_is_cut_off_by_the_edge_and_room_is_left_for_
         x, y = pos[node["uri"]]
         r = node["radius"]
         assert r <= x <= 800 - 120 and r <= y <= 500 - r  # the whole dot is on the canvas, and a name has room to its right
+
+
+def test_only_the_strongest_lines_are_kept_and_every_kind_keeps_its_own_strongest() -> None:
+    kinds = dict.fromkeys("abcdef", 10)
+    links = [
+        {"source": "a", "target": "b", "count": 100},
+        {"source": "a", "target": "c", "count": 90},
+        {"source": "b", "target": "c", "count": 80},
+        {"source": "d", "target": "e", "count": 2},  # weak, but the strongest line d and e have
+        {"source": "d", "target": "a", "count": 1},
+    ]
+    kept = _js("m.strongest(m.kindMap(x[0], x[1]), x[2]).map((e) => e.from + e.to)", kinds, links, 2)
+    assert kept == ["ab", "ac", "de"]  # the top two, then d's and e's own best; "ad" is neither; f has no line at all
+
+
+def test_focusing_a_kind_gives_all_its_lines_and_the_kinds_they_reach() -> None:
+    kinds = dict.fromkeys("abcd", 10)
+    links = [
+        {"source": "a", "target": "b", "count": 5},
+        {"source": "c", "target": "a", "count": 3},
+        {"source": "b", "target": "c", "count": 9},
+    ]
+    seen = _js("m.focus(m.kindMap(x[0], x[1]), x[2])", kinds, links, "a")
+    assert sorted((e["from"], e["to"], e["count"]) for e in seen["edges"]) == [("a", "b", 5), ("a", "c", 3)]
+    assert sorted(seen["near"]) == ["a", "b", "c"]  # the kind itself and what it links to, never d
