@@ -71,6 +71,7 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
         "graph.validate_vault": graph.validate_vault,
         "graph.walk": lambda: graph.walk(type_="project", id_="7"),
         "graph.activity": graph.activity,
+        "graph.kind_links": graph.kind_links,
         "meta.intro": meta.intro,
         "meta.suggest_profile": meta.suggest_profile,
         "ontology.describe": lambda: onto.describe(type_="person"),

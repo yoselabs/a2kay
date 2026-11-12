@@ -1,0 +1,56 @@
+"""The kind map (``ui/kindmap.js``): one node per kind, sized by how many entities it holds, one line per pair of kinds
+that reference each other, from the shapes ``graph_activity`` and ``graph_kind_links`` return. Pure, driven under node;
+no kind is named, so the cases use made-up ones."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from tests.ui._node import js_map
+
+_KINDS: dict[str, int] = {"alpha": 100, "beta": 25, "gamma": 4, "lonely": 1}
+_LINKS: list[dict[str, Any]] = [
+    {"source": "alpha", "target": "beta", "count": 40},
+    {"source": "beta", "target": "alpha", "count": 10},  # the other way round: the same line
+    {"source": "alpha", "target": "alpha", "count": 7},  # within a kind: no line, but the node says it
+    {"source": "beta", "target": "ghost", "count": 2},  # a kind with no file of its own still gets a node
+]
+
+
+def _js(expression: str, *args: Any) -> Any:
+    return js_map("kindmap.js", expression, [list(args)])[0]
+
+
+def test_every_kind_is_a_node_sized_by_its_count_and_a_linked_unknown_kind_gets_one_too() -> None:
+    nodes = {n["kind"]: n for n in _js("m.kindMap(x[0], x[1]).nodes", _KINDS, _LINKS)}
+    assert set(nodes) == {"alpha", "beta", "gamma", "lonely", "ghost"}
+    assert nodes["alpha"]["count"] == 100
+    assert nodes["alpha"]["radius"] > nodes["beta"]["radius"] > nodes["gamma"]["radius"] >= nodes["lonely"]["radius"]
+    assert nodes["ghost"]["count"] == 0
+    assert nodes["alpha"]["uri"] == "alpha"  # the layout and the labels key nodes by uri
+
+
+def test_links_either_way_between_two_kinds_are_one_line_and_a_loop_is_no_line() -> None:
+    graph = _js("m.kindMap(x[0], x[1])", _KINDS, _LINKS)
+    lines = {(e["from"], e["to"]): e["count"] for e in graph["edges"]}
+    assert lines == {("alpha", "beta"): 50, ("beta", "ghost"): 2}
+    nodes = {n["kind"]: n for n in graph["nodes"]}
+    assert nodes["alpha"]["self"] == 7
+    assert nodes["alpha"]["degree"] == 1 and nodes["beta"]["degree"] == 2 and nodes["lonely"]["degree"] == 0
+
+
+def test_a_busier_line_is_drawn_wider() -> None:
+    edges = {(e["from"], e["to"]): e["width"] for e in _js("m.kindMap(x[0], x[1]).edges", _KINDS, _LINKS)}
+    assert edges[("alpha", "beta")] > edges[("beta", "ghost")] >= 1
+
+
+def test_the_wire_leaves_empties_out_so_missing_kinds_or_links_are_an_empty_map() -> None:
+    graph = _js("m.kindMap(x[0], x[1])", None, None)
+    assert graph["nodes"] == [] and graph["edges"] == []
+
+
+def test_the_map_settles_with_the_ordinary_layout_and_every_kind_stays_on_the_canvas() -> None:
+    size = {"width": 800, "height": 500}
+    pos = _js("m.settleMap(m.kindMap(x[0], x[1]), x[2])", _KINDS, _LINKS, size)
+    assert set(pos) == {"alpha", "beta", "gamma", "lonely", "ghost"}
+    assert all(8 <= x <= 792 and 8 <= y <= 492 for x, y in pos.values())

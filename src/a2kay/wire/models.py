@@ -961,6 +961,20 @@ class ActivityResult(BaseModel):
     months: dict[str, dict[str, int]] = {}
 
 
+class KindPair(BaseModel):
+    """References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file)."""
+
+    source: str
+    target: str
+    count: int
+
+
+class KindLinksResult(BaseModel):
+    """The vault's map for the owner: every pair of kinds that reference each other, with the number of references."""
+
+    links: list[KindPair] = []
+
+
 class BrokenRefRow(BaseModel):
     source_uri: str
     link_text: str | None = None

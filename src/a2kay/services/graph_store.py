@@ -1060,6 +1060,28 @@ class GraphStore:
             months.setdefault(str(month), {})[str(kind)] = int(n)
         return Activity(kinds=kinds, days=days, months=months)
 
+    @_whole
+    def kind_links(self, *, visibility: Visibility) -> dict[tuple[str, str], int]:
+        """How many bound references run from one kind to another, as ``(source kind, target kind) → count``.
+
+        An inline item counts as the kind of the file it sits in. A reference with no node at its far end is no link.
+        One grouped read, for the owner's map of the vault.
+        """
+        rows = self._all(
+            """
+            SELECT COALESCE(so.type, s.type), COALESCE(to_.type, t.type), count(*)
+            FROM edge e
+            JOIN node s ON s.uri = e.source_uri
+            JOIN node t ON t.uri = e.target_uri
+            LEFT JOIN node so ON so.uri = s.derived_from
+            LEFT JOIN node to_ ON to_.uri = t.derived_from
+            WHERE s.sensitivity_eff <= ? AND t.sensitivity_eff <= ?
+            GROUP BY 1, 2
+            """,
+            [visibility.ceiling, visibility.ceiling],
+        )
+        return {(str(a), str(b)): int(n) for a, b, n in rows}
+
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
         """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
 
@@ -2047,6 +2069,7 @@ class GraphReads(Protocol):
     ) -> list[tuple[Node, str | None, str | None]]: ...
     def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
     def activity(self, *, since: str, visibility: Visibility) -> Activity: ...
+    def kind_links(self, *, visibility: Visibility) -> dict[tuple[str, str], int]: ...
     def query_nodes(
         self,
         *,

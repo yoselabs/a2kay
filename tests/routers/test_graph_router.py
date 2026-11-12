@@ -357,3 +357,11 @@ def test_activity_counts_kinds_and_what_happened_when_without_naming_a_kind(tmp_
     assert seen.kinds["project"] == 2
     assert sum(counts.get("project", 0) for counts in seen.days.values()) == 2  # both happened today, by their created time
     assert sum(counts.get("project", 0) for counts in seen.months.values()) == 2
+
+
+def test_kind_links_count_references_between_kinds_without_naming_a_kind(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    run(entity.create(type_="project", id_="137", title="Pier plan", body="Follows [[project/136]].\n"))
+    seen = run(graph.kind_links())
+    assert [(link.source, link.target, link.count) for link in seen.links] == [("project", "project", 1)]

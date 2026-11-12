@@ -111,3 +111,19 @@ def test_activity_counts_each_kind_and_buckets_what_happened_by_day_and_month() 
         assert seen.kinds == {"call": 3, "note": 3}
         assert seen.days == {"2026-07-03": {"call": 2, "note": 1}, "2026-07-20": {"call": 1}}  # the year's days, not the old one
         assert seen.months == {"2025-01": {"note": 1}, "2026-07": {"call": 3, "note": 1}}  # every month there is
+
+
+def test_kind_links_count_references_between_kinds_and_roll_inline_items_up_to_their_file() -> None:
+    def link(source: str, target: str, key: str) -> Edge:
+        return Edge(source_uri=source, edge_type="mention", key=key, text=key, origin="wikilink", target_uri=target)
+
+    with GraphStore.open(":memory:") as store:
+        for kind, id_ in [("call", "a"), ("call", "b"), ("project", "p"), ("project", "q")]:
+            store.upsert_node(Node(uri=f"kay://entity/{kind}/{id_}", type=kind, id=id_))
+        store.upsert_node(Node(uri="kay://entity/item/1", type="item", id="1", derived_from="kay://entity/call/b"))
+        store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p"))
+        store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/q", "q"))
+        store.upsert_edge(link("kay://entity/item/1", "kay://entity/project/p", "p"))  # an item in call b is call b's
+        store.upsert_edge(link("kay://entity/project/p", "kay://entity/project/q", "q"))  # within one kind
+        store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))  # a dangling reference is no link
+        assert store.kind_links(visibility=FULL) == {("call", "project"): 3, ("project", "project"): 1}
