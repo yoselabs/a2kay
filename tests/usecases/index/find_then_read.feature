@@ -487,11 +487,11 @@ Feature: Find, then read
   Scenario: Unmatched speaker tracks can be found until attributed, and edits and reindexing keep the queue current
     Given the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"minutes": "pending", "speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "S1"}]}}
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"minutes": "pending", "speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "Dana Reyes"}]}}
       """
     And the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor sync", "id": "2026-10-07_10-00-00Z", "fields": {"minutes": "pending", "speakers": [{"label": "me", "person": "[[person/robin]]"}]}}
+      {"type": "conversation", "title": "Harbor sync", "id": "2026-10-07_10-00-00Z", "fields": {"minutes": "pending", "speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "S1"}, {"label": "others"}]}}
       """
     And the agent calls "create" with:
       """
@@ -509,7 +509,7 @@ Feature: Find, then read
     Then the results are "conversation/2026-10-07_10-00-00Z, conversation/2026-10-08_10-00-00Z"
     When the agent calls "update" with:
       """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "S1", "person": "[[person/robin]]"}]}}
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"speakers": [{"label": "me", "person": "[[person/robin]]"}, {"label": "Dana Reyes", "person": "[[person/robin]]"}]}}
       """
     And the agent calls "find" with:
       """
@@ -523,7 +523,7 @@ Feature: Find, then read
       title: Harbor weekly
       minutes: pending
       speakers:
-        - label: others
+        - label: Dana Reyes
       ---
       """
     And the background file watcher runs once

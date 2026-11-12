@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from a2kay.core.schema import EntityType, IdSpec
+from a2kay.core.schema import EntityType, IdSpec, is_machine_label
 from a2kay.core.vault_placement import infer_shape
 
 
@@ -44,3 +44,11 @@ def test_parent_path_placeholder_never_makes_a_container() -> None:
     assert infer_shape("{parent_path}/scoping/{slug}.md") == "leaf"
     # Own {id}/{slug} in a folder segment is what makes a container.
     assert infer_shape("Areas/{id}-{slug}/README.md") == "container"
+
+
+@pytest.mark.parametrize(
+    ("label", "machine"),
+    [("S1", True), ("S0", True), ("s12", True), ("others", True), ("Sam", False), ("S1a", False), ("me", False), ("Dana Reyes", False)],
+)
+def test_machine_labels_are_the_recorders_diarized_tracks(label: str, machine: bool) -> None:
+    assert is_machine_label(label) is machine
