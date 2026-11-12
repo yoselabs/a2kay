@@ -125,7 +125,7 @@ Feature: File many entities in one call
       }
       """
     Then the result field "results.*.code" is "dependency_failed, dependency_failed"
-    And the result field "results.0.hint" contains "update"
+    And the result field "hint" contains "update"
 
   @bug:a2kay-ba8o.37
   Scenario: A body link to the explicit id of an item later in the call is written after it, with no ref_as
@@ -187,7 +187,7 @@ Feature: File many entities in one call
       }
       """
     Then the result field "results.*.code" is "dependency_failed, dependency_failed"
-    And the result field "results.0.hint" contains "update"
+    And the result field "hint" contains "update"
     And "assessment/1" does not exist
 
   Scenario: A batch sent again after a timeout returns the entities the first one wrote

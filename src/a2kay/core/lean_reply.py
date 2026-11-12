@@ -70,10 +70,41 @@ def tsv_rows(value: Any) -> Any:
     return _tsv_page(members)
 
 
+def _is_refusal(item: Any) -> bool:
+    return isinstance(item, dict) and "code" in item and "message" in item and "ref" not in item
+
+
+def refusals_once(value: Any) -> Any:
+    """``value``, a batch's ``results``, with what its refusals repeat said once (a2kay-6cwt.13).
+
+    A refusal's ``message`` starts with its own ``code`` (``not_found: project/9``): the prefix is left off, the code being
+    beside it. When two or more items are refused and every one of them carries the same ``hint``, the hint is the call's
+    (``hint`` beside ``results``) and no item repeats it. The results stay one per item, in order."""
+    if not isinstance(value, dict):
+        return value
+    members = cast("dict[str, Any]", value)
+    results = members.get("results")
+    if not isinstance(results, list) or not any(_is_refusal(r) for r in cast("list[Any]", results)):
+        return value
+    refused = [r for r in cast("list[Any]", results) if _is_refusal(r)]
+    hints = {r.get("hint") for r in refused}
+    shared = next(iter(hints)) if len(hints) == 1 and len(refused) > 1 else None
+    out: list[Any] = []
+    for item in cast("list[Any]", results):
+        if not _is_refusal(item):
+            out.append(item)
+            continue
+        refusal = cast("dict[str, Any]", item)
+        message = str(refusal["message"]).removeprefix(f"{refusal['code']}: ")
+        out.append({k: (message if k == "message" else v) for k, v in refusal.items() if not (shared is not None and k == "hint")})
+    return {**members, "results": out, **({"hint": shared} if shared is not None else {})}
+
+
 def wire_json(value: Any, *, tsv: bool = False) -> str:
-    """``value`` as the compact JSON a client receives: lean, UTF-8 as itself; ``tsv`` sends its row lists as TSV."""
-    data = tsv_rows(lean(value)) if tsv else lean(value)
+    """``value`` as the compact JSON a client receives: lean, UTF-8 as itself; ``tsv`` is the agent form: its row lists as
+    TSV and what a batch's refusals repeat said once."""
+    data = tsv_rows(refusals_once(lean(value))) if tsv else lean(value)
     return json.dumps(data, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
-__all__ = ["lean", "tsv_rows", "wire_json"]
+__all__ = ["lean", "refusals_once", "tsv_rows", "wire_json"]

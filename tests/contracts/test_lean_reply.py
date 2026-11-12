@@ -76,6 +76,32 @@ def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp
     assert [r["ref"] for r in structured(calls["find"])["items"]] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
 
 
+def test_every_batch_verb_says_a_shared_refusal_hint_once(tmp_path: Path) -> None:
+    """a2kay-6cwt.13: items refused the same way share one ``hint`` beside ``results`` on the agent surface, in every batch verb
+    (read, find, update, delete, create); results stay one per item, and no message repeats its code."""
+
+    async def _call() -> dict[str, Any]:
+        c = components(tmp_path)
+        async with Client(fastmcp_server_from_components(c)) as client:
+            made = await client.call_tool("create", {"type": "project", "title": "Harbor", "body": "Notes.\n"})
+            ref = structured(made)["ref"]
+            bad_where = {"type": "project", "where": {"nofield": "x"}}
+            calls = {
+                "read": ("read", {"refs": [{"ref": ref, "options": {"digest": True}}] * 3}),
+                "find": ("find", {"queries": [bad_where, bad_where, bad_where]}),
+                "update": ("update", {"items": [{"ref": ref, "version": "deadbeef", "title": t} for t in "ABC"]}),
+                "delete": ("delete", {"items": [{"ref": ref, "version": "deadbeef"}] * 3}),
+            }
+            return {name: await client.call_tool(tool, args, raise_on_error=False) for name, (tool, args) in calls.items()}
+
+    replies = {name: json.loads(r.content[0].text) for name, r in asyncio.run(_call()).items()}
+    for name, reply in replies.items():
+        refusals = reply["results"]
+        assert len(refusals) == 3, name
+        assert reply["hint"], name
+        assert all("hint" not in r and not r["message"].startswith(r["code"]) for r in refusals), name
+
+
 def test_every_tool_replies_without_an_empty_value(tmp_path: Path) -> None:
     replies = seeded_calls(components(tmp_path), tmp_path)
     assert {name: empties(reply, name) for name, reply in replies.items() if empties(reply, name)} == {}
