@@ -1,10 +1,9 @@
 """The owner web UI's files: a small static bundle served beside the API (ADR 0078).
 
 ``GET /ui/`` is the page, ``GET /ui/<file>`` its script and style. The bundle holds no vault data,
-only the code that asks for it, so it is served ahead of the token gate: a browser that has no
-token yet must be able to load the page that asks for one. Every read it makes goes to
-``/api/<verb>`` (:mod:`a2kay.transport.owner_api`) with the token in the request header, so the
-data stays behind the gate.
+only the code that asks for it; every read it makes goes to ``/api/<verb>``
+(:mod:`a2kay.transport.owner_api`). Neither takes a token (ADR 0078): both sit behind
+:class:`~a2kay.transport.browser_guard.BrowserGuard`, which refuses a page from elsewhere.
 
 Only the file kinds in :data:`TYPES` are served, and only from directly under ``root``: a
 ``..`` or a nested path is a 404, as is any file of another kind that sits in the folder.

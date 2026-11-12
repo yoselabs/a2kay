@@ -35,6 +35,43 @@ Feature: Read the vault over the server's owner API
     Then the server status is "404"
     And "project/8" does not exist
 
+  @bug:a2kay-qh19
+  Scenario Outline: A page from elsewhere can neither read the vault nor load the UI: <who>
+    When the owner's browser asks for "entity_read" over the server's API <who>:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "<status>"
+    When the owner's browser asks for "graph_query" over the server's API <who>:
+      """
+      {"type": "project"}
+      """
+    Then the server status is "<status>"
+    When the owner's browser opens "/ui/" <who>
+    Then the server status is "<status>"
+    When the owner's browser opens "/ui/app.js" <who>
+    Then the server status is "<status>"
+
+    Examples:
+      | who                                     | status |
+      | as host "evil.example:$PORT"            | 421    |
+      | from origin "http://evil.example"       | 403    |
+      | from origin "http://127.0.0.1.evil.example:$PORT" | 403 |
+      | from a page on another site             | 403    |
+
+  @bug:a2kay-qh19
+  Scenario: The UI's own page, on the server's address, reads the vault and loads the UI
+    When the owner's browser asks for "entity_read" over the server's API from the UI's own page:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "200"
+    And the result field "title" is "Harbor migration"
+    When the owner's browser opens "/ui/" from the UI's own page
+    Then the server status is "200"
+    When the owner's browser opens "/ui/" as host "localhost:$PORT"
+    Then the server status is "200"
+
   Scenario: The owner's browser lists the open action items of calls, newest call first
     Given the agent calls "create" with:
       """

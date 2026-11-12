@@ -4,8 +4,13 @@ The owner's web UI reads the vault through ``POST /api/<verb>``: the body is the
 as a JSON object, the reply is the verb's own structured result, byte for byte what an agent's
 tool call returns. The verbs are the ``api`` surface's **read** verbs, by their spoke names
 (``entity_read``, ``graph_query``); a verb that writes is not on this surface, so it answers 404
-exactly as an unknown name does. Nothing gates it here (ADR 0078): it is read-only, and who may reach it is the deployment's call, local
-only or behind the operator's own reverse proxy.
+exactly as an unknown name does. It takes no token (ADR 0078); a page from elsewhere is refused by
+:class:`~a2kay.transport.browser_guard.BrowserGuard` in front of it, and who may reach the port at
+all is the deployment's call, local only or behind the operator's own reverse proxy.
+
+It reads at normal visibility: the ``sensitive`` opt-in (ADR 0077) is dropped from the call, from
+each of ``refs`` and from each of ``queries``, since consent grants ``private`` to any caller with
+no prompt and the UI never asks for it (a2kay-qh19).
 
 The call goes through the spoke server's own tool machinery (:func:`call`), so argument
 validation, wire aliases and error shapes are the ones every other surface has: there is no
@@ -60,8 +65,23 @@ class OwnerApi:
         if arguments is None:
             await _reply(send, 400, {"error": {"code": "bad_body", "message": "the body must be a JSON object of the verb's arguments"}})
             return
-        failed, result = await self._call(verb, arguments)
+        failed, result = await self._call(verb, _normal_visibility(arguments))
         await _reply(send, 400 if failed else 200, result)
+
+
+#: Where a call carries the ``sensitive`` opt-in: the call's own arguments, and each object in these lists.
+_BATCHES = ("refs", "queries")
+
+
+def _normal_visibility(arguments: dict[str, Any]) -> dict[str, Any]:
+    """``arguments`` without the ``sensitive`` opt-in, at each place a verb reads it. Only there:
+    a ``where`` filter on a field named ``sensitive`` is the caller's own query and stays."""
+    kept = {name: value for name, value in arguments.items() if name != "sensitive"}
+    for batch in _BATCHES:
+        items = kept.get(batch)
+        if isinstance(items, list):
+            kept[batch] = [{k: v for k, v in item.items() if k != "sensitive"} if isinstance(item, dict) else item for item in items]
+    return kept
 
 
 async def _body(receive: Receive) -> bytes:

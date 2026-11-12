@@ -54,12 +54,16 @@ and newly added entities.
    a library that does a job the UI must not hand-roll may be vendored as a single pinned file, built once from its
    release with the recipe in the file's header, and used only so the page still builds text nodes. The first is
    `markdown-it` (its tokens, never its HTML output) for the Markdown of a body. The stylesheet is compiled by Tailwind (2026-11-11, the owner's choice): `just ui-css` runs Tailwind (npm, pinned exactly in `package.json`, node pinned in `mise.toml`) over `ui/tailwind.css` and writes `ui/style.css`, which is committed, so the server still serves plain files and a test fails when the committed file is stale.
-7. **The UI and its API carry no authentication.** The owner decided (2026-11-10) that the UI asks for no token and
-   the API does no Host or Origin check. Both are read-only. Who may reach them is the deployment's call: run a2kay
-   on a local address, or behind the operator's own reverse proxy (nginx, Traefik), which protects it. Securing the
-   UI is a separate topic. The agent MCP surface keeps its token (ADR 0066).
+7. **The UI and its API carry no authentication, and refuse a page from elsewhere.** The owner decided (2026-11-10)
+   that the UI asks for no token. Both are read-only. Who may reach them is the deployment's call: run a2kay
+   on a local address, or behind the operator's own reverse proxy (nginx, Traefik), which protects it. They are
+   guarded as the agent MCP surface is (amended 2026-11-13): one guard in front of the server's port refuses a
+   `Host` that is not loopback, the bound address or a name `A2KAY_ALLOWED_HOSTS` lists (421), a browser `Origin`
+   from elsewhere (403), and `Sec-Fetch-Site: cross-site` (403). The API reads at normal visibility: it drops the
+   `sensitive` opt-in (ADR 0077). Neither surface carries a token (ADR 0066).
 
 ## History
 - 2026-11-09 — decided by the owner in a grill: own light web UI, served by the server, read-only first, owner only and local, Obsidian compatible but not bundled.
 - 2026-11-11 — item 6: the owner allowed a vendored library for Markdown (hand-rolling it was an option, not a requirement); the page still builds text nodes from tokens. The views to build next are the epic `a2kay-d824`.
 - 2026-11-11 — item 6: the owner chose Tailwind for the look (Pico was a close second and may replace it once the UI settles); a compile step for CSS only, output committed.
+- 2026-11-13 — item 7 amended (a2kay-qh19): with no token, a DNS-rebound page could read the vault through `/api/`, because the API and the UI answer ahead of the MCP app's Host/Origin check. They now sit behind the same check plus a refusal of cross-site requests, and the API drops `sensitive`. Found by the web UI security review of 2026-11-12 (F1, F3, F4).

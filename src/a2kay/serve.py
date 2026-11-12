@@ -59,6 +59,7 @@ from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, ins
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport import preimport
 from a2kay.transport.agent_surface import allowed_hosts
+from a2kay.transport.browser_guard import BrowserGuard
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
@@ -497,7 +498,10 @@ class HttpServer:
                 with self.readiness.stage("recovering", "committing what the last run left, starting the services"):
                     await running.enter_async_context(http.lifespan(http))
                 # No surface carries a token (ADR 0066, ADR 0078): local only, or behind the operator's own proxy.
-                publish(UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), Path(ui.__file__).parent))
+                # The owner API and the UI answer ahead of `http`, so its Host/Origin protection never sees them:
+                # one guard in front of the whole port refuses a page from elsewhere (a2kay-qh19).
+                surfaces = UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), Path(ui.__file__).parent)
+                publish(BrowserGuard(surfaces, self._hosts))
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):
                     try:

@@ -291,16 +291,37 @@ def _initialize(agent: Agent, url: str, *, host: str | None = None, origin: str 
     return httpx.post(url, json=_INITIALIZE, headers=headers).status_code
 
 
-@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API:$'))
-def _ask_owner_api(agent: Agent, verb: str, docstring: str) -> None:
-    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring))
+#: Where the owner's browser request comes from: a `Host` it names, a page's `Origin`, a page on
+#: another site (`Sec-Fetch-Site: cross-site`), or the UI's own page on the server's address.
+_FROM = r'(?: as host "(?P<host>[^"]+)"| from origin "(?P<origin>[^"]+)"| (?P<page>from a page on another site|from the UI\'s own page))?'
+
+
+def _browser_headers(agent: Agent, host: str | None, origin: str | None, page: str | None) -> dict[str, str]:
+    """The headers a browser, or a rebound page, sends with one request."""
+    headers: dict[str, str] = {}
+    if host is not None:
+        headers["host"] = agent.substitute(host)
+    if origin is not None:
+        headers["origin"] = agent.substitute(origin)
+    if page == "from a page on another site":
+        headers["sec-fetch-site"] = "cross-site"
+    elif page is not None:
+        headers |= {"origin": f"http://127.0.0.1:{agent.port}", "sec-fetch-site": "same-origin"}
+    return headers
+
+
+@when(parsers.re(rf'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API{_FROM}:$'))
+def _ask_owner_api(agent: Agent, verb: str, docstring: str, *, host: str | None, origin: str | None, page: str | None) -> None:
+    headers = _browser_headers(agent, host, origin, page)
+    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring), headers=headers)
     agent.extra["server status"] = reply.status_code
     agent.last = reply.json() if reply.headers.get("content-type", "").startswith("application/json") else None
 
 
-@when(parsers.re(r'the owner\'s browser opens "(?P<path>[^"]+)"$'))
-def _open_page(agent: Agent, path: str) -> None:
-    reply = httpx.get(f"http://127.0.0.1:{agent.port}{path}", follow_redirects=False)
+@when(parsers.re(rf'the owner\'s browser opens "(?P<path>[^"]+)"{_FROM}$'))
+def _open_page(agent: Agent, path: str, *, host: str | None, origin: str | None, page: str | None) -> None:
+    headers = _browser_headers(agent, host, origin, page)
+    reply = httpx.get(f"http://127.0.0.1:{agent.port}{path}", follow_redirects=False, headers=headers)
     agent.extra["server status"] = reply.status_code
     agent.extra["page"] = reply.text
     agent.extra["page type"] = reply.headers.get("content-type", "")

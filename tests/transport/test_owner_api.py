@@ -59,3 +59,27 @@ def test_the_wrapper_routes_and_refuses(path: str, method: str, body: bytes, sta
         assert reply == b"inner"  # not the API's: the wrapped app answers
     elif status == 200:
         assert json.loads(reply)["verb"] == "entity_read"
+
+
+@pytest.mark.parametrize(
+    ("body", "forwarded"),
+    [
+        ({"ref": "project/7", "sensitive": {"level": "private", "reason": "x"}}, {"ref": "project/7"}),
+        (
+            {"refs": ["project/7", {"ref": "project/8", "sensitive": {"level": "private", "reason": "x"}}]},
+            {"refs": ["project/7", {"ref": "project/8"}]},
+        ),
+        (
+            {"queries": ["tide", {"text": "salary", "sensitive": {"level": "private", "reason": "x"}}]},
+            {"queries": ["tide", {"text": "salary"}]},
+        ),
+        # A field named `sensitive` in a filter is the owner's own query, not the opt-in.
+        ({"type": "project", "where": {"sensitive": "yes"}}, {"type": "project", "where": {"sensitive": "yes"}}),
+    ],
+)
+def test_the_sensitive_opt_in_never_reaches_the_verb(body: dict[str, Any], forwarded: dict[str, Any]) -> None:
+    """The owner API reads at normal visibility (a2kay-qh19, review F3): consent grants `private` with
+    no prompt, so an opt-in a page sends must not get through."""
+    status, reply = _request("/api/entity_read", "POST", json.dumps(body).encode())
+    assert status == 200
+    assert json.loads(reply)["arguments"] == forwarded
