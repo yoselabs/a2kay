@@ -189,3 +189,24 @@ Feature: Track an assessment and its evidence
       """
     And the agent reads "assessment/32"
     Then the result field "meta.effective_trust" is "low"
+
+  Scenario: A research is linked to the project it serves, never filed under it (ADR 0085)
+    When the agent calls "create" with:
+      """
+      {"type": "research", "title": "Do the tide tables hold", "id": "tides", "parent": "project/7", "fields": {}, "body": "## Question\nDo they?\n"}
+      """
+    Then the call is refused with "child_type_not_permitted"
+    And the refusal matches:
+      """
+      {"details": {"parent_type": "project", "child_type": "research", "linked_by": ["projects"]}}
+      """
+    And the refusal field "message" contains "set its projects field"
+    When the agent calls "create" with:
+      """
+      {"type": "research", "title": "Do the tide tables hold", "id": "tides", "fields": {"projects": ["project/7"]}, "body": "## Question\nDo they?\n"}
+      """
+    And the agent calls "find" with:
+      """
+      {"backlinks_of": "project/7", "edge": "projects"}
+      """
+    Then the results are "research/tides"
