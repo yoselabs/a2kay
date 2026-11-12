@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 
@@ -53,3 +54,17 @@ def test_a_stale_install_is_caught_and_a_matching_one_passes(tmp_path: Path) -> 
     ok, summary = verdict(root, {"left-pad": "1.0.0"})
     assert not ok
     assert "left-pad 1.0.0 installed, 1.2.3 locked" in summary
+
+
+def test_help_prints_usage_and_an_unknown_flag_is_refused_and_nothing_installs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran: list[object] = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **_k: ran.append(a))
+    for argv, code in ((["--help"], 0), (["--bogus"], 2)):
+        monkeypatch.setattr(sys, "argv", [str(SCRIPT), *argv])
+        with pytest.raises(SystemExit) as exited:
+            runpy.run_path(str(SCRIPT), run_name="__main__")
+        assert exited.value.code == code
+    assert "usage: frozen_reinstall.py" in capsys.readouterr().out
+    assert ran == []
