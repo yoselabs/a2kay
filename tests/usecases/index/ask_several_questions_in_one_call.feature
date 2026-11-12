@@ -36,7 +36,7 @@ Feature: Ask several questions in one call
     And the result field "results.2.total" is "0"
     And the result field "results.2.items" is not set
     And the result field "results.0.items.0.passages" is not set
-    And the result field "results.0.items.0.match" is "text"
+    And the result field "results.0.items.0.match" is not set
 
   @bug:a2kay-ba8o.43
   Scenario: A question may be plain words, as well as an object with text

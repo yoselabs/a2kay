@@ -26,7 +26,11 @@ vault) found two causes that need no change of meaning: every successful reply c
    row a line, and `_items_format: "tsv"`. The header is the union of the rows' keys; an empty cell is a key left out. A nested value
    (`passages`, `related`, `fields`) stays inline JSON in its cell, and a cell holds no raw tab or newline. The `find` description says so
    in one sentence. Only those two places change: `catalog.items` and every other reply keep their shape.
-3. **Consumers other than an agent keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
+3. **A row leaves out what the agent has** (a2kay-6cwt.10): its `type` when its `ref` says it (the part before the slash), and its
+   `match` when it is `name` or `text`, the matches `total` counts. A blank match is a match; `partial` and `related` rows keep
+   theirs. The `find` description says so. This reverses a2kay-6x01.32's "compact rows keep type, match, missing" for `type` and for
+   a full `match`; the owner agreed to both on 2026-11-12.
+4. **Consumers other than an agent keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
    never sniffed from the caller; jobs over the spoke and the owner's browser read `items` as a list.
 
 ## Options not taken
