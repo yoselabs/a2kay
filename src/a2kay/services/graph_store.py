@@ -434,20 +434,22 @@ class _Filter:
             cte = _DESCENDANTS_CTE
             cte_params = [parent_uri, _MAX_CONTAINMENT_DEPTH]
             joins = " JOIN (SELECT DISTINCT uri FROM descendants) desc_t ON n.uri = desc_t.uri"
-        # EXISTS rather than a JOIN: a node linked twice — two spellings of one target,
-        # `[[Acme]]` and `[[Acme Co]]` — is still one node in the answer (edge-lifecycle).
+        # IN rather than a JOIN: a node linked twice — two spellings of one target,
+        # `[[Acme]]` and `[[Acme Co]]` — is still one node in the answer (edge-lifecycle). And IN rather than a
+        # correlated EXISTS: that made SQLite test every node against the target's edges, nodes x links (a person
+        # with 1,600 links in an 18,000-node vault took 30 s); IN reads the target's edges once and fetches by uri.
         elif parent_uri is not None:
-            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ? AND e.edge_type = 'contained_in')")
+            clauses.append("n.uri IN (SELECT e.source_uri FROM edge e WHERE e.target_uri = ? AND e.edge_type = 'contained_in')")
             params.append(parent_uri)
         elif backlinks_of is not None or outgoing_of is not None:
             # `edge` narrows the walk to one edge type (mcp-wire-v2 D14): every owner of a
             # person is `backlinks_of=person, edge=owner`.
             narrow = " AND e.edge_type = ?" if edge_type is not None else ""
             if backlinks_of is not None:
-                clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ?" + narrow + ")")  # noqa: S608 — a fixed fragment; values bind
+                clauses.append("n.uri IN (SELECT e.source_uri FROM edge e WHERE e.target_uri = ?" + narrow + ")")  # noqa: S608 — a fixed fragment; values bind
                 params.append(backlinks_of)
             else:
-                clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.target_uri = n.uri AND e.source_uri = ?" + narrow + ")")  # noqa: S608 — a fixed fragment; values bind
+                clauses.append("n.uri IN (SELECT e.target_uri FROM edge e WHERE e.source_uri = ?" + narrow + ")")  # noqa: S608 — a fixed fragment; values bind
                 params.append(outgoing_of)
             if edge_type is not None:
                 params.append(edge_type)

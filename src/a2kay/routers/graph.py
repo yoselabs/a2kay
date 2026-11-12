@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from a2kay.core.entity import Entity
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import Edge, GraphReads, GraphStore
     from a2kay.services.llm.budget import BudgetStatus
     from a2kay.services.validation import ValidationService
@@ -267,6 +268,10 @@ class GraphRouter(verb.Router):
         """
         start = str(kay_uri.ref(type_, id_))
         visibility = base_visibility(current_call())
+        # Reads run beside the event loop, not on it: a big hub's walk must not freeze every other request.
+        return await to_thread_joined(lambda: self._walk(start, steps, edge_filter, limit, visibility))
+
+    def _walk(self, start: str, steps: int, edge_filter: list[str] | None, limit: int, visibility: Visibility) -> WalkResult:
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
         seen_keys: set[tuple[str | None, str | None, str]] = set()
