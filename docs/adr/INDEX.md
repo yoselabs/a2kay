@@ -23,7 +23,7 @@ the file holds the reasons, the rejected options and the history.
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.
 - [0068](0068-the-first-intro-is-lean-and-routes-belong-to-kinds.md) **Intro is a deterministic catalog and focused overview**: One intro offers bounded discovery and explicit views; kinds arrays select read, write or their scoped union; connection carries no personal context.
-- [0085](0085-an-agent-reply-is-sent-once-and-its-row-lists-are-tsv.md) **An agent reply is sent once, and its row lists are TSV**: On the agent surface a successful reply is its text alone, and row lists (find rows, read outlines) are one TSV string; the CLI endpoint, owner API and spoke keep JSON.
+- [0085](0085-an-agent-reply-is-sent-once-and-its-row-lists-are-tsv.md) **An agent reply is sent once, and its row lists are TSV**: An agent reply is its text alone, and its row lists (find rows, read outlines) are one TSV string; the command line prints the same unless --json, and the owner API and spoke keep JSON objects.
 
 ## mcp-surface
 

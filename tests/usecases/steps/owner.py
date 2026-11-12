@@ -22,6 +22,7 @@ from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
 from a2kay.app import init_vault
+from tests._helpers import untsv
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -322,7 +323,7 @@ def _holds(agent: Agent, place: str, holds: str, glob: str) -> None:
 def output_json(agent: Agent) -> object:
     assert agent.output is not None, "the owner ran nothing"
     try:
-        return json.loads(agent.output[0])
+        return untsv(json.loads(agent.output[0]))
     except json.JSONDecodeError as exc:
         msg = f"the output is not JSON: {agent.output}"
         raise AssertionError(msg) from exc
