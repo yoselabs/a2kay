@@ -37,7 +37,7 @@ CEILINGS: dict[str, int] = {
     "find_text_ten_rows_full": 3100,
     "find_type_twelve_rows_compact": 1000,
     "read_decision_plain": 700,
-    "read_long_doc_digest": 800,
+    "read_long_doc_digest": 500,
     "intro_default": 900,
     "intro_decision_write": 4300,
     "read_batch_four_refusals": 700,

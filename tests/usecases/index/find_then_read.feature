@@ -60,6 +60,32 @@ Feature: Find, then read
       | Risks |
       | RISKS |
 
+  @bug:a2kay-6cwt.19
+  Scenario: A digest names a section by its heading, and a repeated heading's later section by its id
+    Given a project "Quay plan" with id "12" and body:
+      """
+      ## Plan
+      Raise the quay.
+
+      ## Notes
+      First notes.
+
+      ## Notes
+      Second notes.
+      """
+    When the agent calls "read" with:
+      """
+      {"ref": "project/12", "digest": true}
+      """
+    Then the result matches:
+      """
+      {"outline": [{"id": "plan", "heading": "Plan"}, {"id": "notes", "heading": "Notes"}, {"id": "notes-2", "heading": "Notes"}]}
+      """
+    When the agent reads section "Notes" of "project/12"
+    Then the section text contains "First notes."
+    When the agent reads section "notes-2" of "project/12"
+    Then the section text contains "Second notes."
+
   Scenario: A section no heading names is refused with the ids to use
     When the agent reads section "Costs" of "project/7"
     Then the call is refused with "unknown_section"

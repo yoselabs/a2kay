@@ -15,7 +15,7 @@ from a2kay.core.lean_reply import wire_json
 from a2kay.core.sections import LEAD_BYTES, READ_BYTES, wire_len
 from a2kay.core.typed_errors import A2KayError
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import run
+from tests._helpers import run, untsv
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -246,9 +246,9 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
 
     raw = asyncio.run(call({"ref": "project/1"}))
     model = run(c.entity_router.read(ref="project/1"))
-    assert len(raw.encode()) == _bytes(model)
+    assert len(raw.encode()) <= _bytes(model)  # the agent wire is the budget's JSON with its outline as TSV: never more
     assert len(raw.encode()) <= READ_BYTES
-    first = json.loads(raw)["outline"][0]["id"]
+    first = untsv(json.loads(raw))["outline"][0]["id"]
     section = json.loads(asyncio.run(call({"ref": "project/1", "section": first})))
     assert section["section"] == first
     assert "fields" not in section
