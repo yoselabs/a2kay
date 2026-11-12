@@ -233,11 +233,11 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> EntityRead | ReadBatchResult:
         """Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
         {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out; more
-        with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its opening and an outline of the sections (id,
-        heading, chars). `section=<id>` returns that part alone, with ref, title and version; "*" is
-        everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; "*" has every one. `digest=true`
-        returns the body's sha256, lines, chars and outline, not the body. A part read has a `~part` version: good for
-        any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
+        with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its opening and an outline of the sections
+        (TSV: heading, level, chars, id only if not the heading's slug). `section=<heading or id>` returns that part alone,
+        with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta) alone; "*"
+        has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A part read has a
+        `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
         `refs` (up to 20 refs or {ref, section, aspect, digest, sensitive}): one result per ref, in order, a bad or
         withheld one refusing itself; keys beside it default every ref, an item's own win.
         """

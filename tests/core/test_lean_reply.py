@@ -95,3 +95,29 @@ def test_a_reply_that_is_not_a_batch_is_left_alone() -> None:
     reply = {"code": "invalid_argument", "message": "invalid_argument: x", "hint": "h"}
     assert refusals_once(reply) == reply
     assert refusals_once({"results": [_OK, _OK]}) == {"results": [_OK, _OK]}
+
+
+_OUTLINE: list[dict[str, Any]] = [
+    {"id": "plan", "heading": "Plan", "level": 1, "chars": 410},
+    {"id": "risks-and-costs", "heading": "Risks and costs", "level": 2, "chars": 120},
+    {"id": "notes-2", "heading": "Notes", "level": 2, "chars": 50},
+    {"id": "lines:1-40", "level": 0, "chars": 900},
+]
+
+
+def test_an_outline_is_one_tsv_string_and_names_an_id_only_where_the_heading_does_not() -> None:
+    """a2kay-6cwt.19: a heading addresses a section (``read(section=<heading>)``, any case), so an id that is its slug is blank."""
+    sent = tsv_rows({"ref": "project/1", "outline": _OUTLINE})
+    assert sent["_outline_format"] == "tsv"
+    assert rows_of_tsv(sent["outline"]) == [
+        {"heading": "Plan", "level": 1, "chars": 410},
+        {"heading": "Risks and costs", "level": 2, "chars": 120},
+        {"heading": "Notes", "level": 2, "chars": 50, "id": "notes-2"},
+        {"level": 0, "chars": 900, "id": "lines:1-40"},
+    ]
+
+
+def test_a_batch_read_sends_each_outline_the_same_way() -> None:
+    sent = tsv_rows({"results": [{"ref": "project/1", "outline": _OUTLINE[:1]}, {"code": "not_found", "message": "x"}]})
+    assert rows_of_tsv(sent["results"][0]["outline"]) == [{"heading": "Plan", "level": 1, "chars": 410}]
+    assert sent["results"][1] == {"code": "not_found", "message": "x"}

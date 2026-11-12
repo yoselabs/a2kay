@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from typing import Any, cast
 
+from any_markdown import slug
 from lean_wire import derive_columns, encode_tsv, is_empty
 
 
@@ -57,17 +58,44 @@ def _agent_row(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if k not in drop} if drop else row
 
 
-def tsv_rows(value: Any) -> Any:
-    """``value`` with its row list as TSV: its own ``items``, and the ``items`` of each question of a batch ``results``.
+def _outline_row(row: dict[str, Any]) -> dict[str, Any]:
+    """An outline row as ``heading, level, chars, id``: a section id that is its heading's slug is blank (a2kay-6cwt.19).
 
-    Only those two places: ``catalog.items`` and the rest of a reply keep their shape."""
+    ``read(section=…)`` takes the heading in any case, so a caller addresses the section by it; an id is sent only where
+    it is not that (a duplicate heading's ``notes-2``, a ``lines:A-B`` part)."""
+    heading = row.get("heading")
+    named = isinstance(heading, str) and slug(heading) == row.get("id")
+    ordered = {k: row[k] for k in ("heading", "level", "chars") if k in row}
+    return ordered if named else {**ordered, "id": row.get("id")}
+
+
+def _tsv_outline(read: Any) -> Any:
+    """``read`` with its ``outline`` as one TSV string and ``_outline_format: "tsv"``."""
+    if not isinstance(read, dict):
+        return read
+    members = cast("dict[str, Any]", read)
+    rows = members.get("outline")
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
+        return read
+    table = [_outline_row(r) for r in cast("list[dict[str, Any]]", rows)]
+    return {**members, "outline": encode_tsv(table, columns=["heading", "level", "chars", "id"]), "_outline_format": "tsv"}
+
+
+def _agent_item(item: Any) -> Any:
+    return _tsv_outline(_tsv_page(item))
+
+
+def tsv_rows(value: Any) -> Any:
+    """``value`` with its row lists as TSV: its own ``items`` and ``outline``, and those of each entry of a batch ``results``.
+
+    Only those places: ``catalog.items`` and the rest of a reply keep their shape."""
     if not isinstance(value, dict):
         return value
     members = cast("dict[str, Any]", value)
     results = members.get("results")
     if isinstance(results, list):
-        return {**members, "results": [_tsv_page(r) for r in cast("list[Any]", results)]}
-    return _tsv_page(members)
+        return {**members, "results": [_agent_item(r) for r in cast("list[Any]", results)]}
+    return _agent_item(members)
 
 
 def _is_refusal(item: Any) -> bool:

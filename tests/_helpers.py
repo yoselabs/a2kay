@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from any_markdown import slug
+
 from a2kay.core.schema import FieldSpec
 from a2kay.core.uri import inline_uri
 from a2kay.services.ontology_store import OntologyStore
@@ -74,11 +76,15 @@ def rows_of_tsv(tsv: str) -> list[dict[str, Any]]:
 
 
 def untsv(reply: Any) -> Any:
-    """``reply`` with every page-tsv ``items`` string, at any depth of a ``results`` list, read back as rows (a2kay-6cwt.9)."""
+    """``reply`` with every page-tsv string (``items``, ``outline``), at any depth of a ``results`` list, read back as rows.
+
+    An outline row with no ``id`` has its heading's slug, as the agent reads it (a2kay-6cwt.19)."""
     if isinstance(reply, dict):
-        out = {k: untsv(v) for k, v in reply.items() if k != "_items_format"}
-        if reply.get("_items_format") == "tsv" and isinstance(reply.get("items"), str):
-            out["items"] = rows_of_tsv(reply["items"])
+        out = {k: untsv(v) for k, v in reply.items() if not (k.startswith("_") and k.endswith("_format"))}
+        for key in ("items", "outline"):
+            if reply.get(f"_{key}_format") == "tsv" and isinstance(reply.get(key), str):
+                rows = rows_of_tsv(reply[key])
+                out[key] = [{**r, "id": slug(r["heading"])} if key == "outline" and "id" not in r and "heading" in r else r for r in rows]
         return out
     if isinstance(reply, list):
         return [untsv(v) for v in reply]
