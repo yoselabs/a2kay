@@ -231,3 +231,29 @@ Feature: Read the vault over the server's owner API
     Then the server status is "200"
     And the result field "kinds.*.name" contains "conversation"
     And the result field "kinds.*.name" contains "person"
+
+  Scenario: An open ask is a Triage queue item placed on its day, and it is answered out of the queue
+    Given the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Was this one call?", "fields": {"asked_by": "housekeeping", "options": ["yes", "no"], "on": "2026-10-26T17:05:23Z"}}
+      """
+    When the owner's browser asks for "ontology_ui" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "kinds.0.name" is "ask"
+    And the result field "kinds.0.ui.queue.empty" is "answer"
+    And the result field "kinds.0.time" is "on"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "ask", "fields": ["answer"], "order": "when"}
+      """
+    Then the result field "items.0.title" is "Was this one call?"
+    And the result field "items.0.when" is "2026-10-26T17:05:23Z"
+    When the owner answers the ask "Was this one call?" with "yes"
+    And the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "ask", "fields": ["answer"], "order": "when"}
+      """
+    Then the result field "items.0.fields.answer" is "yes"

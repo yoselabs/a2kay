@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from a2kay.bootstrap.jobs.write_call_minutes import _INSTRUCTIONS, _draft, _prompt
+from a2kay.bootstrap.jobs.write_call_minutes import _INSTRUCTIONS, _SPLIT_TAG, _draft, _prompt, _verdict
 from a2kay.core.typed_errors import InvalidArgumentError
 
 _EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n"
@@ -98,3 +98,29 @@ def test_a_call_over_the_bound_is_refused_not_truncated() -> None:
     ctx, held = _call({"a.v3.md": "x" * 260_000}, {})
     with pytest.raises(InvalidArgumentError, match="prompt bound"):
         _prompt(ctx, held)
+
+
+_PARTS = '[{"at": "00:00:04", "topic": "Harbor"}, {"at": "00:58:32", "topic": "Cranes"}]'
+
+
+def test_the_several_calls_verdict_reads_its_cut_points() -> None:
+    assert _verdict(f"{_SPLIT_TAG}\n{_PARTS}") == [{"at": "00:00:04", "topic": "Harbor"}, {"at": "00:58:32", "topic": "Cranes"}]
+
+
+def test_minutes_are_no_verdict() -> None:
+    assert _verdict(_EMPTY) is None
+
+
+@pytest.mark.parametrize(
+    "rest", ["not json", "[]", '[{"at": "00:00:04", "topic": "Harbor"}]', '[{"at": 4, "topic": "x"}, {"at": "1", "topic": "y"}]']
+)
+def test_a_verdict_without_two_usable_parts_is_refused_not_guessed(rest: str) -> None:
+    with pytest.raises(InvalidArgumentError):
+        _verdict(f"{_SPLIT_TAG}\n{rest}")
+
+
+def test_the_model_is_offered_the_verdict_until_the_owner_said_one_call() -> None:
+    ctx, held = _call({"t.md": "[00:04] me: hi"}, {"t.md": "2026-03-13T10:00:00Z"})
+    assert _SPLIT_TAG in _prompt(ctx, held)
+    held.fields["split_decision"] = "one_call"
+    assert _SPLIT_TAG not in _prompt(ctx, held)

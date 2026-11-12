@@ -8,6 +8,18 @@ import { rowOf, rowSpec } from "./panels.js";
 const LIMIT = 200;
 const SCALARS = new Set(["string", "int", "float", "bool", "datetime"]);
 
+/** Whether an item waits by the kind's queue hint: its status is in the waiting class, or (an `empty` queue) its field is blank.
+ * The server filters a status class; an empty-test is made here, since `find` has no such operator (ADR 0086). */
+export const waits = (def, item) => {
+  const hint = def.ui.queue;
+  if (!hint.empty) return true;
+  const value = item.fields?.[hint.empty];
+  return value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
+};
+
+/** How many items of a queue's answer wait. */
+export const waiting = (def, page) => (def.ui.queue.empty ? ((page && page.items) || []).filter((i) => waits(def, i)).length : (page?.total ?? ((page && page.items) || []).length));
+
 /** One question per kind with a queue hint, as {kind, def, query}: its waiting items, the origin first (`when`). */
 export function queues(kinds) {
   return [...kinds.values()]
@@ -17,8 +29,9 @@ export function queues(kinds) {
       def,
       query: {
         type: def.name,
-        where: { [def.ui.queue.status]: `@${def.ui.queue.waiting}` },
-        fields: def.fields.filter((f) => SCALARS.has(f.type) && !f.many).map((f) => f.name),
+        ...(def.ui.queue.empty ? {} : { where: { [def.ui.queue.status]: `@${def.ui.queue.waiting}` } }),
+        // `title` is the row's own: a kind that also declares it as a field (the question of an ask) is not asked for it twice.
+        fields: def.fields.filter((f) => SCALARS.has(f.type) && !f.many && f.name !== "title").map((f) => f.name),
         order: "when",
         limit: LIMIT,
       },
@@ -30,6 +43,14 @@ const daysBetween = (from, to) => Math.round((Date.parse(day(to)) - Date.parse(d
 
 /** What the owner pastes to an agent to review one item: the decision is filed only after the owner decides in chat. */
 export function command(card) {
+  if (card.empty) {
+    return [
+      "Help me answer this question from the system, and set the answer only after I decide.",
+      `Question: "${card.title}" (${card.ref})`,
+      ...Object.entries(card.fields).map(([name, value]) => `${name}: ${value}`),
+      `Read it, then call update(ref, version, fields={${card.empty}: <my answer>}); the one who asked applies it and deletes the question.`,
+    ].join("\n");
+  }
   return [
     "Review this item with me, and file it only after I decide.",
     `Where it came from: ${card.origin?.title || card.origin?.ref || "unknown"} (${card.origin?.ref || card.ref})`,
@@ -54,12 +75,12 @@ export function queue(sources, titles, now) {
   for (const { def, page } of sources) {
     const hint = def.ui.queue;
     const row = rowOf(rowSpec(def));
-    total += page?.total ?? (page?.items || []).length;
-    for (const item of (page && page.items) || []) {
+    total += waiting(def, page);
+    for (const item of ((page && page.items) || []).filter((i) => waits(def, i))) {
       const made = row(item, now, { ref: null });
       const origin = item.derived_from ? { ref: item.derived_from, title: titles[item.derived_from] || item.derived_from } : null;
       const fields = Object.fromEntries(Object.entries(item.fields || {}).filter(([, v]) => v !== null && v !== ""));
-      const card = { ...made, kind: def.name, origin, fields, owner: item.fields?.[hint.owner], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
+      const card = { ...made, kind: def.name, empty: hint.empty, origin, fields, owner: item.fields?.[hint.owner], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
       cards.push({ ...card, copy: command(card) });
     }
   }
@@ -72,7 +93,7 @@ export function queue(sources, titles, now) {
   const late = (c) => c.tone === "late";
   return {
     total,
-    counts: { total: cards.length, overdue: cards.filter(late).length, mine: cards.filter((c) => c.owner === "me").length, others: cards.filter((c) => c.owner !== "me").length },
+    counts: { total: cards.length, overdue: cards.filter(late).length, mine: cards.filter((c) => c.owner === "me").length, others: cards.filter((c) => c.owner && c.owner !== "me").length },
     oldest: cards.length ? span(Math.max(...cards.map((c) => c.days))) : null,
     lanes,
   };

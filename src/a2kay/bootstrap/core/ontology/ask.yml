@@ -6,6 +6,10 @@ when_to_use: >-
   A question from the system to the owner. Answer by setting `answer` (one of
   `options`, when set); the asker applies it and deletes the ask.
 shape: leaf
+time: on
+# Hints for the owner UI (ADR 0082, 0086): an ask waits for the owner while it has no answer.
+ui:
+  queue: {empty: answer}
 fields:
   - name: title
     type: string
@@ -25,4 +29,7 @@ fields:
     required: true
   - name: payload
     type: object
+    required: false
+  - name: on
+    type: datetime
     required: false

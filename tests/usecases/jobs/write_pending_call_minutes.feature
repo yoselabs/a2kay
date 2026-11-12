@@ -251,3 +251,134 @@ Feature: Turn pending call transcripts into reviewable minutes
     Then the last run of "write-call-minutes" field "result.failed" is "1"
     And the entity "ask/1" field "meta.version" is "$version_read"
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
+
+  # --- a recording that holds several calls (a2kay-ba8o.69) -------------------------------------------------------
+
+  Scenario: A recording the model says holds several calls gets a question, not minutes
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 5
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "SEVERAL CALLS\n[{\"at\": \"00:00:04\", \"topic\": \"Harbor weekly\"}, {\"at\": \"00:58:32\", \"topic\": \"Crane review\"}]"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "asked": 1, "failed": 0, "waiting": 1, "coverage": {"complete": false}}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
+    And the entity "ask/1" matches:
+      """
+      {"fields": {"asked_by": "write-call-minutes:split", "options": ["one_call", "split"], "on": "2026-10-06T10:00:00Z", "about": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "payload": {"parts": [{"at": "00:00:04", "topic": "Harbor weekly"}, {"at": "00:58:32", "topic": "Crane review"}]}}}
+      """
+
+  Scenario: A conversation with an open split question is skipped and not asked twice
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 5
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "SEVERAL CALLS\n[{\"at\": \"00:00:04\", \"topic\": \"Harbor weekly\"}, {\"at\": \"00:58:32\", \"topic\": \"Crane review\"}]"}
+      """
+    And the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "asked": 0, "waiting": 0, "coverage": {"eligible": 0}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "1"
+
+  Scenario: One call writes the minutes and is never asked again
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 5
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "SEVERAL CALLS\n[{\"at\": \"00:00:04\", \"topic\": \"Harbor weekly\"}, {\"at\": \"00:58:32\", \"topic\": \"Crane review\"}]"}
+      """
+    And the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    When the agent reads "ask/1"
+    And the agent calls "update" with:
+      """
+      {"ref": "ask/1", "version": "$version_read", "fields": {"answer": "one_call"}}
+      """
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 1, "asked": 0, "waiting": 0}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is not set
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.split_decision" is "one_call"
+    And "ask/1" does not exist
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "asked": 0, "coverage": {"eligible": 0}}
+      """
+
+  Scenario: Split keeps the conversation blocked with the ask answered
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 5
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "SEVERAL CALLS\n[{\"at\": \"00:00:04\", \"topic\": \"Harbor weekly\"}, {\"at\": \"00:58:32\", \"topic\": \"Crane review\"}]"}
+      """
+    And the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    When the agent reads "ask/1"
+    And the agent calls "update" with:
+      """
+      {"ref": "ask/1", "version": "$version_read", "fields": {"answer": "split"}}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "asked": 0, "coverage": {"eligible": 0}}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
+    And the entity "ask/1" field "fields.answer" is "split"

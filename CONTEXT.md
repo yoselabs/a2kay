@@ -574,11 +574,13 @@ that is a link absorbs it. _Avoid_: inbox file, dropped file.
 
 ### ask
 **A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
-`title` (the question), `about`, `options`, `answer`, `asked_by`. Open while it has no `answer`;
+`title` (the question), `about`, `options`, `answer`, `asked_by`, `payload`, and an optional `on` (its time: the day it is about). Open while it has no `answer`;
 answering is an ordinary update, limited to `options` when there are any. The asker (a job, or the
 engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks (only when there is one), and a tool
 result names a new one once and says the open count once a session (through `a2kay bridge`, the
 session the bridge names).
+
+An open ask is a Triage queue (`ui.queue: {empty: answer}`, ADR 0086) and sits on the calendar at `on`.
 
 Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
 hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;
@@ -655,6 +657,14 @@ voice note (as kinds).
 Its normalized `line_key` survives checkbox, owner and date changes; changed wording is a new candidate.
 The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
 the live candidate set. Transcript text never supplies approval (ADR 0075).
+
+### split question
+**The ask that stops a recording holding several calls from getting minutes** — `write-call-minutes` files an
+`ask` (`asked_by: write-call-minutes:split`, `about` the conversation, options `one_call` / `split`, `payload.parts`
+the suggested cut points, `on` the conversation's `started_at`) instead of minutes. Until it is answered `one_call`
+(or while it is answered `split`) the conversation is skipped. `one_call` is then recorded on the conversation as
+`split_decision` (optional, kept after the ask is deleted so the model is never offered the verdict again) and the
+minutes are written. At most 25 split questions are open at once. The split itself is a later verb.
 
 ### task
 **A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are

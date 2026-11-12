@@ -10,7 +10,7 @@ import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
 import { asOf, busiest, clusters, countSpots, focus, kindMap, monthEnd, recent, settleMap, strongest, timeline } from "./kindmap.js";
-import { queue, queues } from "./triage.js";
+import { queue, queues, waiting } from "./triage.js";
 
 const view = document.getElementById("view");
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
@@ -304,10 +304,11 @@ function setTriageCount(total) {
 }
 // Every queue the ontology declares, one question each.
 async function askQueues(args = {}) {
-  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await api("graph_query", { ...q.query, ...args }) })));
+  // An empty-test queue is filtered here, so its page must hold the items: a count-only call keeps its limit.
+  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await api("graph_query", { ...q.query, ...(q.def.ui.queue.empty ? {} : args) }) })));
 }
 async function refreshTriageCount() {
-  try { setTriageCount((await askQueues({ limit: 0 })).reduce((sum, { page }) => sum + (page.total ?? 0), 0)); } catch { setTriageCount(0); }
+  try { setTriageCount((await askQueues({ limit: 0 })).reduce((sum, { def, page }) => sum + waiting(def, page), 0)); } catch { setTriageCount(0); }
 }
 
 // Put text on the clipboard; the button says it did.
@@ -373,7 +374,7 @@ async function showQueueKind(kind, filter) {
   const entry = queues(model).find((q) => q.kind === kind);
   if (!def || !entry) throw new Error(`${kind} has no queue`);
   const hint = def.ui.queue;
-  const classes = Object.keys(def.fields.find((f) => f.name === hint.status)?.classes || {});
+  const classes = Object.keys((hint.status && def.fields.find((f) => f.name === hint.status)?.classes) || {});
   const pick = classes.includes(filter) ? filter : "all";
   const { where, ...base } = entry.query;
   const found = await api("graph_query", { ...base, ...(pick === "all" ? {} : { where: { [hint.status]: `@${pick}` } }), order: "-when" });
