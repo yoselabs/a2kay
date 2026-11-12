@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, cast
 from fastmcp import Client, FastMCP
 
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -145,7 +146,7 @@ def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
     res: Any = asyncio.run(_roundtrip())
     # The read result carries the created entity — assert its title survives the
     # round-trip regardless of which wire channel FastMCP populated.
-    blob = json.dumps(res.structured_content) + (res.content[0].text if res.content else "")
+    blob = json.dumps(structured(res))
     assert "First" in blob
 
 
@@ -208,11 +209,11 @@ def test_read_without_an_output_schema_still_returns_structured_content(tmp_path
         async with Client(server) as client:
             tools = {t.name: t for t in await client.list_tools()}
             created = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout"})
-            return tools["read"], await client.call_tool("read", {"ref": created.data["ref"]})
+            return tools["read"], await client.call_tool("read", {"ref": structured(created)["ref"]})
 
     tool, res = asyncio.run(_run())
     assert tool.outputSchema is None
-    assert res.structured_content["title"] == "Acme Rollout"
+    assert structured(res)["title"] == "Acme Rollout"
 
 
 # The protocol revision a client negotiates with the server, written out: an SDK bump that moves it

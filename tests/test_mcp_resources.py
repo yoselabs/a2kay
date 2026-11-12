@@ -250,7 +250,7 @@ def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
     async def wire() -> None:
         async with Client(fastmcp_server_from_components(c)) as client:
             reply = await client.call_tool("intro", {})
-            assert reply.structured_content == payload
+            assert reply.structured_content is None  # sent once, as the text (a2kay-6cwt.17)
             assert isinstance(reply.content[0], TextContent)
             assert json.loads(reply.content[0].text) == payload
             tools = await client.list_tools()

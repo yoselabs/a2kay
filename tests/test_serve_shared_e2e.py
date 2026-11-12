@@ -26,6 +26,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.serve import build_serve_server
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
+from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -60,7 +61,7 @@ def test_two_concurrent_clients_share_one_serve_process(tmp_path: Path) -> None:
                     ca.call_tool("read", {"ref": "project/502"}),
                     cb.call_tool("read", {"ref": "project/501"}),
                 )
-                assert ra.data["ref"] == "project/502"
-                assert rb.data["ref"] == "project/501"
+                assert structured(ra)["ref"] == "project/502"
+                assert structured(rb)["ref"] == "project/501"
 
     asyncio.run(scenario())

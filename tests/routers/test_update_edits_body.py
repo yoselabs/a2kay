@@ -18,7 +18,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from a2kay.wire.models import BodyEdit
-from tests._helpers import run
+from tests._helpers import run, structured
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
@@ -151,10 +151,10 @@ def test_edits_over_the_mcp_wire(tmp_path: Path) -> None:
     async def _go() -> Any:
         async with Client(server) as client:
             await client.call_tool("create", {"type": "project", "id": "1", "title": "Acme", "body": _LONG})
-            read: Any = (await client.call_tool("read", {"ref": "project/1"})).structured_content
+            read: Any = structured(await client.call_tool("read", {"ref": "project/1"}))
             edit = {"old_string": "Paragraph 19.", "new_string": "Done.", "replace_all": True}
             await client.call_tool("update", {"ref": "project/1", "version": read["meta"]["version"], "edits": [edit]})
-            star: Any = (await client.call_tool("read", {"ref": "project/1", "section": "*"})).structured_content
+            star: Any = structured(await client.call_tool("read", {"ref": "project/1", "section": "*"}))
             return star["body"]
 
     assert asyncio.run(_go()) == _LONG.replace("Paragraph 19.", "Done.")

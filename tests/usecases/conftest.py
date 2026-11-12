@@ -17,7 +17,7 @@ import socket
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 import pytest
 from a2effect.testing import envelope_of
@@ -32,6 +32,7 @@ from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server, serve_cli_endpoint
 from a2kay.services.search_warm import embed_batch
+from tests._helpers import reply_of
 from tests._vault import init_and_build
 
 # The step modules register their steps as fixtures in their own namespace; importing
@@ -70,6 +71,19 @@ def _cli_endpoint(c: Components) -> Any:
             await asyncio.Event().wait()
 
     return service
+
+
+class _TextSessions(McpSessions):
+    """``McpSessions`` that reads a reply as the agent surface sends it: once, as the first text block's JSON
+    (a2kay-6cwt.17). A reply that still carries ``structured_content`` (the CLI endpoint, an error) is read from that.
+    The shelf's ``result_of`` reads only the structured copy."""
+
+    @override
+    def ask(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        result = self.runner.run(self.session(actor).call_tool(tool, args, raise_on_error=False))
+        if result.is_error:
+            return None, self.refusal(result)
+        return reply_of(result), None
 
 
 @dataclass
@@ -135,7 +149,7 @@ class Agent:
     cleanups: list[Any] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        self.mcp = McpSessions(self.runner, connect=self._connect, refusal=envelope_of)
+        self.mcp = _TextSessions(self.runner, connect=self._connect, refusal=envelope_of)
 
     @property
     def vault(self) -> Path:

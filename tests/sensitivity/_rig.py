@@ -63,7 +63,8 @@ class Rig:
             result = await client.call_tool(tool, args, raise_on_error=False)
         texts = [b.text for b in result.content if isinstance(b, TextContent)]
         raw = texts[0] if texts else json.dumps(result.structured_content)
-        return Reply(raw=raw, data=result.structured_content, error=result.is_error)
+        data = result.structured_content if result.structured_content is not None else json.loads(raw)
+        return Reply(raw=raw, data=data, error=result.is_error)
 
     def client(self, answer: str | list[str] | None = None) -> Client[Any]:
         if answer is None:

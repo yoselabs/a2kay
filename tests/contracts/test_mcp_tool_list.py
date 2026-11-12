@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._helpers import structured
 from tests._vault import init_and_build
 from tests.contracts._surface import TOOLS, compact, components, tool_list
 
@@ -195,7 +196,7 @@ def test_free_form_objects_still_accept_any_key_through_the_real_validator(tmp_p
             return [await client.call_tool(name, args, raise_on_error=False) for name, args in calls]
 
     for (name, args), result in zip(calls, asyncio.run(_all()), strict=True):
-        data = result.structured_content
+        data = structured(result)
         code = data["error"]["code"] if result.is_error else None
         # A refusal by the verb, or an item's own refusal inside a batch: never the argument wire's.
         assert code not in {"unknown_argument", "invalid_argument_wire"}, (name, args, data)

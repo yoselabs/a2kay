@@ -8,9 +8,10 @@ import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
-from mcp_steps import refusal_of, result_of
+from mcp_steps import refusal_of
 from pytest_bdd import given, parsers, when
 
+from tests._helpers import reply_of
 from tests.usecases.steps.world import with_provenance
 
 if TYPE_CHECKING:
@@ -29,9 +30,9 @@ def _concurrent_reviews(agent: Agent, docstring: str) -> None:
             response = result
             if result.is_error:
                 assert refusal_of(result)["code"] == "version_conflict"
-                current = result_of(await client.call_tool("read", {"ref": args["ref"]}))
+                current = reply_of(await client.call_tool("read", {"ref": args["ref"]}))
                 response = await client.call_tool("update", {**args, "version": current["meta"]["version"]})
-            tasks.append(str(result_of(response)["task"]["ref"]))
+            tasks.append(str(reply_of(response)["task"]["ref"]))
         return tasks
 
     agent.last, agent.error = {"tasks": agent.runner.run(submit())}, None

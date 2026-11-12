@@ -19,6 +19,7 @@ from a2kay.app import init_vault
 from a2kay.cli.render import render
 from a2kay.cli.verbs import main
 from a2kay.mcp.server import build_cli_server, fastmcp_server_from_components
+from tests._helpers import structured
 from tests.contracts._surface import components, seeded_calls
 
 if TYPE_CHECKING:
@@ -48,16 +49,37 @@ def test_every_tool_replies_without_an_empty_value(tmp_path: Path) -> None:
     assert {name: empties(reply, name) for name, reply in replies.items() if empties(reply, name)} == {}
 
 
-def test_the_text_a_client_reads_is_as_lean_as_the_structured_reply(tmp_path: Path) -> None:
-    async def _call() -> tuple[str, Any]:
-        async with Client(fastmcp_server_from_components(components(tmp_path))) as client:
-            result = await client.call_tool("create", {"type": "project", "title": "Plain", "body": "Text."})
-            return result.content[0].text, result.structured_content  # type: ignore[union-attr]
+def test_an_agent_reply_is_sent_once_as_lean_text(tmp_path: Path) -> None:
+    """a2kay-6cwt.17: the agent surface sends the data in the text block alone; a copy in
+    ``structured_content`` is the same bytes again (4-13% more, measured on the live vault).
 
-    text, structured = asyncio.run(_call())
-    assert json.loads(text) == structured
-    assert empties(structured) == []
-    assert structured["changed"] is True
+    The CLI endpoint keeps its structured copy (the CLI prints from it), and an error keeps both: its
+    text drops ``retryable`` and cuts long details, which the structured envelope holds whole.
+    """
+
+    async def _call() -> dict[str, Any]:
+        c = components(tmp_path)
+        out: dict[str, Any] = {}
+        async with Client(fastmcp_server_from_components(c)) as client:
+            ok = await client.call_tool("create", {"type": "project", "title": "Plain", "body": "Text."})
+            ref = json.loads(ok.content[0].text)["ref"]  # type: ignore[union-attr]
+            out["agent_ok"] = ok
+            out["agent_read"] = await client.call_tool("read", {"ref": ref})
+            out["agent_find"] = await client.call_tool("find", {"text": "Plain"})
+            out["agent_error"] = await client.call_tool("read", {"ref": "project/missing"}, raise_on_error=False)
+        async with Client(build_cli_server(c)) as client:
+            out["cli"] = await client.call_tool("entity_read", {"ref": ref})
+        return out
+
+    calls = asyncio.run(_call())
+    for name in ("agent_ok", "agent_read", "agent_find"):
+        assert calls[name].structured_content is None, name
+        reply = json.loads(calls[name].content[0].text)
+        assert empties(reply) == [], name
+    assert json.loads(calls["agent_ok"].content[0].text)["changed"] is True
+    assert calls["agent_error"].is_error
+    assert calls["agent_error"].structured_content["error"]["code"] == "not_found"
+    assert calls["cli"].structured_content["ref"] == json.loads(calls["agent_read"].content[0].text)["ref"]
 
 
 def test_a_batch_create_replies_without_an_empty_value_in_any_item(tmp_path: Path) -> None:
@@ -65,7 +87,7 @@ def test_a_batch_create_replies_without_an_empty_value_in_any_item(tmp_path: Pat
 
     async def _call() -> Any:
         async with Client(fastmcp_server_from_components(components(tmp_path))) as client:
-            return (await client.call_tool("create", {"items": items})).structured_content
+            return structured(await client.call_tool("create", {"items": items}))
 
     reply = asyncio.run(_call())
     assert empties(reply) == []
@@ -77,10 +99,10 @@ def test_a_false_flag_stays_a_value(tmp_path: Path) -> None:
         async with Client(fastmcp_server_from_components(components(tmp_path))) as client:
             made = cast(
                 "dict[str, Any]",
-                (await client.call_tool("create", {"type": "project", "title": "Same", "body": "Text."})).structured_content,
+                structured(await client.call_tool("create", {"type": "project", "title": "Same", "body": "Text."})),
             )
             args = {"ref": made["ref"], "version": made["version"], "body": "Text."}
-            return (await client.call_tool("update", args)).structured_content
+            return structured(await client.call_tool("update", args))
 
     assert asyncio.run(_call())["changed"] is False
 

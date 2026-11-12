@@ -8,6 +8,7 @@ subdirectory.
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -52,16 +53,28 @@ def write_job(layout: VaultLayout, name: str, src: str) -> Path:
 
 
 def structured(result: object) -> dict[str, Any]:
-    """A tool call's `structured_content`, asserted present.
+    """A tool call's reply as a dict: its `structured_content`, or the JSON of its first text block.
 
-    FastMCP types it Optional because a tool may return unstructured text; every
-    a2kay verb returns a model, so a `None` here is a verb that stopped doing that —
-    a test failure worth reading, rather than the `NoneType is not subscriptable`
+    The agent surface sends a successful reply once, as text (a2kay-6cwt.17); the CLI endpoint and an
+    error still carry `structured_content`. Either way a `None` or a non-object here is a verb that stopped
+    answering with a model: a test failure worth reading, rather than the `NoneType is not subscriptable`
     the caller would otherwise get two lines later.
     """
     content = getattr(result, "structured_content", None)
-    assert isinstance(content, dict), f"expected structured content, got {content!r}"
+    if content is None:
+        blocks = getattr(result, "content", None) or []
+        text = getattr(blocks[0], "text", None) if blocks else None
+        content = json.loads(text) if isinstance(text, str) else None
+    assert isinstance(content, dict), f"expected a reply object, got {content!r}"
     return content
+
+
+def reply_of(result: object) -> dict[str, Any]:
+    """A successful call's reply as the use-case steps see it: `structured()` plus `notices`, the text blocks after the first."""
+    out = dict(structured(result))
+    blocks = getattr(result, "content", None) or []
+    out["notices"] = [t for b in blocks[1:] if isinstance(t := getattr(b, "text", None), str)]
+    return out
 
 
 def one_row(conn: Any, sql: str, params: list[Any] | None = None) -> tuple[Any, ...]:
