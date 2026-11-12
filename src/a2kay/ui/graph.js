@@ -53,7 +53,7 @@ export function visible(g, hidden) {
 }
 
 /** A force layout run to rest: nodes repel, edges pull, the centre is held in the middle. Deterministic: a ring to start from. */
-export function settle(g, { width, height }, rounds = 200) {
+export function settle(g, { width, height }, rounds = 200, margin = 8) {
   const n = g.nodes.length;
   const at = new Map();
   g.nodes.forEach((node, i) => {
@@ -95,8 +95,8 @@ export function settle(g, { width, height }, rounds = 200) {
       p.vy += (height / 2 - p.y) * 0.08;
       const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
       const step = Math.min(speed, ideal * 0.3 * heat + 0.5) / speed;
-      p.x = p.center ? width / 2 : Math.min(width - 8, Math.max(8, p.x + p.vx * step));
-      p.y = p.center ? height / 2 : Math.min(height - 8, Math.max(8, p.y + p.vy * step));
+      p.x = p.center ? width / 2 : Math.min(width - margin, Math.max(margin, p.x + p.vx * step));
+      p.y = p.center ? height / 2 : Math.min(height - margin, Math.max(margin, p.y + p.vy * step));
       p.vx = 0; p.vy = 0;
     }
   }
