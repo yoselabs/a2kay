@@ -56,6 +56,7 @@ _GOLDEN: dict[str, list[str]] = {
     "entity_delete": ["mcp", "api"],
     "entity_read": ["mcp", "api"],
     "entity_review": ["api"],
+    "entity_split": ["api"],
     "entity_update": ["mcp", "api"],
     "entity_write_distilled": ["api"],
     "entity_write_projection": ["api"],

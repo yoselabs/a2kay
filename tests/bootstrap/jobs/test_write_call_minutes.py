@@ -119,8 +119,9 @@ def test_a_verdict_without_two_usable_parts_is_refused_not_guessed(rest: str) ->
         _verdict(f"{_SPLIT_TAG}\n{rest}")
 
 
-def test_the_model_is_offered_the_verdict_until_the_owner_said_one_call() -> None:
+@pytest.mark.parametrize("decision", ["one_call", "split"])
+def test_the_model_is_offered_the_verdict_until_the_owner_decided(decision: str) -> None:
     ctx, held = _call({"t.md": "[00:04] me: hi"}, {"t.md": "2026-03-13T10:00:00Z"})
     assert _SPLIT_TAG in _prompt(ctx, held)
-    held.fields["split_decision"] = "one_call"
+    held.fields["split_decision"] = decision
     assert _SPLIT_TAG not in _prompt(ctx, held)
