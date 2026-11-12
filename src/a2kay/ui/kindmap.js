@@ -195,5 +195,38 @@ export function countSpots(edges, positions, nodes, obstacles = [], widthOf = (t
  * (so none is cut off) and from the right edge by the room a name needs. */
 export function settleMap(map, { width, height }) {
   const margin = Math.ceil(Math.max(RADIUS.min, ...map.nodes.map((n) => n.radius))) + 2;
-  return settle(map, { width: width - NAME_ROOM, height }, 300, margin);
+  const at = settle(map, { width: width - NAME_ROOM, height }, 300, margin);
+  return apart(map.nodes, at, { width: width - NAME_ROOM, height }, margin);
+}
+
+/** Circles pushed apart until a gap of `GAP` px is left between any two (the force layout alone leaves the big kinds touching),
+ * kept inside the same margins. Deterministic: a fixed number of passes over the nodes in order. */
+const GAP = 14;
+function apart(nodes, at, { width, height }, margin) {
+  for (let pass = 0; pass < 60; pass += 1) {
+    let moved = false;
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const a = at[nodes[i].uri];
+        const b = at[nodes[j].uri];
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let d = Math.hypot(dx, dy);
+        const need = nodes[i].radius + nodes[j].radius + GAP;
+        if (d >= need) continue;
+        if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+        const push = (need - d) / 2 / d;
+        a[0] -= dx * push; a[1] -= dy * push;
+        b[0] += dx * push; b[1] += dy * push;
+        moved = true;
+      }
+    }
+    for (const node of nodes) {
+      const p = at[node.uri];
+      p[0] = Math.min(width - margin, Math.max(margin, p[0]));
+      p[1] = Math.min(height - margin, Math.max(margin, p[1]));
+    }
+    if (!moved) break;
+  }
+  return at;
 }
