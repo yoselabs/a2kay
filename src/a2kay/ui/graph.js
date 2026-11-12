@@ -116,16 +116,19 @@ export function pick(g, positions, x, y) {
   return best;
 }
 
+/** A title cut to what fits beside a node, ending in an ellipsis when cut. */
+export const shortTitle = (title) => (title.length > 22 ? `${title.slice(0, 21).trimEnd()}…` : title);
+
 /** The uris whose names are drawn: the centre first, then the most linked, at most `limit`, and a name is skipped when it
  * would land on one already placed (a name is about 6 px a letter and 12 px tall, set beside its node). */
-export function labelled(g, positions, limit = 8) {
+export function labelled(g, positions, limit = 6, widthOf = (text) => text.length * 6) {
   const ranked = [...g.nodes].sort((a, b) => Number(b.center) - Number(a.center) || b.degree - a.degree);
   const boxes = [];
   const shown = [];
   for (const n of ranked) {
     const p = positions[n.uri];
     if (!p || shown.length >= limit) continue;
-    const box = { x: p[0] + n.radius + 3, y: p[1] - 8, w: Math.min(n.title.length, 24) * 6, h: 12 };
+    const box = { x: p[0] + n.radius + 3, y: p[1] - 9, w: widthOf(shortTitle(n.title)) + 6, h: 16 };
     const clash = boxes.some((o) => box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h);
     if (clash) continue;
     boxes.push(box);

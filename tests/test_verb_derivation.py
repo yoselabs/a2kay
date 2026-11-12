@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 # (`cli`-only admin/ontology verbs expose nothing).
 _GOLDEN: dict[str, list[str]] = {
     "admin_audit_log": [],
+    "graph_activity": ["api"],
     "admin_baseline_validation": [],
     "admin_export_vault": [],
     "admin_feedback_list": [],
@@ -94,6 +95,15 @@ def test_derivation_matches_the_frozen_golden(tmp_path: Path) -> None:
     c = _components(tmp_path)
     derived = {d.name: list(d.expose) for router in c.routers for d in derive_descriptors(router)}
     assert derived == _GOLDEN
+
+
+def test_every_verb_a_router_declares_is_mounted(tmp_path: Path) -> None:
+    """A method marked as a verb but missing from ``router.tools`` answers 404 'not a verb' (the dashboard's graph_activity did)."""
+    c = _components(tmp_path)
+    for router in c.routers:
+        declared = {name for name in dir(type(router)) if hasattr(getattr(type(router), name, None), verb.VERB_MARKER_ATTR)}
+        mounted = {leaf for leaf, _fn in derive_cli_verbs(router)}
+        assert declared == mounted, router.slug
 
 
 def test_fn_is_bound_to_its_router(tmp_path: Path) -> None:

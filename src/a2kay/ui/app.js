@@ -6,7 +6,7 @@ import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
-import { graph, labelled, pick, settle, visible } from "./graph.js";
+import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
 import { queue, queues } from "./triage.js";
@@ -160,13 +160,13 @@ function graphPanel(ref) {
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
     ctx.font = "11px system-ui, sans-serif";
-    const named = new Set(labelled(shown, positions)); // only the centre and the biggest say their names, and never on one another
+    const named = new Set(labelled(shown, positions, 6, (text) => ctx.measureText(text).width)); // only the centre and the biggest say their names, and never on one another
     for (const n of shown.nodes) {
       const [x, y] = positions[n.uri];
       ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
       ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
       if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
-      if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(n.title.slice(0, 24), x + n.radius + 3, y + 4); }
+      if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
     }
   };
   const relayout = () => {

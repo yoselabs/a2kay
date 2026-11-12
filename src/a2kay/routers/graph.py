@@ -699,7 +699,21 @@ class GraphRouter(verb.Router):
         """
         return [{"uri": u} for u in self._graph.pending()]
 
-    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending, edges, recent)
+    tools = (
+        query,
+        validate_vault,
+        doctor,
+        backlinks,
+        broken_refs,
+        contains,
+        contained_in,
+        walk,
+        mention_clusters,
+        pending,
+        edges,
+        recent,
+        activity,
+    )
 
 
 __all__ = ["GraphRouter"]
