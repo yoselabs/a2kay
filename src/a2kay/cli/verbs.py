@@ -8,8 +8,8 @@ to its `kind` exit code (ADR 0004) with prose on stderr.
 Design notes:
   * flags honor `Field(alias=)` — `--type`/`--id` (not the raw-param `--type-`);
   * the `schema` / `list-tools` introspection commands are dropped for v1;
-  * output is native compact JSON. Token-lean `page-tsv`/TSV type-routing is a
-    later enhancement; `--json` already pins JSON for forward compatibility.
+  * output is compact JSON, a row list in it as one TSV string like an agent's MCP reply (page-tsv, a2kay-6cwt.16);
+    `--json` keeps the row objects.
 
 Verb enumeration goes through `verb_derivation.derive_cli_verbs`, and `AppError`
 comes from the standalone `a2effect` package.
@@ -137,7 +137,9 @@ def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments:
         return 1
     blocks = [getattr(block, "text", "") for block in result.content]
     text = blocks[0] if blocks else ""
-    return print_server_result(verb, is_error=result.is_error, structured=result.structured_content, text=text, notices=blocks[1:])
+    return print_server_result(
+        verb, is_error=result.is_error, structured=result.structured_content, text=text, notices=blocks[1:], as_json=gopts.as_json
+    )
 
 
 def _spoke_for_run(components: Any) -> Any:
@@ -214,7 +216,7 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
     finally:
         components.close()
     payload = _payload(result)
-    print(render(payload))
+    print(render(payload, tsv=not gopts.as_json))
     print_notices(notices)
     return exit_for(verb, payload)
 

@@ -36,9 +36,12 @@ _DETAILS_CHARS = 2_000
 _SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
 
 
-def render(payload: Any) -> str:
-    """Compact JSON of a verb result, its empty values left out (a2kay-wl94.22)."""
-    return wire_json(payload)
+def render(payload: Any, *, tsv: bool = False) -> str:
+    """Compact JSON of a verb result, its empty values left out (a2kay-wl94.22).
+
+    ``tsv`` is what an agent's MCP reply carries (a2kay-6cwt.16): a row list as one TSV string, a batch's shared refusal hint
+    said once. ``a2kay --json`` keeps the objects."""
+    return wire_json(payload, tsv=tsv)
 
 
 def render_error(exc: AppError) -> int:
@@ -108,16 +111,18 @@ def print_notices(notices: list[str]) -> None:
         print(notice, file=sys.stderr)
 
 
-def print_server_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str, notices: list[str] | None = None) -> int:
+def print_server_result(
+    verb: tuple[str, str], *, is_error: bool, structured: Any, text: str, notices: list[str] | None = None, as_json: bool = False
+) -> int:
     """Print what the server returned for ``verb`` and return the exit code, as the verb run
-    here would: an error envelope becomes its typed error, a result its JSON. ``notices`` are
-    the text blocks after the result's own."""
-    code = _print_result(verb, is_error=is_error, structured=structured, text=text)
+    here would: an error envelope becomes its typed error, a result its TSV form or, with ``as_json``, its JSON.
+    ``notices`` are the text blocks after the result's own."""
+    code = _print_result(verb, is_error=is_error, structured=structured, text=text, as_json=as_json)
     print_notices(notices or [])
     return code
 
 
-def _print_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str) -> int:
+def _print_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str, as_json: bool) -> int:
     from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
 
     if is_error:
@@ -131,7 +136,7 @@ def _print_result(verb: tuple[str, str], *, is_error: bool, structured: Any, tex
         payload = json.loads(text)
     except json.JSONDecodeError:
         payload = text
-    print(render(payload))
+    print(render(payload, tsv=not as_json))
     return exit_for(verb, payload)
 
 

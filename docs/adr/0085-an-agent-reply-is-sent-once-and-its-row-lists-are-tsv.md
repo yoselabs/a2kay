@@ -1,7 +1,7 @@
 ---
 id: 0085
 title: An agent reply is sent once, and its row lists are TSV
-statement: On the agent surface a successful reply is its text alone, and row lists (find rows, read outlines) are one TSV string; the CLI endpoint, owner API and spoke keep JSON.
+statement: An agent reply is its text alone, and its row lists (find rows, read outlines) are one TSV string; the command line prints the same unless --json, and the owner API and spoke keep JSON objects.
 concerns: [mcp]
 status: accepted
 decided_by: agent
@@ -36,7 +36,10 @@ vault) found two causes that need no change of meaning: every successful reply c
 5. **An outline is one TSV string** (a2kay-6cwt.19): `heading, level, chars, id`, the id left blank when it is the heading's slug,
    because `read(section=…)` takes a heading in any case. A repeated heading's later section (`notes-2`) and a `lines:A-B` part keep
    their id. The read description says so.
-6. **Consumers other than an agent keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
+6. **The command line prints what an agent's reply carries** (a2kay-6cwt.16): `a2kay find`, `a2kay read` and every verb print a row list as
+   the TSV string and a batch's shared hint once; `a2kay --json <verb>` keeps the row objects. The server's CLI endpoint still answers the
+   CLI process with objects, which the CLI process renders; `--json` is the pin for a script that parses them.
+7. **Consumers other than an agent or the terminal keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
    never sniffed from the caller; jobs over the spoke and the owner's browser read `items` as a list.
 
 ## Options not taken

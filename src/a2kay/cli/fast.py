@@ -32,7 +32,7 @@ def run(argv: list[str]) -> int | None:
     plan = _plan(argv)
     if plan is None:
         return None
-    _layout, url, slug, leaf, flags, specs = plan
+    _layout, url, slug, leaf, flags, specs, as_json = plan
     parser = argparse.ArgumentParser(prog=f"a2kay {slug} {leaf}")
     to_argparse(parser, specs)
     ns = parser.parse_args(forgive(flags, specs))  # argparse exits 2 on unknown/missing, as the full parser does
@@ -52,11 +52,16 @@ def run(argv: list[str]) -> int | None:
         return 1
     blocks = [str(block.get("text", "")) for block in result.content if block.get("type") == "text"]
     return print_server_result(
-        (slug, leaf), is_error=result.is_error, structured=result.structured, text=blocks[0] if blocks else "", notices=blocks[1:]
+        (slug, leaf),
+        is_error=result.is_error,
+        structured=result.structured,
+        text=blocks[0] if blocks else "",
+        notices=blocks[1:],
+        as_json=as_json,
     )
 
 
-def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[FlagSpec]] | None:
+def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[FlagSpec], bool] | None:
     """What to call and with which flags, or ``None`` when this path cannot settle the command."""
     if _HELP.intersection(argv):
         return None
@@ -76,7 +81,7 @@ def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[
         specs = verb_table.specs_for(slug, leaf)
     if url is None or specs is None:
         return None
-    return layout, url, slug, leaf, flags, specs
+    return layout, url, slug, leaf, flags, specs, gopts.as_json
 
 
 def _endpoint_url(layout: VaultLayout) -> str | None:

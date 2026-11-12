@@ -40,6 +40,17 @@ Feature: Find, then read
       {"items": [{"ref": "decision/1", "related": [{"ref": "project/7", "edge": "contained_in"}]}]}
       """
 
+  @bug:a2kay-6cwt.16
+  Scenario: The command line prints a find's rows as TSV, and --json pins the objects
+    When the owner runs "a2kay find type=project"
+    Then the exit code is "0"
+    And the output contains "_items_format"
+    And the output field "items.0.ref" is "project/7"
+    When the owner runs "a2kay --json find type=project"
+    Then the exit code is "0"
+    And the output does not contain "_items_format"
+    And the output field "items.0.ref" is "project/7"
+
   @bug:a2kay-rded
   Scenario: A read leaves out the kind and id its ref says, and the fields it defaulted
     When the agent reads "project/7"

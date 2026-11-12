@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from a2kay.cli.render import WORK_DOWN, exit_for, print_server_result, render_error
+from a2kay.cli.render import WORK_DOWN, exit_for, print_server_result, render, render_error
 from a2kay.core.typed_errors import ReferencedRequiredError, UnknownSectionError, ambiguous_ref
 
 if TYPE_CHECKING:
@@ -77,3 +78,27 @@ def test_notices_go_to_stderr_after_the_result(capsys: pytest.CaptureFixture[str
     assert code == 0
     assert captured.out == '{"total":0}\n'
     assert captured.err == "2 open asks — look\n"
+
+
+_PAGE = {"items": [{"ref": "project/7", "title": "Harbor"}, {"ref": "project/8", "title": "Quay"}], "total": 2}
+
+
+def test_render_sends_a_row_list_as_tsv_and_json_pins_the_objects() -> None:
+    """a2kay-6cwt.16: the command line prints what an agent's MCP reply carries; ``--json`` keeps the objects."""
+    tsv = json.loads(render(_PAGE, tsv=True))
+    assert tsv["_items_format"] == "tsv"
+    assert tsv["items"] == "ref\ttitle\nproject/7\tHarbor\nproject/8\tQuay\n"
+    assert json.loads(render(_PAGE, tsv=False)) == _PAGE
+
+
+def test_a_result_that_is_no_row_list_prints_the_same_either_way() -> None:
+    result = {"state": "ok", "count": 3}
+    assert render(result, tsv=True) == render(result, tsv=False)
+
+
+def test_a_server_result_prints_as_tsv_unless_json_is_pinned(capsys: pytest.CaptureFixture[str]) -> None:
+    text = json.dumps(_PAGE)
+    print_server_result(("graph", "query"), is_error=False, structured=None, text=text)
+    assert json.loads(capsys.readouterr().out)["_items_format"] == "tsv"
+    print_server_result(("graph", "query"), is_error=False, structured=None, text=text, as_json=True)
+    assert json.loads(capsys.readouterr().out) == _PAGE
