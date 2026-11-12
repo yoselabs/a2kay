@@ -541,3 +541,34 @@ def test_a_write_unit_is_seen_whole_and_keeps_what_it_did_when_it_raises(tmp_pat
             msg = "boom"
             raise RuntimeError(msg)
         assert _in_thread(lambda: store.get_node("kay://entity/note/1")) is not None  # kept: the next pass finishes the rest
+
+
+# --- a hub's links are looked up by the hub, not tested against every node (Triage-style 30 s on a 1,600-link person) ---
+
+
+def _plan_of(store: GraphStore, ask: Any) -> list[str]:
+    """The query plan of the last statement ``ask`` ran, as SQLite words it."""
+    assert store._reader is not None
+    seen: list[str] = []
+    store._reader.set_trace_callback(seen.append)
+    ask()
+    store._reader.set_trace_callback(None)
+    statement = next(s for s in reversed(seen) if s.lstrip().upper().startswith("SELECT") and "FROM node n" in s)
+    return [str(row[3]) for row in store._reader.execute("EXPLAIN QUERY PLAN " + statement)]
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda s: s.query_nodes(backlinks_of="kay://entity/person/h", limit=5),
+        lambda s: s.query_nodes(outgoing_of="kay://entity/person/h", limit=5),
+        lambda s: s.query_nodes(parent_uri="kay://entity/person/h", transitive=False, limit=5),
+    ],
+    ids=["backlinks", "outgoing", "children"],
+)
+def test_a_nodes_linked_to_one_entity_are_found_from_its_edges_not_by_asking_every_node(tmp_path: Path, ask: Any) -> None:
+    with GraphStore.open(tmp_path / "graph.db") as store:
+        store.upsert_node(_node(1))
+        plan = _plan_of(store, lambda: ask(store))
+        assert not any("node_by_eff" in step for step in plan), plan  # no pass over every node to test each against the edges
+        assert any("sqlite_autoindex_node" in step for step in plan), plan  # the nodes the edges name are fetched by uri

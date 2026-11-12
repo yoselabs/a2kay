@@ -323,3 +323,27 @@ def test_a_text_find_costs_few_thread_hops(tmp_path: Path, monkeypatch: pytest.M
     hops.clear()
     run(c.graph_router.query(type_="project"))
     assert len(hops) <= 2
+
+
+def test_a_walk_leaves_the_event_loop_free_while_it_reads(tmp_path: Path) -> None:
+    """A slow walk must not freeze the daemon: other requests run beside it, on the same loop."""
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
+    loop_ran = threading.Event()
+    real = graph._graph.outgoing
+
+    def slow(uri: str) -> Any:
+        assert loop_ran.wait(5), "the walk held the event loop: nothing else could run"
+        return real(uri)
+
+    graph._graph.outgoing = slow  # type: ignore[method-assign] — a read that waits on the loop
+
+    async def both() -> None:
+        async def other() -> None:
+            await asyncio.sleep(0.05)
+            loop_ran.set()
+
+        await asyncio.gather(graph.walk(type_="project", id_="136"), other())
+
+    run(both())
+    assert loop_ran.is_set()
