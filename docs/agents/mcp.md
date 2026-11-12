@@ -16,6 +16,18 @@ package. Every Python rule applies. Here the MCP root is the repo root: `pyproje
 - **Errors:** `_WIRE.guard` and `ArgumentErrorMiddleware` (mcp-arg-errors) turn failures into
   `is_error` results with an actionable message.
 
+## Two connections to one vault: Mac and Sol
+
+Owner decision 2026-10-29 (the Mac is primary, Sol is for mobile), confirmed 2026-11-11 (both may write; a2kay-ba8o.39).
+Both servers write the same vault and sync by git (ADR 0040): every write is one commit, the server pushes about
+30 s later and fetches at start, every ~10 min and after a rejected push. A merge conflict locks the whole vault
+(every verb refuses except `admin.health`, `history_status`, `instance_info` and `sync`; `intro` shows the lock)
+until the owner resolves it and runs `a2kay sync`. One entity per file keeps conflicts rare.
+
+- On the Mac, a Claude Code session uses the local a2kay (`mcp__a2kay__*`).
+- Disable the Sol connector in Claude Code sessions: Sol is the mobile and claude.ai path only.
+- Never write the same entity through both before a sync has landed; that is the one case that locks the vault.
+
 ## Tools per role
 
 | role | tool | enforced by |
