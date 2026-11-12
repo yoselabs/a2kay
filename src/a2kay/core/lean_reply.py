@@ -37,8 +37,24 @@ def _tsv_page(page: Any) -> Any:
     rows = members.get("items")
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
         return page
-    table = cast("list[dict[str, Any]]", rows)
+    table = [_agent_row(r) for r in cast("list[dict[str, Any]]", rows)]
     return {**members, "items": encode_tsv(table, columns=derive_columns(table)), "_items_format": "tsv"}
+
+
+#: The ``match`` values a row leaves out on the agent wire: the query is its name, or every word occurs. They are the
+#: matches ``total`` counts; a blank match says so, and ``partial`` and ``related`` rows keep theirs (a2kay-6cwt.10).
+_FULL_MATCHES = frozenset({"name", "text"})
+
+
+def _agent_row(row: dict[str, Any]) -> dict[str, Any]:
+    """``row`` without what the agent has already: a ``type`` its ``ref`` says (the part before the slash), and a full ``match``."""
+    ref = row.get("ref")
+    drop = set()
+    if isinstance(ref, str) and row.get("type") == ref.split("/", 1)[0]:
+        drop.add("type")
+    if row.get("match") in _FULL_MATCHES:
+        drop.add("match")
+    return {k: v for k, v in row.items() if k not in drop} if drop else row
 
 
 def tsv_rows(value: Any) -> Any:

@@ -255,7 +255,7 @@ Feature: Find, then read
     And the result field "total" is "0"
     When the agent finds "harbor tide"
     Then the first result is "project/7"
-    And the result field "items.0.match" is "text"
+    And the result field "items.0.match" is not set
     And the result field "items.0.missing" is not set
 
   @bug:a2kay-6x01.32
@@ -335,7 +335,7 @@ Feature: Find, then read
     Then the result field "semantic" is not set
 
   @bug:a2kay-6x01.32
-  Scenario: Compact rows of a text query keep the kind, how each row matched and the words it lacks
+  Scenario: Compact rows of a text query say how a weaker row matched and the words it lacks, and no more
     Given a project "Quay repairs" with id "9" and body:
       """
       ## Plan
@@ -346,7 +346,7 @@ Feature: Find, then read
       {"text": "harbor tide budget", "rows": "compact"}
       """
     Then the result field "items.0.ref" is "project/7"
-    And the result field "items.0.type" is "project"
+    And the result field "items.0.type" is not set
     And the result field "items.0.match" is "partial"
     And the result field "items.0.missing" is "budget"
     And the result field "items.0.passages" is not set
@@ -354,8 +354,9 @@ Feature: Find, then read
       """
       {"text": "Harbor migration", "rows": "compact"}
       """
-    Then the result field "items.0.match" is "name"
-    And the result field "items.0.type" is "project"
+    Then the result field "items.0.ref" is "project/7"
+    And the result field "items.0.match" is not set
+    And the result field "items.0.type" is not set
     When the agent calls "find" with:
       """
       {"type": "project", "rows": "compact"}
@@ -372,15 +373,15 @@ Feature: Find, then read
       """
     When the agent finds "what did we decide about harbor tide"
     Then the first result is "project/7"
-    And the result field "items.0.match" is "text"
+    And the result field "items.0.match" is not set
     And the result field "items.0.missing" is not set
     And the result field "total" is "1"
     When the agent finds "which tide tables should we choose for the harbor"
     Then the first result is "project/7"
-    And the result field "items.0.match" is "text"
+    And the result field "items.0.match" is not set
     When the agent finds "что мы решили про причал"
     Then the first result is "project/10"
-    And the result field "items.0.match" is "text"
+    And the result field "items.0.match" is not set
     And the result field "items.0.missing" is not set
     Given a project "Pier plan" with id "11" and body:
       """
