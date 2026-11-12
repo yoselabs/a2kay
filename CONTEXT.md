@@ -664,7 +664,8 @@ the live candidate set. Transcript text never supplies approval (ADR 0075).
 the suggested cut points, `on` the conversation's `started_at`) instead of minutes. Until it is answered `one_call`
 (or while it is answered `split`) the conversation is skipped. `one_call` is then recorded on the conversation as
 `split_decision` (optional, kept after the ask is deleted so the model is never offered the verdict again) and the
-minutes are written. At most 25 split questions are open at once. The split itself is a later verb.
+minutes are written. At most 25 split questions are open at once. Answering `split` is followed by the owner's `entity split`
+verb (ADR 0087): it cuts the transcript into one conversation per call, records `split_decision: split` on every part and deletes the question.
 
 ### task
 **A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are

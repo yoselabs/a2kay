@@ -104,12 +104,13 @@ fields:
     type: string
     required: false
     enum: [low]
-  # The owner's answer to "is this recording one call?" (the write-call-minutes job asks when it sees several calls in one).
-  # Kept after the question is deleted, so the job never asks again; absent is normal.
+  # The owner's answer to "is this recording one call?" (the write-call-minutes job asks when it sees several calls in one):
+  # `one_call`, or `split` (it was cut, and every part carries it). Kept after the question is deleted, so the job never
+  # asks again; absent is normal.
   - name: split_decision
     type: string
     required: false
-    enum: [one_call]
+    enum: [one_call, split]
   - name: actions_reviewed
     type: object
     required: false

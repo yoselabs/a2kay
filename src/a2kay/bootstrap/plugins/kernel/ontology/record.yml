@@ -21,3 +21,16 @@ fields:
   - name: produced_at
     type: datetime
     required: false
+  # The file as it was first filed, when the copy kept is no longer that (a split cut the transcript): the importer
+  # recognises a re-export by it and does not file the whole again.
+  - name: sha256
+    type: string
+    required: false
+  # The part of the audio this conversation covers, in seconds from the start of the file, when one recording became
+  # several conversations (a split): the audio stays whole on the first part.
+  - name: from_sec
+    type: int
+    required: false
+  - name: to_sec
+    type: int
+    required: false

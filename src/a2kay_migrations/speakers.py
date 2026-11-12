@@ -12,11 +12,12 @@ from any_frontmatter import FrontmatterError, read, write
 from lean_wire import is_empty
 
 from a2kay.core.schema import is_machine_label
-from a2kay_migrations.kind_rename import notes
+from a2kay_migrations.kind_rename import listed, notes
 from a2kay_migrations.owner_names import owner_person
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
 
@@ -25,6 +26,7 @@ def migrate_speakers(layout: VaultLayout, say: Callable[[str], None]) -> None:
     """Fill unassigned ``me`` speakers with the unique owner person, and report the unresolved labels."""
     owner = owner_person(layout)
     linked = 0
+    files: list[Path] = []
     for path in notes(layout.vault_root):
         try:
             doc = read(path)
@@ -38,6 +40,7 @@ def migrate_speakers(layout: VaultLayout, say: Callable[[str], None]) -> None:
         if changed:
             write(path, doc)
             linked += changed
+            files.append(path)
         if unresolved:
             reason = "; owner is not a single person named by Profile/me" if "me" in unresolved else ""
             say(
@@ -45,7 +48,7 @@ def migrate_speakers(layout: VaultLayout, say: Callable[[str], None]) -> None:
                 "set speakers[].person to a person link ([[person/id]])"
             )
     if linked:
-        say(f"linked {linked} me speaker(s) to {owner}")
+        say(f"linked {linked} me speaker(s) to {owner}: {listed(layout.vault_root, files)}")
 
 
 def _fill_me(items: list[object], owner: str | None) -> tuple[int, list[str]]:

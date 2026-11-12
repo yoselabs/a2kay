@@ -68,6 +68,7 @@ def migrate_research_projects(layout: VaultLayout, say: Callable[[str], None], i
     if not inquiry.active:
         return
     root = layout.vault_root
+    links, projects = 0, 0
     for readme in sorted(root.glob("Projects/*/README.md")):
         text = read(readme)
         front = _front(text)
@@ -101,13 +102,26 @@ def migrate_research_projects(layout: VaultLayout, say: Callable[[str], None], i
                     moved += 1
                 continue
             moved += _add_project(target, slug, link)
+        links += moved
+        projects += bool(moved)
         if settled:
             head = _RESEARCH.sub("", front.group(2), count=1).rstrip("\n")
             atomic_write_text(readme, front.group(1) + head + text[front.end(2) :])
-            if moved:
-                say(f"{slug}: {moved} research(es) now name it in `projects`; the project's research list is dropped")
-            else:
-                say(f"{slug}: the research list is dropped (its researches already named it, or the entries were dropped)")
+        _report(say, slug, moved, settled=settled)
+    if links:
+        say(f"research: {links} link(s) across {projects} project(s) written onto the researches")
+
+
+def _report(say: Callable[[str], None], slug: str, moved: int, *, settled: bool) -> None:
+    """One sentence for a project: the links written onto its researches, and whether its list is dropped or waits for an answer."""
+    if settled and moved:
+        say(f"{slug}: {moved} research(es) now name it in `projects`; the project's research list is dropped")
+    elif settled:
+        say(f"{slug}: the research list is dropped (its researches already named it, or the entries were dropped)")
+    elif moved:
+        say(f"{slug}: {moved} research(es) now name it in `projects`; an entry waits for an answer, so the project's list stays")
+    else:
+        say(f"{slug}: an entry waits for an answer, so the project's research list stays")
 
 
 def _make_research(target: Path, research: str, label: str | None, link: str) -> None:

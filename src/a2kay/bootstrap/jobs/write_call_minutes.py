@@ -58,7 +58,7 @@ Preserve uncertainty and distinguish calendar plans from what was said.
 Use plain names, not wikilinks or links to knowledge-base files.
 """
 _SPLIT_TAG = "SEVERAL CALLS"
-# Offered only while the owner has not said the recording is one call (`split_decision`).
+# Offered only while the owner has not decided (`split_decision`: one call, or split: every part of a split carries it).
 _SPLIT_INSTRUCTIONS = f"""If the transcript clearly holds several separate calls (a second call began without the first
 ending: other people, another subject), write no minutes. Return only the line {_SPLIT_TAG}, then a JSON list of the parts
 in order, each {{"at": "HH:MM:SS", "topic": "a few words"}}: `at` is where the part starts in the transcript.
@@ -103,7 +103,7 @@ def _prompt(ctx: JobCtx, held: EntityRead) -> str:
     if not transcripts:
         msg = "pending call has no transcript attachment"
         raise InvalidArgumentError(msg)
-    judge = "" if held.fields.get("split_decision") == ONE_CALL else _SPLIT_INSTRUCTIONS
+    judge = "" if held.fields.get("split_decision") else _SPLIT_INSTRUCTIONS
     prompt = (
         _INSTRUCTIONS
         + judge
@@ -186,7 +186,7 @@ def _apply_answers(ctx: JobCtx) -> list[EntityRead]:
         try:
             if target is not None:
                 held = ctx.read(ref=target)
-                if held.fields.get("split_decision") != ONE_CALL:
+                if not held.fields.get("split_decision"):
                     ctx.update(ref=target, version=held.meta.version, fields={"split_decision": ONE_CALL})
         except NotFoundError:
             pass  # the conversation is gone: nothing to record
@@ -224,7 +224,7 @@ def _write(ctx: JobCtx, ref: str, room: int) -> str:
         raise InvalidArgumentError(msg)
     prompt = _prompt(ctx, held)
     text = ctx.llm.complete(prompt)
-    parts = None if held.fields.get("split_decision") == ONE_CALL else _verdict(text)
+    parts = None if held.fields.get("split_decision") else _verdict(text)
     if parts is not None:
         if room <= 0:
             return "deferred"

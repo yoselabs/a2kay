@@ -358,6 +358,11 @@ def notes(root: Path) -> list[Path]:
     return sorted(p for p, rel in rels.items() if not any(part.startswith(".") for part in rel.parts) and not is_attachment(rel))
 
 
+def listed(root: Path, paths: list[Path]) -> str:
+    """The vault-relative names of ``paths``, sorted and comma-joined: what a step's summary names, so a dry run and an apply agree."""
+    return ", ".join(sorted(p.relative_to(root).as_posix() for p in paths))
+
+
 def read(path: Path) -> str | None:
     """A file's text, or ``None`` when it cannot be read as UTF-8."""
     try:
