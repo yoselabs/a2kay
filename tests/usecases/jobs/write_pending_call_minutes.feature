@@ -45,7 +45,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
       {"type": "action_item", "where": {"status": "@live"}}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
     When the agent calls "find" with:
       """
       {"type": "task"}
@@ -105,7 +105,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
       {"type": "ask"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
     And the result field "notices" has 0 items
 
   Scenario: The budget stops a catch-up and coverage names the remaining gap
@@ -140,7 +140,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
       {"type": "ask"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
 
   Scenario: Authored minutes are preserved even if the pending marker was left on the call
     Given the agent calls "update" with:

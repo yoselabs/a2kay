@@ -121,3 +121,44 @@ def test_a_batch_read_sends_each_outline_the_same_way() -> None:
     sent = tsv_rows({"results": [{"ref": "project/1", "outline": _OUTLINE[:1]}, {"code": "not_found", "message": "x"}]})
     assert rows_of_tsv(sent["results"][0]["outline"]) == [{"heading": "Plan", "level": 1, "chars": 410}]
     assert sent["results"][1] == {"code": "not_found", "message": "x"}
+
+
+_THREE = [{"ref": f"project/{n}", "type": "project", "title": f"P{n}"} for n in range(3)]
+
+
+@pytest.mark.parametrize(
+    ("page", "kept"),
+    [
+        ({"items": _THREE, "total": 3}, {}),
+        ({"items": _THREE, "total": 3, "semantic": "off"}, {"semantic": "off"}),
+        ({"items": _THREE[:2], "total": 3, "next_cursor": "k4.abc"}, {"total": 3, "next_cursor": "k4.abc"}),
+        ({"items": _THREE[:2], "total": 3}, {"total": 3}),
+        ({"items": [], "total": 0, "note": "no entity matches 'x'"}, {"total": 0, "note": "no entity matches 'x'"}),
+        ({"items": _ROWS[3:], "total": 0}, {"total": 0}),
+    ],
+    ids=["complete", "complete-beside-another-key", "truncated", "fewer-rows-than-total", "none-says-so", "none-beside-related-rows"],
+)
+def test_a_page_says_its_total_only_where_there_are_more_rows_than_it_shows(page: dict[str, Any], kept: dict[str, Any]) -> None:
+    """a2kay-6cwt.11: ``total`` beside a complete list repeats what the reader counts; a page with rows left, or none, keeps it."""
+    sent = tsv_rows(page)
+    assert {k: v for k, v in sent.items() if k not in {"items", "_items_format"}} == kept
+
+
+def test_a_related_count_is_left_out_because_the_related_rows_say_so() -> None:
+    """a2kay-6cwt.11: ``related: 1`` beside nine rows is unexplained; the row with ``match: related`` already is the answer."""
+    sent = tsv_rows({"items": _ROWS, "total": 3, "related": 1})
+    assert "related" not in sent
+    assert [r.get("match") for r in rows_of_tsv(sent["items"])] == [None, None, "partial", "related"]
+
+
+def test_a_batch_leaves_out_the_same_counters_in_each_question() -> None:
+    sent = tsv_rows({"results": [{"items": _THREE, "total": 3}, {"total": 0, "filter": {"text": "zzz"}}]})
+    assert "total" not in sent["results"][0]
+    assert sent["results"][1] == {"total": 0, "filter": {"text": "zzz"}}
+
+
+def test_a_catalog_and_an_empty_asks_section_count_nothing_the_reader_cannot_see() -> None:
+    sent = tsv_rows({"catalog": {"items": [{"name": "core"}, {"name": "kernel"}], "total": 2}, "asks": {"total": 0}})
+    assert sent == {"catalog": {"items": [{"name": "core"}, {"name": "kernel"}]}}
+    assert tsv_rows({"asks": {"total": 2}}) == {"asks": {"total": 2}}
+    assert tsv_rows({"catalog": {"items": [{"name": "core"}], "total": 9}}) == {"catalog": {"items": [{"name": "core"}], "total": 9}}

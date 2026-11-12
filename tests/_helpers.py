@@ -234,12 +234,16 @@ def assert_page_invariants(page: object, *, offset: int, limit: int, single_valu
     data = _wire(page)
     items = data.get("items", [])
     n = len(items)
-    total = data.get("total", 0)
-    related = data.get("related") or 0
+    shown_related = sum(1 for row in items if row.get("match") == "related")
+    # The agent wire leaves out a ``total`` that is the rows shown, and every ``related`` count (a2kay-6cwt.11).
+    total = data["total"] if "total" in data else n - shown_related
+    related = data.get("related") or shown_related
     reach = total + related
     assert n <= limit, f"{n} rows over limit {limit}"
     assert offset + n <= reach, f"offset {offset} + {n} rows > total {total} + related {related}"
-    assert (data.get("next_cursor") is not None) == (offset + n < reach), (
+    # The agent wire leaves out ``related``: a page with a cursor then cannot say how many related rows follow.
+    counted = "related" in data or data.get("next_cursor") is None
+    assert not counted or (data.get("next_cursor") is not None) == (offset + n < reach), (
         f"next_cursor {'set' if data.get('next_cursor') else 'absent'} at {offset + n} of {reach}"
     )
     refs = [row["ref"] for row in items]

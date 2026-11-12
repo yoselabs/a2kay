@@ -175,7 +175,7 @@ Feature: Run a job on demand and see its outcome
       """
       {"type": "ask"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
     And the result field "notices" contains "model-probe"
     And the result field "notices" contains "claude-code-cli"
     When the agent reads "ask/1"
@@ -185,7 +185,7 @@ Feature: Run a job on demand and see its outcome
       """
       {"type": "ask"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
     And the result field "notices" has 0 items
     When the server stops
     And the server starts

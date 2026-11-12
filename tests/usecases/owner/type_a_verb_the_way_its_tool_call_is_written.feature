@@ -59,8 +59,8 @@ Feature: Type a verb the way its tool call is written
 
     Examples:
       | command                        | field        | value                |
-      | find --type project,decision   | total        | 2                    |
-      | find type=project,decision     | total        | 2                    |
+      | find --type project,decision   | items.*.ref  | project/p1, project/p2 |
+      | find type=project,decision     | items.*.ref  | project/p1, project/p2 |
       | intro --kinds '["decision","option"]'   | kinds.*.kind | decision, option     |
 
   Scenario Outline: A router takes an MCP verb name for its verb
@@ -70,8 +70,8 @@ Feature: Type a verb the way its tool call is written
 
     Examples:
       | command                        | field        | value        |
-      | graph find --type project      | total        | 2            |
-      | search find --type project     | total        | 2            |
+      | graph find --type project      | items.*.ref  | project/p1, project/p2 |
+      | search find --type project     | items.*.ref  | project/p1, project/p2 |
       | graph read project/p1          | ref          | project/p1   |
       | entity read project/p1         | ref          | project/p1   |
 

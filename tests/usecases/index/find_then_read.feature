@@ -40,6 +40,37 @@ Feature: Find, then read
       {"items": [{"ref": "decision/1", "related": [{"ref": "project/7", "edge": "contained_in"}]}]}
       """
 
+  @bug:a2kay-6cwt.11
+  Scenario: A page says its total only where it shows fewer rows than there are
+    Given a project "Quay plan" with id "12" and body:
+      """
+      Quay budget.
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "items" has 2 items
+    And the result field "total" is not set
+    When the agent calls "find" with:
+      """
+      {"type": "project", "limit": 1}
+      """
+    Then the result field "items" has 1 item
+    And the result field "total" is "2"
+    And the result field "next_cursor" is set
+    When the agent calls "find" with:
+      """
+      {"type": "project", "text": "volcano"}
+      """
+    Then the result field "total" is "0"
+    When the agent calls "find" with:
+      """
+      {"queries": [{"type": "project"}, {"type": "project", "limit": 1}]}
+      """
+    Then the result field "results.0.total" is not set
+    And the result field "results.1.total" is "2"
+
   @bug:a2kay-6cwt.16
   Scenario: The command line prints a find's rows as TSV, and --json pins the objects
     When the owner runs "a2kay find type=project"
@@ -204,7 +235,7 @@ Feature: Find, then read
     And the result field "items.0.sensitivity" is "private"
     And the result field "items.0.passages" is not set
     And the result field "items.0.fields" is not set
-    And the result field "total" is "1"
+    And the result field "items" has 1 item
     And the result field "withheld" is not set
     When the agent reads "person/ada-quill"
     Then the call is refused with "private_withheld"
@@ -412,7 +443,7 @@ Feature: Find, then read
     Then the first result is "project/7"
     And the result field "items.0.match" is not set
     And the result field "items.0.missing" is not set
-    And the result field "total" is "1"
+    And the result field "items" has 1 item
     When the agent finds "which tide tables should we choose for the harbor"
     Then the first result is "project/7"
     And the result field "items.0.match" is not set

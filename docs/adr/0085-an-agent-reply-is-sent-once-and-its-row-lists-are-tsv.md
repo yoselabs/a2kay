@@ -42,6 +42,11 @@ vault) found two causes that need no change of meaning: every successful reply c
 7. **Consumers other than an agent or the terminal keep objects.** The encoder is chosen where the surface is built (`LeanReplyMiddleware(tsv=True)`),
    never sniffed from the caller; jobs over the spoke and the owner's browser read `items` as a list.
 
+8. **A counter the reader already has is left out** (a2kay-6cwt.11): a page's `total` when it shows every row (no `next_cursor`, `0 < total <= rows`),
+   its `related` count (the rows marked `match: related` say it), a catalog's `total` beside as many items, and an `asks` section that counts none.
+   `total` stays where rows are left, and where it is `0` (how a reply says nothing matched). The owner API, the spoke and `--json` keep every
+   counter; a job pages by them.
+
 ## Options not taken
 
 - A new wire format of our own (plain text, no JSON envelope): the shelf already owns this one, with its escaping contract.

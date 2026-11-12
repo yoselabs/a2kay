@@ -96,7 +96,7 @@ Feature: Choose whether private content is withheld
       """
       {"view": "asks"}
       """
-    Then the result field "asks.total" is "<questions>"
+    Then the result field "asks.total" <questions>
     When the agent calls "intro" with:
       """
       {}
@@ -105,8 +105,8 @@ Feature: Choose whether private content is withheld
 
     Examples:
       | setting              | profile_visibility | questions |
-      |                      | is set             | 1         |
-      | , with sensitivity on | is not set        | 0         |
+      |                      | is set             | is "1"    |
+      | , with sensitivity on | is not set        | is not set |
 
   @bug:a2kay-ba8o.3
   Scenario Outline: A malformed sensitive argument is refused with its shape: both levels, and that reason is required

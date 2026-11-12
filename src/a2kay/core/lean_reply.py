@@ -39,7 +39,19 @@ def _tsv_page(page: Any) -> Any:
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
         return page
     table = [_agent_row(r) for r in cast("list[dict[str, Any]]", rows)]
-    return {**members, "items": encode_tsv(table, columns=derive_columns(table)), "_items_format": "tsv"}
+    packed = encode_tsv(table, columns=derive_columns(table))
+    return {**_without_counters(members, len(table)), "items": packed, "_items_format": "tsv"}
+
+
+def _without_counters(page: dict[str, Any], shown: int) -> dict[str, Any]:
+    """``page`` without a count the reader has already (a2kay-6cwt.11).
+
+    ``total`` stays where rows are left (``next_cursor``, or fewer rows than it counts) and where it is 0; a page that
+    shows them all needs no count of them. ``related`` counts the rows marked ``match: related``, which the rows say
+    themselves. An empty page keeps ``total: 0`` even beside related rows: it is how a reply says nothing matched."""
+    total = page.get("total")
+    complete = isinstance(total, int) and 0 < total <= shown and "next_cursor" not in page
+    return {k: v for k, v in page.items() if not (k == "related" or (k == "total" and complete))}
 
 
 #: The ``match`` values a row leaves out on the agent wire: the query is its name, or every word occurs. They are the
@@ -81,14 +93,33 @@ def _tsv_outline(read: Any) -> Any:
     return {**members, "outline": encode_tsv(table, columns=["heading", "level", "chars", "id"]), "_outline_format": "tsv"}
 
 
+def _counted_sections(item: Any) -> Any:
+    """``item`` without the counters of its ``catalog`` (as many ``items`` as ``total``) and an ``asks`` that counts none."""
+    if not isinstance(item, dict):
+        return item
+    members = cast("dict[str, Any]", item)
+    out = dict(members)
+    catalog = members.get("catalog")
+    if isinstance(catalog, dict):
+        cards = cast("dict[str, Any]", catalog)
+        listed = cards.get("items")
+        if isinstance(listed, list) and cards.get("total") == len(cast("list[Any]", listed)):
+            out["catalog"] = {k: v for k, v in cards.items() if k != "total"}
+    asks = members.get("asks")
+    if isinstance(asks, dict) and cast("dict[str, Any]", asks) == {"total": 0}:
+        del out["asks"]
+    return out
+
+
 def _agent_item(item: Any) -> Any:
-    return _tsv_outline(_tsv_page(item))
+    return _counted_sections(_tsv_outline(_tsv_page(item)))
 
 
 def tsv_rows(value: Any) -> Any:
     """``value`` with its row lists as TSV: its own ``items`` and ``outline``, and those of each entry of a batch ``results``.
 
-    Only those places: ``catalog.items`` and the rest of a reply keep their shape."""
+    Only those places: ``catalog.items`` and the rest of a reply keep their shape. Counters a reader already has are left
+    out of it (``_without_counters``, ``_counted_sections``)."""
     if not isinstance(value, dict):
         return value
     members = cast("dict[str, Any]", value)

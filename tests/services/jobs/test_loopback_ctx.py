@@ -217,6 +217,8 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
     assert isinstance(page, FindPage)
     assert [row.title for row in page.items] == ["Alpha", "Beta"]
     assert page.next_cursor is None
+    # A job pages by the count the agent wire leaves out of a complete page (a2kay-6cwt.11): the spoke keeps it.
+    assert page.total == 2
 
 
 # --- both backends return the same models (mcp-wire-v2 task 4.1) -----------------

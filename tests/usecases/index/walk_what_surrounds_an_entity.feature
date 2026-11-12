@@ -32,7 +32,7 @@ Feature: Walk what surrounds an entity
       """
       {"outgoing_of": "decision/42", "edge": "evidence", "limit": 50}
       """
-    Then the result field "total" is "22"
+    Then the result field "items" has 22 items
     When the agent calls "find" with:
       """
       {"backlinks_of": "assessment/1", "edge": "evidence"}

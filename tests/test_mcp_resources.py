@@ -252,7 +252,9 @@ def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
             reply = await client.call_tool("intro", {})
             assert reply.structured_content is None  # sent once, as the text (a2kay-6cwt.17)
             assert isinstance(reply.content[0], TextContent)
-            assert json.loads(reply.content[0].text) == payload
+            # The tool leaves out the catalog's count of the items it lists (a2kay-6cwt.11); the resource keeps it.
+            sent = {**payload, "catalog": {k: v for k, v in payload["catalog"].items() if k != "total"}}
+            assert json.loads(reply.content[0].text) == sent
             tools = await client.list_tools()
             assert all(tool.outputSchema is None for tool in tools)
 
