@@ -53,7 +53,7 @@ def test_the_field_is_dropped_and_nothing_else_moves(tmp_path: Path, quote: str)
     _put(layout, _NOTE, _note(confidence=f"{quote}medium{quote}"))
     said = _run(layout)
     assert _read(layout, _NOTE) == _note()
-    assert said == ["confidence was dropped from 1 assessment(s), status and the evidence say how sure we are"]
+    assert said == [f"confidence was dropped from 1 assessment(s), status and the evidence say how sure we are: {_NOTE}"]
 
 
 def test_another_kind_holding_the_word_and_an_assessment_without_it_are_left_alone(tmp_path: Path) -> None:

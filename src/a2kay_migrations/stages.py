@@ -23,7 +23,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from a2kay.core.slug import word_slugify
-from a2kay_migrations.kind_rename import notes, read
+from a2kay_migrations.kind_rename import listed, notes, read
 from a2kay_migrations.questions import Question
 
 if TYPE_CHECKING:
@@ -106,7 +106,7 @@ def migrate_stages(layout: VaultLayout, say: Callable[[str], None], inquiry: Inq
         )
     stages = _stages_on_disk(root)
     _link_pages(root, stages, say, inquiry)
-    _ask_dates(stages, inquiry)
+    _ask_dates(root, stages, say, inquiry)
 
 
 def _order(slug: str, names: list[str], inquiry: Inquiry) -> list[str] | None:
@@ -179,6 +179,7 @@ def _link_pages(
     inquiry: Inquiry,
 ) -> None:
     unmatched: dict[tuple[str, str], list[Path]] = {}
+    linked: list[Path] = []
     for path in notes(root):
         text = read(path)
         front = _front(text)
@@ -197,6 +198,9 @@ def _link_pages(
             unmatched.setdefault((homes[0], value), []).append(path)
             continue
         _set_stage_line(path, text, front, line, _link(hit[0], hit[1]))
+        linked.append(path)
+    if linked:
+        say(f"linked {len(linked)} page(s) to their stage: {listed(root, linked)}")
     for (slug, value), paths in unmatched.items():
         if (done := _resolve_name(root, (slug, value), paths, stages, inquiry)) is not None:
             say(done)
@@ -241,7 +245,8 @@ def _resolve_name(
     return f"{slug}: stage {value!r} of {len(paths)} page(s) answered as {answer}"
 
 
-def _ask_dates(stages: dict[str, dict[str, tuple[int, str, Path]]], inquiry: Inquiry) -> None:
+def _ask_dates(root: Path, stages: dict[str, dict[str, tuple[int, str, Path]]], say: Callable[[str], None], inquiry: Inquiry) -> None:
+    dated: list[Path] = []
     for slug, by_title in stages.items():
         for stage_id, title, file in by_title.values():
             text = read(file)
@@ -264,6 +269,9 @@ def _ask_dates(stages: dict[str, dict[str, tuple[int, str, Path]]], inquiry: Inq
             starts, ends = _RANGE.match(str(answer)).groups()  # type: ignore[union-attr]  # _valid_range matched it
             lines = (f"starts_on: {starts}\n" if starts else "") + (f"ends_on: {ends}\n" if ends else "")
             atomic_write_text(file, front.group(1) + front.group(2) + "\n" + lines.rstrip("\n") + text[front.end(2) :])
+            dated.append(file)
+    if dated:
+        say(f"gave dates to {len(dated)} stage(s): {listed(root, dated)}")
 
 
 def _valid_range(answer: object) -> bool:

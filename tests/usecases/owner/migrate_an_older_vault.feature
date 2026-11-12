@@ -1567,3 +1567,259 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate"
     Then the exit code is "0"
     And the vault's files and commit are as they were noted
+
+  @bug:a2kay-ba8o.67
+  Scenario Outline: A dry run says exactly what the apply does, step by step, with the same refs (the summary is the apply's own report)
+    Given the owner runs "a2kay init"
+    And the owner runs "git init -q"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 8
+      """
+    And the owner puts the file "Projects/reef/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Reef
+      stages: [Survey, Dredging]
+      research: [research/tides, research/winds]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/dune/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Dune
+      research: [research/tides]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/fjord/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Fjord
+      research: [research/ice, research/winds]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/glacier/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Glacier
+      research: [research/ice]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/lagoon/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Lagoon
+      research: [research/tides]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/mesa/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Mesa
+      research: [research/winds, research/gone-a]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/tundra/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Tundra
+      research: [research/ice, research/gone-b]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/steppe/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Steppe
+      research: [research/winds]
+      ---
+      What.
+      """
+    And the owner puts the file "Researches/tides/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Tides
+      ---
+      Question.
+      """
+    And the owner puts the file "Researches/winds/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Winds
+      ---
+      Question.
+      """
+    And the owner puts the file "Researches/ice/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Ice
+      ---
+      Question.
+      """
+    And the owner puts the file "Projects/reef/docs/chart.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Chart
+      stage: Survey
+      ---
+      Body.
+      """
+    And the owner puts the file "Assessments/tide-risk.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: tide-risk
+      confidence: high
+      ---
+      Body.
+      """
+    And the owner puts the file "Assessments/wind-risk.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: wind-risk
+      confidence: high
+      ---
+      Body.
+      """
+    And the owner puts the file "Notes/quote.md" in the vault containing:
+      """
+      ---
+      type: note
+      title: Quote
+      no_excerpt: translated
+      ---
+      Body.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Harbor weekly
+      speakers:
+        - label: me
+      ---
+      Body.
+      """
+    And the owner puts the file "answers.yml" in the vault containing:
+      """
+      research-missing:mesa:gone-a: drop
+      research-missing:tundra:gone-b: create
+      stage-dates:stage/1: 2026-01-05..2026-02-01
+      stage-dates:stage/2: unknown
+      """
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --dry-run --answers answers.yml"
+    Then the exit code is "0"
+    And the output contains "<said>"
+    And the vault's files and commit are as they were noted
+    When the owner runs "a2kay migrate --answers answers.yml"
+    Then the exit code is "0"
+    And the output contains "<said>"
+
+    Examples:
+      | said |
+      | confidence was dropped from 2 assessment(s) |
+      | Assessments/tide-risk.md, Assessments/wind-risk.md |
+      | no_excerpt: translated became paraphrased on 1 entit(ies) |
+      | Notes/quote.md |
+      | unmatched speakers: me |
+      | reef: 2 stage(s) made |
+      | linked 1 page(s) to their stage: Projects/reef/docs/chart.md |
+      | gave dates to 1 stage(s): Projects/reef/stages/0001-survey.md |
+      | reef: 2 research(es) now name it |
+      | fjord: 2 research(es) now name it |
+      | mesa: 1 research(es) now name it |
+      | tundra: 2 research(es) now name it |
+      | steppe: 1 research(es) now name it |
+      | research: 11 link(s) across 8 project(s) |
+
+  @bug:a2kay-ba8o.67
+  Scenario: A dry run with questions open still names every project whose research it would write
+    Given the owner runs "a2kay init"
+    And the owner runs "git init -q"
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 8
+      """
+    And the owner puts the file "Projects/reef/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Reef
+      research: [research/tides]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/mesa/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Mesa
+      research: [research/winds, research/gone-a]
+      ---
+      What.
+      """
+    And the owner puts the file "Projects/tundra/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Tundra
+      research: [research/ice, research/gone-b]
+      ---
+      What.
+      """
+    And the owner puts the file "Researches/tides/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Tides
+      ---
+      Question.
+      """
+    And the owner puts the file "Researches/winds/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Winds
+      ---
+      Question.
+      """
+    And the owner puts the file "Researches/ice/README.md" in the vault containing:
+      """
+      ---
+      type: research
+      title: Ice
+      ---
+      Question.
+      """
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the exit code is "0"
+    And the output contains "reef: 1 research(es) now name it"
+    And the output contains "mesa: 1 research(es) now name it"
+    And the output contains "waits for an answer"
+    And the output contains "tundra: 1 research(es) now name it"
+    And the output contains "research: 3 link(s) across 3 project(s)"
+    And the output contains "would change Researches/winds/README.md"

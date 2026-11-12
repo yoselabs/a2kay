@@ -53,7 +53,10 @@ def test_the_retired_reason_becomes_paraphrased_and_nothing_else_moves(tmp_path:
     said = _run(layout)
     assert _read(layout, _NOTE) == _note("paraphrased")
     assert said == [
-        "no_excerpt: translated became paraphrased on 1 entit(ies), a translation now rides on the excerpt itself (lang, translation)"
+        (
+            "no_excerpt: translated became paraphrased on 1 entit(ies), "
+            f"a translation now rides on the excerpt itself (lang, translation): {_NOTE}"
+        )
     ]
 
 
