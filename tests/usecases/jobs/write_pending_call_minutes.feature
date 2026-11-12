@@ -162,6 +162,20 @@ Feature: Turn pending call transcripts into reviewable minutes
     And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "The owner's existing minutes."
     And the fake "claude" log does not contain "Write call minutes"
 
+  @bug:a2kay-txzo
+  Scenario: The model call is a sealed pure completion, not an ordinary Claude session
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the fake "claude" log contains "--safe-mode --setting-sources  --tools  --strict-mcp-config --disable-slash-commands --no-session-persistence --max-turns 1 --system-prompt"
+    And the fake "claude" log does not contain "--bare"
+    And the fake "claude" log does not contain "--resume"
+
   @net @subprocess @bug:a2kay-ypd8
   Scenario: A half-hourly backstop catches a missed creation event and does not regenerate completed minutes
     Given a fake "claude" on the path that exits 0
