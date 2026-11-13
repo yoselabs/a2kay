@@ -984,3 +984,53 @@ Feature: File a conversation and link the project it was about
       """
       {"title": "Harbor weekly"}
       """
+
+  Scenario: A call names the people it mentions apart from who spoke, and keeps the evidence for each link, a rejected one included
+    Given a person "Robin Vale" with id "robin-vale" and body:
+      """
+      Harbor pilot.
+      """
+    And a project "Quay lights" with id "8" and body:
+      """
+      ## Plan
+      Light the quay.
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor weekly",
+        "id": "2026-10-07_10-00-00Z",
+        "fields": {
+          "started_at": "2026-10-07T10:00:00Z",
+          "participants": ["Ana Ortiz"],
+          "projects": ["project/7"],
+          "mentions": ["person/robin-vale"],
+          "attributions": [
+            {"target": "project/7", "count": 4, "first_at": 12, "method": "mentions", "status": "auto", "run": "run-1"},
+            {"target": "person/robin-vale", "count": 2, "first_at": 95, "method": "mentions", "status": "proposed", "run": "run-1"},
+            {"target": "project/8", "count": 1, "first_at": 300, "method": "mentions", "status": "rejected", "run": "run-1"}
+          ]
+        },
+        "body": "## Summary\nThe harbor ships.\n"
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-07_10-00-00Z"
+    And the entity "conversation/2026-10-07_10-00-00Z" matches:
+      """
+      {
+        "fields": {
+          "mentions": [{"ref": "person/robin-vale", "title": "Robin Vale"}],
+          "attributions": [
+            {"target": {"ref": "project/7"}, "status": "auto"},
+            {"target": {"ref": "person/robin-vale"}, "status": "proposed"},
+            {"target": {"ref": "project/8"}, "status": "rejected"}
+          ]
+        }
+      }
+      """
+    And the entity "person/robin-vale" matches:
+      """
+      {"links": [{"dir": "in", "ref": "conversation/2026-10-07_10-00-00Z", "edge": "mentions"}]}
+      """
+    And the entity "project/8" field "links" is not set
