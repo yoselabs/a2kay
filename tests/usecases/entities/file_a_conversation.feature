@@ -1064,3 +1064,74 @@ Feature: File a conversation and link the project it was about
       {"links": [{"dir": "in", "ref": "conversation/2026-10-07_10-00-00Z", "edge": "mentions"}]}
       """
     And the entity "project/8" field "links" is not set
+
+  @bug:a2kay-ba8o.35
+  Scenario Outline: A call tagged with a project it gives no evidence for is warned, and the project its calendar title names is not
+    Given the agent calls "create" with:
+      """
+      {"type": "project", "id": "8", "title": "<wrong>", "body": "## What\nThe work.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "project", "id": "9", "title": "<right>", "body": "## What\nThe work.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Call 2026-10-06 10:00", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "event_title": "<event>"}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "add": {"projects": ["project/8"]}}
+      """
+    Then the result field "warnings" contains "project_without_evidence"
+    And the result field "warnings" contains "project/8"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"projects": ["project/9"]}, "replace": ["projects"]}
+      """
+    Then the result field "warnings" does not contain "project_without_evidence"
+
+    Examples:
+      | wrong                      | right               | event                             |
+      | Contoso garden apartment   | Fabrikam — metering | Sync-up - Pre kick off - Fabrikam |
+      | Acme rail booking          | Zephyr search       | Zephyr search: weekly             |
+      | Tailspin clinic scheduling | Northwind care      | Northwind care onboarding review  |
+
+  @bug:a2kay-ba8o.35
+  Scenario: A project is backed by a stakeholder who took part, a name the transcript says, or the owner's word, in a batch too
+    Given the agent calls "create" with:
+      """
+      {"type": "person", "id": "ana-ortiz", "title": "Ana Ortiz"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "project", "id": "8", "title": "Contoso garden apartment", "body": "## What\nThe work.\n", "fields": {"stakeholders": [{"person": "[[person/ana-ortiz]]"}]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "project", "id": "9", "title": "Cranes", "body": "## What\nThe work.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "project", "id": "10", "title": "Tailspin clinic scheduling", "body": "## What\nThe work.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Call 2026-10-06 10:00", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "speakers": [{"label": "S1", "person": "[[person/ana-ortiz]]"}]}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "conversation/2026-10-06_10-00-00Z", "add": {"projects": ["project/8", "project/10"]}}]}
+      """
+    Then the result field "results.0.warnings" contains "project/10"
+    And the result field "results.0.warnings" does not contain "project/8"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "add": {"projects": ["project/9"]}}
+      """
+    Then the result field "warnings" does not contain "project_without_evidence"
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"projects": ["project/10"], "attributions": [{"target": "project/10", "method": "owner", "status": "confirmed"}]}, "replace": ["projects"]}
+      """
+    Then the result field "warnings" does not contain "project_without_evidence"

@@ -35,6 +35,9 @@ from any_markdown import ATX_HEADING_RE, Markdown
 from lean_wire import is_empty
 
 from a2kay.core.action_items import parse_section
+from a2kay.core.call_attribution import Known
+from a2kay.core.call_attribution import name_keys as call_name_keys
+from a2kay.core.call_evidence import Turn, parse_turns, score
 from a2kay.core.link import Link
 from a2kay.core.lists import item_field_specs
 from a2kay.core.sections import section
@@ -337,8 +340,62 @@ def entity_findings(
     out.extend(excerpt_advice(entity, schema, names))
     out.extend(_circular_evidence(entity, names))
     out.extend(_stage_findings(entity, schema, names))
+    out.extend(_unbacked_project_findings(entity, names, held))
     out.extend(_local_path_findings(entity, names))
     return out
+
+
+#: An attribution row that is evidence by itself: the attribute-calls job found the target strongly, or the owner said so.
+_BACKING_ROW = frozenset({"auto", "confirmed"})
+
+
+def _unbacked_project_findings(entity: Entity, names: NameIndex | None, held: Entity | None) -> list[Finding]:
+    """``project_without_evidence``: a call names a project its own record never backs (a2kay-ba8o.35). Evidence is any
+    of: the calendar title or the transcript names the project (``call_evidence.score``), a stakeholder of it is among
+    the call's people or matched speakers, or an ``attributions`` row the job wrote strongly or the owner confirmed.
+    The call's own title is no evidence: the bad tags rebuilt titles from the project's name.
+
+    Judged only when a transcript of speaker turns can be read: a record not read is not a record without evidence, so a ``create``
+    that attaches the transcript in the same call is judged by the doctor. A write is judged on the projects it adds."""
+    stored = entity if entity.id else held  # a write's entity carries no id yet; the stored one names the record
+    if names is None or stored is None or not stored.id:
+        return []
+    added = sorted(link_anchors(entity.fields.get("projects")) - (link_anchors(held.fields.get("projects")) if held is not None else set()))
+    record = names.record_text(short_ref(stored)) if added else None
+    turns: list[Turn] = parse_turns(record.text) if record is not None and record.text is not None else []
+    if not turns:  # no transcript of speaker turns (a doc's projection is prose): nothing to judge the tag against
+        return []
+    present = link_anchors(entity.fields.get("people")) | {
+        a for row in _rows(entity.fields.get("speakers")) for a in link_anchors(row.get("person"))
+    }
+    owned = {
+        a for row in _rows(entity.fields.get("attributions")) if row.get("status") in _BACKING_ROW for a in link_anchors(row.get("target"))
+    }
+    event_title = entity.fields.get("event_title")
+    out: list[Finding] = []
+    for anchor in added:
+        project = names.entity(anchor)
+        if project is None or anchor in owned:
+            continue
+        known = Known(anchor, project.title or "", tuple(_aliases(project)))
+        if not call_name_keys(known):
+            continue  # a name of generic words only (``Weekly sync``) cannot be judged from text
+        stakeholders = {a for row in _rows(project.fields.get("stakeholders")) for a in link_anchors(row.get("person"))}
+        if stakeholders & present:
+            continue
+        if score(known, event_title=event_title if isinstance(event_title, str) else None, turns=turns).tier != "none":
+            continue
+        reason = (
+            f"projects: {anchor} ({project.title}) has no evidence in this call: the calendar title and the transcript never "
+            "name it and none of its stakeholders took part; drop it, or link the project the call is about"
+        )
+        out.append(Finding("project_without_evidence", reason, field="projects", facts={"project": anchor}))
+    return out
+
+
+def _rows(value: object) -> list[Mapping[str, Any]]:
+    items: list[object] = cast("list[object]", value) if isinstance(value, list) else []
+    return [cast("Mapping[str, Any]", i) for i in items if isinstance(i, dict)]
 
 
 #: A home-relative (``~/…``), POSIX user-directory (``/Users/…``, ``/home/…``) or Windows drive (``C:\…``) path in prose.

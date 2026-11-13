@@ -334,8 +334,9 @@ class VaultEntityStore:
 
         def merge(doc: Document) -> Document:
             before = unwritten(ref.type, doc, self._ontology.schemas)
-            # `patched` merges into the document's lists in place: the entity as stored must not move with it.
-            before = before.model_copy(update={"fields": copy.deepcopy(dict(before.fields))})
+            # `patched` merges into the document's lists in place: the entity as stored must not move with it. The stored
+            # one has an address, so a rule can read its record (a call's transcript, a2kay-ba8o.35).
+            before = before.model_copy(update={"id": ref.id, "fields": copy.deepcopy(dict(before.fields))})
             out = patched(doc, changing=True)
             # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
