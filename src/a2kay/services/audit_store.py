@@ -14,13 +14,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Self
+from pathlib import Path
+from typing import Any, Self
 
 from jsonl_log import JsonlLog, LogClosedError, read
 from pydantic import BaseModel, Field, field_validator
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 #: 3 adds ``exposed`` and ``consent`` (entity-sensitivity D12).
 SCHEMA_VERSION = 3
@@ -28,8 +26,15 @@ SCHEMA_VERSION = 3
 #: The size a file may reach before the next append rotates it: 5 MiB.
 ROTATE_BYTES = 5 * 1024 * 1024
 
-#: How many files are kept: ``audit.jsonl`` and ``audit.jsonl.1`` … ``.4``.
-KEEP = 5
+#: How many files the owner's and the agents' lines keep: ``audit.jsonl`` and ``audit.jsonl.1`` … ``.9``. At the busiest
+#: day's rate of those verbs (about 740 lines an hour) that is a week.
+KEEP = 10
+
+#: The jobs' lines keep fewer, in ``audit-jobs.jsonl``: they were over 90 % of the lines and, with one shared file, pushed
+#: every other verb out within a day (a2kay-9shh).
+JOBS_KEEP = 3
+JOBS_FILE = "audit-jobs.jsonl"
+JOB_PRINCIPAL_PREFIX = "job:"
 
 
 class AuditEntry(BaseModel):
@@ -68,16 +73,22 @@ class AuditEntry(BaseModel):
 class AuditStore:
     """The audit log for one instance. Append-only at the application level."""
 
-    def __init__(self, log: JsonlLog) -> None:
+    def __init__(self, log: JsonlLog, jobs_log: JsonlLog) -> None:
         self._log = log
+        self._jobs_log = jobs_log
 
     @classmethod
     def open(cls, path: Path | str) -> AuditStore:
-        """The log at ``path``, opened for appending."""
-        return cls(JsonlLog.open(path, rotate_bytes=ROTATE_BYTES, keep=KEEP))
+        """The log at ``path`` for the owner's and the agents' verbs, and ``audit-jobs.jsonl`` beside it for the jobs'."""
+        target = Path(path)
+        return cls(
+            JsonlLog.open(target, rotate_bytes=ROTATE_BYTES, keep=KEEP),
+            JsonlLog.open(target.with_name(JOBS_FILE), rotate_bytes=ROTATE_BYTES, keep=JOBS_KEEP),
+        )
 
     def close(self) -> None:
         self._log.close()
+        self._jobs_log.close()
 
     @property
     def closed(self) -> bool:
@@ -95,8 +106,9 @@ class AuditStore:
 
     def append(self, entry: AuditEntry) -> None:
         """Write one line and flush it; refuses once closed."""
+        is_job = entry.principal is not None and entry.principal.startswith(JOB_PRINCIPAL_PREFIX)
         try:
-            self._log.append(entry.line())
+            (self._jobs_log if is_job else self._log).append(entry.line())
         except LogClosedError as exc:
             msg = f"the audit log {self._log.path} is closed"
             raise ValueError(msg) from exc
@@ -111,25 +123,26 @@ class AuditStore:
         until: datetime | None = None,
         limit: int = 100,
     ) -> list[AuditEntry]:
-        """Matching entries over every retained file, newest first."""
+        """Matching entries over every retained file of both logs, newest first."""
         found: list[AuditEntry] = []
-        for path in self._log.files():
-            entries = list(read(path, AuditEntry.model_validate_json))
-            found.extend(
-                e
-                for e in entries
-                if (verb is None or e.verb == verb)
-                and (principal is None or e.principal == principal)
-                and (result_prefix is None or e.result.startswith(result_prefix))
-                and (since is None or e.ts >= since)
-                and (until is None or e.ts <= until)
-            )
-            # Lines are appended in time order: a file that starts before `since` is the
-            # last one that can hold a match.
-            if since is not None and entries and entries[0].ts < since:
-                break
+        for log in (self._log, self._jobs_log):
+            for path in log.files():
+                entries = list(read(path, AuditEntry.model_validate_json))
+                found.extend(
+                    e
+                    for e in entries
+                    if (verb is None or e.verb == verb)
+                    and (principal is None or e.principal == principal)
+                    and (result_prefix is None or e.result.startswith(result_prefix))
+                    and (since is None or e.ts >= since)
+                    and (until is None or e.ts <= until)
+                )
+                # Lines are appended in time order: a file that starts before `since` is the
+                # last one of this log that can hold a match.
+                if since is not None and entries and entries[0].ts < since:
+                    break
         found.sort(key=lambda e: e.ts, reverse=True)
         return found[:limit]
 
 
-__all__ = ["KEEP", "ROTATE_BYTES", "SCHEMA_VERSION", "AuditEntry", "AuditStore"]
+__all__ = ["JOBS_KEEP", "KEEP", "ROTATE_BYTES", "SCHEMA_VERSION", "AuditEntry", "AuditStore"]
