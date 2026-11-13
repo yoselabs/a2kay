@@ -26,7 +26,7 @@ _GLYPHS = {
     DaemonState.idle: "○",
     DaemonState.starting: "◐",
     DaemonState.up: "●",
-    DaemonState.unresponsive: "◍",
+    DaemonState.unresponsive: "⊘",  # not ◍: that one read as the filled up glyph at menu-bar size (a2kay-a0ga)
     DaemonState.down: "⚠",
     DaemonState.skewed: "⇡",
     DaemonState.conflict: "⛔",
