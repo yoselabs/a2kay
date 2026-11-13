@@ -332,6 +332,15 @@ def _keys_of(model: type[BaseModel]) -> str:
     return ", ".join(f.alias or name for name, f in model.model_fields.items())
 
 
+def pointed(exc: A2KayError, place: str) -> A2KayError:
+    """``exc`` with the argument it names placed in the batch: ``aspect`` of the third ref is ``refs[2].aspect``, so a client that
+    maps a refusal to its item by ``details.argument`` cannot misplace it (a2kay-6cwt readability run 2). Already placed: left alone."""
+    argument = exc.details.get("argument")
+    if isinstance(argument, str) and not argument.startswith(place):
+        exc.details["argument"] = f"{place}.{argument}"
+    return exc
+
+
 def invalid(argument: str, exc: ValidationError, takes: type[BaseModel] | None = None, advice: str = "") -> InvalidArgumentError:
     """A pydantic failure as the one ``invalid_argument`` an agent can act on.
 
@@ -348,4 +357,4 @@ def invalid(argument: str, exc: ValidationError, takes: type[BaseModel] | None =
     return InvalidArgumentError(msg, hint=hint, details={"argument": at})
 
 
-__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "invalid", "order", "plan", "plan_each", "without_names"]
+__all__ = ["MAX_ITEMS", "Each", "Step", "bind", "invalid", "order", "plan", "plan_each", "pointed", "without_names"]

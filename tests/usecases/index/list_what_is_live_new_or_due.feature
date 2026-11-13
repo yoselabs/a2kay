@@ -112,7 +112,7 @@ Feature: List what is live, new or due
       """
     Then the result matches:
       """
-      {"items": [{"ref": "observation/gauge-3", "when": "2026-10-09", "summary": "date=2026-10-09 · nature=measured"}, {"ref": "person/robin"}, {"ref": "project/7", "children": 5}]}
+      {"items": [{"ref": "observation/gauge-3", "when": "2026-10-09", "summary": "nature=measured"}, {"ref": "person/robin"}, {"ref": "project/7", "children": 5}]}
       """
     And the result field "items.0.type" is not set
     And the result field "items.0.id" is not set

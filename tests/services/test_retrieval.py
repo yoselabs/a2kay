@@ -1,0 +1,48 @@
+"""``services/retrieval``: what a miss says (a2kay-6cwt readability run 2)."""
+
+from __future__ import annotations
+
+import pytest
+
+from a2kay.services.retrieval import _blind_guesses, _day_if_midnight, _miss_note
+from a2kay.wire.models import EntityRow
+
+
+def _row(ref: str, *, weak: bool | None) -> EntityRow:
+    return EntityRow(ref=ref, title=ref, match="related", weak=weak)
+
+
+@pytest.mark.parametrize(
+    ("words", "rows", "dropped"),
+    [
+        ({"qwplk": 0, "vorbax": 0}, [_row("a/1", weak=True), _row("a/2", weak=True)], True),
+        ({"qwplk": 0, "harbor": 3}, [_row("a/1", weak=True)], False),
+        ({"qwplk": 0, "vorbax": 0}, [_row("a/1", weak=True), _row("a/2", weak=None)], False),
+        ({}, [_row("a/1", weak=True)], False),
+        ({"qwplk": 0, "vorbax": 0}, [], False),
+    ],
+    ids=["every word unknown and every row weak", "a known word", "one row not weak", "no word counts", "no rows"],
+)
+def test_rows_that_are_only_weak_guesses_at_words_nobody_knows_are_not_sent(
+    words: dict[str, int], rows: list[EntityRow], dropped: bool
+) -> None:
+    assert (_blind_guesses(words, rows)) is dropped
+
+
+def test_a_note_says_drop_those_words_when_several_are_unknown() -> None:
+    assert "drop those words" in _miss_note("qwplk vorbax", [], {"qwplk": 0, "vorbax": 0}, rows=False)
+    assert "drop that word" in _miss_note("harbor zzqxv", [], {"harbor": 1, "zzqxv": 0}, rows=False)
+
+
+@pytest.mark.parametrize(
+    ("when", "source", "sent"),
+    [
+        ("2026-05-26T00:00:00Z", "created", "2026-05-26"),
+        ("2026-05-26T10:30:00Z", "created", "2026-05-26T10:30:00Z"),
+        ("2026-05-26T00:00:00Z", None, "2026-05-26T00:00:00Z"),
+        ("2026-05-26", "created", "2026-05-26"),
+    ],
+    ids=["a midnight creation", "a creation with a time", "a time field's midnight is its own", "already a date"],
+)
+def test_a_creation_that_is_only_a_day_is_sent_as_the_day(when: str, source: str | None, sent: str) -> None:
+    assert _day_if_midnight(when, source) == sent

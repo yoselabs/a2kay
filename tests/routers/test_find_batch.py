@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import inspect
 import itertools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -221,3 +221,12 @@ def test_the_verb_the_plan_and_the_defaults_name_the_same_arguments(tmp_path: Pa
     run(c.graph_router.query(queries=[{"text": "a"}], **everything))
     aliases = {(f.alias or n) for n, f in _Question.model_fields.items()}
     assert set(sent) == aliases
+
+
+def test_a_refusal_from_the_search_itself_names_its_question(tmp_path: Path) -> None:
+    """The same rule as a read batch: a question's own refusal says ``queries[1].limit``, not ``limit``."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    batch = run(cast("Any", c.graph_router).query(queries=["harbor", {"text": "tide", "limit": -1}]))
+    refused = batch.results[1]
+    assert isinstance(refused, ItemRefusal)
+    assert (refused.details or {})["argument"] == "queries[1].limit"
