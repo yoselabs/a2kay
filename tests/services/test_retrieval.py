@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.services.retrieval import _blind_guesses, _day_if_midnight, _miss_note
+from a2kay.services.retrieval import _blind_guesses, _day_if_midnight, _miss_note, _restates
 from a2kay.wire.models import EntityRow
 
 
@@ -48,3 +48,19 @@ def test_a_note_says_which_way_out_the_unknown_words_leave() -> None:
 )
 def test_a_creation_that_is_only_a_day_is_sent_as_the_day(when: str, source: str | None, sent: str) -> None:
     assert _day_if_midnight(when, source) == sent
+
+
+@pytest.mark.parametrize(
+    ("title", "passage", "same"),
+    [
+        ("Send the tide report", "Send the tide report", True),
+        ("Send the tide report", "- [ ] Send the  Tide report", True),
+        ("Send the tide report to Robin", "Send the tide report to", True),
+        ("Send the tide report", "Send the tide report to Robin Vale and file the quay budget with the harbor office", False),
+        ("Tide", "The tide tables are wrong in the harbor plan", False),
+        (None, "Send the tide report", False),
+    ],
+    ids=["same", "marker, case, spacing", "a cut of the title", "a long passage that starts with it", "a title that is a word", "no title"],
+)
+def test_a_passage_that_says_the_title_again_is_no_passage(title: str | None, passage: str, same: bool) -> None:
+    assert _restates(title, passage) is same

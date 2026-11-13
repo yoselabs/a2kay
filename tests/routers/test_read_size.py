@@ -314,3 +314,23 @@ def test_extra_is_left_out_of_a_plain_read_and_named(vault: Vault) -> None:
     whole = run(router.read(ref=made.ref, section="*"))
     assert whole.fields["extra"] == {"clipped_from": "Projects/001-x"}
     assert whole.omitted_fields is None
+
+
+def test_a_mention_is_no_row_where_a_field_or_another_row_already_links_the_same_ref(vault: Vault) -> None:
+    """a2kay-6cwt readability run 3: ``tests`` held three refs AND three mention rows named them again, 6 of the 20 rows."""
+    router = vault.entity_router()
+    person = run(router.create(type_="person", id_="1", title="Robin Vale", body="Notes.\n")).ref
+    project = _project(router, 12)
+    decision = run(
+        router.create(
+            type_="decision",
+            title="Cache the tide tables",
+            parent=project,
+            fields={"decided_by": person, "source_lost": "fixture"},
+            body=f"Robin decided. See [[{person}|Robin]].\n",
+        )
+    ).ref
+    out = run(router.read(ref=decision))
+    assert [r.ref for r in out.links if r.dir == "out"] == [], "the field holds it and the body writes it: no row says it again"
+    back = run(router.read(ref=person))
+    assert [(r.ref, r.edge) for r in back.links if r.dir == "in"] == [(decision, "decided_by")], "one row per ref and direction"

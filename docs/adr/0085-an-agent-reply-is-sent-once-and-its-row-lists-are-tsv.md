@@ -57,7 +57,7 @@ vault) found two causes that need no change of meaning: every successful reply c
    the entity READ, not the row's ref; a read that cut link rows says `links_cut: N`; a miss's `words` leave out function words and a miss of unknown
    words whose rows are all weak sends none; `summary` leaves out the field `when` shows, and a midnight `created` is its date; a batch refusal names
    its place (`refs[2].aspect`); the find description says a cell escapes `\t \n \r \\` and names the four columns. The tool list budget went to
-   12,500 B for those clauses (owner, 2026-11-13). Open: the shelf codec escapes JSON cells too (a2kay-2i3m); a text find's `related` and `passages`
+   12,500 B for those clauses (owner, 2026-11-13). A mention link row is left out where a field or another edge already links that ref the same way, and a passage that restates the row's title is no passage (run 3). Open: the shelf codec escapes JSON cells too (a2kay-2i3m); a text find's `related` and `passages`
    cells are 82% of its rows (a2kay-ztek).
 
 ## Options not taken
