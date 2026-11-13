@@ -59,3 +59,23 @@ def test_the_wrapper_routes_and_refuses(path: str, method: str, body: bytes, sta
         assert reply == b"inner"  # not the API's: the wrapped app answers
     elif status == 200:
         assert json.loads(reply)["verb"] == "entity_read"
+
+
+def test_a_sensitive_argument_never_reaches_the_verb() -> None:
+    """a2kay-qh19: the owner's consent grants ``sensitive: private`` with no prompt, so the API must not forward it from a page."""
+    seen: list[dict[str, Any]] = []
+
+    async def call(name: str, arguments: dict[str, Any]) -> tuple[bool, Any]:
+        seen.append(arguments)
+        return False, {}
+
+    async def receive() -> MutableMapping[str, Any]:
+        body = b'{"ref": "person/robin", "sensitive": {"level": "private", "reason": "x"}}'
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        pass
+
+    app = OwnerApi(_inner, call, ["entity_read"])
+    asyncio.run(app({"type": "http", "path": "/api/entity_read", "method": "POST"}, receive, send))
+    assert seen == [{"ref": "person/robin"}]

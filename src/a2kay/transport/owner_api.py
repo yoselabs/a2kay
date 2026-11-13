@@ -4,8 +4,10 @@ The owner's web UI reads the vault through ``POST /api/<verb>``: the body is the
 as a JSON object, the reply is the verb's own structured result, byte for byte what an agent's
 tool call returns. The verbs are the ``api`` surface's **read** verbs, by their spoke names
 (``entity_read``, ``graph_query``); a verb that writes is not on this surface, so it answers 404
-exactly as an unknown name does. Nothing gates it here (ADR 0078): it is read-only, and who may reach it is the deployment's call, local
-only or behind the operator's own reverse proxy.
+exactly as an unknown name does. It takes no token (ADR 0078): it is read-only, and ``serve`` puts ``OwnerGuard``
+(``transport/owner_guard``) in front of it so only the owner's browser or a script reaches it; who else may is the
+deployment's call, behind the operator's own proxy.
+A ``sensitive`` argument is dropped: the owner's consent would grant it unasked.
 
 The call goes through the spoke server's own tool machinery (:func:`call`), so argument
 validation, wire aliases and error shapes are the ones every other surface has: there is no
@@ -60,7 +62,8 @@ class OwnerApi:
         if arguments is None:
             await _reply(send, 400, {"error": {"code": "bad_body", "message": "the body must be a JSON object of the verb's arguments"}})
             return
-        failed, result = await self._call(verb, arguments)
+        # Consent grants the owner private content with no prompt (a2kay-qh19): a page may not ask for it by name.
+        failed, result = await self._call(verb, {k: v for k, v in arguments.items() if k != "sensitive"})
         await _reply(send, 400 if failed else 200, result)
 
 

@@ -27,6 +27,29 @@ Feature: Read the vault over the server's owner API
     Then the server status is "200"
     And the result field "items.0.ref" is "project/7"
 
+  # The API reads private content with no prompt (consent grants the owner): a rebound or foreign page must not reach it (a2kay-qh19).
+  @bug:a2kay-qh19
+  Scenario: A page on a host or origin the server does not answer to gets no answer from the API or the UI
+    When the owner's browser asks for "entity_read" over the server's API as host "rebind.example":
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "421"
+    When the owner's browser asks for "entity_read" over the server's API from origin "https://evil.example":
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "403"
+    When the owner's browser opens "/ui/" as host "rebind.example"
+    Then the server status is "421"
+    When the owner's browser opens "/ui/" from origin "https://evil.example"
+    Then the server status is "403"
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "200"
+
   Scenario: A verb that writes is not on the API
     When the owner's browser asks for "entity_create" over the server's API:
       """

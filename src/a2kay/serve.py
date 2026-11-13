@@ -63,6 +63,7 @@ from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
 from a2kay.transport.owner_api import OwnerApi
+from a2kay.transport.owner_guard import OwnerGuard
 from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
@@ -497,7 +498,8 @@ class HttpServer:
                 with self.readiness.stage("recovering", "committing what the last run left, starting the services"):
                     await running.enter_async_context(http.lifespan(http))
                 # No surface carries a token (ADR 0066, ADR 0078): local only, or behind the operator's own proxy.
-                publish(UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), Path(ui.__file__).parent))
+                guarded = OwnerGuard(UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), Path(ui.__file__).parent), self._hosts)
+                publish(guarded)
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):
                     try:

@@ -291,16 +291,25 @@ def _initialize(agent: Agent, url: str, *, host: str | None = None, origin: str 
     return httpx.post(url, json=_INITIALIZE, headers=headers).status_code
 
 
-@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API:$'))
-def _ask_owner_api(agent: Agent, verb: str, docstring: str) -> None:
-    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring))
+def _page_headers(host: str | None, origin: str | None) -> dict[str, str]:
+    """The ``Host`` and ``Origin`` a rebound or foreign page sends; none is the owner's own browser."""
+    return {k: v for k, v in (("host", host), ("origin", origin)) if v is not None}
+
+
+_VIA = r'(?: as host "(?P<host>[^"]+)"| from origin "(?P<origin>[^"]+)")?'
+
+
+@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API' + _VIA + ":$"))
+def _ask_owner_api(agent: Agent, verb: str, host: str | None, origin: str | None, docstring: str) -> None:
+    url = f"http://127.0.0.1:{agent.port}/api/{verb}"
+    reply = httpx.post(url, json=json.loads(docstring), headers=_page_headers(host, origin))
     agent.extra["server status"] = reply.status_code
     agent.last = reply.json() if reply.headers.get("content-type", "").startswith("application/json") else None
 
 
-@when(parsers.re(r'the owner\'s browser opens "(?P<path>[^"]+)"$'))
-def _open_page(agent: Agent, path: str) -> None:
-    reply = httpx.get(f"http://127.0.0.1:{agent.port}{path}", follow_redirects=False)
+@when(parsers.re(r'the owner\'s browser opens "(?P<path>[^"]+)"' + _VIA + "$"))
+def _open_page(agent: Agent, path: str, host: str | None, origin: str | None) -> None:
+    reply = httpx.get(f"http://127.0.0.1:{agent.port}{path}", follow_redirects=False, headers=_page_headers(host, origin))
     agent.extra["server status"] = reply.status_code
     agent.extra["page"] = reply.text
     agent.extra["page type"] = reply.headers.get("content-type", "")
