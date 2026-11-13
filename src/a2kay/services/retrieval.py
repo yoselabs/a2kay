@@ -1382,14 +1382,17 @@ _LIST_MARK = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[[ xX]\]\s+)?#*\s*")
 
 
 def _restates(title: str | None, passage: str) -> bool:
-    """Whether ``passage`` is the entity's title said again (a list item is its text): the same words once a list marker,
-    case and spacing are set aside, or a cut of one that is most (three quarters) of the other. A hit on the title adds no
-    passage (a2kay-6cwt)."""
+    """Whether ``passage`` says nothing the title does not: its words, once a list marker, an ellipsis, case and spacing are set
+    aside, are a run of the title's. A passage is a window on the text centred on the hit, so it may begin or end inside a
+    word (``er gloves``): the cut first or last word is set aside too, when that leaves most of the passage. A hit in the title
+    adds no passage (a2kay-6cwt readability run 3)."""
     if not title:
         return False
-    bare = [" ".join(_LIST_MARK.sub("", s).casefold().split()) for s in (title, passage)]
-    short, long = sorted(bare, key=len)
-    return bool(short) and long.startswith(short) and len(short) * 4 >= len(long) * 3
+    flat = [" ".join(_LIST_MARK.sub("", s).replace("…", " ").replace("...", " ").casefold().split()) for s in (title, passage)]
+    whole, text = flat
+    words = text.split()
+    windows = [text, " ".join(words[1:]), " ".join(words[:-1]), " ".join(words[1:-1])]
+    return any(w and w in whole and len(w) * 5 >= len(text) * 4 for w in windows)
 
 
 def _day_if_midnight(when: str, source: str | None) -> str:

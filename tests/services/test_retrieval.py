@@ -50,17 +50,31 @@ def test_a_creation_that_is_only_a_day_is_sent_as_the_day(when: str, source: str
     assert _day_if_midnight(when, source) == sent
 
 
+_LONG = "Rockrider Race MIPS helmets, gloves, padded shorts, bottle cages, a saddle bag and a repair kit for the Alanya ride"
+
+
 @pytest.mark.parametrize(
     ("title", "passage", "same"),
     [
         ("Send the tide report", "Send the tide report", True),
         ("Send the tide report", "- [ ] Send the  Tide report", True),
-        ("Send the tide report to Robin", "Send the tide report to", True),
+        (_LONG, "…er gloves, padded shorts, bottle cages, a saddle bag and a repair kit for the Alan…", True),
+        (_LONG, "gloves, padded shorts, bottle cages, a saddle bag", True),
+        (_LONG, _LONG + ", then lunch at the quay", False),
         ("Send the tide report", "Send the tide report to Robin Vale and file the quay budget with the harbor office", False),
         ("Tide", "The tide tables are wrong in the harbor plan", False),
         (None, "Send the tide report", False),
     ],
-    ids=["same", "marker, case, spacing", "a cut of the title", "a long passage that starts with it", "a title that is a word", "no title"],
+    ids=[
+        "same",
+        "marker, case, spacing",
+        "a window cut mid-word",
+        "a window on whole words",
+        "says more than the title",
+        "a long passage that starts with it",
+        "a title that is a word",
+        "no title",
+    ],
 )
-def test_a_passage_that_says_the_title_again_is_no_passage(title: str | None, passage: str, same: bool) -> None:
+def test_a_passage_that_says_nothing_the_title_does_not_is_no_passage(title: str | None, passage: str, same: bool) -> None:
     assert _restates(title, passage) is same
