@@ -29,8 +29,10 @@ def test_rows_that_are_only_weak_guesses_at_words_nobody_knows_are_not_sent(
     assert (_blind_guesses(words, rows)) is dropped
 
 
-def test_a_note_says_drop_those_words_when_several_are_unknown() -> None:
-    assert "drop those words" in _miss_note("qwplk vorbax", [], {"qwplk": 0, "vorbax": 0}, rows=False)
+def test_a_note_says_which_way_out_the_unknown_words_leave() -> None:
+    """Dropping every word leaves no query: when none is known the note says to check the spelling."""
+    assert "check the spelling" in _miss_note("qwplk vorbax", [], {"qwplk": 0, "vorbax": 0}, rows=False)
+    assert "drop those words" in _miss_note("harbor zzqxv flarb", [], {"harbor": 1, "zzqxv": 0, "flarb": 0}, rows=False)
     assert "drop that word" in _miss_note("harbor zzqxv", [], {"harbor": 1, "zzqxv": 0}, rows=False)
 
 
