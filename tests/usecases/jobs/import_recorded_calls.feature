@@ -251,6 +251,7 @@ Feature: Import recorded calls from the recorder's folder
           "medium": "call",
           "trust": "low",
           "minutes": "pending",
+          "attribution": "pending",
           "event_title": "Acme harbor sync",
           "duration_sec": 3600,
           "records": [

@@ -16,6 +16,7 @@ project or company (``scope``) holds this person and no other person sharing it.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 from a2kay.core.call_attribution import GENERIC, Known, mentions, name_keys, occurrences, words
@@ -48,6 +49,30 @@ class Evidence(NamedTuple):
     segments: int
     first_at: int | None
     tier: Tier
+
+
+_TURN_LINE = re.compile(r"^\[(?:(\d+):)?(\d{1,2}):(\d{2})\]\s*([^:\n\]]{1,40}):\s*(.*)$")
+_ANY_STAMP = re.compile(r"^\[(?:\d+:)?\d{1,2}:\d{2}\]")
+
+
+def parse_turns(text: str) -> list[Turn]:
+    """A transcript's ``[MM:SS] speaker: words`` lines as turns; a line with no stamp continues the turn above it.
+
+    Anything before the first turn (front matter) and a ``--- ... ---`` marker is dropped. A stamped line that names
+    no speaker is not a turn and ends the one above."""
+    turns: list[Turn] = []
+    open_turn = False
+    for line in text.splitlines():
+        if match := _TURN_LINE.match(line):
+            hours, minutes, seconds, speaker, said = match.groups()
+            at = int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds)
+            turns.append(Turn(at, speaker.strip(), said.strip()))
+            open_turn = True
+        elif open_turn and line.strip() and not line.startswith("---") and not _ANY_STAMP.match(line):
+            turns[-1] = turns[-1]._replace(text=f"{turns[-1].text} {line.strip()}")
+        else:
+            open_turn = False
+    return turns
 
 
 def _first_name(known: Known) -> str | None:
@@ -103,4 +128,4 @@ def score(
     )
 
 
-__all__ = ["STRONG_MENTIONS", "STRONG_TURNS", "Evidence", "Tier", "Turn", "score"]
+__all__ = ["STRONG_MENTIONS", "STRONG_TURNS", "Evidence", "Tier", "Turn", "parse_turns", "score"]

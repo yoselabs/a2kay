@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from a2kay.core.call_attribution import Known
-from a2kay.core.call_evidence import Turn, score
+from a2kay.core.call_evidence import Turn, parse_turns, score
 
 _RAIL = Known("project/railclick", "RailClick — Trains.ai Agentic Payments Workshop")
 _ANNA_V = Known("person/anna-vale", "Anna Vale")
@@ -90,3 +90,19 @@ def test_a_unique_first_name_in_the_title_names_the_person() -> None:
 
 def test_a_shared_first_name_in_the_title_does_not() -> None:
     assert score(_ANNA_V, event_title="Catch-up with Anna", turns=[], rivals=[_ANNA_K]).tier == "none"
+
+
+@pytest.mark.parametrize(
+    ("text", "turns"),
+    [
+        ("[00:04] me: Hello there.\n\n[01:10] S1: And you.", [Turn(4, "me", "Hello there."), Turn(70, "S1", "And you.")]),
+        ("[1:02:03] others: Late.", [Turn(3723, "others", "Late.")]),
+        ("---\nsession_id: x\n---\n\n[00:09] me: After a header.", [Turn(9, "me", "After a header.")]),
+        ("[00:09] me: First line\ncontinues here\n[00:20] S1: Next", [Turn(9, "me", "First line continues here"), Turn(20, "S1", "Next")]),
+        ("--- scheduled: Review at [30:00] (calendar) ---\n[30:12] S1: Moving on.", [Turn(1812, "S1", "Moving on.")]),
+        ("no times at all", []),
+        ("", []),
+    ],
+)
+def test_a_transcript_reads_as_turns_with_their_second_and_speaker(text: str, turns: list[Turn]) -> None:
+    assert parse_turns(text) == turns

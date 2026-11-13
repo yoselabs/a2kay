@@ -108,6 +108,12 @@ fields:
     type: string
     required: false
     enum: [pending]
+  # Set while the call's projects, companies and mentions are not attributed yet (the attribute-calls job clears it,
+  # as write-call-minutes clears `minutes`); absent is normal, and an old call stays absent until re-scored.
+  - name: attribution
+    type: string
+    required: false
+    enum: [pending]
   # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
   - name: trust
     type: string
