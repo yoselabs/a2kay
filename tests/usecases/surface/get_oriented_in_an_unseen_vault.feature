@@ -836,6 +836,7 @@ Feature: Get oriented in a vault I have never seen
       """
     Then the call is refused with "invalid_argument"
     And the refusal field "message" contains "budget"
+    And the refusal field "message" contains "bytes, over a cap of "
     And the refusal is under 1200 bytes
 
     Examples:

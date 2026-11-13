@@ -328,8 +328,9 @@ def kind_contract(
     if len(result.model_dump_json().encode()) > budget and result.global_rules:
         result.global_rules, result.complete = None, False
         result.next_call = DiscoveryCall(args={"view": "constitution"})
-    if len(result.model_dump_json().encode()) > budget:
-        msg = f"{purpose} contract exceeds its response budget; request refused without omitting rules"
+    size = len(result.model_dump_json().encode())
+    if size > budget:
+        msg = f"{purpose} contract exceeds its response budget ({size} bytes, over a cap of {budget}); refused without omitting rules"
         raise InvalidArgumentError(msg, hint="request fewer kinds, or shorten the authored declaration")
     return result
 
