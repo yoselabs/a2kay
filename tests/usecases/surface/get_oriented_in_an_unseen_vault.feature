@@ -76,6 +76,16 @@ Feature: Get oriented in a vault I have never seen
       | kind         | bytes |
       | conversation | 5700  |
 
+  Scenario: A kind whose card runs to 6.5 KB with its owner's own fields is still learned alone
+    # a2kay-97rz: the owner's conversation card is 6480 bytes against 5355 on a fresh vault, and the cap refused it.
+    Given the owner registers a fictional kind with "60" queryable fields
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["catalog_record"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.kind" is "catalog_record"
+    And the result is under 7000 bytes
+
   @bug:a2kay-6x01.5
   Scenario: Before filing, the agent learns several kinds in one call, without the fields every kind shares
     When the agent calls "intro" with:

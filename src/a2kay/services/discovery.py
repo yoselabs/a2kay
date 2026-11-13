@@ -322,10 +322,12 @@ def kind_contract(
                 ),
             )
         )
-    # One kind's write contract: the conversation kind (the largest) is 5355 bytes on a fresh vault and carries more on one
-    # with its own guidance, so 5400 refused it on the owner's vault (2026-11-13, a2kay-cc0s.4).
-    budget = 5700 if len(named) == 1 else 22000
-    if len(result.model_dump_json().encode()) > budget and result.global_rules:
+    # One kind's write contract: the conversation kind (the largest) is 5355 bytes on a fresh vault and 6480 on the owner's,
+    # which carries its own guidance, so 5400 and then 5700 refused it (2026-11-13, a2kay-97rz). Past 5700 the global rules
+    # go to the constitution view as before; only the refusal waits for 7000, so the headroom is the owner's to fill.
+    shed_rules_at = 5700 if len(named) == 1 else 22000
+    budget = 7000 if len(named) == 1 else 22000
+    if len(result.model_dump_json().encode()) > shed_rules_at and result.global_rules:
         result.global_rules, result.complete = None, False
         result.next_call = DiscoveryCall(args={"view": "constitution"})
     size = len(result.model_dump_json().encode())
