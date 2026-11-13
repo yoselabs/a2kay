@@ -939,6 +939,13 @@ class SearchStore:
         )
         return [(r[0], r[1]) for r in rows]
 
+    @staticmethod
+    def constraining(words: Sequence[str]) -> list[str]:
+        """The ``words`` that narrow a search: a function word (``what``, ``is``) constrains nothing, so it is never the
+        word a miss is blamed on (a2kay-6cwt readability run)."""
+        stop = _stopwords(*words)
+        return [w for w in words if fts_terms(w, stop)]
+
     def matches(
         self, words: Sequence[str], exact: Sequence[str], *, visibility: Visibility, kinds: Collection[str] | None = None
     ) -> list[GroupMatch]:

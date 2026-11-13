@@ -442,7 +442,8 @@ class GraphRouter(verb.Router):
     ) -> FindPage | FindBatchResult:
         """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
         first; ids, dates, "quoted phrases" and one word are looked up whole. A row has no match when it is a name or
-        text match (total counts those); partial (most words; missing names the rest) or related (close in meaning) say so. `text`
+        text match (total counts those);
+        partial (most words; missing names the rest) or related (close in meaning) say so. `text`
         may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the
         `section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take
         `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
@@ -454,7 +455,7 @@ class GraphRouter(verb.Router):
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.
         `queries`: ≤10 questions, text or object; compact rows; others are defaults.
-        `items` is TSV: a header line, a row a line, a nested value as JSON.
+        `items` is TSV: a header line, a row a line, cells escape \\t \\n \\\\; a nested value is JSON.
         """
         if queries is not None:
             sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}

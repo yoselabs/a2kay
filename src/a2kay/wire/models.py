@@ -571,7 +571,7 @@ class EntityRead(_Lean):
     without ``title`` and without any server-owned key. ``ancestors`` is the containment
     chain, root first, the parent last. ``links`` lists up to 20 authored links in and
     out that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``
-    totals them per ``<dir>:<type>:<edge>`` when any was left out.
+    totals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.
     A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A
     ``digest`` read is leaner still: the body's digest and outline in place of the body.
     """
@@ -584,6 +584,7 @@ class EntityRead(_Lean):
         "digest",
         "outline",
         "link_counts",
+        "links_cut",
         "sensitivity",
         "withheld_fields",
         "omitted_fields",
@@ -619,6 +620,8 @@ class EntityRead(_Lean):
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
     link_counts: dict[str, int] | None = None
+    #: How many link rows past the cap ``links`` leaves out; absent when none were (a child is in ``link_counts``, not here).
+    links_cut: int | None = None
 
     source_line_gone: bool | None = None
 

@@ -510,7 +510,7 @@ class Retrieval:
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
         out: dict[str, int] = {}
-        for word in parse(text).words:
+        for word in self._search.constraining(parse(text).words):
             found = self._search.matches([word], [], visibility=visibility)
             owners = self._owners([m.key for m in found], visibility)
             holders = {o[0] for o in owners.values() if allowed is None or o[0] in allowed}

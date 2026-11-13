@@ -170,12 +170,17 @@ _LINKS: list[dict[str, Any]] = [
     {"ref": "person/ana", "title": "Ana Ortiz", "edge": "mention", "dir": "out", "text": "Ana"},
     {"ref": None, "title": "Quay budget", "edge": "mention", "dir": "out", "text": "Quay budget"},
     {"ref": "decision/4", "title": "Keep the cranes", "edge": "evidence", "dir": "in"},
+    {"ref": "project/dock", "title": "Dock", "edge": "mention", "dir": "in", "text": "decision/1"},
+    {"ref": "project/pier", "title": "Pier", "edge": "mention", "dir": "in", "text": "decision/1|the cranes call"},
+    {"ref": "project/quay", "title": "Quay", "edge": "mention", "dir": "in", "text": "the cranes"},
 ]
 
 
 def test_links_are_one_tsv_string_and_a_mention_text_is_sent_only_where_the_ref_does_not_say_it() -> None:
     """a2kay-6cwt.21: the body holds each wikilink as written; a row names it by its ref, so ``text`` that starts with the
-    ref is the body's own and is left out. An alias (``Ana``) or a pending target's text is the only way to match it, so it stays."""
+    ref is the body's own and is left out. On an incoming row the text names the entity READ (a2kay-nyu8: the other body links
+    to it), so it is compared with the read's ref. An alias (``Ana``) or a pending target's text is the only way to match it, so
+    it stays."""
     sent = tsv_rows({"ref": "decision/1", "links": _LINKS})
     assert sent["_links_format"] == "tsv"
     assert rows_of_tsv(sent["links"]) == [
@@ -184,6 +189,9 @@ def test_links_are_one_tsv_string_and_a_mention_text_is_sent_only_where_the_ref_
         {"ref": "person/ana", "title": "Ana Ortiz", "edge": "mention", "dir": "out", "text": "Ana"},
         {"title": "Quay budget", "edge": "mention", "dir": "out", "text": "Quay budget"},
         {"ref": "decision/4", "title": "Keep the cranes", "edge": "evidence", "dir": "in"},
+        {"ref": "project/dock", "title": "Dock", "edge": "mention", "dir": "in"},
+        {"ref": "project/pier", "title": "Pier", "edge": "mention", "dir": "in"},
+        {"ref": "project/quay", "title": "Quay", "edge": "mention", "dir": "in", "text": "the cranes"},
     ]
 
 
