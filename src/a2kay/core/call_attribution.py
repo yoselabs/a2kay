@@ -63,38 +63,56 @@ class Candidate(NamedTuple):
 type Search = Callable[[str, str], Sequence[str]]
 
 
-def _words(text: str) -> list[str]:
+def words(text: str) -> list[str]:
     """The folded words of ``text``: no case, no accents, no punctuation."""
     plain = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
     return _WORD.findall(plain.casefold())
 
 
-def _name_keys(known: Known) -> set[tuple[str, ...]]:
+def name_keys(known: Known) -> set[tuple[str, ...]]:
     """The word sequences that name ``known``: its title, each dash- or colon-separated part of it, its aliases."""
     aliases = (known.aliases,) if isinstance(known.aliases, str) else known.aliases
     names = [known.title, *_SEGMENTS.split(known.title), *aliases]
-    keys = {tuple(words) for name in names if (words := _words(name))}
+    keys = {tuple(folded) for name in names if (folded := words(name))}
     return {k for k in keys if len("".join(k)) >= _MIN_COMPACT and not all(w in GENERIC for w in k)}
 
 
-def _mentions(words: list[str], key: tuple[str, ...]) -> bool:
-    """Whether ``key`` is spoken in ``words``: some run of whole words spells the same letters, however it is spaced."""
+def mentions(spoken: list[str], key: tuple[str, ...]) -> bool:
+    """Whether ``key`` is spoken in ``spoken``: some run of whole words spells the same letters, however it is spaced."""
+    return any(_match_end(spoken, start, key) is not None for start in range(len(spoken)))
+
+
+def occurrences(spoken: list[str], keys: Iterable[tuple[str, ...]]) -> list[int]:
+    """The word index where each mention of any of ``keys`` starts in ``spoken``, left to right, none overlapping."""
+    found: list[int] = []
+    start = 0
+    while start < len(spoken):
+        ends = [end for key in keys if (end := _match_end(spoken, start, key)) is not None]
+        if ends:
+            found.append(start)
+            start = max(ends)
+        else:
+            start += 1
+    return found
+
+
+def _match_end(spoken: list[str], start: int, key: tuple[str, ...]) -> int | None:
+    """The index after the run of whole words at ``start`` that spells ``key`` (spacing folded), or ``None``."""
     target = "".join(key)
-    for start in range(len(words)):
-        joined = ""
-        for end in range(start, min(start + len(key) + 2, len(words))):
-            joined += words[end]
-            if joined == target:
-                return True
-            if len(joined) >= len(target):
-                break
-    return False
+    joined = ""
+    for end in range(start, min(start + len(key) + 2, len(spoken))):
+        joined += spoken[end]
+        if joined == target:
+            return end + 1
+        if len(joined) >= len(target):
+            break
+    return None
 
 
 def _hit(text: str, known: Sequence[Known]) -> list[str]:
     """The refs named in ``text``, in the order ``known`` lists them (a set would reorder between runs)."""
-    words = _words(text)
-    return [k.ref for k in known if any(_mentions(words, key) for key in _name_keys(k))] if words else []
+    spoken = words(text)
+    return [k.ref for k in known if any(mentions(spoken, key) for key in name_keys(k))] if spoken else []
 
 
 def candidates(
@@ -127,4 +145,4 @@ def _top(refs: Iterable[str], count: int) -> list[str]:
     return list(refs)[:count]
 
 
-__all__ = ["GENERIC", "KINDS", "Candidate", "Known", "Search", "candidates"]
+__all__ = ["GENERIC", "KINDS", "Candidate", "Known", "Search", "candidates", "mentions", "name_keys", "occurrences", "words"]
