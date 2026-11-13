@@ -456,7 +456,8 @@ class GraphRouter(verb.Router):
         `sensitive` opts in.
         `queries`: ≤10 questions, text or object; compact rows; others are defaults.
         `items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.
-        Columns: weak (related, ranked low), hits (matching passages), when_source created (no time field), children (it holds).
+        Columns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),
+        when_source created (no time field), children (it holds).
         """
         if queries is not None:
             sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}

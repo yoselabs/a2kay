@@ -1399,8 +1399,11 @@ def _miss_note(text: str, guesses: Sequence[NameGuess], words: Mapping[str, int]
         if unknown
         else "each word is in some item but no item holds them all"
     )
-    todo = ("drop that word" if len(unknown) == 1 else "drop those words") if unknown else "search fewer words"
-    todo += ", search by name" if unknown else ", by name"
+    if unknown and len(unknown) == len(words):
+        todo = "check the spelling, search by name"
+    else:
+        todo = ("drop that word" if len(unknown) == 1 else "drop those words") if unknown else "search fewer words"
+        todo += ", search by name" if unknown else ", by name"
     todo += ", or filter with type or where"
     tail = "; rows marked related are close in meaning only, not matches" if rows else ""
     return f"no entity matches {text!r}: {why}; to look further {todo}{tail}"
