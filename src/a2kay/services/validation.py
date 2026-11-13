@@ -191,7 +191,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "unmatched_speaker": "warn",
     # A project tag nothing in the call backs (a2kay-ba8o.35): the bulk pass that tagged 107 calls wrongly left no trace,
     # and the owner may know what the call never says, so the write lands with advice and the doctor lists the rest.
-    "project_without_evidence": "warn",
+    # Info: the rule reads names only, and calls name their project in words it cannot know ("AoC", a misheard client).
+    "project_without_evidence": "info",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 

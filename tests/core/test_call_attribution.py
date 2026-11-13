@@ -43,8 +43,12 @@ def test_an_alias_may_be_one_string_or_a_list(aliases: tuple[str, ...] | str) ->
     assert _find("Proseware cloud review", "", [known]) == [Candidate("org/fabrikam", ("title",))]
 
 
-def test_the_head_of_a_title_names_the_project() -> None:
-    assert _find(None, "we discussed Northwind pricing", [_NORTHWIND]) == [Candidate("project/northwind", ("opening",))]
+@pytest.mark.parametrize(
+    "known",
+    [_NORTHWIND, Known("project/northwind", "Northwind (internal) — Rapid Delivery")],  # a bracket ends the head as a dash does
+)
+def test_the_head_of_a_title_names_the_project(known: Known) -> None:
+    assert _find(None, "we discussed Northwind pricing", [known]) == [Candidate("project/northwind", ("opening",))]
 
 
 def test_a_short_all_caps_alias_is_enough() -> None:

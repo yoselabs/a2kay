@@ -40,7 +40,8 @@ GENERIC: Final = frozenset(
     }
 )  # fmt: skip
 _MIN_COMPACT = 3
-_SEGMENTS = re.compile(r"\s[\u2014\u2013-]\s|[:|/]")  # em dash, en dash or hyphen between spaces; a colon, a bar, a slash
+#: Em dash, en dash or hyphen between spaces; a colon, a bar, a slash; a bracket (``Atlas (internal)`` is said ``Atlas``).
+_SEGMENTS = re.compile(r"\s[\u2014\u2013-]\s|[:|/()\[\]]")
 _WORD = re.compile(r"[^\W_]+")
 
 
@@ -70,7 +71,7 @@ def words(text: str) -> list[str]:
 
 
 def name_keys(known: Known) -> set[tuple[str, ...]]:
-    """The word sequences that name ``known``: its title, each dash- or colon-separated part of it, its aliases."""
+    """The word sequences that name ``known``: its title, each part of it a dash, colon or bracket sets apart, its aliases."""
     aliases = (known.aliases,) if isinstance(known.aliases, str) else known.aliases
     names = [known.title, *_SEGMENTS.split(known.title), *aliases]
     keys = {tuple(folded) for name in names if (folded := words(name))}
