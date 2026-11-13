@@ -7,9 +7,10 @@ is complete. This job reads that folder and files each recording as ONE ``conver
 - the id is the recording's start instant (``recorded_at``), as every conversation's id is;
 - the transcript is attached whole (role ``transcript``), the audio is only *referenced*
   (``records`` with ``stored: false``), the manifest and the WAVs stay where they are;
-- ``trust: low`` and ``minutes: pending``: the text is data, and nobody has written minutes yet;
+- ``trust: low``, ``minutes: pending`` and ``attribution: pending``: the text is data, and nobody has written minutes
+  or attributed the call yet;
 - ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``others``, ``S1``)
-  are tracks, not names, and matching is a later, separate step. The one label that is a person is ``me``, the
+  are tracks, not names, and matching is a later, separate step (the ``attribute-calls`` job). The one label that is a person is ``me``, the
   microphone: it is the owner, named from ``Profile/me`` (its title or legal name) when exactly one person
   of the vault has that title, and left without a person otherwise;
 - the recording's calendar entries (it may overlap several meetings) map to ``event_title``: the
@@ -292,6 +293,7 @@ def _fields(recording: Recording, name: str, owner: str | None = None) -> dict[s
             for label, basis in recording.speakers
         ],
         "minutes": "pending",
+        "attribution": "pending",
         "trust": "low",
     }
     if recording.duration_sec is not None:

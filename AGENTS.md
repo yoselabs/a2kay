@@ -11,8 +11,9 @@ codebase** — not just the files the task touched:
 uv run just check    # beads-lint secrets scripts images guard preset blueprint lint typecheck archlint spell deps test
 ```
 
-`just check` runs every step at once on the host, the suite across every core, and prints one timing
-line (~2 min on the 8-core dev box, the suite being nearly all of it). There is no container and no
+`just check` runs on the host in two phases: every cheap step at once, then the suite (`test`) across
+every core only if they all passed, so a lint error reports in seconds. It prints one timing line per
+phase (~2 min on the 8-core dev box, the suite being nearly all of it). There is no container and no
 other mode: the dev box and a laptop run the same command the same way. Hosted pipelines are retired
 (ADR 0079); the full local gate and push hooks remain mandatory.
 

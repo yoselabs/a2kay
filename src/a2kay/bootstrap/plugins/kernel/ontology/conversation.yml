@@ -17,7 +17,7 @@ body: expected
 # Hints for the owner UI (ADR 0082): the timing fields read as one block; the review ledger is noise on a page.
 ui:
   together: [[started_at, ended_at, duration_sec]]
-  hide: [actions_reviewed, trust, split_decision]
+  hide: [actions_reviewed, trust, split_decision, attributions]
 fields:
   - name: title
     type: string
@@ -87,6 +87,15 @@ fields:
   - name: companies
     type: set[link[org]]
     required: false
+  # People the call names without their taking part (>=2 mentions, or in the title); `participants` stays who spoke.
+  - name: mentions
+    type: set[link[person]]
+    required: false
+  # The evidence behind each link of `projects`, `people`, `companies` and `mentions`, one row per target, a rejected
+  # one included (it is not in the link fields, and stays so).
+  - name: attributions
+    type: list[attribution]
+    required: false
   - name: stage
     type: link[stage]
     required: false
@@ -96,6 +105,12 @@ fields:
     default: documented
   # Set while the minutes are not written yet: the body may stay empty until then.
   - name: minutes
+    type: string
+    required: false
+    enum: [pending]
+  # Set while the call's projects, companies and mentions are not attributed yet (the attribute-calls job clears it,
+  # as write-call-minutes clears `minutes`); absent is normal, and an old call stays absent until re-scored.
+  - name: attribution
     type: string
     required: false
     enum: [pending]

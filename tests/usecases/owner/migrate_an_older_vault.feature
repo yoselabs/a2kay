@@ -1862,6 +1862,7 @@ Feature: Migrate an older vault
     Examples:
       | kind         | declared       |
       | conversation | split_decision |
+      | conversation | attributions   |
       | record       | from_sec       |
       | ask          | queue:         |
 

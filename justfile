@@ -18,11 +18,12 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 
 # Definition of Done -- the full gate across the whole codebase, no carve-outs.
 # The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`, plus `images`)
-# plus a2kay's own `archlint`, all at once on the host (`steps`). No real model loads here, on any
+# plus a2kay's own `archlint`, on the host (`steps`) in two phases: every cheap step at once, then `test` only if they
+# all passed, so a lint error reports in seconds and not after the suite (a2kay-ab9k). No real model loads here, on any
 # machine (ADR 0067): the evals (`just eval`) run on their own. One place, the same
 # everywhere: the dev box, CI, a laptop.
 [group('gate')]
-check: gate-start (steps "beads-lint" "secrets" "scripts" "images" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps" "test")
+check: gate-start (steps "beads-lint" "secrets" "scripts" "images" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps") (steps "test")
     python3 -I tools/gate_state.py passed --gate check
 
 # Records the tree this gate run starts on; `check` marks it green only if every step passed on it (shelf-dof).
