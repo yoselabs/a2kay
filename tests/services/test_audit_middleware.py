@@ -163,3 +163,60 @@ def test_decorator_is_noop_when_self_has_no_emitter(tmp_path: Path) -> None:
             return n * 2
 
     assert _NoAudit().go(n=3) == 6  # no exception, no recorded entry
+
+
+class _Clock:
+    """A clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_verb_still_running_after_five_seconds_leaves_a_started_line_naming_its_caller_and_args(tmp_path: Path) -> None:
+    # a2kay-9shh: a verb is audited when it ends, so the export that froze the server (a2kay-v115) left no trace of its caller.
+    clock = _Clock()
+    store = AuditStore.open(tmp_path / "audit.jsonl")
+    em = AuditEmitter(store=store, instance="kay-test", clock=clock)
+
+    class _Slow:
+        audit = em
+
+        @audited("admin.export_vault")
+        def export_vault(self, *, target: str, body: str) -> str:
+            clock.now = 6.0  # the call is still running when the watch looks
+            assert em.announce_slow() == 1
+            assert em.announce_slow() == 0  # one line per call, however often the watch looks
+            clock.now = 9.0
+            return "ok"
+
+    _Slow().export_vault(target=str(tmp_path / "out"), body="never audited")
+    rows = store.query(verb="admin.export_vault")
+    store.close()
+    started, final = (next(r for r in rows if r.result == w) for w in ("started", "ok"))
+    assert started.args_redacted == {"target": str(tmp_path / "out")}
+    assert started.principal == final.principal == "cli"
+    assert started.trace_id == final.trace_id  # the pair reads as one call
+    assert started.latency_ms == 6000  # how long it had run when the watch looked
+
+
+def test_a_verb_that_ends_within_five_seconds_leaves_one_line(tmp_path: Path) -> None:
+    clock = _Clock()
+    store = AuditStore.open(tmp_path / "audit.jsonl")
+    em = AuditEmitter(store=store, instance="kay-test", clock=clock)
+
+    class _Quick:
+        audit = em
+
+        @audited("entity.read")
+        def read(self, *, id_: str) -> str:
+            clock.now = 4.9
+            assert em.announce_slow() == 0
+            return id_
+
+    _Quick().read(id_="p1")
+    assert [r.result for r in store.query()] == ["ok"]
+    assert em.announce_slow() == 0  # nothing in flight once it ended
+    store.close()

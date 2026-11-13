@@ -25,10 +25,14 @@ Latency is measured around the wrapped function call. Result is:
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
+import itertools
+import logging
+import threading
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, is_read_verb, stamp_trace
@@ -37,12 +41,14 @@ from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_H
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
 
     from fastmcp.server.context import Context
 
     from a2kay.core.leases import LeaseRegistry
     from a2kay.services.history_sync import MergeLock
+
+_log = logging.getLogger(__name__)
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -155,6 +161,24 @@ def _result_label(value: Any, raised: BaseException | None) -> str:
     return "ok"
 
 
+#: A verb still running after this long leaves a ``started`` line, so a call that hangs or is killed has a trace (a2kay-9shh).
+SLOW_AFTER_SECONDS = 5.0
+#: How often the watch looks.
+WATCH_INTERVAL_SECONDS = 1.0
+
+
+@dataclass
+class _Flight:
+    """One verb call that has begun and not ended."""
+
+    began: float
+    verb: str
+    kwargs: dict[str, Any]
+    extra_redact: frozenset[str]
+    call: Call
+    announced: bool = False
+
+
 class _AuditEmitter:
     """Holds the AuditStore reference + instance/principal context.
 
@@ -171,8 +195,14 @@ class _AuditEmitter:
         lock: MergeLock | None = None,
         *,
         sensitivity: bool = True,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.store = store
+        self._clock = clock
+        self._flights: dict[int, _Flight] = {}
+        self._flight_ids = itertools.count()
+        self._flights_lock = threading.Lock()
+        self._watch: threading.Thread | None = None
         #: Whether the vault enforces sensitivity (ADR 0077): every call it starts carries it.
         self.sensitivity = sensitivity
         self.instance = instance
@@ -180,6 +210,47 @@ class _AuditEmitter:
         # The knowledge-base lock (server-owned-history D34): checked before every verb, so
         # a refused call is audited like any other failure.
         self.lock = lock
+
+    def begin(self, verb: str, kwargs: dict[str, Any], extra_redact: frozenset[str], call: Call) -> int:
+        """Note a verb call that has begun; ``end`` it when it returns. A watch thread looks for the slow ones."""
+        flight = _Flight(self._clock(), verb, kwargs, extra_redact, call)
+        with self._flights_lock:
+            token = next(self._flight_ids)
+            self._flights[token] = flight
+            if self._watch is None:
+                self._watch = threading.Thread(target=self._watch_flights, name="audit-watch", daemon=True)
+                self._watch.start()
+        return token
+
+    def end(self, token: int) -> None:
+        with self._flights_lock:
+            self._flights.pop(token, None)
+
+    def announce_slow(self) -> int:
+        """Write a ``started`` line for each call running for :data:`SLOW_AFTER_SECONDS` or more that has none; how many."""
+        now = self._clock()
+        with self._flights_lock:
+            slow = [f for f in self._flights.values() if not f.announced and now - f.began >= SLOW_AFTER_SECONDS]
+            for flight in slow:
+                flight.announced = True
+        for flight in slow:
+            self.emit(
+                flight.verb,
+                _redact_args(dict(flight.kwargs), flight.extra_redact),
+                "started",
+                int((now - flight.began) * 1000),
+                flight.call,
+            )
+        return len(slow)
+
+    def _watch_flights(self) -> None:
+        """The watch thread: its own thread, since a verb that blocks the event loop is the one to catch (a2kay-v115)."""
+        while not self.store.closed:
+            time.sleep(WATCH_INTERVAL_SECONDS)
+            try:
+                self.announce_slow()
+            except Exception:  # noqa: BLE001 — a closed store or a bad row must not end the watch
+                _log.debug("audit watch skipped a look", exc_info=True)
 
     def emit(
         self,
@@ -239,7 +310,7 @@ def audited(
                 start = time.perf_counter()
                 raised: BaseException | None = None
                 value: Any = None
-                with entered(current_call() or _start(em, verb, _async_wrapper)) as call:
+                with entered(current_call() or _start(em, verb, _async_wrapper)) as call, _in_flight(em, verb, kwargs, extra_redact, call):
                     try:
                         _refuse_while_locked(em, verb)
                         value = await func(*args, **kwargs)
@@ -268,7 +339,7 @@ def audited(
             start = time.perf_counter()
             raised: BaseException | None = None
             value: Any = None
-            with entered(current_call() or _start(em, verb, _sync_wrapper)) as call:
+            with entered(current_call() or _start(em, verb, _sync_wrapper)) as call, _in_flight(em, verb, kwargs, extra_redact, call):
                 try:
                     _refuse_while_locked(em, verb)
                     value = func(*args, **kwargs)
@@ -292,6 +363,17 @@ def audited(
         return cast("Callable[P, R]", _sync_wrapper)
 
     return _decorate
+
+
+@contextlib.contextmanager
+def _in_flight(em: _AuditEmitter | None, verb: str, kwargs: dict[str, Any], extra_redact: frozenset[str], call: Call) -> Generator[None]:
+    """The verb call is in flight for the block: the watch may announce it when it runs long."""
+    token = em.begin(verb, kwargs, extra_redact, call) if em is not None else None
+    try:
+        yield
+    finally:
+        if em is not None and token is not None:
+            em.end(token)
 
 
 def _start(em: _AuditEmitter | None, verb: str, wrapper: object) -> Call:
