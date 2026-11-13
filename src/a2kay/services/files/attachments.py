@@ -66,10 +66,11 @@ if TYPE_CHECKING:
 # the two still stores fine and simply refuses to stream, returning a resource_link.
 _MAX_ATTACHMENT_BYTES: int = 1024 * 1024 * 1024
 
-# Media-type allowlist. Permissive for the KB's real types (audio, images, pdf,
-# office docs, text, json) — everything else is refused `attachment_type_not_allowed`.
+# Media-type allowlist. Permissive for the KB's real types (audio, images, 3D models such
+# as a room scan, pdf, office docs, text, json) — everything else is refused
+# `attachment_type_not_allowed`.
 # Wildcard prefixes (`audio/`) match by family; exact strings match the type whole.
-_ALLOWED_MEDIA_PREFIXES: tuple[str, ...] = ("audio/", "image/", "text/", "video/")
+_ALLOWED_MEDIA_PREFIXES: tuple[str, ...] = ("audio/", "image/", "model/", "text/", "video/")
 _ALLOWED_MEDIA_TYPES: frozenset[str] = frozenset(
     {
         "application/pdf",

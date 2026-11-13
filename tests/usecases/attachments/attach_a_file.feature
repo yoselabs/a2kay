@@ -128,6 +128,22 @@ Feature: Attach a file
       {"speaker": "Acme", "said": "Agreed."}
       """
 
+  Scenario Outline: A 3D scan attaches under its declared model type
+    Given a local file "<name>" containing:
+      """
+      mesh bytes
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "project", "title": "Pier survey", "id": "13", "attach": {"local_file": "<name>", "media_type": "<type>"}, "body": "Notes on Pier survey.\n"}
+      """
+    Then "project/13" has attachment "<name>" of type "<type>"
+
+    Examples:
+      | name      | type                |
+      | scan.usdz | model/vnd.usdz+zip  |
+      | scan.glb  | model/gltf-binary   |
+
   Scenario: The agent attaches a file in the same call that creates the entity
     When the agent calls "create" with:
       """
