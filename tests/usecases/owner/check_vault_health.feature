@@ -818,3 +818,5 @@ Feature: Check vault health
     When the owner runs "a2kay doctor"
     Then the output field "summary.project_without_evidence" is "1"
     And the output contains "conversation/2026-10-09_09-00-00Z"
+    # Advice to work down, not a failure: the rule reads names only, and a call may name its project in words it cannot know.
+    And the exit code is "0"

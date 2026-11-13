@@ -1098,6 +1098,31 @@ Feature: File a conversation and link the project it was about
       | Tailspin clinic scheduling | Northwind care      | Northwind care onboarding review  |
 
   @bug:a2kay-ba8o.35
+  Scenario Outline: A call names its project by the client it is about, or by the head of its title before a bracket
+    Given the agent calls "create" with:
+      """
+      {"type": "org", "id": "<org>", "title": "<org title>", "body": "## What\nA client.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "project", "id": "9", "title": "<project>", "body": "## What\nThe work.\n", "fields": {"about": ["org/<org>"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Call 2026-10-06 10:00", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "event_title": "<event>"}, "attach": {"local_file": "2026-10-06_10-00-00Z.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "add": {"projects": ["project/9"]}}
+      """
+    Then the result field "warnings" does not contain "project_without_evidence"
+
+    Examples:
+      | org         | org title   | project                                       | event                                   |
+      | fabrikam    | Fabrikam    | Fabrikam Infra TPM                            | Fabrikam preparation                    |
+      | zephyrworks | ZephyrWorks | Contoso Presale — ZephyrWorks Billing         | Zephyr Works - Definitions pre-Kick off |
+      | wingtip     | Wingtip     | Northwind Factory (internal) — Rapid Delivery | Northwind Factory Capability: Sync      |
+  @bug:a2kay-ba8o.35
   Scenario: A project is backed by a stakeholder who took part, a name the transcript says, or the owner's word, in a batch too
     Given the agent calls "create" with:
       """

@@ -351,9 +351,9 @@ _BACKING_ROW = frozenset({"auto", "confirmed"})
 
 def _unbacked_project_findings(entity: Entity, names: NameIndex | None, held: Entity | None) -> list[Finding]:
     """``project_without_evidence``: a call names a project its own record never backs (a2kay-ba8o.35). Evidence is any
-    of: the calendar title or the transcript names the project (``call_evidence.score``), a stakeholder of it is among
-    the call's people or matched speakers, or an ``attributions`` row the job wrote strongly or the owner confirmed.
-    The call's own title is no evidence: the bad tags rebuilt titles from the project's name.
+    of: the calendar title or the transcript names the project or a company it is ``about`` (``call_evidence.score``),
+    a stakeholder of it is among the call's people or matched speakers, or an ``attributions`` row the job wrote
+    strongly or the owner confirmed. The call's own title is no evidence: the bad tags rebuilt titles from the project's name.
 
     Judged only when a transcript of speaker turns can be read: a record not read is not a record without evidence, so a ``create``
     that attaches the transcript in the same call is judged by the doctor. A write is judged on the projects it adds."""
@@ -383,14 +383,22 @@ def _unbacked_project_findings(entity: Entity, names: NameIndex | None, held: En
         stakeholders = {a for row in _rows(project.fields.get("stakeholders")) for a in link_anchors(row.get("person"))}
         if stakeholders & present:
             continue
-        if score(known, event_title=event_title if isinstance(event_title, str) else None, turns=turns).tier != "none":
+        heard = event_title if isinstance(event_title, str) else None
+        if any(score(name, event_title=heard, turns=turns).tier != "none" for name in (known, *_clients(project, names))):
             continue
         reason = (
             f"projects: {anchor} ({project.title}) has no evidence in this call: the calendar title and the transcript never "
-            "name it and none of its stakeholders took part; drop it, or link the project the call is about"
+            "name it or the client it is about, and none of its stakeholders took part; drop it, or link the project the call is about"
         )
         out.append(Finding("project_without_evidence", reason, field="projects", facts={"project": anchor}))
     return out
+
+
+def _clients(project: Entity, names: NameIndex) -> list[Known]:
+    """The companies ``project`` is ``about``, as names a call may say: a call names the client far more often than the
+    project (``Zocdoc preparation`` for ``Zocdoc Infra TPM``)."""
+    orgs = (names.entity(a) for a in sorted(link_anchors(project.fields.get("about"))) if a.startswith("org/"))
+    return [Known(short_ref(org), org.title or "", tuple(_aliases(org))) for org in orgs if org is not None]
 
 
 def _rows(value: object) -> list[Mapping[str, Any]]:
