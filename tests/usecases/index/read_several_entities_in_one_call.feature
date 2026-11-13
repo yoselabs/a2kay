@@ -98,7 +98,7 @@ Feature: Read several entities in one call
     And the result field "results.2.code" is "unknown_section"
     And the result field "results.2.details.allowed" is "plan, risks"
     And the result field "results.3.code" is "invalid_argument"
-    And the result field "results.3.details.argument" is "digest"
+    And the result field "results.3.details.argument" is "refs[3].digest"
     And the result field "results.4.code" is "invalid_argument"
     And the result field "results.4.message" contains "refs[4]"
     And the result field "results.5.code" is "invalid_argument"

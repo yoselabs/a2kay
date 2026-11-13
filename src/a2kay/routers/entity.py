@@ -304,7 +304,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             try:
                 result = cast("EntityRead", await self.read(**each.args))
             except A2KayError as exc:
-                outcomes.append(_refusal(exc, details=True))
+                outcomes.append(_refusal(entity_batch.pointed(exc, f"refs[{each.index}]"), details=True))
                 continue
             sent += len(wire_json(result.model_dump(mode="json")).encode())
             outcomes.append(result)

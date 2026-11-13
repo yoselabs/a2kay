@@ -322,3 +322,22 @@ def test_a_linked_result_is_a_related_neighbour_before_a_child(c: Components) ->
     row = next(r for r in run(c.graph_router.query(text="Quillback")).items if r.ref == "project/1")
     assert row.related is not None
     assert row.related[0].ref == "project/79"
+
+
+def test_a_summary_leaves_out_the_field_the_rows_when_already_says(c: Components) -> None:
+    """a2kay-6cwt readability run 2: ``when`` 2026-07-27 beside ``summary`` "date=2026-07-27 · ..." said the date twice."""
+    run(c.entity_router.create(type_="person", id_="1", title="Robin Vale", body="Notes.\n"))
+    run(c.entity_router.create(type_="project", id_="12", title="Harbor", body="Notes.\n"))
+    run(
+        c.entity_router.create(
+            type_="decision",
+            title="Cache the tide tables",
+            parent="project/12",
+            fields={"decided_by": "person/1", "date": "2026-07-27", "source_lost": "fixture"},
+            body="Notes.\n",
+        )
+    )
+    (row,) = run(c.graph_router.query(type_="decision")).items
+    assert row.when == "2026-07-27"
+    assert "date=" not in (row.summary or "")
+    assert "decided_by=person/1" in (row.summary or "")

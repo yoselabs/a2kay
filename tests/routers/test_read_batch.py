@@ -181,3 +181,17 @@ def test_the_loop_gets_a_turn_between_refs(tmp_path: Path, monkeypatch: pytest.M
     asyncio.run(scenario())
     assert len(seen) == 5
     assert all(later > earlier for earlier, later in itertools.pairwise(seen))
+
+
+def test_a_refused_item_names_its_own_place_in_the_call(tmp_path: Path) -> None:
+    """a2kay-6cwt readability run 2: ``aspect`` for the third ref could not be told from the first's; it is ``refs[2].aspect``."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    run(c.entity_router.create(type_="project", id_="1", title="Harbor", body="Notes.\n"))
+    refs: list[str | dict[str, Any]] = ["project/1", {"ref": "project/1", "digets": True}, {"ref": "project/1", "aspect": "nope"}]
+    batch = run(cast("Any", c.entity_router).read(refs=refs))
+    assert isinstance(batch, ReadBatchResult)
+    _ok, typo, aspect = batch.results
+    assert isinstance(typo, ItemRefusal)
+    assert isinstance(aspect, ItemRefusal)
+    assert (typo.details or {})["argument"] == "refs[1].digets"
+    assert (aspect.details or {})["argument"] == "refs[2].aspect"

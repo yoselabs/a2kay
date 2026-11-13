@@ -483,20 +483,22 @@ class Retrieval:
             gone = sum(1 for m in win.matches if m.uri not in nodes_by_uri)
             guesses: list[NameGuess] = self._names_near(text, vis) if name_miss else []
             words: dict[str, int] = self._word_counts(text, allowed, vis) if multi_miss else {}
+            rows = [
+                *(_named_row(ref, title) for ref, title in base.named if after is None),
+                *self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
+            ]
+            blind = _blind_guesses(words, rows)
             return finish(
                 FindPage(
-                    items=[
-                        *(_named_row(ref, title) for ref, title in base.named if after is None),
-                        *self._rows(nodes, schemas, vis, shown, columns=columns, compact=compact),
-                    ],
-                    next_cursor=self._cursors.mint(*win.after, print_) if win.after is not None else None,
+                    items=[] if blind else rows,
+                    next_cursor=None if blind or win.after is None else self._cursors.mint(*win.after, print_),
                     total=len(base.matches) + len(base.named) - gone,
-                    related=related or None,
-                    weak=weak or None,
+                    related=None if blind else related or None,
+                    weak=None if blind else weak or None,
                     counts=counts_page,
                     withheld=withheld or None,
                     withheld_kinds=dict(base.withheld_kinds) if withheld and base.withheld_kinds else None,
-                    note=_miss_note(text, guesses, words, rows=bool(win.matches)) if name_miss or multi_miss else None,
+                    note=_miss_note(text, guesses, words, rows=bool(win.matches) and not blind) if name_miss or multi_miss else None,
                     did_you_mean=guesses or None,
                     words=words or None,
                 )
@@ -873,7 +875,9 @@ class Retrieval:
                     handle=handles.get(node.uri),
                     title=node.title,
                     sensitivity=level_of(node.sensitivity_eff),
-                    when=format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None,
+                    when=_day_if_midnight(format_interval(node.when_lo, node.when_hi), node.when_source)
+                    if node.when_lo and node.when_hi
+                    else None,
                     when_source=_fallback_source(node, schemas),
                     derived_from=ref_of(node.derived_from) if node.derived_from else None,
                     summary=summaries.get(node.uri),
@@ -982,12 +986,15 @@ class Retrieval:
                 (links if spec is not None and spec.link_target is not None else props).add(name)
         values = self._graph.field_values(list(wanted), sorted(props), sorted(links))
         out: dict[str, str] = {}
+        when_of = {n.uri: n.when_source for n in nodes}
         for uri, schema in wanted.items():
             held = values.get(uri, {})
             specs = {f.name: f for f in schema.fields}
             parts = []
             for name in schema.summary:
                 shown = [ref_of(v) for v in held.get(name, []) if v]
+                if name == when_of[uri]:
+                    continue  # the row's `when` says it (a2kay-6cwt readability run 2)
                 if shown and not _at_default(specs.get(name), shown):
                     parts.append(f"{name}={', '.join(shown)}")
             if parts:
@@ -1370,6 +1377,17 @@ def _named_row(ref: str, title: str) -> EntityRow:
     return EntityRow(ref=ref, title=title, sensitivity="private", withheld=True, match="name")
 
 
+def _day_if_midnight(when: str, source: str | None) -> str:
+    """``when`` as its date when it is a ``created`` instant at 00:00:00Z: no time of day was recorded, so 10 B say all it knows."""
+    return when.removesuffix("T00:00:00Z") if source == "created" else when
+
+
+def _blind_guesses(words: Mapping[str, int], rows: Sequence[EntityRow]) -> bool:
+    """Whether a miss's rows are only weak guesses at words the vault never holds: every word counts none, and the reranker
+    rated every row under its floor. The note and ``words`` already say nothing matched, so the rows are noise (a2kay-6cwt)."""
+    return bool(words) and not any(words.values()) and bool(rows) and all(r.weak for r in rows)
+
+
 def _miss_note(text: str, guesses: Sequence[NameGuess], words: Mapping[str, int], *, rows: bool) -> str:
     """What a text that matched nothing tells the agent: that nothing matches, which words the vault
     does not know, what to do, and that any related row is close in meaning only."""
@@ -1381,7 +1399,8 @@ def _miss_note(text: str, guesses: Sequence[NameGuess], words: Mapping[str, int]
         if unknown
         else "each word is in some item but no item holds them all"
     )
-    todo = "drop that word, search by name" if unknown else "search fewer words, by name"
+    todo = ("drop that word" if len(unknown) == 1 else "drop those words") if unknown else "search fewer words"
+    todo += ", search by name" if unknown else ", by name"
     todo += ", or filter with type or where"
     tail = "; rows marked related are close in meaning only, not matches" if rows else ""
     return f"no entity matches {text!r}: {why}; to look further {todo}{tail}"

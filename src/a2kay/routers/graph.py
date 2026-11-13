@@ -33,7 +33,7 @@ from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
-from a2kay.routers import find_batch
+from a2kay.routers import entity_batch, find_batch
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import EntityNames, content_findings, short_ref
@@ -520,7 +520,7 @@ class GraphRouter(verb.Router):
             try:
                 results.append(cast("FindPage", await self.query(**ask.args)))
             except A2KayError as exc:
-                results.append(_refusal(exc))
+                results.append(_refusal(entity_batch.pointed(exc, f"queries[{ask.index}]")))
         return FindBatchResult(results=results)
 
     @verb.read(surfaces=_SPOKE)

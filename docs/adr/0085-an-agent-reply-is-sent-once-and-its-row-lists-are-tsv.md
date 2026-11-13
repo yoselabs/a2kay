@@ -53,11 +53,12 @@ vault) found two causes that need no change of meaning: every successful reply c
    what every consumer, job and the owner UI may assume), and an ancestor keeps its title (about 45 B, and the one thing that says where an
    entity sits without a second read).
 
-10. **What a reading run of the real vault changed** (a2kay-nyu8, a2kay-6cwt readability run): an incoming mention row's `text` is compared with the
-   entity READ (the other body links to it), not the row's ref; a read that cut link rows says `links_cut: N`; a miss's `words` leave out function
-   words, so the note never blames `what` or `is`; the find description says a cell escapes `\t \n \\` and that undoing it comes first. Open:
-   the shelf codec escapes JSON cells too (a2kay-2i3m), so `\"` arrives as `\\"`; the tool list was at its 12,288 B budget, so the columns
-   `weak`, `hits`, `when_source`, `children` stay undescribed there.
+10. **What two reading runs of the real vault changed** (a2kay-nyu8 and the a2kay-6cwt readability runs): an incoming mention row's `text` is compared with
+   the entity READ, not the row's ref; a read that cut link rows says `links_cut: N`; a miss's `words` leave out function words and a miss of unknown
+   words whose rows are all weak sends none; `summary` leaves out the field `when` shows, and a midnight `created` is its date; a batch refusal names
+   its place (`refs[2].aspect`); the find description says a cell escapes `\t \n \r \\` and names the four columns. The tool list budget went to
+   12,500 B for those clauses (owner, 2026-11-13). Open: the shelf codec escapes JSON cells too (a2kay-2i3m); a text find's `related` and `passages`
+   cells are 82% of its rows (a2kay-ztek).
 
 ## Options not taken
 
