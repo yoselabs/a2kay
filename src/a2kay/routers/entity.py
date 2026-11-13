@@ -1621,10 +1621,18 @@ class EntityRouter(EntityHelpers, verb.Router):
         if not dropped:
             return
         after = current.model_copy(update={"fields": {**current.fields, "aliases": kept}})
-        sources = [self._store.get(parse_uri(e.source_uri)) for e in self._graph.backlinks(str(address)) if e.origin == "wikilink"]
+        # A link written in a field row (a call's speaker track) comes from the row's own node; the row lives
+        # in the file of the entity that holds it, so that entity is the one to read (a2kay-p8er).
+        holders = dict.fromkeys(self._holder_of(e.source_uri) for e in self._graph.backlinks(str(address)) if e.origin == "wikilink")
+        sources = [self._store.get(parse_uri(uri)) for uri in holders]
         found = stranded_labels(after, dropped, sources, self._ontology.schemas)
         if found:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(found)))
+
+    def _holder_of(self, uri: str) -> str:
+        """The entity whose file holds the node at ``uri``: a field row's node is derived from it and has no file of its own."""
+        node = self._graph.get_node(uri)
+        return node.derived_from if node is not None and node.derived_from is not None and not node.path else uri
 
     def _linked_names(self, address: EntityURI, fields: Mapping[str, Any]) -> frozenset[str]:
         """The resolution keys the ``[[links]]`` to ``address`` are written with, when the
