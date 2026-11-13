@@ -108,7 +108,7 @@ class Scene:
 def normalise_line(line: str, owner: Owner = _NOBODY, label: str | None = None, scene: Scene | None = None) -> tuple[str, str | None]:
     """The line in the grammar (two or more lines when it held two ``Name:`` parts), and what the step had to guess.
 
-    ``owner`` says who ``me`` is; ``label`` is the speaker label above the line (``**Denis:**``), the owner of an unowned item;
+    ``owner`` says who ``me`` is; ``label`` is the speaker label above the line (``**Quinn:**``), the owner of an unowned item;
     ``scene`` holds the conversation's participants, which settle a bare first name.
     """
     if scene is not None:
@@ -325,7 +325,7 @@ def _conversation_files(vault_root: Path) -> list[Path]:
 def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[Rewrite]]:
     """``text`` with the Action items section normalised, and each line that changed (the old line, its flag).
 
-    A line that is no item at all (``**Denis:**``, ``ended_at estimated: …``) moves to just above the heading, so the
+    A line that is no item at all (``**Quinn:**``, ``ended_at estimated: …``) moves to just above the heading, so the
     section holds only items; a speaker label gives its owner to the unowned items under it.
     """
     lines = text.splitlines(keepends=True)

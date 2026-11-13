@@ -7,16 +7,16 @@ fresh session can continue without the chat. Beads are the source of truth; this
 
 | id | session / project | date | what it filed | form |
 |---|---|---|---|---|
-| S1 | Zocdoc hiring (3 calls, 2 candidates) | 2026-10 | conversations, scorecards, assessments, 1 question | ranked list, 8 items |
+| S1 | Contoso hiring (3 calls, 2 candidates) | 2026-10 | conversations, scorecards, assessments, 1 question | ranked list, 8 items |
 | S2 | Filing session (persons, observations, options...) | 10-28 | ~25 creates/updates | ranked list, 9 items |
-| S3 | TV purchase research (`research/tv-for-qiwi-garden-apartment`) | 10-28 | options, assessments, sources | 8 findings |
-| S4 | Teams meeting + chat thread (Komissarov, Zhizhko, Slava) | 10-28 | 3 persons, 2 conversations, 8 observations | maintenance prompt, 8 items |
+| S3 | TV purchase research (`research/tv-for-zephyr-garden-apartment`) | 10-28 | options, assessments, sources | 8 findings |
+| S4 | Teams meeting + chat thread (Vale, Ames, Robin) | 10-28 | 3 persons, 2 conversations, 8 observations | maintenance prompt, 8 items |
 | S5 | iOS game research (`doc/games-preferences`, `profile/me`, `inbox/318,323,280`) | 10-28 | docs, profile | prompt, 9 items; "verify against code" |
-| S6 | Inflection Medicine presale | 10-28 | 2 orgs, 3 persons, 5 obs, 6 assessments, 12 options, 7 questions | friction list, 9 items |
-| S7 | RailClick / trains.ai reorganization | 10-29 | 3 conversations, docs, 7 persons | 13 vault items + 4 tool frictions |
-| S8 | Zocdoc all-hands audit (`doc/dataart-all-hands-announcement-zocdoc`) | 10-28 | task to audit | not run: no a2kay MCP or vault in the cloud session |
+| S6 | Adventure Works presale | 10-28 | 2 orgs, 3 persons, 5 obs, 6 assessments, 12 options, 7 questions | friction list, 9 items |
+| S7 | Northwind / Tailspin reorganization | 10-29 | 3 conversations, docs, 7 persons | 13 vault items + 4 tool frictions |
+| S8 | Contoso all-hands audit (`doc/acme-all-hands-announcement-contoso`) | 10-28 | task to audit | not run: no a2kay MCP or vault in the cloud session |
 | S9 | HCLS AI Readiness offering | 10-29 | 1 conversation, project, 5 docs, 3 obs | 4 items |
-| D1 | Stages for projects (Zocdoc close-out) | 10-28 | design brainstorm | questions answered, no bead yet |
+| D1 | Stages for projects (Contoso close-out) | 10-28 | design brainstorm | questions answered, no bead yet |
 | R190 | Research R190 follow-ups (platform, packs, guarantees) | 10-29 | prompt, 4 sections | verification only so far (section 6) |
 
 Raw texts of S1-S6 and S9 were sent verbatim to the `a2kay local session` (7c1909) in three messages.
@@ -28,7 +28,7 @@ Raw texts of S1-S6 and S9 were sent verbatim to the `a2kay local session` (7c190
   remote (`same_host=False`). Deleted after use. `uv run just test-fast -n0 -s tests/test_zz_probe.py` pattern.
 - Vault: **the devbox has no live vault.** `~/.config/a2kay/default` is an Oct 20-21 index (9,480 nodes, no vault
   path); `/tmp/claude-1000/*-vault` and `untangle` are Oct 16-20 migration copies. Anything from Oct 28-29
-  (games docs, `profile/me`, RailClick reorg, Inflection docs, HCLS) needs the vault session.
+  (games docs, `profile/me`, Northwind reorg, Adventure Works docs, HCLS) needs the vault session.
 - **Server-build skew.** The current build refuses unknown arguments, lists `queries`/`items`/`refs`, prints the
   `no_excerpt` enum. Several reports say otherwise, so they probably talked to an older server. Each feedback doc
   in the vault records `a2kay_version`: read it before acting (`a2kay-p0h0.1`).
@@ -99,7 +99,7 @@ Verdicts: **real** (reproduced or confirmed in code), **deliberate** (works as d
 |---|---|---|---|
 | no inheritance; set by hand 14 times | S1.6, S2.6 | **deliberate**: `derive_sensitivity` passes down containment only, "a link passes nothing" | `a2kay-gem6` |
 | partner section in `doc/games-preferences`, no sensitivity | S5.8 | **real**: only `person.yml` declares a default (private); doc/inbox none; create does not warn | `a2kay-gem6` (comment) |
-| whole-entity sensitivity mixes a confidential incentive program into a RailClick call | S7.11 | **real**, same decision | `a2kay-gem6`, `a2kay-ba8o.34` |
+| whole-entity sensitivity mixes a confidential incentive program into a Northwind call | S7.11 | **real**, same decision | `a2kay-gem6`, `a2kay-ba8o.34` |
 | profile Preferences never reach an agent | S5.1a,e | **deliberate**: `connect_pitch` uses title/role/employer only, never the body, capped at 600 chars | `a2kay-ba8o.19` |
 | `intro` lists standing docs | S5.1b | **real** | `a2kay-ba8o.20` |
 
@@ -122,14 +122,14 @@ Verdicts: **real** (reproduced or confirmed in code), **deliberate** (works as d
 
 | item | evidence | bead |
 |---|---|---|
-| calls tagged to the wrong project | Oct 16 copy: 107 of 255 tagged calls have an `event_title` sharing no word with the project; 101 from one bulk pass at `updated=2026-10-07T22`; titles built from the project name. Owner confirmed Meter Group/Qiwi, RailClick/Tenex, AOC/Zocdoc are unrelated. List: `/tmp/claude-1000/call-project-mismatch-2026-10-16.csv`, detector `/tmp/claude-1000/call-project-mismatch-detector.py` | `a2kay-ba8o.35` |
-| Qiwi conversation title/body | same cause; project 135 migrated (`P135`, active), not withheld | `a2kay-ba8o.18` |
+| calls tagged to the wrong project | Oct 16 copy: 107 of 255 tagged calls have an `event_title` sharing no word with the project; 101 from one bulk pass at `updated=2026-10-07T22`; titles built from the project name. Owner confirmed Fabrikam/Zephyr, Northwind/Litware, Wingtip/Contoso are unrelated. List: `/tmp/claude-1000/call-project-mismatch-2026-10-16.csv`, detector `/tmp/claude-1000/call-project-mismatch-detector.py` | `a2kay-ba8o.35` |
+| Zephyr conversation title/body | same cause; the project migrated (active), not withheld | `a2kay-ba8o.18` |
 | call import stalled since 2026-10-19; 2026-09-29 call absent | no a2kay Calls importer exists (`a2kay-6x01.7`, `6x01.22`, `a2kay-fmj1.6` open) | `a2kay-ba8o.32` |
-| transcript name mangling (RailClick, persons) | needs decision: normalizer vs search expansion | `a2kay-ba8o.33` |
-| RailClick 13 vault items | for the vault session | `a2kay-ba8o.34` |
-| Inflection migration artefacts | titles = filenames, truncated ids, prose checklist | `a2kay-ba8o.29` |
+| transcript name mangling (Northwind, persons) | needs decision: normalizer vs search expansion | `a2kay-ba8o.33` |
+| Northwind 13 vault items | for the vault session | `a2kay-ba8o.34` |
+| Adventure Works migration artefacts | titles = filenames, truncated ids, prose checklist | `a2kay-ba8o.29` |
 
-## 4. Decisions only Denis can make
+## 4. Decisions only the owner can make
 
 1. Sensitivity: warn only, inherit through links, or a per-session default (`a2kay-gem6`).
 2. Profile Preferences at connect time: pointer, verbatim within a budget, or neither (`a2kay-ba8o.19`).
@@ -150,9 +150,9 @@ Verdicts: **real** (reproduced or confirmed in code), **deliberate** (works as d
   - `src/a2kay/services/excerpts.py`: `excerpt_missing` says what was received and that excerpts go in `fields`.
   - `tests/test_fastmcp_server.py` (off-host description test) and `tests/usecases/entities/log_an_observation.feature`
     (`@bug:a2kay-ba8o.1`), both red before, green after.
-- Sent to the `a2kay local session` (7c1909): theme map, raw texts (3 parts), Qiwi/mismatch findings, the call-pipeline
+- Sent to the `a2kay local session` (7c1909): theme map, raw texts (3 parts), Zephyr/mismatch findings, the call-pipeline
   question, and a request for the stale-vs-real split using `a2kay_version`. **No reply yet.**
-- Another cloud session ("Real Click and trains.ai project research", b085b8) did the RailClick reorg and is blocked on Denis.
+- Another cloud session ("North Wind and Tailspin project research", b085b8) did the Northwind reorg and is blocked on the owner.
 
 ## 6. R190 follow-ups: state
 
@@ -174,7 +174,7 @@ Prompt asks four sections; each goes through grill, spec, tickets, tests first, 
 ## 7. Order of work
 
 1. Read `a2kay_version` in the feedback docs; split stale from real (vault session).
-2. Commit the two fixes on Denis's yes; then cheap refusal/batch fixes: `.14`, `.26`, `.6`, `.8`, `.11`, `.10`.
+2. Commit the two fixes on the owner's yes; then cheap refusal/batch fixes: `.14`, `.26`, `.6`, `.8`, `.11`, `.10`.
 3. Three grills: provenance (F), sensitivity (G), stages (D1). R190 section 3 grills alongside.
 4. Weight (E), ingress (H), structure (I), R190 section 1 after re-baselining `a2kay-p9q`.
 5. Vault cleanup (J) from the vault session.

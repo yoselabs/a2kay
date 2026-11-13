@@ -21,4 +21,4 @@ Old conversations keep their bare names until the migration (format 9) fills wha
 
 ## History
 - 2026-11-08 — the owner chose a computed index field over an authored marker so the attribution queue cannot drift from the speaker labels.
-- 2026-11-06 — decided by the owner after ask 005 (two Denises in one chat): a bare first name loses an owner, in Action items (ADR 0075) as in `participants` and the recorder's tracks. Blocking from the start, to see how it feels.
+- 2026-11-06 — decided by the owner after ask 005 (two Quinns in one chat): a bare first name loses an owner, in Action items (ADR 0075) as in `participants` and the recorder's tracks. Blocking from the start, to see how it feels.

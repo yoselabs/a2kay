@@ -843,22 +843,22 @@ Feature: File a conversation and link the project it was about
 
     Examples:
       | line                             |
-      | - Doron sends the deck           |
+      | - Dario sends the deck           |
       | - [ ] Send the tide report       |
       | - [ ] (me) Send it 📅 tomorrow   |
 
   Scenario Outline: A participant named by a first name that more than one person answers to is refused, naming who it could be
     Given the agent calls "create" with:
       """
-      {"type": "person", "id": "denis-tomilin", "title": "Denis Tomilin"}
+      {"type": "person", "id": "quinn-harlow", "title": "Quinn Harlow"}
       """
     And the agent calls "create" with:
       """
-      {"type": "person", "id": "denis-shipilov", "title": "Denis Shipilov"}
+      {"type": "person", "id": "quinn-marsh", "title": "Quinn Marsh"}
       """
     And the agent calls "create" with:
       """
-      {"type": "person", "id": "gregg-kravatz", "title": "Gregg Kravatz"}
+      {"type": "person", "id": "gregg-holloway", "title": "Gregg Holloway"}
       """
     When the agent calls "<verb>" with:
       """
@@ -869,44 +869,44 @@ Feature: File a conversation and link the project it was about
       """
       {"details": {"findings": [{"check": "ambiguous_name", "field": "participants"}]}}
       """
-    And the refusal field "message" contains "Denis Tomilin"
-    And the refusal field "message" contains "Denis Shipilov"
+    And the refusal field "message" contains "Quinn Harlow"
+    And the refusal field "message" contains "Quinn Marsh"
 
     Examples:
       | verb   | args |
-      | create | {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Denis", "Ana Ortiz"]}} |
+      | create | {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Quinn", "Ana Ortiz"]}} |
 
   Scenario: A participant named in full, by a first name only one person has, or by no one in the vault is filed
     Given the agent calls "create" with:
       """
-      {"type": "person", "id": "denis-tomilin", "title": "Denis Tomilin"}
+      {"type": "person", "id": "quinn-harlow", "title": "Quinn Harlow"}
       """
     And the agent calls "create" with:
       """
-      {"type": "person", "id": "denis-shipilov", "title": "Denis Shipilov"}
+      {"type": "person", "id": "quinn-marsh", "title": "Quinn Marsh"}
       """
     And the agent calls "create" with:
       """
-      {"type": "person", "id": "gregg-kravatz", "title": "Gregg Kravatz"}
+      {"type": "person", "id": "gregg-holloway", "title": "Gregg Holloway"}
       """
     When the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Denis Tomilin", "Gregg", "Sam Nobody"]}}
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Quinn Harlow", "Gregg", "Sam Nobody"]}}
       """
     Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
 
   Scenario: A first name already in the participants does not block an unrelated change, but adding one that is ambiguous is refused
     Given the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Denis"]}}
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "participants": ["Quinn"]}}
       """
     And the agent calls "create" with:
       """
-      {"type": "person", "id": "denis-tomilin", "title": "Denis Tomilin"}
+      {"type": "person", "id": "quinn-harlow", "title": "Quinn Harlow"}
       """
     And the agent calls "create" with:
       """
-      {"type": "person", "id": "denis-shipilov", "title": "Denis Shipilov"}
+      {"type": "person", "id": "quinn-marsh", "title": "Quinn Marsh"}
       """
     When the agent calls "update" with:
       """
@@ -915,7 +915,7 @@ Feature: File a conversation and link the project it was about
     Then the result field "changed" is "true"
     When the agent calls "update" with:
       """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "add": {"participants": ["Denis"]}, "fields": {"event_title": "Harbor"}}
+      {"ref": "conversation/2026-10-06_10-00-00Z", "add": {"participants": ["Quinn"]}, "fields": {"event_title": "Harbor"}}
       """
     Then the result field "changed" is "true"
     When the agent calls "create" with:
@@ -928,7 +928,7 @@ Feature: File a conversation and link the project it was about
       """
     And the agent calls "update" with:
       """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"participants": ["Denis", "Sam"]}, "replace": ["participants"]}
+      {"ref": "conversation/2026-10-06_10-00-00Z", "fields": {"participants": ["Quinn", "Sam"]}, "replace": ["participants"]}
       """
     Then the call is refused with "validation_failed"
     And the refusal matches:

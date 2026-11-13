@@ -37,7 +37,7 @@ def test_a_conforming_line_reads_as_state_owner_text_and_due(line: str, state: s
 @pytest.mark.parametrize(
     "line",
     [
-        "- Doron: bullet list of insights",
+        "- Dario: bullet list of insights",
         "- [ ] Send the tide report",  # no owner
         "- [] (me) no space in the box",
         "- [ ] () empty owner",

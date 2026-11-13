@@ -44,8 +44,8 @@ _NOTE = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
         # a name before a colon is the owner, still to be checked (it may be the vault's owner)
         ("- Ana Ortiz: send the tide report", "- [ ] (others — Ana Ortiz) send the tide report", "owner taken from the sentence"),
         (
-            "- Doron: bullet list of insights. Denis: progress slide",
-            "- [ ] (others — Doron) bullet list of insights.\n- [ ] (others — Denis) progress slide",
+            "- Dario: bullet list of insights. Quinn: progress slide",
+            "- [ ] (others — Dario) bullet list of insights.\n- [ ] (others — Quinn) progress slide",
             "split into 2 items; owner taken from the sentence; owner taken from the sentence",
         ),
         # prose is kept as an item, flagged
