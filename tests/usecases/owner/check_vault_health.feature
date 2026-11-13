@@ -770,3 +770,51 @@ Feature: Check vault health
       """
     And the owner runs "a2kay doctor"
     Then the output field "summary.gap_conflict" is ""
+
+  @bug:a2kay-ba8o.35
+  Scenario: The doctor counts each call tagged with a project its title, transcript and people never name
+    Given the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Call 2026-10-09 09:00 · Dock repair
+      event_title: Pier crane sync
+      started_at: 2026-10-09T09:00:00Z
+      projects: [project/8]
+      attachments:
+        - name: call.transcript.md
+          media_type: text/markdown
+          size: 40
+          role: transcript
+      ---
+      ## Summary
+      The crane is booked.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.attachments/call.transcript.md" in the vault containing:
+      """
+      [00:04] S2: The crane is booked for Friday.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-10_09-00-00Z.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      title: Call 2026-10-10 09:00
+      event_title: Weekly sync
+      started_at: 2026-10-10T09:00:00Z
+      projects: [project/8]
+      attachments:
+        - name: call.transcript.md
+          media_type: text/markdown
+          size: 40
+          role: transcript
+      ---
+      ## Summary
+      The dock repair starts.
+      """
+    And the owner puts the file "Conversations/2026/10/2026-10-10_09-00-00Z.attachments/call.transcript.md" in the vault containing:
+      """
+      [00:04] S2: The dock repair starts on Monday.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.project_without_evidence" is "1"
+    And the output contains "conversation/2026-10-09_09-00-00Z"

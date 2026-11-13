@@ -4,13 +4,14 @@ entities of a ``novelty`` kind that say one thing. The write path is the scenari
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec, NoveltySpec
 from a2kay.services.content_checks import EntityNames, entity_findings, local_paths, near_duplicates, plain_quotes, title_overlap
+from a2kay.services.excerpts import RecordText
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
@@ -157,3 +158,47 @@ def test_a_local_path_inside_the_vault_is_no_warning(tmp_path: Path) -> None:
     names = EntityNames([], {"remark": _KIND}, vault=tmp_path)
     found = [f for f in entity_findings(doc, _KIND, {"remark": _KIND}, names) if f.check == "local_path_outside_vault"]
     assert [f.facts["path"] for f in found if f.facts] == ["~/elsewhere/y.md"]
+
+
+_CALL = EntityType(
+    id=IdSpec(type="slug"),
+    name="call",
+    file_pattern="Calls/{slug}.md",
+    shape="leaf",
+    fields=(
+        FieldSpec(name="title", type="string", required=True),
+        FieldSpec(name="event_title", type="string"),
+        FieldSpec(name="projects", type="set[link[project]]"),
+    ),
+)
+
+
+class _Recorded(EntityNames):
+    """Names over ``entities`` whose every record reads as ``text`` (``None``: no record)."""
+
+    def __init__(self, entities: list[Entity], text: str | None) -> None:
+        super().__init__(entities, {"call": _CALL})
+        self._text = text
+
+    @override
+    def record_text(self, ref: str) -> RecordText | None:
+        return None if self._text is None else RecordText(self._text)
+
+
+@pytest.mark.parametrize(
+    ("record", "project", "warned"),
+    [
+        ("[00:04] S2: The crane is booked.", "Dock repair", True),
+        ("[00:04] S2: The dock repair starts.", "Dock repair", False),
+        ("The crane is booked, a note in prose with no speaker turns.", "Dock repair", False),
+        (None, "Dock repair", False),
+        ("[00:04] S2: The crane is booked.", "Weekly sync", False),
+    ],
+)
+def test_a_project_tag_is_judged_only_against_a_transcript_of_turns_and_a_name_that_can_be_heard(
+    record: str | None, project: str, warned: bool
+) -> None:
+    call = Entity(type="call", id="c", fields={"title": "Call", "event_title": "Pier sync", "projects": ["[[project/8]]"]})
+    names = _Recorded([Entity(type="project", id="8", fields={"title": project})], record)
+    found = [f for f in entity_findings(call, _CALL, {"call": _CALL}, names) if f.check == "project_without_evidence"]
+    assert bool(found) is warned

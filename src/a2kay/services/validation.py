@@ -189,6 +189,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "ambiguous_name": "block",
     # A track label (me, others, S1) nobody has matched to a person (ADR 0076): the recorder cannot know, so the write lands with advice.
     "unmatched_speaker": "warn",
+    # A project tag nothing in the call backs (a2kay-ba8o.35): the bulk pass that tagged 107 calls wrongly left no trace,
+    # and the owner may know what the call never says, so the write lands with advice and the doctor lists the rest.
+    "project_without_evidence": "warn",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 

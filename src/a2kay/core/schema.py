@@ -139,6 +139,8 @@ CheckName = Literal[
     "ambiguous_name",
     # A list of who-is-who items (a conversation's speakers) holds a label with no person matched to it (ADR 0076): advice.
     "unmatched_speaker",
+    # A call names a project its calendar title, transcript, people and attribution rows never back (a2kay-ba8o.35): advice.
+    "project_without_evidence",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
