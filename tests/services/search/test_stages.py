@@ -87,7 +87,7 @@ def test_a_text_find_logs_one_line_with_every_stage_and_the_rerank_sizes(
         run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Pool note {i}", body=f"The connection pool holds {i} handles."))
     monkeypatch.setattr(stages, "CLOCK", _Ticks())
     monkeypatch.setattr(fuzzy.SETTINGS, "rerank_depth", 15)
-    with caplog.at_level(logging.INFO, logger="a2kay.startup"):
+    with caplog.at_level(logging.DEBUG, logger="a2kay.startup"):
         run(c.graph_router.query(text="connection pool handles"))
     lines = [m for m in caplog.messages if m.startswith("find: stages ")]
     assert len(lines) == 1
@@ -101,7 +101,7 @@ def test_a_text_find_logs_one_line_with_every_stage_and_the_rerank_sizes(
 
 
 def test_a_list_find_and_each_question_of_a_batch_log_their_own_line(c: Components, caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.INFO, logger="a2kay.startup"):
+    with caplog.at_level(logging.DEBUG, logger="a2kay.startup"):
         run(c.graph_router.query(type_="inbox"))
         run(c.graph_router.query(queries=[{"text": "alpha beta"}, {"text": "gamma delta"}]))
     assert sum(m.startswith("find: stages ") for m in caplog.messages) == 3
@@ -123,7 +123,7 @@ def test_two_finds_at_once_keep_their_own_stage_numbers_even_across_a_worker_thr
     async def both() -> None:
         await asyncio.gather(find(0, 3), find(1, 5))
 
-    with caplog.at_level(logging.INFO, logger="a2kay.startup"):
+    with caplog.at_level(logging.DEBUG, logger="a2kay.startup"):
         run(both())
     docs = sorted(_fields(m)["rerank1_docs"] for m in caplog.messages if m.startswith("find: stages "))
     assert docs == [3, 5]
@@ -135,6 +135,24 @@ def test_a_stage_that_raises_still_logs_the_line_and_the_error_goes_on(caplog: p
             msg = "refused"
             raise ValueError(msg)
 
-    with caplog.at_level(logging.INFO, logger="a2kay.startup"), pytest.raises(ValueError, match="refused"):
+    with caplog.at_level(logging.DEBUG, logger="a2kay.startup"), pytest.raises(ValueError, match="refused"):
         refused()
     assert len([m for m in caplog.messages if m.startswith("find: stages ")]) == 1
+
+
+@pytest.mark.parametrize(
+    ("step_s", "level"),
+    [
+        pytest.param(0.010, logging.DEBUG, id="a_quick_find_is_a_debug_line"),
+        pytest.param(stages.SLOW_FIND_MS / 1000, logging.INFO, id="a_slow_find_stays_an_info_line"),
+    ],
+)
+def test_a_find_logs_its_line_at_info_only_when_slow(
+    step_s: float, level: int, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # a2kay-x7xr: one INFO line per query was most of daemon.log; the line stays at INFO where it matters, on a slow find.
+    reads = itertools.count()
+    monkeypatch.setattr(stages, "CLOCK", lambda: next(reads) * step_s)
+    with caplog.at_level(logging.DEBUG, logger="a2kay.startup"), stages.recording():
+        pass
+    assert [r.levelno for r in caplog.records if r.getMessage().startswith("find: stages ")] == [level]

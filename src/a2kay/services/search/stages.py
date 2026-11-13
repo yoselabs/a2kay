@@ -50,6 +50,10 @@ class FindStages:
                 self._ms[name] += took
                 self._docs[name] += docs
 
+    def total_ms(self) -> float:
+        """Milliseconds since the find began."""
+        return (self._clock() - self._started) * 1000
+
     def line(self) -> str:
         """``find: stages embed_ms=… … rerank1_docs=… rerank1_ms=… … other_ms=… total_ms=…``, every stage present."""
         total = (self._clock() - self._started) * 1000
@@ -64,6 +68,8 @@ class FindStages:
 
 
 _current: contextvars.ContextVar[FindStages | None] = contextvars.ContextVar("find_stages", default=None)
+#: A find at least this slow logs its line at INFO; a quicker one logs it at DEBUG.
+SLOW_FIND_MS = 1000
 #: The clock a recording starts with; a test swaps it for a fake.
 CLOCK: Callable[[], float] = time.perf_counter
 
@@ -79,7 +85,8 @@ def recording() -> Generator[FindStages]:
         yield stages
     finally:
         _current.reset(token)
-        _log.info("%s", stages.line())
+        # One INFO line per query was most of daemon.log (a2kay-x7xr): only a slow find, the one the line exists for, speaks.
+        _log.log(logging.INFO if stages.total_ms() >= SLOW_FIND_MS else logging.DEBUG, "%s", stages.line())
 
 
 def stage(name: str, docs: int = 0) -> contextlib.AbstractContextManager[None]:
