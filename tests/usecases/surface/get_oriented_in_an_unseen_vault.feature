@@ -64,6 +64,18 @@ Feature: Get oriented in a vault I have never seen
     Then the result field "kinds.0.children.*.kind" contains "decision"
     And the result field "kinds.0.children.*.kind" contains "journal"
 
+  Scenario Outline: The write contract of one kind that agents file most is learned alone, inside its budget
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["<kind>"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.kind" is "<kind>"
+    And the result is under <bytes> bytes
+
+    Examples:
+      | kind         | bytes |
+      | conversation | 5700  |
+
   @bug:a2kay-6x01.5
   Scenario: Before filing, the agent learns several kinds in one call, without the fields every kind shares
     When the agent calls "intro" with:
@@ -80,7 +92,7 @@ Feature: Get oriented in a vault I have never seen
     And the result field "kinds.2.fields.*.name" contains "decided_by"
     And the result field "kinds.2.fields.*.name" does not contain "aliases"
     And the result field "kinds.2.attach" is not set
-    And the result is under 11000 bytes
+    And the result is under 10600 bytes
 
   @bug:a2kay-wl94.4
   Scenario: Kinds learned in one call share a rule once, not once per kind

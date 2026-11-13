@@ -1022,9 +1022,9 @@ Feature: File a conversation and link the project it was about
         "fields": {
           "mentions": [{"ref": "person/robin-vale", "title": "Robin Vale"}],
           "attributions": [
-            {"target": {"ref": "project/7"}, "status": "auto"},
-            {"target": {"ref": "person/robin-vale"}, "status": "proposed"},
-            {"target": {"ref": "project/8"}, "status": "rejected"}
+            {"target": "project/7", "status": "auto"},
+            {"target": "person/robin-vale", "status": "proposed"},
+            {"target": "project/8", "status": "rejected"}
           ]
         }
       }
