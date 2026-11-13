@@ -53,6 +53,7 @@ def test_link_counts_absent_when_both_lists_are_complete(vault: Vault) -> None:
     out = run(router.read(ref="project/1"))
     assert len(_refs(out.links, "in")) == 1
     assert out.link_counts is None
+    assert out.links_cut is None
 
 
 def _long_body(sections: int = 40, per: int = 1000) -> str:
@@ -287,6 +288,7 @@ def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None
     assert "depends_on" in edges
     assert "mention" in edges
     assert out.link_counts is not None
+    assert out.links_cut == sum(out.link_counts.values()) - 20, "a2kay-6cwt readability run: the cut is said, not left to a sum"
 
 
 def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(vault: Vault) -> None:

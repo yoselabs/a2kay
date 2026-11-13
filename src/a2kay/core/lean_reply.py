@@ -93,14 +93,17 @@ def _tsv_outline(read: Any) -> Any:
     return {**members, "outline": encode_tsv(table, columns=["heading", "level", "chars", "id"]), "_outline_format": "tsv"}
 
 
-def _link_row(row: dict[str, Any]) -> dict[str, Any]:
-    """A link row without a ``text`` its ``ref`` already says (a2kay-6cwt.21).
+def _link_row(row: dict[str, Any], read_ref: object) -> dict[str, Any]:
+    """A link row without a ``text`` the ref it names already says (a2kay-6cwt.21, a2kay-nyu8).
 
-    A mention's ``text`` is its wikilink as the body writes it, so a client matches each body link to its row. When it is the
-    ref (``project/7``) or starts with it (``project/7|Harbor``), the body's link names the row by ref and the text is a copy of
-    the body. An alias (``Ana``) or a pending target's text is the only way to match the row, so it stays."""
-    text, ref = row.get("text"), row.get("ref")
-    if isinstance(text, str) and isinstance(ref, str) and (text == ref or text.startswith(f"{ref}|")):
+    A mention's ``text`` is its wikilink as the body writes it, so a client matches each body link to its row. An outgoing
+    row's link names the row's ``ref``; an incoming row's link, written in the other entity's body, names the entity READ (a
+    withheld row's text is its own ref). When the text is either ref (``project/7``) or starts with it
+    (``project/7|Harbor``), the link names the ref and the text
+    is a copy of a body. An alias (``Ana``) or a pending target's text is the only way to match the row, so it stays."""
+    text = row.get("text")
+    named = [r for r in (read_ref, row.get("ref")) if isinstance(r, str)]
+    if isinstance(text, str) and any(text == r or text.startswith(f"{r}|") for r in named):
         return {k: v for k, v in row.items() if k != "text"}
     return row
 
@@ -113,7 +116,7 @@ def _tsv_links(read: Any) -> Any:
     rows = members.get("links")
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
         return read
-    table = [_link_row(r) for r in cast("list[dict[str, Any]]", rows)]
+    table = [_link_row(r, members.get("ref")) for r in cast("list[dict[str, Any]]", rows)]
     return {**members, "links": encode_tsv(table, columns=derive_columns(table)), "_links_format": "tsv"}
 
 

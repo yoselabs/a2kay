@@ -53,6 +53,12 @@ vault) found two causes that need no change of meaning: every successful reply c
    what every consumer, job and the owner UI may assume), and an ancestor keeps its title (about 45 B, and the one thing that says where an
    entity sits without a second read).
 
+10. **What a reading run of the real vault changed** (a2kay-nyu8, a2kay-6cwt readability run): an incoming mention row's `text` is compared with the
+   entity READ (the other body links to it), not the row's ref; a read that cut link rows says `links_cut: N`; a miss's `words` leave out function
+   words, so the note never blames `what` or `is`; the find description says a cell escapes `\t \n \\` and that undoing it comes first. Open:
+   the shelf codec escapes JSON cells too (a2kay-2i3m), so `\"` arrives as `\\"`; the tool list was at its 12,288 B budget, so the columns
+   `weak`, `hits`, `when_source`, `children` stay undescribed there.
+
 ## Options not taken
 
 - A new wire format of our own (plain text, no JSON envelope): the shelf already owns this one, with its escaping contract.

@@ -557,6 +557,16 @@ Feature: Find, then read
     And the result field "items.0.match" is "related"
 
   @bug:a2kay-ba8o.43
+  Scenario: A function word beside an unknown word is not blamed for the miss
+    When the search index embeds every chunk
+    And the agent finds "what is zzqxv"
+    Then the result field "words.zzqxv" is "0"
+    And the result field "words.what" is not set
+    And the result field "words.is" is not set
+    And the result field "note" contains "zzqxv"
+    And the result field "note" does not contain "'what'"
+
+  @bug:a2kay-ba8o.43
   Scenario: Words the vault knows singly but never together are said to be known
     When the search index embeds every chunk
     And the agent finds "harbor vale"

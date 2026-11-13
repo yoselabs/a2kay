@@ -118,7 +118,7 @@ def entity_view(
     omitted: list[str] = sorted([*(k for k in OMITTED_FIELDS if k in fields), *kept]) if section != sections.ALL else []
     own_aspects = set(aspect_fields(schema)) if section != sections.ALL else set()
     fields = {k: v for k, v in fields.items() if k not in omitted and k not in own_aspects}
-    links, counts = link_rows(graph, uri, entity.body, visibility=visibility, held=fields)
+    links, counts, cut = link_rows(graph, uri, entity.body, visibility=visibility, held=fields)
     chain = graph.ancestors(uri, visibility=visibility)
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
     links = [r.model_copy(update={"children": children.get(f"{_ENTITY}{r.ref}")}) if r.ref else r for r in links]
@@ -148,6 +148,7 @@ def entity_view(
         meta=meta,
         links=links,
         link_counts=counts,
+        links_cut=cut,
     )
     if section == sections.ALL:
         return envelope.model_copy(update={"body": mask_withheld_links(graph, uri, entity.body, visibility)})
@@ -265,8 +266,8 @@ def meta_of(entity: Entity) -> EntityMeta:
 
 def link_rows(
     graph: GraphReads, uri: str, body: str = "", *, visibility: Visibility, held: Mapping[str, Any] | None = None
-) -> tuple[list[LinkRow], dict[str, int] | None]:
-    """The authored links of ``uri`` as rows, capped at :data:`LINKS_SHOWN`, and their counts.
+) -> tuple[list[LinkRow], dict[str, int] | None, int | None]:
+    """The authored links of ``uri`` as rows, capped at :data:`LINKS_SHOWN`, their counts, and how many rows the cap left out.
 
     Containment is never a row (the parent is ``ancestors``, the children ``find(parent=…)``)
     and neither is an edge to or from an inline item. Rows are distinct on
@@ -306,9 +307,10 @@ def link_rows(
             _count(counted, end)
     ordered = sorted(rows.values(), key=_row_order)
     if not children and len(ordered) <= LINKS_SHOWN:
-        return ordered, None
+        return ordered, None, None
     counts = {key: len(others) for key, others in sorted(counted.items())}
-    return _shared(ordered), counts
+    shown = _shared(ordered)
+    return shown, counts, len(ordered) - len(shown) or None
 
 
 def made_links(graph: GraphReads, uri: str, *, visibility: Visibility) -> dict[str, list[str]]:
