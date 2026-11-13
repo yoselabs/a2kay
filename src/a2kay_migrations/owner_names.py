@@ -2,7 +2,7 @@
 
 The names come from the vault's profile (``Profile/me.md``: ``title``, ``legal_name`` and ``aliases``), so the
 migration never carries a name of its own; ``A2KAY_MIGRATE_OWNER_NAMES`` (comma-separated) replaces them when set.
-A label matches by whole name or by initials (``Denis T.`` for ``Denis Tomilin``). A first name alone matches only
+A label matches by whole name or by initials (``Quinn H.`` for ``Quinn Harlow``). A first name alone matches only
 when no other person in the vault shares it: otherwise it is **unsure**, and the step reports it instead of
 guessing. Another person's name is never ``me``.
 """
@@ -29,7 +29,7 @@ Verdict = Literal["me", "other", "unsure"]
 
 
 def tokens(name: str) -> tuple[str, ...]:
-    """A name as case-folded words with the dots of initials removed: ``Denis T.`` is ``("denis", "t")``."""
+    """A name as case-folded words with the dots of initials removed: ``Quinn H.`` is ``("quinn", "h")``."""
     return tuple(name.replace(".", " ").casefold().split())
 
 
@@ -132,7 +132,7 @@ def owner_person(layout: VaultLayout) -> str | None:
 def load_owner(layout: VaultLayout) -> Owner:
     """The owner from ``A2KAY_MIGRATE_OWNER_NAMES`` if set, else from the vault's profile and the person it names.
 
-    The person is the one whose title is the profile's title: its aliases (``Denis``, ``DT``) are the owner's too.
+    The person is the one whose title is the profile's title: its aliases (``Quinn``, ``QH``) are the owner's too.
     """
     forced = [n for n in (p.strip() for p in os.environ.get("A2KAY_MIGRATE_OWNER_NAMES", "").split(",")) if n]
     names = forced or _profile_names(layout.vault_root / "Profile" / "me.md")

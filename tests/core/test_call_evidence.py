@@ -7,7 +7,7 @@ import pytest
 from a2kay.core.call_attribution import Known
 from a2kay.core.call_evidence import Turn, parse_turns, score
 
-_RAIL = Known("project/railclick", "RailClick — Trains.ai Agentic Payments Workshop")
+_NORTHWIND = Known("project/northwind", "Northwind — Tailspin.ai Agentic Payments Workshop")
 _ANNA_V = Known("person/anna-vale", "Anna Vale")
 _ANNA_K = Known("person/anna-kerr", "Anna Kerr")
 _BOB = Known("person/bob-ames", "Bob Ames")
@@ -21,12 +21,12 @@ def _turns(*texts: str) -> list[Turn]:
 @pytest.mark.parametrize(
     ("title", "texts", "tier", "mentions", "segments"),
     [
-        ("RailClick sync", [], "strong", 0, 0),  # the title names it
-        (None, ["RailClick", "about RailClick", "RailClick again"], "strong", 3, 3),
-        (None, ["RailClick and RailClick", "RailClick"], "strong", 3, 2),  # three mentions in two turns
-        (None, ["RailClick RailClick RailClick RailClick"], "weak", 4, 1),  # a monologue repeating one name
-        (None, ["RailClick", "nothing here"], "weak", 1, 1),
-        (None, ["RailClick", "RailClick"], "weak", 2, 2),  # two mentions are not enough
+        ("Northwind sync", [], "strong", 0, 0),  # the title names it
+        (None, ["Northwind", "about Northwind", "Northwind again"], "strong", 3, 3),
+        (None, ["Northwind and Northwind", "Northwind"], "strong", 3, 2),  # three mentions in two turns
+        (None, ["Northwind Northwind Northwind Northwind"], "weak", 4, 1),  # a monologue repeating one name
+        (None, ["Northwind", "nothing here"], "weak", 1, 1),
+        (None, ["Northwind", "Northwind"], "weak", 2, 2),  # two mentions are not enough
         (None, ["nothing here", "still nothing"], "none", 0, 0),
         (None, [], "none", 0, 0),
     ],
@@ -34,27 +34,27 @@ def _turns(*texts: str) -> list[Turn]:
 def test_a_name_earns_its_tier_from_title_mentions_and_distinct_turns(
     title: str | None, texts: list[str], tier: str, mentions: int, segments: int
 ) -> None:
-    got = score(_RAIL, event_title=title, turns=_turns(*texts))
+    got = score(_NORTHWIND, event_title=title, turns=_turns(*texts))
     assert (got.tier, got.mentions, got.segments) == (tier, mentions, segments)
 
 
 def test_the_evidence_names_its_candidate_and_whether_the_title_has_it() -> None:
-    got = score(_RAIL, event_title="railclick", turns=[])
-    assert (got.ref, got.in_title) == ("project/railclick", True)
+    got = score(_NORTHWIND, event_title="northwind", turns=[])
+    assert (got.ref, got.in_title) == ("project/northwind", True)
 
 
 def test_the_first_mention_is_the_earliest_turn_that_has_one() -> None:
-    got = score(_RAIL, event_title=None, turns=_turns("hello", "RailClick", "RailClick"))
+    got = score(_NORTHWIND, event_title=None, turns=_turns("hello", "Northwind", "Northwind"))
     assert got.first_at == 60
 
 
 def test_no_mention_has_no_first_time() -> None:
-    assert score(_RAIL, event_title=None, turns=_turns("hello")).first_at is None
+    assert score(_NORTHWIND, event_title=None, turns=_turns("hello")).first_at is None
 
 
 def test_turns_may_come_in_any_order_and_the_earliest_wins() -> None:
-    turns = [Turn(at=300, speaker="S1", text="RailClick"), Turn(at=20, speaker="me", text="RailClick")]
-    assert score(_RAIL, event_title=None, turns=turns).first_at == 20
+    turns = [Turn(at=300, speaker="S1", text="Northwind"), Turn(at=20, speaker="me", text="Northwind")]
+    assert score(_NORTHWIND, event_title=None, turns=turns).first_at == 20
 
 
 @pytest.mark.parametrize(

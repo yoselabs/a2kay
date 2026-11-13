@@ -7,9 +7,9 @@ import pytest
 from a2kay.core import call_attribution as attribution
 from a2kay.core.call_attribution import Candidate, Known
 
-_METER = Known("org/metergroup", "MeterGroup")
-_RAIL = Known("project/railclick", "RailClick — Trains.ai Agentic Payments Workshop")
-_AOC = Known("project/angels-of-care", "Angels of Care AI adoption", ("AOC",))
+_FABRIKAM = Known("org/fabrikam", "FabriKam")
+_NORTHWIND = Known("project/northwind", "Northwind — Tailspin.ai Agentic Payments Workshop")
+_WINGTIP = Known("project/wingtip-toys", "Wingtip Toys AI adoption", ("WTT",))
 
 
 def _no_search(_text: str, _kind: str) -> list[str]:
@@ -23,32 +23,32 @@ def _find(event: str | None, opening: str, known: list[Known], search: attributi
 @pytest.mark.parametrize(
     ("event", "opening", "via"),
     [
-        ("Sync-up - Pre kick off - Meter Group", "", ("title",)),  # spoken with a space, stored without one
-        ("METERGROUP kickoff", "", ("title",)),
-        (None, "Hello. Let us start with Meter Group today.", ("opening",)),
-        ("Meter Group", "and the Meter Group team", ("title", "opening")),
+        ("Sync-up - Pre kick off - Fabri Kam", "", ("title",)),  # spoken with a space, stored without one
+        ("FABRIKAM kickoff", "", ("title",)),
+        (None, "Hello. Let us start with Fabri Kam today.", ("opening",)),
+        ("Fabri Kam", "and the Fabri Kam team", ("title", "opening")),
     ],
 )
 def test_a_name_is_found_however_it_is_spaced_or_cased(event: str | None, opening: str, via: tuple[str, ...]) -> None:
-    assert _find(event, opening, [_METER]) == [Candidate("org/metergroup", via)]
+    assert _find(event, opening, [_FABRIKAM]) == [Candidate("org/fabrikam", via)]
 
 
 def test_diacritics_are_folded() -> None:
-    assert _find("Café Zentra", "", [Known("org/cafe-zentra", "Cafe Zentra")]) == [Candidate("org/cafe-zentra", ("title",))]
+    assert _find("Café Woodgrove", "", [Known("org/cafe-woodgrove", "Cafe Woodgrove")]) == [Candidate("org/cafe-woodgrove", ("title",))]
 
 
-@pytest.mark.parametrize("aliases", [("ZENTRA Cloud",), "ZENTRA Cloud"])
+@pytest.mark.parametrize("aliases", [("PROSEWARE Cloud",), "PROSEWARE Cloud"])
 def test_an_alias_may_be_one_string_or_a_list(aliases: tuple[str, ...] | str) -> None:
-    known = Known("org/metergroup", "MeterGroup", aliases)
-    assert _find("Zentra cloud review", "", [known]) == [Candidate("org/metergroup", ("title",))]
+    known = Known("org/fabrikam", "FabriKam", aliases)
+    assert _find("Proseware cloud review", "", [known]) == [Candidate("org/fabrikam", ("title",))]
 
 
 def test_the_head_of_a_title_names_the_project() -> None:
-    assert _find(None, "we discussed RailClick pricing", [_RAIL]) == [Candidate("project/railclick", ("opening",))]
+    assert _find(None, "we discussed Northwind pricing", [_NORTHWIND]) == [Candidate("project/northwind", ("opening",))]
 
 
 def test_a_short_all_caps_alias_is_enough() -> None:
-    assert _find("AOC", "", [_AOC]) == [Candidate("project/angels-of-care", ("title",))]
+    assert _find("WTT", "", [_WINGTIP]) == [Candidate("project/wingtip-toys", ("title",))]
 
 
 @pytest.mark.parametrize("name", ["Sync", "Weekly call", "the", "Project", "ab"])
@@ -57,30 +57,30 @@ def test_a_generic_or_tiny_name_is_never_a_hit(name: str) -> None:
 
 
 def test_a_name_is_not_found_inside_a_longer_word() -> None:
-    assert _find(None, "geometrygroup metergroups", [_METER]) == []
+    assert _find(None, "prefabrikam fabrikams", [_FABRIKAM]) == []
 
 
 def test_only_the_opening_is_read() -> None:
-    opening = "x" * 100 + " Meter Group"
-    assert attribution.candidates(event_title=None, opening=opening, known=[_METER], search=_no_search, opening_chars=50) == []
+    opening = "x" * 100 + " Fabri Kam"
+    assert attribution.candidates(event_title=None, opening=opening, known=[_FABRIKAM], search=_no_search, opening_chars=50) == []
 
 
 def test_search_results_follow_the_name_hits_without_repeats() -> None:
     def search(_text: str, kind: str) -> list[str]:
-        return {"project": ["project/found-by-search", "project/railclick"], "org": ["org/metergroup"], "person": []}[kind]
+        return {"project": ["project/found-by-search", "project/northwind"], "org": ["org/fabrikam"], "person": []}[kind]
 
-    got = _find("Meter Group", "RailClick", [_METER, _RAIL], search)
+    got = _find("Fabri Kam", "Northwind", [_FABRIKAM, _NORTHWIND], search)
     assert got == [
-        Candidate("org/metergroup", ("title", "search")),
-        Candidate("project/railclick", ("opening", "search")),
+        Candidate("org/fabrikam", ("title", "search")),
+        Candidate("project/northwind", ("opening", "search")),
         Candidate("project/found-by-search", ("search",)),
     ]
 
 
 def test_title_hits_come_before_opening_hits_before_search_only() -> None:
-    known = [_RAIL, _METER]
-    got = _find("Meter Group", "RailClick", known, lambda _t, kind: ["person/ann"] if kind == "person" else [])
-    assert [c.ref for c in got] == ["org/metergroup", "project/railclick", "person/ann"]
+    known = [_NORTHWIND, _FABRIKAM]
+    got = _find("Fabri Kam", "Northwind", known, lambda _t, kind: ["person/ann"] if kind == "person" else [])
+    assert [c.ref for c in got] == ["org/fabrikam", "project/northwind", "person/ann"]
 
 
 def test_search_is_asked_per_kind_with_the_title_and_with_the_opening() -> None:

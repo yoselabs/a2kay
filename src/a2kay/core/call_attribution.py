@@ -7,8 +7,8 @@ and no writes; scoring them as evidence is the next step (a2kay-cc0s.3).
 Two sources, merged:
 
 - **Names.** Every known project, company and person is looked for in the title and the opening by its title, the
-  head of its title (``RailClick`` of ``RailClick — Trains.ai …``) and its aliases. Spoken and stored spellings meet:
-  case, diacritics, spaces and punctuation are folded, so ``Meter Group`` finds ``MeterGroup``. A name is found as
+  head of its title (``Northwind`` of ``Northwind — Tailspin.ai …``) and its aliases. Spoken and stored spellings meet:
+  case, diacritics, spaces and punctuation are folded, so ``Fabri Kam`` finds ``FabriKam``. A name is found as
   whole words, never inside a longer word, and a generic or tiny name never counts.
 - **Search.** The vault's hybrid search, asked per kind with the title and with the opening, gives the best few more.
   It is a callable the caller passes (the job owns the adapter), so this module touches no store.
