@@ -496,7 +496,7 @@ class Retrieval:
                     counts=counts_page,
                     withheld=withheld or None,
                     withheld_kinds=dict(base.withheld_kinds) if withheld and base.withheld_kinds else None,
-                    note=_miss_note(text, guesses, words, rows=bool(win.matches)) if name_miss or words else None,
+                    note=_miss_note(text, guesses, words, rows=bool(win.matches)) if name_miss or multi_miss else None,
                     did_you_mean=guesses or None,
                     words=words or None,
                 )
