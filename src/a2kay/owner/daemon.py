@@ -39,6 +39,9 @@ _LOG_TAIL_BYTES = 4096
 #: daemon.log rolls at the next start once it holds this much (5 MB): three files in all, daemon.log, .1 and .2.
 LOG_MAX_BYTES = 5_000_000
 LOG_KEEP = 2
+#: How long one probe may wait for the server's MCP answer. A hung server (its loop blocked) still accepts the connection
+#: and says nothing; the client's own wait was 33 s, so the menu changed 30 s late (a2kay-a0ga).
+PROBE_TIMEOUT_SECONDS = 5.0
 
 
 class DaemonState(StrEnum):
@@ -266,7 +269,7 @@ class OwnerDaemon:
                 return getattr(info, "version", None)
 
         try:
-            version = asyncio.run(_probe())
+            version = asyncio.run(asyncio.wait_for(_probe(), PROBE_TIMEOUT_SECONDS))
         except Exception as exc:  # noqa: BLE001 — any connect/attach failure ⇒ ask /healthz what it waits for
             body = self._healthz()
             return stage_health(body) if body is not None else Health("down", reason=f"unreachable ({type(exc).__name__})")

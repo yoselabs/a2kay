@@ -25,6 +25,14 @@ def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
     assert model.restart_enabled is True
 
 
+def test_every_state_has_its_own_glyph_and_not_answering_is_never_the_filled_circle() -> None:
+    # a2kay-a0ga: the unresponsive glyph looked like the up one at menu-bar size, so a hung server read as healthy.
+    glyphs = {state: menu_model(state).title for state in DaemonState}
+    assert len(set(glyphs.values())) == len(glyphs), glyphs
+    assert glyphs[DaemonState.unresponsive] == "⊘"
+    assert menu_model(DaemonState.unresponsive).status_line.endswith("— not answering")
+
+
 def test_open_ui_is_offered_only_while_the_server_is_up() -> None:
     # The UI is served by the same process as the agent endpoint, so there is nothing to open while it is down.
     assert menu_model(DaemonState.up).ui_enabled is True
@@ -149,7 +157,7 @@ def test_sync_now_is_offered_only_while_the_server_is_up() -> None:
 
 def test_unresponsive_has_its_own_glyph_and_line_and_stays_restartable() -> None:
     model = menu_model(DaemonState.unresponsive, reason="probe timed out")
-    assert model.title == "◍"
+    assert model.title == "⊘"
     assert model.status_line.endswith("— not answering: probe timed out")
     assert model.restart_enabled is True  # the human's way out of a stuck server
     assert model.sync_enabled is False

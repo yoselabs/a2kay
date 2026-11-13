@@ -263,6 +263,40 @@ def test_the_probe_reads_the_stage_off_healthz_when_the_agent_surface_does_not_a
         server.server_close()
 
 
+def test_the_probe_gives_up_on_a_server_that_accepts_and_never_answers(tmp_path: Path) -> None:
+    """a2kay-a0ga: a hung server (its loop blocked) still accepts the connection; the probe waited for it for ever and the
+    tray kept its last glyph. The probe must end within its bound and read the server as down (unresponsive)."""
+    import socket  # noqa: PLC0415
+    import threading  # noqa: PLC0415
+    import time  # noqa: PLC0415
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(8)
+    held: list[socket.socket] = []
+
+    def accept_and_stay_silent() -> None:
+        while True:
+            try:
+                held.append(listener.accept()[0])
+            except OSError:
+                return
+
+    threading.Thread(target=accept_and_stay_silent, daemon=True).start()
+    try:
+        layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path / "config")
+        daemon = OwnerDaemon(port=listener.getsockname()[1], layout=layout, spawn=FakeProc)
+        started = time.monotonic()
+        health = daemon._default_probe()
+        took = time.monotonic() - started
+    finally:
+        listener.close()
+        for conn in held:
+            conn.close()
+    assert health.status == "down"
+    assert took < 15, f"the probe waited {took:.0f} s on a silent server"
+
+
 def _spawn_with_fake_popen(d: OwnerDaemon, monkeypatch: pytest.MonkeyPatch) -> None:
     class _Popen:
         def __init__(self, *_a: object, **kw: object) -> None:
