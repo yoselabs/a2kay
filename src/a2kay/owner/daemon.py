@@ -27,6 +27,7 @@ from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 
 from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
 from a2kay.core.ports import DEFAULT_PORT
+from a2kay.owner.log_rotation import trim_in_place
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
 
 # How much of the child's log tail to scan when explaining an early exit.
 _LOG_TAIL_BYTES = 4096
-#: daemon.log rolls at the next start once it holds this much (5 MB): three files in all, daemon.log, .1 and .2.
+#: daemon.log rolls once it holds this much (5 MB), at the next start or on a supervisor tick: three files in all, daemon.log, .1 and .2.
 LOG_MAX_BYTES = 5_000_000
 LOG_KEEP = 2
 #: How long one probe may wait for the server's MCP answer. A hung server (its loop blocked) still accepts the connection
@@ -165,8 +166,16 @@ class OwnerDaemon:
 
         `conflict` and `skewed` are never auto-restarted; they wait for a human.
         """
+        self._trim_logs()
         self._sup.supervise()
         return self.state
+
+    def _trim_logs(self) -> None:
+        """Roll daemon.log and the tray's login-item.log in place once over the cap: the server and the tray hold them open."""
+        if self._log_path is None:
+            return
+        for log in (self._log_path, self._log_path.with_name("login-item.log")):
+            trim_in_place(log, max_bytes=LOG_MAX_BYTES, keep=LOG_KEEP)
 
     # -- client recipe (what the menu's Copy actions read) ------------------
 

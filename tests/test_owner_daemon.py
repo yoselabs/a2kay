@@ -342,6 +342,20 @@ def test_a_log_over_the_size_cap_rolls_at_start_and_keeps_three_files(tmp_path: 
     assert not log.with_name("daemon.log.3").exists()  # "one" fell off: three files in all
 
 
+def test_a_running_servers_logs_are_rolled_on_the_supervisor_tick_when_over_their_cap(tmp_path: Path) -> None:
+    # a2kay-x7xr: the server holds daemon.log open and the tray holds login-item.log, so neither can wait for the next start.
+    log, tray_log = tmp_path / "daemon.log", tmp_path / "login-item.log"
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up")), log_path=log)
+    d.start()
+    log.write_text("d" * (LOG_MAX_BYTES + 1))
+    tray_log.write_text("t" * (LOG_MAX_BYTES + 1))
+    d.supervise()
+    assert log.stat().st_size == 0
+    assert log.with_name("daemon.log.1").stat().st_size == LOG_MAX_BYTES + 1
+    assert tray_log.stat().st_size == 0
+    assert tray_log.with_name("login-item.log.1").stat().st_size == LOG_MAX_BYTES + 1
+
+
 def test_the_default_port_is_a2kays_own_and_the_ui_lives_on_it() -> None:
     # 8000 is every web and API dev tool's port; a2kay claims one of its own, once, for the agent endpoint and the UI alike.
     assert DEFAULT_PORT != 8000
