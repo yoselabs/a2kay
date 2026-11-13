@@ -54,8 +54,8 @@ Feature: Link each imported call to the projects it is about, with the evidence
         "fields": {
           "projects": [{"ref": "project/acme"}],
           "attributions": [
-            {"target": {"ref": "project/acme"}, "method": "title", "status": "auto"},
-            {"target": {"ref": "project/fabrikam"}, "method": "mentions", "count": 1, "status": "proposed"}
+            {"target": "project/acme", "method": "title", "status": "auto"},
+            {"target": "project/fabrikam", "method": "mentions", "count": 1, "status": "proposed"}
           ]
         }
       }
@@ -75,7 +75,7 @@ Feature: Link each imported call to the projects it is about, with the evidence
       """
     Then the entity "conversation/2026-10-06_10-00-00Z" matches:
       """
-      {"fields": {"attributions": [{"target": {"ref": "project/acme"}, "status": "auto"}, {"target": {"ref": "project/fabrikam"}, "status": "rejected"}]}}
+      {"fields": {"attributions": [{"target": "project/acme", "status": "auto"}, {"target": "project/fabrikam", "status": "rejected"}]}}
       """
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.projects" has 1 items
     When the job "attribute-calls" runs with:
@@ -103,7 +103,7 @@ Feature: Link each imported call to the projects it is about, with the evidence
       {
         "fields": {
           "projects": [{"ref": "project/acme"}, {"ref": "project/fabrikam"}],
-          "attributions": [{"target": {"ref": "project/acme"}, "status": "auto"}, {"target": {"ref": "project/fabrikam"}, "status": "confirmed"}]
+          "attributions": [{"target": "project/acme", "status": "auto"}, {"target": "project/fabrikam", "status": "confirmed"}]
         }
       }
       """

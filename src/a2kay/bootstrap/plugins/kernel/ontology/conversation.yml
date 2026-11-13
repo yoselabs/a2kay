@@ -91,10 +91,13 @@ fields:
   - name: mentions
     type: set[link[person]]
     required: false
-  # The evidence behind each link of `projects`, `people`, `companies` and `mentions`, one row per target, a rejected
-  # one included (it is not in the link fields, and stays so).
+  # The evidence behind each link of `projects`, `companies` and `mentions`, one row per target, a rejected one included
+  # (it is not in the link fields, and stays so). Written by the attribute-calls job and the owner's correction, never by
+  # an agent. Rows: target (ref), count, first_at (second), method (title|mentions|model|owner), status
+  # (auto|proposed|confirmed|rejected), run. A plain object list, not an inline kind: the agent's contract pays for every
+  # declared field, and no agent writes these.
   - name: attributions
-    type: list[attribution]
+    type: list[object]
     required: false
   - name: stage
     type: link[stage]

@@ -171,11 +171,11 @@ def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[s
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted([*_PLUGINS.glob("*/ontology/*.yml"), *(_PLUGINS.parent / "core").glob("ontology/*.yml")])
-    # kernel (17, and the inline `record`, `speaker` and `attribution`) + the core `ask` and `profile` (ADR 0037)
-    # = 22 shipped kind definitions;
+    # kernel (17, and the inline `record` and `speaker`) + the core `ask` and `profile` (ADR 0037)
+    # = 21 shipped kind definitions;
     # the numbered test plugin's kinds are held to the same schema.
     yml_files += sorted((Path(__file__).resolve().parents[1] / "fixture_plugins" / "numbered" / "ontology").glob("*.yml"))
-    assert len(yml_files) == 26 + 6, f"expected 26 shipped and 6 numbered kind files, found {len(yml_files)}"
+    assert len(yml_files) == 25 + 6, f"expected 25 shipped and 6 numbered kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

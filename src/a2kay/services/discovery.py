@@ -322,7 +322,9 @@ def kind_contract(
                 ),
             )
         )
-    budget = 5400 if len(named) == 1 else 22000
+    # One kind's write contract: the conversation kind (the largest) is 5355 bytes on a fresh vault and carries more on one
+    # with its own guidance, so 5400 refused it on the owner's vault (2026-11-13, a2kay-cc0s.4).
+    budget = 5700 if len(named) == 1 else 22000
     if len(result.model_dump_json().encode()) > budget and result.global_rules:
         result.global_rules, result.complete = None, False
         result.next_call = DiscoveryCall(args={"view": "constitution"})
