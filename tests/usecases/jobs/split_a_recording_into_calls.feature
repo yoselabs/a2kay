@@ -100,7 +100,7 @@ Feature: Split a recording that holds several calls into one conversation per ca
       """
       {"type": "conversation"}
       """
-    Then the result field "total" is "2"
+    Then the result field "items" has 2 items
 
   Scenario: The answered question goes, and each part gets its own minutes
     Given the owner puts the file "a2kay/registry.yml" in the config home containing:
@@ -158,4 +158,4 @@ Feature: Split a recording that holds several calls into one conversation per ca
       """
       {"type": "conversation"}
       """
-    Then the result field "total" is "2"
+    Then the result field "items" has 2 items

@@ -324,7 +324,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
       {"type": "ask"}
       """
-    Then the result field "total" is "1"
+    Then the result field "items" has 1 item
 
   Scenario: One call writes the minutes and is never asked again
     Given the owner puts the file "a2kay/registry.yml" in the config home containing:
