@@ -955,6 +955,36 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "warnings" does not contain "unmatched_speaker"
 
+  @bug:a2kay-p8er
+  Scenario: A person matched to a speaker track can drop or replace an alias, on update and in a batch
+    Given the agent calls "create" with:
+      """
+      {"type": "person", "id": "ana-ortiz", "title": "Ana Ortiz", "fields": {"aliases": ["Ana", "Annie", "Anita"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z", "minutes": "pending", "speakers": [{"label": "S1", "person": "[[person/ana-ortiz]]"}]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "person/ana-ortiz", "remove": {"aliases": ["Ana"]}}
+      """
+    Then the result field "ref" is "person/ana-ortiz"
+    When the agent calls "update" with:
+      """
+      {"ref": "person/ana-ortiz", "fields": {"aliases": ["Annie", "Anita", "Ani"]}, "replace": ["aliases"]}
+      """
+    Then the result field "ref" is "person/ana-ortiz"
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "person/ana-ortiz", "remove": {"aliases": ["Anita"]}}]}
+      """
+    Then the result field "results.0.ref" is "person/ana-ortiz"
+    And the entity "person/ana-ortiz" matches:
+      """
+      {"fields": {"aliases": ["Annie", "Ani"]}}
+      """
+
   Scenario: Minutes already filed with a bad line cannot be changed until the line is mended
     Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
       """
