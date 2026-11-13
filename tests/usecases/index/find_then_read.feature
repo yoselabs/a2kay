@@ -567,6 +567,13 @@ Feature: Find, then read
     And the result field "note" does not contain "'what'"
 
   @bug:a2kay-ba8o.43
+  Scenario: A text of function words alone blames no word
+    When the agent finds "what is"
+    Then the result field "total" is "0"
+    And the result field "words" is not set
+    And the result field "note" contains "no entity matches"
+
+  @bug:a2kay-ba8o.43
   Scenario: Words the vault knows singly but never together are said to be known
     When the search index embeds every chunk
     And the agent finds "harbor vale"

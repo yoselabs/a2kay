@@ -455,7 +455,7 @@ class GraphRouter(verb.Router):
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.
         `queries`: ≤10 questions, text or object; compact rows; others are defaults.
-        `items` is TSV: a header line, a row a line, cells escape \\t \\n \\\\; a nested value is JSON.
+        `items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.
         """
         if queries is not None:
             sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}

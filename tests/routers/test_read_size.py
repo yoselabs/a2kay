@@ -288,7 +288,8 @@ def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None
     assert "depends_on" in edges
     assert "mention" in edges
     assert out.link_counts is not None
-    assert out.links_cut == sum(out.link_counts.values()) - 20, "a2kay-6cwt readability run: the cut is said, not left to a sum"
+    rows = sum(n for key, n in out.link_counts.items() if not key.endswith(":contained_in"))  # a child is counted, never a row
+    assert out.links_cut == rows - 20, "a2kay-6cwt readability run: the cut is said, not left to a sum"
 
 
 def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(vault: Vault) -> None:
