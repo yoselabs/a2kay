@@ -444,9 +444,12 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.export_vault")
     async def export_vault(self, *, dest: str) -> ExportResult:
-        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5; see ``files.export``)."""
+        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5; see ``files.export``).
+
+        The copy runs in a worker thread: it lasts as long as the vault is big, and on the loop it stopped every request
+        and health probe (a2kay-v115: 6 GB, 18 minutes)."""
         target = Path(dest) if "/" in dest else self._layout.vault_root.parent / dest
-        count = copy_vault(self._layout, target)
+        count = await asyncio.to_thread(copy_vault, self._layout, target)
         return ExportResult(dest=str(target), files_copied=count)
 
     @verb.write(surfaces=_CLI)

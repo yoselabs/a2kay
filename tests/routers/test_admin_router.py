@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -167,6 +169,39 @@ def test_profile_get_set(tmp_path: Path) -> None:
     assert got.frontmatter["title"] == "Robin"
     assert "I build things" in got.body
     assert (layout.vault_root / "Profile" / "me.md").exists()
+
+
+def test_an_export_leaves_the_event_loop_free_to_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """a2kay-v115: the copy takes as long as the vault is big (6 GB took the server down for 18 minutes); while it runs,
+    the loop that answers health probes and requests must keep turning."""
+    admin, _, _ = _setup(tmp_path)
+
+    def slow_copy(_layout: VaultLayout, _dest: Path) -> int:
+        threading.Event().wait(0.3)  # blocks the calling thread for 0.3 s, like a long copy
+        return 7
+
+    monkeypatch.setattr("a2kay.routers.admin.copy_vault", slow_copy)
+
+    async def export_while_ticking() -> tuple[int, int]:
+        ticks = 0
+        done = False
+
+        async def ticker() -> None:
+            nonlocal ticks
+            while not done:
+                await asyncio.sleep(0.01)
+                ticks += 1
+
+        watcher = asyncio.create_task(ticker())
+        await asyncio.sleep(0)  # the ticker is running before the export starts
+        result = await admin.export_vault(dest=str(tmp_path / "snapshot"))
+        done = True
+        await watcher
+        return ticks, result.files_copied
+
+    ticks, copied = run(export_while_ticking())
+    assert copied == 7
+    assert ticks >= 10  # a blocked loop ticks about once; a free one about 30 times in 0.3 s
 
 
 def test_export_vault_snapshots_files(tmp_path: Path) -> None:
