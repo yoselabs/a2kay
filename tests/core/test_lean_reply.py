@@ -199,3 +199,21 @@ def test_a_batch_read_sends_each_links_list_the_same_way_and_a_read_without_link
     sent = tsv_rows({"results": [{"ref": "decision/1", "links": _LINKS[:1]}, {"ref": "decision/2", "title": "No links"}]})
     assert rows_of_tsv(sent["results"][0]["links"]) == [{"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out"}]
     assert sent["results"][1] == {"ref": "decision/2", "title": "No links"}
+
+
+def test_a_related_neighbour_that_is_a_row_of_the_page_is_named_by_its_ref_alone() -> None:
+    """a2kay-ztek: its title is in the row; one project's title repeated under 8 of 10 rows."""
+    project = {"ref": "project/harbor", "title": "Harbor migration", "match": "text"}
+    child = {
+        "ref": "decision/1",
+        "title": "Cache the tide tables",
+        "related": [
+            {"ref": "project/harbor", "title": "Harbor migration", "edge": "contained_in", "dir": "out"},
+            {"ref": "research/9", "title": "Off the page", "edge": "mention", "dir": "out"},
+        ],
+    }
+    sent = _sent([project, child])
+    assert sent[1]["related"] == [
+        {"ref": "project/harbor", "edge": "contained_in", "dir": "out"},
+        {"ref": "research/9", "title": "Off the page", "edge": "mention", "dir": "out"},
+    ]
