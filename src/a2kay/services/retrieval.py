@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections import Counter, OrderedDict
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -775,7 +776,7 @@ class Retrieval:
                 # A second passage only when it opens another section: two windows of one
                 # section are one `read` away, and doubled the page (find-fuzzy-tier D7).
                 found = tiered.passage(store, cid, patterns, width=PASSAGE_CHARS)
-                if found is None or not found[1] or found[1] == node.title:
+                if found is None or not found[1] or _restates(node.title, found[1]):
                     continue
                 # A wikilink to a withheld entity shows its ref only, here as in a read (D9).
                 text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
@@ -1375,6 +1376,20 @@ def _blend(base: _Ranked, head: Sequence[_Match]) -> _Ranked:
 def _named_row(ref: str, title: str) -> EntityRow:
     """A private match the call was not shown, as a row: its ref and title (so the agent links it), marked withheld, nothing else."""
     return EntityRow(ref=ref, title=title, sensitivity="private", withheld=True, match="name")
+
+
+_LIST_MARK = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[[ xX]\]\s+)?#*\s*")
+
+
+def _restates(title: str | None, passage: str) -> bool:
+    """Whether ``passage`` is the entity's title said again (a list item is its text): the same words once a list marker,
+    case and spacing are set aside, or a cut of one that is most (three quarters) of the other. A hit on the title adds no
+    passage (a2kay-6cwt)."""
+    if not title:
+        return False
+    bare = [" ".join(_LIST_MARK.sub("", s).casefold().split()) for s in (title, passage)]
+    short, long = sorted(bare, key=len)
+    return bool(short) and long.startswith(short) and len(short) * 4 >= len(long) * 3
 
 
 def _day_if_midnight(when: str, source: str | None) -> str:

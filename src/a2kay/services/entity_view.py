@@ -278,6 +278,8 @@ def link_rows(
     order. ``link_counts`` is set whenever a link was left out: a child, or a row past the
     cap. A child ``visibility`` withholds is in neither.
 
+    A mention row is left out where a field holds the ref (out) or another edge links it the same way: the body writes it.
+
     ``held`` are the fields the read shows: an outgoing link a field there already holds, by that
     field's name, is not a row again (a2kay-6cwt.21: each such value was sent twice, as ``{ref, title}``
     and as a row, and the rows took the cap from the links no field shows). A field the read leaves
@@ -288,9 +290,10 @@ def link_rows(
     rows: dict[tuple[str, str, str], LinkRow] = {}
     children = 0
     counted: dict[str, set[str]] = {}
-    for end in graph.link_ends(uri, visibility=visibility):
-        if end.other_derived or end.origin == "derived":
-            continue
+    ends = [e for e in graph.link_ends(uri, visibility=visibility) if not (e.other_derived or e.origin == "derived")]
+    # A mention says no more where a field or another edge already links the same ref the same way (a2kay-6cwt run 3).
+    linked = {(ref_of(e.other), e.dir) for e in ends if e.other is not None and e.edge_type not in {MENTION, CONTAINED_IN}}
+    for end in ends:
         if end.edge_type == CONTAINED_IN:
             # A child the caller cannot see is not counted (entity-sensitivity D7): the count
             # is the one `find(parent=…)` and the row's `children` give.
@@ -299,7 +302,7 @@ def link_rows(
                 _count(counted, end)
             continue
         row = _row(end, sources, visibility)
-        if _is_held(row, shown):
+        if _is_held(row, shown) or (row.edge == MENTION and row.ref is not None and (row.ref, row.dir) in linked):
             continue
         key = (row.ref or f"?{row.title}", row.edge, row.dir)
         if key not in rows:
@@ -335,8 +338,10 @@ def _held_by_edge(held: Mapping[str, Any] | None) -> dict[str, set[str]]:
 
 
 def _is_held(row: LinkRow, shown: Mapping[str, set[str]]) -> bool:
-    """Whether an outgoing ``row`` is a link a shown field holds."""
-    return row.ref is not None and row.dir == "out" and row.ref in shown.get(row.edge, ())
+    """Whether an outgoing ``row`` is a link a shown field holds, by its own edge or (a mention) by any field."""
+    if row.ref is None or row.dir != "out":
+        return False
+    return row.ref in shown.get(row.edge, ()) or (row.edge == MENTION and any(row.ref in refs for refs in shown.values()))
 
 
 def _held_refs(value: object) -> set[str]:
