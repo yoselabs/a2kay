@@ -38,9 +38,32 @@ def _tsv_page(page: Any) -> Any:
     rows = members.get("items")
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
         return page
-    table = [_agent_row(r) for r in cast("list[dict[str, Any]]", rows)]
+    table = _neighbours_by_ref(cast("list[dict[str, Any]]", [_agent_row(r) for r in cast("list[dict[str, Any]]", rows)]))
     packed = encode_tsv(table, columns=derive_columns(table))
     return {**_without_counters(members, len(table)), "items": packed, "_items_format": "tsv"}
+
+
+def _untitled(neighbour: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in neighbour.items() if k != "title"}
+
+
+def _neighbours_by_ref(table: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``table`` with a ``related`` neighbour's title left out where that entity is a row of the page (a2kay-ztek).
+
+    The reader resolves the ref to the title in ``items``; one project's title repeated under 8 of 10 rows. A neighbour
+    off the page keeps its title: nothing else on the page names it."""
+    refs = {r["ref"] for r in table if isinstance(r.get("ref"), str)}
+    out: list[dict[str, Any]] = []
+    for row in table:
+        near = row.get("related")
+        if not isinstance(near, list):
+            out.append(row)
+            continue
+        kept = [
+            _untitled(n) if isinstance(n, dict) and cast("dict[str, Any]", n).get("ref") in refs else n for n in cast("list[Any]", near)
+        ]
+        out.append({**row, "related": kept})
+    return out
 
 
 def _without_counters(page: dict[str, Any], shown: int) -> dict[str, Any]:
