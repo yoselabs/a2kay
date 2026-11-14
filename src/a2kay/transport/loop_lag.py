@@ -4,8 +4,9 @@ A loop that waits for the GIL, or is blocked in a call, cannot log its own stall
 seen from outside: a task on the loop wakes every ``interval`` and stamps a heartbeat, and a
 watcher thread (never the loop) compares that stamp with the clock. When the heartbeat is late
 by more than ``threshold`` the thread logs one warning: how late, the readiness stage, and the
-innermost frames of every busy Python thread (``sys._current_frames``). One line per stall; when
-the loop wakes again it logs the stall's end. The cost is a task tick every ``interval`` and a
+innermost frames of every busy Python thread (``sys._current_frames``). One line when the stall starts and
+one more every ``REPEAT_EVERY`` seconds while it lasts; when the loop wakes again it logs the stall's end
+with its total. The cost is a task tick every ``interval`` and a
 thread wake every ``interval``: nothing a profile shows.
 
 Limit: the watcher is a Python thread, so it needs the GIL to report. A holder that never releases it
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 DEFAULT_THRESHOLD = 0.5
 #: Seconds between two heartbeats (and two looks of the watcher thread).
 DEFAULT_INTERVAL = 0.1
+#: A stall that goes on is reported again this often, so a long one never leaves the log quiet (a2kay-e8fy).
+REPEAT_EVERY = 30.0
 #: Frames shown per thread, innermost first; threads shown per report.
 FRAMES_PER_THREAD = 3
 MAX_THREADS = 8
@@ -76,15 +79,18 @@ class LoopLagWatchdog:
         stage: Callable[[], str],
         threshold: float = DEFAULT_THRESHOLD,
         interval: float = DEFAULT_INTERVAL,
+        repeat_every: float = REPEAT_EVERY,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._log = logger
         self._stage = stage
         self._threshold = threshold
         self._interval = interval
+        self._repeat_every = repeat_every
         self._clock = clock
         self._beat = clock()
         self._reported = False
+        self._reported_at = 0.0
         self._loop_ident = 0
         self._stop = threading.Event()
 
@@ -119,10 +125,24 @@ class LoopLagWatchdog:
 
     def _watch(self) -> None:
         while not self._stop.wait(self._interval):
-            late = self._clock() - self._beat - self._interval
-            if late >= self._threshold and not self._reported:
-                self._reported = True  # before the log call: the loop's wake-up must see it
-                self._log.warning("loop stalled %.2fs (stage: %s); threads: %s", late, self._stage(), self._threads())
+            self.look()
+
+    def look(self) -> None:
+        """One look of the watcher thread: report a new stall, or repeat the report of one that goes on.
+
+        Public so a test can drive it with a fake clock.
+        """
+        now = self._clock()
+        late = now - self._beat - self._interval
+        if late < self._threshold:
+            return
+        if not self._reported:
+            self._reported = True  # before the log call: the loop's wake-up must see it
+            self._reported_at = now
+            self._log.warning("loop stalled %.2fs (stage: %s); threads: %s", late, self._stage(), self._threads())
+        elif now - self._reported_at >= self._repeat_every:
+            self._reported_at = now
+            self._log.warning("loop still stalled %.2fs (stage: %s); threads: %s", late, self._stage(), self._threads())
 
     def _threads(self) -> str:
         names = {t.ident: t.name for t in threading.enumerate()}
@@ -141,4 +161,4 @@ class LoopLagWatchdog:
         return " | ".join(shown[:MAX_THREADS])
 
 
-__all__ = ["DEFAULT_INTERVAL", "DEFAULT_THRESHOLD", "THRESHOLD_ENV", "LoopLagWatchdog", "lag_threshold"]
+__all__ = ["DEFAULT_INTERVAL", "DEFAULT_THRESHOLD", "REPEAT_EVERY", "THRESHOLD_ENV", "LoopLagWatchdog", "lag_threshold"]

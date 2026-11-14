@@ -128,6 +128,30 @@ def test_an_idle_loop_reports_nothing() -> None:
     assert lines.messages() == []
 
 
+def test_a_stall_lasting_past_thirty_seconds_logs_a_still_stalled_line_every_thirty_seconds_and_a_final_total() -> None:
+    # a2kay-e8fy: an 18-minute stall left one line, so the log looked quiet while the server was dead.
+    now = [0.0]
+    lines = _Lines()
+    logger = logging.getLogger("tests.loop_lag.cadence")
+    logger.addHandler(lines)
+    logger.setLevel(logging.INFO)
+    dog = LoopLagWatchdog(logger, stage=lambda: "ready", threshold=0.5, interval=0.1, clock=lambda: now[0])
+    try:
+        for at in (1.0, 10.0, 29.0, 31.0, 40.0, 60.0, 61.0, 95.0):  # the loop never beats in between
+            now[0] = at
+            dog.look()
+        warnings = [m for _, level, m in lines.records if level == logging.WARNING]
+        assert [m.split(";")[0] for m in warnings] == [
+            "loop stalled 0.90s (stage: ready)",
+            "loop still stalled 30.90s (stage: ready)",
+            "loop still stalled 60.90s (stage: ready)",
+            "loop still stalled 94.90s (stage: ready)",
+        ]  # one line at the threshold, then one per 30 s of stall; none for the looks between
+        assert all("threads:" in m for m in warnings)
+    finally:
+        logger.removeHandler(lines)
+
+
 @pytest.mark.parametrize(
     ("env", "threshold"),
     [({}, DEFAULT_THRESHOLD), ({"A2KAY_LOOP_LAG_THRESHOLD": " "}, DEFAULT_THRESHOLD), ({"A2KAY_LOOP_LAG_THRESHOLD": "1.5"}, 1.5)],
