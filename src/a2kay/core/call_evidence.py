@@ -95,8 +95,9 @@ def _keys(known: Known, rivals: Sequence[Known], scope: Collection[str] | None) 
     return keys
 
 
-def _tier(*, in_title: bool, count: int, turns: int) -> Tier:
-    if in_title or (count >= STRONG_MENTIONS and turns >= STRONG_TURNS):
+def tier(*, in_title: bool, count: int, turns: int, strong_mentions: int = STRONG_MENTIONS, strong_turns: int = STRONG_TURNS) -> Tier:
+    """The tier of a title hit and ``count`` mentions over ``turns`` distinct turns, against the strong bar given."""
+    if in_title or (count >= strong_mentions and turns >= strong_turns):
         return "strong"
     return "weak" if count else "none"
 
@@ -108,11 +109,14 @@ def score(
     turns: Sequence[Turn],
     rivals: Sequence[Known] = (),
     scope: Collection[str] | None = None,
+    strong_mentions: int = STRONG_MENTIONS,
+    strong_turns: int = STRONG_TURNS,
 ) -> Evidence:
     """The evidence for ``known`` in a call.
 
     ``rivals`` are the other people the vault holds (for the first-name rule; ignored for projects and companies);
-    ``scope`` the refs of the people on the call's matched project or company, if there is one."""
+    ``scope`` the refs of the people on the call's matched project or company, if there is one. ``strong_mentions`` and
+    ``strong_turns`` are the bar for ``strong`` by mentions alone (the evals sweep it; the job keeps the default)."""
     keys = _keys(known, rivals, scope)
     title_words = words(event_title or "")
     in_title = any(mentions(title_words, key) for key in keys)
@@ -124,8 +128,14 @@ def score(
         mentions=sum(count for _, count in named),
         segments=len(named),
         first_at=min((at for at, _ in named), default=None),
-        tier=_tier(in_title=in_title, count=sum(count for _, count in named), turns=len(named)),
+        tier=tier(
+            in_title=in_title,
+            count=sum(count for _, count in named),
+            turns=len(named),
+            strong_mentions=strong_mentions,
+            strong_turns=strong_turns,
+        ),
     )
 
 
-__all__ = ["STRONG_MENTIONS", "STRONG_TURNS", "Evidence", "Tier", "Turn", "parse_turns", "score"]
+__all__ = ["STRONG_MENTIONS", "STRONG_TURNS", "Evidence", "Tier", "Turn", "parse_turns", "score", "tier"]

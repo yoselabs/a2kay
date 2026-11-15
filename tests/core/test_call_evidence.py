@@ -106,3 +106,18 @@ def test_a_shared_first_name_in_the_title_does_not() -> None:
 )
 def test_a_transcript_reads_as_turns_with_their_second_and_speaker(text: str, turns: list[Turn]) -> None:
     assert parse_turns(text) == turns
+
+
+@pytest.mark.parametrize(
+    ("strong_mentions", "strong_turns", "tier"),
+    [
+        (3, 2, "weak"),  # the shipped bar: two mentions are not enough
+        (2, 2, "strong"),  # a lower bar makes the same evidence strong
+        (2, 3, "weak"),  # enough mentions, too few turns
+    ],
+)
+def test_the_strong_bar_is_a_parameter(strong_mentions: int, strong_turns: int, tier: str) -> None:
+    got = score(
+        _NORTHWIND, event_title=None, turns=_turns("Northwind", "Northwind"), strong_mentions=strong_mentions, strong_turns=strong_turns
+    )
+    assert got.tier == tier
