@@ -217,3 +217,13 @@ def test_a_related_neighbour_that_is_a_row_of_the_page_is_named_by_its_ref_alone
         {"ref": "project/harbor", "edge": "contained_in", "dir": "out"},
         {"ref": "research/9", "title": "Off the page", "edge": "mention", "dir": "out"},
     ]
+
+
+def test_an_off_page_neighbour_is_titled_where_it_first_appears_and_by_its_ref_after() -> None:
+    """a2kay-ztek: 14 related entries on one page repeated an off-page neighbour's title an earlier row already gave."""
+
+    def row(ref: str) -> dict[str, Any]:
+        return {"ref": ref, "title": ref, "related": [{"ref": "project/off", "title": "Off the page", "edge": "mention", "dir": "out"}]}
+
+    sent = _sent([row("decision/1"), row("decision/2"), row("decision/3")])
+    assert [r["related"][0].get("title") for r in sent] == ["Off the page", None, None]
