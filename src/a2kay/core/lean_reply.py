@@ -51,7 +51,7 @@ def _neighbours_by_ref(table: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """``table`` with a ``related`` neighbour's title left out where that entity is a row of the page (a2kay-ztek).
 
     The reader resolves the ref to the title in ``items``; one project's title repeated under 8 of 10 rows. A neighbour
-    off the page keeps its title: nothing else on the page names it."""
+    off the page is titled where it first appears and named by its ref after, so the page says each title once."""
     refs = {r["ref"] for r in table if isinstance(r.get("ref"), str)}
     out: list[dict[str, Any]] = []
     for row in table:
@@ -59,9 +59,15 @@ def _neighbours_by_ref(table: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not isinstance(near, list):
             out.append(row)
             continue
-        kept = [
-            _untitled(n) if isinstance(n, dict) and cast("dict[str, Any]", n).get("ref") in refs else n for n in cast("list[Any]", near)
-        ]
+        kept: list[Any] = []
+        for n in cast("list[Any]", near):
+            ref = cast("dict[str, Any]", n).get("ref") if isinstance(n, dict) else None
+            if ref in refs:
+                kept.append(_untitled(cast("dict[str, Any]", n)))
+                continue
+            if isinstance(ref, str):
+                refs.add(ref)
+            kept.append(n)
         out.append({**row, "related": kept})
     return out
 
