@@ -22,14 +22,15 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
-from a2kay.core.call_attribution import KINDS, Known, candidates
-from a2kay.core.call_evidence import Evidence, Turn, parse_turns, score
 from a2kay.core.typed_errors import A2KayError
+from a2kay.services.jobs.call_candidates import known_targets, paged, score_call
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
 if TYPE_CHECKING:
+    from a2kay.core.call_attribution import Known
+    from a2kay.core.call_evidence import Evidence
     from a2kay.jobsdk import JobCtx
-    from a2kay.wire.models import EntityRead, EntityRow
+    from a2kay.wire.models import EntityRead
 
 __a2kay_job__ = {
     "name": "attribute-calls",
@@ -43,45 +44,8 @@ ASKER = "attribute-calls"
 YES, NO = "yes", "no"
 #: The conversation field each kind of target is linked in.
 _FIELD = {"project": "projects", "org": "companies", "person": "mentions"}
-_PAGE = 200
 _MAX_OPEN_ASKS = 25
-_SEARCH_CHARS = 500
 _STOP_AFTER_SECONDS = 420
-
-
-def _paged(ctx: JobCtx, **query: Any) -> list[EntityRow]:
-    rows: list[EntityRow] = []
-    cursor: str | None = None
-    while True:
-        page = ctx.graph.query(limit=_PAGE, cursor=cursor, **query)
-        rows.extend(page.items)
-        cursor = page.next_cursor
-        if not cursor:
-            return rows
-
-
-def _known(ctx: JobCtx) -> list[Known]:
-    found: list[Known] = []
-    for kind in KINDS:
-        for row in _paged(ctx, type_=kind, fields=["aliases"]):
-            aliases: Any = (row.fields or {}).get("aliases") or ()
-            found.append(Known(row.ref, row.title or row.ref.split("/", 1)[1], aliases if isinstance(aliases, str) else tuple(aliases)))
-    return found
-
-
-def _turns(ctx: JobCtx, held: EntityRead) -> list[Turn]:
-    transcripts = [a for a in held.meta.attachments if a.role == "transcript"]
-    if not transcripts:
-        return []
-    data = ctx.attachment(ref=held.ref, name=transcripts[-1].name).bytes
-    return parse_turns(data.decode("utf-8", errors="replace")) if data else []
-
-
-def _search(ctx: JobCtx, per_kind: int) -> Any:
-    def search(text: str, kind: str) -> list[str]:
-        return [hit.ref for hit in ctx.search(text[:_SEARCH_CHARS], kinds=[kind], limit=per_kind).items]
-
-    return search
 
 
 def _row(evidence: Evidence, *, method: str, status: str, run: str) -> dict[str, Any]:
@@ -107,7 +71,7 @@ def _linked(held: EntityRead) -> set[str]:
 
 
 def _my_asks(ctx: JobCtx) -> list[EntityRead]:
-    return [ctx.read(ref=row.ref) for row in _paged(ctx, type_="ask", where={"asked_by": ASKER})]
+    return [ctx.read(ref=row.ref) for row in paged(ctx, type_="ask", where={"asked_by": ASKER})]
 
 
 def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
@@ -150,15 +114,9 @@ def _ask(ctx: JobCtx, held: EntityRead, evidence: Evidence, title: str) -> None:
 def _attribute(ctx: JobCtx, ref: str, known: list[Known], run: str, room: int) -> tuple[str, dict[str, int]]:
     """One call's outcome (``attributed`` or ``deferred``) and its counts of links written and asks filed."""
     held = ctx.read(ref=ref, section="*")
-    turns = _turns(ctx, held)
-    event_title = held.fields.get("event_title")
-    opening = " ".join(turn.text for turn in turns)
     titles = {k.ref: k.title for k in known}
-    people = [k for k in known if k.ref.startswith("person/")]
-    by_ref = {k.ref: k for k in known}
     skip = _linked(held) | {r["target"] for r in _rows(held)}
-    found = [c for c in candidates(event_title=event_title, opening=opening, known=known, search=_search(ctx, 5)) if c.ref not in skip]
-    scored = [score(by_ref[c.ref], event_title=event_title, turns=turns, rivals=people) for c in found if c.ref in by_ref]
+    scored = score_call(ctx, held, known, skip)
     strong = [e for e in scored if e.tier == "strong"]
     weak = [e for e in scored if e.tier == "weak"]
     if len(weak) > room:
@@ -185,8 +143,8 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     asks = _my_asks(ctx)
     answered = _apply_answers(ctx, asks)
     open_asks = sum(not a.fields.get("answer") for a in asks)
-    refs = [row.ref for row in _paged(ctx, type_="conversation", where={"attribution": "pending", "medium": "call"}, order="when")]
-    known: list[Known] = _known(ctx) if refs else []
+    refs = [row.ref for row in paged(ctx, type_="conversation", where={"attribution": "pending", "medium": "call"}, order="when")]
+    known: list[Known] = known_targets(ctx) if refs else []
     prior = failure_asks(ctx, ASKER)
     totals = {"attributed": 0, "linked": 0, "asked": 0, "deferred": 0, "failed": 0}
     for ref in refs:
