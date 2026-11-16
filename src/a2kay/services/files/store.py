@@ -346,8 +346,10 @@ class VaultEntityStore:
 
         if dry_run:
             # Every check the write makes, none of its effects: the precondition, then the merged document validated.
+            # A fresh read, as the write merges into: the probe above patched `current` in place, so merging into it
+            # would hold the stored copy equal to the patched one and hide every rule on what the write adds (a2kay-ba8o.72).
             self._check_precondition(ref, path, if_version, force=force)
-            merge(current)
+            merge(frontmatter_io.read(path))
             return SaveOutcome(entity=self._entity(ref, path, current), changed=True, warnings=warnings)
         try:
             version.write_with_precondition(path, merge=merge, if_version=if_version, force=force)
