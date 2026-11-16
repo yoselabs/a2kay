@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.services.retrieval import _blind_guesses, _day_if_midnight, _miss_note, _restates
+from a2kay.services.retrieval import PASSAGE_CHARS, _blind_guesses, _day_if_midnight, _miss_note, _passage_width, _restates
 from a2kay.wire.models import EntityRow
 
 
@@ -78,3 +78,12 @@ _LONG = "Rockrider Race MIPS helmets, gloves, padded shorts, bottle cages, a sad
 )
 def test_a_passage_that_says_nothing_the_title_does_not_is_no_passage(title: str | None, passage: str, same: bool) -> None:
     assert _restates(title, passage) is same
+
+
+@pytest.mark.parametrize(
+    ("tier", "width"), [("text", PASSAGE_CHARS), ("partial", PASSAGE_CHARS), ("name", PASSAGE_CHARS), ("related", 100)]
+)
+def test_a_related_row_gets_a_shorter_passage_than_a_match(tier: str, width: int) -> None:
+    """a2kay-ztek: a related passage is the chunk nearest the question, with no match to keep, so it is the cheaper window."""
+    assert _passage_width(tier) == width
+    assert PASSAGE_CHARS == 120
