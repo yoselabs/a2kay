@@ -1128,7 +1128,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         lines: str | None = None,
         bound: Literal["wire", "store"] = "wire",
     ) -> AttachmentResult:
-        """Get an entity's attachment: its bytes (up to 1 MiB), with `format` "link" its name, type and size, or with
+        """Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` "link" its name, type and size, or with
         `format` "text" a text file, or a PDF, deck or page as its Markdown projection: `lines` "A-B" ("A" reads to the
         end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks
         one; without it, the only one.
