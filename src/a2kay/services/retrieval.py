@@ -101,7 +101,9 @@ _HEADS_KEPT = 256
 #: The `text` rows a question's own-order leg reads (qmd caps its every-word list alike).
 _TEXT_LEG = 20
 #: Longest passage text a row shows: the words around the match, not the section.
-PASSAGE_CHARS = 160
+PASSAGE_CHARS = 120
+#: A ``related`` row's passage: the chunk nearest the question, with no match to keep, so the cheaper window (a2kay-ztek).
+_RELATED_PASSAGE_CHARS = 100
 #: The rows of a page that name their linked entities: the top of the page, where an agent
 #: reads on; further down, the links cost a quarter of the page and are one ``find`` away.
 NEIGHBOUR_ROWS = 10
@@ -775,7 +777,7 @@ class Retrieval:
             for cid in ev.cids:
                 # A second passage only when it opens another section: two windows of one
                 # section are one `read` away, and doubled the page (find-fuzzy-tier D7).
-                found = tiered.passage(store, cid, patterns, width=PASSAGE_CHARS)
+                found = tiered.passage(store, cid, patterns, width=_passage_width(ev.tier))
                 if found is None or not found[1] or _restates(node.title, found[1]):
                     continue
                 # A wikilink to a withheld entity shows its ref only, here as in a read (D9).
@@ -1381,11 +1383,15 @@ def _named_row(ref: str, title: str) -> EntityRow:
 _LIST_MARK = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[[ xX]\]\s+)?#*\s*")
 
 
+def _passage_width(tier: str) -> int:
+    return _RELATED_PASSAGE_CHARS if tier == "related" else PASSAGE_CHARS
+
+
 def _restates(title: str | None, passage: str) -> bool:
-    """Whether ``passage`` says nothing the title does not: its words, once a list marker, an ellipsis, case and spacing are set
-    aside, are a run of the title's. A passage is a window on the text centred on the hit, so it may begin or end inside a
-    word (``er gloves``): the cut first or last word is set aside too, when that leaves most of the passage. A hit in the title
-    adds no passage (a2kay-6cwt readability run 3)."""
+    """Whether ``passage`` says nothing the title does not: its words, once a list marker, an ellipsis, case and spacing are
+    set aside, are a run of the title's. A passage is a window that starts a quarter of its width before the hit, so it may
+    begin or end inside a word (``er gloves``): the cut first or last word is set aside too, when that leaves most of the
+    passage. A hit in the title adds no passage (a2kay-6cwt readability run 3)."""
     if not title:
         return False
     flat = [" ".join(_LIST_MARK.sub("", s).replace("…", " ").replace("...", " ").casefold().split()) for s in (title, passage)]
