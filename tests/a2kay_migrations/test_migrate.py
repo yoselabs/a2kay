@@ -226,3 +226,22 @@ def test_a_dry_run_shows_the_diff_of_each_file_it_would_change_when_asked(tmp_pa
     assert any(s.strip() == "-None." for s in shown)
     assert any(s.strip() == "+_(none)_" for s in shown)
     assert note.read_text(encoding="utf-8").endswith("None.\n")
+
+
+def test_a_note_a_live_server_writes_while_a_dry_run_works_is_not_called_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # a2kay-usu5: the plan diffed the vault as it stood after the copy against the trial,
+    # so every file the server wrote in between read as removed.
+    from a2kay_migrations import migrate as migrate_module  # noqa: PLC0415 — the seam is this module's own step runner
+
+    layout, _ = _init(tmp_path)
+    real_steps = migrate_module.migrate_vault
+
+    def steps_while_the_server_writes(trial: VaultLayout, *args: object, **kwargs: object) -> object:
+        (layout.vault_root / "Conversations").mkdir(exist_ok=True)
+        (layout.vault_root / "Conversations/arrived-meanwhile.md").write_text("---\ntype: conversation\ntitle: B\n---\n", encoding="utf-8")
+        return real_steps(trial, *args, **kwargs)  # pyrefly: ignore[bad-argument-type]
+
+    monkeypatch.setattr(migrate_module, "migrate_vault", steps_while_the_server_writes)
+    said: list[str] = []
+    plan_migration(layout, said.append)
+    assert not any("arrived-meanwhile" in s for s in said)
