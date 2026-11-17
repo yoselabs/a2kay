@@ -13,8 +13,11 @@ One rule for the whole port, the one the MCP app already uses (fastmcp's
 - ``Origin``, when a browser sends one, must be the request's own origin or loopback to
   loopback; else 403.
 - ``Sec-Fetch-Site: cross-site`` is refused, 403: a page on another site cannot even make the
-  call it cannot read the reply of. A link from another site to the UI is refused too; the
-  owner reaches it from the address bar, a bookmark or the menu bar (``none``).
+  call it cannot read the reply of. One exception (a2kay-es7d): a click on a link to an entity's web
+  link (``/e/<kind>/<id>``) or to the page (``/``, ``/ui``, ``/ui/``) from another site, such as claude.ai
+  on the web or a phone, is a top-level ``GET`` navigation (``Sec-Fetch-Mode: navigate``); it reads
+  nothing across sites and gets only the redirect and the static page. The API, the MCP endpoint and
+  the page's own files stay refused, and the Host rule above still holds for it.
 
 A caller that is not a browser sends whatever headers it likes, so this stops pages, not
 programs: who may reach the port at all is the bind and the network in front of it.
@@ -43,13 +46,24 @@ class BrowserGuard:
         self._hosts = HostOriginGuardMiddleware(app, allowed_hosts=list(allowed_hosts), mode="strict")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and _cross_site(scope):
+        if scope["type"] == "http" and _cross_site(scope) and not _link_click(scope):
             body = b"Forbidden cross-site request"
             headers = [(b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(body)).encode())]
             await send({"type": "http.response.start", "status": 403, "headers": headers})
             await send({"type": "http.response.body", "body": body})
             return
         await self._hosts(scope, receive, send)
+
+
+#: What a click from another site may open: the page, and an entity's web link.
+_CLICKABLE = frozenset({"/", "/ui", "/ui/"})
+
+
+def _link_click(scope: Scope) -> bool:
+    """A top-level ``GET``/``HEAD`` navigation to the page or to ``/e/...``: what a link click sends, never a script's fetch."""
+    path: str = scope.get("path", "")
+    mode = next((value.strip().lower() for name, value in scope.get("headers", ()) if name.lower() == b"sec-fetch-mode"), b"")
+    return scope.get("method") in {"GET", "HEAD"} and mode == b"navigate" and (path in _CLICKABLE or path.startswith("/e/"))
 
 
 def _cross_site(scope: Scope) -> bool:

@@ -927,6 +927,11 @@ existing verbs. Read-only in v1: browse and search, the unfiled action items of 
 and a problems dashboard (vault health, pipeline state, data quality, server state). Obsidian can read the same folder
 but is never bundled, and an id-canonical link does not resolve there. ADR 0078.
 
+A **web link** is an entity's address in the web UI, `<base>/e/<kind>/<id>`; the server redirects it to the entity's page.
+The base is how the caller reached the server (`Host`, `X-Forwarded-Proto`, `X-Forwarded-Prefix`), stated once in `intro`;
+an agent writes `[ref](<base>/e/ref)` for what it cites. Not a *link* (a link field's value) and not a *wikilink*.
+ADR 0089.
+
 ---
 
 ## Contexts

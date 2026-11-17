@@ -1,6 +1,7 @@
 """The owner web UI's files: a small static bundle served beside the API (ADR 0078).
 
-``GET /ui/`` is the page, ``GET /ui/<file>`` its script and style. The bundle holds no vault data,
+``GET /ui/`` is the page, ``GET /ui/<file>`` its script and style. ``GET /e/<kind>/<id>`` is an entity's
+web link: it redirects to that entity in the page (a2kay-es7d). The bundle holds no vault data,
 only the code that asks for it; every read it makes goes to ``/api/<verb>``
 (:mod:`a2kay.transport.owner_api`). Neither takes a token (ADR 0078): both sit behind
 :class:`~a2kay.transport.browser_guard.BrowserGuard`, which refuses a page from elsewhere.
@@ -12,6 +13,10 @@ Only the file kinds in :data:`TYPES` are served, and only from directly under ``
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.uri import EntityURI
+from a2kay.core.web_base import forwarded_prefix
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, MutableMapping
@@ -25,6 +30,8 @@ if TYPE_CHECKING:
 
 #: Where the UI lives on the server's port.
 UI_PREFIX = "/ui/"
+#: Where an entity's web link lives: ``/e/<kind>/<id>``.
+LINK_PREFIX = "/e/"
 #: The file kinds the bundle holds, by suffix.
 TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -50,6 +57,8 @@ class UiStatic:
         path: str = scope["path"]
         if path in {"/", "/ui"}:
             await _send(send, 307, b"", [(b"location", UI_PREFIX.encode())])
+        elif path.startswith(LINK_PREFIX):
+            await _link(scope, send)
         elif not path.startswith(UI_PREFIX):
             await self._app(scope, receive, send)
         elif scope["method"] not in {"GET", "HEAD"}:
@@ -66,6 +75,22 @@ class UiStatic:
         await _send(send, 200, file.read_bytes(), [(b"content-type", kind.encode())], head=head)
 
 
+async def _link(scope: Scope, send: Send) -> None:
+    """Redirect ``/e/<kind>/<id>`` to the entity in the page, under the proxy's prefix; a path no entity has is a 404."""
+    if scope["method"] not in {"GET", "HEAD"}:
+        await _send(send, 405, b"", [(b"allow", b"GET, HEAD")])
+        return
+    path: str = scope["path"]
+    kind, _, id_ = path.removeprefix(LINK_PREFIX).partition("/")
+    try:
+        ref = EntityURI(type=kind, id=id_).anchor
+    except InvalidArgumentError:
+        await _send(send, 404, b"not found", [(b"content-type", b"text/plain")])
+        return
+    headers = {name.decode("latin-1").lower(): value.decode("latin-1") for name, value in scope.get("headers", ())}
+    await _send(send, 307, b"", [(b"location", f"{forwarded_prefix(headers)}{UI_PREFIX}#/e/{ref}".encode())])
+
+
 async def _send(send: Send, status: int, body: bytes, headers: list[tuple[bytes, bytes]], *, head: bool = False) -> None:
     headers = [
         *headers,
@@ -78,4 +103,4 @@ async def _send(send: Send, status: int, body: bytes, headers: list[tuple[bytes,
     await send({"type": "http.response.body", "body": b"" if head else body})
 
 
-__all__ = ["TYPES", "UI_PREFIX", "UiStatic"]
+__all__ = ["LINK_PREFIX", "TYPES", "UI_PREFIX", "UiStatic"]

@@ -380,3 +380,27 @@ Feature: File many entities in one call
     Then the result field "results.2.code" is "validation_failed"
     And the result field "results.0.ref" is "source/quay-survey"
     And the result field "results.1.validate_only" is not set
+
+  @bug:a2kay-es7d.5
+  Scenario Outline: An id outside letters, digits, dot, underscore and hyphen is refused wherever an id is given
+    # A web link (`<base>/e/<kind>/<id>`) is built from the ref with no escaping, so no verb may admit an id that needs one.
+    When the agent calls "create" with:
+      """
+      {"type": "person", "title": "Max Rowe", "id": "<id>"}
+      """
+    Then the call is refused with "invalid_argument"
+    When the agent calls "create" with:
+      """
+      {"type": "person", "items": [{"title": "Max Rowe", "id": "<id>"}]}
+      """
+    Then the result field "results.0.ref" is not set
+    And the result field "results.0.code" is "invalid_argument"
+    And "person/<id>" does not exist
+
+    Examples:
+      | id         |
+      | max rowe   |
+      | max#rowe   |
+      | max/rowe   |
+      | max(1)     |
+      | Zoë        |

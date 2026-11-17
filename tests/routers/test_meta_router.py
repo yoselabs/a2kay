@@ -60,6 +60,26 @@ def test_default_intro_is_a_bounded_plugin_directory(tmp_path: Path) -> None:
     assert out.build and out.next
 
 
+@pytest.mark.parametrize(
+    ("base", "line"),
+    [
+        ("http://localhost:7842", "[ref](http://localhost:7842/e/{ref})"),
+        ("https://kay.example.com/kay", "[ref](https://kay.example.com/kay/e/{ref})"),
+        (None, None),  # stdio, a job, a CLI call: no web UI to link to, so no line to invent
+    ],
+)
+def test_the_overview_states_the_web_link_pattern_the_caller_can_reach(tmp_path: Path, base: str | None, line: str | None) -> None:
+    meta, *_ = _setup(tmp_path)
+    with entered(Call(principal="mcp:claude", web_base=base)):
+        out = run(meta.intro())
+    assert out.next is not None
+    if line is None:
+        assert "/e/" not in out.next
+    else:
+        assert line in out.next
+    assert set(out.model_dump(exclude_none=True)) <= {"catalog", "next", "asks", "build"}  # no new wire field
+
+
 @pytest.mark.parametrize("view", ["user", "stats", "constitution", "skills", "asks", "copilot"])
 def test_focused_views_do_not_expand_unrelated_sections(
     tmp_path: Path, view: Literal["user", "stats", "constitution", "skills", "asks", "copilot"]

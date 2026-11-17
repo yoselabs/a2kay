@@ -97,6 +97,9 @@ class MetaRouter(verb.Router):
                 result.next = (
                     'Find/read directly. intro(view="asks") lists questions; other views: stats, user, skills, constitution, copilot.'
                 )
+                # Where the owner opens an entity in the web UI, as this caller reached the server (a2kay-es7d).
+                if (call := current_call()) is not None and call.web_base is not None:
+                    result.next += f" Cite an entity as [ref]({call.web_base}/e/{{ref}})."
                 result.build = build_identity()
             return result
         return DiscoveryViews(self._layout, self._ontology, self._graph).page(
