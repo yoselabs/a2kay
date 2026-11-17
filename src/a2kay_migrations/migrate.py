@@ -319,6 +319,8 @@ def plan_migration(
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / "vault"
         shutil.copytree(layout.vault_root, copy, ignore=_not_a_note_or_kind_file)
+        # "Before" is the copy as made, not the live vault later: a file the server writes while the steps run is no removal (a2kay-usu5).
+        before = _snapshot(copy)
         trial = type(layout).resolve(layout.instance, copy, layout.config_root)
         rename_legacy_marker(trial)
 
@@ -327,7 +329,7 @@ def plan_migration(
             say(sentence)
 
         open_questions = migrate_vault(trial, hear, refresh_ontology=refresh_ontology, answers=answers)
-        before, after = _snapshot(layout.vault_root), _snapshot(copy)
+        after = _snapshot(copy)
     moves = [(rel, f"would remove {rel}") for rel in before.keys() - after.keys()]
     moves += [(rel, f"would write {rel}") for rel in after.keys() - before.keys()]
     moves += [(rel, f"would change {rel}") for rel in before.keys() & after.keys() if before[rel] != after[rel]]
