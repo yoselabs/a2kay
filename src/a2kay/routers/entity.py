@@ -98,6 +98,7 @@ from a2kay.services.files.body_file import read_body_file
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
+from a2kay.services.new_entity_hints import new_entity_warnings
 from a2kay.services.novelty import candidates as near_matches
 from a2kay.services.validation import Finding, ValidationResult, ValidationService, basis_findings
 from a2kay.wire.models import (
@@ -451,6 +452,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 *self._same_body(entity, visibility),
                 *near.notes,
                 *twin_warnings(entity, self._graph, visibility=visibility),
+                *new_entity_warnings(entity, args.fields, body, self._graph, self._retrieval, visibility=visibility),
             ],
             unresolved_mentions=mentions_left,
             candidates=near.full or None if candidates else None,
