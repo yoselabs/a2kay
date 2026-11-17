@@ -209,7 +209,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         ref: str,
         section: str | None = None,
         aspect: str | None = None,
-        digest: bool = False,
+        outline: bool = False,
         sensitive: Sensitive | None = None,
         refs: None = None,
     ) -> EntityRead: ...
@@ -221,7 +221,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         ref: str | None = None,
         section: str | None = None,
         aspect: str | None = None,
-        digest: bool = False,
+        outline: bool = False,
         sensitive: Sensitive | None = None,
     ) -> ReadBatchResult: ...
     @verb.read()
@@ -232,7 +232,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         ref: str | None = None,
         section: str | None = None,
         aspect: str | None = None,
-        digest: bool = False,
+        outline: bool = False,
         sensitive: Sensitive | None = None,
         refs: list[str | dict[str, Any]] | None = None,
     ) -> EntityRead | ReadBatchResult:
@@ -242,22 +242,22 @@ class EntityRouter(EntityHelpers, verb.Router):
         opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
         that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
         alone; "*"
-        has every one. `digest=true` returns the body's sha256, lines, chars and outline, not the body. A part read has a
+        has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
         `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
-        `refs` (up to 20 refs or {ref, section, aspect, digest, sensitive}): one result per ref, in order, a bad or
+        `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
         withheld one refusing itself; keys beside it default every ref, an item's own win.
         """
         if refs is not None:
             # An empty value is no default (one notion of absence, once, here); the options default every ref.
-            sent = {"ref": ref, "section": section, "aspect": aspect, "digest": digest or None, "sensitive": sensitive}
+            sent = {"ref": ref, "section": section, "aspect": aspect, "outline": outline or None, "sensitive": sensitive}
             return await self._read_each(refs, {k: v for k, v in sent.items() if not is_empty(v)})
         if ref is None:
             msg = "invalid_argument: read takes a `ref`, or `refs`"
             raise InvalidArgumentError(msg, details={"argument": "ref"})
-        if digest and (section is not None or aspect is not None):
-            msg = "invalid_argument: a digest describes the whole body; read a section or an aspect without it"
+        if outline and (section is not None or aspect is not None):
+            msg = "invalid_argument: an outline describes the whole body; read a section or an aspect without it"
             raise InvalidArgumentError(
-                msg, details={"argument": "digest", "reason": "with_section" if section is not None else "with_aspect"}
+                msg, details={"argument": "outline", "reason": "with_section" if section is not None else "with_aspect"}
             )
         visibility = await visibility_for(sensitive)
         address = self._address(ref, visibility)
@@ -272,7 +272,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             section=section,
             aspect=aspect,
             installed=self._ontology.installed_plugins(),
-            digest=digest,
+            outline=outline,
             visibility=visibility,
         )
         # The entity's own level, and the level of each sensitive field the read showed.

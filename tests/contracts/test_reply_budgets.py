@@ -37,7 +37,7 @@ CEILINGS: dict[str, int] = {
     "find_text_ten_rows_full": 3000,
     "find_type_twelve_rows_compact": 1000,
     "read_decision_plain": 700,
-    "read_long_doc_digest": 500,
+    "read_long_doc_outline": 500,
     "intro_default": 900,
     "intro_decision_write": 4100,
     "read_batch_four_refusals": 700,
@@ -51,7 +51,7 @@ BEFORE_A2KAY_6CWT: dict[str, tuple[int, int]] = {
     "find_text_ten_rows_full": (10856, 5428),
     "find_type_twelve_rows_compact": (2382, 1191),
     "read_decision_plain": (1380, 690),
-    "read_long_doc_digest": (1446, 723),
+    "read_long_doc_outline": (1446, 723),
     "intro_default": (1586, 793),
     "intro_decision_write": (7730, 3865),
     "read_batch_four_refusals": (1970, 985),
@@ -117,10 +117,10 @@ def measure(tmp_path: Path) -> dict[str, tuple[int, int]]:
             await call("find", {"text": "harbor tide tables decision", "limit": 10}, "find_text_ten_rows_full")
             await call("find", {"type": "decision", "limit": 12, "rows": "compact"}, "find_type_twelve_rows_compact")
             await call("read", {"ref": first}, "read_decision_plain")
-            await call("read", {"ref": project, "digest": True}, "read_long_doc_digest")
+            await call("read", {"ref": project, "outline": True}, "read_long_doc_outline")
             await call("intro", {}, "intro_default")
             await call("intro", {"kinds": ["decision"], "purpose": "write"}, "intro_decision_write")
-            bad = [{"ref": first, "options": {"digest": True}} for _ in range(4)]
+            bad = [{"ref": first, "options": {"outline": True}} for _ in range(4)]
             await call("read", {"refs": bad}, "read_batch_four_refusals")
         return sizes
 

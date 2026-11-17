@@ -29,10 +29,10 @@ REPLY_BYTES = 200_000
 
 
 #: What an item takes, said where a nested `options` is refused (ADR 0074: flat, beside the ref).
-ITEM_KEYS_HINT = "an item is flat: {ref, section, aspect, digest, sensitive}, not {ref, options: {...}}"
+ITEM_KEYS_HINT = "an item is flat: {ref, section, aspect, outline, sensitive}, not {ref, options: {...}}"
 #: What to do instead of a `fields` on a read, which has none (only `find` does; a2kay-ba8o.51).
 TRIM_ADVICE = (
-    "; read has no `fields`: trim with digest=true (outline, no body), section=<id> (one part) or aspect=<name> "
+    "; read has no `fields`: trim with outline=true (outline, no body), section=<id> (one part) or aspect=<name> "
     "(a plugin's fields alone); to change part of a body, update takes `edits`"
 )
 
@@ -45,7 +45,7 @@ class _ReadItem(BaseModel):
     ref: str | None = None
     section: str | None = None
     aspect: str | None = None
-    digest: bool = False
+    outline: bool = False
     sensitive: Sensitive | None = None
 
 

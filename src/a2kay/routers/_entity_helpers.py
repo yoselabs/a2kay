@@ -67,7 +67,7 @@ def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None
 def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads, visibility: Visibility) -> dict[str, Any]:
     """The current entity as a ``version_conflict`` carries it: the read's shape without its body, which
     is never in an error (a2kay-ba8o.25), and the body's ``body_sha256`` instead. The caller re-applies its
-    field edits to the fields shown, and re-reads the body with ``read(digest)`` or a section. Only what the
+    field edits to the fields shown, and re-reads the body with ``read(outline)`` or a section. Only what the
     caller may see (entity-sensitivity): an error payload is a response too."""
     view = current_view(entity, schema, graph, visibility=visibility)
     body = view.pop("body", None)
@@ -77,7 +77,7 @@ def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphRead
 
 def _name_a_cut_token(exc: VersionConflictError) -> None:
     """A ``version`` that is a ``~part`` token with its suffix cut off is stale like any other, but the reason is
-    worth saying: read(digest) hands out the token whole, and only the whole token stands for the version."""
+    worth saying: read(outline) hands out the token whole, and only the whole token stands for the version."""
     current = exc.details.get("current")
     version = current.get("meta", {}).get("version") if isinstance(current, dict) else None
     expected = exc.details.get("expected")

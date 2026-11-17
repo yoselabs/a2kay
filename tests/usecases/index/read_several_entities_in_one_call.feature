@@ -58,21 +58,22 @@ Feature: Read several entities in one call
     And the result field "results.2.body" contains "Tide tables are wrong."
     And the result field "results.0.fields" is not set
 
-  Scenario: A digest beside refs digests each, and one ref can ask for its whole body
+  Scenario: An outline beside refs outlines each, and one ref can ask for its whole body
     When the agent calls "read" with:
       """
-      {"digest": true, "refs": ["project/7", {"ref": "project/9", "digest": false}]}
+      {"outline": true, "refs": ["project/7", {"ref": "project/9", "outline": false}]}
       """
-    Then the result field "results.0.digest.lines" is "5"
+    Then the result field "results.0.size.lines" is "5"
     And the result field "results.0.outline.*.id" is "plan, risks"
     And the result field "results.0.body" is not set
-    And the result field "results.1.digest" is not set
+    And the result field "results.1.size" is not set
+    And the result field "results.1.outline" is not set
     And the result field "results.1.body" contains "Fix the budget"
 
   Scenario: A read showing a part carries the part version, a whole read does not
     When the agent calls "read" with:
       """
-      {"refs": [{"ref": "project/7", "section": "plan"}, {"ref": "project/7", "digest": true}, "project/9"]}
+      {"refs": [{"ref": "project/7", "section": "plan"}, {"ref": "project/7", "outline": true}, "project/9"]}
       """
     Then the result field "results.0.meta.version" ends with "~part"
     And the result field "results.1.meta.version" ends with "~part"
@@ -91,14 +92,14 @@ Feature: Read several entities in one call
   Scenario: A bad ref refuses only itself, with the details a single read's refusal carries
     When the agent calls "read" with:
       """
-      {"refs": ["project/7", "project/404", {"ref": "project/7", "section": "Costs"}, {"ref": "project/7", "digest": true, "section": "plan"}, {"ref": "project/7", "colour": "red"}, {"ref": "project/7", "attach": "/etc/hosts"}, {"section": "plan"}, "", "project/9"]}
+      {"refs": ["project/7", "project/404", {"ref": "project/7", "section": "Costs"}, {"ref": "project/7", "outline": true, "section": "plan"}, {"ref": "project/7", "colour": "red"}, {"ref": "project/7", "attach": "/etc/hosts"}, {"section": "plan"}, "", "project/9"]}
       """
     Then the result field "results.0.ref" is "project/7"
     And the result field "results.1.code" is "not_found"
     And the result field "results.2.code" is "unknown_section"
     And the result field "results.2.details.allowed" is "plan, risks"
     And the result field "results.3.code" is "invalid_argument"
-    And the result field "results.3.details.argument" is "refs[3].digest"
+    And the result field "results.3.details.argument" is "refs[3].outline"
     And the result field "results.4.code" is "invalid_argument"
     And the result field "results.4.message" contains "refs[4]"
     And the result field "results.5.code" is "invalid_argument"
@@ -112,13 +113,13 @@ Feature: Read several entities in one call
   Scenario: An item takes its options flat, beside its ref; nested under `options` it is refused with the keys that work
     When the agent calls "read" with:
       """
-      {"refs": [{"ref": "project/7", "digest": true}, {"ref": "project/7", "options": {"digest": true}}, {"ref": "project/9", "section": "plan"}]}
+      {"refs": [{"ref": "project/7", "outline": true}, {"ref": "project/7", "options": {"outline": true}},{"ref": "project/9", "section": "plan"}]}
       """
     Then the result field "results.0.ref" is "project/7"
     And the result field "results.0.body" is not set
     And the result field "results.1.code" is "invalid_argument"
     And the result field "results.1.message" contains "refs[1].options"
-    And the result field "results.1.hint" contains "section, aspect, digest, sensitive"
+    And the result field "results.1.hint" contains "section, aspect, outline, sensitive"
     And the result field "results.2.ref" is "project/9"
 
   @bug:a2kay-ba8o.51
@@ -128,15 +129,15 @@ Feature: Read several entities in one call
       {"refs": ["project/7"], "fields": ["title"]}
       """
     Then the call is refused with "unknown_argument"
-    And the refusal field "message" contains "it takes ref, section, aspect, digest, sensitive, refs"
-    And the refusal field "hint" contains "digest=true"
+    And the refusal field "message" contains "it takes ref, section, aspect, outline, sensitive, refs"
+    And the refusal field "hint" contains "outline=true"
     And the refusal field "hint" contains "update takes `edits`"
     When the agent calls "read" with:
       """
       {"ref": "project/7", "fields": ["title"]}
       """
     Then the call is refused with "unknown_argument"
-    And the refusal field "message" contains "it takes ref, section, aspect, digest, sensitive, refs"
+    And the refusal field "message" contains "it takes ref, section, aspect, outline, sensitive, refs"
     And the refusal field "hint" contains "section=<id>"
     When the agent calls "read" with:
       """
@@ -144,7 +145,7 @@ Feature: Read several entities in one call
       """
     Then the result field "results.0.code" is "invalid_argument"
     And the result field "results.0.message" contains "refs[0].fields"
-    And the result field "results.0.hint" contains "an item takes: ref, section, aspect, digest, sensitive"
+    And the result field "results.0.hint" contains "an item takes: ref, section, aspect, outline, sensitive"
     And the result field "results.0.hint" contains "aspect=<name>"
     And the result field "results.1.ref" is "project/9"
 
@@ -177,7 +178,7 @@ Feature: Read several entities in one call
   Scenario: An empty value beside refs is no default
     When the agent calls "read" with:
       """
-      {"ref": "", "section": "", "aspect": "", "digest": false, "sensitive": null, "refs": ["project/7", "project/9"]}
+      {"ref": "", "section": "", "aspect": "", "outline": false, "sensitive": null, "refs": ["project/7", "project/9"]}
       """
     Then the result field "results.*.ref" is "project/7, project/9"
     And the result field "results.0.body" contains "Tide tables are wrong."

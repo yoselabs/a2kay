@@ -81,7 +81,7 @@ _TOOL_ARGUMENTS: dict[str, tuple[str, ...]] = {}
 #: What to do instead of an argument a tool lacks but another has: a `fields` on a `read`, which only `find` takes.
 _INSTEAD: dict[tuple[str, str], str] = {
     ("read", "fields"): (
-        "trim a read with digest=true (outline, no body), section=<id> (one part) or aspect=<name> (a plugin's fields alone); "
+        "trim a read with outline=true (outline, no body), section=<id> (one part) or aspect=<name> (a plugin's fields alone); "
         "to change part of a body, update takes `edits`"
     ),
 }

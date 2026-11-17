@@ -121,10 +121,10 @@ class JobContext:
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
     @overload
-    def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, digest: bool = False) -> EntityRead: ...
+    def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, outline: bool = False) -> EntityRead: ...
     @overload
     def read(
-        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, digest: bool = False
+        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, outline: bool = False
     ) -> ReadBatchResult: ...
     def read(
         self,
@@ -133,10 +133,10 @@ class JobContext:
         refs: list[str | dict[str, Any]] | None = None,
         section: str | None = None,
         aspect: str | None = None,
-        digest: bool = False,
+        outline: bool = False,
     ) -> EntityRead | ReadBatchResult:
         """One entity, or with ``refs`` a :class:`ReadBatchResult` (a job reads ``.results``)."""
-        sent = _read_args(ref, refs, section, aspect, digest=digest)
+        sent = _read_args(ref, refs, section, aspect, outline=outline)
         return _run(cast("Awaitable[EntityRead | ReadBatchResult]", self._entity.read(**sent)), self._job)
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
@@ -239,14 +239,14 @@ _BATCH_MODELS: dict[str, Any] = {
 
 
 def _read_args(
-    ref: str | None, refs: list[str | dict[str, Any]] | None, section: str | None, aspect: str | None, *, digest: bool
+    ref: str | None, refs: list[str | dict[str, Any]] | None, section: str | None, aspect: str | None, *, outline: bool
 ) -> dict[str, Any]:
     """What a ctx ``read`` sends the verb, the same in both backends: the one ref or the refs, and the options said."""
     sent: dict[str, Any] = {"ref": ref, "section": section} if refs is None else {"refs": refs, "section": section}
     if aspect is not None:
         sent["aspect"] = aspect
-    if digest:
-        sent["digest"] = True
+    if outline:
+        sent["outline"] = True
     return sent
 
 
@@ -317,10 +317,10 @@ class LoopbackCtx:
     # --- entity surface (same signatures as JobContext) ---------------------
 
     @overload
-    def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, digest: bool = False) -> EntityRead: ...
+    def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, outline: bool = False) -> EntityRead: ...
     @overload
     def read(
-        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, digest: bool = False
+        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, outline: bool = False
     ) -> ReadBatchResult: ...
     def read(
         self,
@@ -329,9 +329,9 @@ class LoopbackCtx:
         refs: list[str | dict[str, Any]] | None = None,
         section: str | None = None,
         aspect: str | None = None,
-        digest: bool = False,
+        outline: bool = False,
     ) -> EntityRead | ReadBatchResult:
-        return cast("EntityRead | ReadBatchResult", self._call("entity_read", **_read_args(ref, refs, section, aspect, digest=digest)))
+        return cast("EntityRead | ReadBatchResult", self._call("entity_read", **_read_args(ref, refs, section, aspect, outline=outline)))
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)

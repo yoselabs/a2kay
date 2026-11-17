@@ -890,7 +890,7 @@ verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph que
 ### compact modes
 The lean forms of the three discovery reads, for an agent that needs only to know what is there
 (ADR 0057): `find(rows="compact")` rows are `ref`, `title` and `status` (and the `fields` asked for);
-`read(ref, digest=true)` describes the body (`digest`: `sha256` of its UTF-8, `lines`, `chars`) and
+`read(ref, outline=true)` describes the body (`size`: `lines`, `chars`) and
 outlines it instead of sending it, with a `~part` version. `intro(kinds=[…])` returns several kinds as
 `kinds`, even for a singleton: identical write definitions appear once in `shared_fields`, and each
 card's `shared_fields` indexes those definitions. Query definitions appear once in `shared_queries`,

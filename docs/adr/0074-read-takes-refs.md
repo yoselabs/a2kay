@@ -19,13 +19,13 @@ ten round trips, each carrying its own model turn. The owner asked for it: "supp
 ## Decision
 
 1. **A list form on `read`, as on the writes and `find`.** `read(refs=[…])`; the tool list stays eight tools.
-2. **An item is a ref string, or an object** `{ref, section, aspect, digest, sensitive}`: a single read's arguments. A
+2. **An item is a ref string, or an object** `{ref, section, aspect, outline, sensitive}`: a single read's arguments. A
    plain string is the same as `{ref: …}`. An argument no single read takes (an `attach`, a `colour`) is refused on that
    item. An item runs as the ordinary `read`, so every rule of the single call holds for it: the 12 KB lead and
-   outline, a `~part` version for a part read or a digest, `unknown_section` with the ids that exist, a digest refused
+   outline, a `~part` version for a part read or an outline, `unknown_section` with the ids that exist, an outline refused
    beside a section.
 3. **The call's other values are every item's default; the item's wins** (whole argument, as in ADR 0070 §3). Empty
-   values (null, "", [], {}) beside `refs` are no default, and a `digest` left false is none; this is decided once, at
+   values (null, "", [], {}) beside `refs` are no default, and an `outline` left false is none; this is decided once, at
    the verb. A `ref` beside `refs` refuses the call (an empty `ref` is no `ref`); `read` with neither is refused.
 4. **Not all-or-nothing.** Each ref gets its `EntityRead` or an `ItemRefusal` (`code`, `message`, `hint`, and the
    `details` the single call's refusal carries, such as `allowed` of an unknown section), in the order sent. An unknown
@@ -37,7 +37,7 @@ ten round trips, each carrying its own model turn. The owner asked for it: "supp
    with the whole call, as for `items`.)
    **A reply budget of 200 KB** (`REPLY_BYTES`, as the client receives each result): once the results so far pass it,
    the refs left are not read; each comes back `reply_too_large` with `details` `{read, left}` and the hint to read
-   them in another call or ask for a `section` or `digest`. Twenty whole bodies at the 12 KB read limit fit; `section="*"`
+   them in another call or ask for a `section` or `outline`. Twenty whole bodies at the 12 KB read limit fit; `section="*"`
    of long documents is what trips it.
    **No cross-item consistency**: the refs are read one after another, with a turn of the loop between them, and no
    snapshot; a write that lands between two refs is visible to the later ones.
