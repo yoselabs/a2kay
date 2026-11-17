@@ -30,7 +30,7 @@ if TYPE_CHECKING:
         (["a/1"] * (MAX_REFS + 1), {}, "refs"),
         (["a/1"], {"ref": "a/2"}, "ref"),
         (["a/1"], {"colour": "red"}, "colour"),
-        (["a/1"], {"digest": "often"}, "digest"),
+        (["a/1"], {"outline": "often"}, "outline"),
     ],
     ids=["no refs", "too many", "ref beside", "a default no ref takes", "a default of the wrong type"],
 )
@@ -54,7 +54,7 @@ def test_the_cap_is_twenty_refs_and_the_refusal_says_to_send_fewer() -> None:
         ("", "refs[0] has no ref"),
         ({"ref": "a/1", "colour": "red"}, "refs[0].colour is not an argument an item takes"),
         ({"ref": "a/1", "attach": "x.pdf"}, "refs[0].attach is not an argument an item takes"),
-        ({"ref": "a/1", "digest": "often"}, "refs[0].digest"),
+        ({"ref": "a/1", "outline": "often"}, "refs[0].outline"),
         (7, "refs[0] is not a ref or an object"),
         (None, "refs[0] is not a ref or an object"),
     ],
@@ -68,11 +68,11 @@ def test_a_fault_in_one_ref_refuses_that_ref(item: Any, message: str) -> None:
 
 def test_a_plain_string_is_an_object_with_the_ref_and_an_items_own_values_win_whole() -> None:
     plain, own, cleared = plan(
-        ["a/1", {"ref": "a/2", "section": "risks", "digest": False}, {"ref": "a/3", "section": None}],
-        {"section": "plan", "digest": True},
+        ["a/1", {"ref": "a/2", "section": "risks", "outline": False}, {"ref": "a/3", "section": None}],
+        {"section": "plan", "outline": True},
     )
-    assert plain.args == {"ref": "a/1", "section": "plan", "digest": True}
-    assert own.args == {"ref": "a/2", "section": "risks", "digest": False}
+    assert plain.args == {"ref": "a/1", "section": "plan", "outline": True}
+    assert own.args == {"ref": "a/2", "section": "risks", "outline": False}
     assert cleared.args["section"] is None
 
 
@@ -91,11 +91,11 @@ def test_the_defaults_the_verb_sends_are_the_ones_an_item_takes(tmp_path: Path, 
         return []
 
     monkeypatch.setattr(read_batch, "plan", capture)
-    run(c.entity_router.read(refs=["a/1"], section="s", aspect="x", digest=True, sensitive=Sensitive(level="private", reason="r")))
+    run(c.entity_router.read(refs=["a/1"], section="s", aspect="x", outline=True, sensitive=Sensitive(level="private", reason="r")))
     assert set(sent) == set(_ReadItem.model_fields) - {"ref"}
-    # The empty ones (and a digest left at its default) are no defaults; a `ref` that is empty is none.
+    # The empty ones (and an outline left at its default) are no defaults; a `ref` that is empty is none.
     sent.clear()
-    run(c.entity_router.read(refs=["a/1"], ref="", section="", aspect="", digest=False))
+    run(c.entity_router.read(refs=["a/1"], ref="", section="", aspect="", outline=False))
     assert sent == {}
 
 
@@ -103,13 +103,13 @@ def test_every_ref_reads_as_the_single_read_of_its_own(tmp_path: Path) -> None:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     for n in range(1, 4):
         run(c.entity_router.create(type_="project", id_=str(n), title=f"Project {n}", body=f"## Plan\nStep {n}.\n\n## Risks\nRisk {n}.\n"))
-    refs = ["project/1", {"ref": "project/2", "section": "risks"}, {"ref": "project/3", "digest": True}, "project/404"]
+    refs = ["project/1", {"ref": "project/2", "section": "risks"}, {"ref": "project/3", "outline": True}, "project/404"]
     batch = run(c.entity_router.read(refs=refs))
     assert isinstance(batch, ReadBatchResult)
     singles = [
         run(c.entity_router.read(ref="project/1")),
         run(c.entity_router.read(ref="project/2", section="risks")),
-        run(c.entity_router.read(ref="project/3", digest=True)),
+        run(c.entity_router.read(ref="project/3", outline=True)),
     ]
     assert batch.results[:3] == singles
     assert all(isinstance(r, EntityRead) for r in batch.results[:3])

@@ -554,11 +554,10 @@ class EntityMeta(_Lean):
     effective_trust: Literal["low"] | None = None
 
 
-class BodyDigest(BaseModel):
-    """What ``read(ref, digest=true)`` says of a body instead of sending it (a2kay-6x01.5):
-    ``sha256`` of its UTF-8 text, its line count and its length in characters."""
+class BodySize(BaseModel):
+    """What ``read(ref, outline=true)`` says of a body's size instead of sending it (a2kay-6x01.5):
+    its line count and its length in characters."""
 
-    sha256: str
     lines: int
     chars: int
 
@@ -573,7 +572,7 @@ class EntityRead(_Lean):
     out that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``
     totals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.
     A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A
-    ``digest`` read is leaner still: the body's digest and outline in place of the body.
+    ``outline`` read is leaner still: the body's size and outline in place of the body.
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = (
@@ -581,7 +580,7 @@ class EntityRead(_Lean):
         "handle",
         "section",
         "aspect",
-        "digest",
+        "size",
         "outline",
         "link_counts",
         "links_cut",
@@ -614,8 +613,8 @@ class EntityRead(_Lean):
     ancestors: list[RefTitle] = []
     fields: dict[str, Any] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
     body: str = ""
-    #: In place of the body, on a digest read: its hash, lines and characters.
-    digest: BodyDigest | None = None
+    #: In place of the body, on an outline read: its lines and characters.
+    size: BodySize | None = None
     meta: EntityMeta = EntityMeta()
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
@@ -637,10 +636,10 @@ class EntityRead(_Lean):
         if isinstance(data, dict):
             data.pop("type", None)
             data.pop("id", None)
-        if (self.section is not None or self.digest is not None) and isinstance(data, dict):
+        if (self.section is not None or self.size is not None) and isinstance(data, dict):
             for key in self._SECTION_OMITS:
                 data.pop(key, None)
-        if self.digest is not None and isinstance(data, dict):
+        if self.size is not None and isinstance(data, dict):
             data.pop("body", None)
         if self.aspect is not None and isinstance(data, dict):
             for key in ("ancestors", "links"):
@@ -1752,9 +1751,9 @@ __all__ = [
     "AttachmentResult",
     "AttachmentVerifyReport",
     "BaselineResult",
-    "BodyDigest",
     "BodyEdit",
     "BodyFile",
+    "BodySize",
     "BrokenRefRow",
     "Candidate",
     "CatalogCard",

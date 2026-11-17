@@ -322,7 +322,7 @@ class ReplyTooLargeError(A2KayError):
 
     kind: ClassVar[ErrorKind] = "policy"
     code = "reply_too_large"
-    hint = "read the refs left in another call, or ask for a `section` or a `digest`"
+    hint = "read the refs left in another call, or ask for a `section` or an `outline`"
 
 
 class SensitivityLowerError(A2KayError):

@@ -85,12 +85,12 @@ def test_a_verb_that_takes_a_ref_takes_it_as_a_bare_word(tmp_path: Path, capsys:
     assert main([*base, "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]) == 0
     capsys.readouterr()
     reads = []
-    for words in (["entity", "read", "project/p1"], ["entity", "read", "--ref", "project/p1"], ["read", "project/p1", "--digest"]):
+    for words in (["entity", "read", "project/p1"], ["entity", "read", "--ref", "project/p1"], ["read", "project/p1", "--outline"]):
         assert main([*base, *words]) == 0
         reads.append(capsys.readouterr().out)
     assert "Hello" in reads[0]
     assert reads[0] == reads[1]
-    assert "sha256" in reads[2]
+    assert '"size"' in reads[2]
 
 
 def test_attach_given_a_list_is_refused_not_a_traceback(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

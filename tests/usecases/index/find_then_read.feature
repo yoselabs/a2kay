@@ -115,7 +115,7 @@ Feature: Find, then read
       | RISKS |
 
   @bug:a2kay-6cwt.19
-  Scenario: A digest names a section by its heading, and a repeated heading's later section by its id
+  Scenario: An outline names a section by its heading, and a repeated heading's later section by its id
     Given a project "Quay plan" with id "12" and body:
       """
       ## Plan
@@ -129,7 +129,7 @@ Feature: Find, then read
       """
     When the agent calls "read" with:
       """
-      {"ref": "project/12", "digest": true}
+      {"ref": "project/12", "outline": true}
       """
     Then the result matches:
       """
@@ -285,13 +285,13 @@ Feature: Find, then read
     And the refusal field "details.findings.0.candidates.0.title" is "Ada Quill"
 
   @bug:a2kay-6x01.5
-  Scenario: The agent checks a body by its digest without reading it
+  Scenario: The agent sees a body's shape by its outline without reading it
     When the agent calls "read" with:
       """
-      {"ref": "project/7", "digest": true}
+      {"ref": "project/7", "outline": true}
       """
-    Then the result field "digest.sha256" is "85f7bbac3d5ff62fce29b5553248651614a9b8c3e3803208e4e31edc79afe796"
-    And the result field "digest.lines" is "5"
+    Then the result field "size.lines" is "5"
+    And the result field "size.chars" is set
     And the result field "outline.*.id" is "plan, risks"
     And the result field "body" is not set
     And the result field "fields" is not set
@@ -299,10 +299,10 @@ Feature: Find, then read
     And the result is under 400 bytes
     When the agent calls "read" with:
       """
-      {"ref": "project/7", "digest": true, "section": "plan"}
+      {"ref": "project/7", "outline": true, "section": "plan"}
       """
     Then the call is refused with "invalid_argument"
-    And the refusal field "details.argument" is "digest"
+    And the refusal field "details.argument" is "outline"
 
   @bug:a2kay-6x01.5
   Scenario: Paging a question carries a short cursor

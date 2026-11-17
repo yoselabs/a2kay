@@ -87,7 +87,7 @@ def test_every_batch_verb_says_a_shared_refusal_hint_once(tmp_path: Path) -> Non
             ref = structured(made)["ref"]
             bad_where = {"type": "project", "where": {"nofield": "x"}}
             calls = {
-                "read": ("read", {"refs": [{"ref": ref, "options": {"digest": True}}] * 3}),
+                "read": ("read", {"refs": [{"ref": ref, "options": {"outline": True}}] * 3}),
                 "find": ("find", {"queries": [bad_where, bad_where, bad_where]}),
                 "update": ("update", {"items": [{"ref": ref, "version": "deadbeef", "title": t} for t in "ABC"]}),
                 "delete": ("delete", {"items": [{"ref": ref, "version": "deadbeef"}] * 3}),

@@ -1,7 +1,7 @@
 ---
 id: 0057
 title: The discovery reads have compact forms; intro takes a list of kinds; a find cursor is a held token
-statement: find(rows="compact") rows are ref, title, status; read(digest=true) describes the body; intro(kinds=[…]) shares field definitions; a find page's cursor is a 13-byte token the server holds.
+statement: find(rows="compact") rows are ref, title, status; read(outline=true) describes the body; intro(kinds=[…]) shares field definitions; a find page's cursor is a 13-byte token the server holds.
 concerns: [server]
 status: accepted
 decided_by: agent
@@ -24,10 +24,13 @@ and learning five kinds meant five `intro(kinds=[…])` calls that each repeated
    `when`, summary or handle are computed. `type` and `id` are not sent: they are in the ref, and a job reading a compact
    page over the spoke gets them back from it (`EntityRow` reads a ref-only row). Paging, `total`, `counts` and the
    cursor are those of the full page: one query, two projections.
-2. **`read(ref, digest=true)`** sends no body, fields, ancestors or links: `digest` (`sha256` of the body's UTF-8,
-   `lines`, `chars`) and an `outline` of every section, its line parts when it has no heading. Its version ends `~part`,
-   as after one section: the caller has not seen the body, so the version cannot carry a whole-body write. A digest
-   with `section` or `aspect` is refused (`invalid_argument`, `argument: digest`).
+2. **`read(ref, outline=true)`** sends no body, fields, ancestors or links: `size` (`lines`, `chars`) and an `outline`
+   of every section, its line parts when it has no heading. Its version ends `~part`,
+   as after one section: the caller has not seen the body, so the version cannot carry a whole-body write. An outline
+   with `section` or `aspect` is refused (`invalid_argument`, `argument: outline`).
+   (Amended 2026-11-18: the argument was `digest`, and the reply carried a `sha256` of the body. It describes shape, not
+   an excerpt or a hash, so it is `outline`; no job, scenario or client read the hash, and it is dropped. A write from a
+   file still returns `body_sha256`, ADR 0058.)
 3. **`intro(kinds=[…])`** returns `kinds`, one structure per name in its order, including a singleton.
    ADR 0068's later refinement retires the scalar selector without an alias.
    Identical field definitions are returned once, with per-kind indexes into `shared_fields`; all constraints survive.
@@ -46,7 +49,7 @@ and learning five kinds meant five `intro(kinds=[…])` calls that each repeated
   refusal to write. `find(type=…)` already takes a string or a list; `kind` does the same.
 - Keeping a question's head server-side behind a short cursor token: rejected at first for the restart (stateless won); the owner then
   said a cursor need not outlive a restart (2026-11-11), and the held cursor of item 4 is that option.
-- The full version on a digest read: it would let a caller replace a body it never saw.
+- The full version on an outline read: it would let a caller replace a body it never saw.
 - A separate compact row model: `FindPage` would hold a union and every job typed on `EntityRow` would change.
 
 ## Consequences
