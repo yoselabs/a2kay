@@ -294,8 +294,48 @@ Feature: Turn pending call transcripts into reviewable minutes
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
     And the entity "ask/1" matches:
       """
-      {"fields": {"asked_by": "write-call-minutes:split", "options": ["one_call", "split"], "on": "2026-10-06T10:00:00Z", "about": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "payload": {"parts": [{"at": "00:00:04", "topic": "Harbor weekly"}, {"at": "00:58:32", "topic": "Crane review"}]}}}
+      {"fields": {"asked_by": "write-call-minutes:split", "options": ["one_call", "split"], "on": "2026-10-06T10:00:00Z", "about": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "payload": {"parts": [{"at": "00:00:04", "title": "Harbor weekly", "named_by": "content"}, {"at": "00:58:32", "title": "Crane review", "named_by": "content"}]}}}
       """
+
+  Scenario: A suggested part is named by the calendar event that overlaps it, else by what the model heard
+    Given the owner puts the file "second.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-07T10:00:00Z'
+      status: ok
+      audio: {duration_sec: 4000, mic: mic.wav, system: system.wav}
+      calendar:
+        - {title: 'Harbor weekly (moved)', scheduled_start_sec: -60, scheduled_end_sec: 3500}
+      ---
+      [00:04] me: I will send the tide report.
+      [58:32] S1: The crane review starts now.
+      """
+    And the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 5
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "SEVERAL CALLS\n[{\"at\": \"00:00:04\", \"topic\": \"Harbor weekly\"}, {\"at\": \"00:58:32\", \"topic\": \"Crane review\"}]"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the entity "ask/2" matches:
+      """
+      {"fields": {"about": [{"ref": "conversation/2026-10-07_10-00-00Z"}], "payload": {"parts": [{"at": "00:00:04", "title": "Harbor weekly (moved)", "named_by": "calendar"}, {"at": "00:58:32", "title": "Crane review", "named_by": "content"}]}}}
+      """
+    And the entity "ask/2" field "body" contains "00:00:04 Harbor weekly (moved) (named by the calendar), speakers: me"
+    And the entity "ask/2" field "body" contains "00:58:32 Crane review (named by the content), speakers: S1"
 
   Scenario: A conversation with an open split question is skipped and not asked twice
     Given the owner puts the file "a2kay/registry.yml" in the config home containing:
@@ -370,7 +410,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       {"written": 0, "asked": 0, "coverage": {"eligible": 0}}
       """
 
-  Scenario: Split keeps the conversation blocked with the ask answered
+  Scenario: A cut the split verb refuses leaves the question answered and the call blocked, with a failure ask
     Given the owner puts the file "a2kay/registry.yml" in the config home containing:
       """
       llm:
@@ -396,7 +436,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result matches:
       """
-      {"written": 0, "asked": 0, "coverage": {"eligible": 0}}
+      {"written": 0, "asked": 0, "failed": 1, "coverage": {"eligible": 0}}
       """
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
     And the entity "ask/1" field "fields.answer" is "split"

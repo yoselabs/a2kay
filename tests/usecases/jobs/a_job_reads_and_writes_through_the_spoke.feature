@@ -163,3 +163,24 @@ Feature: A job reads and writes the vault through the spoke
     And the scheduler ticks
     Then the last run of "projector" field "status" is "success"
     And the entity "source/pier-brief" field "meta.attachments.0.projection.status" is "done"
+
+  Scenario: A job reaches the split verb over the spoke, and its refusal comes back as an error it can catch
+    Given the owner puts the file ".a2kay/jobs/cutter.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "cutter", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          try:
+              ctx.split(ref="conversation/1999-01-01_00-00-00Z", version="none", parts=[{"title": "A"}, {"at": "00:10:00", "title": "B"}])
+          except Exception as exc:
+              return {"refused": type(exc).__name__}
+          return {"refused": None}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "cutter" field "status" is "success"
+    And the last run of "cutter" field "result" matches:
+      """
+      {"refused": "NotFoundError"}
+      """

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from a2kay.bootstrap.jobs.write_call_minutes import _INSTRUCTIONS, _SPLIT_TAG, _draft, _prompt, _verdict
+from a2kay.bootstrap.jobs.write_call_minutes import _INSTRUCTIONS, _SPLIT_TAG, _candidates, _draft, _named, _prompt, _speakers, _verdict
 from a2kay.core.typed_errors import InvalidArgumentError
 
 _EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n"
@@ -107,6 +107,34 @@ def test_the_several_calls_verdict_reads_its_cut_points() -> None:
     assert _verdict(f"{_SPLIT_TAG}\n{_PARTS}") == [{"at": "00:00:04", "topic": "Harbor"}, {"at": "00:58:32", "topic": "Cranes"}]
 
 
+_CUTS = [{"at": "00:00:04", "topic": "Harbor"}, {"at": "00:20:52", "topic": "Cranes"}]
+
+
+@pytest.mark.parametrize(
+    ("calendar", "expected"),
+    [
+        # the event with the largest overlap names the part, however early it began
+        (
+            [("Zenith sync", -583.0, 1217.0), ("KZ sync", -2383.0, 317.0), ("AI Topic", 1217.0, 3017.0)],
+            [("Zenith sync", "calendar"), ("AI Topic", "calendar")],
+        ),
+        # no calendar, or no event over the part: what the model heard
+        ([], [("Harbor", "content"), ("Cranes", "content")]),
+        ([("Zenith sync", -583.0, 1217.0)], [("Zenith sync", "calendar"), ("Cranes", "content")]),
+        # an event that only touches the part's edge does not name it
+        ([("Before", -100.0, 0.0)], [("Harbor", "content"), ("Cranes", "content")]),
+        # a tie is no answer: the model names it (the first part is counted from the recording's start, not its first line)
+        ([("A", 0.0, 626.0), ("B", 626.0, 1252.0)], [("Harbor", "content"), ("Cranes", "content")]),
+    ],
+)
+def test_a_part_is_named_by_the_calendar_event_over_it_else_by_content(
+    calendar: list[tuple[str, float, float]], expected: list[tuple[str, str]]
+) -> None:
+    named = _named(_CUTS, tuple(calendar), duration=3256)
+    assert [(p["title"], p["named_by"]) for p in named] == expected
+    assert [p["at"] for p in named] == ["00:00:04", "00:20:52"]
+
+
 def test_minutes_are_no_verdict() -> None:
     assert _verdict(_EMPTY) is None
 
@@ -125,3 +153,19 @@ def test_the_model_is_offered_the_verdict_until_the_owner_decided(decision: str)
     assert _SPLIT_TAG in _prompt(ctx, held)
     held.fields["split_decision"] = decision
     assert _SPLIT_TAG not in _prompt(ctx, held)
+
+
+def test_a_candidate_belongs_to_the_part_that_first_names_it() -> None:
+    rows = [
+        {"target": {"ref": "project/1", "title": "Crane"}, "first_at": 100, "status": "auto"},
+        {"target": {"ref": "org/2", "title": "Acme"}, "first_at": 2000, "status": "proposed"},
+        {"target": "project/3", "status": "proposed"},
+    ]
+    assert _candidates(rows, 0.0, 1000.0) == ["Crane (auto)"]
+    assert _candidates(rows, 1000.0, float("inf")) == ["Acme (proposed)"]
+
+
+def test_the_speakers_of_each_part_are_those_who_speak_inside_it() -> None:
+    text = "---\nkind: call\n---\n[00:04] me: Hi.\n[00:30] S1: Hello.\n[20:52] S2: New call.\n"
+    assert _speakers(text, _CUTS) == [["S1", "me"], ["S2"]]
+    assert _speakers("no turns at all", _CUTS) == [[], []]

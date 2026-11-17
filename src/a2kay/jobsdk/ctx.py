@@ -38,6 +38,7 @@ from a2kay.wire.models import (
     ReadBatchResult,
     SearchMode,
     SearchPage,
+    SplitResult,
     WriteResult,
 )
 
@@ -161,6 +162,10 @@ class JobContext:
         """One attachment's bytes, bounded by the attachment store cap (a job is not the wire)."""
         return _run(self._entity.attachment(ref=ref, name=name, bound="store"), self._job)
 
+    def split(self, **kwargs: Any) -> SplitResult:
+        """Cut one recording into the conversations of its calls (ADR 0087), on the owner's answer `split`."""
+        return _run(cast("Awaitable[SplitResult]", self._entity.split(**kwargs)), self._job)
+
     def write_distilled(self, **kwargs: Any) -> Any:
         return _run(self._entity.write_distilled(**kwargs), self._job)
 
@@ -215,6 +220,7 @@ _RESPONSE_MODELS: dict[str, Any] = {
     "entity_create": CreateResult,
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
+    "entity_split": SplitResult,
     "entity_attachment": AttachmentResult,
     "entity_write_distilled": WriteResult,
     "entity_write_projection": WriteResult,
@@ -342,6 +348,9 @@ class LoopbackCtx:
     def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
         return cast("AttachmentResult", self._call("entity_attachment", ref=ref, name=name, bound="store"))
 
+    def split(self, **kwargs: Any) -> SplitResult:
+        return cast("SplitResult", self._call("entity_split", **kwargs))
+
     def write_distilled(self, **kwargs: Any) -> Any:
         return self._call("entity_write_distilled", **kwargs)
 
@@ -409,6 +418,7 @@ class JobCtx(Protocol):
     def attachment(self, *, ref: str, name: str | None = ...) -> AttachmentResult: ...
     def write_distilled(self, **kwargs: Any) -> Any: ...
     def write_projection(self, **kwargs: Any) -> WriteResult: ...
+    def split(self, **kwargs: Any) -> SplitResult: ...
     def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> SearchPage: ...
 
     @property
