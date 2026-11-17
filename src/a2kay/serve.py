@@ -524,6 +524,7 @@ def serve(
     port: int = DEFAULT_PORT,
     vault_root: Path | None = None,
     config_root: Path | None = None,
+    log_file: Path | None = None,
 ) -> None:
     """Build components over the vault and run the FastMCP server (blocking).
 
@@ -548,7 +549,7 @@ def serve(
     # and the startup is told on stdout.
     _install_sse_writer_noise_filter()  # frequent probe disconnects would otherwise flood the log
     readiness = Readiness()
-    undo = log_stages(readiness, sys.stdout)
+    undo = log_stages(readiness, sys.stdout, log_file=log_file)  # stdout always; the file too when the tray names one
     try:
         # Missing models are pulled before the vault opens; a process whose models are fake loads none.
         models = None if models_faked() else ModelCache.from_env()
