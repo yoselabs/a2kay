@@ -39,7 +39,7 @@ CEILINGS: dict[str, int] = {
     "read_decision_plain": 700,
     "read_long_doc_digest": 500,
     "intro_default": 900,
-    "intro_decision_write": 4300,
+    "intro_decision_write": 4100,
     "read_batch_four_refusals": 700,
 }
 
