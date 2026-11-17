@@ -1,4 +1,4 @@
-@owner @scheduler @spec:attachment-inbox @spec:inbox-kind @spec:asks
+@owner @scheduler @spec:attachment-inbox @spec:inbox-kind @spec:asks @bundled_jobs
 Feature: Turn a dropped file into an inbox item
   The owner drops a file in the Import folder; the sweep takes it into the vault as a new inbox item, asks what it is, and moves
   the file to Imported/ (a refused file to Failed/ with its reason): the file leaving is the receipt.

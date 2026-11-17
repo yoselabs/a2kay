@@ -1,4 +1,4 @@
-@owner @spec:call-import
+@owner @spec:call-import @bundled_jobs
 Feature: Import recorded calls from the recorder's folder
   The call recorder publishes one transcript per recording (Transcript format v2) under a calls folder,
   a day folder each. The `import-calls` job files each recording as one conversation keyed by its start,

@@ -6,6 +6,12 @@ minutes. A conversation with such an ask, open or answered ``split``, gets no mi
 The next run applies answers first: ``one_call`` records ``split_decision: one_call`` on the conversation (so the model is
 not asked to judge it again, and a deleted ask can never be asked again), deletes the ask and writes the minutes.
 
+A call whose attribution is still pending and whose projects (or companies, or people) tie on the deterministic
+scores gets a shortlist in the same prompt (a2kay-cc0s.7): the model picks from it or says ``none``, in a last
+``ATTRIBUTION {json}`` line. A pick that is not on the list, or an answer that breaks the schema, fails the call (it
+stays pending). A valid answer settles the attribution: the picks are linked with a ``model`` evidence row, ``none``
+links nothing.
+
 Conversation identity and attached source bytes survive every attempt. Successful writes clear
 the pending marker with the read version. Failed validation and budget refusals leave it pending.
 The ordered sweep is the backstop for missed creation events; source revisions never mark a
@@ -17,21 +23,26 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import Markdown
 
 from a2kay.bootstrap.jobs.import_calls import UnreadableRecording, event_during, parse_recording
 from a2kay.core.action_items import parse_section
+from a2kay.core.call_shortlist import SHORTLIST_MAX, Entry, ask_block, context_line, is_ambiguous, parse_answer, split_answer
 from a2kay.core.conversation_split import cut, parse_offset, speakers_in
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.sections import section
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, NotFoundError, VersionConflictError
 from a2kay.services.content_checks import path_links
+from a2kay.services.jobs.call_candidates import known_targets, score_call
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from a2kay.core.call_attribution import Known
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import AttachmentInfo, EntityRead
 
@@ -70,6 +81,9 @@ Return only the four sections.
 Preserve uncertainty and distinguish calendar plans from what was said.
 Use plain names, not wikilinks or links to knowledge-base files.
 """
+#: The conversation field each kind of target is linked in (as ``attribute-calls`` does).
+_LINK_FIELDS = {"project": "projects", "org": "companies", "person": "mentions"}
+_JOB = "write-call-minutes"
 _SPLIT_TAG = "SEVERAL CALLS"
 # Offered only while the owner has not decided (`split_decision`: one call, or split: every part of a split carries it).
 _SPLIT_INSTRUCTIONS = f"""If the transcript clearly holds several separate calls (a second call began without the first
@@ -105,7 +119,7 @@ def _newest_transcript(held: EntityRead) -> list[AttachmentInfo]:
     return [ranked[-1][1]] if ranked else []
 
 
-def _prompt(ctx: JobCtx, held: EntityRead) -> str:
+def _prompt(ctx: JobCtx, held: EntityRead, shortlist: list[Entry] | None = None) -> str:
     transcripts = []
     for attachment in _newest_transcript(held):
         data = ctx.attachment(ref=held.ref, name=attachment.name).bytes
@@ -120,6 +134,7 @@ def _prompt(ctx: JobCtx, held: EntityRead) -> str:
     prompt = (
         _INSTRUCTIONS
         + judge
+        + (ask_block(shortlist) if shortlist else "")
         + _EVIDENCE
         + json.dumps(
             {"title": held.title, "notes": held.body, "speakers": held.fields.get("speakers", []), "transcripts": transcripts},
@@ -130,6 +145,38 @@ def _prompt(ctx: JobCtx, held: EntityRead) -> str:
         msg = "call exceeds the minutes prompt bound; left pending without truncating evidence"
         raise InvalidArgumentError(msg)
     return prompt
+
+
+def _shortlist(ctx: JobCtx, held: EntityRead, known: Callable[[], list[Known]]) -> list[Entry]:
+    """The candidates to choose from when the scores tie (kind by kind), else nothing: most calls need no shortlist."""
+    if held.fields.get("attribution") != "pending":
+        return []
+    linked = {_ref(link) for field in _LINK_FIELDS for link in held.fields.get(field) or []}
+    rows = cast("list[dict[str, Any]]", held.fields.get("attributions") or [])
+    rejected = {_ref(row["target"]) for row in rows}
+    scored = score_call(ctx, held, known(), linked | rejected)
+    if not is_ambiguous(scored):
+        return []
+    titles = {k.ref: k.title for k in known()}
+    return [Entry(e.ref, titles[e.ref], context_line(ctx.read(ref=e.ref).body)) for e in scored[:SHORTLIST_MAX]]
+
+
+def _ref(value: Any) -> str:
+    return str(cast("dict[str, Any]", value)["ref"] if isinstance(value, dict) else value)
+
+
+def _attribute(held: EntityRead, picks: list[str], run: str) -> tuple[dict[str, Any], dict[str, list[str]]]:
+    """The fields and links a valid answer writes: the attribution is settled; each pick is linked with its evidence."""
+    fields: dict[str, Any] = {"attribution": None}
+    rows = cast("list[dict[str, Any]]", held.fields.get("attributions") or [])
+    existing = [{**row, "target": _ref(row["target"])} for row in rows]
+    new = [{"target": p, "method": "model", "status": "auto", "run": run} for p in picks]
+    if new:
+        fields["attributions"] = existing + new
+    add: dict[str, list[str]] = {}
+    for pick in picks:
+        add.setdefault(_LINK_FIELDS[pick.split("/", 1)[0]], []).append(pick)
+    return fields, add
 
 
 def _draft(text: str) -> str:
@@ -332,7 +379,7 @@ def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]], 
     return ctx.create(type_="ask", title=title, fields=fields, body=body).ref
 
 
-def _write(ctx: JobCtx, ref: str, room: int) -> str:
+def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -> str:
     """One conversation's outcome: ``written``, ``unchanged``, ``asked`` (a split question filed) or ``deferred`` (no room for one)."""
     held = ctx.read(ref=ref, section="*")
     if held.fields.get("minutes") != "pending":
@@ -340,7 +387,8 @@ def _write(ctx: JobCtx, ref: str, room: int) -> str:
     if held.fields.get("actions_reviewed") or any(s.heading.casefold() in _HEADINGS for s in Markdown(held.body).sections):
         msg = "call already has authored minutes or review decisions; owner review needed"
         raise InvalidArgumentError(msg)
-    prompt = _prompt(ctx, held)
+    shortlist = _shortlist(ctx, held, known)
+    prompt = _prompt(ctx, held, shortlist)
     text = ctx.llm.complete(prompt, model=_MODEL)
     parts = None if held.fields.get("split_decision") else _verdict(text)
     if parts is not None:
@@ -349,9 +397,19 @@ def _write(ctx: JobCtx, ref: str, room: int) -> str:
         transcript = _transcript_text(ctx, held)
         _file_split_ask(ctx, held, _named(parts, _calendar(transcript), duration=held.fields.get("duration_sec")), transcript)
         return "asked"
-    draft = _draft(text)
+    minutes, raw = split_answer(text)
+    update: dict[str, Any] = {"minutes": None}
+    add: dict[str, list[str]] = {}
+    if shortlist:
+        try:
+            picks = parse_answer(raw, {e.ref for e in shortlist})
+        except ValueError as exc:
+            raise InvalidArgumentError(str(exc)) from None
+        attributed, add = _attribute(held, picks, f"{_JOB}:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}")
+        update |= attributed
+    draft = _draft(minutes)
     body = f"{held.body.rstrip()}\n\n{draft}".lstrip()
-    ctx.update(ref=ref, version=held.meta.version, fields={"minutes": None}, body=body)
+    ctx.update(ref=ref, version=held.meta.version, fields=update, body=body, **({"add": add} if add else {}))
     return "written"
 
 
@@ -364,6 +422,13 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     room = _MAX_OPEN_SPLITS - sum(not ask.fields.get("answer") for ask in splits)
     refs = [r for r in _pending(ctx) if r not in blocked]  # finish pagination before writes change the index revision
     prior = failure_asks(ctx, "write-call-minutes")
+    cache: list[list[Known]] = []  # the vault's candidates, read once and only when a call needs a shortlist
+
+    def known() -> list[Known]:
+        if not cache:
+            cache.append(known_targets(ctx))
+        return cache[0]
+
     through: str | None = None
     prefix = True
     out_of_time = 0
@@ -372,7 +437,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
             out_of_time = len(refs) - i
             break
         try:
-            outcome = _write(ctx, ref, room)
+            outcome = _write(ctx, ref, room, known)
         except ModelBudgetExceededError as exc:
             ask = ensure_failure_ask(ctx, "write-call-minutes", exc, ref=ref)
             results.append({"ref": ref, "outcome": "blocked", "reason": str(exc), "ask": ask})

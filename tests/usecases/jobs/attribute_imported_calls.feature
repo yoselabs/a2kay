@@ -1,4 +1,4 @@
-@owner @spec:call-import
+@owner @spec:call-import @bundled_jobs
 Feature: Link each imported call to the projects it is about, with the evidence
   The `attribute-calls` job reads a call's calendar title and what is said in it. A project the title names, or the
   call names three times in two turns, is linked with its evidence (status `auto`). A project named once or twice is

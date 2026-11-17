@@ -1,4 +1,4 @@
-@owner @scheduler @spec:call-import @spec:asks @spec:entity-attachments
+@owner @scheduler @spec:call-import @spec:asks @spec:entity-attachments @bundled_jobs
 Feature: Split a recording that holds several calls into one conversation per call
   The owner forgot to pause the recorder, so a second call landed in the same recording. After the owner answers the
   split question, the owner cuts the conversation at the second call's start: the original stays the first part, each

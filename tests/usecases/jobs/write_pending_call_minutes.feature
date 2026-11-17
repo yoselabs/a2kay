@@ -1,4 +1,4 @@
-@scheduler @spec:llm-adapter @spec:call-import @spec:task-kind
+@scheduler @spec:llm-adapter @spec:call-import @spec:task-kind @bundled_jobs
 Feature: Turn pending call transcripts into reviewable minutes
   Periodic work catches up on pending calls within the owner's explicit model budget.
   Generated action lines are candidates; only the owner confirms a sourced task.
@@ -440,3 +440,109 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
     And the entity "ask/1" field "fields.answer" is "split"
+
+  # a2kay-cc0s.7: two projects of one client tie on the title, so the minutes call is given them to choose from.
+  Rule: A tie between sibling projects is settled by the model, from the shortlist only
+
+    Background:
+      Given a project "Acme — Harbor" with id "acme" and body:
+        """
+        ## Plan
+        Berth the cranes.
+        """
+      And a project "Acme — Berth" with id "berth" and body:
+        """
+        ## Plan
+        Confirm the berth.
+        """
+      And the owner puts the file "acme.md" in the calls folder containing:
+        """
+        ---
+        transcript_version: 3
+        kind: call
+        recorded_at: '2026-10-05T10:00:00Z'
+        status: ok
+        audio:
+          duration_sec: 1800
+        calendar:
+          - title: 'Acme sync'
+            scheduled_start_sec: 0
+            scheduled_end_sec: 1800
+        ---
+        [00:04] me: Let us start with the cranes.
+        """
+      And the job "import-calls" runs with:
+        """
+        {}
+        """
+
+    Scenario: A pick from the shortlist links that project with the model as the evidence
+      Given a fake "claude" on the path that exits 0
+        """
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": [\"project/acme\"]}"}
+        """
+      When the job "write-call-minutes" runs with:
+        """
+        {}
+        """
+      Then the result matches:
+        """
+        {"written": 1, "failed": 0}
+        """
+      And the entity "conversation/2026-10-05_10-00-00Z" matches:
+        """
+        {"fields": {"projects": [{"ref": "project/acme"}], "attributions": [{"target": "project/acme", "method": "model", "status": "auto"}]}}
+        """
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.projects" has 1 items
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.minutes" is not set
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.attribution" is not set
+
+    Scenario: A target the shortlist did not hold is refused and the call stays pending
+      Given a fake "claude" on the path that exits 0
+        """
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": [\"project/invented\"]}"}
+        """
+      When the job "write-call-minutes" runs with:
+        """
+        {}
+        """
+      Then the result matches:
+        """
+        {"written": 0, "failed": 1}
+        """
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.minutes" is "pending"
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.attribution" is "pending"
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.projects" has 0 items
+
+    Scenario: None is accepted: the minutes are written and no project is linked
+      Given a fake "claude" on the path that exits 0
+        """
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": \"none\"}"}
+        """
+      When the job "write-call-minutes" runs with:
+        """
+        {}
+        """
+      Then the result matches:
+        """
+        {"written": 1, "failed": 0}
+        """
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.minutes" is not set
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.attribution" is not set
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.projects" has 0 items
+
+    Scenario: An answer that breaks the schema leaves the call pending
+      Given a fake "claude" on the path that exits 0
+        """
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"choice\": \"acme\"}"}
+        """
+      When the job "write-call-minutes" runs with:
+        """
+        {}
+        """
+      Then the result matches:
+        """
+        {"written": 0, "failed": 1}
+        """
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.minutes" is "pending"
+      And the entity "conversation/2026-10-05_10-00-00Z" field "fields.projects" has 0 items

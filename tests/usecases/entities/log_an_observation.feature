@@ -675,8 +675,8 @@ Feature: Log an observation
     Then the call is refused with "validation_failed"
     And the refusal field "message" contains "kinds that take no_excerpt: assessment, decision, observation, option, question"
 
-  @bug:a2kay-6x01.28
-  Scenario: A citation an update adds is refused without an excerpt, in update and in a batch of updates, and an old gap is not the update's to answer for
+  @bug:a2kay-6x01.28 @bug:a2kay-ba8o.72
+  Scenario: A citation an update adds is refused without an excerpt, in update and in a batch of updates, dry run or not, and an old gap is not the update's to answer for
     Given a local file "gauge-call.transcript.md" containing:
       """
       [00:04] S2: Gauge 3 reads forty centimetres high.
@@ -713,6 +713,11 @@ Feature: Log an observation
       """
     When the agent calls "update" with:
       """
+      {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "validate_only": true}
+      """
+    Then the call is refused with "validation_failed"
+    When the agent calls "update" with:
+      """
       {"items": [
         {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}},
         {"ref": "observation/robin-gauge-3-reads-40-cm-high", "fields": {"nature": "said"}}
@@ -720,6 +725,16 @@ Feature: Log an observation
       """
     Then the result field "results.0.code" is "validation_failed"
     And the result field "results.1.ref" is "observation/robin-gauge-3-reads-40-cm-high"
+    When the agent calls "update" with:
+      """
+      {"items": [{"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}}], "validate_only": true}
+      """
+    Then the result field "results.0.code" is "validation_failed"
+    When the agent calls "create" with:
+      """
+      {"type": "observation", "title": "Sam: gauge 5 reads 10 cm low", "parent": "project/7", "fields": {"date": "2026-10-09", "attributed_to": ["person/sam"], "derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "validate_only": true}
+      """
+    Then the call is refused with "validation_failed"
     When the agent calls "update" with:
       """
       {"ref": "observation/sam-gauge-4-reads-20-cm-low", "add": {"derived_from": ["conversation/2026-10-09_09-00-00Z"]}, "fields": {"no_excerpt": "paraphrased"}}

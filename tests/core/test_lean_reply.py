@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -227,3 +228,23 @@ def test_an_off_page_neighbour_is_titled_where_it_first_appears_and_by_its_ref_a
 
     sent = _sent([row("decision/1"), row("decision/2"), row("decision/3")])
     assert [r["related"][0].get("title") for r in sent] == ["Off the page", None, None]
+
+
+_FIELDS: list[dict[str, Any]] = [
+    {"name": "title", "type": "string", "required": True},
+    {"name": "status", "type": "string", "default": "accepted", "enum": ["tentative", "accepted"], "classes": {"live": ["tentative"]}},
+    {"name": "evidence", "type": "set[link[assessment]]", "set": True},
+    {"name": "aliases", "type": "set[string]", "set": True, "inherited_from": "base"},
+]
+
+
+def test_a_kinds_field_list_is_a_table_of_the_columns_its_fields_use() -> None:
+    """a2kay-n0pj: 23 field objects repeated their key names, a third of the list; a nested value stays JSON in its cell."""
+    reply = {"purpose": "write", "kinds": [{"kind": "decision", "fields": _FIELDS, "guidance": "Lead with the Y-statement."}]}
+    sent = tsv_rows(reply)
+    kind = sent["kinds"][0]
+    assert kind["_fields_format"] == "tsv"
+    assert kind["guidance"] == "Lead with the Y-statement."
+    assert kind["fields"].splitlines()[0] == "name\ttype\trequired\tdefault\tenum\tclasses\tset\tinherited_from"
+    assert rows_of_tsv(kind["fields"]) == _FIELDS
+    assert len(kind["fields"]) < len(json.dumps(_FIELDS, separators=(",", ":")))

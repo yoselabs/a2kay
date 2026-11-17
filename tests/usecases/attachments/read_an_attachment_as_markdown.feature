@@ -1,4 +1,4 @@
-@scheduler @agent @spec:attachment-projection @spec:attachment-pipeline @spec:vault-search
+@scheduler @agent @spec:attachment-projection @spec:attachment-pipeline @spec:vault-search @bundled_jobs
 Feature: Read an attachment as Markdown
   Every attachment a converter reads, on any kind, gets a Markdown projection written beside it by
   the server, so an agent reads a deck or a PDF in windows and search finds what it says (ADR 0054).

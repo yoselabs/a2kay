@@ -883,7 +883,8 @@ class AttachmentResult(_Lean):
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("bytes", "text", "lines", "line_count", "projection")
-    # Bytes travel as base64 in JSON: an attachment is binary as often as it is text.
+    # Bytes travel as base64 in JSON: an attachment is binary as often as it is text. Pydantic's "base64" is the
+    # URL-safe alphabet (`-`, `_`), so a plain decoder drops those characters and returns a shorter, broken file.
     model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
     ref: str

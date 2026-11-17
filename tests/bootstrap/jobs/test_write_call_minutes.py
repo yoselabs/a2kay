@@ -9,7 +9,18 @@ from typing import Any
 
 import pytest
 
-from a2kay.bootstrap.jobs.write_call_minutes import _INSTRUCTIONS, _SPLIT_TAG, _candidates, _draft, _named, _prompt, _speakers, _verdict
+from a2kay.bootstrap.jobs.write_call_minutes import (
+    _INSTRUCTIONS,
+    _MODEL,
+    _SPLIT_TAG,
+    _candidates,
+    _draft,
+    _named,
+    _prompt,
+    _speakers,
+    _verdict,
+)
+from a2kay.core.call_shortlist import Entry
 from a2kay.core.typed_errors import InvalidArgumentError
 
 _EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n"
@@ -169,3 +180,13 @@ def test_the_speakers_of_each_part_are_those_who_speak_inside_it() -> None:
     text = "---\nkind: call\n---\n[00:04] me: Hi.\n[00:30] S1: Hello.\n[20:52] S2: New call.\n"
     assert _speakers(text, _CUTS) == [["S1", "me"], ["S2"]]
     assert _speakers("no turns at all", _CUTS) == [[], []]
+
+
+def test_a_shortlist_adds_its_candidates_and_schema_to_the_prompt_and_no_shortlist_adds_nothing() -> None:
+    ctx, held = _call({"a.md": "[00:01] me: hi"}, {"a.md": "2026-03-13T10:00:00Z"})
+    plain = _prompt(ctx, held)
+    listed = _prompt(ctx, held, [Entry("project/acme", "Acme harbor", "Berth the cranes."), Entry("project/berth", "Acme berth", "")])
+    assert "ATTRIBUTION" not in plain
+    assert "- project/acme: Acme harbor: Berth the cranes.\n- project/berth: Acme berth\n" in listed
+    assert '{"pick": "none"}' in listed
+    assert _MODEL == "claude-sonnet-5-5"  # the minutes call, shortlist included, is pinned

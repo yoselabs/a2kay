@@ -81,7 +81,7 @@ def untsv(reply: Any) -> Any:
     An outline row with no ``id`` has its heading's slug, as the agent reads it (a2kay-6cwt.19)."""
     if isinstance(reply, dict):
         out = {k: untsv(v) for k, v in reply.items() if not (k.startswith("_") and k.endswith("_format"))}
-        for key in ("items", "outline", "links"):
+        for key in ("items", "outline", "links", "fields"):
             if reply.get(f"_{key}_format") == "tsv" and isinstance(reply.get(key), str):
                 rows = rows_of_tsv(reply[key])
                 out[key] = [{**r, "id": slug(r["heading"])} if key == "outline" and "id" not in r and "heading" in r else r for r in rows]
