@@ -20,7 +20,7 @@ async def _inner(scope: Any, receive: Any, send: Any) -> None:
     await send({"type": "http.response.body", "body": b"inner"})
 
 
-def _get(root: Path, path: str, method: str = "GET") -> tuple[int, dict[bytes, bytes], bytes]:
+def _get(root: Path, path: str, method: str = "GET", headers: dict[str, str] | None = None) -> tuple[int, dict[bytes, bytes], bytes]:
     sent: list[MutableMapping[str, Any]] = []
 
     async def receive() -> MutableMapping[str, Any]:
@@ -29,7 +29,8 @@ def _get(root: Path, path: str, method: str = "GET") -> tuple[int, dict[bytes, b
     async def send(message: MutableMapping[str, Any]) -> None:
         sent.append(message)
 
-    asyncio.run(UiStatic(_inner, root)({"type": "http", "path": path, "method": method}, receive, send))
+    raw = [(k.encode(), v.encode()) for k, v in (headers or {}).items()]
+    asyncio.run(UiStatic(_inner, root)({"type": "http", "path": path, "method": method, "headers": raw}, receive, send))
     return sent[0]["status"], dict(sent[0]["headers"]), sent[1]["body"]
 
 
@@ -81,3 +82,33 @@ def test_only_a_read_is_answered(root: Path) -> None:
     assert _get(root, "/ui/", "POST")[0] == 405
     status, _headers, body = _get(root, "/ui/", "HEAD")
     assert (status, body) == (200, b"")
+
+
+@pytest.mark.parametrize(
+    ("path", "headers", "location"),
+    [
+        ("/e/doc/q3-notes", {}, "/ui/#/e/doc/q3-notes"),
+        ("/e/project/085", {}, "/ui/#/e/project/85"),  # the canonical id, ADR 0032
+        ("/e/doc/x.y_z-1", {}, "/ui/#/e/doc/x.y_z-1"),
+        ("/e/doc/q3-notes", {"x-forwarded-prefix": "/kay"}, "/kay/ui/#/e/doc/q3-notes"),
+        ("/e/doc/q3-notes", {"x-forwarded-prefix": "//evil.example"}, "/ui/#/e/doc/q3-notes"),  # a header is not part of the address
+    ],
+)
+def test_a_web_link_redirects_to_the_entity_in_the_ui(root: Path, path: str, headers: dict[str, str], location: str) -> None:
+    status, got, _body = _get(root, path, headers=headers)
+    assert status == 307
+    assert got[b"location"] == location.encode()
+
+
+@pytest.mark.parametrize(
+    "path", ["/e/", "/e/doc", "/e/doc/", "/e/Doc/x", "/e/doc/a%20b", "/e/doc/a/b", "/e/doc/a%23b", "/e/doc/%C3%9C", "/e/doc/?x"]
+)
+def test_a_web_link_to_no_entity_shape_is_not_found_and_never_redirected(root: Path, path: str) -> None:
+    status, got, _body = _get(root, path)
+    assert status == 404
+    assert b"location" not in got
+
+
+def test_a_web_link_takes_only_get_and_head(root: Path) -> None:
+    assert _get(root, "/e/doc/x", "POST")[0] == 405
+    assert _get(root, "/e/doc/x", "HEAD")[0] == 307

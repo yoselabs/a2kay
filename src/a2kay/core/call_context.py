@@ -46,6 +46,9 @@ class Call:
     #: Whether the vault enforces sensitivity (ADR 0077), as it was when the call started. Off, the call sees
     #: everything and no reply carries a level or a withheld count. True unless the emitter says otherwise.
     sensitivity: bool = True
+    #: Where the web UI is reached from, as this call's request reached the server (``http://localhost:7842``,
+    #: ``https://kay.example.com/kay``); ``None`` off HTTP, where nothing serves the UI (a2kay-es7d).
+    web_base: str | None = None
 
 
 #: Attribute the verb decorators stamp on a verb (``routers._base.VerbMarker``). Here, not in

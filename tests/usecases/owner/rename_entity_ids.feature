@@ -71,3 +71,15 @@ Feature: Rename entity ids
     Then the exit code is "1"
     And the output contains "keeps the kind"
     And the vault holds "People/3/README.md"
+
+  @bug:a2kay-es7d.5
+  Scenario Outline: A new id outside letters, digits, dot, underscore and hyphen is refused and nothing moves
+    When the owner runs "a2kay admin reid person/3 person/<id>"
+    Then the exit code is not "0"
+    And the vault holds "People/3/README.md"
+
+    Examples:
+      | id       |
+      | 'a b'    |
+      | 'a#b'    |
+      | 'Zoë'    |

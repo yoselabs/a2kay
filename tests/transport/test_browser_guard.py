@@ -20,7 +20,9 @@ async def _inner(scope: Any, receive: Any, send: Any) -> None:
     await send({"type": "http.response.body", "body": b"inner"})
 
 
-def _status(headers: dict[str, str], *, bound: str = "127.0.0.1", hosts: tuple[str, ...] = ()) -> int:
+def _status(
+    headers: dict[str, str], *, bound: str = "127.0.0.1", hosts: tuple[str, ...] = (), method: str = "POST", path: str = "/api/entity_read"
+) -> int:
     sent: list[MutableMapping[str, Any]] = []
 
     async def receive() -> MutableMapping[str, Any]:
@@ -32,8 +34,8 @@ def _status(headers: dict[str, str], *, bound: str = "127.0.0.1", hosts: tuple[s
     scope = {
         "type": "http",
         "scheme": "http",
-        "method": "POST",
-        "path": "/api/entity_read",
+        "method": method,
+        "path": path,
         "server": (bound, 7842),
         "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
     }
@@ -90,3 +92,34 @@ def test_a_lifespan_passes_through() -> None:
 
     asyncio.run(BrowserGuard(inner, ())({"type": "lifespan"}, nothing, ignore))
     assert seen == ["lifespan"]
+
+
+_NAVIGATE = {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate"}
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "headers", "status"),
+    [
+        # a link clicked on another site (claude.ai on the web or a phone) opens the page and an entity's web link
+        ("GET", "/e/doc/q3-notes", _NAVIGATE, 200),
+        ("HEAD", "/e/doc/q3-notes", _NAVIGATE, 200),
+        ("GET", "/ui/", _NAVIGATE, 200),
+        ("GET", "/ui", _NAVIGATE, 200),
+        ("GET", "/", _NAVIGATE, 200),
+        # and nothing else: the API and the MCP endpoint stay shut to a page from elsewhere
+        ("GET", "/api/entity_read", _NAVIGATE, 403),
+        ("GET", "/mcp", _NAVIGATE, 403),
+        ("GET", "/healthz", _NAVIGATE, 403),
+        ("GET", "/ui/app.js", _NAVIGATE, 403),  # the page's own script is same-origin; a cross-site navigation to it is no click
+        # only a navigation: a script's fetch or an image from another site is refused
+        ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "sec-fetch-mode": "cors"}, 403),
+        ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "sec-fetch-mode": "no-cors"}, 403),
+        ("GET", "/e/doc/q3-notes", {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site"}, 403),
+        ("POST", "/e/doc/q3-notes", _NAVIGATE, 403),
+        ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "origin": "http://evil.example"}, 403),
+        # the Host rule holds for a navigation too (a2kay-qh19)
+        ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "host": "evil.example:7842"}, 421),
+    ],
+)
+def test_a_cross_site_click_reaches_the_web_link_and_the_page_only(method: str, path: str, headers: dict[str, str], status: int) -> None:
+    assert _status(headers, method=method, path=path) == status

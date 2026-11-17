@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.typed_errors import NotFoundError, ValidationFailedError
+from a2kay.services import audit_middleware
 from a2kay.services.audit_middleware import AuditEmitter, audited
 from a2kay.services.audit_store import AuditStore
 
@@ -220,3 +221,33 @@ def test_a_verb_that_ends_within_five_seconds_leaves_one_line(tmp_path: Path) ->
     assert [r.result for r in store.query()] == ["ok"]
     assert em.announce_slow() == 0  # nothing in flight once it ended
     store.close()
+
+
+class _McpSession:
+    """What `resolve_call` reads off a live FastMCP context: a session id and no client info yet."""
+
+    session_id = "s1"
+
+    class session:  # noqa: N801 — mirrors the attribute path `ctx.session.client_params`
+        client_params = None
+
+
+@pytest.mark.parametrize(
+    ("headers", "env", "base"),
+    [
+        ({"host": "localhost:7842"}, None, "http://localhost:7842"),
+        ({"host": "kay.example.com", "x-forwarded-proto": "https", "x-forwarded-prefix": "/kay"}, None, "https://kay.example.com/kay"),
+        ({"host": "localhost:7842"}, "https://pinned.example.com/", "https://pinned.example.com"),
+        ({}, None, None),  # an MCP session with no HTTP request: stdio
+        ({}, "https://pinned.example.com", None),  # nothing serves the web UI on stdio, so the override has nothing to point at
+    ],
+)
+def test_a_call_carries_the_web_base_its_request_reached_the_server_by(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], env: str | None, base: str | None
+) -> None:
+    monkeypatch.setattr(audit_middleware, "_session", _McpSession)
+    monkeypatch.setattr(audit_middleware, "_request_headers", lambda: headers)
+    monkeypatch.delenv("A2KAY_WEB_URL", raising=False)
+    if env is not None:
+        monkeypatch.setenv("A2KAY_WEB_URL", env)
+    assert audit_middleware.resolve_call(None, "intro").web_base == base
