@@ -243,6 +243,16 @@ def covering_event(recording: Recording) -> str | None:
     return None if best is None else best[1]
 
 
+def event_during(calendar: tuple[tuple[str, float, float], ...], begin: float, end: float) -> str | None:
+    """The calendar entry, as a plain title, that overlaps ``begin`` to ``end`` seconds most; ``None`` when none overlaps
+    or two overlap equally (a tie names nothing)."""
+    overlaps = sorted(((min(stop, end) - max(start, begin), title) for title, start, stop in calendar), reverse=True)
+    overlaps = [pair for pair in overlaps if pair[0] > 0]
+    if not overlaps or (len(overlaps) > 1 and overlaps[0][0] == overlaps[1][0]):
+        return None
+    return _plain(overlaps[0][1])
+
+
 def _clock(seconds: float) -> str:
     sign = "-" if seconds < 0 else ""
     whole = int(abs(seconds))

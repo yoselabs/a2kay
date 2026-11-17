@@ -23,13 +23,16 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import Markdown
 
+from a2kay.bootstrap.jobs.import_calls import UnreadableRecording, event_during, parse_recording
 from a2kay.core.action_items import parse_section
 from a2kay.core.call_shortlist import SHORTLIST_MAX, Entry, ask_block, context_line, is_ambiguous, parse_answer, split_answer
+from a2kay.core.conversation_split import cut, parse_offset, speakers_in
+from a2kay.core.entity import parse_timestamp
 from a2kay.core.sections import section
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, NotFoundError, VersionConflictError
 from a2kay.services.content_checks import path_links
@@ -211,6 +214,63 @@ def _verdict(text: str) -> list[dict[str, str]] | None:
     return [{"at": p["at"], "topic": p["topic"]} for p in parts]
 
 
+def _transcript_text(ctx: JobCtx, held: EntityRead) -> str:
+    """The newest transcript's text, empty when there is none."""
+    for attachment in _newest_transcript(held):
+        data = ctx.attachment(ref=held.ref, name=attachment.name).bytes
+        return data.decode("utf-8", errors="replace") if data is not None else ""
+    return ""
+
+
+def _calendar(text: str) -> tuple[tuple[str, float, float], ...]:
+    """The calendar the recorder wrote into a transcript's front matter; empty for a transcript with none
+    (a part of an earlier split has no front matter) or one that is no recorder transcript."""
+    try:
+        return parse_recording(text).calendar
+    except UnreadableRecording:
+        return ()
+
+
+def _spans(cuts: list[dict[str, str]], duration: float | None) -> list[tuple[float, float]]:
+    """Each part's begin and end in seconds. The first counts from the recording's start, whatever its first line
+    says; the last runs to the recording's end."""
+    starts = [0.0, *(float(parse_offset(c["at"])) for c in cuts[1:])]
+    return list(zip(starts, [*starts[1:], float("inf") if duration is None else float(duration)], strict=True))
+
+
+def _named(cuts: list[dict[str, str]], calendar: tuple[tuple[str, float, float], ...], *, duration: float | None) -> list[dict[str, str]]:
+    """The cut points with a title each: the calendar event over the part, else what the model heard.
+
+    The calendar names a part and never moves its cut (a2kay-qp1s).
+    """
+    named: list[dict[str, str]] = []
+    for point, (begin, end) in zip(cuts, _spans(cuts, duration), strict=True):
+        event = event_during(calendar, begin, end)
+        named.append({"at": point["at"], "title": event or point["topic"], "named_by": "calendar" if event else "content"})
+    return named
+
+
+def _speakers(text: str, parts: list[dict[str, str]]) -> list[list[str]]:
+    """Who speaks in each part; empty lists when the text cannot be cut at these points."""
+    try:
+        pieces = cut(text, [parse_offset(p["at"]) for p in parts[1:]])
+    except InvalidArgumentError:
+        return [[] for _ in parts]
+    return [sorted(speakers_in(piece)) for piece in pieces]
+
+
+def _candidates(rows: list[dict[str, Any]], begin: float, end: float) -> list[str]:
+    """The attribution candidates first named in the span, as their titles with the evidence's status."""
+    found: list[str] = []
+    for row in rows:
+        first = row.get("first_at")
+        target = row.get("target")
+        if isinstance(first, int | float) and begin <= first < end:
+            title = target.get("title") or target.get("ref") if isinstance(target, dict) else target
+            found.append(f"{title} ({row.get('status')})")
+    return found
+
+
 def _split_asks(ctx: JobCtx) -> list[EntityRead]:
     """Every split question, open, answered or not, with the conversation it is about."""
     rows: list[EntityRead] = []
@@ -228,14 +288,52 @@ def _about(ask: EntityRead) -> str | None:
     return about[0] if about else None
 
 
-def _apply_answers(ctx: JobCtx) -> list[EntityRead]:
+def _cut_parts(parts: list[dict[str, str]], started: datetime) -> list[dict[str, str]]:
+    """The ask's parts as the split verb takes them: each titled as a call is, its name and the moment it started (a weekly
+    meeting repeats its name, and a title is one conversation's), the first with no ``at``."""
+    cut: list[dict[str, str]] = []
+    for index, part in enumerate(parts):
+        begun = started + timedelta(seconds=parse_offset(part["at"]) if index else 0)
+        cut.append({"title": f"{part['title']}, {begun.strftime('%Y-%m-%d %H:%M:%SZ')}", **({"at": part["at"]} if index else {})})
+    return cut
+
+
+def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
+    """Cut the recording the owner answered ``split`` on, as the ask's parts say; the verb deletes the ask. A cut the verb
+    refuses leaves the ask answered, so the call stays blocked, and files a failure ask. True when the recording was cut."""
+    target = _about(ask)
+    payload: dict[str, Any] = ask.fields.get("payload") or {}
+    parts: list[dict[str, str]] = payload.get("parts") or []
+    if target is None or len(parts) < 2:
+        return False
+    try:
+        held = ctx.read(ref=target)
+        started = parse_timestamp(held.fields.get("started_at"))
+        if started is None:
+            msg = f"{target} has no start time to title its parts from"
+            raise InvalidArgumentError(msg)
+        ctx.split(ref=target, version=held.meta.version, parts=_cut_parts(parts, started))
+    except NotFoundError:
+        return False  # the conversation is gone: the ask has nothing left to cut
+    except A2KayError as exc:
+        failure = ensure_failure_ask(ctx, "write-call-minutes", exc, ref=target)
+        outcomes.append({"ref": target, "outcome": "failed", "reason": str(exc), "ask": failure})
+        return False
+    outcomes.append({"ref": target, "outcome": "split"})
+    return True
+
+
+def _apply_answers(ctx: JobCtx, outcomes: list[dict[str, str]]) -> list[EntityRead]:
     """Apply the owner's answers; return the split questions that remain (they still block their conversation).
 
     ``one_call``: record it on the conversation, then delete the ask (in that order, so a stop between them
-    leaves an answered ask that the next run applies again). ``split`` stays: the call is blocked until it is split.
+    leaves an answered ask that the next run applies again). ``split``: cut the recording as the ask's parts say; until
+    it is cut the call is blocked. Each cut is an outcome.
     """
     remaining: list[EntityRead] = []
     for ask in _split_asks(ctx):
+        if ask.fields.get("answer") == SPLIT and _cut(ctx, ask, outcomes):
+            continue
         if ask.fields.get("answer") != ONE_CALL:
             remaining.append(ask)
             continue
@@ -254,8 +352,11 @@ def _apply_answers(ctx: JobCtx) -> list[EntityRead]:
     return remaining
 
 
-def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]]) -> str:
-    topics = "; ".join(f"{p['at']} {p['topic']}" for p in parts)
+def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]], text: str) -> str:
+    topics = "; ".join(f"{p['at']} {p['title']}" for p in parts)
+    heard = _speakers(text, parts)
+    rows = [{**row} for row in held.fields.get("attributions") or []]
+    spans = _spans(parts, held.fields.get("duration_sec"))
     fields: dict[str, Any] = {
         "asked_by": SPLIT_ASKER,
         "options": [ONE_CALL, SPLIT],
@@ -265,8 +366,15 @@ def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]]) 
     if held.fields.get("started_at"):
         fields["on"] = held.fields["started_at"]
     title = f"Is “{held.title}” one call or {len(parts)}? Suggested parts: {topics}"[:300]
-    body = "The recording may hold several calls. Answer `one_call` to write its minutes as they are, or `split` to cut it.\n\n" + "".join(
-        f"- {p['at']} {p['topic']}\n" for p in parts
+    lines = []
+    for part, who, (begin, end) in zip(parts, heard, spans, strict=True):
+        line = f"- {part['at']} {part['title']} (named by the {part['named_by']}), speakers: {', '.join(who) or 'none heard'}"
+        if links := _candidates(rows, begin, end):
+            line += f"; possible links: {', '.join(links)}"
+        lines.append(line + "\n")
+    body = (
+        "The recording may hold several calls. Answer `one_call` to write its minutes as they are, or `split` to cut it "
+        "into the parts below on the next run.\n\n" + "".join(lines)
     )
     return ctx.create(type_="ask", title=title, fields=fields, body=body).ref
 
@@ -286,7 +394,8 @@ def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -
     if parts is not None:
         if room <= 0:
             return "deferred"
-        _file_split_ask(ctx, held, parts)
+        transcript = _transcript_text(ctx, held)
+        _file_split_ask(ctx, held, _named(parts, _calendar(transcript), duration=held.fields.get("duration_sec")), transcript)
         return "asked"
     minutes, raw = split_answer(text)
     update: dict[str, Any] = {"minutes": None}
@@ -307,12 +416,12 @@ def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     started = time.monotonic()
     stop_after = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
-    splits = _apply_answers(ctx)  # answers first: a `one_call` unblocks its conversation for this very run
+    results: list[dict[str, str]] = []
+    splits = _apply_answers(ctx, results)  # answers first: a `one_call` unblocks its conversation, a `split` cuts it, for this very run
     blocked = {about for ask in splits if (about := _about(ask))}
     room = _MAX_OPEN_SPLITS - sum(not ask.fields.get("answer") for ask in splits)
     refs = [r for r in _pending(ctx) if r not in blocked]  # finish pagination before writes change the index revision
     prior = failure_asks(ctx, "write-call-minutes")
-    results: list[dict[str, str]] = []
     cache: list[list[Known]] = []  # the vault's candidates, read once and only when a call needs a shortlist
 
     def known() -> list[Known]:
@@ -350,6 +459,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         resolve_failure_asks(ctx, prior)
     return {
         "written": written,
+        "split": sum(r["outcome"] == "split" for r in results),
         "asked": sum(r["outcome"] == "asked" for r in results),
         "failed": sum(r["outcome"] == "failed" for r in results),
         "blocked": sum(r["outcome"] == "blocked" for r in results),

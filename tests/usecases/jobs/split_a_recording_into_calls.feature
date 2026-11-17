@@ -159,3 +159,77 @@ Feature: Split a recording that holds several calls into one conversation per ca
       {"type": "conversation"}
       """
     Then the result field "items" has 2 items
+
+  Scenario: The job cuts the recording on its next pass once the owner answered split
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 5
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "SEVERAL CALLS\n[{\"at\": \"00:00:04\", \"topic\": \"Harbor weekly\"}, {\"at\": \"00:58:32\", \"topic\": \"Crane review\"}]"}
+      """
+    And the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    When the owner answers the ask "Is “Call, 2026-10-06 10:00:00Z” one call or 2? Suggested parts: 00:00:04 Harbor weekly; 00:58:32 Crane review" with "split"
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nA call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\nA fact.\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"split": 1, "written": 2, "asked": 0, "failed": 0, "waiting": 0}
+      """
+    And "ask/1" does not exist
+    And the entity "conversation/2026-10-06_10-00-00Z" matches:
+      """
+      {"title": "Harbor weekly, 2026-10-06 10:00:00Z", "fields": {"split_decision": "split", "attribution": "pending"}}
+      """
+    And the entity "conversation/2026-10-06_10-58-32Z" matches:
+      """
+      {"title": "Crane review, 2026-10-06 10:58:32Z", "fields": {"split_decision": "split", "attribution": "pending"}}
+      """
+    And the entity "conversation/2026-10-06_10-58-32Z" field "fields.minutes" is not set
+
+  Scenario: A cut sends every part back to be attributed on its own
+    Given the owner puts the file "weekly.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 3
+      kind: call
+      recorded_at: '2026-10-07T10:00:00Z'
+      status: ok
+      audio: {duration_sec: 4000, mic: mic.wav, system: system.wav}
+      calendar:
+        - {title: 'Crane rebuild', scheduled_start_sec: 0, scheduled_end_sec: 4000}
+      speakers: {me: mic, others: system, S1: diarized}
+      ---
+      [00:04] me: I will send the tide report.
+      [58:32] S1: The crane review starts now.
+      """
+    And the job "import-calls" runs with:
+      """
+      {}
+      """
+    And the job "attribute-calls" runs with:
+      """
+      {}
+      """
+    Then the entity "conversation/2026-10-07_10-00-00Z" field "fields.projects.0.ref" is "project/8"
+    When the owner splits "conversation/2026-10-07_10-00-00Z" into parts:
+      """
+      [{"title": "Harbor weekly"}, {"at": "00:58:32", "title": "Crane review"}]
+      """
+    Then the exit code is "0"
+    And the entity "conversation/2026-10-07_10-00-00Z" field "fields.attribution" is "pending"
+    And the entity "conversation/2026-10-07_10-00-00Z" field "fields.attributions" is not set
+    And the entity "conversation/2026-10-07_10-00-00Z" field "fields.projects" is not set
+    And the entity "conversation/2026-10-07_10-58-32Z" field "fields.attribution" is "pending"

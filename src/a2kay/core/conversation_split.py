@@ -15,6 +15,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.entity import format_timestamp, parse_timestamp
+from a2kay.core.link import Link
 from a2kay.core.typed_errors import InvalidArgumentError
 
 if TYPE_CHECKING:
@@ -113,6 +114,9 @@ def speakers_in(text: str) -> set[str]:
 _INHERITED = ("medium", "channel", "tz", "time_approximate", "trust")
 _LINKS = ("projects", "people", "companies", "thread")
 _ID = "%Y-%m-%d_%H-%M-%SZ"
+#: The link fields call attribution writes (`attribute-calls`): a project, a company, a person mentioned.
+_ATTRIBUTED = ("projects", "companies", "mentions")
+_WIKILINK = re.compile(r"\[\[([^\]|]+)")
 
 
 @dataclass(frozen=True)
@@ -189,6 +193,32 @@ def _later_records(records: list[dict[str, Any]], renamed: Mapping[str, str], sp
     return out
 
 
+def _target(value: object) -> str:
+    """The ref of a link as a stored field or an attribution row gives it: a parsed link, a ref, a ``{ref, title}``
+    or a ``[[ref|title]]``."""
+    if isinstance(value, Link):
+        return value.anchor
+    raw = value.get("ref") if isinstance(value, dict) else value
+    text = raw if isinstance(raw, str) else ""
+    match = _WIKILINK.match(text)
+    return (match.group(1) if match else text).strip()
+
+
+def _unattributed(fields: Mapping[str, Any]) -> dict[str, Any]:
+    """What the first part drops of the merged recording's attribution: the machine's guesses (``auto`` links and
+    ``proposed`` rows), which described both calls. The owner's own decisions (``confirmed``, ``rejected``) stay."""
+    rows = [dict(r) for r in fields.get("attributions") or []]
+    machine = {_target(r.get("target")) for r in rows if r.get("status") == "auto"}
+    kept = [r for r in rows if r.get("status") in {"confirmed", "rejected"}]
+    out: dict[str, Any] = {"attributions": kept or None}
+    for name in _ATTRIBUTED:
+        held = fields.get(name) or []
+        left = [link for link in held if _target(link) not in machine]
+        if len(left) != len(held):
+            out[name] = left or None
+    return out
+
+
 def plan(
     *, entity_id: str, fields: Mapping[str, Any], texts: Mapping[str, str], hashes: Mapping[str, str], parts: Sequence[Mapping[str, Any]]
 ) -> Plan:
@@ -212,10 +242,15 @@ def plan(
     speakers = [dict(s) for s in fields.get("speakers") or []]
 
     def shared(index: int) -> dict[str, Any]:
-        """What every part carries: its speakers, its length, pending minutes, the record that it was split."""
+        """What every part carries: its speakers, its length, pending minutes and attribution, the record that it was split."""
         used = set().union(*(speakers_in(pieces[index]) for pieces in cuts.values()))
         out: dict[str, Any] = {"speakers": [s for s in speakers if s.get("label") in used] or speakers}
-        out |= {"minutes": "pending", "split_decision": SPLIT, **{k: specs[index][k] for k in _LINKS if k in specs[index]}}
+        out |= {
+            "minutes": "pending",
+            "attribution": "pending",
+            "split_decision": SPLIT,
+            **{k: specs[index][k] for k in _LINKS if k in specs[index]},
+        }
         end = ends[index]
         if end is not None:
             out["duration_sec"] = end - starts[index]
@@ -223,7 +258,7 @@ def plan(
                 out["ended_at"] = format_timestamp(started + timedelta(seconds=end))
         return out
 
-    first = shared(0) | {"records": _first_records(records, hashes, offsets[0])}
+    first = shared(0) | _unattributed(fields) | {"records": _first_records(records, hashes, offsets[0])}
     later: list[Later] = []
     for number, spec in enumerate(specs[1:], start=1):
         begun = started + timedelta(seconds=starts[number])

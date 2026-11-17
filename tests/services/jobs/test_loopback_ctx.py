@@ -44,6 +44,7 @@ from a2kay.wire.models import (
     RefTitle,
     SearchHit,
     SearchPage,
+    SplitResult,
     UnresolvedMention,
     WriteResult,
 )
@@ -361,3 +362,17 @@ def test_a_row_and_a_read_the_wire_sent_without_type_and_id_get_them_back_from_t
     assert rows[0].related is not None
     assert rows[0].related[0].type == "assessment"
     assert FindPage.model_validate(page).model_dump(mode="json") == page  # and sends none of it again
+
+
+def test_split_maps_to_entity_split_and_rehydrates() -> None:
+    payload = {"ref": "conversation/a", "version": "v2", "changed": True, "parts": ["conversation/a", "conversation/b"]}
+    spoke = FakeSpoke({"entity_split": payload})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    result = ctx.split(ref="conversation/a", version="v1", parts=[{"title": "A"}, {"at": "00:10:00", "title": "B"}])
+
+    assert spoke.calls == [
+        ("entity_split", {"ref": "conversation/a", "version": "v1", "parts": [{"title": "A"}, {"at": "00:10:00", "title": "B"}]})
+    ]
+    assert isinstance(result, SplitResult)
+    assert result.parts == ["conversation/a", "conversation/b"]
