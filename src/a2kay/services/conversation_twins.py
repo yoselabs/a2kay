@@ -5,6 +5,9 @@ as ``duplicate_body`` is: the server never refuses on similarity (ADR 0055). Two
 call: an attachment whose sha256 another conversation holds (the usual one: the transcript filed
 again), else the same ``started_at`` and at least one ``participants`` name in common.
 
+A chat or email that ends up to 14 days before a new one begins on the same ``channel``, with a shared participant, is
+told of as a ``later_chunk`` (ADR 0065 §4): the new one may be the next part of that thread.
+
 A conversation of the same ``channel`` and ``thread`` over an overlapping span is the stronger case, and
 is refused, not warned (ADR 0065): :func:`refuse_overlap`, and :func:`refuse_narrowing` for a fuller version.
 """
@@ -12,7 +15,7 @@ is refused, not warned (ADR 0065): :func:`refuse_overlap`, and :func:`refuse_nar
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -37,6 +40,13 @@ _PARTICIPANTS = "participants"
 _ENDED = "ended_at"
 _THREAD = "thread"
 _CHANNEL = "channel"
+_MEDIUM = "medium"
+#: A chat or an email thread goes on over days; a call is over when it ends, so only these can have a next part.
+_CHUNKED = frozenset({"chat", "email"})
+#: How long a thread may go quiet and still be one conversation.
+_CHUNK_DAYS = 14
+#: The nearest earlier parts named, most recent first.
+_CHUNK_LISTED = 3
 
 
 def twin_warnings(entity: Entity, graph: GraphReads, *, visibility: Visibility) -> list[str]:
@@ -56,10 +66,51 @@ def twin_warnings(entity: Entity, graph: GraphReads, *, visibility: Visibility) 
     why.pop(mine, None)
     nodes = {n.uri: n.anchor for n in graph.nodes_at_uris(sorted(why), visibility=visibility)}
     return [
-        f"near_duplicate: {nodes[uri]} {reason}; if it is the same call, update that one instead and retire this one"
-        for uri, reason in sorted(why.items())
-        if uri in nodes
+        *(
+            f"near_duplicate: {nodes[uri]} {reason}; if it is the same call, update that one instead and retire this one"
+            for uri, reason in sorted(why.items())
+            if uri in nodes
+        ),
+        *_later_chunks(mine, props, graph, visibility=visibility),
     ]
+
+
+def _later_chunks(mine: str, props: Mapping[str, list[str]], graph: GraphReads, *, visibility: Visibility) -> list[str]:
+    """``later_chunk`` warnings: a chat or email on the same channel, sharing a participant, that ended up to
+    :data:`_CHUNK_DAYS` before this one began. A thread goes on over days, so this may be its next part, filed as
+    a second conversation. The server cannot tell, so it names the candidates and says how to join (ADR 0065 §4)."""
+    channel = _same(_first(props.get(_CHANNEL)))
+    names = {n.casefold(): n for n in props.get(_PARTICIPANTS, [])}
+    began = span_of(_first(props.get(_STARTED)), _first(props.get(_ENDED)))
+    if _first(props.get(_MEDIUM)) not in _CHUNKED or not channel or not names or began is None:
+        return []
+    found: set[str] = set()
+    for name in names.values():
+        found |= graph.match_uris(type_=_KIND, predicates=[Predicate(_PARTICIPANTS, "=", "text", name)], visibility=visibility)
+    found.discard(mine)
+    out: list[tuple[datetime, str]] = []
+    for node in graph.nodes_at_uris(sorted(found), visibility=visibility):
+        held = graph.props_for(node.uri)
+        if _first(held.get(_MEDIUM)) not in _CHUNKED or _same(_first(held.get(_CHANNEL))) != channel:
+            continue
+        before = span_of(_first(held.get(_STARTED)), _first(held.get(_ENDED)))
+        if before is None or not timedelta(0) <= began[0] - before[1] <= timedelta(days=_CHUNK_DAYS):
+            continue
+        shared = sorted(names[n.casefold()] for n in held.get(_PARTICIPANTS, []) if n.casefold() in names)
+        if not shared:
+            continue
+        gap = f"[gap: nothing held between {_stamp(before[1])} and {_stamp(began[0])}]"
+        head = f"later_chunk: {node.anchor} (same channel, shares {', '.join(shared)}) ended {_stamp(before[1])}"
+        how = (
+            "if this is its next part, file it as a fuller version of that one, keeping its started_at and moving "
+            f"ended_at to this end: its transcript, then `{gap}`, then this one's; retire this one"
+        )
+        out.append((before[1], f"{head}; {how}"))
+    return [text for _, text in sorted(out, reverse=True)[:_CHUNK_LISTED]]
+
+
+def _stamp(instant: datetime) -> str:
+    return instant.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _shares_participant(mine: list[str], other: list[str]) -> bool:

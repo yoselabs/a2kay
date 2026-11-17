@@ -164,6 +164,86 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "warnings" does not contain "near_duplicate"
 
+  @bug:a2kay-s9ix.1
+  Scenario: intro tells the agent to file a pasted conversation at once
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["conversation"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.guidance" contains "without asking"
+    And the result is under 5700 bytes
+
+  @bug:a2kay-s9ix.3
+  Scenario: A later chunk of a chat on file is told of the earlier one, and unrelated chats are not
+    Given the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread",
+        "fields": {
+          "medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "participants": ["Dana Reyes"],
+          "started_at": "2026-10-01T08:15:00Z", "ended_at": "2026-10-01T17:00:00Z", "minutes": "pending"
+        },
+        "transcript": "[08:15:00] dana: Are the cranes booked?\n[17:00:00] sam: Booked for Friday."
+      }
+      """
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Crane booking thread, later",
+        "fields": {
+          "medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "participants": ["Dana Reyes"],
+          "started_at": "2026-10-05T09:00:00Z", "ended_at": "2026-10-05T10:00:00Z", "minutes": "pending"
+        },
+        "transcript": "[09:00:00] dana: Friday is moved to Monday."
+      }
+      """
+    Then the result field "warnings" contains "later_chunk"
+    And the result field "warnings" contains "conversation/2026-10-01_08-15-00Z"
+    And the result field "warnings" contains "[gap: nothing held between 2026-10-01T17:00:00Z and 2026-10-05T09:00:00Z]"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation", "title": "Another channel",
+        "fields": {
+          "medium": "chat", "channel": "Slack", "thread": "Harbor crew", "participants": ["Dana Reyes"],
+          "started_at": "2026-10-06T09:00:00Z", "ended_at": "2026-10-06T10:00:00Z", "minutes": "pending"
+        }
+      }
+      """
+    Then the result field "warnings" does not contain "later_chunk"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation", "title": "A call with the same person",
+        "fields": {"medium": "call", "participants": ["Dana Reyes"], "started_at": "2026-10-06T12:00:00Z", "minutes": "pending"}
+      }
+      """
+    Then the result field "warnings" does not contain "later_chunk"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation", "title": "Another person",
+        "fields": {
+          "medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "participants": ["Ana Ortiz"],
+          "started_at": "2026-10-07T09:00:00Z", "ended_at": "2026-10-07T10:00:00Z", "minutes": "pending"
+        }
+      }
+      """
+    Then the result field "warnings" does not contain "later_chunk"
+    When the agent calls "create" with:
+      """
+      {
+        "type": "conversation", "title": "Weeks later",
+        "fields": {
+          "medium": "chat", "channel": "Telegram", "thread": "Harbor crew", "participants": ["Dana Reyes"],
+          "started_at": "2026-10-25T09:00:00Z", "ended_at": "2026-10-25T10:00:00Z", "minutes": "pending"
+        }
+      }
+      """
+    Then the result field "warnings" does not contain "later_chunk"
+
   Scenario: A chat goes in finished with its thread and its text, and a fuller export replaces the text
     When the agent calls "create" with:
       """
@@ -947,6 +1027,7 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "warnings" contains "unmatched_speaker"
     And the result field "warnings" contains "me, Dana Reyes"
+    And the result field "warnings" contains "create the person"
     And the result field "warnings" does not contain "S1"
     And the result field "warnings" contains "speakers"
     When the agent calls "create" with:

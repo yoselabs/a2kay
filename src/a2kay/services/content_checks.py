@@ -545,7 +545,8 @@ def _unmatched_speaker_findings(entity: Entity, schema: EntityType) -> list[Find
         shown = ", ".join(labels)
         reason = (
             f"{name}: {shown} not matched to a person; set `person` on each to the person entity "
-            "(`[[person/id]]`) once you know who it is. `me` is the owner"
+            "(`[[person/id]]`) once you know who it is. A full name with no person: create the person first. "
+            "`me` is the owner"
         )
         out.append(Finding("unmatched_speaker", reason, field=name, facts={"labels": labels}))
     return out

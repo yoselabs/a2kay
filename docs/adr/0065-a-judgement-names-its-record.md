@@ -50,6 +50,12 @@ real cause, which may be the ontology, the API or the instructions, and is often
    `meeting`. A create whose `channel` and `thread` match one on file and whose span (`started_at` to `ended_at`)
    overlaps it is refused `conflict`, naming it. A fuller version is filed as an `update` of that conversation, which
    keeps its links: its new span must contain the old one, or it is refused with both spans shown.
+   A later chunk of a thread is such a fuller version, and there is still no append (amended 2026-11-18, a2kay-s9ix.3):
+   the agent reads the held transcript and sends old text, a line `[gap: nothing held between <end> and <start>]`, then
+   the new text, with `started_at` kept and `ended_at` moved to the new end. The span is the first to the last message
+   held; it never claims the gap was heard. A `create` of a `chat` or `email` on the same `channel`, sharing a
+   participant with one that ended up to 14 days before it began, earns a `later_chunk` warning naming it (at most 3,
+   most recent first) with that recipe; it is advice, never a refusal. After 14 days it is a new conversation.
    Integration with the owner's transcription app (finished recordings in its own folder) is a later importer design.
 5. **`question.answered_by`** takes a decision, experiment, observation, doc, source, conversation or person: what
    answered it, including the file or the person that did.
@@ -77,6 +83,8 @@ real cause, which may be the ontology, the API or the instructions, and is often
 - Merging two versions of a conversation: the fuller one replaces, after a same-thread, covering-span check.
 
 ## History
+
+- 2026-11-18: item 4 amended by the owner's request (a2kay-s9ix.3): a chunk of a chat the owner pastes later joins the conversation it belongs to, as a fuller version with a `[gap: …]` line, found through the `later_chunk` warning. The window is 14 days, from a measured nothing: it is a first guess, and a frequent contact's separate chats within it will earn a false candidate (advice only).
 
 - 2026-10-20: accepted by the owner, strict on all four kinds (a2kay-6x01.9, a2kay-wl94.12, a2kay-wl94.6).
 - 2026-10-20: excerpts built (a2kay-6x01.9.2). `excerpt.record` is typed `link[any]`, the rule that it is one of `derived_from` carrying the kinds; `intro(kinds=[…])` no longer lists a link field's `targets` (its `type` spells them), which kept observation under its 5,120 B budget.
