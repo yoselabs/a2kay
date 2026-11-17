@@ -73,6 +73,7 @@ from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, read_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets, split_title
+from a2kay.routers.web_line import stamps_web_line
 from a2kay.services import addressing
 from a2kay.services.action_review import refuse_review_fields, review_action
 from a2kay.services.audit_middleware import audited
@@ -353,6 +354,7 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> CreateBatchResult: ...
     @verb.write(hints=verb.ADDS)
     @audited("entity.create")
+    @stamps_web_line
     async def create(
         self,
         *,
@@ -737,6 +739,7 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> ChangeBatchResult: ...
     @verb.write(hints=verb.CHANGES)
     @audited("entity.update")
+    @stamps_web_line
     async def update(
         self,
         *,

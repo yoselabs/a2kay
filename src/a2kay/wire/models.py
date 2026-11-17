@@ -682,7 +682,7 @@ class WriteResult(_Lean):
     whether it changed something is incomplete (AGENTS.md §2).
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only", "cite_as")
 
     ref: str
     version: str
@@ -697,6 +697,10 @@ class WriteResult(_Lean):
     #: The SHA-256 of the body as stored, when the write read it from a ``body_file``: what the
     #: agent checks to know the file landed whole without reading it back.
     body_sha256: str | None = None
+    #: A markdown link template for an entity the owner can open in the web UI, as this caller reached the server:
+    #: ``[{ref}](<base>/e/{ref})``. Said once on the call's own result and never on a batch's items; absent where nothing
+    #: serves the web UI (a2kay-x7av, ADR 0089).
+    cite_as: str | None = None
 
 
 class ActionReview(BaseModel):
@@ -725,7 +729,7 @@ class SplitPart(BaseModel):
 class SplitResult(WriteResult):
     """The conversations a recording became, in order: the original first. ``changed`` is false for a repeat."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only", "cite_as")
 
     parts: list[str]
 
@@ -733,7 +737,7 @@ class SplitResult(WriteResult):
 class ActionReviewResult(WriteResult):
     """The reviewed conversation and its existing or newly created task."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "task")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "task", "cite_as")
 
     decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
     task: RefTitle | None = None
@@ -772,7 +776,7 @@ class CreateResult(WriteResult):
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
     sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only", "cite_as")
 
     #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
     #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
@@ -801,15 +805,19 @@ class ItemRefusal(_Lean):
     details: dict[str, Any] | None = None
 
 
-class CreateBatchResult(BaseModel):
+class CreateBatchResult(_Lean):
     """What ``create(items=…)`` returns: one entry per item, in the order sent — the item's
     :class:`CreateResult`, or its :class:`ItemRefusal`.
 
     ``warnings`` are those every written item earned (two or more were written), said once here and
-    left out of each item's own (a2kay-rded): a cold index warns each observation the same way."""
+    left out of each item's own (a2kay-rded): a cold index warns each observation the same way. ``cite_as`` is the call's
+    web link template, as on :class:`WriteResult`."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("cite_as",)
 
     results: list[CreateResult | ItemRefusal]
     warnings: list[str] = []
+    cite_as: str | None = None
 
     @classmethod
     def hoisting(cls, results: list[CreateResult | ItemRefusal]) -> CreateBatchResult:
@@ -827,11 +835,15 @@ class CreateBatchResult(BaseModel):
         return cls(results=kept, warnings=shared)
 
 
-class ChangeBatchResult(BaseModel):
+class ChangeBatchResult(_Lean):
     """What ``update(items=…)`` and ``delete(items=…)`` return: one entry per item, in the order sent: the
-    item's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`."""
+    item's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`. An ``update`` batch carries ``cite_as``
+    as :class:`WriteResult` does; a ``delete`` batch never does."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("cite_as",)
 
     results: list[WriteResult | DeleteResult | ItemRefusal]
+    cite_as: str | None = None
 
 
 class FindBatchResult(BaseModel):
