@@ -8,6 +8,7 @@ guidance: >-
   Minutes: Summary, Decisions & agreements, Action items, Key facts; `minutes: pending` until written.
   Attach transcripts/exports as role `transcript`, listed in `records`. Id: first recording/message/mail instant. A start needs a time and a zone (`started_at` with an offset, or local with `tz`); a rough one is `time_approximate: true`.
   Re-exports update the same conversation; the new span contains the old. Never append. `thread` names the chat.
+  Pasted text is filed at once, without asking.
   Our document is a doc; one received mail is a source.
 shape: leaf
 time: started_at

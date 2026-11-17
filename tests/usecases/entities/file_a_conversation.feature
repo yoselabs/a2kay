@@ -164,6 +164,15 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "warnings" does not contain "near_duplicate"
 
+  @bug:a2kay-s9ix.1
+  Scenario: intro tells the agent to file a pasted conversation at once
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["conversation"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.guidance" contains "without asking"
+    And the result is under 5700 bytes
+
   Scenario: A chat goes in finished with its thread and its text, and a fuller export replaces the text
     When the agent calls "create" with:
       """
@@ -947,6 +956,7 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "warnings" contains "unmatched_speaker"
     And the result field "warnings" contains "me, Dana Reyes"
+    And the result field "warnings" contains "create the person"
     And the result field "warnings" does not contain "S1"
     And the result field "warnings" contains "speakers"
     When the agent calls "create" with:
