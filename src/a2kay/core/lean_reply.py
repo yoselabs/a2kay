@@ -122,6 +122,28 @@ def _tsv_outline(read: Any) -> Any:
     return {**members, "outline": encode_tsv(table, columns=["heading", "level", "chars", "id"]), "_outline_format": "tsv"}
 
 
+def _tsv_kinds(reply: Any) -> Any:
+    """``reply`` with each of its ``kinds``' ``fields`` as one TSV string and ``_fields_format: "tsv"`` (a2kay-n0pj).
+
+    A field list says ``name``, ``type`` and the rest once, in the header, not once per field; a nested value (``enum``,
+    ``classes``, an inline kind's own ``fields``) stays JSON in its cell."""
+    if not isinstance(reply, dict):
+        return reply
+    members = cast("dict[str, Any]", reply)
+    kinds = members.get("kinds")
+    if not isinstance(kinds, list):
+        return reply
+    out: list[Any] = []
+    for kind in cast("list[Any]", kinds):
+        rows = cast("dict[str, Any]", kind).get("fields") if isinstance(kind, dict) else None
+        if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in cast("list[Any]", rows)):
+            out.append(kind)
+            continue
+        table = cast("list[dict[str, Any]]", rows)
+        out.append({**cast("dict[str, Any]", kind), "fields": encode_tsv(table, columns=derive_columns(table)), "_fields_format": "tsv"})
+    return {**members, "kinds": out}
+
+
 def _link_row(row: dict[str, Any], read_ref: object) -> dict[str, Any]:
     """A link row without a ``text`` the ref it names already says (a2kay-6cwt.21, a2kay-nyu8).
 
@@ -168,7 +190,7 @@ def _counted_sections(item: Any) -> Any:
 
 
 def _agent_item(item: Any) -> Any:
-    return _counted_sections(_tsv_links(_tsv_outline(_tsv_page(item))))
+    return _counted_sections(_tsv_kinds(_tsv_links(_tsv_outline(_tsv_page(item)))))
 
 
 def tsv_rows(value: Any) -> Any:
