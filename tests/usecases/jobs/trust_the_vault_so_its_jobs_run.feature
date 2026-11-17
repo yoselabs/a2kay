@@ -53,14 +53,17 @@ Feature: Trust the vault so its jobs run
     And the output contains "a2kay admin trust_vault"
 
   # ADR 0080: a2kay's own jobs run from the installed package, so a pull needs no copy and no new grant.
+  @bundled_jobs
   Scenario: A bundled job runs by hand with no copy in the vault and no grant
     When the owner runs "a2kay admin run_job --name adopt-inbox"
     Then the exit code is "0"
     And the last run of "adopt-inbox" field "status" is "success"
     And the vault holds no ".a2kay/jobs/adopt_inbox.py"
 
+  @bundled_jobs
   Scenario: The scheduler runs a bundled job before the owner trusts the vault
-    Given the vault is served with its job runtime
+    Given only the bundled jobs "adopt-inbox" run
+    And the vault is served with its job runtime
     When the scheduler ticks
     Then the job "adopt-inbox" run count is "1"
     And the job "stamp" run count is "0"
