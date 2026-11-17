@@ -24,6 +24,7 @@ from a2kay.core.typed_errors import (
 )
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import entity as entity_module
+from a2kay.wire.models import ItemRefusal
 from tests._helpers import decider, run
 from tests._vault import init_and_build
 
@@ -341,3 +342,36 @@ def test_a_summary_leaves_out_the_field_the_rows_when_already_says(c: Components
     assert row.when == "2026-07-27"
     assert "date=" not in (row.summary or "")
     assert "decided_by=person/1" in (row.summary or "")
+
+
+def _related_before_the_match(monkeypatch: pytest.MonkeyPatch, owners: list[str]) -> None:
+    """The reranker rates every related row above the one text match: the head a question's ranking produced in a2kay-e20a."""
+    from a2kay.services import retrieval  # noqa: PLC0415 — only this test reaches the head
+
+    def head(self: Any, text: str, phrasings: Any, vectors: Any, schemas: Any, *, base: Any, allowed: Any, visibility: Any) -> Any:
+        related = tuple(retrieval._Match(str(retrieval.ref_to_uri(u)), "related") for u in owners)
+        return (*related, *(m for m in base.matches if m.tier == "text"))
+
+    monkeypatch.setattr(retrieval.Retrieval, "_head", head)
+
+
+def test_a_small_page_carries_the_one_match_the_total_counts(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    """a2kay-e20a: total 1 beside a page of related rows only read as a miss; the match takes the last slot, in a find and a batch."""
+    run(c.entity_router.create(type_="doc", id_="1", title="Quay works", body="A pilot boat and a tide gauge for the harbor.\n"))
+    for n in range(2, 8):
+        run(c.entity_router.create(type_="doc", id_=str(n), title=f"Harbor notes {n}", body="Moorings.\n"))
+    _related_before_the_match(monkeypatch, [f"doc/{n}" for n in range(2, 8)])
+    question = "pilot boat tide gauge for the harbor"
+    single = run(c.graph_router.query(text=question, limit=3))
+    assert single.total == 1
+    assert [(r.ref, r.match) for r in single.items] == [("doc/2", "related"), ("doc/3", "related"), ("doc/1", "text")]
+    batch = run(c.graph_router.query(queries=[{"text": question, "limit": 3}]))
+    first = batch.results[0]
+    assert not isinstance(first, ItemRefusal)
+    assert [r.ref for r in first.items] == ["doc/2", "doc/3", "doc/1"]
+    seen = [r.ref for r in single.items]
+    page = single
+    while page.next_cursor:
+        page = run(c.graph_router.query(text=question, limit=3, cursor=page.next_cursor))
+        seen += [r.ref for r in page.items]
+    assert sorted(seen) == [f"doc/{n}" for n in range(1, 8)]

@@ -460,6 +460,8 @@ class Retrieval:
                 )
             if not base.matches:
                 head = await to_thread_joined(lambda: _partial_first(self._partial(text, allowed, vis), head))
+            if carried is None:
+                head = _lead_with_a_match(head, base, limit)
             ranked = _blend(base, head)
             related = sum(1 for m in head if m.tier == "related")
             weak = sum(1 for m in head if m.weak)
@@ -1373,6 +1375,24 @@ def _blend(base: _Ranked, head: Sequence[_Match]) -> _Ranked:
     ranked = [replace(m, band=1, score=float(len(head) - i)) for i, m in enumerate(head)]
     after = [replace(m, band=2) for m in base.matches if m.tier == "text" and m.uri not in shown]
     return _Ranked.of([*names, *ranked, *after], withheld=base.withheld, named=base.named)
+
+
+def _lead_with_a_match(head: tuple[_Match, ...], base: _Ranked, limit: int) -> tuple[_Match, ...]:
+    """``head`` with its best counted row (a text or partial match) in the last slot of the first page, when that page has none.
+
+    ``total`` counts those rows, and the ranking mixes them with related rows on purpose (find-ranking-redesign §4.4), so a
+    page of a few rows can hold only related ones beside "total: 1" and read as a miss (a2kay-e20a). Nothing else moves; a
+    name row on the page, or a page of one row, leaves the head as it is."""
+    if limit < 2 or any(m.tier == "name" for m in base.matches) or any(m.tier != "related" for m in head[:limit]):
+        return head
+    taken = {m.uri for m in head}
+    best = next((m for m in head[limit:] if m.tier != "related"), None) or next(
+        (m for m in base.matches if m.tier == "text" and m.uri not in taken), None
+    )
+    if best is None:
+        return head
+    rest = [m for m in head if m.uri != best.uri]
+    return (*rest[: limit - 1], best, *rest[limit - 1 :])
 
 
 def _named_row(ref: str, title: str) -> EntityRow:

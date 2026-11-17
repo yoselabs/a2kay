@@ -81,7 +81,9 @@ def test_a_question_is_reranked_once_and_walks_the_same_rows_at_any_limit(
     assert len(calls) == 1
     refs = [r["ref"] for r in rows]
     assert sorted(refs) == [f"inbox/{i}" for i in range(1, 6)]
-    assert set(refs[:2]) == {"inbox/4", "inbox/5"}  # the reranker preferred them over the text rows
+    # The reranker preferred them over the text rows; a page of two that would hold no text row gives its last slot to one (a2kay-e20a).
+    assert set(refs[: 1 if limit == 2 else 2]) <= {"inbox/4", "inbox/5"}
+    assert limit != 2 or refs[1] in {"inbox/1", "inbox/2", "inbox/3"}
     assert [r["match"] for r in rows].count("text") == 3
 
 
