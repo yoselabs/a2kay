@@ -90,7 +90,7 @@ the file holds the reasons, the rejected options and the history.
 - [0078](0078-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md) **The web UI is a read-only, owner-only surface over the same verbs**: a2kay's own light web UI, served to the owner on a local address, calls only the existing read verbs and is read-only in v1; Obsidian reads the vault but is never bundled.
 - [0082](0082-the-owner-ui-is-derived-from-the-ontology-and-the-ontology-only-hints.md) **The owner UI is derived from the ontology; the ontology only hints**: The owner UI is drawn from a model the server derives from the ontology; a kind's optional `ui:` block holds hints only (order, grouping, hiding, options, a queue), never look; no script names a kind.
 - [0086](0086-an-ask-is-a-queue-that-waits-while-its-answer-is-empty.md) **An ask is a queue that waits while its answer is empty**: A ui.queue may wait while one field is empty (owner optional), so open asks show on Triage; ask gets an optional `on` datetime as its time.
-- [0089](0089-an-entitys-web-link-is-built-from-the-request-the-caller-made.md) **An entity's web link is built from the request the caller made**: intro states `<base>/e/{ref}`, the base derived per request from Host and the forwarded headers; `/e/<kind>/<id>` redirects to the web UI and a cross-site click reaches only it and the page.
+- [0089](0089-an-entitys-web-link-is-built-from-the-request-the-caller-made.md) **An entity's web link is built from the request the caller made**: A write and intro state the template `[{ref}](<base>/e/{ref})`, the base derived per request; `/e/<kind>/<id>` redirects to the web UI and a cross-site click reaches only it and the page.
 
 ## storage
 

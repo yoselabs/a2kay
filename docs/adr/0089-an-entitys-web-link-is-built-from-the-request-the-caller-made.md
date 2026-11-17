@@ -1,7 +1,7 @@
 ---
 id: 0089
 title: An entity's web link is built from the request the caller made
-statement: intro states `<base>/e/{ref}`, the base derived per request from Host and the forwarded headers; `/e/<kind>/<id>` redirects to the web UI and a cross-site click reaches only it and the page.
+statement: A write and intro state the template `[{ref}](<base>/e/{ref})`, the base derived per request; `/e/<kind>/<id>` redirects to the web UI and a cross-site click reaches only it and the page.
 concerns: [server]
 status: accepted
 decided_by: owner
@@ -29,9 +29,11 @@ git-synced vault config would give one instance's address to the other.
 3. **`A2KAY_WEB_URL` overrides the derivation** for a proxy that rewrites the headers. It is an environment variable, never
    in `.a2kay/config.yml`. With no HTTP request (stdio, a job, the CLI) there is no base, even when it is set: nothing
    serves the web UI there.
-4. **`intro` states the pattern once**, as a sentence at the end of its overview `next` (`Cite an entity as
-   [ref](<base>/e/{ref}).`), only when a base exists. Write results, the `find` and `read` rows and their TSV (ADR 0085)
-   carry no URL. The agent writes the link for what it cites.
+4. **A write hands the template over, once per call; `intro` states it too.** `create` and `update` (single or batch) return
+   `cite_as`: `[{ref}](<base>/e/{ref})`, a markdown link an agent fills with a ref, on the call's own result and never on a
+   batch's items (about 25 tokens whether it wrote one entity or fifty). `intro`'s overview `next` says the same in a
+   sentence. Both only when a base exists. Rows, the `find` and `read` results and the TSV (ADR 0085) carry nothing. The
+   agent writes the link for what it cites.
 5. **The guard lets a cross-site click through to two places only**: a top-level `GET`/`HEAD` with
    `Sec-Fetch-Mode: navigate` to `/e/...` or to the page (`/`, `/ui`, `/ui/`). A link clicked in claude.ai on the web or a
    phone is such a navigation; it reads nothing across sites. `/api/`, `/mcp`, `/healthz`, the page's own files, any
@@ -41,15 +43,16 @@ git-synced vault config would give one instance's address to the other.
 
 - A caller on loopback gets `http://localhost:<port>`; one behind Traefik gets the public address. Two callers of one
   server get different bases, which is right.
-- The connect-time instructions cannot carry the line: FastMCP's `on_initialize` hook sees the headers but a change it
+- The connect-time instructions cannot carry the template: FastMCP's `on_initialize` hook sees the headers but a change it
   makes to the result's instructions is not sent (checked on 3.4.8). `intro` is the one place.
 - Whether an agent copies the link correctly is not testable here (no real model in a test, ADR 0067). It is a manual
   check after a release: ten single creates and one batch in a fresh session, at least four of five cited entities with a
-  correct web link; if fewer, the pattern goes into the `create` description too.
+  correct web link; if fewer, the template goes into the `create` description too.
 
 ## Rejected
 
-- **A URL on every write result.** About 25 tokens per entity, and 1,000 for a batch of fifty.
+- **A URL on every entity of a write result.** About 25 tokens per entity, and 1,000 for a batch of fifty. The template once per call costs the same for one or fifty.
+- **`intro` as the only place.** Tried first (PR 97) and refuted by the manual check: an agent creates entities without calling `intro`.
 - **A `url` setting in the vault config.** The file is synced between instances.
 - **An inline card as the default.** A host draws a card for every call of a tool that declares one; whether frames
   stack is untested. The card is a separate, later `show` tool.
@@ -58,3 +61,4 @@ git-synced vault config would give one instance's address to the other.
 
 ## History
 - 2026-11-17 — accepted from the owner's grill on a2kay-es7d.
+- 2026-11-17 — decision 4 amended (a2kay-x7av): the manual check of PR 97 found an agent created 14 entities with no link, because it never called `intro` first. The template now rides on each write result.

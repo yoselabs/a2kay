@@ -312,3 +312,36 @@ def test_a_low_trust_mark_is_set_by_anyone_and_removed_only_by_the_owner(vault: 
             run(router.update(ref=made.ref, version=made.version, fields={"trust": None}))
     run(router.update(ref=made.ref, version=made.version, fields={"trust": None}))
     assert "trust" not in run(router.read(ref=made.ref)).fields
+
+
+def _web_calls(vault: Vault, base: str | None) -> dict[str, dict[str, object]]:
+    """The wire form of each write shape, called as a caller whose request reached the server by ``base``."""
+    router = vault.entity_router()
+    with entered(Call(principal="mcp:claude", web_base=base)):
+        made = run(router.create(type_="person", id_="3", title="Robin Vale"))
+        batch = run(router.create(items=[{"type": "person", "id": "4", "title": "Max Rowe"}, {"type": "person", "title": "Ida Cole"}]))
+        update = run(router.update(ref="person/3", version=made.version, title="Robin Vale Jr"))
+        sweep = run(router.update(items=[{"ref": "person/4", "title": "Max Rowe Jr"}]))
+        read = run(router.read(ref="person/3"))
+    shapes = {"create": made, "batch": batch, "update": update, "sweep": sweep, "read": read}
+    return {name: out.model_dump(mode="json") for name, out in shapes.items()}
+
+
+def test_a_write_names_the_web_link_pattern_once_per_call(vault: Vault) -> None:
+    """a2kay-x7av: an agent does not read `intro` before it writes, so the template rides on the write it just made."""
+    wire = _web_calls(vault, "http://127.0.0.1:7842")
+    line = "[{ref}](http://127.0.0.1:7842/e/{ref})"
+    assert wire["create"]["cite_as"] == line
+    assert wire["update"]["cite_as"] == line
+    assert wire["batch"]["cite_as"] == line
+    assert wire["sweep"]["cite_as"] == line
+    # said once, at the call: never on an item of a batch, and a read or find carries none
+    for name in ("batch", "sweep"):
+        assert all("cite_as" not in item for item in wire[name]["results"])  # type: ignore[attr-defined]
+    assert "cite_as" not in wire["read"]
+
+
+def test_a_write_with_no_web_base_carries_no_line(vault: Vault) -> None:
+    """Stdio, a job and the CLI have no web UI to link to: nothing is said, not even a null."""
+    wire = _web_calls(vault, None)
+    assert all("cite_as" not in out for out in wire.values())
