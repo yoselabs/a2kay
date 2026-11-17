@@ -1,9 +1,8 @@
 """The `attachments/` use cases, collected from their feature files (see README.md)."""
 
-import pytest
 from pytest_bdd import scenarios
 
-# These scenarios run a2kay's own jobs from the package (ADR 0080); no other test server sees them.
-pytestmark = pytest.mark.bundled_jobs
+# Only a feature or scenario tagged `@bundled_jobs` runs a2kay's own jobs (ADR 0080): every bundled job is
+# a child process on each scheduler tick, so a module-wide mark made each scenario here 10-30 s (a2kay-u2ik).
 
 scenarios("attachments")

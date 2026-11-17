@@ -1,4 +1,4 @@
-@scheduler @spec:llm-adapter @spec:call-import @spec:task-kind
+@scheduler @spec:llm-adapter @spec:call-import @spec:task-kind @bundled_jobs
 Feature: Turn pending call transcripts into reviewable minutes
   Periodic work catches up on pending calls within the owner's explicit model budget.
   Generated action lines are candidates; only the owner confirms a sourced task.
