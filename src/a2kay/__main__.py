@@ -105,6 +105,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     # --vault pins the vault explicitly (cwd-independent); the supervisor passes it
     # so a .app / uv-run cwd never decides which vault is served.
     parser.add_argument("--vault", default=None, help="the vault to serve (default: $A2KAY_VAULT, else the current folder)")
+    parser.add_argument("--log-file", default=None, help="http: also write the log here, rolled daily, 30 days kept")
     # The CLI's global options (the verbs read them too): serve honours them instead of dropping them.
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--config", default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
@@ -115,8 +116,17 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
 
     vault_root = Path(args.vault) if args.vault else None
     config_root = Path(args.config) if args.config else None
+    log_file = Path(args.log_file) if args.log_file else None
     try:
-        serve(args.instance, transport=args.transport, host=args.host, port=args.port, vault_root=vault_root, config_root=config_root)
+        serve(
+            args.instance,
+            transport=args.transport,
+            host=args.host,
+            port=args.port,
+            vault_root=vault_root,
+            config_root=config_root,
+            log_file=log_file,
+        )
     except (NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError, GitError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

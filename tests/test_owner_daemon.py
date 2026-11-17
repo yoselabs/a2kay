@@ -9,7 +9,9 @@ the serve command pins the vault, and the menu's snippet reads the layout.
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, override
 
@@ -297,63 +299,112 @@ def test_the_probe_gives_up_on_a_server_that_accepts_and_never_answers(tmp_path:
     assert took < 15, f"the probe waited {took:.0f} s on a silent server"
 
 
-def _spawn_with_fake_popen(d: OwnerDaemon, monkeypatch: pytest.MonkeyPatch) -> None:
+def _spawn_with_fake_popen(d: OwnerDaemon, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    seen: dict[str, Any] = {}
+
     class _Popen:
-        def __init__(self, *_a: object, **kw: object) -> None:
+        def __init__(self, cmd: list[str], **kw: Any) -> None:
             self.pid = 1
+            seen["cmd"] = cmd
+            seen.update(kw)
 
         def poll(self) -> int | None:
             return None
 
     monkeypatch.setattr("subprocess.Popen", _Popen)
     d._default_spawn()
+    return seen
 
 
-def test_the_log_is_appended_across_starts_and_each_start_is_stamped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_server_writes_daemon_log_itself_and_the_tray_keeps_only_the_crash_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Two writers never share a file: the server owns daemon.log (it rolls it daily); the tray owns daemon.crash.log,
+    # which takes what the server's stderr says outside the logger (a traceback, a native library's message).
     vault = tmp_path / "vault"
     vault.mkdir()
     log = tmp_path / "daemon.log"
-    log.write_text("2026-10-22T09:00:00+00:00 a2kay: ready\n")  # what the first run left
+    log.write_text("2026-10-22T09:00:00+00:00 a2kay: ready\n")
     d = OwnerDaemon(vault_root=vault, log_path=log)
+    seen = _spawn_with_fake_popen(d, monkeypatch)
+    assert seen["cmd"][seen["cmd"].index("--log-file") + 1] == str(log)
+    assert seen["stdout"] == subprocess.DEVNULL  # the logger's lines are in daemon.log, not twice
+    assert log.read_text() == "2026-10-22T09:00:00+00:00 a2kay: ready\n"  # the tray never touches it
+
+
+def test_the_crash_log_is_appended_across_starts_and_each_start_is_stamped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    crash = tmp_path / "daemon.crash.log"
+    crash.write_text("Traceback: the first run\n")
+    d = OwnerDaemon(vault_root=vault, log_path=tmp_path / "daemon.log")
     _spawn_with_fake_popen(d, monkeypatch)
     _spawn_with_fake_popen(d, monkeypatch)
-    lines = log.read_text().splitlines()
-    assert lines[0] == "2026-10-22T09:00:00+00:00 a2kay: ready"  # never truncated
+    lines = crash.read_text().splitlines()
+    assert lines[0] == "Traceback: the first run"  # never truncated
     starts = [line for line in lines if line.startswith("=== a2kay daemon start ")]
     assert len(starts) == 2
     for line in starts:
         found = re.match(r"=== a2kay daemon start (\S+): vault=", line)
         assert found is not None
         assert datetime.fromisoformat(found.group(1)).utcoffset() is not None
-    assert not log.with_name("daemon.log.1").exists()  # small: no roll
+    assert not crash.with_name("daemon.crash.log.1").exists()  # small: no roll
 
 
-def test_a_log_over_the_size_cap_rolls_at_start_and_keeps_three_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_crash_log_over_the_size_cap_rolls_at_start_and_keeps_three_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vault = tmp_path / "vault"
     vault.mkdir()
-    log = tmp_path / "daemon.log"
-    d = OwnerDaemon(vault_root=vault, log_path=log)
+    crash = tmp_path / "daemon.crash.log"
+    d = OwnerDaemon(vault_root=vault, log_path=tmp_path / "daemon.log")
     for generation in ("one", "two", "three"):
-        log.write_text(generation.ljust(LOG_MAX_BYTES + 1, "."))
+        crash.write_text(generation.ljust(LOG_MAX_BYTES + 1, "."))
         _spawn_with_fake_popen(d, monkeypatch)
-    assert log.read_text().startswith("=== a2kay daemon start ")  # the new run's log is fresh
-    assert log.with_name("daemon.log.1").read_text().startswith("three")
-    assert log.with_name("daemon.log.2").read_text().startswith("two")
-    assert not log.with_name("daemon.log.3").exists()  # "one" fell off: three files in all
+    assert crash.read_text().startswith("=== a2kay daemon start ")  # the new run's log is fresh
+    assert crash.with_name("daemon.crash.log.1").read_text().startswith("three")
+    assert crash.with_name("daemon.crash.log.2").read_text().startswith("two")
+    assert not crash.with_name("daemon.crash.log.3").exists()  # "one" fell off: three files in all
 
 
-def test_a_running_servers_logs_are_rolled_on_the_supervisor_tick_when_over_their_cap(tmp_path: Path) -> None:
-    # a2kay-x7xr: the server holds daemon.log open and the tray holds login-item.log, so neither can wait for the next start.
-    log, tray_log = tmp_path / "daemon.log", tmp_path / "login-item.log"
+def test_a_running_servers_crash_log_and_the_trays_log_are_rolled_on_the_supervisor_tick_when_over_their_cap(tmp_path: Path) -> None:
+    # a2kay-x7xr: the tray holds daemon.crash.log (the child's stderr) and login-item.log open, so neither can wait for the next start.
+    log = tmp_path / "daemon.log"
+    crash, tray_log = tmp_path / "daemon.crash.log", tmp_path / "login-item.log"
     d = _daemon(FakeProc(), ScriptedProbe(Health("up")), log_path=log)
     d.start()
     log.write_text("d" * (LOG_MAX_BYTES + 1))
+    crash.write_text("c" * (LOG_MAX_BYTES + 1))
     tray_log.write_text("t" * (LOG_MAX_BYTES + 1))
     d.supervise()
-    assert log.stat().st_size == 0
-    assert log.with_name("daemon.log.1").stat().st_size == LOG_MAX_BYTES + 1
+    assert crash.stat().st_size == 0
+    assert crash.with_name("daemon.crash.log.1").stat().st_size == LOG_MAX_BYTES + 1
     assert tray_log.stat().st_size == 0
     assert tray_log.with_name("login-item.log.1").stat().st_size == LOG_MAX_BYTES + 1
+    assert log.stat().st_size == LOG_MAX_BYTES + 1  # the server's own file is the server's to roll
+
+
+def test_an_early_exit_is_read_from_the_crash_log_and_the_server_s_log_together(tmp_path: Path) -> None:
+    log, crash = tmp_path / "daemon.log", tmp_path / "daemon.crash.log"
+    log.write_text("2026-11-17T09:00:00.000+03:00 a2kay: refused: the vault is in format 99\n")
+    crash.write_text(_CONFLICT_LINE)
+    os.utime(log, (1, 1))  # the crash log is the newer of the two
+    d = _daemon(FakeProc(alive=False, exit_code=1), ScriptedProbe(Health("up")), log_path=log)
+    d.start()
+    assert d.state is DaemonState.conflict
+    crash.write_text("")
+    os.utime(crash, (1, 1))
+    os.utime(log, None)  # now the server's own log is the newer: its last line is the reason
+    d2 = _daemon(FakeProc(alive=False, exit_code=1), ScriptedProbe(Health("up")), log_path=log)
+    d2.start()
+    assert d2.reason is not None
+    assert "refused: the vault is in format 99" in d2.reason
+
+
+def test_open_logs_builds_the_recent_view_beside_the_log(tmp_path: Path) -> None:
+    log = tmp_path / "daemon.log"
+    log.write_text("2026-11-17T09:00:00.000+03:00 a2kay: ready\n")
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up")), log_path=log)
+    view = d.recent_log()
+    assert view is not None
+    assert view.read_text() == "2026-11-17T09:00:00.000+03:00 a2kay: ready\n"
+    assert view != log
 
 
 def test_the_default_port_is_a2kays_own_and_the_ui_lives_on_it() -> None:

@@ -28,6 +28,7 @@ from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.log_rotation import trim_in_place
+from a2kay.owner.log_view import recent_log
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -37,7 +38,8 @@ if TYPE_CHECKING:
 
 # How much of the child's log tail to scan when explaining an early exit.
 _LOG_TAIL_BYTES = 4096
-#: daemon.log rolls once it holds this much (5 MB), at the next start or on a supervisor tick: three files in all, daemon.log, .1 and .2.
+#: The logs the tray itself holds open (daemon.crash.log, login-item.log) roll once they hold this much (5 MB), at the next
+#: start or on a supervisor tick: three files in all each. daemon.log is the server's own and rolls daily (transport/stage_log.py).
 LOG_MAX_BYTES = 5_000_000
 LOG_KEEP = 2
 #: How long one probe may wait for the server's MCP answer. A hung server (its loop blocked) still accepts the connection
@@ -171,10 +173,10 @@ class OwnerDaemon:
         return self.state
 
     def _trim_logs(self) -> None:
-        """Roll daemon.log and the tray's login-item.log in place once over the cap: the server and the tray hold them open."""
+        """Roll the crash log and the tray's login-item.log in place once over the cap: the tray holds both open."""
         if self._log_path is None:
             return
-        for log in (self._log_path, self._log_path.with_name("login-item.log")):
+        for log in (self._crash_path(self._log_path), self._log_path.with_name("login-item.log")):
             trim_in_place(log, max_bytes=LOG_MAX_BYTES, keep=LOG_KEEP)
 
     # -- client recipe (what the menu's Copy actions read) ------------------
@@ -186,8 +188,17 @@ class OwnerDaemon:
         return mcp_json_snippet(instance=self.instance, host=self.host, port=self.port)
 
     def log_path(self) -> Path | None:
-        """Where the child's stdout/stderr is tailed (the menu's "Open logs"), if known."""
+        """The server's own log, which it writes and rolls daily itself, if known."""
         return self._log_path
+
+    def recent_log(self) -> Path | None:
+        """The file the menu's "Open logs" opens: the last few days of the log, built fresh (None when no log is known)."""
+        return None if self._log_path is None else recent_log(self._log_path)
+
+    @staticmethod
+    def _crash_path(log: Path) -> Path:
+        """What the child's stderr (a traceback, a native library's message) is written to: the tray's file, never the server's."""
+        return log.with_name("daemon.crash.log")
 
     # -- helpers -----------------------------------------------------------
 
@@ -199,13 +210,18 @@ class OwnerDaemon:
         `conflict` — a respawn could never win it. Anything else is a recoverable `down`
         the supervision loop may retry.
         """
-        tail = ""
-        if self._log_path is not None and self._log_path.exists():
-            tail = self._log_path.read_text(encoding="utf-8", errors="replace")[-_LOG_TAIL_BYTES:]
+        tail = self._recent_tail()
         if OWNER_CONFLICT_PHRASE in tail:
             return Health("conflict", reason="another owner already holds this vault")
         last = next((ln for ln in reversed(tail.splitlines()) if ln.strip()), "")
         return Health("down", reason=f"daemon exited (code {code})" + (f": {last}" if last else ""))
+
+    def _recent_tail(self) -> str:
+        """The end of the server's log and of its crash log, the one written to last at the end."""
+        if self._log_path is None:
+            return ""
+        files = sorted((f for f in (self._log_path, self._crash_path(self._log_path)) if f.exists()), key=lambda f: f.stat().st_mtime)
+        return "".join(f.read_text(encoding="utf-8", errors="replace")[-_LOG_TAIL_BYTES:] for f in files)
 
     # -- real (non-injected) effects --------------------------------------
 
@@ -245,6 +261,8 @@ class OwnerDaemon:
         cmd = [sys.executable, "-m", "a2kay", "serve", "--transport", "http", "--host", self.host, "--port", str(self.port)]
         if self._vault_root is not None:
             cmd += ["--vault", str(self._vault_root)]
+        if self._log_path is not None:
+            cmd += ["--log-file", str(self._log_path)]  # the server writes and rolls its own log
         return cmd
 
     def _default_spawn(self) -> Child:
@@ -255,13 +273,15 @@ class OwnerDaemon:
             self._log_path = self._layout().derived_root / "daemon.log"
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         cwd = self._layout().vault_root
-        if self._log_path.exists() and self._log_path.stat().st_size >= LOG_MAX_BYTES:
-            rotate_log(self._log_path, keep=LOG_KEEP)  # over the cap: daemon.log -> .1 -> .2, the oldest dropped
-        log = self._log_path.open("a", encoding="utf-8")  # a restart never erases the run before it (a2kay-v80b)
+        crash_path = self._crash_path(self._log_path)
+        if crash_path.exists() and crash_path.stat().st_size >= LOG_MAX_BYTES:
+            rotate_log(crash_path, keep=LOG_KEEP)  # over the cap: .crash.log -> .1 -> .2, the oldest dropped
+        crash = crash_path.open("a", encoding="utf-8")  # a restart never erases the run before it (a2kay-v80b)
         stamp = datetime.now().astimezone().isoformat(timespec="seconds")
-        log.write(f"=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
-        log.flush()
-        return subprocess.Popen(self.default_child_command(), cwd=cwd, stdout=log, stderr=subprocess.STDOUT)
+        crash.write(f"=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
+        crash.flush()
+        # stdout goes nowhere: the server's logger writes daemon.log itself, so a copy here would grow without bound.
+        return subprocess.Popen(self.default_child_command(), cwd=cwd, stdout=subprocess.DEVNULL, stderr=crash)
 
     def _default_probe(self) -> Health:
         import asyncio  # noqa: PLC0415

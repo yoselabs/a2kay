@@ -193,7 +193,7 @@ class MenuBarApp(rumps.App):
         _pbcopy(self._daemon.attach_snippet())
 
     def _on_open_logs(self, _sender: object) -> None:
-        log = self._daemon.log_path()
+        log = self._daemon.recent_log()
         if log is not None:
             subprocess.run(["open", str(log)], check=False)
 

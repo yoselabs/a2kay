@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 import threading
+import time
 from datetime import datetime
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.stage_log import StageLog, log_stages
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _untimed(text: str) -> str:
@@ -129,3 +134,24 @@ def test_undoing_drains_every_line_in_the_order_it_was_logged() -> None:
     assert [line.split("a2kay: ")[1] for line in text.splitlines()[:500]] == [f"line {n}" for n in range(500)]
     assert "failed\nTraceback" in text
     assert text.rstrip().endswith("RuntimeError: boom")
+
+
+def test_log_stages_writes_the_file_beside_the_stream_and_rolls_it_daily_keeping_thirty_days(tmp_path: Path) -> None:
+    """The log file is the server's own: a day-old file rolls to a dated name on the next line, and the 31st-oldest is dropped."""
+    log = tmp_path / "daemon.log"
+    log.write_text("yesterday's line\n")
+    two_days_ago = time.time() - 2 * 86400
+    os.utime(log, (two_days_ago, two_days_ago))
+    for day in range(1, 36):
+        (tmp_path / f"daemon.log.2026-09-{day:02d}").write_text("old\n")
+    stream = io.StringIO()
+    undo = log_stages(Readiness(), stream, log_file=log)
+    try:
+        logging.getLogger("a2kay.startup").info("warm-up: embedder loading")
+    finally:
+        undo()
+    assert _untimed(stream.getvalue()) == "a2kay: warm-up: embedder loading\n"  # stdout still gets it
+    assert _untimed(log.read_text()) == "a2kay: warm-up: embedder loading\n"  # the new day's file holds only the new line
+    rolled = sorted(path.name for path in tmp_path.glob("daemon.log.*"))
+    assert len(rolled) == 30
+    assert any(path.read_text() == "yesterday's line\n" for path in tmp_path.glob("daemon.log.*"))
