@@ -4,7 +4,18 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.services.retrieval import PASSAGE_CHARS, _blind_guesses, _day_if_midnight, _miss_note, _passage_width, _restates
+from a2kay.services.retrieval import (
+    PASSAGE_CHARS,
+    Tier,
+    _blind_guesses,
+    _day_if_midnight,
+    _lead_with_a_match,
+    _Match,
+    _miss_note,
+    _passage_width,
+    _Ranked,
+    _restates,
+)
 from a2kay.wire.models import EntityRow
 
 
@@ -87,3 +98,43 @@ def test_a_related_row_gets_a_shorter_passage_than_a_match(tier: str, width: int
     """a2kay-ztek: a related passage is the chunk nearest the question, with no match to keep, so it is the cheaper window."""
     assert _passage_width(tier) == width
     assert PASSAGE_CHARS == 120
+
+
+def _hit(uri: str, tier: Tier) -> _Match:
+    return _Match(uri, tier)
+
+
+def _ranked(*matches: _Match) -> _Ranked:
+    return _Ranked.of(list(matches), withheld=0, named=())
+
+
+@pytest.mark.parametrize(
+    ("limit", "head", "counted", "uris"),
+    [
+        # a2kay-e20a: the one text match is 8th; a page of 5 shows none of it.
+        (5, ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "t"], ["t"], ["r1", "r2", "r3", "r4", "t", "r5", "r6", "r7"]),
+        # A counted row on the page already: nothing moves.
+        (5, ["r1", "t", "r2", "r3", "r4", "r5"], ["t"], ["r1", "t", "r2", "r3", "r4", "r5"]),
+        # A counted row the head left out (beyond its depth) is brought in.
+        (3, ["r1", "r2", "r3", "r4"], ["t"], ["r1", "r2", "t", "r3", "r4"]),
+        # Nothing counted: nothing to promise.
+        (5, ["r1", "r2", "r3"], [], ["r1", "r2", "r3"]),
+        # A page of one keeps the best row: the rule needs a page to share.
+        (1, ["r1", "t"], ["t"], ["r1", "t"]),
+        # Several counted rows: the best one, not all.
+        (2, ["r1", "r2", "t1", "t2"], ["t1", "t2"], ["r1", "t1", "r2", "t2"]),
+    ],
+    ids=["match behind the page", "match on the page", "match outside the head", "no match", "page of one", "best of several"],
+)
+def test_a_page_that_would_show_no_counted_row_gives_the_best_one_its_last_slot(
+    limit: int, head: list[str], counted: list[str], uris: list[str]
+) -> None:
+    rows = tuple(_hit(u, "text" if u in counted else "related") for u in head)
+    base = _ranked(*(_hit(u, "text") for u in counted))
+    assert [m.uri for m in _lead_with_a_match(rows, base, limit)] == uris
+
+
+def test_a_name_row_is_a_counted_row_on_the_page() -> None:
+    rows = (_hit("r1", "related"), _hit("r2", "related"))
+    base = _ranked(_hit("n", "name"), _hit("t", "text"))
+    assert [m.uri for m in _lead_with_a_match(rows, base, 2)] == ["r1", "r2"]

@@ -52,6 +52,14 @@ everything.
    reranker rates under `Settings.related_floor` (0.01) is kept and carries `weak: true`; the page says how many
    (`weak`) and, with no reranker, `rerank: off`. A text match is never flagged.
 
+8. **A question's text and related rows are one ranking; `total` is a facet, and page 1 shows a match when `total` counts
+   one** (a2kay-e20a). The reranker orders text, partial and related rows together (find-ranking-redesign §4.4: first-row
+   hits 20 to 26 of 40, MRR 0.60 to 0.71), so a counted row can rank behind related ones. When the first page of a text
+   find (a `limit` of 2 or more, no name row) would hold none, the best counted row takes its last slot and nothing else
+   moves; the cursor carries the head so a later page never repeats it. Measured on the retrieval eval at limits 5 and 10
+   (short corpus, real models): the rule changed no page of 108 queries, so it cannot cost recall there; on the real
+   vault it puts the one text match of a 40 km ride question into slot 5 of 5.
+
 ## Rejected
 
 - Dropping related rows under a reranker floor (shipped 2026-11-12 in a2kay-ba8o.60, reversed the same day): on the
@@ -61,6 +69,8 @@ everything.
   0.66 -> 0.54, and no score cutoff separates a nonsense query's rows (best 0.010-0.012) from real
   paraphrase answers (as low as 0.009).
 
+- **Counted rows always ahead of related rows** (a2kay-e20a): reverts the one-ranking decision; on a 110-match question
+  it would push the best meaning matches behind keyword matches.
 - **Boosting partial matches inside the related ranking.** The reranker reorders the related pool
   by meaning and would put a partial match back behind a semantic one; a tier of its own says
   what the row is.
