@@ -929,7 +929,7 @@ but is never bundled, and an id-canonical link does not resolve there. ADR 0078.
 
 A **web link** is an entity's address in the web UI, `<base>/e/<kind>/<id>`; the server redirects it to the entity's page.
 The base is how the caller reached the server (`Host`, `X-Forwarded-Proto`, `X-Forwarded-Prefix`), stated once in `intro`;
-an agent writes `[ref](<base>/e/ref)` for what it cites. Not a *link* (a link field's value) and not a *wikilink*.
+an agent writes `[ref](<base>/e/ref)` for what it cites, and each entity a write names carries the finished link as `link`. Not a *link* (a link field's value) and not a *wikilink*.
 ADR 0089.
 
 ---

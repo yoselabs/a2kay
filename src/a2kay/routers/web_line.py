@@ -1,8 +1,9 @@
-"""The web link template a write's result states for the caller who made it (a2kay-x7av, ADR 0089).
+"""The web link a write's result states for each entity it names, for the caller who made the call (a2kay-x7av, ADR 0089).
 
-An agent does not call ``intro`` before it writes, so the template that makes ``doc/xyz`` clickable rides on the result of the
-write that just named it: ``cite_as``, ``[{ref}](<base>/e/{ref})``, once for the whole call whether it wrote one entity or fifty. Only the
-outermost verb of a call says it: a batch or a split that calls ``create`` for each part leaves its parts without.
+An agent does not call ``intro`` before it writes, and one handed a template (``[{ref}](<base>/e/{ref})``) filled it in for the first
+entity and left the rest bare in two of three probes; one handed the finished ``[type/id](<base>/e/type/id)`` copied it every
+time. So each written entity's result carries ``link``, ready to paste. Only the outermost verb of a call stamps: a batch or a
+split that calls ``create`` for each part is stamped once, over everything it returns.
 """
 
 from __future__ import annotations
@@ -16,13 +17,22 @@ from a2kay.core.call_context import current_call
 _INSIDE: ContextVar[bool] = ContextVar("a2kay_web_line_inside", default=False)
 
 
-def cite_template(base: str | None) -> str | None:
-    """``[{ref}](<base>/e/{ref})``, a markdown link an agent fills with a ref, or ``None`` where there is no base."""
-    return None if base is None else f"[{{ref}}]({base}/e/{{ref}})"
+def web_link(base: str, ref: str) -> str:
+    """``[ref](<base>/e/ref)``: a markdown link, labelled by the ref it opens."""
+    return f"[{ref}]({base}/e/{ref})"
+
+
+def _stamp(result: Any, base: str) -> None:
+    """Set ``link`` on ``result`` if it is a written entity, and on each entry of a batch's ``results``."""
+    ref = getattr(result, "ref", None)
+    if hasattr(result, "link") and isinstance(ref, str):
+        result.link = web_link(base, ref)
+    for item in getattr(result, "results", None) or []:
+        _stamp(item, base)
 
 
 def stamps_web_line(verb: Any) -> Any:
-    """Decorate an async verb whose result has a ``cite_as`` member: set it, once, on the result of the outermost call."""
+    """Decorate an async verb whose result names written entities: give each its ``link``, on the outermost call only."""
 
     @functools.wraps(verb)
     async def _stamped(*args: Any, **kwargs: Any) -> Any:
@@ -33,11 +43,11 @@ def stamps_web_line(verb: Any) -> Any:
         finally:
             _INSIDE.reset(token)
         call = current_call()
-        if outermost and call is not None and hasattr(result, "cite_as"):
-            result.cite_as = cite_template(call.web_base)
+        if outermost and call is not None and call.web_base is not None:
+            _stamp(result, call.web_base)
         return result
 
     return _stamped
 
 
-__all__ = ["cite_template", "stamps_web_line"]
+__all__ = ["stamps_web_line", "web_link"]
