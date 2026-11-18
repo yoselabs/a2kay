@@ -30,14 +30,12 @@ import functools
 import inspect
 import itertools
 import logging
-import os
 import threading
 import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, is_read_verb, stamp_trace
-from a2kay.core.web_base import WEB_URL_ENV, web_base
 from a2kay.services.audit_store import AuditEntry, AuditStore
 from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
@@ -90,22 +88,6 @@ def _bridge_headers() -> dict[str, str]:
         return {}
 
 
-def _request_headers() -> dict[str, str]:
-    """What the web base is read from on the current HTTP request, or ``{}`` off HTTP (stdio, a test)."""
-    from fastmcp.server.dependencies import get_http_headers  # noqa: PLC0415 — optional per-request
-
-    try:
-        return get_http_headers(include={"host", "x-forwarded-proto", "x-forwarded-prefix"})
-    except RuntimeError:
-        return {}
-
-
-def _web_base() -> str | None:
-    """Where this request's caller reaches the web UI; ``None`` with no HTTP request, even when ``A2KAY_WEB_URL`` is set."""
-    headers = _request_headers()
-    return web_base(headers, override=os.environ.get(WEB_URL_ENV)) if "host" in headers else None
-
-
 def bridged_session() -> str | None:
     """The session ``a2kay bridge`` names for the client behind it, or ``None`` off the bridge.
 
@@ -150,7 +132,7 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
         own = "unknown"
     name = bridged.get(BRIDGE_CLIENT_HEADER.lower()) or own
     principal = UI_PRINCIPAL if name == UI_CLIENT_NAME else f"mcp:{name}"
-    return Call(principal=principal, verb=verb, session_id=session_id, web_base=_web_base())
+    return Call(principal=principal, verb=verb, session_id=session_id)
 
 
 def _session_id(ctx: Any) -> str | None:

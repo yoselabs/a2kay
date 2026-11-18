@@ -1,13 +1,12 @@
-"""The web base: where the owner's web UI is reached from, as the caller reached this server (a2kay-es7d).
+"""The web base: where the owner's web UI is reached from, fixed when the server starts (a2kay-x7av).
 
-``<base>/e/<kind>/<id>`` is the web link to an entity. The base is read off the request, so a caller on
-loopback gets ``http://localhost:7842`` and one behind the operator's reverse proxy gets the public
-address, with no setting to make. ``Host`` has already passed the browser guard's allow-list
-(:mod:`a2kay.transport.browser_guard`) before a request gets here; the proxy's ``X-Forwarded-Proto`` and
-``X-Forwarded-Prefix`` only choose the scheme and the path prefix, and anything outside the small set of
-shapes below is ignored, never copied into a link.
+``<base>/e/<kind>/<id>`` is the web link to an entity. The server states the pattern once, in its connect-time
+instructions, and an agent writes the link for every entity it names; so the base is one address per server, not
+one per request. It is the bind address, which is right for the owner on the same machine, or ``A2KAY_WEB_URL`` for
+a server behind the operator's reverse proxy.
 
-``A2KAY_WEB_URL`` overrides all of it, for a proxy that rewrites the headers.
+The proxy's ``X-Forwarded-Prefix`` still chooses the path prefix the page and the ``/e/`` redirect are mounted under
+(:mod:`a2kay.transport.ui_static`); anything outside the small shape below is ignored, never copied into a link.
 """
 
 from __future__ import annotations
@@ -18,11 +17,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-#: The environment variable that overrides the derived base.
+#: The environment variable that sets the base: the public address of a server behind a reverse proxy.
 WEB_URL_ENV = "A2KAY_WEB_URL"
-_HOST = re.compile(r"[A-Za-z0-9.\-]+(?::\d{1,5})?|\[[0-9A-Fa-f:.]+\](?::\d{1,5})?")
 _PREFIX = re.compile(r"/[A-Za-z0-9._~\-]+(?:/[A-Za-z0-9._~\-]+)*")
-_SCHEMES = frozenset({"http", "https"})
+_WILDCARDS = frozenset({"", "0.0.0.0", "::"})  # noqa: S104 — names of a bind-all address, never bound here
 
 
 def forwarded_prefix(headers: Mapping[str, str]) -> str:
@@ -31,19 +29,16 @@ def forwarded_prefix(headers: Mapping[str, str]) -> str:
     return prefix if _PREFIX.fullmatch(prefix) else ""
 
 
-def web_base(headers: Mapping[str, str], *, override: str | None = None) -> str | None:
-    """The base of this server's web UI for a caller whose request carried ``headers`` (lower-case names).
+def startup_web_url(host: str, port: int, *, override: str | None = None) -> str:
+    """The base of this server's web UI: ``override`` if set, else the address it listens on.
 
-    ``None`` when there is nothing to build it from: no request (stdio, a job, a test) and no override.
+    A wildcard bind (``0.0.0.0``, ``::``) is no address to open, so it becomes loopback.
     """
     pinned = (override or "").strip().rstrip("/")
     if pinned:
         return pinned
-    host = headers.get("host", "").strip()
-    if _HOST.fullmatch(host) is None:
-        return None
-    scheme = headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-    return f"{scheme if scheme in _SCHEMES else 'http'}://{host}{forwarded_prefix(headers)}"
+    name = "127.0.0.1" if host in _WILDCARDS else host
+    return f"http://[{name}]:{port}" if ":" in name else f"http://{name}:{port}"
 
 
-__all__ = ["WEB_URL_ENV", "forwarded_prefix", "web_base"]
+__all__ = ["WEB_URL_ENV", "forwarded_prefix", "startup_web_url"]
