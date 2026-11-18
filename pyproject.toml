@@ -478,6 +478,7 @@ tmp_path_retention_count = 1
 markers = [
     "bundled_jobs: the test runs a2kay's own bundled jobs from the package (every other test sees none: ADR 0080)",
     "git: shells out to a real `git` binary — init, commit, a bare remote, push",
+    "real_git: a use case whose writes make real git commits (every other scenario records them: a2kay-jvwc)",
     "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
     "subprocess: starts a2kay or a job as a child process",
     "slow: takes over 3.5 s for a reason the test states (real time it cannot fake); out of the gate, run by `just test-slow`",

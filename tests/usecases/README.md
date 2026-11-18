@@ -53,11 +53,15 @@ fixed and the tag must go. Never weaken a scenario to make it pass.
 
 ## History in scenarios
 
-Every scenario's vault is a git repository with history on, as production keeps one: each
-write is a real commit, with its refuse-list, LFS decision, trailers and lock. A verb refuses a
-secret file's name (a `.env`, an `id_rsa`) before it writes (secret-names). The recording history
-that once stood in for git in the inner loop is retired (a2kay-myym): on the dev box real git cost
-2 s more over all 224 scenarios, and its after-scenario check never ran in the gate.
+Every scenario's vault is a git repository with history on, as production keeps one. Each write
+runs the refuse-list, the LFS decision, the trailers and the lock, then **records** its commit
+instead of running `git commit`, and LFS counts as ready (`_recorded_commits`, `conftest.py`). A
+scenario that reads what git holds (a log, one commit for a batch, a version at a commit, a sync)
+is tagged `@real_git` and commits for real; the `history/` domain is, whole. A child a2kay
+process is never patched and always commits for real. Why (a2kay-jvwc, 2026-11-18, reversing
+a2kay-myym): on the owner's Mac a git process costs at least 16 ms and a commit 46 ms, so real git
+was two thirds of a write-heavy scenario (29 entity scenarios: 47 s on real git, 16 s recorded).
+A verb refuses a secret file's name (a `.env`, an `id_rsa`) before it writes (secret-names).
 `RecordingHistory` (`tests/_history.py`) remains for the unit path-shape table in
 `tests/services/test_history.py`, where a new kind of path name gets its row, not a scenario.
 

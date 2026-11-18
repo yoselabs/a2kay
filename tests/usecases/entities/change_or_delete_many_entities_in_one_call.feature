@@ -28,6 +28,7 @@ Feature: Change or delete many entities in one call
       {"id": "crane", "parent": "project/7", "fields": {"date": "2026-09-03", "derived_from": ["source/tide-log"]}}
       """
 
+  @real_git
   Scenario: The agent changes three entities in one call, the shared value said once, and it lands as one commit
     When the agent calls "update" with:
       """
@@ -157,6 +158,7 @@ Feature: Change or delete many entities in one call
       {"fields": {"date": "2026-10-01"}}
       """
 
+  @real_git
   Scenario: The agent deletes entities in one call, one commit, and one still linked is refused alone
     Given an assessment "Tide tables are wrong" with:
       """
