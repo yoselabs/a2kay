@@ -9,6 +9,7 @@ import pytest
 from a2kay.core.call_context import Call, entered
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, TrustRaiseError
 from a2kay.services.validation import Entity, ValidationService
+from a2kay.wire.models import CreateResult
 from tests._helpers import decider, latest, run
 from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
@@ -319,29 +320,46 @@ def _web_calls(vault: Vault, base: str | None) -> dict[str, dict[str, object]]:
     router = vault.entity_router()
     with entered(Call(principal="mcp:claude", web_base=base)):
         made = run(router.create(type_="person", id_="3", title="Robin Vale"))
-        batch = run(router.create(items=[{"type": "person", "id": "4", "title": "Max Rowe"}, {"type": "person", "title": "Ida Cole"}]))
+        batch = run(
+            router.create(
+                items=[
+                    {"type": "person", "id": "4", "title": "Max Rowe"},
+                    {"type": "person", "title": "Ida Cole"},
+                    {"type": "nosuch", "title": "Refused"},
+                ]
+            )
+        )
+        first = batch.results[0]
+        assert isinstance(first, CreateResult)
         update = run(router.update(ref="person/3", version=made.version, title="Robin Vale Jr"))
-        sweep = run(router.update(items=[{"ref": "person/4", "title": "Max Rowe Jr"}]))
+        sweep = run(router.update(items=[{"ref": "person/4", "version": first.version, "title": "Max Rowe Jr"}]))
         read = run(router.read(ref="person/3"))
     shapes = {"create": made, "batch": batch, "update": update, "sweep": sweep, "read": read}
     return {name: out.model_dump(mode="json") for name, out in shapes.items()}
 
 
-def test_a_write_names_the_web_link_pattern_once_per_call(vault: Vault) -> None:
-    """a2kay-x7av: an agent does not read `intro` before it writes, so the template rides on the write it just made."""
+def test_every_entity_a_write_names_carries_its_own_web_link(vault: Vault) -> None:
+    """a2kay-x7av: an agent copies a finished markdown link and fails to fill in a template (Sonnet probes, 9/9 against 5/9)."""
     wire = _web_calls(vault, "http://127.0.0.1:7842")
-    line = "[{ref}](http://127.0.0.1:7842/e/{ref})"
-    assert wire["create"]["cite_as"] == line
-    assert wire["update"]["cite_as"] == line
-    assert wire["batch"]["cite_as"] == line
-    assert wire["sweep"]["cite_as"] == line
-    # said once, at the call: never on an item of a batch, and a read or find carries none
+
+    def link(ref: str) -> str:
+        return f"[{ref}](http://127.0.0.1:7842/e/{ref})"
+
+    assert wire["create"]["link"] == link("person/3")
+    assert wire["update"]["link"] == link("person/3")
     for name in ("batch", "sweep"):
-        assert all("cite_as" not in item for item in wire[name]["results"])  # type: ignore[attr-defined]
-    assert "cite_as" not in wire["read"]
+        written = [item for item in wire[name]["results"] if "ref" in item]  # type: ignore[attr-defined]
+        assert written
+        assert all(item["link"] == link(item["ref"]) for item in written)
+        assert "link" not in wire[name]  # the call itself names no entity
+    refused = [item for item in wire["batch"]["results"] if "code" in item]  # type: ignore[attr-defined]
+    assert refused
+    assert all("link" not in item for item in refused)  # nothing was written, nothing to open
+    assert "link" not in wire["read"]
 
 
-def test_a_write_with_no_web_base_carries_no_line(vault: Vault) -> None:
+def test_a_write_with_no_web_base_carries_no_link(vault: Vault) -> None:
     """Stdio, a job and the CLI have no web UI to link to: nothing is said, not even a null."""
     wire = _web_calls(vault, None)
-    assert all("cite_as" not in out for out in wire.values())
+    assert all("link" not in out and "cite_as" not in out for out in wire.values())
+    assert all("link" not in item for out in wire.values() for item in out.get("results", []))  # type: ignore[attr-defined]
