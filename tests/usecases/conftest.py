@@ -10,6 +10,7 @@ holds the world they act on: the sessions, what the agent remembers between step
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import os
 import re
@@ -31,6 +32,7 @@ from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server, serve_cli_endpoint
+from a2kay.services.history import GitHistory
 from a2kay.services.search_warm import embed_batch
 from tests._helpers import reply_of
 from tests._vault import init_and_build
@@ -499,3 +501,25 @@ def _mcp_server_log(caplog: pytest.LogCaptureFixture) -> None:
     answer (the gate's one flake, 2026-11-10) otherwise leaves only the client's timeout to read."""
     for name in ("mcp", "fastmcp", "uvicorn.error"):
         caplog.set_level(logging.DEBUG, logger=name)
+
+
+@pytest.fixture(autouse=True)
+def _recorded_commits(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scenario's history records each commit instead of running `git commit`, unless it is tagged `@real_git`.
+
+    Everything before the commit runs as in production: the refuse-list, the LFS decision, the trailers and
+    the lock. LFS counts as ready. On the owner's Mac each write paid about 100 ms of git processes and a
+    fresh vault 160 ms of LFS setup, two thirds of a write-heavy scenario (a2kay-jvwc, reversing a2kay-myym).
+    A scenario that reads what git holds (a log, a version at a commit, a sync) is tagged `@real_git`; the
+    `history/` domain is, whole. A child a2kay process is not patched and commits for real.
+    """
+    if request.node.get_closest_marker("real_git") is not None:
+        return
+    made = itertools.count(1)
+
+    def recorded(self: GitHistory, paths: list[str], label: str, author: Any, trailers: Any) -> str:
+        del self, paths, label, author, trailers
+        return f"{next(made):040x}"
+
+    monkeypatch.setattr(GitHistory, "_commit_paths", recorded)
+    monkeypatch.setattr(GitHistory, "lfs_ready", lambda self: True)

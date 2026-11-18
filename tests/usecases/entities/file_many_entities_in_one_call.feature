@@ -32,6 +32,7 @@ Feature: File many entities in one call
     And the result field "results.1.links.derived_from" is "source/quay-survey"
     And the result field "results.1.links.attributed_to" is "person/robin"
 
+  @real_git
   Scenario: The agent files a source, what it says and an assessment on it in one call
     When the agent calls "create" with:
       """
