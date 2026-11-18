@@ -681,7 +681,7 @@ class WriteResult(_Lean):
     whether it changed something is incomplete (AGENTS.md §2).
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only", "link")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
 
     ref: str
     version: str
@@ -696,10 +696,6 @@ class WriteResult(_Lean):
     #: The SHA-256 of the body as stored, when the write read it from a ``body_file``: what the
     #: agent checks to know the file landed whole without reading it back.
     body_sha256: str | None = None
-    #: The entity as a finished markdown link the owner can open in the web UI, as this caller reached the server:
-    #: ``[type/id](<base>/e/type/id)``. An agent copies it as it is; a template it had to fill in was missed (a2kay-x7av,
-    #: ADR 0089). Absent where nothing serves the web UI.
-    link: str | None = None
 
 
 class ActionReview(BaseModel):
@@ -728,7 +724,7 @@ class SplitPart(BaseModel):
 class SplitResult(WriteResult):
     """The conversations a recording became, in order: the original first. ``changed`` is false for a repeat."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only", "link")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "validate_only")
 
     parts: list[str]
 
@@ -736,7 +732,7 @@ class SplitResult(WriteResult):
 class ActionReviewResult(WriteResult):
     """The reviewed conversation and its existing or newly created task."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "task", "link")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "task")
 
     decision: Literal["confirmed", "waiting", "done", "not_mine", "dismissed"]
     task: RefTitle | None = None
@@ -775,7 +771,7 @@ class CreateResult(WriteResult):
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
     sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only", "link")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only")
 
     #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
     #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.

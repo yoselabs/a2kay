@@ -578,9 +578,15 @@ _PITCH = (
 PITCH_MAX = 600
 
 
-def connect_pitch() -> str:
-    """Capability advertising with no owner identity, profile, preferences or mandatory first call."""
-    return _PITCH
+def connect_pitch(web_url: str | None = None) -> str:
+    """Capability advertising with no owner identity, profile, preferences or mandatory first call.
+
+    ``web_url`` is where the owner's web UI is reached: with one, the pitch tells an agent to write each entity it
+    names as a link the owner can open (a2kay-x7av, ADR 0089). Stdio has none, and nothing is said.
+    """
+    if web_url is None:
+        return _PITCH
+    return f"{_PITCH} Name an entity in a reply as [type/id]({web_url}/e/type/id)."
 
 
 def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:

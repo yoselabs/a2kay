@@ -43,6 +43,7 @@ from a2kay.core.config_home import default_vault_root
 from a2kay.core.layout import VaultLayout
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.typed_errors import VaultFormatError
+from a2kay.core.web_base import WEB_URL_ENV, startup_web_url
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components, owner_api
 from a2kay.services.discovery import connect_pitch
@@ -84,9 +85,12 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 
-def resolve_instructions(_c: Components) -> str:
-    """Capabilities only by default; an explicit operator environment override wins (ADR 0022)."""
-    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch()
+def resolve_instructions(_c: Components, *, web_url: str | None = None) -> str:
+    """Capabilities only by default; an explicit operator environment override wins (ADR 0022).
+
+    ``web_url``: where this server's web UI is reached, which the pitch turns into the entity link pattern (ADR 0089).
+    """
+    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(web_url)
 
 
 class _SseWriterNoiseFilter(logging.Filter):
@@ -235,6 +239,7 @@ def build_serve_server(
     host: str = "127.0.0.1",
     enable_spoke: bool = False,
     services: Sequence[Callable[[Any], Coroutine[Any, Any, None]]] | None = None,
+    web_url: str | None = None,
 ) -> FastMCP:
     """FastMCP server for ``c``: tools + entity resources + an on-serve lifespan.
 
@@ -288,7 +293,7 @@ def build_serve_server(
 
     server = fastmcp_server_from_components(
         c,
-        instructions=resolve_instructions(c),
+        instructions=resolve_instructions(c, web_url=web_url),
         lifespan=_lifespan,
         same_host=is_same_host(transport, host),
     )
@@ -490,7 +495,8 @@ class HttpServer:
         remove_blocker = self.readiness.add_blocker(conflict_lock_blocker(MergeLock(c.layout.vault_root, c.layout.history_status_path)))
         try:
             c.search.progress = self.readiness.progress
-            server = build_serve_server(c, transport="http", host=self._host, enable_spoke=True)
+            web_url = startup_web_url(self._host, self._port, override=os.environ.get(WEB_URL_ENV))
+            server = build_serve_server(c, transport="http", host=self._host, enable_spoke=True, web_url=web_url)
             # Host/Origin protection on in either mode; fastmcp's default is off (build_agent_http_app).
             http = server.http_app(path=MCP_PATH, host_origin_protection=True, allowed_hosts=list(self._hosts))
             async with contextlib.AsyncExitStack() as running:

@@ -70,9 +70,19 @@ def test_the_pitch_teaches_no_path_conventions(tmp_path: Path, monkeypatch: Any)
     assert "type/id" in text
 
 
+def test_the_pitch_names_the_web_link_for_a_server_that_has_a_web_address(tmp_path: Path, monkeypatch: Any) -> None:
+    """a2kay-x7av: a standing instruction is followed as well as a link on each write (9 of 9 in a probe), at no cost per write."""
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    text = resolve_instructions(_vault(tmp_path), web_url="http://127.0.0.1:7842")
+    assert "[type/id](http://127.0.0.1:7842/e/type/id)" in text
+    assert len(text) <= PITCH_MAX
+    assert "/e/" not in resolve_instructions(_vault(tmp_path)), "stdio has no web UI: nothing to link to"
+
+
 def test_env_override_wins_over_default(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "CUSTOM OPERATOR PITCH")
     assert resolve_instructions(_vault(tmp_path)) == "CUSTOM OPERATOR PITCH"
+    assert resolve_instructions(_vault(tmp_path), web_url="http://127.0.0.1:7842") == "CUSTOM OPERATOR PITCH"
 
 
 def test_pitch_does_not_read_prompt_md(tmp_path: Path, monkeypatch: Any) -> None:
