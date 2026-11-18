@@ -25,6 +25,7 @@ from any_proc.run import emit, read_args
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
+from a2kay.jobsdk.parent_watch import die_with_parent
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.llm.budget import BudgetedLLM
@@ -185,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
         emit({"status": "failed", "error": "usage: python -m a2kay.jobsdk <job.py>"})
         return 2
     job_path = Path(argv[0])
+    if SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ:
+        _ = die_with_parent(os.getppid())  # a looped-back job ends with the server it calls (a2kay-erqk)
     instance = os.environ.get("A2KAY_INSTANCE", "default")
     vault_root = Path(os.environ["A2KAY_VAULT"]) if "A2KAY_VAULT" in os.environ else Path.cwd()
     config_root = Path(os.environ["A2KAY_CONFIG"]) if os.environ.get("A2KAY_CONFIG") else None
