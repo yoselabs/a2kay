@@ -1,8 +1,9 @@
 """The active skills of the vault: the ``skill`` entities an agent is offered (ADR 0089).
 
 A skill is an entity like any other, written and edited over MCP; this module reads the ones that are served, off the
-graph index (``description``, ``requires`` and ``status`` are node properties), so listing skills opens no file.
-Only ``active`` skills are served: ``draft`` holds one back and ``retired`` ends it. Every surface that offers skills
+graph index (``description`` and ``status`` are node properties), so listing skills opens no file.
+Only ``active`` skills are listed: ``draft`` (the default) holds one back and ``retired`` ends it.
+``find`` returns every status. Every surface that offers skills
 (``intro(view="skills")`` now, ``skill://`` resources later) reads this one list.
 """
 
@@ -24,11 +25,10 @@ _SCAN_LIMIT = 10_000
 
 @dataclass(frozen=True)
 class ActiveSkill:
-    """One served skill: its name (the id), what an agent sees in a list, and what it needs from the client."""
+    """One served skill: its name (the id) and what an agent sees beside it."""
 
     name: str
     description: str | None
-    requires: list[str]
 
 
 def active_skills(graph: GraphReads, *, visibility: Visibility = FULL) -> list[ActiveSkill]:
@@ -38,8 +38,8 @@ def active_skills(graph: GraphReads, *, visibility: Visibility = FULL) -> list[A
         if not visibility.admits(node.sensitivity_eff):
             continue
         props = graph.props_for(node.uri)
-        if props.get("status", ["active"])[0] != "active":
-            continue
-        description = props.get("description") or [None]
-        found.append(ActiveSkill(name=node.id, description=description[0], requires=props.get("requires", [])))
+        status = (props.get("status") or [None])[0]
+        description = (props.get("description") or [None])[0]
+        if status == "active":
+            found.append(ActiveSkill(name=node.id, description=description))
     return sorted(found, key=lambda skill: skill.name)

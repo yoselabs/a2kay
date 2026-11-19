@@ -105,4 +105,12 @@ def test_the_pitch_says_where_a2kay_skills_come_from_and_that_the_clients_own_ar
     assert 'find(type="skill", text=' in text, "an agent searches a2kay skills by the task"
     assert 'read(ref="skill/' in text, "and loads one with read"
     assert "client's own skills" in text, "a local skill is not an a2kay skill"
+    assert "task matches" in text, "when to look, not only how to load"
     assert len(text) <= PITCH_MAX
+
+
+def test_the_intro_description_names_a2kay_skills_for_clients_that_drop_the_instructions(tmp_path: Path) -> None:
+    from tests.contracts._surface import tool_list  # noqa: PLC0415 — only this test reads the served tool list
+
+    intro = next(t for t in tool_list(_vault(tmp_path)) if t["name"] == "intro")
+    assert "skills (a2kay's own" in intro["description"]

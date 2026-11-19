@@ -102,18 +102,17 @@ def test_skills_empty_when_no_skill_entity(vault: Vault) -> None:
     assert discovery.skills_section(vault.graph, visibility=FULL).skills == []
 
 
-def test_skills_lists_active_skill_entities_by_name_with_what_each_needs(vault: Vault) -> None:
+def test_skills_lists_only_active_skill_entities_by_name(vault: Vault) -> None:
     entity = vault.entity_router()
-    given = (("tidy", "active", ["code", "web"]), ("triage", "active", []), ("old", "retired", []), ("wip", "draft", []))
-    for id_, status, requires in given:
-        fields: dict[str, object] = {"description": f"Does {id_}. Use when asked.", "status": status}
-        if requires:
-            fields["requires"] = requires
+    for id_, status in (("tidy", "active"), ("triage", "active"), ("old", "retired"), ("wip", "draft"), ("new-one", None)):
+        fields = {"description": f"Does {id_}. Use when asked."}
+        if status is not None:
+            fields["status"] = status
         run(entity.create(type_="skill", id_=id_, title=id_, fields=fields, body="Steps.\n"))
     section = discovery.skills_section(vault.graph, visibility=FULL)
-    assert [(s.name, s.description, s.requires) for s in section.skills] == [
-        ("tidy", "Does tidy. Use when asked.", ["code", "web"]),
-        ("triage", "Does triage. Use when asked.", []),
+    assert [(s.name, s.description) for s in section.skills] == [
+        ("tidy", "Does tidy. Use when asked."),
+        ("triage", "Does triage. Use when asked."),
     ]
     assert section.total == 2
 

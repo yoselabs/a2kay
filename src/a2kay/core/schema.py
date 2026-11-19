@@ -326,9 +326,6 @@ class IdSpec(_Spec):
     """
 
     type: IdType
-    # The most characters a ``slug`` id may hold; a longer one is no id (``invalid_id``). Absent means no limit,
-    # and an absent one is left out of the kind's file.
-    max_length: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class NoveltySpec(_Spec):

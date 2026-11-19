@@ -573,7 +573,8 @@ _PITCH = (
     "Personal knowledge base of typed entities, addressed type/id. Use find to search and read to inspect; "
     "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
     'Report friction with feedback. a2kay skills are the skill kind: find(type="skill", text=<the task>) ranks them and '
-    'read(ref="skill/<name>") loads one; the client\'s own skills are separate and the client loads them.'
+    'read(ref="skill/<name>") loads one when the user names it or the task matches; the client\'s own skills are separate and '
+    "the client loads them."
 )
 PITCH_MAX = 600
 
@@ -593,7 +594,7 @@ def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
 
 def skills_section(graph: GraphReads, *, visibility: Visibility = FULL) -> SkillsSection:
     """The active skill entities, by name: what each does and what it needs from the client (ADR 0089)."""
-    lines = [SkillLine(name=s.name, description=s.description, requires=s.requires) for s in active_skills(graph, visibility=visibility)]
+    lines = [SkillLine(name=s.name, description=s.description) for s in active_skills(graph, visibility=visibility)]
     return SkillsSection(skills=lines, total=len(lines))
 
 

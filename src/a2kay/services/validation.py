@@ -523,7 +523,7 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
                 )
             )
             continue
-        if err.validator == "enum" and len(err.path) in {1, 2}:
+        if err.validator == "enum" and len(err.path) == 1:
             allowed = ", ".join(str(v) for v in cast("list[object]", err.validator_value))
             check: CheckName = "invalid_status" if field_name == "status" else "invalid_value"
             facts = {"allowed": list(cast("list[object]", err.validator_value))}

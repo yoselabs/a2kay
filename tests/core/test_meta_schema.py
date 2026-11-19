@@ -89,15 +89,6 @@ _DOC = {
             },
             id="max-length-zero",
         ),
-        pytest.param(
-            {
-                "name": "bad",
-                "file_pattern": "Bad/{id}.md",
-                "id": {"type": "number", "max_length": 5},
-                "shape": "leaf",
-            },
-            id="id-max-length-on-a-number-id",
-        ),
     ],
 )
 def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> None:
@@ -143,8 +134,8 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
             id="anchors-the-kind-declares",
         ),
         pytest.param(
-            {**_DOC, "id": {"type": "slug", "max_length": 64}, "fields": [{"name": "description", "type": "string", "max_length": 200}]},
-            id="max-length-on-a-string-field-and-a-slug-id",
+            {**_DOC, "fields": [{"name": "description", "type": "string", "max_length": 1024}]},
+            id="max-length-on-a-string-field",
         ),
     ],
 )

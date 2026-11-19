@@ -87,10 +87,7 @@ META_SCHEMA: dict[str, Any] = {
             "type": "object",
             "required": ["type"],
             "additionalProperties": False,
-            "properties": {
-                "type": {"enum": ["number", "slug", "date", "instant", "given"]},
-                "max_length": {"type": "integer", "minimum": 1},
-            },
+            "properties": {"type": {"enum": ["number", "slug", "date", "instant", "given"]}},
         },
         # How people number the kind inside its parent (ADR 0050); `_handle_reasons` holds the rest.
         "handle": {
@@ -589,8 +586,6 @@ def _id_reasons(raw: dict[str, Any]) -> list[str]:
     names = set(fp.placeholders(pattern))
     if kind in {"number", "date", "instant"} and "id" not in names:
         reasons.append(f"id.type:{kind} is written in the file name, and {pattern!r} has no {{id}}")
-    if cast("dict[str, Any]", spec).get("max_length") is not None and kind != "slug":
-        reasons.append(f"id.max_length:only a slug id has a length; this kind's id is {kind!r}")
     if kind == "slug" and not {"id", "slug"} & names:
         reasons.append(f"id.type:slug is written in the file name, and {pattern!r} has neither {{slug}} nor {{id}}")
     return reasons

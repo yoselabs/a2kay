@@ -232,7 +232,7 @@ def test_skills_and_asks_are_explicit_even_when_empty(tmp_path: Path) -> None:
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
     assert skills is not None and skills.skills == []
     assert asks is not None and asks.total == 0
-    fields = {"description": "Sorts the inbox. Use when it fills up."}
+    fields = {"description": "Sorts the inbox. Use when it fills up.", "status": "active"}
     run(entity.create(type_="skill", id_="triage", title="Triage", fields=fields, body="Body.\n"))
     run(entity.create(type_="ask", title="Does document 1 back the assessment?", fields={"asked_by": "test"}))
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
