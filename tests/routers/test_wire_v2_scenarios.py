@@ -8,7 +8,6 @@ field refusals carrying the kind (self-correcting-errors).
 from __future__ import annotations
 
 import json
-from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -23,7 +22,6 @@ from a2kay.core.typed_errors import (
     ValidationFailedError,
 )
 from a2kay.core.uri import ref as entity_ref
-from a2kay.routers import entity as entity_module
 from a2kay.wire.models import ItemRefusal
 from tests._helpers import decider, run
 from tests._vault import init_and_build
@@ -90,14 +88,6 @@ def test_different_content_under_the_same_title_is_refused_as_a_twin(c: Componen
     (finding,) = caught.value.details["findings"]
     assert (finding["check"], finding["existing"]) == ("duplicate_entity", [first.ref])
     assert "update it" in finding["reason"]
-
-
-def test_a_repeat_after_the_window_is_refused_as_a_twin(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
-    _inbox(c)
-    # The window closes: a window ending in the future holds no earlier create, so it is no retry.
-    monkeypatch.setattr(entity_module, "DEDUPE_WINDOW", timedelta(minutes=-1))
-    with pytest.raises(ValidationFailedError, match="duplicate_entity"):
-        _inbox(c)
 
 
 def test_an_explicit_id_retry_is_the_same_no_op_and_other_content_collides(c: Components) -> None:

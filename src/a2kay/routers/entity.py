@@ -28,7 +28,7 @@ import contextlib
 import hashlib
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
 
 from any_markdown import Markdown, WikiLink, parse_one
@@ -142,9 +142,6 @@ if TYPE_CHECKING:
 #: The refs the batch call in flight has written so far: its siblings, never near matches of one another (a2kay-ba8o.15).
 _SIBLINGS: ContextVar[frozenset[str]] = ContextVar("a2kay_batch_siblings", default=frozenset())
 _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
-
-#: How long a create stays the one a retry returns (mcp-wire-v2 D15).
-DEDUPE_WINDOW = timedelta(minutes=15)
 
 #: The wire's `attach` member names, by the argument name the store reports.
 _ATTACH_ARGUMENTS = {"file_path": "attach.local_file", "name": "attach.name", "media_type": "attach.media_type"}
@@ -374,8 +371,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         `type/id`, a name, or a handle ("ADR 0007": the parent's own first); one not created yet waits. A kind that
         expects a body is refused without one. `body_file` reads it from a text file in the vault or an attach folder
         (`strip_front_matter` drops its `---` block); body_sha256 is then the stored body's. A `[[type/id|label]]` label
-        is the target's title, alias or handle, never its kind, status or source. A retry within 15 min returns the
-        first. Many in one commit: `items` (up to 100 creates),
+        is the target's title, alias or handle, never its kind, status or source. An identical create returns the first. Many in
+        one commit: `items` (up to 100 creates),
         and `type`, `parent`, `fields`, `attach` beside them are every item's default (an item's own win). A
         repeat-watching kind returns `candidates` when close ones exist, else a count and the nearest;
         `candidates=false` drops them. An item with ref_as "x" is "$x" in the others' parent, fields and body. Returns
@@ -1632,8 +1629,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 return _deduplicated(self._store.get(existing))
             msg = f"id_exists: {existing.anchor}"
             raise IdExistsError(msg, details={"ref": existing.anchor})
-        since = (datetime.now(UTC) - DEDUPE_WINDOW).replace(tzinfo=None)
-        for uri in self._graph.created_with(type_, fingerprint, since=since):
+        for uri in self._graph.created_with(type_, fingerprint):
             return _deduplicated(self._store.get(parse_uri(uri)))
         return None
 
@@ -1827,7 +1823,8 @@ def _deduplicated(entity: Entity) -> CreateResult:
         ref=ref,
         version=_version(entity),
         changed=False,
-        warnings=[f"deduplicated: an identical create made {ref} moments ago; this is that entity"],
+        duplicate_of=ref,
+        warnings=[f"deduplicated: an identical entity already exists as {ref}; this is that entity, nothing was written"],
     )
 
 
@@ -1857,4 +1854,4 @@ def _attach_arguments() -> Generator[None]:
         raise
 
 
-__all__ = ["DEDUPE_WINDOW", "EntityRouter"]
+__all__ = ["EntityRouter"]

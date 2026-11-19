@@ -763,16 +763,19 @@ class Nearest(RefTitle):
 
 class CreateResult(WriteResult):
     """What ``create`` returns: the new entity's ref (its id minted when none was given),
-    its version, and the companions created beside it as refs. A retried create returns
-    the first entity with ``changed`` false and a ``deduplicated:`` warning. ``links``: the link fields it was
-    written with and each one's targets, so an agent need not read it back to see its ``about`` landed. ``candidates``:
+    its version, and the companions created beside it as refs. A create that repeats an
+    existing entity, at any time, returns that entity with ``changed`` false, ``duplicate_of`` and a ``deduplicated:``
+    warning. ``links``: the link fields it was written with and each one's targets, so an agent need not read it back
+    to see its ``about`` landed. ``candidates``:
     for a kind that declares ``novelty``, the entities it most likely repeats (the same speaker, a title
     overlapping at least 0.6), at most five, best first. With none that close, ``near_matches`` counts the weaker
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
     sent ``candidates=false``."""
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "nearest", "near_matches", "ref_as", "validate_only")
+    _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "duplicate_of", "nearest", "near_matches", "ref_as", "validate_only")
 
+    #: Set when an identical entity already existed (ADR 0090): its ref, which is also ``ref``; nothing was written.
+    duplicate_of: str | None = None
     #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
     #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
     ref_as: str | None = None

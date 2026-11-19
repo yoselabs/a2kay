@@ -1649,14 +1649,9 @@ class GraphStore:
             current = node.uri
         return list(reversed(chain))
 
-    def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]:
-        """Uris of ``type_`` whose create fingerprint is ``fingerprint``, created at or after
-        ``since`` — naive UTC, as the store's ``created`` stamp is held."""
-        rows = self._all(
-            "SELECT n.uri FROM node n WHERE n.type = ? AND n.create_fp = ? AND EXISTS "
-            "(SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = 'created' AND p.t_lo >= ?) ORDER BY n.uri",
-            [type_, fingerprint, since],
-        )
+    def created_with(self, type_: str, fingerprint: str) -> list[str]:
+        """Uris of ``type_`` whose create fingerprint is ``fingerprint``, however long ago they were made."""
+        rows = self._all("SELECT uri FROM node WHERE type = ? AND create_fp = ? ORDER BY uri", [type_, fingerprint])
         return [str(r[0]) for r in rows]
 
     # --- edges -------------------------------------------------------------
@@ -2256,7 +2251,7 @@ class GraphReads(Protocol):
     def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = ...) -> list[Node]: ...
     def aliases_matching(self, uris: Sequence[str], text: str) -> dict[str, str]: ...
     def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]: ...
-    def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]: ...
+    def created_with(self, type_: str, fingerprint: str) -> list[str]: ...
     def same_body(self, type_: str, digest: str) -> list[str]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
     def backlinks(self, target_uri: str) -> list[Edge]: ...

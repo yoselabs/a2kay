@@ -34,7 +34,28 @@ Feature: Drop a thought in the inbox from anywhere
       """
     Then the result field "ref" is "inbox/1"
     And the result field "changed" is "false"
+    And the result field "duplicate_of" is "inbox/1"
     And the result field "warnings" contains "deduplicated"
+    When the agent calls "find" with:
+      """
+      {"type": "inbox"}
+      """
+    Then the results are "inbox/1"
+
+  @spec:no-duplicate-entities
+  Scenario: An identical create long afterwards still returns the first inbox item
+    Given an inbox "Ask the ops team about tide gauges" with:
+      """
+      {"fields": {"subtype": "idea"}}
+      """
+    When the clock moves on "720h"
+    And the agent calls "create" with:
+      """
+      {"type": "inbox", "title": "Ask the ops team about tide gauges", "fields": {"subtype": "idea"}}
+      """
+    Then the result field "ref" is "inbox/1"
+    And the result field "duplicate_of" is "inbox/1"
+    And the result field "changed" is "false"
     When the agent calls "find" with:
       """
       {"type": "inbox"}

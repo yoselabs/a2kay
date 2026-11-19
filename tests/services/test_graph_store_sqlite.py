@@ -87,7 +87,7 @@ def test_when_columns_read_back_as_datetimes() -> None:
         node = store.get_node("kay://entity/conversation/1")
         assert node is not None
         assert (node.when_lo, node.when_hi) == (_at(3), _at(4))
-        assert store.created_with("conversation", "fp", since=_at(1)) == []
+        assert store.created_with("conversation", "fp") == []
 
 
 def test_binding_counts_the_rows_it_bound() -> None:
