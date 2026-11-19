@@ -1054,25 +1054,36 @@ class EntityRouter(EntityHelpers, verb.Router):
         return WriteResult(ref=address.anchor, version=_version(entity), changed=changed)
 
     @overload
-    async def delete(self, *, ref: str, version: str | None = None, force: bool = False) -> DeleteResult: ...
+    async def delete(
+        self, *, ref: str, version: str | None = None, force: bool = False, replace_with: str | None = None
+    ) -> DeleteResult: ...
     @overload
-    async def delete(self, *, items: list[dict[str, Any]], force: bool = False) -> ChangeBatchResult: ...
+    async def delete(self, *, items: list[dict[str, Any]], force: bool = False, replace_with: str | None = None) -> ChangeBatchResult: ...
     @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
     async def delete(
-        self, *, ref: str | None = None, version: str | None = None, force: bool = False, items: list[dict[str, Any]] | None = None
+        self,
+        *,
+        ref: str | None = None,
+        version: str | None = None,
+        force: bool = False,
+        replace_with: str | None = None,
+        items: list[dict[str, Any]] | None = None,
     ) -> DeleteResult | ChangeBatchResult:
-        """Delete an entity. Refused while it holds children (move them first), or a `[[link]]`
-        names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is
-        removed; the result names the entities touched. `items` (up to 100 of `ref`,
-        `version`): many in one commit; `force` beside it is the default.
+        """Delete an entity. Refused while it holds children or a `[[link]]` names it (`details.links`),
+        unless `force` (body link becomes text, field link goes) or `replace_with` (a same-kind survivor: links name it).
+        `items` (up to 100 of `ref`, `version`, `replace_with`): one commit; `force`, `replace_with` beside it default.
         """
         if items is not None:
-            return await self._change_each(items, {"ref": ref, "version": version, "force": force or None}, "delete")
+            return await self._change_each(
+                items, {"ref": ref, "version": version, "force": force or None, "replace_with": replace_with}, "delete"
+            )
         ref = _one_ref(ref, "delete")
-        address = self._address(ref, base_visibility(current_call()))
+        visibility = base_visibility(current_call())
+        address = self._address(ref, visibility)
         uri = str(address)
         async with self._store.write():
+            survivor = None if replace_with is None else self._survivor(address, self._address(replace_with, visibility))
             if version is not None:
                 version = unseal(version, _version(self._store.get(address)))
             # Children are never orphaned, not even by `force`: a forced delete of a parent left
@@ -1094,9 +1105,9 @@ class EntityRouter(EntityHelpers, verb.Router):
             by_source: dict[str, set[str]] = {}
             for e in named:
                 by_source.setdefault(e.source_uri, set()).add(e.key)
-            if force:
+            if force and survivor is None:
                 self._refuse_emptied_required(by_source)
-            if links and not force:
+            if links and not force and survivor is None:
                 msg = f"referenced_required: {address.anchor}"
                 raise ReferencedRequiredError(
                     msg,
@@ -1109,8 +1120,13 @@ class EntityRouter(EntityHelpers, verb.Router):
                 )
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
-            # A forced delete leaves no broken ref: a body link becomes its text, a field link goes.
-            unlinked = [source for source, keys in by_source.items() if self._unlink(source, keys)]
+            # A delete leaves no broken ref: a link moves to the survivor; a forced one becomes its text, a field link goes.
+            # The survivor's own link to what is deleted has nowhere to move to, so it is dropped like a forced one.
+            unlinked = [
+                source
+                for source, keys in by_source.items()
+                if (self._unlink(source, keys) if survivor is None or source == str(survivor) else self._relink(source, keys, survivor))
+            ]
             required = list(dict.fromkeys([*required, *map(addressing.ref_of, unlinked)]))
         publish_change(self._events, address, "deleted", instance=self._instance)
         for source in unlinked:
@@ -1486,6 +1502,38 @@ class EntityRouter(EntityHelpers, verb.Router):
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
         return resolution
 
+    def _survivor(self, address: EntityURI, survivor: EntityURI) -> EntityURI:
+        """The entity a deleted duplicate's links move to: another entity of the same kind that exists."""
+        if survivor == address:
+            msg = f"invalid_argument: replace_with names the entity being deleted: {address.anchor}"
+            raise InvalidArgumentError(msg, details={"argument": "replace_with", "value": address.anchor})
+        if survivor.type != address.type:
+            msg = f"invalid_argument: replace_with {survivor.anchor} is a {survivor.type}, not a {address.type}"
+            raise InvalidArgumentError(msg, details={"argument": "replace_with", "value": survivor.anchor, "kind": address.type})
+        self._store.get(survivor)
+        return survivor
+
+    def _relink(self, source_uri: str, keys: Collection[str], survivor: EntityURI) -> bool:
+        """Point each ``[[link]]`` in ``source_uri``'s body and each link field value naming one of ``keys`` at
+        ``survivor``, keeping a label it had, now the survivor's title. Whether anything changed."""
+        address = parse_uri(source_uri)
+        current = self._store.get(address)
+        anchor = survivor.anchor
+        title = self._store.get(survivor).title or anchor
+
+        def moved(link: WikiLink) -> str:
+            base, hash_, section = link.anchor.partition("#")
+            if resolution_key(base) not in keys:
+                return link.text
+            return f"[[{anchor}{hash_}{section}{'' if link.name is None else f'|{title}'}]]"
+
+        body = Markdown(current.body).replace_wikilinks(moved).text
+        fields = _with_links_moved(current.fields, keys, Link(ref=survivor, text=title))
+        if not fields and body == current.body:
+            return False
+        self._store.save(address, fields=fields, body=body if body != current.body else None, force=True)
+        return True
+
     def _unlink(self, source_uri: str, keys: Collection[str]) -> bool:
         """Turn each ``[[link]]`` in ``source_uri``'s body whose anchor is one of ``keys`` into its
         display text, and remove each such link from its fields. Whether anything changed.
@@ -1693,6 +1741,33 @@ def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> dict[str
         elif _links_to(value, keys):
             changed[name] = None
     return changed
+
+
+def _with_links_moved(fields: Mapping[str, Any], keys: Collection[str], target: Link) -> dict[str, Any]:
+    """The fields that change when every link to one of ``keys`` names ``target`` instead: a list
+    keeps its order and holds ``target`` once."""
+
+    def moved(value: Any) -> Any:
+        return target if isinstance(value, Link) else target.stored
+
+    changed: dict[str, Any] = {}
+    for name, value in fields.items():
+        if isinstance(value, list):
+            items = [moved(v) if _links_to(v, keys) else v for v in cast("list[Any]", value)]
+            if any(_links_to(v, keys) for v in cast("list[Any]", value)):
+                seen: set[str] = set()
+                changed[name] = [v for v in items if (k := _link_key(v)) is None or not (k in seen or seen.add(k))]
+        elif _links_to(value, keys):
+            changed[name] = moved(value)
+    return changed
+
+
+def _link_key(value: Any) -> str | None:
+    """What a link value names, in the form links are matched in; ``None`` for a value that is no link."""
+    if isinstance(value, Link):
+        return resolution_key(value.anchor)
+    link = parse_one(value) if isinstance(value, str) else None
+    return None if link is None else resolution_key(link.anchor)
 
 
 def _alias_list(value: object) -> list[str]:
