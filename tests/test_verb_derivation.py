@@ -35,6 +35,7 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_export_vault": [],
     "admin_feedback_list": [],
     "admin_health": ["api"],
+    "admin_check_duplicates": [],
     "admin_history_push": [],
     "admin_sync": [],
     "admin_verify_attachments": [],

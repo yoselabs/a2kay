@@ -1118,6 +1118,15 @@ class AttachmentVerifyReport(BaseModel):
     backfilled: int = 0
 
 
+class DuplicateReport(BaseModel):
+    """What ``check_duplicates`` did (ADR 0090): each exact copy dropped as ``dropped -> kept`` (its links moved to the one
+    that stays), each ask filed for entities that share a name but differ, and each copy it could not collapse."""
+
+    collapsed: list[str] = []
+    asked: list[str] = []
+    refused: list[str] = []
+
+
 class HistorySyncResult(BaseModel):
     """What one sync did (server-owned-history D11, D12).
 
