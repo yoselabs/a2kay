@@ -572,7 +572,8 @@ _BASE = "base"
 _PITCH = (
     "Personal knowledge base of typed entities, addressed type/id. Use find to search and read to inspect; "
     "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
-    "Report friction with feedback."
+    'Report friction with feedback. a2kay skills are the skill kind: find(type="skill", text=<the task>) ranks them and '
+    'read(ref="skill/<name>") loads one; the client\'s own skills are separate and the client loads them.'
 )
 PITCH_MAX = 600
 

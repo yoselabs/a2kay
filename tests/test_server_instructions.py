@@ -97,3 +97,12 @@ def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: Any) 
     assert served is not None
     assert "Robin Vale" not in served
     assert "find" in served and "read" in served
+
+
+def test_the_pitch_says_where_a2kay_skills_come_from_and_that_the_clients_own_are_separate(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    text = resolve_instructions(_vault(tmp_path))
+    assert 'find(type="skill", text=' in text, "an agent searches a2kay skills by the task"
+    assert 'read(ref="skill/' in text, "and loads one with read"
+    assert "client's own skills" in text, "a local skill is not an a2kay skill"
+    assert len(text) <= PITCH_MAX
