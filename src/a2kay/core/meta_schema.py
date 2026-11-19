@@ -165,7 +165,11 @@ META_SCHEMA: dict[str, Any] = {
         # parent's folder; anything else this kind points at is a link field.
         "parents": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": True},
         # Fields no two entities of the kind share a value of (ontology-v2: a source's url).
-        "unique": {"type": "array", "items": {"type": "string"}},
+        # A list of two or more fields is a compound group, refused only when every member matches (ADR 0090).
+        "unique": {
+            "type": "array",
+            "items": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}, "minItems": 2}]},
+        },
         # The fields a `find` row summarizes the entity by (mcp-wire-v2 D14), at most four.
         "summary": {"type": "array", "items": {"type": "string"}},
         # The datetime field(s) holding when it happened; the first non-empty is `when`.
@@ -433,7 +437,8 @@ def _unique_reasons(raw: dict[str, Any]) -> list[str]:
     if not isinstance(unique, list):
         return []
     names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
-    return [f"unique:{name!r} is not a field of this kind" for name in cast("list[object]", unique) if name not in names]
+    members = [m for entry in cast("list[object]", unique) for m in (cast("list[object]", entry) if isinstance(entry, list) else [entry])]
+    return [f"unique:{name!r} is not a field of this kind" for name in members if name not in names]
 
 
 def _exactly_one_reasons(raw: dict[str, Any]) -> list[str]:

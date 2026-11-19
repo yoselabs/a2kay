@@ -10,7 +10,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import A2KayError
+from a2kay.core.uri import ref as entity_ref
+from a2kay.services.entity_store import duplicate_value
 from a2kay.services.entity_store_memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
@@ -72,3 +75,74 @@ def test_meta_schema_refuses_a_unique_field_the_kind_lacks() -> None:
         "unique": ["url"],
     }
     assert any("url" in r for r in validate_type_definition(raw))
+
+
+# --- a compound group: fields that together name one thing (ADR 0090) -----------------------------
+
+_NOTE = EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf", unique=("url", ("title", "about")))
+
+
+def _held(*rows: dict[str, str]):
+    """The entities of the kind a store would answer with, by one field's value, as the two stores do."""
+
+    def held(name: str, value: str) -> list[str]:
+        return [f"kay://entity/note/{i}" for i, row in enumerate(rows, start=1) if row.get(name) == value]
+
+    return held
+
+
+@pytest.mark.parametrize(
+    ("write", "refused"),
+    [
+        pytest.param({"title": "Plan", "about": "project/7"}, True, id="every member matches"),
+        pytest.param({"title": "Plan", "about": "project/8"}, False, id="one member differs"),
+        pytest.param({"title": "Plan"}, False, id="a member is empty, the group is not checked"),
+        pytest.param({"title": "Other", "about": "project/7", "url": "https://example.com/a"}, True, id="a single field still holds"),
+        pytest.param({"title": "Other", "about": "project/7"}, False, id="no group matches"),
+    ],
+)
+def test_a_compound_group_refuses_only_when_every_member_matches(write: dict[str, str], refused: bool) -> None:
+    held = _held({"title": "Plan", "about": "project/7", "url": "https://example.com/a"})
+    ref = entity_ref("note", "9")
+    if refused:
+        with pytest.raises(A2KayError) as exc:
+            duplicate_value(_NOTE, write, held, ref)
+        assert exc.value.code == "duplicate_value"
+        assert exc.value.details["existing"] == "kay://entity/note/1"
+    else:
+        duplicate_value(_NOTE, write, held, ref)
+
+
+def test_a_compound_group_names_its_members_in_the_refusal() -> None:
+    held = _held({"title": "Plan", "about": "project/7"})
+    with pytest.raises(A2KayError) as exc:
+        duplicate_value(_NOTE, {"title": "Plan", "about": "project/7"}, held, entity_ref("note", "9"))
+    assert exc.value.details["field"] == "title + about"
+    assert "title + about" in str(exc.value)
+
+
+def _definition(unique: list[object]) -> dict[str, object]:
+    return {
+        "name": "s",
+        "file_pattern": "S/{slug}.md",
+        "id": {"type": "slug"},
+        "shape": "leaf",
+        "when_to_use": "x",
+        "fields": [{"name": "title"}, {"name": "about"}],
+        "unique": unique,
+    }
+
+
+def test_meta_schema_takes_a_compound_group_of_declared_fields() -> None:
+    assert validate_type_definition(_definition(["title", ["title", "about"]])) == []
+
+
+@pytest.mark.parametrize(
+    ("unique", "named"),
+    [
+        pytest.param([["title", "url"]], "url", id="a member the kind lacks"),
+        pytest.param([["title"]], "title", id="a group of one is a plain field"),
+    ],
+)
+def test_meta_schema_refuses_a_bad_compound_group(unique: list[object], named: str) -> None:
+    assert any(named in r for r in validate_type_definition(_definition(unique)))

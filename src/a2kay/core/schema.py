@@ -554,8 +554,9 @@ class EntityType(_Spec):
     #: ``derived_from`` / ``source_lost`` no more than one. One rule for every claim kind, with one hint
     #: (:data:`ANCHOR_HINT`); read the effective rules from :attr:`any_of_rules` and :attr:`at_most_one_rules`.
     anchors: tuple[str, ...] = ()
-    #: Fields no two entities of this kind may share a value of (a source's ``url``).
-    unique: tuple[str, ...] = ()
+    #: Fields no two entities of this kind may share a value of (a source's ``url``); a list of fields is a compound
+    #: group, refused only when every member matches (ADR 0090). Read it as :attr:`unique_keys`.
+    unique: tuple[str | tuple[str, ...], ...] = ()
     #: The ``datetime`` field(s) holding when it happened — the kind's domain time
     #: (02-time-and-order §5.1). The first non-empty one is the node's ``when``; with none,
     #: ``when`` falls back to ``created``. ``when:`` is taken by conditions, hence the name.
@@ -659,6 +660,16 @@ class EntityType(_Spec):
         """Whether an ``expected`` body may stay empty for an entity holding ``values``: a condition
         declaring ``body: optional`` holds."""
         return any(rule.body == "optional" and rule.holds(values) for rule in self.conditions)
+
+    @property
+    def unique_keys(self) -> tuple[tuple[str, ...], ...]:
+        """Each ``unique`` entry as a group of fields: a plain field is a group of one."""
+        return tuple((u,) if isinstance(u, str) else u for u in self.unique)
+
+    @property
+    def unique_labels(self) -> list[str]:
+        """Each group named for a reader: ``url``, or ``title + about`` for a compound one."""
+        return [" + ".join(group) for group in self.unique_keys]
 
     @property
     def time_fields(self) -> tuple[str, ...]:

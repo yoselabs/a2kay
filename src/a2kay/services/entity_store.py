@@ -119,17 +119,21 @@ def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callabl
     ``held(field, value)`` names the entities that hold it; the store answers from
     wherever it keeps them. A domain invariant, so both stores call it.
     """
-    for name in schema.unique:
-        value = fields.get(name)
-        if value is None or (isinstance(value, str) and not value.strip()):
+    for group in schema.unique_keys:
+        values = [fields.get(name) for name in group]
+        if any(v is None or (isinstance(v, str) and not v.strip()) for v in values):
             continue
-        others = [uri for uri in held(name, str(value)) if uri != str(ref)]
+        # A compound group is refused only when one entity holds every member's value.
+        others = set.intersection(*({uri for uri in held(name, str(v)) if uri != str(ref)} for name, v in zip(group, values, strict=True)))
         if others:
-            msg = f"duplicate_value: {others[0]} already has {name} {value!r}"
+            existing = min(others)
+            name = " + ".join(group)
+            shown = ", ".join(repr(v) for v in values)
+            msg = f"duplicate_value: {existing} already has {name} {shown}"
             raise DuplicateValueError(
                 msg,
-                hint=f"link {others[0]} instead of creating a second {schema.name}",
-                details={"field": name, "existing": others[0]},
+                hint=f"link {existing} instead of creating a second {schema.name}",
+                details={"field": name, "existing": existing},
             )
 
 

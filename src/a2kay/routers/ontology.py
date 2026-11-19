@@ -73,7 +73,7 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         ],
         time=list(schema.time_fields),
         summary=list(schema.summary),
-        unique=list(schema.unique),
+        unique=schema.unique_labels,
         parents=list(schema.parents),
         children=children_of(schema.name, schemas),
         on_create_emit=list(schema.on_create_emit),
