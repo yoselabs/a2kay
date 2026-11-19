@@ -24,7 +24,9 @@ The owner rejected per-instance id ranges and a `merge` verb: fewer tools, not m
 2. **A create that matches an identical entity succeeds** and returns the existing ref, flagged `duplicate_of`. It is
    not an error.
 3. **After a merge or pull**, before the push, exact duplicates collapse: the copy already on main stays, the incoming
-   one goes, its links move to the kept one, the collapse is named in the commit message.
+   one goes, its links move to the kept one, the collapse is named in the commit message. "Already on main" is the copy
+   the remote holds (`git cat-file` on the upstream); with neither held, the lower uri. It is `admin check_duplicates`,
+   which a merge runs before the push and the owner can run by hand; a failure of the check never fails the sync.
 4. **Near-matches** are entities that share a key and are not identical. The keys already exist and stay the
    only ones: the title under one parent (ADR 0052, `duplicate_entity`) and the kind's `unique` fields
    (`duplicate_value`). One behaviour everywhere, no per-kind policy: an interactive create is refused, naming the
@@ -42,7 +44,7 @@ The owner rejected per-instance id ranges and a `merge` verb: fewer tools, not m
 8. **`A2KAY_READ_ONLY=1`** hides the write tools and instructions and keeps sync to fetch and fast-forward.
 
 Decisions 1 to 6 are built ticket by ticket under the epic a2kay-132t; this ADR is the record, each ticket is its
-test. Decisions 6, 2 and 5 are built first (a2kay-132t.1, .2, .3).
+test. Decisions 6, 2, 5 and 3 to 4 are built first (a2kay-132t.1 to .4).
 
 ## Why
 

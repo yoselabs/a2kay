@@ -332,6 +332,7 @@ class HistorySync:
         scope: WriteScope | None = None,
         history: History | None = None,
         reindex: Callable[[], Awaitable[object]] | None = None,
+        after_merge: Callable[[], Awaitable[object]] | None = None,
         health: Callable[[], HistoryHealth] | None = None,
     ) -> None:
         self.vault = vault
@@ -344,6 +345,7 @@ class HistorySync:
         self._scope = scope or WriteScope()
         self._history: History = history or NullHistory()
         self._reindex = reindex
+        self._after_merge = after_merge
         self._health = health
         # The last status survives a restart, so a merge left conflicted still knows its files.
         self._m = _Memory(status=read_status(status_path))
@@ -402,6 +404,13 @@ class HistorySync:
         self._m.needs_sync = False
         if outcome.changed and self._reindex is not None:
             await self._reindex()
+        if outcome.changed and self._after_merge is not None:
+            # Before the push, so a duplicate the merge made never reaches the remote (ADR 0090). A failure here is the
+            # check's, never the sync's: the merge stands and the push goes on.
+            try:
+                await self._after_merge()
+            except Exception:
+                log.exception("the check after a merge failed")
         await asyncio.to_thread(self.push_now)
         return self._done(self._set(self._m.status.state, merge=outcome.state, conflicted=()))
 

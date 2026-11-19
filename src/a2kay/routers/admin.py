@@ -18,10 +18,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import git_porcelain as git
+
 from a2kay.core.attachments import attachments_dir
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.sensitivity import FULL
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
@@ -29,7 +31,7 @@ from a2kay.core.vault_format import VAULT_FORMAT, read_format
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import frontmatter_out
-from a2kay.services import link_names
+from a2kay.services import addressing, duplicates, link_names
 from a2kay.services.audit_middleware import audited
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files import verify as attachment_verify
@@ -52,6 +54,7 @@ from a2kay.services.validation import ValidationService
 from a2kay.wire.models import (
     AttachmentVerifyReport,
     BaselineResult,
+    DuplicateReport,
     ExportResult,
     HealthResult,
     HistoryReport,
@@ -76,6 +79,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
+    from a2kay.routers.entity import EntityRouter
     from a2kay.services.audit_store import AuditStore
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphStore
@@ -143,6 +147,8 @@ class AdminRouter(verb.Router):
     ) -> None:
         super().__init__()
         self._layout = layout
+        #: The entity verbs the check after a merge deletes copies and files asks with; set by `app`, which builds both.
+        self.entities: EntityRouter | None = None
         # The leases a job run by hand is minted under, checked by the spoke it calls.
         self._leases = leases
         #: Where a job run by hand reaches this process's stores: a context yielding the
@@ -258,7 +264,61 @@ class AdminRouter(verb.Router):
         """The one sync with the remote for this vault: the server's sync service runs it, and
         `sync`/`history_push` called through the server act on the same state (a cleared
         refused-credentials stop is cleared for the service too)."""
-        return history_sync_for(self._layout, scope=self._write_scope, history=self._history, reindex=self.reconcile)
+        return history_sync_for(
+            self._layout,
+            scope=self._write_scope,
+            history=self._history,
+            reindex=self.reconcile,
+            after_merge=self.check_duplicates,
+        )
+
+    @verb.write(surfaces=_CLI)
+    @audited("admin.check_duplicates")
+    async def check_duplicates(self) -> DuplicateReport:
+        """Settle duplicate entities now (ADR 0090); a merge runs it before the push. An exact copy of another entity is
+        deleted, its links moved to the copy the remote holds (else the lower uri); entities of one kind sharing a
+        title under one parent, which differ, get one ask each naming them. Changes nothing when there are none.
+        """
+        report = DuplicateReport()
+        entities = self.entities
+        if entities is None:
+            return report
+        vault = self._layout.vault_root
+        upstream = await asyncio.to_thread(git.upstream, vault)
+
+        def published(rel: str) -> bool:
+            return upstream is not None and git.show_at(vault, rel, upstream) is not None
+
+        for group in duplicates.exact_groups(self._graph):
+            kept = duplicates.survivor(group, published)
+            for node in group:
+                if node.uri == kept.uri:
+                    continue
+                dropped, stays = addressing.ref_of(node.uri), addressing.ref_of(kept.uri)
+                try:
+                    await entities.delete(ref=dropped, replace_with=stays)
+                except A2KayError as exc:
+                    report.refused.append(f"{dropped}: {exc}")
+                else:
+                    report.collapsed.append(f"{dropped} -> {stays}")
+        for twins in duplicates.twin_groups(self._graph):
+            refs = [addressing.ref_of(n.uri) for n in twins]
+            title = f"{len(refs)} {twins[0].type} entities are titled {twins[0].title!r}: are they one?"[:300]
+            body = (
+                f"{', '.join(refs)} share a title under one parent but differ. If they are one thing, keep one: update it "
+                "with what the other holds, then delete the other with `replace_with` so its links move.\n"
+            )
+            try:
+                made = await entities.create(
+                    type_="ask",
+                    title=title,
+                    fields={"asked_by": "a2kay:duplicates", "options": ["keep both", "merge into one"], "about": refs},
+                    body=body,
+                )
+            except A2KayError:
+                continue  # the same question is already asked
+            report.asked.append(made.ref)
+        return report
 
     @verb.read(surfaces=_CLI_API)
     @audited("admin.instance_info")
@@ -587,6 +647,7 @@ class AdminRouter(verb.Router):
         history_status,
         history_push,
         sync,
+        check_duplicates,
         verify_attachments,
         instance_info,
         reindex,

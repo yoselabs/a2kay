@@ -66,6 +66,54 @@ Feature: Sync the vault with a remote
     When the background push runs 31 seconds after the last commit
     Then the remote has the latest local commit
 
+  @spec:no-duplicate-entities
+  Scenario: A pull that brings a copy of a local entity keeps the published one and moves the links to it
+    Given a doc "Harbor notes" with:
+      """
+      {"id": "harbor-notes", "body": "See [[project/7]].\n"}
+      """
+    And another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Move the harbor.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And "project/7" does not exist
+    And the entity "project/12" field "title" is "Harbor migration"
+    When the agent reads section "*" of "doc/harbor-notes"
+    Then the section text contains "See [[project/12]]."
+
+  @spec:no-duplicate-entities
+  Scenario: A pull that brings a near-match files an ask and removes nothing
+    Given another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Move the harbor in June instead.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the entity "project/7" field "title" is "Harbor migration"
+    And the entity "project/12" field "title" is "Harbor migration"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the results are "ask/1"
+    When the agent reads "ask/1"
+    Then the section text contains "project/7"
+    And the section text contains "project/12"
+
   Scenario: A push the remote rejects waits for a sync, which merges and pushes
     Given another machine puts the file "Projects/12/README.md" in the vault containing:
       """

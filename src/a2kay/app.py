@@ -372,6 +372,7 @@ def build_components(
         entity_router.audit = emitter
         graph_router.audit = emitter
         admin_router.audit = emitter
+        admin_router.entities = entity_router
         meta_router.audit = emitter
         search_router.audit = emitter
 
