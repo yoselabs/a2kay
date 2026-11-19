@@ -25,10 +25,14 @@ The owner rejected per-instance id ranges and a `merge` verb: fewer tools, not m
    not an error.
 3. **After a merge or pull**, before the push, exact duplicates collapse: the copy already on main stays, the incoming
    one goes, its links move to the kept one, the collapse is named in the commit message.
-4. **Near-matches** are entities that share a `dedupe.key` and are not identical. One behaviour everywhere, no per-kind
-   policy: an interactive create returns the existing entity; an unattended find (after a merge, a job) files an ask
-   for an agent and decides nothing.
-5. **A kind declares `dedupe: {key: [fields…]}`** in the ontology, compound allowed. No key means identical-only.
+4. **Near-matches** are entities that share a key and are not identical. The keys already exist and stay the
+   only ones: the title under one parent (ADR 0052, `duplicate_entity`) and the kind's `unique` fields
+   (`duplicate_value`). One behaviour everywhere, no per-kind policy: an interactive create is refused, naming the
+   existing ref (returning it would silently drop the new, different content); an unattended find (after a merge, a
+   job) files an ask for an agent and decides nothing.
+5. **`unique` takes a compound group**: `unique: [url, [title, about]]` refuses a value in `url`, and a pair of
+   `title` and `about`, only when every member of the group matches an entity of the kind. A group names two or more
+   declared fields. No new key and no `on_near` setting: the rule a kind had before is the rule it keeps.
 6. **`delete` takes `replace_with=<ref>`**: every link to the deleted entity (body wikilinks, link fields) names the
    survivor instead, in one commit. The survivor is another entity of the same kind that exists; a label on a body link
    becomes the survivor's title; a list holding both ends holding the survivor once. `force` is not needed. The
@@ -38,7 +42,7 @@ The owner rejected per-instance id ranges and a `merge` verb: fewer tools, not m
 8. **`A2KAY_READ_ONLY=1`** hides the write tools and instructions and keeps sync to fetch and fast-forward.
 
 Decisions 1 to 6 are built ticket by ticket under the epic a2kay-132t; this ADR is the record, each ticket is its
-test. Decision 6 is the first (a2kay-132t.1).
+test. Decisions 6, 2 and 5 are built first (a2kay-132t.1, .2, .3).
 
 ## Why
 
@@ -52,9 +56,14 @@ stopping half-way leaves a mixed state. One optional field on `delete` repoints 
 - A `merge` verb: a new tool to carry; `delete` with a survivor is the same effect.
 - Per-instance id ranges: solves the id collision, not the duplicate knowledge.
 - A per-kind `on_near` policy: the owner wants one behaviour across the whole vault.
+- A new `dedupe.key` beside `unique` and the title rule: a third rule for one job, and "no key means identical-only"
+  would have loosened ADR 0052.
+- Returning the existing entity on an interactive near-match: it silently drops what the agent sent.
 - The agent fixing referrers by hand, then deleting: many calls, a mixed state when interrupted.
 - Allowing a survivor of another kind: a link field accepts only some kinds, so the move could break validation.
 
 ## History
 
-- 2026-11-19: accepted by the owner in a grill (Q1 to Q13).
+- 2026-11-19: accepted by the owner in a grill (Q1 to Q13). Same day, reading the code for a2kay-132t.3 showed the keys
+  already exist; the owner chose to extend `unique` rather than add `dedupe.key`, and to keep refusing near-match
+  creates (decisions 4 and 5).

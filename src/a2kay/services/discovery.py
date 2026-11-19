@@ -428,7 +428,7 @@ def kind_structure(
         body=body_rule(schema),
         rules=condition_rules(schema) or None,
         must=must_lines(schema) or None,
-        unique=list(schema.unique) or None,
+        unique=schema.unique_labels or None,
         attach=attach,
         time=list(schema.time_fields) or None,
         summary=list(schema.summary) or None,
