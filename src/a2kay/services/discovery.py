@@ -573,14 +573,18 @@ _BASE = "base"
 
 
 #: The connection describes capabilities only; owner context is explicit (ADR 0068).
-_PITCH = (
+_PITCH_HEAD = (
     "Personal knowledge base of typed entities, addressed type/id. Use find to search and read to inspect; "
-    "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
-    'Report friction with feedback. a2kay skills are the skill kind: find(type="skill", text=<the task>) ranks them and '
+    "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data."
+)
+_FEEDBACK = " Report friction with feedback."
+_SKILLS = (
+    ' a2kay skills are the skill kind: find(type="skill", text=<the task>) ranks them and '
     'read(ref="skill/<name>") loads one when the user names it or the task matches; the client\'s own skills are separate and '
     "the client loads them."
 )
-_READ_ONLY_PITCH = _PITCH.removesuffix(" Report friction with feedback.")
+_PITCH = _PITCH_HEAD + _FEEDBACK + _SKILLS
+_READ_ONLY_PITCH = _PITCH_HEAD + _SKILLS
 PITCH_MAX = 600
 
 

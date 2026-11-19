@@ -67,10 +67,10 @@ class MetaRouter(verb.Router):
         purpose: Literal["read", "write", "both"] | None = None,
         cursor: str | None = None,
     ) -> IntroResult:
-        """Discover plugins/groups/kinds, or request a focused view: asks, stats, user, constitution, copilot,
-        skills (a2kay's own; load one with read). Choose view/plugin/kinds (nonempty canonical array); group requires plugin.
+        """Discover plugins/groups/kinds, or a focused view: asks, stats, user, constitution, copilot,
+        skills (a2kay's own). Choose view/plugin/kinds (nonempty canonical array); group requires plugin.
         Purpose: read (default), write rules, or both. complete=false requires next_call before writing. Pass cursors
-        unchanged. Find/read work directly; owner context is explicit.
+        unchanged. Find/read work directly; owner context explicit.
         """
         if (locked := self._lock.message()) is not None:
             return IntroResult(health=locked, build=build_identity())
