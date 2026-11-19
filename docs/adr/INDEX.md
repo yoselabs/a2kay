@@ -45,6 +45,7 @@ the file holds the reasons, the rejected options and the history.
 - [0032](0032-folder-path-id-is-identity-numeric-canonical.md) **Identity is the folder/path id, numeric-canonical; frontmatter id is secondary**: A node's identity is the folder/path id, numeric-canonical (085 = 85); the id is written once, in the name when the pattern has an {id} slot, otherwise in frontmatter.
 - [0039](0039-an-edge-is-a-reference-as-written.md) **An edge is a reference as written; binding only sets its target**: An edge is one reference as written, keyed by (source, edge_type, key); origin never changes; binding only sets target_uri; node changes unbind affected references; links bind among accepted kinds.
 - [0050](0050-identity-is-global-per-kind-handles-are-per-parent.md) **Identity is global per kind; numbers under a parent are declared handles; names resolve lexically**: Every kind declares its id and a ref is `type/id`; a number under a parent is a declared handle (`ADR 0007`); names, aliases and handles resolve from the writer's scope outward, identity never.
+- [0090](0090-no-entity-exists-twice.md) **No entity exists twice; a delete can name the survivor**: An identical entity is never written twice; a merge collapses exact duplicates and asks about near-matches; delete takes replace_with so a duplicate's links move to the survivor.
 
 ## ontology
 

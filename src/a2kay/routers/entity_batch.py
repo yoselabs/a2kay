@@ -96,6 +96,7 @@ class _DeleteItem(BaseModel):
     ref: str | None = None
     version: str | None = None
     force: bool = False
+    replace_with: str | None = None
 
 
 @dataclass(frozen=True)

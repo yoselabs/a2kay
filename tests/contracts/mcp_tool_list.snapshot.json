@@ -148,7 +148,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Delete an entity. Refused while it holds children (move them first), or a `[[link]]` names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is removed; the result names the entities touched. `items` (up to 100 of `ref`, `version`): many in one commit; `force` beside it is the default.",
+  "description": "Delete an entity. Refused while it holds children or a `[[link]]` names it (`details.links`), unless `force` (body link becomes text, field link goes) or `replace_with` (a same-kind survivor: links name it). `items` (up to 100 of `ref`, `version`, `replace_with`): one commit; `force`, `replace_with` beside it default.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -162,6 +162,9 @@
      "type": "array"
     },
     "ref": {
+     "type": "string"
+    },
+    "replace_with": {
      "type": "string"
     },
     "version": {

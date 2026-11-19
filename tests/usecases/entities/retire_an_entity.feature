@@ -65,6 +65,75 @@ Feature: Retire an entity cleanly
     Then the section text contains "See observation/gauge-drift for the drift."
     And the section text does not contain "[["
 
+  @spec:no-duplicate-entities
+  Scenario: A delete that names a survivor moves every link to it
+    Given an observation "Gauge 3 drifted twin" with:
+      """
+      {"id": "gauge-twin", "parent": "project/7", "fields": {"date": "2026-09-01", "derived_from": ["source/tide-log"]}}
+      """
+    And an assessment "Gauge tables agree" with:
+      """
+      {"id": "32", "parent": "project/7", "fields": {"evidence": ["observation/gauge-drift", "observation/gauge-twin"]}}
+      """
+    When the agent calls "delete" with:
+      """
+      {"ref": "observation/gauge-drift", "replace_with": "observation/gauge-twin"}
+      """
+    Then the result field "dangling_referrers" is "assessment/31, assessment/32"
+    And "observation/gauge-drift" does not exist
+    And the entity "assessment/31" field "fields.evidence.0.ref" is "observation/gauge-twin"
+    And the entity "assessment/32" field "fields.evidence.0.ref" is "observation/gauge-twin"
+    And the entity "assessment/32" field "fields.evidence.1" is not set
+    When the agent reads section "*" of "assessment/31"
+    Then the section text contains "See [[observation/gauge-twin]] for the drift."
+    And the section text does not contain "gauge-drift"
+
+  @spec:no-duplicate-entities
+  Scenario Outline: A delete names a survivor it cannot use and writes nothing
+    When the agent calls "delete" with:
+      """
+      {"ref": "<target>", "replace_with": "<survivor>"}
+      """
+    Then the call is refused with "<code>"
+    And the entity "<target>" field "title" is set
+
+    Examples:
+      | target                  | survivor                | code             |
+      | observation/gauge-drift | observation/no-such     | not_found        |
+      | observation/gauge-drift | observation/gauge-drift | invalid_argument |
+      | observation/gauge-drift | source/tide-log         | invalid_argument |
+
+  @spec:no-duplicate-entities
+  Scenario: A survivor does not lift the rule that a parent holding children stays
+    Given a project "Other harbor" with:
+      """
+      {"id": "8"}
+      """
+    When the agent calls "delete" with:
+      """
+      {"ref": "project/7", "replace_with": "project/8"}
+      """
+    Then the call is refused with "referenced_required"
+    And the refusal field "details.reason" is "has_children"
+
+  @spec:no-duplicate-entities
+  Scenario: Several copies are deleted into one survivor in one call
+    Given an observation "Gauge 3 drifted twin" with:
+      """
+      {"id": "gauge-twin", "parent": "project/7", "fields": {"date": "2026-09-01", "derived_from": ["source/tide-log"]}}
+      """
+    And an observation "Gauge 3 drifted again" with:
+      """
+      {"id": "gauge-again", "parent": "project/7", "fields": {"date": "2026-09-01", "derived_from": ["source/tide-log"]}}
+      """
+    When the agent calls "delete" with:
+      """
+      {"items": [{"ref": "observation/gauge-drift"}, {"ref": "observation/gauge-again"}], "replace_with": "observation/gauge-twin"}
+      """
+    Then "observation/gauge-drift" does not exist
+    And "observation/gauge-again" does not exist
+    And the entity "assessment/31" field "fields.evidence.0.ref" is "observation/gauge-twin"
+
   @bug:a2kay-wev7
   Scenario: A link in a body alone still holds the delete
     Given an observation "Gauge 4 drifted" with:
