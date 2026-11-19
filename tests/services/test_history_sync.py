@@ -23,6 +23,7 @@ from a2kay.services.history_sync import (
     MergeLock,
     alert_text,
     history_sync_for,
+    make_history_sync_service,
     read_status,
 )
 from tests._helpers import latest, run
@@ -477,3 +478,62 @@ def test_a_sync_reindex_parses_only_what_the_merge_changed(tmp_path: Path, monke
     node = c.graph.get_node("kay://entity/note/n7")
     assert node is not None
     assert "Changed on the laptop." in (vault / "Notes" / "n7.md").read_text(encoding="utf-8")
+
+
+def test_a_failed_sync_leaves_a_log_line_naming_the_reason_and_the_retry(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """a2kay-ufyu: a Mac sat unpushed for about 25 minutes and its log held no sync line to say why."""
+    vault, _remote = _setup(tmp_path)
+    _commit(vault, "a.md")
+    _git(vault, "remote", "set-url", "origin", "https://127.0.0.1:9/nowhere.git")
+    engine = _engine(vault, tmp_path, _Clock())
+
+    with caplog.at_level("WARNING", logger="a2kay.services.history_sync"):
+        engine.push_now()
+
+    text = " ".join(r.getMessage() for r in caplog.records)
+    assert "history sync: offline" in text
+    assert "next attempt in 0:01:00" in text
+
+
+def test_a_start_up_fetch_that_times_out_does_not_hold_a_later_commit_back_for_a_fetch_interval(tmp_path: Path) -> None:
+    """a2kay-ufyu: the Mac's first sync after a restart timed out; a commit made soon after reached the remote only
+    when a person ran `a2kay sync`. The service must recover on the push schedule, in minutes."""
+    vault, remote = _setup(tmp_path)
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(remote), str(other))
+    clock = _Clock()
+    engine = _engine(vault, tmp_path, clock)
+    real_fetch = engine._fetch
+    calls: list[int] = []
+
+    def fetch_once_timing_out(timeout: float) -> bool:
+        calls.append(1)
+        if len(calls) == 1:
+            msg = "git -c timed out after 15.0s"
+            raise git_porcelain.RemoteError(msg, reason=git_porcelain.classify_remote_failure(msg))
+        return real_fetch(timeout)
+
+    engine._fetch = fetch_once_timing_out  # type: ignore[method-assign]
+    service = make_history_sync_service(engine, tick=0.0, commit_time=lambda: clock.now - timedelta(minutes=1))
+
+    async def until(done: Callable[[], bool], seconds: float = 30.0) -> None:
+        for _ in range(int(seconds / 0.05)):
+            if done():
+                return
+            await asyncio.sleep(0.05)
+
+    async def scenario() -> None:
+        task = asyncio.create_task(service(None))
+        await until(lambda: len(calls) >= 1)  # the start-up sync has failed
+        await until(lambda: engine.needs_sync is False and read_status(tmp_path / "history-status.json").state == "offline")
+        _publish(other, "theirs.md")
+        _commit(vault, "mine.md")
+        clock.now += timedelta(minutes=2)  # past the push backoff, far short of the ten-minute fetch interval
+        await until(lambda: _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip())
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    run(scenario())
+
+    assert _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip(), "the commit never reached the remote"

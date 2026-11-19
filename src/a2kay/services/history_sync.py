@@ -582,6 +582,7 @@ class HistorySync:
         factor: int = 2 ** min(self._m.failures, 10)
         wait = min(PUSH_DELAY * factor, _BACKOFF_MAX)
         self._m.next_attempt = now + wait
+        log.warning("history sync: offline (%s); %s commit(s) waiting, next attempt in %s", exc, self._ahead(), wait)
         return self._set("offline", last_error=str(exc), unpushed=self._ahead())
 
     def _alerts(self, state: HistoryState, health: HistoryHealth | None, last_error: str | None) -> tuple[str, ...]:
