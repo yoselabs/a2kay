@@ -1,4 +1,4 @@
-"""The create fingerprint: what makes two creates the same create (mcp-wire-v2 D15).
+"""The create fingerprint: what makes two creates the same create (mcp-wire-v2 D15, ADR 0090).
 
 An LLM client retries a create after a timeout and sends no request id, so the server
 recognises the retry by its content: the kind, the parent, the fields without server-owned
@@ -48,12 +48,17 @@ def _canonical(value: Any) -> Any:  # noqa: PLR0911 — one exit per value kind
         mapping = cast("dict[object, object]", value)
         return {str(k): _canonical(v) for k, v in sorted(mapping.items(), key=lambda kv: str(kv[0])) if v is not None}
     if isinstance(value, list):
-        return [_canonical(v) for v in cast("list[object]", value)]
+        return _members(cast("list[object]", value))
     if isinstance(value, tuple):
-        return [_canonical(v) for v in cast("tuple[object, ...]", value)]
+        return _members(cast("tuple[object, ...]", value))
     if isinstance(value, str | int | float | bool):
         return value
     return str(value)
+
+
+def _members(values: Sequence[object]) -> list[Any]:
+    """A list is a set of members to a reader of the vault: the same members in another order are the same content."""
+    return sorted((_canonical(v) for v in values), key=lambda m: json.dumps(m, sort_keys=True, ensure_ascii=False))
 
 
 def _body(body: str | None) -> str:
