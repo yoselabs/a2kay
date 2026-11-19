@@ -220,6 +220,29 @@ Feature: Sync the vault with a remote
     Then the output field "history.state" is "format"
     And the output field "history.alerts" contains "update a2kay and restart"
 
+  @spec:no-duplicate-entities
+  Scenario: While the sync is stopped every tool result says not to write until a person has resolved it
+    Given another machine puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 99
+      """
+    And another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    When the owner runs "a2kay sync"
+    And the agent reads "project/7"
+    Then the result field "notices" contains "Do not write or update"
+    And the result field "notices" contains "update a2kay and restart"
+    When the agent finds "harbor"
+    Then the result field "notices" contains "Do not write or update"
+
   @spec:vault-format
   Scenario: A pull in the same format is merged as before
     Given another machine puts the file ".a2kay/vault-format.yml" in the vault containing:

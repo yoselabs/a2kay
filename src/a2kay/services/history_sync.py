@@ -140,6 +140,22 @@ def alert_text(alert: str) -> str:
     return ALERT_TEXT.get(alert, f"History: {alert}")
 
 
+#: The states in which what is written here may never reach the other machine.
+_STOP_STATES = frozenset({"conflict", "blocked", "auth", "format", "degraded"})
+
+
+def stop_line(path: Path) -> str | None:
+    """The line every tool result carries while the sync is stopped, or ``None`` when it is not (ADR 0090).
+
+    A stop line, not advice: an agent that writes now adds to a history that does not reach the other machine, and the
+    two writers meet later with copies. The 12 days of 2026-11 sat in this file and nobody read it."""
+    status = read_status(path)
+    if status.state not in _STOP_STATES and "offline>24h" not in status.alerts:
+        return None
+    reason = "; ".join(alert_text(a) for a in status.alerts) or alert_text(status.state)
+    return f"STOP, the sync is failing: {reason}. Do not write or update until a person has resolved it."
+
+
 def record_format_refusal(status_path: Path, problem: str) -> None:
     """Write the status a refused vault shows on every operator surface: state ``format`` and the alert.
 

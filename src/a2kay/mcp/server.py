@@ -36,11 +36,13 @@ from a2kay.core.lean_reply import lean, wire_json
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
+from a2kay.services.history_sync import stop_line
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+    from pathlib import Path
 
     import mcp.types as mt
 
@@ -240,6 +242,26 @@ class AskNoticeMiddleware(Middleware):
         return result
 
 
+class SyncStopMiddleware(Middleware):
+    """Append the sync stop line, while there is one, to every tool result: reads too, as a read leads into a write.
+
+    One text block after the result's own, like the ask notice, so a client that reads the first block is unaffected.
+    """
+
+    def __init__(self, status_path: Path) -> None:
+        self._status_path = status_path
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        line = stop_line(self._status_path)
+        if line is not None:
+            result.content = [*result.content, TextContent(type="text", text=line)]
+        return result
+
+
 class CliAskNoticeMiddleware(Middleware):
     """Append the open-asks count to a CLI call's result as a text block after its own.
 
@@ -354,6 +376,7 @@ def fastmcp_server_from_components(
     server.add_middleware(UnknownToolMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
+    server.add_middleware(SyncStopMiddleware(c.layout.history_status_path))
     if renderer is not None:
         # The optional HTML hook (mcp-surface): no renderer, no change to any result.
         server.add_middleware(RenderMiddleware(renderer))
@@ -549,4 +572,5 @@ def build_cli_server(c: Components) -> FastMCP:
     server.add_middleware(CliEndpointMiddleware())
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(CliAskNoticeMiddleware(c.graph))
+    server.add_middleware(SyncStopMiddleware(c.layout.history_status_path))
     return server
