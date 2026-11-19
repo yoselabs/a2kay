@@ -26,7 +26,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from a2kay.core.call_context import current_call
 from a2kay.core.own_writes import OwnWrites
-from a2kay.core.typed_errors import InternalError
+from a2kay.core.read_only import SYNC_PRINCIPAL, read_only
+from a2kay.core.typed_errors import InternalError, ReadOnlyError
 from a2kay.core.write_guard import WriteGuard
 
 if TYPE_CHECKING:
@@ -95,6 +96,10 @@ class WriteScope:
             # A read verb may not write (init-only-vaults D4): refuse before any file changes.
             msg = f"read verb {call.verb or '?'} tried to write to the vault"
             raise InternalError(msg)
+        if call is not None and read_only() and principal != SYNC_PRINCIPAL:
+            # A call writes nothing on a read-only server; the watcher and boot recovery (no call) keep the index in step.
+            msg = "this server is read-only (A2KAY_READ_ONLY): nothing can be written here"
+            raise ReadOnlyError(msg)
         if _OPEN.get() is not None:
             yield
             return

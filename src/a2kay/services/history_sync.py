@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import git_porcelain as git
 from atomic_io import atomic_write_text
 
+from a2kay.core.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.write_scope import WriteScope
@@ -68,7 +69,6 @@ FETCH_EVERY = timedelta(minutes=10)
 OFFLINE_ALERT_AFTER = timedelta(hours=24)
 _BACKOFF_MAX = timedelta(minutes=15)
 _START_TIMEOUT = 15.0
-SYNC_PRINCIPAL = "sync"
 
 #: What a locked knowledge base says to whoever calls it (D34).
 LOCK_HINT = (
@@ -411,15 +411,24 @@ class HistorySync:
             else:
                 # A hand edit the watcher has not batched yet would otherwise be overwritten
                 # or merged unrecorded (D33).
-                await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
+                if not read_only():
+                    await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
                 outcome = await asyncio.to_thread(self._merge_locally, lfs=lfs)
         if outcome.state == "conflict":
             return self._done(self._set("conflict", conflicted=outcome.conflicted, merge="conflict"))
         if outcome.state == "blocked":
             return self._done(self._set("blocked", last_error=outcome.error, merge="blocked"))
         self._m.needs_sync = False
+        await self._after(outcome)
+        return self._done(self._set(self._m.status.state, merge=outcome.state, conflicted=()))
+
+    async def _after(self, outcome: git.MergeResult) -> None:
+        """Re-index what the merge brought, check it for duplicates, push. A read-only server stops after the re-index:
+        it fast-forwarded, and never pushes."""
         if outcome.changed and self._reindex is not None:
             await self._reindex()
+        if read_only():
+            return
         if outcome.changed and self._after_merge is not None:
             # Before the push, so a duplicate the merge made never reaches the remote (ADR 0090). A failure here is the
             # check's, never the sync's: the merge stands and the push goes on.
@@ -428,7 +437,6 @@ class HistorySync:
             except Exception:
                 log.exception("the check after a merge failed")
         await asyncio.to_thread(self.push_now)
-        return self._done(self._set(self._m.status.state, merge=outcome.state, conflicted=()))
 
     def push_now(self) -> HistoryStatus:
         """One push attempt now. Clears an ``auth`` block: the operator may have fixed it."""
@@ -492,6 +500,9 @@ class HistorySync:
         upstream = git.upstream(self.vault)
         if upstream is None:
             return git.MergeResult("up_to_date")
+        if read_only() and not (git.is_ancestor(self.vault, upstream, "HEAD") or git.is_ancestor(self.vault, "HEAD", upstream)):
+            msg = f"read-only: {upstream} and this vault have each moved on; a read-only server never merges"
+            return git.MergeResult("blocked", error=msg)
         return git.merge(
             self.vault,
             upstream,

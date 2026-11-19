@@ -33,6 +33,7 @@ from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 
 from a2kay.core.call_context import trace_of, via_cli_endpoint
 from a2kay.core.lean_reply import lean, wire_json
+from a2kay.core.read_only import read_only
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
@@ -345,6 +346,8 @@ def fastmcp_server_from_components(
     server = FastMCP(name="a2kay", version=_a2kay_version(), instructions=instructions, lifespan=lifespan)
     seen: dict[str, str] = {}
     for desc in _descriptors_for(c, "mcp"):
+        if read_only() and not desc.hints.read_only:
+            continue  # A2KAY_READ_ONLY: the write tools are not offered (ADR 0090)
         if desc.mcp_name in seen:
             msg = f"two verbs share the MCP name {desc.mcp_name!r}: {seen[desc.mcp_name]} and {desc.name}"
             raise ValueError(msg)

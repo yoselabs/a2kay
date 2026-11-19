@@ -128,6 +128,7 @@ _FROZEN_ERROR_TABLE = {
     "VaultFormatError": ("vault_format", "input"),
     "StorageModeError": ("storage_mode", "input"),
     "VaultLockedError": ("vault_locked", "policy"),
+    "ReadOnlyError": ("read_only", "policy"),
     "VersionConflictError": ("version_conflict", "policy"),
     "PrivateWithheldError": ("private_withheld", "policy"),
     "RestrictedError": ("restricted", "policy"),
