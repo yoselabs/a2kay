@@ -98,6 +98,8 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
     values = field.allowed_values
     if values:
         base = {**base, "enum": list(values)}
+    if field.max_length is not None and base.get("type") == "string":
+        base = {**base, "maxLength": field.max_length}
     return base
 
 

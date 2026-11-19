@@ -69,6 +69,26 @@ _DOC = {
             },
             id="parents-not-a-list",
         ),
+        pytest.param(
+            {
+                "name": "bad",
+                "file_pattern": "Bad/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "fields": [{"name": "x", "type": "int", "max_length": 5}],
+            },
+            id="max-length-on-a-number",
+        ),
+        pytest.param(
+            {
+                "name": "bad",
+                "file_pattern": "Bad/{slug}.md",
+                "id": {"type": "slug"},
+                "shape": "leaf",
+                "fields": [{"name": "x", "type": "string", "max_length": 0}],
+            },
+            id="max-length-zero",
+        ),
     ],
 )
 def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> None:
@@ -112,6 +132,10 @@ def test_a_malformed_definition_is_rejected(definition: dict[str, object]) -> No
         pytest.param(
             {**_DOC, "fields": [{"name": "derived_from"}, {"name": "source_lost"}], "anchors": ["derived_from", "source_lost"]},
             id="anchors-the-kind-declares",
+        ),
+        pytest.param(
+            {**_DOC, "fields": [{"name": "description", "type": "string", "max_length": 1024}]},
+            id="max-length-on-a-string-field",
         ),
     ],
 )
@@ -175,7 +199,7 @@ def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     # = 21 shipped kind definitions;
     # the numbered test plugin's kinds are held to the same schema.
     yml_files += sorted((Path(__file__).resolve().parents[1] / "fixture_plugins" / "numbered" / "ontology").glob("*.yml"))
-    assert len(yml_files) == 25 + 6, f"expected 25 shipped and 6 numbered kind files, found {len(yml_files)}"
+    assert len(yml_files) == 26 + 6, f"expected 26 shipped and 6 numbered kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

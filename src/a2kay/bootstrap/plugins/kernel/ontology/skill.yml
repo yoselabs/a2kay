@@ -1,0 +1,38 @@
+name: skill
+group: record
+id: {type: slug}
+file_pattern: "Skills/{slug}.md"
+when_to_use: "An a2kay skill: an instruction set an agent loads by name. It lives in the knowledge base and is loaded with `read`, not with the client's own Skill tool."
+guidance: >-
+  The id is the skill's name: lowercase words joined by hyphens, in the gerund form where it reads well
+  (`reviewing-contracts`). `description` is what an agent sees beside the name: what the skill does, then `Use when ...` with
+  the situations and words that call for it, in the third person, at most 1024 characters. The body is the skill's
+  instructions: open it with when to use the skill, because `find` searches the title and body, not the description; keep
+  it under 500 lines and move reference text to attachments. Supporting files (templates, references,
+  script source as text) are ordinary attachments; keep them within 512 files and 16 MiB, which the standard advises.
+  a2kay stores them and never runs them. If the skill needs code execution, the web or local files, say so in
+  `compatibility` and in the first lines of the body, so a client without them says so. `status` starts as `draft`; set it to
+  `active` when the skill is ready: `intro(view="skills")` lists active skills only, while `find` returns every status and
+  a row shows a status that is not `draft`. `retired` ends a skill. A skill that needs running code belongs in a marketplace
+  plugin: retire it here and name the plugin in the body.
+shape: leaf
+summary: [description, status]
+body: expected
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: description
+    type: string
+    required: true
+    max_length: 1024
+    hint: "what the skill does, then `Use when ...`, at most 1024 characters"
+  - name: compatibility
+    type: string
+    required: false
+  - name: status
+    type: string
+    required: false
+    enum: [draft, active, retired]
+    classes: {live: [draft, active], done: [retired]}
+    default: draft

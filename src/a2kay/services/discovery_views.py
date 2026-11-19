@@ -74,7 +74,13 @@ class DiscoveryViews:
                     ),
                 )
             case "skills":
-                return IntroResult(skills=discovery.skills_section(self.layout, max_entities=None))
+                return IntroResult(
+                    skills=discovery.skills_section(self.graph, visibility=visibility),
+                    next=(
+                        'Load one with read(ref="skill/<name>"), not the client\'s own Skill tool; '
+                        'find(type="skill", text=<the task>) ranks them.'
+                    ),
+                )
             case "stats":
                 return IntroResult(stats=discovery.stats_section(self.layout, self.graph, visibility=visibility))
             case "user":

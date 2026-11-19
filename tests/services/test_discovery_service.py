@@ -98,20 +98,23 @@ def test_user_keeps_the_authored_profile_when_a_legacy_summary_exists(vault: Vau
 # --- skills -----------------------------------------------------------------
 
 
-def test_skills_empty_when_dir_bare(vault: Vault) -> None:
-    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    assert discovery.skills_section(layout).skills == []
+def test_skills_empty_when_no_skill_entity(vault: Vault) -> None:
+    assert discovery.skills_section(vault.graph, visibility=FULL).skills == []
 
 
-def test_skills_indexes_skill_dirs(vault: Vault) -> None:
-    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    skill = layout.skills_dir / "triage"
-    skill.mkdir(parents=True, exist_ok=True)
-    (skill / "SKILL.md").write_text("---\nname: triage\ndescription: Sort the inbox.\n---\nbody\n", encoding="utf-8")
-    section = discovery.skills_section(layout)
-    assert len(section.skills) == 1
-    assert section.skills[0].name == "triage"
-    assert section.skills[0].description == "Sort the inbox."
+def test_skills_lists_only_active_skill_entities_by_name(vault: Vault) -> None:
+    entity = vault.entity_router()
+    for id_, status in (("tidy", "active"), ("triage", "active"), ("old", "retired"), ("wip", "draft"), ("new-one", None)):
+        fields = {"description": f"Does {id_}. Use when asked."}
+        if status is not None:
+            fields["status"] = status
+        run(entity.create(type_="skill", id_=id_, title=id_, fields=fields, body="Steps.\n"))
+    section = discovery.skills_section(vault.graph, visibility=FULL)
+    assert [(s.name, s.description) for s in section.skills] == [
+        ("tidy", "Does tidy. Use when asked."),
+        ("triage", "Does triage. Use when asked."),
+    ]
+    assert section.total == 2
 
 
 # --- ontology / stats -----------------------------------------------

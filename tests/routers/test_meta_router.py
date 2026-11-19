@@ -228,13 +228,12 @@ def test_the_stock_copilot_text_is_not_sent_but_an_owners_is(tmp_path: Path) -> 
 
 
 def test_skills_and_asks_are_explicit_even_when_empty(tmp_path: Path) -> None:
-    meta, entity, layout, *_ = _setup(tmp_path)
+    meta, entity, *_ = _setup(tmp_path)
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
     assert skills is not None and skills.skills == []
     assert asks is not None and asks.total == 0
-    skill = layout.skills_dir / "triage"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("---\nname: triage\ndescription: Sort the inbox.\n---\nBody.\n", encoding="utf-8")
+    fields = {"description": "Sorts the inbox. Use when it fills up.", "status": "active"}
+    run(entity.create(type_="skill", id_="triage", title="Triage", fields=fields, body="Body.\n"))
     run(entity.create(type_="ask", title="Does document 1 back the assessment?", fields={"asked_by": "test"}))
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
     assert skills is not None and skills.total == 1 and [s.name for s in skills.skills] == ["triage"]
@@ -475,3 +474,12 @@ def test_the_source_contract_says_how_to_record_a_partial_read_within_the_budget
     assert "strength" in (source.guidance or "")
     assert "counts=[source_type]" in (source.guidance or "")
     assert len(contract.model_dump_json().encode()) <= 5400
+
+
+def test_the_skills_view_and_the_skill_kind_say_to_load_with_read_not_the_clients_skill_tool(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    view = run(meta.intro(view="skills"))
+    assert view.next is not None and 'read(ref="skill/' in view.next and "client's own Skill tool" in view.next
+    contract = run(meta.intro(kinds=["skill"]))
+    assert contract.kinds is not None
+    assert "not with the client's own Skill tool" in contract.kinds[0].when_to_use

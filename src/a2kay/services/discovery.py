@@ -35,6 +35,7 @@ from a2kay.services.graph_inline_index import inline_fields
 from a2kay.services.llm.budget import budget_summary
 from a2kay.services.ontology_store import require_type
 from a2kay.services.query_filter import QueryShape
+from a2kay.services.skills import active_skills
 from a2kay.wire.models import (
     AskLine,
     AsksSection,
@@ -556,6 +557,7 @@ def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None)
         enum=list(spec.allowed_values) if spec.allowed_values else None,
         classes={k: list(v) for k, v in spec.classes.items()} if spec.classes else None,
         one_of=spec.one_of,
+        max_length=spec.max_length,
         inherited_from=_BASE if spec.inherited else None,
         fields=[field_definition(f) for f in spec.fields] if spec.fields else None,
     )
@@ -574,7 +576,9 @@ _BASE = "base"
 _PITCH = (
     "Personal knowledge base of typed entities, addressed type/id. Use find to search and read to inspect; "
     "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
-    "Report friction with feedback."
+    'Report friction with feedback. a2kay skills are the skill kind: find(type="skill", text=<the task>) ranks them and '
+    'read(ref="skill/<name>") loads one when the user names it or the task matches; the client\'s own skills are separate and '
+    "the client loads them."
 )
 _READ_ONLY_PITCH = _PITCH.removesuffix(" Report friction with feedback.")
 PITCH_MAX = 600
@@ -600,17 +604,10 @@ def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
     return sum(1 for path in iter_indexable(vault) if path.relative_to(vault).as_posix() not in placed)
 
 
-def skills_section(layout: VaultLayout, *, max_entities: int | None = 5) -> SkillsSection:
-    skills_dir = layout.skills_dir
-    if not skills_dir.exists():
-        return SkillsSection(skills=[])
-    lines: list[SkillLine] = []
-    for sub in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
-        doc = read_document(layout.vault_root, str((sub / "SKILL.md").relative_to(layout.vault_root)))
-        raw = doc.frontmatter.get("description") if doc is not None else None
-        description = str(raw) if raw is not None else None
-        lines.append(SkillLine(name=sub.name, description=description))
-    return SkillsSection(skills=lines[:max_entities])
+def skills_section(graph: GraphReads, *, visibility: Visibility = FULL) -> SkillsSection:
+    """The active skill entities, by name: what each does and what it needs from the client (ADR 0089)."""
+    lines = [SkillLine(name=s.name, description=s.description) for s in active_skills(graph, visibility=visibility)]
+    return SkillsSection(skills=lines, total=len(lines))
 
 
 def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[TypeLine]:

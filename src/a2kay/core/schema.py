@@ -93,6 +93,8 @@ CheckName = Literal[
     "known_key_in_extra",
     "duplicate_body",
     "invalid_id",
+    # A ``string`` field holds more characters than its ``max_length`` (ADR 0089).
+    "too_long",
     "plugin_not_installed",
     # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
     "field_type_clash",
@@ -214,6 +216,9 @@ class FieldSpec(_Spec):
     # field of the same kind whose values this one must be among (an ask's ``answer``
     # is one of its ``options``). An empty or absent list leaves the value free.
     one_of: str | None = None
+    # The most characters a ``string`` value may hold (compiled to JSON Schema ``maxLength``); a longer one is
+    # refused as ``too_long`` naming the limit. Absent means no limit.
+    max_length: int | None = None
     # Lifecycle classes over the enum's values (mcp-wire-v2 D17): class name → values.
     # `find(where={"status": "@open"})` matches a class; `intro`'s map counts `live`.
     classes: dict[str, tuple[str, ...]] | None = None

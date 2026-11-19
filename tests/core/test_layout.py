@@ -30,7 +30,7 @@ def test_scaffold_creates_subtree_and_prompt(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     created = layout.scaffold_config()
     assert layout.ontology_dir.is_dir()
-    assert layout.skills_dir.is_dir()
+    assert not (layout.dot_a2kay / "skills").exists()
     assert layout.jobs_dir.is_dir()
     assert layout.prompt_path.exists()
     assert ".a2kay/prompt.md" in created
