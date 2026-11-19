@@ -1,14 +1,14 @@
 ---
-id: 0089
+id: 0091
 title: A skill is a kind, written over MCP and read with find and read
 statement: A skill is a kernel kind (name = id, description to 1024 characters, status starting draft) loaded with find and read, never the client's Skill tool; its files are ordinary attachments, never run.
 concerns: [ontology]
-status: proposed
+status: accepted
 decided_by: owner
 updated: 2026-11-20
 ---
 
-# 0089 — A skill is a kind, written over MCP and read with find and read
+# 0091 — A skill is a kind, written over MCP and read with find and read
 
 ## Context
 
@@ -64,3 +64,4 @@ unconfirmed (a2kay-ckgf.1 records it). Epic a2kay-ckgf holds the spec.
   `compatibility` caps, the set-member enum and the per-client filter; the description cap went from 200 to 1024 (real
   descriptions run 300 to 900 characters); the default status went from `active` to `draft`; `find` rows show the
   description; the pitch gained a "when" clause and the `intro` description names a2kay skills.
+- 2026-11-20: accepted by the owner after the merge into main. Renumbered from 0089, which the web-link ADR had taken on main meanwhile.

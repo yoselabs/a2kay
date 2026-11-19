@@ -609,7 +609,7 @@ def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
 
 
 def skills_section(graph: GraphReads, *, visibility: Visibility = FULL) -> SkillsSection:
-    """The active skill entities, by name: what each does and what it needs from the client (ADR 0089)."""
+    """The active skill entities, by name: what each does and what it needs from the client (ADR 0091)."""
     lines = [SkillLine(name=s.name, description=s.description) for s in active_skills(graph, visibility=visibility)]
     return SkillsSection(skills=lines, total=len(lines))
 

@@ -407,7 +407,7 @@ lock is git's own merge in progress, so it survives a restart. The owner fixes t
 vault folder and runs `a2kay sync`. ADR 0040.
 
 ### a2kay skill
-An instruction set an agent loads by name, stored as a `skill` entity (ADR 0089). Its id is its name (at most 64
+An instruction set an agent loads by name, stored as a `skill` entity (ADR 0091). Its id is its name (at most 64
 characters); its description (at most 200) says what it does and when to use it; `requires` names what it needs from the
 client. Loaded with `read`, never the client's own Skill tool. Its supporting files are text attachments a2kay never runs.
 _Avoid_: plugin skill (a marketplace skill the client loads itself).

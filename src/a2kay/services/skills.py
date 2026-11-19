@@ -1,4 +1,4 @@
-"""The active skills of the vault: the ``skill`` entities an agent is offered (ADR 0089).
+"""The active skills of the vault: the ``skill`` entities an agent is offered (ADR 0091).
 
 A skill is an entity like any other, written and edited over MCP; this module reads the ones that are served, off the
 graph index (``description`` and ``status`` are node properties), so listing skills opens no file.

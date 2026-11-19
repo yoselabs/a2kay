@@ -1,6 +1,6 @@
 @agent @spec:skill-kind @spec:entity-crud @spec:ontology-engine @spec:validation-service
 Feature: Keep a skill in the knowledge base
-  A skill is an instruction set an agent loads by name (ADR 0089). It is written and edited over MCP only. It starts as a
+  A skill is an instruction set an agent loads by name (ADR 0091). It is written and edited over MCP only. It starts as a
   draft; the owner makes it active when it is ready, and only active skills are listed by intro. find returns every status.
 
   Background:

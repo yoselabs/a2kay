@@ -5,7 +5,7 @@ Two homes, deliberately split:
 - **Portable config** lives in ``.a2kay/`` at the vault root: ``ontology/``,
   ``jobs/``, ``prompt.md``. Clone or sync the vault
   and this travels with it — same ontology, jobs, discovery
-  pitch on every device. Skills are entities, not config (ADR 0089).
+  pitch on every device. Skills are entities, not config (ADR 0091).
 
 - **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
   enter the vault or its git history: the instance registry, ``graph.sqlite``,

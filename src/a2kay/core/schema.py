@@ -93,7 +93,7 @@ CheckName = Literal[
     "known_key_in_extra",
     "duplicate_body",
     "invalid_id",
-    # A ``string`` field holds more characters than its ``max_length`` (ADR 0089).
+    # A ``string`` field holds more characters than its ``max_length`` (ADR 0091).
     "too_long",
     "plugin_not_installed",
     # A list declares an item field whose name the vault already types otherwise (ADR 0042 item 14).
