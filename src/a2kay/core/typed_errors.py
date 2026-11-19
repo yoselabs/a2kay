@@ -270,6 +270,13 @@ class VaultLockedError(A2KayError):
     code = "vault_locked"
 
 
+class ReadOnlyError(A2KayError):
+    """A write reached a server run read-only (``A2KAY_READ_ONLY=1``, ADR 0090). Never retryable here."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "read_only"
+
+
 class PrivateWithheldError(A2KayError):
     """A call named a private entity without opting in (entity-sensitivity D8).
     ``details``: ``ref``. Never retryable as it stands: the caller opts in only if the

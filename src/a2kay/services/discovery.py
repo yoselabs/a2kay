@@ -22,6 +22,7 @@ from a2kay.core import uri as kay_uri
 from a2kay.core.coerce import str_seq
 from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.plugin_groups import PluginMetadata, plugin_groups
+from a2kay.core.read_only import read_only
 from a2kay.core.routes import cli_call, mcp_call
 from a2kay.core.schema import PROVENANCE_FIELDS, EntityType, children_of
 from a2kay.core.sensitivity import FULL, level_of, rank
@@ -575,6 +576,7 @@ _PITCH = (
     "intro discovers plugins, kinds and focused views. Discovery advertises capabilities, not stored data. "
     "Report friction with feedback."
 )
+_READ_ONLY_PITCH = _PITCH.removesuffix(" Report friction with feedback.")
 PITCH_MAX = 600
 
 
@@ -584,9 +586,10 @@ def connect_pitch(web_url: str | None = None) -> str:
     ``web_url`` is where the owner's web UI is reached: with one, the pitch tells an agent to write each entity it
     names as a link the owner can open (a2kay-x7av, ADR 0089). Stdio has none, and nothing is said.
     """
+    pitch = _READ_ONLY_PITCH if read_only() else _PITCH  # a read-only server offers no `feedback` to send friction to
     if web_url is None:
-        return _PITCH
-    return f"{_PITCH} Name an entity in a reply as [type/id]({web_url}/e/type/id)."
+        return pitch
+    return f"{pitch} Name an entity in a reply as [type/id]({web_url}/e/type/id)."
 
 
 def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
