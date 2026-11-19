@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -319,9 +320,9 @@ def _discovery_plugins(agent: Agent, count: str, kinds: str) -> None:
 @given(parsers.parse('the owner installs "{count}" fictional discovery skills'))
 def _discovery_skills(agent: Agent, count: str) -> None:
     for number in range(int(count)):
-        path = agent.c.layout.skills_dir / f"skill{number:02}" / "SKILL.md"
-        path.parent.mkdir(parents=True)
-        path.write_text("---\ndescription: Sort fictional harbor notes.\n---\nSkill guidance.\n")
+        fields = {"description": "Sorts fictional harbor notes. Use when notes need sorting."}
+        create = agent.c.entity_router.create
+        asyncio.run(create(type_="skill", id_=f"skill{number:02}", title=f"Skill {number}", fields=fields, body="Guidance.\n"))
 
 
 @given(parsers.parse('the owner registers a fictional kind with "{count}" queryable fields'))

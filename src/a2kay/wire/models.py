@@ -1328,6 +1328,8 @@ class GroupLine(_Lean):
 class SkillLine(BaseModel):
     name: str
     description: str | None = None
+    #: What the skill needs from the client (`code`, `files`, `web`); left out when it needs nothing.
+    requires: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 class SkillsSection(BaseModel):

@@ -228,13 +228,12 @@ def test_the_stock_copilot_text_is_not_sent_but_an_owners_is(tmp_path: Path) -> 
 
 
 def test_skills_and_asks_are_explicit_even_when_empty(tmp_path: Path) -> None:
-    meta, entity, layout, *_ = _setup(tmp_path)
+    meta, entity, *_ = _setup(tmp_path)
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
     assert skills is not None and skills.skills == []
     assert asks is not None and asks.total == 0
-    skill = layout.skills_dir / "triage"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("---\nname: triage\ndescription: Sort the inbox.\n---\nBody.\n", encoding="utf-8")
+    fields = {"description": "Sorts the inbox. Use when it fills up."}
+    run(entity.create(type_="skill", id_="triage", title="Triage", fields=fields, body="Body.\n"))
     run(entity.create(type_="ask", title="Does document 1 back the assessment?", fields={"asked_by": "test"}))
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
     assert skills is not None and skills.total == 1 and [s.name for s in skills.skills] == ["triage"]

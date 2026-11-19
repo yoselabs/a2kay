@@ -74,7 +74,7 @@ class DiscoveryViews:
                     ),
                 )
             case "skills":
-                return IntroResult(skills=discovery.skills_section(self.layout, max_entities=None))
+                return IntroResult(skills=discovery.skills_section(self.graph, visibility=visibility))
             case "stats":
                 return IntroResult(stats=discovery.stats_section(self.layout, self.graph, visibility=visibility))
             case "user":

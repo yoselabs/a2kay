@@ -48,4 +48,6 @@ Epic a2kay-ckgf holds the spec.
 
 ## History
 
+- 2026-11-19: `intro(view="skills")` lists active skill entities (a2kay-ckgf.3); the `.a2kay/skills` folder and
+  `VaultLayout.skills_dir` are gone, `init` no longer creates it. The owner's vault held no skill folders.
 - 2026-11-19: proposed from the skills ontology design session (epic a2kay-ckgf, ticket .2).

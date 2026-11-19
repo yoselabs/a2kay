@@ -3,9 +3,9 @@
 Two homes, deliberately split:
 
 - **Portable config** lives in ``.a2kay/`` at the vault root: ``ontology/``,
-  ``skills/``, ``jobs/``, ``prompt.md``. Clone or sync the vault
-  and this travels with it — same ontology, skills, jobs, discovery
-  pitch on every device.
+  ``jobs/``, ``prompt.md``. Clone or sync the vault
+  and this travels with it — same ontology, jobs, discovery
+  pitch on every device. Skills are entities, not config (ADR 0089).
 
 - **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
   enter the vault or its git history: the instance registry, ``graph.sqlite``,
@@ -110,7 +110,7 @@ CONSTITUTION_STUB = """\
      `## doc_type, source_type` names two). A comment like this one is never sent to an agent. -->
 """
 
-_A2KAY_SUBDIRS = ("ontology", "skills", "jobs")
+_A2KAY_SUBDIRS = ("ontology", "jobs")
 
 
 @dataclass(frozen=True)
@@ -150,10 +150,6 @@ class VaultLayout:
     def config_path(self) -> Path:
         """The vault's own settings (:mod:`a2kay.core.vault_config`)."""
         return config_path(self.vault_root)
-
-    @property
-    def skills_dir(self) -> Path:
-        return self.dot_a2kay / "skills"
 
     @property
     def jobs_dir(self) -> Path:
