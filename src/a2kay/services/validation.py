@@ -113,6 +113,8 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # because readers filter on it: an undeclared status makes "what is open" lie.
     "invalid_status": "block",
     "invalid_value": "block",
+    # A string longer than the field's `max_length`: the limit is the kind saying so. Block.
+    "too_long": "block",
     # A kind's condition names a body section the entity must hold (an experiment's
     # Outcomes before it runs). Block: the condition IS the kind saying so.
     "missing_section": "block",
@@ -509,7 +511,19 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
         if len(err.path) == 1 and field_name in required and empty:
             missing.append(field_name)
             continue
-        if err.validator == "enum" and len(err.path) == 1:
+        if err.validator == "maxLength" and len(err.path) == 1:
+            limit = cast("int", err.validator_value)
+            size = len(str(err.instance))
+            out.append(
+                Finding(
+                    "too_long",
+                    f"{field_name}: {size} characters, at most {limit} allowed; shorten it",
+                    field=about,
+                    facts={"max_length": limit, "length": size},
+                )
+            )
+            continue
+        if err.validator == "enum" and len(err.path) in {1, 2}:
             allowed = ", ".join(str(v) for v in cast("list[object]", err.validator_value))
             check: CheckName = "invalid_status" if field_name == "status" else "invalid_value"
             facts = {"allowed": list(cast("list[object]", err.validator_value))}

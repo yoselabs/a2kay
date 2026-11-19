@@ -48,6 +48,8 @@ _field_item: dict[str, Any] = {
         "enum": {"type": "array", "minItems": 1},
         # The name of a list[string] field of the same kind whose values this one is among.
         "one_of": {"type": "string"},
+        # The most characters a string value may hold; a longer one is refused naming the limit.
+        "max_length": {"type": "integer", "minimum": 1},
         # Lifecycle classes over an enum's values (mcp-wire-v2 D17): `live`, `open`, `done`.
         "classes": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
         # A field whose value a read withholds below this level (entity-sensitivity).
@@ -85,7 +87,10 @@ META_SCHEMA: dict[str, Any] = {
             "type": "object",
             "required": ["type"],
             "additionalProperties": False,
-            "properties": {"type": {"enum": ["number", "slug", "date", "instant", "given"]}},
+            "properties": {
+                "type": {"enum": ["number", "slug", "date", "instant", "given"]},
+                "max_length": {"type": "integer", "minimum": 1},
+            },
         },
         # How people number the kind inside its parent (ADR 0050); `_handle_reasons` holds the rest.
         "handle": {
@@ -519,6 +524,8 @@ def _field_reasons(fields: object, path: str) -> list[str]:
         default = field.get("default")
         if default is not None and values and default not in values:
             reasons.append(f"{path}.{i}.default:{default!r} is not one of the field's values {values}")
+        if field.get("max_length") is not None and not (parsed is not None and parsed.scalar == "string" and not parsed.is_list):
+            reasons.append(f"{path}.{i}.max_length:only a `string` field has a length; this one is {token!r}")
         one_of = field.get("one_of")
         names = {f.get("name") for f in cast("list[object]", fields) if isinstance(f, dict)}
         if isinstance(one_of, str) and one_of not in names:
@@ -582,6 +589,8 @@ def _id_reasons(raw: dict[str, Any]) -> list[str]:
     names = set(fp.placeholders(pattern))
     if kind in {"number", "date", "instant"} and "id" not in names:
         reasons.append(f"id.type:{kind} is written in the file name, and {pattern!r} has no {{id}}")
+    if cast("dict[str, Any]", spec).get("max_length") is not None and kind != "slug":
+        reasons.append(f"id.max_length:only a slug id has a length; this kind's id is {kind!r}")
     if kind == "slug" and not {"id", "slug"} & names:
         reasons.append(f"id.type:slug is written in the file name, and {pattern!r} has neither {{slug}} nor {{id}}")
     return reasons

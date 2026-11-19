@@ -93,11 +93,14 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
         base = {"type": "string"}
     else:
         base = dict(_TYPE_MAP[parsed.scalar or "string"])
-    if parsed is not None and parsed.is_list:
-        return {"type": "array", "items": base}
     values = field.allowed_values
+    if parsed is not None and parsed.is_list:
+        # An enum on a list or set limits each member.
+        return {"type": "array", "items": {**base, "enum": list(values)} if values else base}
     if values:
         base = {**base, "enum": list(values)}
+    if field.max_length is not None and base.get("type") == "string":
+        base = {**base, "maxLength": field.max_length}
     return base
 
 

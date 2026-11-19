@@ -92,7 +92,7 @@ def _loaded(tmp_path: Path) -> tuple[IntroResult, list[str]]:
     layout, ontology = meta._layout, meta._ontology
     (layout.ontology_dir / "note.yml").unlink()  # the test-only kind: the vault is the 20 the product ships
     ontology.load()
-    assert len(ontology.schemas) == 21
+    assert len(ontology.schemas) == 22
     for i in range(6):
         run(entity.create(type_="project", id_=str(i + 1), title=f"Project {i}", body="Notes.\n"))
     run(entity.create(type_="profile", id_="me", title="Robin Vale", body=_PROFILE[:250] + "\n", fields={"aliases": ["rv"]}))

@@ -406,6 +406,12 @@ While a merge of the remote **waits on a person**, the knowledge base is locked:
 lock is git's own merge in progress, so it survives a restart. The owner fixes the markers in the
 vault folder and runs `a2kay sync`. ADR 0040.
 
+### a2kay skill
+An instruction set an agent loads by name, stored as a `skill` entity (ADR 0089). Its id is its name (at most 64
+characters); its description (at most 200) says what it does and when to use it; `requires` names what it needs from the
+client. Loaded with `read`, never the client's own Skill tool. Its supporting files are text attachments a2kay never runs.
+_Avoid_: plugin skill (a marketplace skill the client loads itself).
+
 ### git LFS
 How a2kay **commits binary attachments**: git stores a small pointer file and the bytes go to
 the remote's LFS storage. Every file in an attachment folder goes through it except the

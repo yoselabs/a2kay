@@ -228,3 +228,40 @@ def test_every_claim_kind_accepts_and_refuses_the_anchor_combinations_it_always_
 def test_the_empty_combination_is_refused_on_every_claim_kind(tmp_path: Path) -> None:
     store = build_vault(tmp_path).ontology
     assert all(basis_findings(store.get(kind), {}) for kind in _ANCHORS_OF)
+
+
+def test_a_string_past_its_max_length_is_refused_naming_the_limit() -> None:
+    schema = EntityType.model_validate(
+        {
+            "name": "widget",
+            "file_pattern": "Widgets/{slug}.md",
+            "id": {"type": "slug"},
+            "shape": "leaf",
+            "when_to_use": "A widget.",
+            "fields": [{"name": "summary", "type": "string", "max_length": 10}],
+        }
+    )
+    svc = ValidationService(schemas={"widget": schema})
+    fits = svc.validate_entity(Entity(type="widget", fields={"summary": "x" * 10}, body=""))
+    assert [e.check for e in fits.errors] == []
+    over = svc.validate_entity(Entity(type="widget", fields={"summary": "x" * 11}, body=""))
+    assert [e.check for e in over.errors] == ["too_long"]
+    assert "10" in over.errors[0].reason
+
+
+def test_a_set_member_outside_the_fields_enum_is_refused_with_the_allowed_values() -> None:
+    schema = EntityType.model_validate(
+        {
+            "name": "widget",
+            "file_pattern": "Widgets/{slug}.md",
+            "id": {"type": "slug"},
+            "shape": "leaf",
+            "when_to_use": "A widget.",
+            "fields": [{"name": "needs", "type": "set[string]", "enum": ["code", "files"]}],
+        }
+    )
+    svc = ValidationService(schemas={"widget": schema})
+    assert [e.check for e in svc.validate_entity(Entity(type="widget", fields={"needs": ["code"]}, body="")).errors] == []
+    bad = svc.validate_entity(Entity(type="widget", fields={"needs": ["code", "telepathy"]}, body=""))
+    assert [e.check for e in bad.errors] == ["invalid_value"]
+    assert "code, files" in bad.errors[0].reason

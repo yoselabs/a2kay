@@ -163,3 +163,18 @@ def test_list_object_validates_each_element() -> None:
     v = _validator(_STATEMENTS)
     errs = list(v.iter_errors({"statements": [{"content": "ok"}, {"link": "[[x]]"}]}))
     assert errs and any(list(e.path)[:2] == ["statements", 1] for e in errs)
+
+
+def test_max_length_compiles_to_a_length_limit_on_a_string_field() -> None:
+    schema = field_schema((FieldSpec(name="description", type="string", max_length=200),))
+    assert schema["properties"]["description"]["maxLength"] == 200
+    validator = _validator((FieldSpec(name="description", type="string", max_length=3),))
+    assert not list(validator.iter_errors({"description": "abc"}))
+    assert [e.validator for e in validator.iter_errors({"description": "abcd"})] == ["maxLength"]
+
+
+def test_enum_on_a_set_field_limits_each_member() -> None:
+    fields = (FieldSpec(name="requires", type="set[string]", enum=("code", "files", "web")),)
+    validator = _validator(fields)
+    assert not list(validator.iter_errors({"requires": ["code", "web"]}))
+    assert [list(e.path) for e in validator.iter_errors({"requires": ["code", "telepathy"]})] == [["requires", 1]]

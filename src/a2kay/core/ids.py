@@ -71,6 +71,8 @@ def id_problem(schema: EntityType, id_: str) -> str | None:
         return None
     if kind == "slug":
         fits = id_ == word_slugify(id_, max_length=len(id_) + 1, fallback="")
+        if fits and schema.id.max_length is not None and len(id_) > schema.id.max_length:
+            return f"id: {id_!r} is {len(id_)} characters — {schema.name} ids are at most {schema.id.max_length}; shorten it"
     else:
         match = _SHAPES[kind].fullmatch(id_)
         fits = match is not None and (kind == "number" or _real(match["at"], _FORMS[kind]))

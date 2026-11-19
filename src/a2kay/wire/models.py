@@ -1423,6 +1423,7 @@ class KindField(_Lean):
         "enum",
         "classes",
         "one_of",
+        "max_length",
         "inherited_from",
         "fields",
     )
@@ -1443,6 +1444,8 @@ class KindField(_Lean):
     classes: dict[str, builtins.list[str]] | None = None
     # The field (a list of the same kind) whose values this one must be among.
     one_of: str | None = None
+    # The most characters the value may hold; a longer one is refused as `too_long`.
+    max_length: int | None = None
     # Where a field the kind does not declare itself comes from (``base``).
     inherited_from: str | None = None
     fields: builtins.list[KindField] | None = None

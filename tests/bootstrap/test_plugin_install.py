@@ -28,6 +28,7 @@ _KERNEL_KINDS = {
     "source",
     "conversation",
     "doc",
+    "skill",
     "observation",
     "assessment",
     "option",

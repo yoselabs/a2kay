@@ -552,6 +552,7 @@ def field_definition(spec: FieldSpec, *, required_when: list[str] | None = None)
         enum=list(spec.allowed_values) if spec.allowed_values else None,
         classes={k: list(v) for k, v in spec.classes.items()} if spec.classes else None,
         one_of=spec.one_of,
+        max_length=spec.max_length,
         inherited_from=_BASE if spec.inherited else None,
         fields=[field_definition(f) for f in spec.fields] if spec.fields else None,
     )
