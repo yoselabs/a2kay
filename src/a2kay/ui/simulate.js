@@ -2,6 +2,7 @@
 // clusters form and settle the way they do in Obsidian. No DOM and no kinds here: the caller draws from `positions`.
 
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "./d3-force.js";
+import { settle } from "./graph.js";
 
 // d3-force wants each link as { source, target }. "source" is also the name of a kind, and the UI names no kind (ADR 0082), so
 // the key is spelled out of two halves: this is the one place the library's own word is needed.
@@ -16,10 +17,14 @@ const alike = (nodes) => new Map(nodes.map((n) => [n.uri, n]));
  *   step(n)            advance n ticks by hand (tests, and a settled first frame)
  *   pin(uri, x, y)     hold a node at a point while it is dragged, and warm the layout
  *   release(uri)       let it go
- *   replace(g)         swap in a changed graph: nodes that stay keep their place, new ones start beside a neighbour
+ *   replace(g, heat)   swap in a changed graph: nodes that stay keep their place, new ones start beside a neighbour (or at
+ *                      their anchor); `heat` (0 to 1, default 0.7) is how hard the layout is shaken by it
  *   stop()             end the layout
+ * `anchors` (uri -> [x, y], from `restLayout`) are the places a node belongs: it starts there when it appears and is drawn
+ * toward it, so a graph that grows by revealing nodes does not rearrange itself at each step.
  */
-export function simulate(g, positions, { width, height }, onTick = () => {}, { pinCentre = false } = {}) {
+export function simulate(g, positions, { width, height }, onTick = () => {}, { pinCentre = false, anchors = null } = {}) {
+  const home = (n) => (anchors ? anchors[n.uri] : null);
   let nodes = [];
   let known = new Map();
   // d3's own link strength (1 / the smaller end's links) lets a hub with hundreds of spokes hold them loosely, not in a knot.
@@ -28,8 +33,8 @@ export function simulate(g, positions, { width, height }, onTick = () => {}, { p
     .force("link", link)
     .force("charge", forceManyBody().strength((n) => -110 - n.radius * 9).distanceMax(520).theta(0.9))
     .force("collide", forceCollide((n) => n.radius + 5).iterations(2))
-    .force("x", forceX(width / 2).strength(0.035))
-    .force("y", forceY(height / 2).strength(0.035))
+    .force("x", forceX((n) => (home(n) ? home(n)[0] : width / 2)).strength((n) => (home(n) ? 0.12 : 0.035)))
+    .force("y", forceY((n) => (home(n) ? home(n)[1] : height / 2)).strength((n) => (home(n) ? 0.12 : 0.035)))
     .alphaDecay(0.018)
     .velocityDecay(0.42);
 
@@ -50,9 +55,9 @@ export function simulate(g, positions, { width, height }, onTick = () => {}, { p
     }
     nodes = graph.nodes.map((n, i) => {
       const kept = known.get(n.uri);
-      const start = positions[n.uri] || (edgeEnds.get(n.uri) || []).map((o) => positions[o]).find(Boolean) || [width / 2, height / 2];
+      const start = positions[n.uri] || (anchors && anchors[n.uri]) || (edgeEnds.get(n.uri) || []).map((o) => positions[o]).find(Boolean) || [width / 2, height / 2];
       const angle = i * 2.399963; // a spread of starts around the neighbour, so two new nodes never begin on one point
-      const node = kept || { uri: n.uri, x: start[0] + Math.cos(angle) * 12, y: start[1] + Math.sin(angle) * 12 };
+      const node = kept || { uri: n.uri, x: start[0] + Math.cos(angle) * 4, y: start[1] + Math.sin(angle) * 4 };
       node.radius = n.radius;
       node.fixed = pinCentre && n.center;
       if (node.fixed) { node.fx = width / 2; node.fy = height / 2; } else if (!node.held) { node.fx = null; node.fy = null; }
@@ -81,7 +86,7 @@ export function simulate(g, positions, { width, height }, onTick = () => {}, { p
       if (n) { n.held = false; if (!n.fixed) { n.fx = null; n.fy = null; } }
       sim.alphaTarget(0);
     },
-    replace(graph) { load(graph); sim.alpha(0.7).restart(); },
+    replace(graph, heat = 0.7) { load(graph); sim.alpha(heat).restart(); },
     stop() { sim.stop(); },
   };
 }
@@ -95,4 +100,13 @@ export function fit(positions, { width, height }, pad = 40) {
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const k = Math.min(1.1, (width - 2 * pad) / Math.max(1, x1 - x0), (height - 2 * pad) / Math.max(1, y1 - y0));
   return { k, x: width / 2 - ((x0 + x1) / 2) * k, y: height / 2 - ((y0 + y1) / 2) * k };
+}
+
+/** Where every node of `g` comes to rest, settled once and apart from any screen: the places a growing graph's nodes belong. */
+export function restLayout(g, size) {
+  const at = settle(g, size, 120);
+  const run = simulate(g, at, size);
+  run.step(320);
+  run.stop();
+  return at;
 }

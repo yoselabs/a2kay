@@ -979,6 +979,13 @@ class WalkResult(BaseModel):
     truncated: bool = False
 
 
+class OverviewResult(WalkResult):
+    """A `WalkResult` for the owner's graph, plus the day each entity happened, so a page can replay the vault in time."""
+
+    #: Each node's day ("2026-07-03") by uri; an entity with no time of its own is left out.
+    dates: dict[str, str] = {}
+
+
 class ActivityResult(BaseModel):
     """The vault's shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month."""
 

@@ -165,6 +165,27 @@ def test_overview_is_the_most_linked_file_entities_and_the_references_among_them
         assert seen.truncated is False
 
 
+def test_overview_says_on_which_day_each_entity_happened_and_is_silent_for_an_undated_one() -> None:
+    with GraphStore.open(":memory:") as store:
+        _overview_vault(store)
+        store.upsert_node(Node(uri="kay://entity/note/undated", type="note", id="undated", title="U"))
+        store.upsert_edge(
+            Edge(
+                source_uri="kay://entity/note/undated",
+                edge_type="mention",
+                key="p",
+                text="p",
+                origin="wikilink",
+                target_uri="kay://entity/project/p",
+            )
+        )
+        seen = store.overview(kinds=None, since=None, until=None, min_degree=1, limit=10, visibility=FULL)
+        days = {n.uri: n.when for n in seen.nodes}
+        assert days["kay://entity/call/a"] == _at(3).date().isoformat()
+        assert days["kay://entity/project/p"] == _at(5).date().isoformat()
+        assert days["kay://entity/note/undated"] is None
+
+
 def test_overview_filters_by_kind_window_and_degree_and_is_capped() -> None:
     with GraphStore.open(":memory:") as store:
         _overview_vault(store)

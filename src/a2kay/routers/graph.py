@@ -57,6 +57,7 @@ from a2kay.wire.models import (
     KindLinksResult,
     KindPair,
     MentionClusterRow,
+    OverviewResult,
     RecentRow,
     SchemaFindingRow,
     Sensitive,
@@ -277,12 +278,13 @@ class GraphRouter(verb.Router):
         until: str | None = None,
         min_degree: int = 2,
         limit: int = 300,
-    ) -> WalkResult:
+    ) -> OverviewResult:
         """The most linked entities of the vault, as the owner's graph: a filtered view, never all of it.
 
         `kinds` keeps those kinds, `since` and `until` (days, "2026-01-31") keep what happened in between by each entity's own
         time, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked
-        first; `truncated` says more passed. Shaped like `walk`. Not on MCP: an agent follows links with `walk` and `find`.
+        first; `truncated` says more passed. Shaped like `walk`, plus `dates` (the day each entity happened).
+        Not on MCP: an agent follows links with `walk` and `find`.
         """
         visibility = base_visibility(current_call())
         capped = max(1, min(limit, MAX_OVERVIEW))
@@ -292,11 +294,12 @@ class GraphRouter(verb.Router):
                 kinds=want, since=since or None, until=until or None, min_degree=max(1, min_degree), limit=capped, visibility=visibility
             )
         )
-        return WalkResult(
+        return OverviewResult(
             nodes=[n.uri for n in found.nodes],
             titles={n.uri: n.title for n in found.nodes},
             edges=[WalkEdge(source_uri=a, target_uri=b, edge_type=k) for a, b, k in found.edges],
             truncated=found.truncated,
+            dates={n.uri: n.when for n in found.nodes if n.when},
         )
 
     @verb.read(surfaces=_SPOKE)

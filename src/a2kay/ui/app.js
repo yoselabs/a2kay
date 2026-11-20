@@ -8,7 +8,8 @@ import { look } from "./look.js";
 import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
 import { graph, labelled, pick, shortTitle, visible } from "./graph.js";
-import { TONE_FILL, edgeCss, liveGraph } from "./livegraph.js";
+import { MOTION, TONE_FILL, edgeCss, liveGraph } from "./livegraph.js";
+import { asOf as graphAsOf, monthName, monthsOf, thin } from "./evolve.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
 import { asOf, busiest, clusters, countSpots, focus, kindMap, monthEnd, recent, settleMap, strongest, timeline } from "./kindmap.js";
@@ -149,6 +150,8 @@ const nodeTip = (node, links) => [node ? node.title : "", node ? labelOf(node.ki
 
 // Zoom in, zoom out, frame everything, shade the groups: the buttons beside a graph canvas.
 function viewButtons(live) {
+  let remembered = "alive";
+  try { remembered = MOTION[localStorage.getItem("graph-motion")] ? localStorage.getItem("graph-motion") : "alive"; } catch { /* no storage: the default */ }
   const button = (text, label, run) => {
     const b = el("button", { class: "btn btn-sm", type: "button", "aria-label": label, title: label }, text);
     b.addEventListener("click", run);
@@ -156,7 +159,13 @@ function viewButtons(live) {
   };
   const groups = el("input", { type: "checkbox", checked: "" });
   groups.addEventListener("change", () => live.groups(groups.checked));
-  return [button("+", "Zoom in", () => live.zoomBy(1.4)), button("−", "Zoom out", () => live.zoomBy(1 / 1.4)), button("Fit", "Frame everything", () => live.fitView()), el("label", { class: "graph-filter" }, groups, " Groups")];
+  const mood = el("select", { "aria-label": "How much the graph moves" }, ...Object.entries(MOTION).map(([name, m]) => new Option(m.label, name, name === remembered, name === remembered)));
+  mood.addEventListener("change", () => {
+    live.motion(mood.value);
+    try { localStorage.setItem("graph-motion", mood.value); } catch { /* private window: the choice lasts the visit */ }
+  });
+  live.motion(remembered);
+  return [button("+", "Zoom in", () => live.zoomBy(1.4)), button("−", "Zoom out", () => live.zoomBy(1 / 1.4)), button("Fit", "Frame everything", () => live.fitView()), el("label", { class: "graph-filter" }, groups, " Groups"), mood];
 }
 
 // The local graph: one entity's neighbourhood, asked for when the owner opens it (a page never pays for it unasked).
@@ -805,95 +814,151 @@ async function showKind(type) {
 }
 
 // The whole-vault graph, only ever filtered: the most linked entities of the kinds and days chosen, never all of them. The
-// kinds come from the vault's own count (nothing is named here); a click opens the entity. The slider shows the vault as it
-// was at the end of a month, and Play steps through the months: nodes that stay keep their place, new ones grow in beside a
-// neighbour.
+// kinds come from the vault's own count (nothing is named here); a click opens the entity. The cast is chosen once, from the
+// vault as it is now, and the slider only reveals it in time: Play grows the graph a month a step, every node keeping its
+// place, and Record saves the replay as a video.
 async function showGraph() {
   const mine = navigation;
   paint(mine, el("section", {}, el("h2", {}, "Graph"), el("p", { class: "empty" }, "Loading…")));
-  const { kinds, months: counted } = await api("graph_activity");
+  const { kinds } = await api("graph_activity");
   if (mine !== navigation) return;
-  const months = timeline(counted);
   const picked = new Set();
   const hiddenEdges = new Set();
-  let whole = null;
+  let whole = null; // the cast, as drawn today
+  let base = null; // the cast without the hidden edge types
+  let dates = {};
+  let frames = []; // the months to step through, then null for today
+  let step = 0;
   let live = null;
+  let timer = 0;
+  let recorder = null;
+  let leaving = false;
+  const boxes = [];
   const kindBoxes = kindTiles(kinds).map(({ kind }) => {
     const box = el("input", { type: "checkbox" });
     box.addEventListener("change", () => { if (box.checked) picked.add(kind); else picked.delete(kind); });
+    boxes.push([kind, box]);
     return el("label", { class: "graph-filter" }, box, ` ${labelOf(kind)}`);
   });
+  const tick = (on) => () => {
+    for (const [kind, box] of boxes) { box.checked = on; if (on) picked.add(kind); else picked.delete(kind); }
+  };
+  const all = el("button", { class: "btn btn-sm", type: "button", title: "Tick every kind" }, "All");
+  const none = el("button", { class: "btn btn-sm", type: "button", title: "Untick every kind: none ticked draws them all" }, "None");
+  all.addEventListener("click", tick(true));
+  none.addEventListener("click", tick(false));
   const since = el("input", { type: "date", "aria-label": "From" });
   const until = el("input", { type: "date", "aria-label": "To" });
   const degree = el("select", { "aria-label": "At least this many links" }, ...[1, 2, 3, 5, 10, 20].map((n) => new Option(`${n}+ links`, String(n), n === 1, n === 1)));
-  const size = el("select", { "aria-label": "How many entities at most" }, ...[40, 60, 150, 300].map((n) => new Option(`top ${n}`, String(n), n === 60, n === 60)));
+  const size = el("select", { "aria-label": "How many entities at most" }, ...[40, 60, 150, 300].map((n) => new Option(`top ${n}`, String(n), n === 150, n === 150)));
   const draw = el("button", { class: "btn btn-sm", type: "button" }, "Draw");
   const note = el("p", { class: "empty" }, "Pick kinds and days, or just draw the most linked. Fewer entities read better.");
   const key = el("div", { class: "graph-controls" });
   const canvas = el("canvas", { class: "graph-canvas", "aria-label": "The most linked entities of the vault" });
-  const slider = el("input", { type: "range", min: "0", max: String(months.length), value: String(months.length), "aria-label": "Month shown" });
-  if (!months.length) slider.disabled = true;
+  const slider = el("input", { type: "range", min: "0", max: "0", value: "0", "aria-label": "Month shown", disabled: "" });
   const when = el("span", { class: "fact" }, "now");
   const play = el("button", { class: "btn btn-sm", type: "button" }, "Play");
-  let timer = 0;
+  const speed = el("select", { "aria-label": "Playback speed" }, ...[["0.5×", 0.5], ["1×", 1], ["2×", 2], ["4×", 4]].map(([label, v]) => new Option(label, String(v), v === 1, v === 1)));
+  const snap = el("button", { class: "btn btn-sm", type: "button", title: "Save the picture as it is now" }, "PNG");
+  const record = el("button", { class: "btn btn-sm", type: "button", title: "Play from the start and save the replay as a video" }, "Record");
+  if (typeof MediaRecorder === "undefined") record.disabled = true;
 
+  const save = (blob, name) => {
+    const link = el("a", { href: URL.createObjectURL(blob), download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  };
   const show = () => {
-    const cut = visible(whole, { kinds: [], edges: [...hiddenEdges] });
-    // The most linked entities are linked to ones outside the top: here a node with no line to another shown one only floats.
-    const linked = new Set(cut.edges.flatMap((e) => [e.from, e.to]));
-    const g = { ...cut, nodes: cut.nodes.filter((n) => linked.has(n.uri)) };
-    live.show(g);
+    const g = graphAsOf(base, dates, frames[step]);
+    live.show(g, { groupsOf: base });
+    live.caption(monthName(frames[step]), `${g.nodes.length} entities · ${g.edges.length} links`);
+    when.textContent = frames[step] === null ? "now" : frames[step];
+  };
+  const stepTo = (i) => { step = Math.max(0, Math.min(frames.length - 1, i)); slider.value = String(step); show(); };
+  const pause = () => { clearTimeout(timer); timer = 0; play.textContent = "Play"; live.playing(false); };
+  const run = () => {
+    play.textContent = "Pause";
+    live.playing(true);
+    if (step >= frames.length - 1) stepTo(0);
+    const tick = () => {
+      if (step >= frames.length - 1) { pause(); if (recorder) setTimeout(() => recorder && recorder.stop(), 1800); return; }
+      stepTo(step + 1);
+      timer = setTimeout(tick, 700 / Number(speed.value));
+    };
+    timer = setTimeout(tick, 700 / Number(speed.value));
+  };
+  const legend = () => {
+    const types = [...new Set(whole.edges.map((e) => e.type))].sort();
     key.replaceChildren(...edgeKey(whole).map((chip, i) => {
-      const type = [...new Set(whole.edges.map((e) => e.type))].sort()[i];
-      chip.classList.toggle("off", hiddenEdges.has(type));
-      chip.addEventListener("click", () => { if (hiddenEdges.has(type)) hiddenEdges.delete(type); else hiddenEdges.add(type); show(); });
+      chip.classList.toggle("off", hiddenEdges.has(types[i]));
+      chip.addEventListener("click", () => {
+        if (hiddenEdges.has(types[i])) hiddenEdges.delete(types[i]); else hiddenEdges.add(types[i]);
+        base = visible(whole, { kinds: [], edges: [...hiddenEdges] });
+        live.prime(base);
+        legend();
+        show();
+      });
       return chip;
     }));
-    note.textContent = g.nodes.length ? `${g.nodes.length} entities${whole.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
   };
-  const fetchGraph = async (end) => {
-    const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: end || until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
+  const load = async () => {
+    const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
     if (mine !== navigation) return;
-    whole = graph(walk, null);
+    const all = graph(walk, null);
+    // The most linked entities are linked to ones outside the top: a node with no line to another one drawn only floats.
+    const linked = new Set(all.edges.flatMap((e) => [e.from, e.to]));
+    whole = { ...all, nodes: all.nodes.filter((n) => linked.has(n.uri)) };
+    dates = walk.dates || {};
+    frames = [...thin(monthsOf(dates)), null];
+    base = visible(whole, { kinds: [], edges: [...hiddenEdges] });
+    slider.max = String(frames.length - 1);
+    slider.disabled = frames.length < 3;
+    live.prime(base);
+    step = frames.length - 1;
+    slider.value = String(step);
     show();
-  };
-  const at = () => (Number(slider.value) >= months.length ? null : monthEnd(months[Number(slider.value)]));
-  const stepTo = async () => {
-    const end = at();
-    when.textContent = end ? end.slice(0, 7) : "now";
-    await fetchGraph(end);
+    legend();
+    note.textContent = whole.nodes.length ? `${whole.nodes.length} entities${whole.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
   };
   draw.addEventListener("click", async () => {
     draw.disabled = true;
+    pause();
     note.textContent = "Drawing…";
     try {
-      await stepTo();
+      await load();
     } catch (error) {
       note.textContent = error.message;
     }
     draw.disabled = false;
   });
-  let pending = 0;
-  slider.addEventListener("input", () => { clearTimeout(pending); pending = setTimeout(() => stepTo().catch((error) => { note.textContent = error.message; }), 160); });
-  play.addEventListener("click", () => {
-    if (timer) { clearTimeout(timer); timer = 0; play.textContent = "Play"; return; }
-    play.textContent = "Pause";
-    if (Number(slider.value) >= months.length) slider.value = "0";
-    const next = async () => {
-      try { await stepTo(); } catch (error) { note.textContent = error.message; timer = 0; play.textContent = "Play"; return; }
-      if (Number(slider.value) >= months.length) { timer = 0; play.textContent = "Play"; return; }
-      slider.value = String(Number(slider.value) + 1);
-      timer = setTimeout(next, 900);
-    };
-    next();
+  slider.addEventListener("input", () => { pause(); stepTo(Number(slider.value)); });
+  play.addEventListener("click", () => { if (timer) pause(); else if (whole && frames.length > 2) run(); });
+  snap.addEventListener("click", () => canvas.toBlob((blob) => blob && save(blob, `a2kay-graph-${frames[step] || "now"}.png`)));
+  record.addEventListener("click", () => {
+    if (recorder) { recorder.stop(); return; }
+    if (!whole || frames.length < 3) return;
+    const chunks = [];
+    const type = ["video/webm;codecs=vp9", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+    recorder = new MediaRecorder(canvas.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6000000 } : {});
+    recorder.addEventListener("dataavailable", (event) => { if (event.data.size) chunks.push(event.data); });
+    recorder.addEventListener("stop", () => {
+      pause();
+      recorder = null;
+      record.textContent = "Record";
+      if (!leaving) save(new Blob(chunks, { type: "video/webm" }), "a2kay-evolution.webm");
+    });
+    record.textContent = "Stop";
+    stepTo(0);
+    recorder.start();
+    setTimeout(run, 900);
   });
   const bar = el("div", { class: "graph-bar" });
   paint(mine, el("section", {}, el("h2", {}, "Graph"),
-    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)),
-    el("div", { class: "graph-bar" }, play, slider, when), note, bar, canvas, key));
+    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, all, none, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)),
+    el("div", { class: "graph-bar" }, play, slider, when, speed, snap, record), note, bar, canvas, key));
   live = liveGraph(canvas, { tone: (k) => kindLook(k).tone, describe: nodeTip, open: (uri) => { location.hash = `#/e/${refOfUri(uri)}`; }, height: Math.min(720, Math.max(440, innerHeight - 320)) });
   bar.append(...viewButtons(live));
-  leave = () => { clearTimeout(timer); clearTimeout(pending); live.dispose(); };
+  leave = () => { leaving = true; clearTimeout(timer); if (recorder) recorder.stop(); live.dispose(); };
   draw.click(); // draw the most linked at once: a graph page opens on a graph
 }
 
