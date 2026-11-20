@@ -13,8 +13,8 @@ function hash(text) {
   return h;
 }
 
-/** The icon and tone of a kind: its letter (a container gets a folder mark instead) on a tone from its name. */
-export function look(kind, shape) {
+/** The icon and tone of a kind: its letter on a tone from its name. */
+export function look(kind, _shape) {
   const name = nameOf(kind);
-  return { icon: shape === "container" ? "🗂️" : (name[0] || "?").toUpperCase(), tone: TONES[hash(name) % TONES.length] };
+  return { icon: (name[0] || "?").toUpperCase(), tone: TONES[hash(name) % TONES.length] };
 }
