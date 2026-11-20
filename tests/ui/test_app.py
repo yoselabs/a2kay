@@ -15,7 +15,7 @@ from tests.ui._node import UI as _UI
 if TYPE_CHECKING:
     from pathlib import Path
 
-_VENDORED = {"markdown-it.js"}
+_VENDORED = {"markdown-it.js", "d3-force.js"}
 _HTML_SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "DOMParser", "createContextualFragment", "srcdoc")
 
 
@@ -25,9 +25,10 @@ def test_a_script_has_no_way_to_put_markup_in_the_page(script: str) -> None:
     assert [s for s in _HTML_SINKS if s in text] == []
 
 
-def test_the_vendored_library_says_how_it_was_built() -> None:
-    head = (_UI / "markdown-it.js").read_text(encoding="utf-8")[:600]
-    assert "markdown-it 14.1.0" in head
+@pytest.mark.parametrize(("script", "pin"), [("markdown-it.js", "markdown-it 14.1.0"), ("d3-force.js", "d3-force 3.0.0")])
+def test_a_vendored_library_says_how_it_was_built(script: str, pin: str) -> None:
+    head = (_UI / script).read_text(encoding="utf-8")[:700]
+    assert pin in head
     assert "esbuild" in head
 
 

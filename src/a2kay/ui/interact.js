@@ -71,48 +71,101 @@ export function canvasPoint(canvas, event) {
 }
 
 /**
- * Hover, tooltip, drag and click on a graph canvas.
+ * Hover, tooltip, drag, pan, zoom and click on a graph canvas. Points reach the callbacks in the world's own coordinates:
+ * `camera` ({ k, x, y }, changed in place) says how the world is shown.
  *   find(x, y)          the node uri under a point, or null
  *   describe(uri)       the tooltip lines for a node
  *   hover(uri | null)   the view redraws with that node lit
- *   move(uri, x, y)     the view puts the node at a new place and redraws
+ *   move(uri, x, y)     a node is dragged to a place
+ *   release(uri)        a drag ended
  *   open(uri)           a click (a press that did not move)
+ *   changed()           the camera moved (a pan or a zoom by the owner)
+ *   reset()             a double click on the background: frame everything again
+ * The wheel zooms about the pointer; a drag on the background pans.
  */
-export function graphPointer(canvas, { find, describe, hover, move, open }) {
+export function graphPointer(canvas, { camera, find, describe, hover, move, release, open, changed, reset }) {
   let over = null;
   let held = null;
+  let panning = false;
   let travelled = 0;
+  const world = (event) => toWorld(camera, cssPoint(canvas, event));
   canvas.style.touchAction = "none";
   canvas.addEventListener("pointermove", (event) => {
-    const [x, y] = canvasPoint(canvas, event);
     if (held) {
       travelled += Math.abs(event.movementX) + Math.abs(event.movementY);
+      const [x, y] = world(event);
       move(held, x, y);
       showTip(event.clientX, event.clientY, describe(held));
       return;
     }
-    const uri = find(x, y);
-    canvas.style.cursor = uri ? "pointer" : "default";
+    if (panning) {
+      camera.x += event.movementX;
+      camera.y += event.movementY;
+      changed();
+      return;
+    }
+    const uri = find(...world(event));
+    canvas.style.cursor = uri ? "pointer" : "grab";
     if (uri !== over) { over = uri; hover(uri); }
     if (uri) showTip(event.clientX, event.clientY, describe(uri)); else hideTip();
   });
   canvas.addEventListener("pointerdown", (event) => {
-    const uri = find(...canvasPoint(canvas, event));
-    if (!uri) return;
-    held = uri;
+    const uri = find(...world(event));
     travelled = 0;
     canvas.setPointerCapture(event.pointerId);
+    if (uri) held = uri; else panning = true;
     canvas.style.cursor = "grabbing";
   });
-  const release = (event) => {
-    if (!held) return;
+  const end = (event) => {
     const uri = held;
     held = null;
-    canvas.style.cursor = "pointer";
-    if (travelled < 4) open(uri);
+    panning = false;
+    canvas.style.cursor = "grab";
+    if (uri) {
+      release(uri);
+      if (travelled < 4) open(uri);
+    }
     if (event.pointerId !== undefined && canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   };
-  canvas.addEventListener("pointerup", release);
-  canvas.addEventListener("pointercancel", release);
-  canvas.addEventListener("pointerleave", () => { if (!held) { over = null; hover(null); hideTip(); } });
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("pointerleave", () => { if (!held && !panning) { over = null; hover(null); hideTip(); } });
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    Object.assign(camera, zoomAt(camera, cssPoint(canvas, event), wheelZoom(event)));
+    changed();
+  }, { passive: false });
+  canvas.addEventListener("dblclick", (event) => { if (!find(...world(event))) reset(); });
+}
+
+// A camera is { k, x, y }: the world drawn at scale k and shifted by (x, y) screen pixels.
+const ZOOM = { min: 0.1, max: 8 };
+
+/** The world point under a screen point. */
+export const toWorld = (cam, [x, y]) => [(x - cam.x) / cam.k, (y - cam.y) / cam.k];
+
+/** The screen point of a world point. */
+export const toScreen = (cam, [x, y]) => [x * cam.k + cam.x, y * cam.k + cam.y];
+
+/** The camera after zooming by `factor` about a screen point: that point stays where it is. Held to the zoom limits. */
+export function zoomAt(cam, at, factor) {
+  const k = Math.min(ZOOM.max, Math.max(ZOOM.min, cam.k * factor));
+  const [wx, wy] = toWorld(cam, at);
+  return { k, x: at[0] - wx * k, y: at[1] - wy * k };
+}
+
+/**
+ * How much one wheel event zooms. A trackpad pinch arrives as a wheel event with `ctrlKey` set and tiny steps (a few units
+ * each), so it needs about eight times the gain of a mouse wheel's notches to feel the same; a line-mode wheel (Firefox)
+ * counts lines, not pixels.
+ */
+export function wheelZoom(event) {
+  const gain = event.ctrlKey ? 0.015 : event.deltaMode === 1 ? 0.06 : 0.0022;
+  return Math.exp(-event.deltaY * gain);
+}
+
+/** A pointer's place on a canvas in CSS pixels (the layout's own), whatever the backing store's density. */
+export function cssPoint(canvas, event) {
+  const at = canvas.getBoundingClientRect();
+  return [event.clientX - at.left, event.clientY - at.top];
 }

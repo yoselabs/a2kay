@@ -136,3 +136,148 @@ def test_a_label_is_skipped_when_it_would_cover_another_node(walked: dict[str, A
     pos = {"kay://entity/note/0": [400, 230], "kay://entity/note/1": [305, 230]}
     shown = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 6)", two, pos)
     assert shown == ["kay://entity/note/0"]
+
+
+def _two_clusters() -> dict[str, Any]:
+    """Two triangles of notes joined by one bridge, and one loose note: the shape a community finder must split on."""
+    ring = lambda names: [(a, b) for i, a in enumerate(names) for b in names[i + 1 :]]  # noqa: E731
+    pairs = [*ring(["a1", "a2", "a3"]), *ring(["b1", "b2", "b3"]), ("a1", "b1")]
+    uri = lambda n: f"kay://entity/note/{n}"  # noqa: E731
+    return {
+        "nodes": [uri(n) for n in ["a1", "a2", "a3", "b1", "b2", "b3", "lone"]],
+        "titles": {},
+        "truncated": False,
+        "edges": [{"source_uri": uri(a), "target_uri": uri(b), "edge_type": "mention"} for a, b in pairs],
+    }
+
+
+def test_notes_that_link_among_themselves_form_a_community_and_a_loose_note_belongs_to_none() -> None:
+    out = _js(
+        "(() => { const c = m.communities(m.graph(x.walk, null)); return { groups: c.groups.map((g) => g.uris.length), of: c.of }; })()",
+        _two_clusters(),
+    )
+    assert out["groups"] == [3, 3]
+    of = out["of"]
+    assert of["kay://entity/note/a1"] == of["kay://entity/note/a2"] == of["kay://entity/note/a3"]
+    assert of["kay://entity/note/b1"] == of["kay://entity/note/b2"] == of["kay://entity/note/b3"]
+    assert of["kay://entity/note/a1"] != of["kay://entity/note/b1"]
+    assert "kay://entity/note/lone" not in of
+
+
+def test_a_community_is_named_by_its_most_linked_member_and_found_the_same_way_every_time() -> None:
+    expr = "m.communities(m.graph(x.walk, null)).groups.map((g) => g.hub)"
+    first = _js(expr, _two_clusters())
+    assert first == _js(expr, _two_clusters())
+    assert "kay://entity/note/a1" in first  # the bridge's end has the most links in its triangle
+    assert "kay://entity/note/b1" in first
+
+
+def test_the_hull_of_points_is_their_convex_outline() -> None:
+    pts = [[0, 0], [4, 0], [4, 4], [0, 4], [2, 2], [1, 3]]
+    out = _js("m.hull(x.args[0])", {}, pts)
+    assert sorted(map(tuple, out)) == [(0, 0), (0, 4), (4, 0), (4, 4)]
+    assert _js("m.hull(x.args[0])", {}, [[1, 1], [2, 2]]) == [[1, 1], [2, 2]]
+
+
+def test_an_edge_type_keeps_one_hue_between_loads_and_different_types_differ() -> None:
+    hues = _js("['mention', 'parent', 'mention', 'supports'].map(m.edgeHue)", {})
+    assert hues[0] == hues[2]
+    assert len({hues[0], hues[1], hues[3]}) == 3
+    assert all(0 <= h < 360 for h in hues)
+
+
+def test_a_label_set_for_a_zoomed_in_view_may_hold_more_names_than_a_zoomed_out_one() -> None:
+    edges = [{"source_uri": f"kay://entity/note/{i}", "target_uri": "kay://entity/note/0", "edge_type": "mention"} for i in range(1, 30)]
+    titles = {f"kay://entity/note/{i}": f"Note {i}" for i in range(30)}
+    big = {"nodes": [f"kay://entity/note/{i}" for i in range(30)], "titles": titles, "truncated": False, "edges": edges}
+    pos = {f"kay://entity/note/{i}": [40 * (i % 6), 30 * (i // 6)] for i in range(30)}
+    out = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 30, undefined, x.args[1]).length", big, pos, 1)
+    zoomed = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 30, undefined, x.args[1]).length", big, pos, 4)
+    assert zoomed > out
+
+
+def _sim(expression: str, walk: dict[str, Any], *args: Any, centre: str | None = None) -> Any:
+    """The simulation module over a graph built here by ``graph.js`` (``x.g``), so a test names one module at a time."""
+    g = _js(f"m.graph(x.walk, {json.dumps(centre)})", walk)
+    return js_map("simulate.js", expression, [{"g": g, "args": list(args)}])[0]
+
+
+def _dist(a: list[float], b: list[float]) -> float:
+    return float(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5)
+
+
+def test_a_live_layout_pulls_linked_notes_together_and_pushes_the_two_clusters_apart() -> None:
+    expr = "(() => { const g = x.g; const pos = {}; const s = m.simulate(g, pos, x.args[0]); s.step(300); s.stop(); return pos; })()"
+    pos = _sim(expr, _two_clusters(), _SIZE)
+    uri = lambda n: f"kay://entity/note/{n}"  # noqa: E731
+    inside = (_dist(pos[uri("a2")], pos[uri("a3")]) + _dist(pos[uri("b2")], pos[uri("b3")])) / 2
+    between = (_dist(pos[uri("a2")], pos[uri("b2")]) + _dist(pos[uri("a3")], pos[uri("b3")])) / 2
+    assert inside < between
+
+
+def test_dragging_a_node_holds_it_and_moves_its_neighbours() -> None:
+    expr = (
+        "(() => { const g = x.g; const pos = {}; const s = m.simulate(g, pos, x.args[0]); s.step(200);"
+        " const before = [...pos['kay://entity/note/a2']]; s.pin('kay://entity/note/a1', 900, 900); s.step(200);"
+        " const held = [...pos['kay://entity/note/a1']]; const after = [...pos['kay://entity/note/a2']]; s.stop();"
+        " return { held, before, after }; })()"
+    )
+    out = _sim(expr, _two_clusters(), _SIZE)
+    assert out["held"] == [900, 900]
+    assert _dist(out["before"], out["after"]) > 100  # a2 follows its neighbour toward the corner
+
+
+def test_the_centre_stays_in_the_middle_when_pinned_and_a_replaced_graph_keeps_the_places_of_the_nodes_that_stay() -> None:
+    expr = (
+        "(() => { const g = x.g; const pos = {}; const s = m.simulate(g, pos, x.args[0], () => {}, { pinCentre: true });"
+        " s.step(100); const centre = [...pos['kay://entity/note/a1']]; const stay = [...pos['kay://entity/note/a2']];"
+        " const cut = (uri) => uri.endsWith('b3');"
+        " const smaller = { ...g, nodes: g.nodes.filter((n) => !cut(n.uri)),"
+        " edges: g.edges.filter((e) => !cut(e.from) && !cut(e.to)) };"
+        " s.replace(smaller); const kept = [...pos['kay://entity/note/a2']]; const gone = 'kay://entity/note/b3' in pos; s.stop();"
+        " return { centre, stay, kept, gone }; })()"
+    )
+    out = _sim(expr, _two_clusters(), _SIZE, centre="note/a1")
+    assert out["centre"] == [300, 200]
+    assert _dist(out["stay"], out["kept"]) < 1
+    assert out["gone"] is False
+
+
+def test_fitting_the_camera_shows_every_node_inside_the_view() -> None:
+    expr = (
+        "(() => { const c = m.fit(x.args[0], x.args[1], 20);"
+        " return Object.values(x.args[0]).map((p) => [p[0] * c.k + c.x, p[1] * c.k + c.y]); })()"
+    )
+    pts = _sim(expr, {}, {"a": [-500, -300], "b": [1500, 900], "c": [200, 100]}, _SIZE)
+    for x, y in pts:
+        assert 20 - 1e-6 <= x <= _SIZE["width"] - 20 + 1e-6
+        assert 20 - 1e-6 <= y <= _SIZE["height"] - 20 + 1e-6
+
+
+def test_a_graph_with_no_centre_keeps_every_node_when_only_an_edge_type_is_hidden() -> None:
+    walk = _two_clusters()
+    shown = _js("m.visible(m.graph(x.walk, null), {kinds: [], edges: ['mention']})", walk)
+    assert len(shown["nodes"]) == 7  # nothing is reached from nowhere, so nothing may be dropped for it
+    assert shown["edges"] == []
+
+
+def test_a_note_linked_to_everything_does_not_fuse_the_groups_it_touches() -> None:
+    walk = _two_clusters()
+    walk["nodes"].append("kay://entity/person/ada")
+    walk["edges"] += [{"source_uri": n, "target_uri": "kay://entity/person/ada", "edge_type": "decided"} for n in walk["nodes"][:6]]
+    out = _js("m.communities(m.graph(x.walk, null)).groups.map((g) => g.uris.length)", walk)
+    assert out == [3, 3]
+
+
+def test_a_name_is_skipped_when_it_would_cover_a_reserved_place() -> None:
+    two = {
+        "nodes": ["kay://entity/note/0", "kay://entity/note/1"],
+        "titles": {"kay://entity/note/0": "Centre", "kay://entity/note/1": "Other"},
+        "truncated": False,
+        "edges": [{"source_uri": "kay://entity/note/1", "target_uri": "kay://entity/note/0", "edge_type": "mention"}],
+    }
+    pos = {"kay://entity/note/0": [100, 100], "kay://entity/note/1": [300, 300]}
+    free = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 6, undefined, 1, [])", two, pos)
+    held = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 6, undefined, 1, [{x: 90, y: 90, w: 200, h: 30}])", two, pos)
+    assert free[0] == "kay://entity/note/0"
+    assert "kay://entity/note/0" not in held

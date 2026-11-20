@@ -2,12 +2,13 @@
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
 import { toDom } from "./markdown.js";
-import { canvasPoint, graphPointer, hideTip, installTips, showTip } from "./interact.js";
+import { canvasPoint, hideTip, installTips, showTip } from "./interact.js";
 import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { kindsOf } from "./model.js";
 import { fieldLayout, fieldsOf, labelOf, plan, rowOf, rowSpec, shape } from "./panels.js";
-import { graph, labelled, pick, settle, shortTitle, visible } from "./graph.js";
+import { graph, labelled, pick, shortTitle, visible } from "./graph.js";
+import { TONE_FILL, edgeCss, liveGraph } from "./livegraph.js";
 import { calendar, queries as calendarQueries } from "./calendar.js";
 import { growth, heat, line, tiles as kindTiles } from "./dashboard.js";
 import { asOf, busiest, clusters, countSpots, focus, kindMap, monthEnd, recent, settleMap, strongest, timeline } from "./kindmap.js";
@@ -129,60 +130,33 @@ function panelRow(row) {
   return li;
 }
 
-// Canvas colours for the tone names `look` hands out (a canvas cannot use the `.tone-*` classes).
-const TONE_FILL = { sky: "#0ea5e9", violet: "#8b5cf6", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", slate: "#64748b" };
+// The graph on screen stops its layout when the page changes (`route` calls this): a layout left running would keep the
+// page's timers busy for a canvas nobody sees.
+let leave = null;
 
-// Draw a graph on its canvas: lines, then dots tinted by kind, then the names of the centre and the `limit` most linked
-// (never on one another, nor on a dot). Shared by the local graph and the whole-vault graph.
-function drawGraph(canvas, g, positions, limit, lit = null) {
-  const ctx = canvas.getContext("2d");
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.lineWidth = 1;
-  const near = lit ? new Set([lit, ...g.edges.flatMap((e) => (e.from === lit ? [e.to] : e.to === lit ? [e.from] : []))]) : null;
-  const rest = dark ? "#334155" : "#cbd5e1";
-  for (const e of g.edges) {
-    const a = positions[e.from];
-    const b = positions[e.to];
-    if (!a || !b) continue;
-    const touches = lit && (e.from === lit || e.to === lit);
-    ctx.globalAlpha = lit && !touches ? 0.25 : 1;
-    ctx.strokeStyle = touches ? (dark ? "#8fadf0" : "#2f5bd8") : rest;
-    ctx.lineWidth = touches ? 2 : 1;
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = rest;
-  ctx.font = "11px system-ui, sans-serif";
-  const named = new Set(labelled(g, positions, limit, (text) => ctx.measureText(text).width));
-  for (const n of g.nodes) {
-    const [x, y] = positions[n.uri];
-    ctx.globalAlpha = near && !near.has(n.uri) ? 0.2 : 1;
-    ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
-    ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
-    if (n.uri === lit) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = rest; }
-    if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
-    if (n.center || named.has(n.uri) || (near && near.has(n.uri))) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
-  }
-  ctx.globalAlpha = 1;
+// What each edge type in a graph looks like, as a legend (its colour on the canvas, then its name).
+function edgeKey(g) {
+  const types = [...new Set(g.edges.map((e) => e.type))].sort();
+  return types.map((t) => {
+    const swatch = el("i", { class: "graph-swatch" });
+    swatch.style.background = edgeCss(t);
+    return el("span", { class: "graph-key" }, swatch, labelOf(t));
+  });
 }
 
-// Hover, tooltip, drag and click for a graph canvas: the node under the pointer lights with its neighbours, a drag moves it,
-// a click opens the entity. `state()` hands back the graph and positions as they are now; `redraw(lit)` paints them.
-function wireGraph(canvas, state, redraw) {
-  const node = (uri) => state().shown?.nodes.find((n) => n.uri === uri);
-  graphPointer(canvas, {
-    find: (x, y) => { const { shown, positions } = state(); return shown ? pick(shown, positions, x, y) : null; },
-    describe: (uri) => {
-      const n = node(uri);
-      const links = state().shown.edges.filter((e) => e.from === uri || e.to === uri).length;
-      return [n ? n.title : uri, n ? labelOf(n.kind) : "", `${links} ${links === 1 ? "link" : "links"} · click to open, drag to move`];
-    },
-    hover: (uri) => redraw(uri),
-    move: (uri, x, y) => { state().positions[uri] = [x, y]; redraw(uri); },
-    open: (uri) => { location.hash = `#/e/${refOfUri(uri)}`; },
-  });
+// What a graph says on hover: the name, its kind, and how many links.
+const nodeTip = (node, links) => [node ? node.title : "", node ? labelOf(node.kind) : "", `${links} ${links === 1 ? "link" : "links"} · click to open, drag to move`];
+
+// Zoom in, zoom out, frame everything, shade the groups: the buttons beside a graph canvas.
+function viewButtons(live) {
+  const button = (text, label, run) => {
+    const b = el("button", { class: "btn btn-sm", type: "button", "aria-label": label, title: label }, text);
+    b.addEventListener("click", run);
+    return b;
+  };
+  const groups = el("input", { type: "checkbox", checked: "" });
+  groups.addEventListener("change", () => live.groups(groups.checked));
+  return [button("+", "Zoom in", () => live.zoomBy(1.4)), button("−", "Zoom out", () => live.zoomBy(1 / 1.4)), button("Fit", "Frame everything", () => live.fitView()), el("label", { class: "graph-filter" }, groups, " Groups")];
 }
 
 // The local graph: one entity's neighbourhood, asked for when the owner opens it (a page never pays for it unasked).
@@ -193,20 +167,18 @@ function graphPanel(ref) {
   body.append(open);
   const hidden = { kinds: new Set(), edges: new Set() };
   let steps = 1;
-  let positions = {};
-  let shown = null;
-  const canvas = el("canvas", { class: "graph-canvas", height: "460", "aria-label": "Graph of what this entity links to" });
+  let live = null;
+  const canvas = el("canvas", { class: "graph-canvas", "aria-label": "Graph of what this entity links to" });
   const controls = el("div", { class: "graph-controls" });
   const filters = el("details", { class: "graph-filters" }, el("summary", {}, "Filters"), controls);
   const note = el("p", { class: "empty" });
+  const key = el("div", { class: "graph-controls" });
   let whole = null;
 
-  const draw = (lit = null) => drawGraph(canvas, shown, positions, 6, lit);
   const relayout = () => {
-    shown = visible(whole, { kinds: [...hidden.kinds], edges: [...hidden.edges] });
-    canvas.width = Math.max(240, (body.clientWidth || 320) - 28);
-    positions = settle(shown, { width: canvas.width, height: canvas.height }, 200);
-    draw();
+    const shown = visible(whole, { kinds: [...hidden.kinds], edges: [...hidden.edges] });
+    live.show(shown);
+    key.replaceChildren(...edgeKey(shown));
   };
   const toggle = (set, name, label) => {
     const box = el("input", { type: "checkbox", checked: "" });
@@ -232,8 +204,15 @@ function graphPanel(ref) {
   };
   const hops = el("button", { class: "btn btn-sm", type: "button" }, "2 hops");
   hops.addEventListener("click", async () => { steps = steps === 1 ? 2 : 1; hops.textContent = steps === 1 ? "2 hops" : "1 hop"; await load(); });
-  wireGraph(canvas, () => ({ shown, positions }), draw);
-  open.addEventListener("click", async () => { open.hidden = true; body.append(canvas, el("div", { class: "graph-bar" }, hops, filters), note); await load(); });
+  open.addEventListener("click", async () => {
+    open.hidden = true;
+    const bar = el("div", { class: "graph-bar" }, hops);
+    body.append(canvas, bar, key, filters, note);
+    live = liveGraph(canvas, { tone: (k) => kindLook(k).tone, describe: nodeTip, open: (uri) => { location.hash = `#/e/${refOfUri(uri)}`; }, pinCentre: true, height: 460 });
+    bar.append(...viewButtons(live));
+    leave = () => live.dispose();
+    await load();
+  });
   return panel("Graph", body);
 }
 
@@ -826,13 +805,19 @@ async function showKind(type) {
 }
 
 // The whole-vault graph, only ever filtered: the most linked entities of the kinds and days chosen, never all of them. The
-// kinds come from the vault's own count (nothing is named here); a click opens the entity.
+// kinds come from the vault's own count (nothing is named here); a click opens the entity. The slider shows the vault as it
+// was at the end of a month, and Play steps through the months: nodes that stay keep their place, new ones grow in beside a
+// neighbour.
 async function showGraph() {
   const mine = navigation;
   paint(mine, el("section", {}, el("h2", {}, "Graph"), el("p", { class: "empty" }, "Loading…")));
-  const { kinds } = await api("graph_activity");
+  const { kinds, months: counted } = await api("graph_activity");
   if (mine !== navigation) return;
+  const months = timeline(counted);
   const picked = new Set();
+  const hiddenEdges = new Set();
+  let whole = null;
+  let live = null;
   const kindBoxes = kindTiles(kinds).map(({ kind }) => {
     const box = el("input", { type: "checkbox" });
     box.addEventListener("change", () => { if (box.checked) picked.add(kind); else picked.delete(kind); });
@@ -844,28 +829,72 @@ async function showGraph() {
   const size = el("select", { "aria-label": "How many entities at most" }, ...[40, 60, 150, 300].map((n) => new Option(`top ${n}`, String(n), n === 60, n === 60)));
   const draw = el("button", { class: "btn btn-sm", type: "button" }, "Draw");
   const note = el("p", { class: "empty" }, "Pick kinds and days, or just draw the most linked. Fewer entities read better.");
-  const canvas = el("canvas", { class: "graph-canvas", height: "560", "aria-label": "The most linked entities of the vault" });
-  let shown = null;
-  let positions = {};
-  const redraw = (lit = null) => drawGraph(canvas, shown, positions, shown.nodes.length > 150 ? 25 : 45, lit);
+  const key = el("div", { class: "graph-controls" });
+  const canvas = el("canvas", { class: "graph-canvas", "aria-label": "The most linked entities of the vault" });
+  const slider = el("input", { type: "range", min: "0", max: String(months.length), value: String(months.length), "aria-label": "Month shown" });
+  if (!months.length) slider.disabled = true;
+  const when = el("span", { class: "fact" }, "now");
+  const play = el("button", { class: "btn btn-sm", type: "button" }, "Play");
+  let timer = 0;
+
+  const show = () => {
+    const cut = visible(whole, { kinds: [], edges: [...hiddenEdges] });
+    // The most linked entities are linked to ones outside the top: here a node with no line to another shown one only floats.
+    const linked = new Set(cut.edges.flatMap((e) => [e.from, e.to]));
+    const g = { ...cut, nodes: cut.nodes.filter((n) => linked.has(n.uri)) };
+    live.show(g);
+    key.replaceChildren(...edgeKey(whole).map((chip, i) => {
+      const type = [...new Set(whole.edges.map((e) => e.type))].sort()[i];
+      chip.classList.toggle("off", hiddenEdges.has(type));
+      chip.addEventListener("click", () => { if (hiddenEdges.has(type)) hiddenEdges.delete(type); else hiddenEdges.add(type); show(); });
+      return chip;
+    }));
+    note.textContent = g.nodes.length ? `${g.nodes.length} entities${whole.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
+  };
+  const fetchGraph = async (end) => {
+    const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: end || until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
+    if (mine !== navigation) return;
+    whole = graph(walk, null);
+    show();
+  };
+  const at = () => (Number(slider.value) >= months.length ? null : monthEnd(months[Number(slider.value)]));
+  const stepTo = async () => {
+    const end = at();
+    when.textContent = end ? end.slice(0, 7) : "now";
+    await fetchGraph(end);
+  };
   draw.addEventListener("click", async () => {
     draw.disabled = true;
     note.textContent = "Drawing…";
     try {
-      const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
-      shown = graph(walk, null);
-      canvas.width = Math.max(320, canvas.parentElement.clientWidth || 900);
-      positions = settle(shown, { width: canvas.width - 120, height: canvas.height }, 300, 22);
-      redraw();
-      note.textContent = shown.nodes.length ? `${shown.nodes.length} entities${shown.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
+      await stepTo();
     } catch (error) {
       note.textContent = error.message;
     }
     draw.disabled = false;
   });
-  wireGraph(canvas, () => ({ shown, positions }), (lit) => { if (shown) redraw(lit); });
+  let pending = 0;
+  slider.addEventListener("input", () => { clearTimeout(pending); pending = setTimeout(() => stepTo().catch((error) => { note.textContent = error.message; }), 160); });
+  play.addEventListener("click", () => {
+    if (timer) { clearTimeout(timer); timer = 0; play.textContent = "Play"; return; }
+    play.textContent = "Pause";
+    if (Number(slider.value) >= months.length) slider.value = "0";
+    const next = async () => {
+      try { await stepTo(); } catch (error) { note.textContent = error.message; timer = 0; play.textContent = "Play"; return; }
+      if (Number(slider.value) >= months.length) { timer = 0; play.textContent = "Play"; return; }
+      slider.value = String(Number(slider.value) + 1);
+      timer = setTimeout(next, 900);
+    };
+    next();
+  });
+  const bar = el("div", { class: "graph-bar" });
   paint(mine, el("section", {}, el("h2", {}, "Graph"),
-    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)), note, canvas));
+    el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)),
+    el("div", { class: "graph-bar" }, play, slider, when), note, bar, canvas, key));
+  live = liveGraph(canvas, { tone: (k) => kindLook(k).tone, describe: nodeTip, open: (uri) => { location.hash = `#/e/${refOfUri(uri)}`; }, height: Math.min(720, Math.max(440, innerHeight - 320)) });
+  bar.append(...viewButtons(live));
+  leave = () => { clearTimeout(timer); clearTimeout(pending); live.dispose(); };
+  draw.click(); // draw the most linked at once: a graph page opens on a graph
 }
 
 // The map: one dot per kind sized by how much it holds, a line per pair of kinds that reference each other (thicker for more),
@@ -1026,6 +1055,7 @@ const TITLES = { triage: "Triage", calendar: "Calendar", map: "Map", graph: "Gra
 
 async function route() {
   navigation += 1;
+  if (leave) { leave(); leave = null; }
   const mine = navigation;
   const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   document.title = `${TITLES[hash.split("/")[0]] || (hash.startsWith("e/") ? hash.slice(2) : "Browse")} · A2K`;
