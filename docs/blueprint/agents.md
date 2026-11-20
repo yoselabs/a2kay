@@ -20,7 +20,7 @@ concerns checked: stack, framework, gate, backlog, knowledge, secrets, agents ·
 
 | | checkpoint | set up | working | evidence | remediation | fixed by |
 |---|---|---|---|---|---|---|
-| ✅ | `agents.instructions` | yes | yes | CLAUDE.md is a symlink to AGENTS.md | - | - |
+| ✅ | `agents.instructions` | yes | yes | AGENTS.md is the only instructions file | - | - |
 | ✅ | `agents.bd-metrics-off` | yes | yes | BD_DISABLE_METRICS=1 in .claude/settings.json | - | - |
 | ✅ | `agents.session-hooks` | yes | yes | SessionStart runs bd prime; Stop flags in-progress beads | - | - |
 | ✅ | `agents.pocock-skills` | yes | yes | mattpocock marketplace declared and mattpocock-skills enabled in .claude/settings.json | - | - |

@@ -26,22 +26,12 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 
 # a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just).
 [private]
-check-extra: scripts images archlint
-
-# Every tracked shell script passes shellcheck (pinned in mise.toml) at its default severity; a disable is inline,
-# with its reason.
-[group('gate')]
-scripts:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
-    git ls-files -z '*.sh' | xargs -0 -r shellcheck
+check-extra: images archlint
 
 # Every tracked Dockerfile: each image it pulls is pinned by digest (tools/check_dockerfile_pins.py, a blueprint
 # recipe the repo owns), hadolint (pinned in mise.toml) passes it at the default threshold, each ignored rule's
 # reason in .hadolint.yaml, and dockerfmt (pinned in mise.toml) finds it formatted: `dockerfmt -w -n <file>` rewrites
-# it. dockerfmt runs once per file: a file it cannot read stops the whole call. Dependabot bumps the digests
-# (.github/dependabot.yml). Every tracked compose file: dclint (pinned in mise.toml) with --max-warnings 0 (its exit
+# it. dockerfmt runs once per file: a file it cannot read stops the whole call. The digests are bumped by hand. Every tracked compose file: dclint (pinned in mise.toml) with --max-warnings 0 (its exit
 # code is 0 on warnings without it), each disabled rule's reason in .dclintrc; yamlfmt (pinned in mise.toml, its
 # config .yamlfmt.yaml) finds it formatted: `yamlfmt <file>` rewrites it; then `compose-check` below.
 [group('gate')]

@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live in **beads**, the repo's own tracker. Use the `bd` CLI for
 all operations. Do **not** use GitHub Issues, `TodoWrite`, `TaskCreate`, or markdown TODO lists —
-`CLAUDE.md` and `AGENTS.md` prohibit them, and a second tracking surface splits the queue.
+`AGENTS.md` prohibits them, and a second tracking surface splits the queue.
 
 Issue ids are prefixed from the repo name (`a2kay-<n>`). Run `bd prime` for the full command
 reference and the session-close protocol.

@@ -62,7 +62,7 @@ repos:
   - id: shelf-guard
     name: no local shelf source
     # The shelf guard: pyproject.toml never names a shelf package by local path.
-    entry: uv run blueprint guard
+    entry: uv run blueprint gate guard
     language: system
     always_run: true
     pass_filenames: false
@@ -70,7 +70,7 @@ repos:
   - id: preset-drift
     name: preset drift
     files: ^pyproject\.toml$
-    entry: uv run blueprint preset --repo .
+    entry: uv run blueprint gate preset --repo .
     language: system
     pass_filenames: false
     stages: [pre-commit]
