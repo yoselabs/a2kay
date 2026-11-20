@@ -278,15 +278,44 @@ function fillPanels(rail, entity, article) {
   });
 }
 
+// A body's [[links]] show the target's title, and a target that does not exist is marked as broken. The title read is the
+// cheap one (an outline carries the title and no body); at most MAX_LINKS distinct links are asked about per page.
+const MAX_LINKS = 30;
+async function resolveLinks(root, mine) {
+  const links = [...root.querySelectorAll('a[href^="#/e/"]')];
+  const byRef = new Map();
+  for (const a of links) {
+    const ref = decodeURIComponent(a.getAttribute("href").slice(4));
+    if (a.textContent === ref && !byRef.has(ref) && byRef.size < MAX_LINKS) byRef.set(ref, []);
+    if (byRef.has(ref) && a.textContent === ref) byRef.get(ref).push(a);
+  }
+  await Promise.all([...byRef].map(async ([ref, anchors]) => {
+    try {
+      const found = await api("entity_read", { ref, outline: true });
+      if (mine !== navigation) return;
+      for (const a of anchors) { a.textContent = found.title || ref; a.dataset.tip = ref; }
+    } catch (error) {
+      if (mine !== navigation || !String(error.message).startsWith("not_found")) return;
+      for (const a of anchors) { a.classList.add("broken"); a.dataset.tip = `${ref}\nThere is no such entity`; }
+    }
+  }));
+}
+
 async function showEntity(ref) {
   const mine = navigation;
-  const entity = await api("entity_read", { ref });
+  const entity = await api("entity_read", { ref, section: "*" }); // the whole body: the page is where it is read
+  document.title = `${entity.title || ref} · A2K`;
   const [type, ...rest] = ref.split("/");
   const crumbs = el("div", { class: "crumbs" });
   (entity.ancestors || []).forEach((a) => { crumbs.append(entityLink(a.ref, a.title), " / "); });
   const head = el("header", { class: "entity-head" }, crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, kindChip(type), el("code", {}, rest.join("/")), ...(entity.handle ? [el("span", {}, entity.handle)] : [])));
   const mainCol = el("div", { class: "min-w-0" }, head);
-  if (entity.body) mainCol.append(el("div", { class: "body" }, toDom(entity.body)));
+  if (entity.truncated) mainCol.append(el("p", { class: "empty" }, "This body is shown in part; the server cut it. Read the rest through an agent or the file."));
+  if (entity.body) {
+    const body = el("div", { class: "body" }, toDom(entity.body));
+    mainCol.append(body);
+    resolveLinks(body, mine);
+  }
   else mainCol.append(el("p", { class: "empty" }, "No body."));
   const rail = el("aside", { class: "rail" });
   const article = el("article", { class: "entity" }, mainCol, rail);
@@ -991,10 +1020,15 @@ async function showMap() {
   draw();
 }
 
+const notFound = (what) => el("section", {}, el("h2", {}, "Not found"), el("p", { class: "empty" }, what), el("p", {}, el("a", { href: "#/" }, "Back to Browse")));
+
+const TITLES = { triage: "Triage", calendar: "Calendar", map: "Map", graph: "Graph", recent: "Recent", problems: "Problems", board: "Board", queue: "Queue", kind: "Kinds", search: "Search" };
+
 async function route() {
   navigation += 1;
   const mine = navigation;
   const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  document.title = `${TITLES[hash.split("/")[0]] || (hash.startsWith("e/") ? hash.slice(2) : "Browse")} · A2K`;
   try {
     if (hash.startsWith("e/")) await showEntity(hash.slice(2));
     else if (hash === "triage") await showTriage();
@@ -1007,10 +1041,11 @@ async function route() {
     else if (hash === "problems") await showProblems();
     else if (hash.startsWith("kind/")) await showKind(hash.slice(5));
     else if (hash.startsWith("search/")) await showSearch(hash.slice(7));
-    else showHome();
+    else if (hash === "" || hash === "/") showHome();
+    else paint(mine, notFound(`No page at #/${hash}`));
   } catch (error) {
     console.error(error); // the page says it in words; the console keeps the stack
-    paint(mine, el("p", { class: "error" }, error.message));
+    paint(mine, String(error.message).startsWith("not_found") ? notFound(error.message.replace(/^not_found:\s*/, "")) : el("p", { class: "error" }, error.message));
   }
 }
 
@@ -1024,5 +1059,17 @@ window.addEventListener("hashchange", () => { markHere(); route(); });
 // A canvas reads the colour scheme when it is drawn, so a change of scheme draws the page again.
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => route());
 installTips();
+// Keys: "/" or Cmd/Ctrl-K go to the search box, Escape leaves it.
+document.addEventListener("keydown", (event) => {
+  const field = document.getElementById("q");
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
+  if ((event.key === "/" && !typing && !event.metaKey && !event.ctrlKey) || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) {
+    event.preventDefault();
+    field.focus();
+    field.select();
+  } else if (event.key === "Escape" && document.activeElement === field) {
+    field.blur();
+  }
+});
 loadModel().then(() => { buildViewLinks(); route(); buildSidebar(); });
 refreshTriageCount();

@@ -180,3 +180,17 @@ def test_fields_follow_the_kinds_order_hide_and_together_hints() -> None:
     )
     names = [b["name"] if "name" in b else [e["name"] for e in b["group"]] for b in blocks]
     assert names == [["tide", "depth"], "note"], "links go to their panels; the depth and tide fields are one block"
+
+
+def test_a_link_whose_target_is_gone_is_left_out_instead_of_breaking_the_panel() -> None:
+    entity = {
+        "ref": "project/zephyr-launch",
+        "fields": {},
+        "links": [
+            {"dir": "out", "edge": "owner", "title": "Gone"},
+            {"dir": "out", "ref": "person/robin-vale", "title": "Robin Vale", "edge": "owner"},
+        ],
+    }
+    panel = {"title": "About", "edge": "owner", "row": "plain"}
+    (shaped,) = _node([{"op": "shape", "panel": panel, "entity": entity, "answer": None, "now": _NOW}])
+    assert [r["ref"] for r in shaped["rows"]] == ["person/robin-vale"]
