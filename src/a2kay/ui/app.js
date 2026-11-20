@@ -2,6 +2,7 @@
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
 import { toDom } from "./markdown.js";
+import { canvasPoint, graphPointer, hideTip, installTips, showTip } from "./interact.js";
 import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
 import { look } from "./look.js";
 import { kindsOf } from "./model.js";
@@ -133,30 +134,55 @@ const TONE_FILL = { sky: "#0ea5e9", violet: "#8b5cf6", emerald: "#10b981", amber
 
 // Draw a graph on its canvas: lines, then dots tinted by kind, then the names of the centre and the `limit` most linked
 // (never on one another, nor on a dot). Shared by the local graph and the whole-vault graph.
-function drawGraph(canvas, g, positions, limit) {
+function drawGraph(canvas, g, positions, limit, lit = null) {
   const ctx = canvas.getContext("2d");
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.lineWidth = 1;
-  ctx.strokeStyle = dark ? "#334155" : "#cbd5e1";
+  const near = lit ? new Set([lit, ...g.edges.flatMap((e) => (e.from === lit ? [e.to] : e.to === lit ? [e.from] : []))]) : null;
+  const rest = dark ? "#334155" : "#cbd5e1";
   for (const e of g.edges) {
     const a = positions[e.from];
     const b = positions[e.to];
     if (!a || !b) continue;
+    const touches = lit && (e.from === lit || e.to === lit);
+    ctx.globalAlpha = lit && !touches ? 0.25 : 1;
+    ctx.strokeStyle = touches ? (dark ? "#8fadf0" : "#2f5bd8") : rest;
+    ctx.lineWidth = touches ? 2 : 1;
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   }
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rest;
   ctx.font = "11px system-ui, sans-serif";
   const named = new Set(labelled(g, positions, limit, (text) => ctx.measureText(text).width));
   for (const n of g.nodes) {
     const [x, y] = positions[n.uri];
+    ctx.globalAlpha = near && !near.has(n.uri) ? 0.2 : 1;
     ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
     ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = rest;
+    if (n.uri === lit) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = rest; }
     if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
-    if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
+    if (n.center || named.has(n.uri) || (near && near.has(n.uri))) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
   }
+  ctx.globalAlpha = 1;
+}
+
+// Hover, tooltip, drag and click for a graph canvas: the node under the pointer lights with its neighbours, a drag moves it,
+// a click opens the entity. `state()` hands back the graph and positions as they are now; `redraw(lit)` paints them.
+function wireGraph(canvas, state, redraw) {
+  const node = (uri) => state().shown?.nodes.find((n) => n.uri === uri);
+  graphPointer(canvas, {
+    find: (x, y) => { const { shown, positions } = state(); return shown ? pick(shown, positions, x, y) : null; },
+    describe: (uri) => {
+      const n = node(uri);
+      const links = state().shown.edges.filter((e) => e.from === uri || e.to === uri).length;
+      return [n ? n.title : uri, n ? labelOf(n.kind) : "", `${links} ${links === 1 ? "link" : "links"} · click to open, drag to move`];
+    },
+    hover: (uri) => redraw(uri),
+    move: (uri, x, y) => { state().positions[uri] = [x, y]; redraw(uri); },
+    open: (uri) => { location.hash = `#/e/${refOfUri(uri)}`; },
+  });
 }
 
 // The local graph: one entity's neighbourhood, asked for when the owner opens it (a page never pays for it unasked).
@@ -175,7 +201,7 @@ function graphPanel(ref) {
   const note = el("p", { class: "empty" });
   let whole = null;
 
-  const draw = () => drawGraph(canvas, shown, positions, 6);
+  const draw = (lit = null) => drawGraph(canvas, shown, positions, 6, lit);
   const relayout = () => {
     shown = visible(whole, { kinds: [...hidden.kinds], edges: [...hidden.edges] });
     canvas.width = Math.max(240, (body.clientWidth || 320) - 28);
@@ -206,11 +232,7 @@ function graphPanel(ref) {
   };
   const hops = el("button", { class: "btn btn-sm", type: "button" }, "2 hops");
   hops.addEventListener("click", async () => { steps = steps === 1 ? 2 : 1; hops.textContent = steps === 1 ? "2 hops" : "1 hop"; await load(); });
-  canvas.addEventListener("click", (event) => {
-    const box = canvas.getBoundingClientRect();
-    const hit = shown && pick(shown, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
-    if (hit) location.hash = `#/e/${refOfUri(hit)}`;
-  });
+  wireGraph(canvas, () => ({ shown, positions }), draw);
   open.addEventListener("click", async () => { open.hidden = true; body.append(canvas, el("div", { class: "graph-bar" }, hops, filters), note); await load(); });
   return panel("Graph", body);
 }
@@ -303,6 +325,11 @@ function setTriageCount(total) {
   if (!badge) return;
   badge.textContent = total ? String(total) : "";
   badge.hidden = !total;
+  const review = document.getElementById("review-link");
+  if (review) {
+    review.textContent = total ? `${total} to review` : "";
+    review.hidden = !total;
+  }
 }
 // Every queue the ontology declares, one question each.
 async function askQueues(args = {}) {
@@ -325,11 +352,6 @@ function copyButton(text) {
     button.textContent = "Copied";
     setTimeout(() => { button.textContent = "Copy for agent"; }, 1600);
   });
-  const review = document.getElementById("review-link");
-  if (review) {
-    review.textContent = total ? `${total} to review` : "";
-    review.hidden = !total;
-  }
   return button;
 }
 
@@ -436,6 +458,8 @@ async function showCalendar(arg) {
         const look = kindLook(k.kind);
         cell.append(el("span", { class: "chip tone-slate", title: `${labelOf(k.kind)}: ${k.count}` }, `${look.icon} ${k.count}`));
       }
+      const total = d.kinds.reduce((sum, k) => sum + k.count, 0);
+      cell.dataset.tip = total ? [d.date, ...d.kinds.map((k) => `${labelOf(k.kind)}: ${k.count}`), "click to list them"].join("\n") : `${d.date}\nNothing happened`;
       grid.append(cell);
     }
   }
@@ -731,6 +755,7 @@ function markHere() {
   for (const link of document.querySelectorAll("#sidebar a")) {
     const on = link.getAttribute("href") === here;
     link.classList.toggle("here", on);
+    if (on && link.closest("#menu")) requestAnimationFrame(() => link.scrollIntoView({ block: "nearest", inline: "center" }));
     if (on) for (let d = link.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
   }
 }
@@ -793,6 +818,7 @@ async function showGraph() {
   const canvas = el("canvas", { class: "graph-canvas", height: "560", "aria-label": "The most linked entities of the vault" });
   let shown = null;
   let positions = {};
+  const redraw = (lit = null) => drawGraph(canvas, shown, positions, shown.nodes.length > 150 ? 25 : 45, lit);
   draw.addEventListener("click", async () => {
     draw.disabled = true;
     note.textContent = "Drawing…";
@@ -801,18 +827,14 @@ async function showGraph() {
       shown = graph(walk, null);
       canvas.width = Math.max(320, canvas.parentElement.clientWidth || 900);
       positions = settle(shown, { width: canvas.width - 120, height: canvas.height }, 300, 22);
-      drawGraph(canvas, shown, positions, shown.nodes.length > 150 ? 25 : 45);
+      redraw();
       note.textContent = shown.nodes.length ? `${shown.nodes.length} entities${shown.truncated ? ", the most linked; there are more (narrow the kinds or days)" : ""}.` : "Nothing matches.";
     } catch (error) {
       note.textContent = error.message;
     }
     draw.disabled = false;
   });
-  canvas.addEventListener("click", (event) => {
-    const box = canvas.getBoundingClientRect();
-    const hit = shown && pick(shown, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
-    if (hit) location.hash = `#/e/${refOfUri(hit)}`;
-  });
+  wireGraph(canvas, () => ({ shown, positions }), (lit) => { if (shown) redraw(lit); });
   paint(mine, el("section", {}, el("h2", {}, "Graph"),
     el("details", { class: "graph-filters", open: "" }, el("summary", {}, "Filters"), el("div", { class: "graph-controls" }, ...kindBoxes), el("div", { class: "graph-bar" }, since, " to ", until, degree, size, draw)), note, canvas));
 }
@@ -850,6 +872,8 @@ async function showMap() {
   const ctx = canvas.getContext("2d");
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 
+  let lastPresent = [];
+  let lastBusy = new Map();
   const draw = () => {
     const present = view.map.nodes.filter((n) => positions[n.uri] && (n.count > 0 || n.degree > 0 || n.self > 0));
     const map = { nodes: present, edges: view.map.edges.filter((e) => positions[e.from] && positions[e.to]) };
@@ -858,6 +882,8 @@ async function showMap() {
     const groups = clusters(map);
     const cutOff = present.filter((n) => n.degree === 0 && n.count > 0);
     const busy = new Map(busiest(view.happening).map((b) => [b.kind, b]));
+    lastPresent = present;
+    lastBusy = busy;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.font = "12px system-ui, sans-serif";
     if (!focused) groups.forEach((g, i) => {
@@ -944,6 +970,18 @@ async function showMap() {
     step();
     timer = setInterval(step, 900);
   });
+  canvas.addEventListener("pointermove", (event) => {
+    const hit = pick({ nodes: lastPresent }, positions, ...canvasPoint(canvas, event));
+    canvas.style.cursor = hit ? "pointer" : "default";
+    const n = hit && lastPresent.find((p) => p.uri === hit);
+    if (!n) { hideTip(); return; }
+    const hot = lastBusy.get(n.uri);
+    const lines = [labelOf(n.uri), `${n.count} ${n.count === 1 ? "entity" : "entities"}`, n.degree ? `links to ${n.degree} other ${n.degree === 1 ? "kind" : "kinds"}` : "no links to other kinds"];
+    if (hot) lines.push(`${hot.count} new here, ${Math.round(hot.share * 100)}% of what is new`);
+    lines.push(focused === n.uri ? "click to go back" : "click to see only its links");
+    showTip(event.clientX, event.clientY, lines);
+  });
+  canvas.addEventListener("pointerleave", hideTip);
   canvas.addEventListener("click", (event) => {
     const box = canvas.getBoundingClientRect();
     const hit = pick({ nodes: view.map.nodes.filter((n) => positions[n.uri]) }, positions, (event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height));
@@ -983,5 +1021,8 @@ document.getElementById("search").addEventListener("submit", (event) => {
 });
 
 window.addEventListener("hashchange", () => { markHere(); route(); });
+// A canvas reads the colour scheme when it is drawn, so a change of scheme draws the page again.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => route());
+installTips();
 loadModel().then(() => { buildViewLinks(); route(); buildSidebar(); });
 refreshTriageCount();
