@@ -7,7 +7,8 @@ guidance: >-
   Body sections: What it is, Takeaways (in our words), Quotes. A document without a
   URL names who provided it and carries the file as its attachment. Read only in part
   (a thumbnail, metadata, a refused download): strength `asserted`, and `note` says what
-  was not seen. `source_type` is free text: reuse a value already in use,
+  was not seen. `interest` is `seller` or `vendor` when the author sells what it
+  argues for; leave it off otherwise. `source_type` is free text: reuse a value already in use,
   find(type=source, counts=[source_type]).
 shape: leaf
 time: [date, fetched]
@@ -39,6 +40,12 @@ fields:
   - name: provided_by
     type: link[person|org]
     required: false
+  # A stake in what it says, for the rule that a claim resting only on its own vendor's sources is not `supported`.
+  # Absent means none.
+  - name: interest
+    type: string
+    required: false
+    enum: [seller, vendor]
   - name: origin
     type: string
     required: false

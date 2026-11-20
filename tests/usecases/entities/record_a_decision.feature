@@ -728,6 +728,7 @@ Feature: Record a decision and link it to what it chose
     And the refusal field "message" contains "#n"
     And the refusal field "message" contains "p.n"
     And the refusal field "message" contains "Ln-m"
+    And the refusal field "message" contains "@sha"
     When the agent calls "create" with:
       """
       {"type": "<kind>", "title": "Judge it again", "parent": "project/7", "fields": {<own>, "derived_from": ["source/tide-log"], "excerpts": [{"record": "source/tide-log", "at": "<good>"}]}, "body": "Notes.\n"}
@@ -742,6 +743,7 @@ Feature: Record a decision and link it to what it chose
       | assessment  | "status": "open"              | p.x        | p.3     |
       | option      | "status": "proposed"         | 12         | p.14    |
       | observation | "date": "2026-10-09"         | lines 2-3  | L246-263 |
+      | observation | "date": "2026-10-09"         | @xyz       | @a1b2c3d:L10-12 |
 
   Scenario: Excerpts are changed by an update and a bad one is refused there too
     Given a source "Tide log" with:

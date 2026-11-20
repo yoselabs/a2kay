@@ -171,3 +171,11 @@ def test_a_delete_item_takes_only_a_ref_a_version_and_force() -> None:
     (only,) = plan_each("delete", [{"ref": "note/1", "fields": {"a": 1}}], {})
     assert only.refusal is not None
     assert "fields" in str(only.refusal)
+
+
+@pytest.mark.parametrize("key", ["url", "date", "shelf"])
+def test_an_item_naming_a_kinds_own_field_is_told_it_goes_in_fields(key: str) -> None:
+    """a2kay-ef42: the refusal's hint ends with where such a key goes."""
+    (step,) = plan([{"type": "source", "title": "A", key: "x"}], None, _declared)
+    assert step.refusal is not None
+    assert "goes in `fields`" in str(step.refusal.hint)
