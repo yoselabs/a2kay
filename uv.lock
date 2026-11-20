@@ -93,7 +93,10 @@ desktop = [
 [package.dev-dependencies]
 dev = [
     { name = "a2effect", extra = ["testing"] },
+    { name = "any-gate" },
+    { name = "any-gate-python" },
     { name = "bdd-tags" },
+    { name = "blueprint" },
     { name = "codespell" },
     { name = "deptry" },
     { name = "import-linter" },
@@ -169,7 +172,10 @@ provides-extras = ["desktop"]
 [package.metadata.requires-dev]
 dev = [
     { name = "a2effect", extras = ["testing"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=any-gate-v0.1.1" },
+    { name = "any-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate&tag=any-gate-v0.1.1" },
+    { name = "any-gate-python", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate-python&tag=any-gate-v0.1.1" },
     { name = "bdd-tags", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=any-gate-v0.1.1" },
+    { name = "blueprint", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fblueprint&tag=any-gate-v0.1.1" },
     { name = "codespell", specifier = ">=2.3,<3" },
     { name = "deptry", specifier = ">=0.20,<1" },
     { name = "import-linter", specifier = ">=2.0,<3" },
@@ -231,6 +237,34 @@ version = "0.1.0"
 source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=any-gate-v0.1.1#7a0aef03ab8c55956badc359ec9e83da58b7201d" }
 dependencies = [
     { name = "ruamel-yaml" },
+]
+
+[[package]]
+name = "any-gate"
+version = "0.1.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate&tag=any-gate-v0.1.1#7a0aef03ab8c55956badc359ec9e83da58b7201d" }
+dependencies = [
+    { name = "any-lease" },
+    { name = "atomic-io" },
+    { name = "content-digest" },
+    { name = "stream-proc" },
+]
+
+[[package]]
+name = "any-gate-python"
+version = "0.1.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate-python&tag=any-gate-v0.1.1#7a0aef03ab8c55956badc359ec9e83da58b7201d" }
+dependencies = [
+    { name = "any-gate" },
+    { name = "stream-proc" },
+]
+
+[[package]]
+name = "any-lease"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-lease&tag=any-gate-v0.1.1#7a0aef03ab8c55956badc359ec9e83da58b7201d" }
+dependencies = [
+    { name = "process-lock" },
 ]
 
 [[package]]
@@ -374,6 +408,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/43/65/318323f98dbee45d4
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/c6/92fcd42f1ba33e1184263f25bfabf3d27c383410470f169e4b8163bf9c17/beautifulsoup4-4.15.0-py3-none-any.whl", hash = "sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9", size = 109924, upload-time = "2026-06-07T16:44:21.566Z" },
 ]
+
+[[package]]
+name = "blueprint"
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fblueprint&tag=any-gate-v0.1.1#7a0aef03ab8c55956badc359ec9e83da58b7201d" }
 
 [[package]]
 name = "cachetools"
@@ -618,6 +657,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/d8/53/6f443c9a4a8358a93
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl", hash = "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6", size = 25335, upload-time = "2022-10-25T02:36:20.889Z" },
 ]
+
+[[package]]
+name = "content-digest"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fcontent-digest&tag=any-gate-v0.1.1#7a0aef03ab8c55956badc359ec9e83da58b7201d" }
 
 [[package]]
 name = "convert-md"

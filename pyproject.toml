@@ -134,6 +134,9 @@ a2kay = "a2kay.__main__:main"
 # can never fall back to a globally-installed tool. Keep the project hermetic.
 [dependency-groups]
 dev = [
+    "blueprint",
+    "any-gate-python",
+    "any-gate",
     "pytest>=8,<9",
     # Every run of the suite spreads across every core (`-n auto --dist loadgroup`), the gate's
     # `just test` included: coverage measures each worker and `combine` merges them (the justfile).
@@ -188,6 +191,11 @@ required-version = ">=0.13.0"
 override-dependencies = ["typer>=0.25,<1"]
 
 [tool.uv.sources]
+blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "any-gate-v0.1.1" }
+any-gate-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate-python", tag = "any-gate-v0.1.1" }
+content-digest = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/content-digest", tag = "any-gate-v0.1.1" }
+any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "any-gate-v0.1.1" }
+any-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate", tag = "any-gate-v0.1.1" }
 # The shelf packages live in the distributable `shelf` repo, pinned by git tag so
 # a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins
 # the exact commit. For local co-development of shelf + a2kay, override to a path

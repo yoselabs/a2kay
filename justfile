@@ -1,3 +1,11 @@
+set allow-duplicate-recipes
+
+# The gate's common recipes (check, steps, guard, preset, blueprint, secrets, beads-lint, ...) are rendered into .blueprint/ by `uv run blueprint render`;
+# a recipe defined below replaces the rendered one of the same name.
+import '.blueprint/base.just'
+import '.blueprint/python.just'
+import '.blueprint/shell.just'
+
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs (AGENTS.md §1).
 #
 # The runner is just (the shelf's ADR 0023): pinned as the `rust-just` dev dependency, run as
@@ -16,47 +24,9 @@ gate_marks := '-m "not slow"'
 # What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
 prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
-# Definition of Done -- the full gate across the whole codebase, no carve-outs.
-# The shelf's gate (`beads-lint secrets scripts guard preset blueprint lint typecheck spell deps test`, plus `images`)
-# plus a2kay's own `archlint`, on the host (`steps`) in two phases: every cheap step at once, then `test` only if they
-# all passed, so a lint error reports in seconds and not after the suite (a2kay-ab9k). No real model loads here, on any
-# machine (ADR 0067): the evals (`just eval`) run on their own. One place, the same
-# everywhere: the dev box, CI, a laptop.
-[group('gate')]
-check: gate-start (steps "beads-lint" "secrets" "scripts" "images" "guard" "preset" "blueprint" "lint" "typecheck" "archlint" "spell" "deps") (steps "test")
-    python3 -I tools/gate_state.py passed --gate check
-
-# Records the tree this gate run starts on; `check` marks it green only if every step passed on it (shelf-dof).
+# a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just).
 [private]
-gate-start:
-    python3 -I tools/gate_state.py start
-
-# Every bead still to be started (open or blocked) carries its acceptance criteria: criteria are what make a bead
-# ready (owner, 2026-10-10); claimed work is past that gate and a deferred idea may stay unfinished. Runs on the
-# clone's own bd database (CI bootstraps it from refs/dolt/data first).
-[group('gate')]
-beads-lint:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [ -d .beads ] || exit 0
-    command -v bd >/dev/null || { echo "beads-lint: bd is not installed -- run just tools" >&2; exit 2; }
-    # A clone with no (or an uninitialized) database lints 0 beads and exits 0; that is no pass (shelf-9g7).
-    if ! out=$(BD_DISABLE_METRICS=1 bd list --limit 1 --json 2>&1); then
-        echo "beads-lint: bd's database does not answer in this clone -- run bd bootstrap" >&2
-        case "$out" in *"not initialized"*) echo "  (bootstrap calls an uninitialized one 'nothing to do': mv .beads/embeddeddolt .beads/embeddeddolt.broken first)" >&2;; esac
-        exit 1
-    fi
-    rc=0
-    for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
-    exit "$rc"
-
-# No secret in the history (gitleaks, pinned in mise.toml; each false positive's reason is in .gitleaks.toml).
-[group('gate')]
-secrets:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    command -v gitleaks >/dev/null || { echo "secrets: gitleaks is not installed -- run just tools" >&2; exit 2; }
-    gitleaks git --no-banner --redact --log-level warn .
+check-extra: scripts images archlint
 
 # Every tracked shell script passes shellcheck (pinned in mise.toml) at its default severity; a disable is inline,
 # with its reason.
@@ -111,35 +81,6 @@ compose-check +files:
     done
     exit "$rc"
 
-# Runs the gate's steps at once, each into its own log, then prints one timing line (a step over its budget is
-# marked) and the log of every step that failed. Each name is a recipe, so the gate graph still reads the edges.
-# Budgets, in seconds: GATE_STEP_BUDGET (default 60) per step, GATE_BUDGET (default 180) for the whole gate. The
-# gate runs several times within one feature, so a slow step is a cost to see and fix, not to wait out.
-[private]
-steps +names:
-    #!/usr/bin/env bash
-    set -uo pipefail
-    step_budget=${GATE_STEP_BUDGET:-60}; gate_budget=${GATE_BUDGET:-180}
-    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
-    exec 3>&2; export GATE_NOTICE_FD=3
-    SECONDS=0
-    echo "gate: {{ names }} (in parallel)" >&2
-    for n in {{ names }}; do
-        ( SECONDS=0; {{ just_executable() }} "$n" > "$dir/$n.log" 2>&1; echo "$? $SECONDS" > "$dir/$n.rc" ) &
-    done
-    wait
-    total=$SECONDS; failed=(); line=()
-    for n in {{ names }}; do
-        read -r rc took < "$dir/$n.rc"
-        mark=""; [ "$took" -gt $step_budget ] && mark=" ⚠ over ${step_budget}s"
-        [ "$rc" -eq 0 ] || { failed+=("$n"); mark="$mark ✗"; }
-        line+=("$n ${took}s$mark")
-    done
-    for n in "${failed[@]}"; do echo "--- $n" >&2; cat "$dir/$n.log" >&2; done
-    summary=$(printf '%s · ' "${line[@]}"); echo "gate: ${summary% · } -- total ${total}s" >&2
-    [ "$total" -gt $gate_budget ] && echo "gate: ⚠ ${total}s is over the ${gate_budget}s gate budget: find the slow step above" >&2
-    [ "${#failed[@]}" -eq 0 ] || { echo "gate: failed: ${failed[*]}" >&2; exit 1; }
-
 bootstrap:
     uv sync
 
@@ -189,7 +130,7 @@ ui-css:
 [group('gate')]
 test:
     rm -f .coverage .coverage.*
-    COVERAGE_CORE=sysmon python3 -I tools/gate_state.py lock -- uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
+    printf 'tests\t\n' | uv run python -m any_gate test -- env COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
     uv run coverage combine -q
     [ -n "${A2KAY_TEST_SHARD:-}" ] || {{ just_executable() }} coverage-floor
 
@@ -201,14 +142,14 @@ coverage-floor:
 # `just test-fast tests/usecases`, `just test-fast --ignore=tests/usecases`, `just test-fast -n0 <file>`.
 # Iterate here; finish on `just check`.
 test-fast *args:
-    python3 -I tools/gate_state.py lock -- uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} {{ args }}
+    printf 'tests\t\n' | uv run python -m any_gate test -- bash -c 'set -- "${@:1:$#-1}"; exec uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} "$@"' _ {{ args }}
 
 # The long-running tests (`slow`): each says why it takes over 3.5 s. Outside the gate; run it
 # when you touch what they cover. An empty layer (pytest exit 5) is not a failure.
 test-slow:
     #!/usr/bin/env bash
     set -uo pipefail
-    python3 -I tools/gate_state.py lock -- uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow
+    printf 'tests\t\n' | uv run python -m any_gate test -- bash -c 'set -- "${@:1:$#-1}"; exec uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow "$@"' _
     rc=$?
     if [ $rc -eq 5 ]; then echo "test-slow: no test is marked slow"; rc=0; fi
     exit $rc
@@ -326,18 +267,6 @@ fixture-vault src dest=".fixtures/vault" cfg=".fixtures/config":
     @echo "  cd {{ dest }} && A2KAY_CONFIG_HOME={{ absolute_path(cfg) }} uv run python -m a2kay serve"
     @echo "Sidecars build cold from the copied markdown on first serve."
 
-# The commit guard as a gate, not only a hook. Copied verbatim from the shelf: --committed reads
-# HEAD, so an uncommitted local shelf path (co-development) passes. Exit 2 is never a pass.
-[group('gate')]
-guard:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    g=tools/hooks/forbid-local-shelf-source.py
-    [ -f "$g" ] || g="${SHELF_HOME:-../shelf}/tools/hooks/forbid-local-shelf-source.py"
-    [ -f "$g" ] || g="$HOME/Workspaces/shelf/tools/hooks/forbid-local-shelf-source.py"
-    if [ -f "$g" ]; then python3 "$g" --committed
-    else echo "guard: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi
-
 # Typos across code, docstrings, specs and docs. Config (skips + the words we mean on
 # purpose) is `[tool.codespell]`. The compose files go to typos (pinned in mise.toml; config typos.toml), which also
 # reads service, volume and image names.
@@ -355,28 +284,3 @@ spell:
 deps:
     uv lock --check
     uv run deptry src --known-first-party a2kay
-
-# The linter preset, as a gate. Copied verbatim from the shelf: it resolves the shelf
-# clone itself, and fails on any difference from the shared preset not declared, with a
-# reason, in `[tool.shelf-preset]`. Exit 2 (not found) is never a pass.
-[group('gate')]
-preset:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    g=tools/preset_drift.py
-    [ -f "$g" ] || g="${SHELF_HOME:-../shelf}/tools/preset_drift.py"
-    [ -f "$g" ] || g="$HOME/Workspaces/shelf/tools/preset_drift.py"
-    if [ -f "$g" ]; then python3 "$g" --repo .
-    else echo "preset: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi
-
-# The shelf's blueprint, as a gate: re-checks the per-commit checkpoints that
-# docs/blueprint/ reports. Copied verbatim from the shelf. Exit 2 is never a pass.
-[group('gate')]
-blueprint:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    s=packages/blueprint/src
-    [ -d "$s/blueprint" ] || s="${SHELF_HOME:-../shelf}/packages/blueprint/src"
-    [ -d "$s/blueprint" ] || s="$HOME/Workspaces/shelf/packages/blueprint/src"
-    if [ -d "$s/blueprint" ]; then PYTHONPATH="$s" python3 -m blueprint check --repo . --gate
-    else echo "blueprint: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi
