@@ -60,13 +60,18 @@ def _shape(model: type[BaseModel]) -> str:
     return "{" + ", ".join(f'"{name}": …' for name in model.model_fields) + "}"
 
 
+# verb-cli 0.2.0 gives a parameter with no description a type label as its help; for a model it is this.
+_MODEL_LABEL = "JSON object"
+
+
 def describe_model_flags(specs: list[FlagSpec]) -> list[FlagSpec]:
-    """``specs`` where a model-typed flag with no help of its own says it takes a JSON object and which keys
-    (``--sensitive`` is ``{"level": …, "reason": …}``, not ``true``; a2kay-6x01.31)."""
+    """``specs`` where a model-typed flag with no help of its own (none, or verb-cli's generic type label) says it takes
+    a JSON object and which keys (``--sensitive`` is ``{"level": …, "reason": …}``, not ``true``; a2kay-6x01.31)."""
     out: list[FlagSpec] = []
     for spec in specs:
         model = _model_of(spec.base)
-        out.append(replace(spec, help=f"a JSON object {_shape(model)}") if model is not None and spec.help is None else spec)
+        bare = model is not None and spec.help in {None, _MODEL_LABEL}
+        out.append(replace(spec, help=f"a JSON object {_shape(model)}") if bare and model is not None else spec)
     return out
 
 
