@@ -118,4 +118,4 @@ def test_the_help_of_a_model_typed_flag_shows_its_keys() -> None:
 
     helps = {spec.dest: spec.help for spec in describe_model_flags(flags_of(_read_sensitive))}
     assert helps["sensitive"] == 'a JSON object {"level": …, "reason": …}'
-    assert helps["ref"] is None
+    assert helps["ref"] == "text"  # verb-cli's label for a parameter with no description
