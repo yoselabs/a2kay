@@ -10,8 +10,10 @@ One rule for the whole port, the one the MCP app already uses (fastmcp's
 
 - ``Host`` must be loopback, the address the server is bound to (not a wildcard), or a name
   ``A2KAY_ALLOWED_HOSTS`` lists; else 421.
-- ``Origin``, when a browser sends one, must be the request's own origin or loopback to
-  loopback; else 403.
+- ``Origin``, when a browser sends one, must be the request's own origin, loopback to
+  loopback, or ``https://`` plus a name ``A2KAY_ALLOWED_HOSTS`` lists; else 403. The last is the
+  page behind a TLS proxy: the server sees ``http``, the browser's module script sends its page's
+  ``https`` origin, and without it ``/ui/app.js`` is refused (a2kay-dz5q).
 - ``Sec-Fetch-Site: cross-site`` is refused, 403: a page on another site cannot even make the
   call it cannot read the reply of. One exception (a2kay-es7d): a click on a link to an entity's web
   link (``/e/<kind>/<id>``) or to the page (``/``, ``/ui``, ``/ui/``) from another site, such as claude.ai
@@ -43,7 +45,9 @@ class BrowserGuard:
     """ASGI wrapper refusing a request from a page elsewhere; non-HTTP scopes pass through."""
 
     def __init__(self, app: ASGIApp, allowed_hosts: Sequence[str]) -> None:
-        self._hosts = HostOriginGuardMiddleware(app, allowed_hosts=list(allowed_hosts), mode="strict")
+        names = list(allowed_hosts)
+        origins = [f"https://{name}" for name in names]
+        self._hosts = HostOriginGuardMiddleware(app, allowed_hosts=names, allowed_origins=origins, mode="strict")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and _cross_site(scope) and not _link_click(scope):

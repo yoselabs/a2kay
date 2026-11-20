@@ -78,6 +78,22 @@ def test_a_wildcard_bind_answers_loopback_and_the_listed_names_only(host: str, s
     assert _status({"host": host}, bound="0.0.0.0", hosts=("a2kay",)) == status  # the container's bind
 
 
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        # behind a TLS proxy the server sees http, the browser's module script sends its page's https origin (a2kay-dz5q)
+        ({"host": "a2kay.sol.example", "origin": "https://a2kay.sol.example", "sec-fetch-site": "same-origin"}, 200),
+        ({"host": "a2kay.sol.example", "origin": "http://a2kay.sol.example", "sec-fetch-site": "same-origin"}, 200),
+        ({"host": "a2kay.sol.example", "origin": "https://evil.example"}, 403),
+        ({"host": "a2kay.sol.example", "origin": "https://a2kay.sol.example.evil.example"}, 403),
+        ({"host": "a2kay.sol.example", "origin": "https://a2kay.sol.example:8443"}, 403),
+        ({"host": "evil.example", "origin": "https://evil.example"}, 421),  # an unlisted name stays refused
+    ],
+)
+def test_a_listed_names_https_origin_is_its_own_behind_a_tls_proxy(headers: dict[str, str], status: int) -> None:
+    assert _status(headers, bound="0.0.0.0", hosts=("a2kay.sol.example",), method="GET", path="/ui/app.js") == status
+
+
 def test_a_lifespan_passes_through() -> None:
     seen: list[str] = []
 
