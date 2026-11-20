@@ -838,7 +838,10 @@ async function showGraph() {
   let timer = 0;
 
   const show = () => {
-    const g = visible(whole, { kinds: [], edges: [...hiddenEdges] });
+    const cut = visible(whole, { kinds: [], edges: [...hiddenEdges] });
+    // The most linked entities are linked to ones outside the top: here a node with no line to another shown one only floats.
+    const linked = new Set(cut.edges.flatMap((e) => [e.from, e.to]));
+    const g = { ...cut, nodes: cut.nodes.filter((n) => linked.has(n.uri)) };
     live.show(g);
     key.replaceChildren(...edgeKey(whole).map((chip, i) => {
       const type = [...new Set(whole.edges.map((e) => e.type))].sort()[i];

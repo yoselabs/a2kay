@@ -42,3 +42,17 @@ def test_zooming_keeps_the_point_under_the_pointer_still_and_stays_within_limits
     assert out[0]["still"] == [200, 100]
     assert out[0]["far"] <= 8
     assert out[0]["near"] >= 0.1
+
+
+def test_a_trackpad_pinch_zooms_faster_per_unit_than_a_wheel_and_both_zoom_in_when_scrolled_up() -> None:
+    cases = [
+        {"deltaY": -4, "ctrlKey": True, "deltaMode": 0},  # a pinch out: small steps
+        {"deltaY": -4, "ctrlKey": False, "deltaMode": 0},  # the same step from a wheel
+        {"deltaY": 4, "ctrlKey": True, "deltaMode": 0},
+        {"deltaY": -3, "ctrlKey": False, "deltaMode": 1},  # a wheel counting lines
+    ]
+    pinch_out, wheel_out, pinch_in, lines = js_map("interact.js", "m.wheelZoom(x)", cases)
+    assert pinch_out > wheel_out > 1  # scrolling up (negative) zooms in
+    assert pinch_in < 1
+    assert pinch_out > 1.05  # a few pinch events make a visible step
+    assert lines > 1

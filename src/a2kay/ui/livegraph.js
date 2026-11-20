@@ -198,7 +198,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
   function drawGroups(dark, px, at, hot) {
     const names = [];
     const taken = []; // the names already set, so no two group names print over each other
-    for (const group of found.groups) {
+    for (const [rank, group] of found.groups.entries()) {
       const ring = [];
       for (const uri of group.uris) {
         const p = at[uri];
@@ -226,7 +226,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       const nameWidth = hubNode ? shortTitle(hubNode.title).length * 8 * px : 0;
       const spot = { x: cx - nameWidth / 2, y: cy - 10 * px, w: nameWidth, h: 20 * px };
       const clear = !taken.some((o) => spot.x < o.x + o.w && o.x < spot.x + spot.w && spot.y < o.y + o.h && o.y < spot.y + spot.h);
-      if (cam.k < 2.2 && clear && hubNode) {
+      if (cam.k < 2.2 && clear && hubNode && rank < 8) { // only the biggest groups are named; the rest are shade
         taken.push(spot);
         names.push({ spot, text: shortTitle(hubNode.title), x: cx, y: cy, color: `hsl(${hue} 60% ${dark ? 74 : 32}%)`, dim });
       }

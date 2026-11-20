@@ -132,7 +132,7 @@ export function graphPointer(canvas, { camera, find, describe, hover, move, rele
   canvas.addEventListener("pointerleave", () => { if (!held && !panning) { over = null; hover(null); hideTip(); } });
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
-    Object.assign(camera, zoomAt(camera, cssPoint(canvas, event), Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0016))));
+    Object.assign(camera, zoomAt(camera, cssPoint(canvas, event), wheelZoom(event)));
     changed();
   }, { passive: false });
   canvas.addEventListener("dblclick", (event) => { if (!find(...world(event))) reset(); });
@@ -152,6 +152,16 @@ export function zoomAt(cam, at, factor) {
   const k = Math.min(ZOOM.max, Math.max(ZOOM.min, cam.k * factor));
   const [wx, wy] = toWorld(cam, at);
   return { k, x: at[0] - wx * k, y: at[1] - wy * k };
+}
+
+/**
+ * How much one wheel event zooms. A trackpad pinch arrives as a wheel event with `ctrlKey` set and tiny steps (a few units
+ * each), so it needs about eight times the gain of a mouse wheel's notches to feel the same; a line-mode wheel (Firefox)
+ * counts lines, not pixels.
+ */
+export function wheelZoom(event) {
+  const gain = event.ctrlKey ? 0.015 : event.deltaMode === 1 ? 0.06 : 0.0022;
+  return Math.exp(-event.deltaY * gain);
 }
 
 /** A pointer's place on a canvas in CSS pixels (the layout's own), whatever the backing store's density. */
