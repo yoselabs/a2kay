@@ -125,7 +125,7 @@ requires-dist = [
     { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.3.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.10.0" },
-    { name = "dir-trust", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=dir-trust-v0.1.0" },
+    { name = "dir-trust", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=dir-trust-v0.1.1" },
     { name = "due-schedule", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=due-schedule-v0.1.0" },
     { name = "event-bus", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=event-bus-v0.1.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
@@ -859,8 +859,8 @@ wheels = [
 
 [[package]]
 name = "dir-trust"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=dir-trust-v0.1.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
+version = "0.1.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=dir-trust-v0.1.1#0149600e39ec9a35bd2f1c3694f8eea3383bb312" }
 dependencies = [
     { name = "ruamel-yaml" },
 ]
