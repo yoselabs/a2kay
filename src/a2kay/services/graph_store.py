@@ -234,11 +234,13 @@ REFERENCES = "references"
 
 @dataclass(frozen=True)
 class OverviewNode:
-    """One file entity in the overview: its uri, a title to draw, and how many links it has in the whole vault."""
+    """One file entity in the overview: its uri, a title to draw, how many links it has in the whole vault, and the day it
+    happened (its own time, "2026-07-03"; ``None`` when it has none)."""
 
     uri: str
     title: str
     degree: int
+    when: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1124,14 +1126,14 @@ class GraphStore:
                 FROM (SELECT a AS u FROM link WHERE a <> b UNION ALL SELECT b FROM link WHERE a <> b)
                 GROUP BY u
             )
-            SELECT n.uri, COALESCE(NULLIF(n.title, ''), n.id), deg.d
+            SELECT n.uri, COALESCE(NULLIF(n.title, ''), n.id), deg.d, substr(n.when_lo, 1, 10)
             FROM deg JOIN node n ON n.uri = deg.u
             WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ? AND deg.d >= ?{narrow}
             ORDER BY deg.d DESC, n.uri LIMIT ?
             """,  # noqa: S608 — constant fragments; every value binds
             [*args, limit + 1],
         )
-        nodes = [OverviewNode(str(u), str(t), int(d)) for u, t, d in rows[:limit]]
+        nodes = [OverviewNode(str(u), str(t), int(d), str(w) if w else None) for u, t, d, w in rows[:limit]]
         edges = self._all(
             f"{links} SELECT a, b, kind FROM link WHERE a <> b AND a IN {_JSON_LIST} AND b IN {_JSON_LIST}",  # noqa: S608
             [visibility.ceiling, visibility.ceiling, _json(n.uri for n in nodes), _json(n.uri for n in nodes)],

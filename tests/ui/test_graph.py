@@ -281,3 +281,75 @@ def test_a_name_is_skipped_when_it_would_cover_a_reserved_place() -> None:
     held = _js("m.labelled(m.graph(x.walk, 'note/0'), x.args[0], 6, undefined, 1, [{x: 90, y: 90, w: 200, h: 30}])", two, pos)
     assert free[0] == "kay://entity/note/0"
     assert "kay://entity/note/0" not in held
+
+
+def _dated(*pairs: tuple[str, str | None]) -> dict[str, Any]:
+    """A walk of notes n0, n1... in a chain, each with a day (or none), and the dates by uri."""
+    uri = lambda i: f"kay://entity/note/n{i}"  # noqa: E731
+    walk = {
+        "nodes": [uri(i) for i in range(len(pairs))],
+        "titles": {},
+        "truncated": False,
+        "edges": [{"source_uri": uri(i + 1), "target_uri": uri(i), "edge_type": "mention"} for i in range(len(pairs) - 1)],
+    }
+    dates = {uri(i): day for i, (_, day) in enumerate(pairs) if day}
+    return {"walk": walk, "dates": dates}
+
+
+def _ev(expression: str, case: dict[str, Any]) -> Any:
+    g = _js("m.graph(x.walk, null)", case["walk"])
+    return js_map("evolve.js", expression, [{"g": g, "dates": case["dates"]}])[0]
+
+
+def test_the_months_to_step_through_run_from_the_first_day_to_the_last_with_quiet_months_kept() -> None:
+    out = js_map("evolve.js", "m.monthsOf(x)", [{"a": "2025-11-20", "b": "2026-02-03"}, {}])
+    assert out == [["2025-11", "2025-12", "2026-01", "2026-02"], []]
+
+
+def test_a_long_history_is_thinned_to_a_few_steps_that_keep_the_first_and_the_last_month() -> None:
+    months = [f"{2000 + i // 12}-{i % 12 + 1:02d}" for i in range(240)]
+    out = js_map("evolve.js", "m.thin(x, 48)", [months])[0]
+    assert len(out) <= 48
+    assert out[0] == months[0]
+    assert out[-1] == months[-1]
+    assert out == sorted(out)
+
+
+def test_the_graph_at_a_month_holds_only_what_was_dated_by_then_and_the_lines_between_those() -> None:
+    case = _dated(("a", "2026-01-10"), ("b", "2026-02-05"), ("c", "2026-03-30"), ("d", None))
+    jan = _ev("m.asOf(x.g, x.dates, '2026-01')", case)
+    assert [n["uri"] for n in jan["nodes"]] == ["kay://entity/note/n0"]
+    assert jan["edges"] == []
+    mar = _ev("m.asOf(x.g, x.dates, '2026-03')", case)
+    assert [n["uri"] for n in mar["nodes"]] == [f"kay://entity/note/n{i}" for i in range(3)]  # the undated one waits for today
+    assert len(mar["edges"]) == 2
+    today = _ev("m.asOf(x.g, x.dates, null)", case)
+    assert len(today["nodes"]) == 4
+
+
+def test_a_node_keeps_its_size_while_the_vault_grows() -> None:
+    case = _dated(("a", "2026-01-10"), ("b", "2026-02-05"), ("c", "2026-03-30"))
+    radii = _ev("['2026-02', '2026-03', null].map((mo) => m.asOf(x.g, x.dates, mo).nodes.find((n) => n.uri.endsWith('n1')).radius)", case)
+    assert len(set(radii)) == 1
+
+
+def test_a_month_has_a_name_and_today_is_called_today() -> None:
+    assert js_map("evolve.js", "[m.monthName('2026-07'), m.monthName(null)]", [0])[0] == ["July 2026", "Today"]
+
+
+def test_a_node_that_appears_later_starts_at_its_anchor_and_the_ones_already_there_hardly_move() -> None:
+    expr = (
+        "(() => { const whole = x.g; const rest = m.restLayout(whole, x.args[0]);"
+        " const head = whole.nodes.slice(0, 4); const has = (uri) => head.some((n) => n.uri === uri);"
+        " const first = { ...whole, nodes: head, edges: whole.edges.filter((e) => has(e.from)"
+        " && has(e.to)) };"
+        " const pos = {}; const s = m.simulate(first, pos, x.args[0], () => {}, { anchors: rest }); s.step(120);"
+        " const before = { ...pos }; s.replace(whole, 0.15); const born = { ...pos }; s.step(40);"
+        " const gap = (n) => Math.hypot(pos[n.uri][0] - before[n.uri][0], pos[n.uri][1] - before[n.uri][1]);"
+        " const moved = Math.max(...first.nodes.map(gap));"
+        " const late = whole.nodes[5].uri; s.stop();"
+        " return { moved, away: Math.hypot(born[late][0] - rest[late][0], born[late][1] - rest[late][1]) }; })()"
+    )
+    out = _sim(expr, _two_clusters(), _SIZE)
+    assert out["moved"] < 25  # a reveal does not rearrange what is already drawn
+    assert out["away"] < 8  # the new node begins on its own place

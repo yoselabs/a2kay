@@ -118,8 +118,8 @@ export function pick(g, positions, x, y) {
   return best;
 }
 
-/** A title cut to what fits beside a node, ending in an ellipsis when cut. */
-export const shortTitle = (title) => (title.length > 22 ? `${title.slice(0, 21).trimEnd()}…` : title);
+/** A title cut to what fits beside a node (`max` letters), ending in an ellipsis when cut. */
+export const shortTitle = (title, max = 22) => (title.length > max ? `${title.slice(0, max - 1).trimEnd()}…` : title);
 
 /** The uris whose names are drawn: the centre first, then the most linked, at most `limit`, and a name is skipped when it
  * would land on one already placed or on another node's circle (a name is about 6 px a letter and 12 px tall, set beside its

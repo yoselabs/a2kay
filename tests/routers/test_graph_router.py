@@ -380,6 +380,7 @@ def test_overview_answers_a_walk_shaped_graph_of_the_most_linked_entities_and_is
         ("kay://entity/project/138", "kay://entity/project/136"),
     }
     assert seen.truncated is False
+    assert set(seen.dates) <= set(seen.nodes)  # a day for each entity that has one, so a page can reveal them in time order
     capped = run(graph.overview(min_degree=1, limit=1))
     assert capped.nodes == ["kay://entity/project/136"] and capped.truncated is True
     assert run(graph.overview(kinds=["person"], min_degree=1)).nodes == []
