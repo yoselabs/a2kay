@@ -771,6 +771,70 @@ Feature: Check vault health
     And the owner runs "a2kay doctor"
     Then the output field "summary.gap_conflict" is ""
 
+  @spec:gap-check @bug:a2kay-wkex
+  Scenario: Doctor lists a claim that contradicts a live decision, and what rests on a retired assessment
+    Given the owner puts the file "Assessments/1-berth-fits.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: Berth 4 needs no dredging
+      status: supported
+      source_lost: fixture
+      contradicts: [decision/1]
+      ---
+      ## Assessment
+      It needs none.
+      """
+    And the owner puts the file "Projects/8/README.md" in the vault containing:
+      """
+      ---
+      title: Dock repair
+      type: project
+      id: "8"
+      ---
+      Fix the pier.
+      """
+    And the owner puts the file "Projects/8/decisions/0001-dredge-berth-4.md" in the vault containing:
+      """
+      ---
+      type: decision
+      title: Dredge berth 4
+      status: accepted
+      decided_by: person/robin
+      source_lost: fixture
+      ---
+      ## Decision
+      Dredge.
+      """
+    And the owner puts the file "Assessments/2-old-claim.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: Berth 4 is too short
+      status: retired
+      source_lost: fixture
+      ---
+      ## Assessment
+      Taken back.
+      """
+    And the owner puts the file "Assessments/3-rests-on-old.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      title: Berth 4 needs a longer crane
+      status: open
+      source_lost: fixture
+      depends_on: [assessment/2]
+      ---
+      ## Assessment
+      Rests on the old one.
+      """
+    When the owner runs "a2kay doctor"
+    Then the output field "summary.gap_conflict" is "1"
+    And the output field "summary.gap_cites_done" is "1"
+    And the output contains "assessment/3: depends_on assessment/2 is retired"
+    And the exit code is "0"
+
   @bug:a2kay-ba8o.35
   Scenario: The doctor counts each call tagged with a project its title, transcript and people never name
     Given the owner puts the file "Conversations/2026/10/2026-10-09_09-00-00Z.md" in the vault containing:

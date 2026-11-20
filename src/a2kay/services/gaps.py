@@ -6,7 +6,10 @@ Three questions the files answer without judging any text:
   ``excerpts`` naming where in a record it stands, an assessment at ``supported`` with no ``evidence``.
 - ``gap_stale_evidence`` — a record a statement cites changed after the statement was last written, so what it
   rested on may no longer be what it says.
-- ``gap_conflict`` — two assessments that are both live, one naming the other in ``contradicts``.
+- ``gap_conflict`` — an assessment and a claim it names in ``contradicts`` (an assessment, a decision, an observation),
+  both live.
+- ``gap_cites_done`` — a statement rests (``evidence``, ``depends_on``) on an assessment that is retired or refuted: the
+  citer is left standing on a claim its owner took back (a2kay-wkex).
 
 The doctor runs them over the files it walked and counts them as work-down rows (``info``): each is a place to
 look, never proof of a fault, and no write is refused for one. Which statuses are live is read from the kind's
@@ -31,6 +34,8 @@ if TYPE_CHECKING:
 _STRONG = frozenset({"documented", "measured"})
 #: The fields a statement cites its records in.
 _CITING = ("evidence", "counter_evidence", "derived_from")
+#: The fields a statement rests on: what it cites for, not against.
+_RESTS_ON = ("evidence", "depends_on")
 
 
 def _live(entity: Entity, schema: EntityType | None) -> bool:
@@ -64,8 +69,25 @@ def _stale(entity: Entity, by_ref: Mapping[str, Entity]) -> list[str]:
     return out
 
 
+def _done(entity: Entity, schema: EntityType | None) -> bool:
+    """Whether ``entity``'s status is in its kind's ``done`` class (retired, refuted, superseded...)."""
+    status = next((f for f in schema.fields if f.name == "status"), None) if schema is not None else None
+    done = (status.classes or {}).get("done", ()) if status is not None else ()
+    return entity.fields.get("status") in done
+
+
+def _cites_done(entity: Entity, schemas: Mapping[str, EntityType], by_ref: Mapping[str, Entity]) -> list[str]:
+    out: list[str] = []
+    for name in _RESTS_ON:
+        for anchor in sorted(link_anchors(entity.fields.get(name))):
+            cited = by_ref.get(anchor)
+            if cited is not None and cited.type == "assessment" and _done(cited, schemas.get(cited.type)):
+                out.append(f"{short_ref(entity)}: {name} {anchor} is {cited.fields.get('status')}: repoint it or say why it still stands")
+    return out
+
+
 def _conflicts(entities: Sequence[Entity], schemas: Mapping[str, EntityType], by_ref: Mapping[str, Entity]) -> list[ContentFinding]:
-    """One ``gap_conflict`` per pair of live assessments where either names the other in ``contradicts``."""
+    """One ``gap_conflict`` per pair, live on both sides, where the assessment names the other claim in ``contradicts``."""
     out: list[ContentFinding] = []
     seen: set[frozenset[str]] = set()
     for entity in sorted(entities, key=short_ref):
@@ -90,6 +112,7 @@ def gap_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) 
         if (why := unsupported(entity)) is not None:
             out.append(ContentFinding("gap_unsupported", entity.type, f"{short_ref(entity)}: {why}"))
         out.extend(ContentFinding("gap_stale_evidence", entity.type, reason) for reason in _stale(entity, by_ref))
+        out.extend(ContentFinding("gap_cites_done", entity.type, reason) for reason in _cites_done(entity, schemas, by_ref))
     out.extend(_conflicts(entities, schemas, by_ref))
     return out
 

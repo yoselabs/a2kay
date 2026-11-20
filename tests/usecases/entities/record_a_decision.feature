@@ -85,6 +85,49 @@ Feature: Record a decision and link it to what it chose
       {"fields": {"status": "superseded", "superseded_by": {"ref": "decision/2", "title": "Adopt buoys"}}}
       """
 
+  @bug:a2kay-jvwe
+  Scenario: A decision retires an observation, and an assessment rests on a decision or challenges one, but evidence stays a record
+    Given a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7", "fields": {"decided_by": "person/robin"}}
+      """
+    And an observation "Gauges drift" with:
+      """
+      {"id": "5", "parent": "project/7", "fields": {"date": "2026-10-01", "source_lost": "fixture"}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "observation/5", "fields": {"status": "superseded", "superseded_by": "decision/1"}}
+      """
+    Then the entity "observation/5" matches:
+      """
+      {"fields": {"status": "superseded", "superseded_by": {"ref": "decision/1", "title": "Adopt buoys"}}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "add": {"depends_on": ["decision/1"], "contradicts": ["decision/1", "observation/5"]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"backlinks_of": "decision/1", "edge": "contradicts"}
+      """
+    Then the results are "assessment/31"
+    When the agent calls "find" with:
+      """
+      {"backlinks_of": "observation/5", "edge": "contradicts"}
+      """
+    Then the results are "assessment/31"
+    When the agent calls "find" with:
+      """
+      {"backlinks_of": "decision/1", "edge": "depends_on"}
+      """
+    Then the results are "assessment/31"
+    When the agent calls "update" with:
+      """
+      {"ref": "assessment/31", "add": {"evidence": ["decision/1"]}}
+      """
+    Then the call is refused with "link_target_kind"
+
   Scenario: Superseded without the decision that replaced it is refused
     Given a decision "Adopt tide gauges" with:
       """
@@ -684,6 +727,7 @@ Feature: Record a decision and link it to what it chose
     And the refusal field "message" contains "H:MM:SS"
     And the refusal field "message" contains "#n"
     And the refusal field "message" contains "p.n"
+    And the refusal field "message" contains "Ln-m"
     When the agent calls "create" with:
       """
       {"type": "<kind>", "title": "Judge it again", "parent": "project/7", "fields": {<own>, "derived_from": ["source/tide-log"], "excerpts": [{"record": "source/tide-log", "at": "<good>"}]}, "body": "Notes.\n"}
@@ -697,6 +741,7 @@ Feature: Record a decision and link it to what it chose
       | question    | "kind": "blocking"           | #          | #12     |
       | assessment  | "status": "open"              | p.x        | p.3     |
       | option      | "status": "proposed"         | 12         | p.14    |
+      | observation | "date": "2026-10-09"         | lines 2-3  | L246-263 |
 
   Scenario: Excerpts are changed by an update and a bad one is refused there too
     Given a source "Tide log" with:

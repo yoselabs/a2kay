@@ -2,7 +2,7 @@ name: person
 group: people
 id: {type: slug}
 file_pattern: People/{slug}/README.md
-when_to_use: A person you collaborate with.
+when_to_use: "A person you work with, or a public figure you cite (a source's author, a name in research)."
 guidance: >-
   Notes about the person go in the body. Supporting files (preferences, opinions) go in this person's folder and move with it.
 shape: container

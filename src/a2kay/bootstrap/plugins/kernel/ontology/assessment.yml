@@ -7,11 +7,13 @@ when_to_use: "Could be wrong: a hypothesis, finding or need. Not a dated observa
 guidance: >-
   Body sections: Assessment (one sentence), Reasoning, Falsifier (what would prove it
   wrong), Cheapest test, If true then, Trail (dated lines, append-only). Point
-  `evidence` and `counter_evidence` at observations, sources, conversations or docs.
+  `evidence` and `counter_evidence` at observations, sources, conversations or docs; a decision is a premise (`depends_on`) or
+  a claim to challenge (`contradicts`), never evidence. `date` is when it was last weighed.
   A search that found nothing is a tool-run source cited in `counter_evidence`, never `evidence`.
   A claim resting only on its own vendor's sources is not `supported`. The title states the
   assessment and its scope in one sentence. From a paper, write only the assessments we reason with, each pointing at the paper's one source.
 shape: leaf
+time: date
 body: expected
 parents: [project, research]
 fields:
@@ -33,11 +35,19 @@ fields:
   - name: rejected_evidence
     type: set[link[observation|source|conversation|doc]]
     required: false
+  # A premise it rests on: another assessment, or a decision taken as given (never evidence: see `evidence`).
   - name: depends_on
-    type: set[link[assessment]]
+    type: set[link[assessment|decision]]
     required: false
+  # What it challenges, kept on the newer claim so the older entity stays as written; the challenged claim's
+  # `find(backlinks_of=…, edge=contradicts)` is its contested-by list.
   - name: contradicts
-    type: set[link[assessment]]
+    type: set[link[assessment|decision|observation]]
+    required: false
+  # When the claim was last weighed against the evidence (an import's `created` is not that). It places the claim in time:
+  # `find` filters and orders on it through `when`.
+  - name: date
+    type: datetime
     required: false
   - name: expires
     type: datetime
@@ -69,4 +79,4 @@ anchors: [evidence, derived_from, source_lost]
 conditions:
   - when: {status: refuted}
     require: [counter_evidence]
-summary: [status]
+summary: [date, status]

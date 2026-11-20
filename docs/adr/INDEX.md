@@ -70,6 +70,7 @@ the file holds the reasons, the rejected options and the history.
 - [0087](0087-a-split-cuts-the-recording-into-conversations.md) **A split cuts one recording into one conversation per call**: The owner verb `entity split` (not MCP) cuts a transcript at cut points into the original (first part) and new conversations; audio stays whole on part one; a record keeps the original file hash.
 - [0088](0088-a-vault-copy-of-any-version-a2kay-shipped-of-a-kind-is-replaced.md) **A vault copy that is any version a2kay shipped of a kind file is replaced; an edited one is asked about**: migrate replaces a vault kind-file copy that equals any shipped version (shipped_kinds.json) and asks about an edited one that lacks a declaration; vault format 13.
 - [0091](0091-a-skill-is-a-kind-written-over-mcp-and-read-with-find-and-read.md) **A skill is a kind, written over MCP and read with find and read**: A skill is a kernel kind (name = id, description to 1024 characters, status starting draft) loaded with find and read, never the client's Skill tool; its files are ordinary attachments, never run.
+- [0092](0092-a-claim-challenges-across-kinds-and-never-retires-an-owners-decision.md) **A claim challenges across kinds and never retires an owner's decision**: An assessment may challenge a decision or observation and rest on a decision; only a decision supersedes an observation; no claim retires a decision or doc, and a decision is never evidence.
 
 ## process
 

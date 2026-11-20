@@ -471,6 +471,24 @@ Feature: Find, then read
     When the agent finds "decide"
     Then the first result is "project/11"
 
+  @bug:a2kay-5jyh
+  Scenario: A wide find with @live runs and names the kinds the class matches nothing of
+    Given a project "Pier plan" with id "11" and body:
+      """
+      ## Plan
+      Pier work.
+      """
+    When the agent calls "find" with:
+      """
+      {"type": ["decision", "project"], "where": {"status": "@live"}}
+      """
+    Then the result field "undeclared.status" is "project"
+    When the agent calls "find" with:
+      """
+      {"where": {"status": "@live"}}
+      """
+    Then the result field "undeclared.status" contains "project"
+
   @bug:a2kay-6x01.32
   Scenario: A filter that would silently match nothing is refused with the fix
     When the agent calls "find" with:
@@ -482,7 +500,7 @@ Feature: Find, then read
     And the refusal field "message" contains "no lifecycle classes"
     When the agent calls "find" with:
       """
-      {"where": {"status": "@live"}}
+      {"type": ["project", "list_item"], "where": {"status": "@live"}}
       """
     Then the call is refused with "invalid_filter"
     And the refusal field "message" contains "no lifecycle classes"
