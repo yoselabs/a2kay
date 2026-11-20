@@ -79,4 +79,4 @@ anchors: [evidence, derived_from, source_lost]
 conditions:
   - when: {status: refuted}
     require: [counter_evidence]
-summary: [status]
+summary: [date, status]
