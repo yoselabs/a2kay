@@ -1,5 +1,5 @@
 # The a2kay stack as the homelab deploys it (homelab docs/runbooks/onboard-app-repo.md, ADR 0066).
-# Published by .github/workflows/image.yml under the image's own tag, so the compose and the image
+# Published under the image's own tag, so the compose and the image
 # come from one commit. No build:, no ports, no bind mounts: the homelab's overlay adds what
 # describes its fleet (networks, the gateway), never this file.
 # The project's name, so its volumes are a2kay_<key> however the deploy names its folder.
