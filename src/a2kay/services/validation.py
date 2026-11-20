@@ -170,6 +170,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "gap_unsupported": "info",
     "gap_stale_evidence": "info",
     "gap_conflict": "info",
+    "gap_cites_done": "info",
     # A call or meeting without the chat it was in (ADR 0065): a thread is optional for it, so the old ones are a counted
     # work-down list, as is a thread written `unknown` (ADR 0072). A chat or an email without one is `required_field`.
     "thread_missing": "info",

@@ -204,11 +204,25 @@ class QueryShape:
         plain = self._plain.get(name)
         if not value.startswith(CLASS_PREFIX) or not plain or (name, cls) not in self._classes:
             return None
+        if self.class_skipped(name, value):
+            return None
         has = ", ".join(sorted(self._classes[(name, cls)]))
         return (
             f"{value} is a lifecycle class, but {name} of {', '.join(sorted(plain))} is free text and declares no lifecycle classes, "
             f"so it would match nothing; filter on its values, or use {value} on {has}"
         )
+
+    def class_skipped(self, name: str, value: str) -> list[str]:
+        """The kinds in scope whose ``name`` is plain text, when some other kind in scope declares the class
+        ``value`` (``@live``) on it: the class matches nothing of them, so a wide find runs and says so
+        (a2kay-5jyh). Empty when no kind in scope declares the class: then it is :meth:`class_missing`'s refusal."""
+        cls = value.removeprefix(CLASS_PREFIX)
+        plain = self._plain.get(name)
+        if not value.startswith(CLASS_PREFIX) or not plain or (name, cls) not in self._classes:
+            return []
+        if not any(kind in self._declared for kind in self._classes[(name, cls)]):
+            return []
+        return sorted(plain)
 
     def time_hint(self, name: str) -> str | None:
         """For a time-like name no kind declares (``date``), the field that holds the time of the kinds in scope."""
@@ -369,6 +383,17 @@ def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Pr
     return predicates
 
 
+def class_skipped_fields(shape: QueryShape, where: Mapping[str, Any] | None) -> dict[str, list[str]]:
+    """Per field ``where`` gives a lifecycle class, the kinds in scope the class matches nothing of."""
+    entries, _ = _entries(where or {})
+    out: dict[str, list[str]] = {}
+    for name, _op, raw in entries:
+        value = _as_text(raw) if raw is not None else None
+        if value is not None and (kinds := shape.class_skipped(name, value)):
+            out[name] = kinds
+    return out
+
+
 def filtered_fields(where: Mapping[str, Any] | None) -> list[str]:
     """The fields ``where`` needs an entity to hold, in order: every one it names but those
     it asks to be missing (``{"due": null}``), which an entity of a kind without them matches."""
@@ -502,6 +527,7 @@ __all__ = [
     "ROUTE_VERBS",
     "QueryShape",
     "aspect_predicate",
+    "class_skipped_fields",
     "compile_order",
     "compile_where",
     "echo_where",

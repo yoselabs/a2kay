@@ -39,9 +39,9 @@ RESTED_ON = ("evidence", "counter_evidence")
 #: The escape field a judgement gives one reason in when it cites a record and quotes none of it (ADR 0072).
 NO_EXCERPT = "no_excerpt"
 
-#: A recording position (``1:02:33``, ``4:07``), a message (``#12``) or a page (``p.3``).
-_AT = re.compile(r"^(?:\d+:[0-5]\d:[0-5]\d|\d{1,3}:[0-5]\d|#\d+|p\.\d+)$")
-AT_FORMS = "H:MM:SS or M:SS (a recording), #n (a message) or p.n (a page)"
+#: A recording position (``1:02:33``, ``4:07``), a message (``#12``), a page (``p.3``) or text lines (``L246``, ``L246-263``).
+_AT = re.compile(r"^(?:\d+:[0-5]\d:[0-5]\d|\d{1,3}:[0-5]\d|#\d+|p\.\d+|L\d+(?:-\d+)?)$")
+AT_FORMS = "H:MM:SS or M:SS (a recording), #n (a message), p.n (a page) or Ln / Ln-m (text lines)"
 
 
 @dataclass(frozen=True)

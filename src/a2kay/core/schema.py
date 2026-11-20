@@ -122,6 +122,8 @@ CheckName = Literal[
     "gap_unsupported",
     "gap_stale_evidence",
     "gap_conflict",
+    # A statement rests on an assessment that is retired or refuted (a2kay-wkex). Info.
+    "gap_cites_done",
     # A field a kind recommends while a condition holds is not there (ADR 0065): advice.
     "thread_missing",
     # The reason the format 7 migration stamped on a judgement that predates provenance fields (ADR 0065): its own count. Info.

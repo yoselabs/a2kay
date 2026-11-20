@@ -5,9 +5,9 @@ Two hints, both warnings on the create result, both said only when they have som
 * **interview** — the entity is thin: a title and at most a line of body. One constant line, so a batch of them
   says it once (the batch hoists a warning every written item carries). It names angles, not questions: the agent
   turns them into what suits the kind.
-* **related** — conversations whose ``participants`` hold the name (or an alias), and texts that mention it, listed
-  by ref and capped. The server finds them deterministically; the agent, with whatever model it chooses, links.
-  The text search needs a built index and is skipped on a cold one, as the near-match search is.
+* **related** — conversations whose ``participants`` hold the name (or an alias), and entities of the same kind titled
+  with it (a twin), listed by ref and capped. A body that only mentions the name is not listed (a2kay-afny).
+  The server finds them deterministically; the agent, with whatever model it chooses, links.
 
 The server calls no model and never refuses on this (ADR 0055): a hint is advice. A single create reads after its
 write scope has closed; a batch runs its items inside one scope, so its hints are read under the lock. Measured
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads
-    from a2kay.services.retrieval import Retrieval
 
 #: The kinds whose creation is the moment: the people, companies and projects the owner talks about.
 KINDS = frozenset({"person", "org", "project"})
@@ -52,7 +51,6 @@ def new_entity_warnings(
     sent: Mapping[str, Any],
     sent_body: str | None,
     graph: GraphReads,
-    retrieval: Retrieval | None,
     *,
     visibility: Visibility,
 ) -> list[str]:
@@ -62,7 +60,7 @@ def new_entity_warnings(
     if entity.type not in KINDS:
         return []
     out = [INTERVIEW] if _bare(sent, sent_body) else []
-    related = _related(entity, graph, retrieval, visibility=visibility)
+    related = _related(entity, graph, visibility=visibility)
     return [*out, *related]
 
 
@@ -77,7 +75,7 @@ def _names(entity: Entity) -> list[str]:
     return sorted({v.strip() for v in values if isinstance(v, str) and v.strip()})
 
 
-def _related(entity: Entity, graph: GraphReads, retrieval: Retrieval | None, *, visibility: Visibility) -> list[str]:
+def _related(entity: Entity, graph: GraphReads, *, visibility: Visibility) -> list[str]:
     names = _names(entity)
     if not names:
         return []
@@ -86,23 +84,18 @@ def _related(entity: Entity, graph: GraphReads, retrieval: Retrieval | None, *, 
     for name in names:
         talked |= graph.match_uris(type_=_CONVERSATION, predicates=[Predicate(_PARTICIPANTS, "=", "text", name)], visibility=visibility)
     talked.discard(mine)
-    texts: dict[str, None] = {}
-    if retrieval is not None and retrieval.text_ready():
-        for name in names:
-            found = retrieval.search(name, CAP * 3, mode="lex", visibility=visibility).hits
-            for hit in found:
-                if hit.node_uri is not None and hit.node_uri != mine and hit.node_uri not in talked:
-                    texts[hit.node_uri] = None
-    anchors = {n.uri: n.anchor for n in graph.nodes_at_uris(sorted({*talked, *texts}), visibility=visibility)}
-    spoken = [anchors[u] for u in sorted(talked) if u in anchors]
-    written = [anchors[u] for u in texts if u in anchors]
+    # A twin: an entity of the same kind that answers to one of the names (title or alias). A body that merely
+    # mentions a public figure is not listed (a2kay-afny).
+    twins = {n.uri: n for name in names for n in graph.nodes_named(name, visibility=visibility) if n.type == entity.type and n.uri != mine}
+    spoken = [n.anchor for n in graph.nodes_at_uris(sorted(talked), visibility=visibility)]
+    written = [twins[u].anchor for u in sorted(twins)]
     if not spoken and not written:
         return []
-    return [_line(names[0], spoken, written)]
+    return [_line(names[0], sorted(spoken), written)]
 
 
 def _line(name: str, spoken: list[str], written: list[str]) -> str:
-    parts = [part for part in (_group("conversations", spoken), _group("texts", written)) if part]
+    parts = [part for part in (_group("conversations", spoken), _group("same name", written)) if part]
     return (
         f"possibly related to {name!r}: {'; '.join(parts)}. Link the clear ones (a cheap subagent can judge the unclear); "
         "two people with one name are the owner's call, link neither"

@@ -58,6 +58,7 @@ from a2kay.services.query_filter import (
     FILTER_COLUMNS,
     QueryShape,
     aspect_predicate,
+    class_skipped_fields,
     compile_order,
     compile_where,
     echo_where,
@@ -402,6 +403,8 @@ class Retrieval:
         entities ``unfiltered`` (the query without its ``where``) admits: the kinds the filter
         left out whole, which an empty or short page would otherwise not say."""
         lacking = {name: kinds for name in filtered_fields(where) if (kinds := shape.lacking(name))}
+        for name, kinds in class_skipped_fields(shape, where).items():
+            lacking[name] = sorted({*lacking.get(name, []), *kinds})
         if not lacking:
             return {}
         held = {

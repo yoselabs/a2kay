@@ -79,7 +79,7 @@ fields:
     classes: {live: [live], done: [superseded, withdrawn]}
     default: live
   - name: superseded_by
-    type: link[observation]
+    type: link[observation|decision]
     required: false
   - name: stage
     type: link[stage]

@@ -191,6 +191,27 @@ Feature: List what is live, new or due
       """
     Then the results are "assessment/10"
 
+  @spec:time-and-order
+  Scenario: An assessment is placed in time by its own date, not by when it was written
+    Given an assessment "Tide tables lag a week" with:
+      """
+      {"id": "2", "fields": {"date": "2025-02-01"}}
+      """
+    And an assessment "Cranes are rated too low" with:
+      """
+      {"id": "10", "fields": {"date": "2026-10-15"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "assessment", "where": {"date>=": "2026-01"}}
+      """
+    Then the results are "assessment/10"
+    When the agent calls "find" with:
+      """
+      {"type": "assessment", "order": "-when"}
+      """
+    Then the results are "assessment/10, assessment/2"
+
   @bug:a2kay-p0h0.97
   Scenario: A negative limit is refused
     When the agent calls "find" with:

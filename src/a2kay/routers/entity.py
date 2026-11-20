@@ -449,7 +449,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 *self._same_body(entity, visibility),
                 *near.notes,
                 *twin_warnings(entity, self._graph, visibility=visibility),
-                *new_entity_warnings(entity, args.fields, body, self._graph, self._retrieval, visibility=visibility),
+                *new_entity_warnings(entity, args.fields, body, self._graph, visibility=visibility),
             ],
             unresolved_mentions=mentions_left,
             candidates=near.full or None if candidates else None,

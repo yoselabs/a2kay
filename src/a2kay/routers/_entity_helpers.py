@@ -81,10 +81,17 @@ def _name_a_cut_token(exc: VersionConflictError) -> None:
     current = exc.details.get("current")
     version = current.get("meta", {}).get("version") if isinstance(current, dict) else None
     expected = exc.details.get("expected")
-    if isinstance(version, str) and isinstance(expected, str) and expected and version_.partial(version) == expected + version_.PARTIAL:
+    if not isinstance(version, str) or not isinstance(expected, str) or not expected:
+        return
+    if version_.partial(version) == expected + version_.PARTIAL:
         exc.details["note"] = (
             f"the version sent is a {version_.PARTIAL} token without its {version_.PARTIAL}: send the token as read "
             "returned it, or re-read and send meta.version"
+        )
+    elif expected.endswith(version_.PARTIAL):
+        exc.details["note"] = (
+            f"the {version_.PARTIAL} token sent is stale: the entity changed after that read (a write of yours or a sync). "
+            "`edits` take current.meta.version from this error as it stands; a whole `body` needs a fresh read with section='*'"
         )
 
 

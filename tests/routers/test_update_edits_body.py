@@ -14,7 +14,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.core.body_edits import apply_edits
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, VersionConflictError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from a2kay.wire.models import BodyEdit
@@ -158,3 +158,30 @@ def test_edits_over_the_mcp_wire(tmp_path: Path) -> None:
             return star["body"]
 
     assert asyncio.run(_go()) == _LONG.replace("Paragraph 19.", "Done.")
+
+
+@pytest.mark.parametrize("body", ["Alpha.\n\nBeta.\n", _LONG], ids=["short", "long"])
+def test_the_version_an_outline_read_hands_out_is_good_for_edits(tmp_path: Path, body: str) -> None:
+    entity = _entity(tmp_path, body)
+    outline = run(entity.read(ref="project/1", outline=True))
+    assert outline.meta.version.endswith("~part")
+    old = "Beta." if body.startswith("Alpha") else "## Part 19"
+
+    result = run(entity.update(ref="project/1", version=outline.meta.version, edits=[_edit(old, "Gamma.")]))
+
+    assert "Gamma." in _body(entity)
+    assert result.version.endswith("~part")
+
+
+def test_a_stale_part_token_says_so_and_the_current_version_works_for_edits(tmp_path: Path) -> None:
+    entity = _entity(tmp_path, _LONG)
+    stale = run(entity.read(ref="project/1", outline=True)).meta.version
+    run(entity.update(ref="project/1", version=_version(entity), fields={"status": "closed"}))
+
+    with pytest.raises(VersionConflictError) as caught:
+        run(entity.update(ref="project/1", version=stale, edits=[_edit("## Part 19", "## Last part")]))
+
+    assert "stale" in caught.value.details["note"]
+    current = caught.value.details["current"]["meta"]["version"]
+    run(entity.update(ref="project/1", version=current, edits=[_edit("## Part 19", "## Last part")]))
+    assert "## Last part" in _body(entity)

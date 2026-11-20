@@ -60,10 +60,15 @@ Feature: Seize the moment a person, an org or a project is created
     And the result field "warnings" contains "conversation/2026-10-06_10-00-00Z"
     And the result field "warnings" does not contain "ask the owner"
 
-  Scenario: A text that names the person in plain words is listed with the conversations
+  @bug:a2kay-afny
+  Scenario: A text that only mentions the name is not listed, a person known by that name is
     Given a doc "Harbor notes" with id "harbor-notes" and body:
       """
       Dana Reyes asked for the dredging plan before the review.
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "person", "title": "D. Reyes", "id": "d-reyes", "fields": {"aliases": ["Dana Reyes"]}, "body": "Harbor master of the east berth, in charge of the dredging schedule and the pilot rota.\n"}
       """
     And the agent calls "find" with:
       """
@@ -73,7 +78,8 @@ Feature: Seize the moment a person, an org or a project is created
       """
       {"type": "person", "title": "Dana Reyes", "body": "Harbor master of the east berth, in charge of the dredging schedule and the pilot rota.\n"}
       """
-    Then the result field "warnings" contains "texts (doc/harbor-notes)"
+    Then the result field "warnings" contains "same name (person/d-reyes)"
+    And the result field "warnings" does not contain "doc/harbor-notes"
 
   Scenario: A name nothing carries earns no related line
     Given a conversation "Harbor weekly" with:
