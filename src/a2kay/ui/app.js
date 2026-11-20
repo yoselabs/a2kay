@@ -50,8 +50,7 @@ const kindLook = (kind) => look(kind, model.get(kind)?.shape);
 
 // A kind as a chip: its icon and colour, the same everywhere the kind is named.
 function kindChip(kind, text) {
-  const { icon, tone } = kindLook(kind);
-  return el("span", { class: `chip tone-${tone}` }, `${icon} ${text || labelOf(kind)}`);
+  return el("span", { class: "chip tone-slate" }, text || labelOf(kind));
 }
 
 // A person as round initials. "me" and "others" are the owner and everyone else; the rest get a colour from the name.
@@ -68,7 +67,7 @@ const personName = (name) => (name === "me" ? "Me" : name === "others" ? "Others
 
 // One small thing said about a row (panels.js `facts`): who, when due, how long it has waited.
 function factEl(f) {
-  const body = f.icon === "owner" ? [avatar(f.text), personName(f.text)] : f.icon === "text" ? [f.text] : [el("span", { class: "ico" }, f.icon === "due" ? "📅" : f.icon === "age" ? "⏳" : "🕒"), f.text];
+  const body = f.icon === "owner" ? [avatar(f.text), personName(f.text)] : f.icon === "text" ? [f.text] : [el("span", { class: "fact-label" }, f.icon === "due" ? "due" : f.icon === "age" ? "waiting" : "at"), f.text];
   return el("span", { class: `fact${f.tone ? ` fact-${f.tone}` : ""}`, ...(f.title ? { title: f.title } : {}) }, ...body);
 }
 const factsEl = (facts) => el("div", { class: "facts" }, ...facts.map(factEl));
@@ -152,6 +151,9 @@ function drawGraph(canvas, g, positions, limit) {
     const [x, y] = positions[n.uri];
     ctx.fillStyle = TONE_FILL[kindLook(n.kind).tone];
     ctx.beginPath(); ctx.arc(x, y, n.radius, 0, 2 * Math.PI); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rest;
     if (n.center) { ctx.strokeStyle = dark ? "#f8fafc" : "#0f172a"; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? "#334155" : "#cbd5e1"; }
     if (n.center || named.has(n.uri)) { ctx.fillStyle = dark ? "#e2e8f0" : "#1e293b"; ctx.fillText(shortTitle(n.title), x + n.radius + 3, y + 4); }
   }
@@ -323,6 +325,11 @@ function copyButton(text) {
     button.textContent = "Copied";
     setTimeout(() => { button.textContent = "Copy for agent"; }, 1600);
   });
+  const review = document.getElementById("review-link");
+  if (review) {
+    review.textContent = total ? `${total} to review` : "";
+    review.hidden = !total;
+  }
   return button;
 }
 
@@ -398,7 +405,7 @@ async function showQueueKind(kind, filter) {
       const list = el("ul", { class: "rows" });
       for (const item of group) {
         const r = row(item, nowIso(), { ref: null });
-        list.append(el("li", { class: r.tone === "done" ? "done" : "" }, el("div", { class: "row-main" }, el("span", {}, `${r.tone === "done" ? "☑" : "☐"} ${r.title}`)), ...(r.facts.length ? [factsEl(r.facts)] : [])));
+        list.append(el("li", { class: r.tone === "done" ? "done" : "" }, el("div", { class: "row-main" }, el("span", {}, r.title)), ...(r.facts.length ? [factsEl(r.facts)] : [])));
       }
       page.append(el("div", { class: "call" }, el("h3", {}, origin ? entityLink(origin, titles[origin]) : "No origin"), list));
     }
@@ -427,7 +434,7 @@ async function showCalendar(arg) {
       const cell = el("a", { class: `cal-day${d.inMonth ? "" : " out"}${d.today ? " today" : ""}${d.date === picked ? " picked" : ""}`, href: `#/calendar/${d.date}` }, el("span", { class: "cal-n" }, String(Number(d.date.slice(8)))));
       for (const k of d.kinds) {
         const look = kindLook(k.kind);
-        cell.append(el("span", { class: `chip tone-${look.tone}`, title: `${labelOf(k.kind)}: ${k.count}` }, `${look.icon} ${k.count}`));
+        cell.append(el("span", { class: "chip tone-slate", title: `${labelOf(k.kind)}: ${k.count}` }, `${look.icon} ${k.count}`));
       }
       grid.append(cell);
     }
@@ -444,7 +451,7 @@ async function showCalendar(arg) {
     }
     if (day.changes.length) {
       const list = el("ul", { class: "rows" });
-      for (const c of day.changes) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(c.ref, c.title), kindChip(c.kind), el("span", { class: "fact" }, c.change === "new" ? "✨ new" : "✎ changed"))));
+      for (const c of day.changes) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(c.ref, c.title), kindChip(c.kind), el("span", { class: "fact" }, c.change === "new" ? "new" : "changed"))));
       page.append(el("div", { class: "call" }, el("h3", {}, "Created or changed"), list));
     }
   }
@@ -460,7 +467,7 @@ async function showRecent() {
   const list = el("ul", { class: "rows" });
   for (const row of rows_) {
     const when = (row.change === "new" ? row.created : row.updated) || "";
-    list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "✨ new " : "✎ changed ", when ? timeEl(when) : ""))));
+    list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "new " : "changed ", when ? timeEl(when) : ""))));
   }
   page.append(list);
   paint(mine, page);
@@ -654,7 +661,7 @@ function showHome() {
 
   api("graph_recent", { limit: 8 }).then((r) => {
     const list = el("ul", { class: "rows" });
-    for (const row of r.items || []) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "✨ new " : "✎ changed ", timeEl((row.change === "new" ? row.created : row.updated) || nowIso())))));
+    for (const row of r.items || []) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "new " : "changed ", timeEl((row.change === "new" ? row.created : row.updated) || nowIso())))));
     fill("recent", list, el("p", {}, el("a", { href: "#/recent" }, "All recent")));
   }).catch(failed("recent"));
 
@@ -731,7 +738,7 @@ function markHere() {
 // One entity in the sidebar tree: a link, and a twisty that lists what it contains (loaded when first opened).
 function treeRow(ref, title, canHold) {
   if (!canHold) return el("li", {}, el("span", { class: "twisty" }), entityLink(ref, title));
-  const twisty = el("button", { class: "twisty", type: "button", "aria-label": "Show what it contains", "aria-expanded": "false" }, "▸");
+  const twisty = el("button", { class: "twisty", type: "button", "aria-label": "Show what it contains", "aria-expanded": "false" }, "");
   const row = el("li", {}, twisty, entityLink(ref, title));
   let children = null;
   twisty.addEventListener("click", async () => {
@@ -750,7 +757,6 @@ function treeRow(ref, title, canHold) {
       }
       markHere();
     }
-    twisty.textContent = children.hidden ? "▸" : "▾";
     twisty.setAttribute("aria-expanded", String(!children.hidden));
   });
   return row;

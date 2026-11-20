@@ -26,11 +26,10 @@ def test_a_plugin_kind_is_styled_by_its_kind_name() -> None:
     assert plain == scoped
 
 
-def test_the_icon_is_the_kinds_letter_and_a_container_gets_its_own_mark() -> None:
+def test_the_icon_is_the_kinds_letter_whatever_its_shape() -> None:
     leaf, container = _look([("harbor", "leaf"), ("harbor", "container")])
     assert leaf["icon"] == "H"
-    assert container["icon"] != leaf["icon"]
-    assert container["tone"] == leaf["tone"]
+    assert container == leaf
 
 
 def test_kinds_spread_over_more_than_one_tone() -> None:

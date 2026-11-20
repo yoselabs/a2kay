@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-20T04:00:00Z",
+  "title": "Design System: a2kay owner web UI",
+  "extensions": {
+    "colorMeta": {
+      "accent": { "role": "primary", "displayName": "Cobalt", "canonical": "#2f5bd8", "tonalRamp": ["#14234f", "#1e3a8a", "#2447ad", "#2f5bd8", "#3f69dd", "#5f86e6", "#8fadf0", "#dde7fb"] },
+      "accent-deep": { "role": "primary", "displayName": "Deep Cobalt", "canonical": "#2447ad", "tonalRamp": ["#14234f", "#1e3a8a", "#2447ad", "#2f5bd8", "#3f69dd", "#5f86e6", "#8fadf0", "#dde7fb"] },
+      "accent-soft": { "role": "primary", "displayName": "Cobalt Wash", "canonical": "#eef3fd", "tonalRamp": ["#14234f", "#2447ad", "#2f5bd8", "#5f86e6", "#8fadf0", "#bccff7", "#dde7fb", "#eef3fd"] },
+      "ground": { "role": "neutral", "displayName": "Cool Paper", "canonical": "#f6f7f9", "tonalRamp": ["#12151a", "#1a1f25", "#262c34", "#3b434d", "#6b7480", "#9aa2ad", "#e3e6ea", "#f6f7f9"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1a1f25", "tonalRamp": ["#12151a", "#1a1f25", "#262c34", "#3b434d", "#515a65", "#6b7480", "#9aa2ad", "#c9ced5"] },
+      "late": { "role": "semantic", "displayName": "Late Red", "canonical": "#e7000b", "tonalRamp": ["#450a0a", "#82181a", "#c10007", "#e7000b", "#fb2c36", "#ff6467", "#ffa2a2", "#fef2f2"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Page title", "purpose": "Entity or page title only (main h1)." },
+      "headline": { "displayName": "Section head", "purpose": "main h2 and panel-level headings." },
+      "body": { "displayName": "Body", "purpose": "Entity body Markdown, capped near 48rem." },
+      "label": { "displayName": "Label", "purpose": "Chips, counts, facts, metadata." }
+    },
+    "shadows": [
+      { "name": "button-soft", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "The only shadow: buttons at rest." },
+      { "name": "hairline-ring", "value": "0 0 0 1px rgb(227 230 234 / 0.7)", "purpose": "Panels, cards and tiles; dark mode uses slate-800." }
+    ],
+    "motion": [],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Nav Link",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Rail row for a view; the current row takes the accent wash.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link ds-here\" href=\"#\">Browse</a><a class=\"ds-nav-link\" href=\"#\">Triage <span class=\"ds-count\">4</span></a><a class=\"ds-nav-link\" href=\"#\">Calendar</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:220px;font:15px system-ui,sans-serif}.ds-nav-link{display:flex;align-items:center;justify-content:space-between;padding:4px 8px;border-radius:6px;color:#3b434d;text-decoration:none}.ds-nav-link:hover{background:#fff}.ds-nav-link:focus-visible{outline:2px solid #3f69dd;outline-offset:2px}.ds-nav-link.ds-here{background:#eef3fd;color:#2447ad;font-weight:600}.ds-count{margin-left:8px;padding:2px 8px;border-radius:9999px;background:#eceef1;color:#515a65;font-size:.8rem;font-weight:500;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pill label: accent wash for status, neutral slate for kinds, red for late.",
+      "html": "<span class=\"ds-chip\">review</span> <span class=\"ds-chip ds-kind\">task</span> <span class=\"ds-chip ds-late\">late</span>",
+      "css": ".ds-chip{display:inline-block;padding:0 8px;border-radius:9999px;background:#eef3fd;color:#2447ad;font:600 .8rem/20px system-ui,sans-serif}.ds-chip.ds-kind{background:#eceef1;color:#515a65}.ds-chip.ds-late{background:#fef2f2;color:#c10007}"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "White bordered button with a soft shadow; no filled primary is built.",
+      "html": "<button class=\"ds-btn\">Mark reviewed</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #e3e6ea;border-radius:8px;background:#fff;color:#3b434d;font:500 .8rem system-ui,sans-serif;box-shadow:0 1px 2px 0 rgb(0 0 0/.05);cursor:pointer}.ds-btn:hover{background:#f6f7f9}.ds-btn:focus-visible{outline:2px solid #3f69dd;outline-offset:2px}"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "search-input",
+      "description": "Top-bar search: slate border on cool paper, cobalt ring on focus.",
+      "html": "<input class=\"ds-search\" type=\"search\" placeholder=\"Search the vault\">",
+      "css": ".ds-search{width:280px;padding:6px 12px;border:1px solid #e3e6ea;border-radius:8px;background:#f6f7f9;color:#1a1f25;font:.9rem system-ui,sans-serif;outline:none}.ds-search:focus{box-shadow:0 0 0 2px #5f86e6}"
+    },
+    {
+      "name": "Relations Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Right-column panel on entity pages: heading, hairline-divided rows, facts beneath.",
+      "html": "<section class=\"ds-panel\"><h3>Related <span class=\"ds-n\">2</span></h3><ul><li><div class=\"ds-main\"><a href=\"#\">Ship the web UI</a><span class=\"ds-chip\">task</span></div><div class=\"ds-fact\">Due Friday</div></li><li><div class=\"ds-main\"><a href=\"#\">Vault review</a></div></li></ul></section>",
+      "css": ".ds-panel{width:300px;border-radius:12px;background:rgb(255 255 255/.7);box-shadow:0 0 0 1px rgb(227 230 234/.7);font:.9rem system-ui,sans-serif;color:#1a1f25;overflow:hidden}.ds-panel h3{margin:0;padding:12px 14px 4px;font-size:13px;font-weight:600;color:#515a65}.ds-n{margin-left:8px;font-weight:500;font-variant-numeric:tabular-nums}.ds-panel ul{list-style:none;margin:0;padding:0 14px 4px}.ds-panel li{padding:8px 0;border-top:1px solid #eceef1}.ds-panel li:first-child{border-top:0}.ds-main{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ds-panel a{color:#2f5bd8;text-decoration:none}.ds-panel a:hover{text-decoration:underline}.ds-chip{padding:0 8px;border-radius:9999px;background:#eceef1;color:#515a65;font:600 .8rem/20px system-ui,sans-serif}.ds-fact{margin-top:4px;font-size:.8rem;color:#6b7480}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Working Ledger",
+    "overview": "A standard category look read cool: a top bar, a left rail (views, then kinds), a centre page, and on entity pages a right-hand column of relations panels. It is built to be forgotten. Slate neutrals do the structure, hairlines do the separation, and one cobalt accent marks links, the current place, and what needs review. Light is near-white grounds; dark is deep slate. Dark mode follows the system.",
+    "keyCharacteristics": [
+      "One accent (cobalt, #2f5bd8), used for links, the current nav row, chips, today, and focus.",
+      "Cool slate neutrals, white-on-near-white in light, slate-900 on slate-950 in dark.",
+      "Depth from hairline rings and tonal fills, not shadows.",
+      "System sans only; hierarchy by size and weight.",
+      "Muted text stays at AA contrast (slate-600 on light, slate-400 on dark for labels)."
+    ],
+    "rules": [
+      { "name": "The One Voice Rule", "body": "Cobalt is the only chromatic accent in the chrome. Status other than late is neutral slate.", "section": "colors" },
+      { "name": "The Quiet Kind Rule", "body": "Kind chips are neutral slate; a kind is named by its label, not a hue.", "section": "colors" },
+      { "name": "The System Voice Rule", "body": "Until a face is chosen, do not fake one with weight tricks or display faces.", "section": "typography" },
+      { "name": "The Hairline Depth Rule", "body": "Separate with a ring or a 1px rule, never a drop shadow, except the button's shadow-sm.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep cobalt (#2f5bd8) as the single accent, on links, the current row, chips and focus.",
+      "Do separate with hairlines and 1px rings; keep panels flat.",
+      "Do keep muted text at AA (slate-600 on light, slate-400 on dark); small text stays at or above 0.75rem.",
+      "Do use tabular figures for counts and dates.",
+      "Do derive kind look from the kind name in look.js, never name kinds in markup or CSS."
+    ],
+    "donts": [
+      "Don't add a second chromatic accent or a purple/dark-slate gradient look; the direction refuses the AI default.",
+      "Don't colour kind chips by hue; kinds are neutral slate in chrome.",
+      "Don't add drop shadows or hard offset shadows to panels, cards or tiles.",
+      "Don't introduce a display face or tracked large type; only the page title is tight.",
+      "Don't add a build step; Tailwind compiles tailwind.css into the committed style.css."
+    ]
+  }
+}
