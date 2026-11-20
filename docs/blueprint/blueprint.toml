@@ -7,17 +7,6 @@
 # owner to raise the budget or speed the gate up.
 clean-clone-seconds = 228
 
-[[override]]
-# The floor is enforced: `just test` runs `coverage run -m pytest -p no:cov`, then
-# `coverage report --fail-under=90` (justfile). The pytest-cov plugin is off on purpose: it
-# breaks duckdb's lazy C-extension import. The check only recognises pytest-cov's
-# --cov-fail-under; shelf-2hl teaches it coverage.py's own floor. Owner's yes, 2026-10-11.
-id = "stack.python-uv.coverage"
-code = "not-detected"
-reason = "just test enforces coverage report --fail-under=90 through coverage.py, not pytest-cov (shelf-2hl)"
-decided_by = "owner"
-expires = 2026-11-11
-
 # The two shell scripts are macOS-only tools the owner runs by hand: build_app.sh builds the
 # launcher a2kay.app (codesign, hdiutil, plutil), mac-update.sh restarts the LaunchAgent
 # (launchctl). Nothing in the gate can run either, so the shell stack (shfmt, bats, hooks,
