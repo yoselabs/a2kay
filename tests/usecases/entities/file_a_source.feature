@@ -30,6 +30,28 @@ Feature: File a source with its author and language
       """
     Then the first result is "source/pegel-handbook"
 
+  @bug:a2kay-h9gp
+  Scenario: A source whose author sells what it argues for says so, and the stake is filterable
+    Given a source "Vendor whitepaper" with:
+      """
+      {"id": "whitepaper", "fields": {"interest": "vendor"}}
+      """
+    And a source "Tide log" with:
+      """
+      {"id": "tide-log"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "source", "where": {"interest": "vendor"}}
+      """
+    Then the results are "source/whitepaper"
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Course page", "fields": {"interest": "friend"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal field "message" contains "seller"
+
   Scenario: An author that is no person or org is refused with the kinds that are
     Given a source "Tide log" with:
       """

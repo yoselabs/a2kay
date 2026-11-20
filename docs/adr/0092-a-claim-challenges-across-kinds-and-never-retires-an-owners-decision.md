@@ -32,3 +32,4 @@ one-off vault cleanup, not an engine change.
 ## History
 
 - 2026-11-20: accepted. Feedback from an agent import (2026-11-19, rounds 1-2) found newer evidence touching decisions, observations and docs that `superseded_by` and `contradicts` could not reach; Fable reviewed the proposals before any was built. Refused: `contested_by` (computed by backlinks), `review_by` (`expires` covers it), a `practice` kind, a section fallback for `read`, a `relationship.status: external`.
+- 2026-11-20: round 3 of the same feedback. Added `source.interest` (`seller`, `vendor`; absent means none) so the rule that a claim resting only on its own vendor's sources is not `supported` has a field to read (a2kay-h9gp); no doctor check until it holds data. Excerpt `at` also takes a commit (`@sha`, `@sha:L10-12`, a2kay-yzj5). Refused: free-text `source.author`.

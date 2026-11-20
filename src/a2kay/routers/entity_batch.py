@@ -264,7 +264,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     try:
         item = _Item.model_validate(raw)
     except ValidationError as exc:
-        return Step(index=index, refusal=invalid(f"items[{index}]", exc, _Item))
+        return Step(index=index, refusal=invalid(f"items[{index}]", exc, _Item, FIELDS_ADVICE))
     try:
         title, own = split_title(item.title, item.fields)
     except InvalidArgumentError as exc:
@@ -340,6 +340,10 @@ def pointed(exc: A2KayError, place: str) -> A2KayError:
     if isinstance(argument, str) and not argument.startswith(place):
         exc.details["argument"] = f"{place}.{argument}"
     return exc
+
+
+#: What a create item is told when it names an argument it does not take: a kind's own field is not one (a2kay-ef42).
+FIELDS_ADVICE = "; a kind's own field (url, date, status…) goes in `fields`"
 
 
 def invalid(argument: str, exc: ValidationError, takes: type[BaseModel] | None = None, advice: str = "") -> InvalidArgumentError:
