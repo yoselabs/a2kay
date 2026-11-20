@@ -10,7 +10,7 @@ export const labelOf = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-const kindOf = (ref) => ref.split("/")[0];
+const kindOf = (ref) => String(ref ?? "").split("/")[0];
 const day = (iso) => String(iso || "").slice(0, 10);
 const daysBetween = (from, to) => Math.round((Date.parse(day(to)) - Date.parse(day(from))) / 86400000);
 
@@ -134,7 +134,8 @@ function outLinks(entity) {
   const held = Object.entries(entity.fields || {}).flatMap(([edge, value]) =>
     (Array.isArray(value) ? value : [value]).filter((v) => v && typeof v.ref === "string").map((v) => ({ ref: v.ref, title: v.title, edge })),
   );
-  return [...held, ...(entity.links || []).filter((l) => l.dir === "out")];
+  // A link whose target is gone has no ref: nothing to draw a row for, so it is left out rather than breaking the page.
+  return [...held, ...(entity.links || []).filter((l) => l.dir === "out")].filter((l) => typeof l.ref === "string" && l.ref);
 }
 
 /** A panel's rows. `answer` is the `find` page its query got; a panel of links reads the entity's own. `now` is a date. */
