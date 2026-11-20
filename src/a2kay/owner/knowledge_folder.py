@@ -19,6 +19,7 @@ deny rules carry no custom message, so a PreToolUse hook (`a2kay vault-guard`) r
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import shutil
 from typing import TYPE_CHECKING, Any
@@ -151,7 +152,7 @@ def _vault(root: Path, *, clone: str | None) -> str:
     vault.mkdir(exist_ok=True)
     if clone is not None and not any(vault.iterdir()):
         try:
-            git.run_git(root, "clone", clone, vault.name)
+            git.run_git(root, "clone", clone, vault.name, ambient=os.environ)
         except git.GitError as exc:
             if created:
                 vault.rmdir()

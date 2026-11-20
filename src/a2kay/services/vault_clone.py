@@ -168,12 +168,12 @@ def clone_vault(remote: str, vault: Path, *, progress: Callable[[int, int], None
     if proc.returncode != 0:
         msg = f"cloning the vault from {REMOTE_ENV} failed: {tail.strip() or f'git exited {proc.returncode}'}"
         raise GitError(msg, details={"command": "git clone"})
-    if git.upstream(vault) is None:
+    if git.upstream(vault, ambient=os.environ) is None:
         msg = f"the repository {REMOTE_ENV} names has no branch to serve"
         raise GitError(msg, hint="push the vault to it first", details={"command": "git clone"})
-    if git_lfs.lfs_setup(vault):
-        git_lfs.lfs_fetch(vault, "origin", "HEAD", config=SERVER_COMMIT_CONFIG)
-        git_lfs.lfs_checkout(vault)
+    if git_lfs.lfs_setup(vault, ambient=os.environ):
+        git_lfs.lfs_fetch(vault, "origin", "HEAD", config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+        git_lfs.lfs_checkout(vault, ambient=os.environ)
     else:
         log.warning("git-lfs is not installed: attachments stay LFS pointers until it is")
 

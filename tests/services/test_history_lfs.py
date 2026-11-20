@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from typing import TYPE_CHECKING
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
     from a2kay.app import Components
     from a2kay.services.history_sync import HistorySync
 
-pytestmark = pytest.mark.skipif(not git.lfs_available(), reason="git-lfs is not installed")
+pytestmark = pytest.mark.skipif(not git.lfs_available(ambient=os.environ), reason="git-lfs is not installed")
 
 PNG = bytes(range(256)) * 40
 PDF = b"%PDF-1.7\n" + bytes(range(256)) * 20_000  # ~5 MB, over the sweep's 1 MiB cap
@@ -48,7 +49,7 @@ def _isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _no_lfs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(porcelain_lfs, "lfs_available", lambda: False)
+    monkeypatch.setattr(porcelain_lfs, "lfs_available", lambda **_kw: False)
 
 
 def _vault(tmp_path: Path, *, remote: bool = False) -> Components:
@@ -150,7 +151,7 @@ def test_a_pushed_binary_reaches_a_fresh_clone_as_bytes(tmp_path: Path) -> None:
 
     clone = tmp_path / "clone"
     _git(tmp_path, "clone", "-q", "--no-checkout", str(tmp_path / "remote.git"), str(clone))
-    git.lfs_setup(clone)
+    git.lfs_setup(clone, ambient=os.environ)
     _git(clone, "checkout", "-q", "main")
     assert (clone / ATT / "scan.png").read_bytes() == PNG
 
@@ -159,13 +160,13 @@ def _publish_binary(tmp_path: Path, data: bytes, *, keep_object: bool = True) ->
     """Another machine adds `deck.png` to project 7 and pushes it."""
     other = tmp_path / "other"
     _git(tmp_path, "clone", "-q", "--no-checkout", str(tmp_path / "remote.git"), str(other))
-    git.lfs_setup(other)
+    git.lfs_setup(other, ambient=os.environ)
     _git(other, "checkout", "-q", "main")
     (other / ATT).mkdir(parents=True, exist_ok=True)
     (other / ATT / "deck.png").write_bytes(data)
     _git(other, "add", f"{ATT}/deck.png")
     _git(other, "-c", "user.name=O", "-c", "user.email=o@example.com", "commit", "-qm", "deck")
-    git.lfs_push(other, "origin", "main")
+    git.lfs_push(other, "origin", "main", ambient=os.environ)
     _git(other, "push", "-q", "origin", "main")
     if not keep_object:
         shutil.rmtree(tmp_path / "remote.git" / "lfs" / "objects")

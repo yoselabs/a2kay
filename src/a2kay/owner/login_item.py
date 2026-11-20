@@ -16,7 +16,7 @@ it shells out to, and the ``A2KAY_*`` environment.
 
 from __future__ import annotations
 
-import shutil
+import os
 import sys
 from typing import TYPE_CHECKING
 
@@ -24,7 +24,7 @@ import launchd_agent
 from launchd_agent import Launchctl, LoginItemStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Mapping
     from pathlib import Path
 
 # The LaunchAgent label for the default instance matches the .app bundle id in
@@ -52,14 +52,14 @@ def program_arguments(python: str) -> list[str]:
     return [python, "-m", "a2kay.menubar.app"]
 
 
-def launch_path(which: Callable[[str], str | None] = shutil.which) -> str:
+def launch_path(env: Mapping[str, str] = os.environ) -> str:
     """launchd's PATH with the folders holding git, git-lfs and claude in front.
 
     launchd hides Homebrew's ``/opt/homebrew/bin`` and ``~/.local/bin``, so a server started
     at login found no git-lfs and refused binary attachments (``lfs_missing``), and its LLM
     jobs found no claude (``NoProviderError``), on a Mac that had both.
     """
-    return launchd_agent.launch_path(_TOOLS, which)
+    return launchd_agent.launch_path(_TOOLS, env)
 
 
 def install(
@@ -70,7 +70,7 @@ def install(
     run_launchctl: Launchctl,
     config_home: Path | None = None,
     python: str | None = None,
-    which: Callable[[str], str | None] = shutil.which,
+    env: Mapping[str, str] = os.environ,
     inbox_dir: Path | None = None,
 ) -> Path:
     """Write the login-item plist and load it into launchd; return the plist path.
@@ -88,7 +88,7 @@ def install(
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — core, but lazy to keep import cost off callers
 
     layout = VaultLayout.resolve(instance, vault_root, config_home)
-    environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(which)}
+    environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(env)}
     if inbox_dir is not None:
         environment["A2KAY_INBOX_DIR"] = str(inbox_dir.absolute())
     if config_home is not None:

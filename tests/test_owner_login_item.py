@@ -43,8 +43,13 @@ def test_the_login_item_runs_the_interpreter_a2kay_is_installed_in(tmp_path: Pat
     assert parsed["WorkingDirectory"] == str(tmp_path / "vault")
 
 
-def _which(found: dict[str, str]) -> Callable[[str], str | None]:
-    return found.get
+def _tool_dir(folder: Path, *tools: str) -> Path:
+    """A folder holding executable stand-ins for ``tools``: the PATH the launch path is built from."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for tool in tools:
+        (folder / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+        (folder / tool).chmod(0o755)
+    return folder
 
 
 def test_install_writes_the_path(tmp_path: Path) -> None:
@@ -53,10 +58,10 @@ def test_install_writes_the_path(tmp_path: Path) -> None:
         agents_dir=tmp_path / "LaunchAgents",
         run_launchctl=FakeLaunchctl(),
         config_home=tmp_path / "config",
-        which=_which({"git-lfs": "/opt/homebrew/bin/git-lfs"}),
+        env={"PATH": str(_tool_dir(tmp_path / "homebrew", "git-lfs"))},
     )
     env = plistlib.loads(plist.read_bytes())["EnvironmentVariables"]
-    assert env["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    assert env["PATH"] == f"{tmp_path / 'homebrew'}:/usr/bin:/bin:/usr/sbin:/sbin"
 
 
 def test_install_reports_a_refused_bootstrap(tmp_path: Path) -> None:
@@ -115,10 +120,10 @@ def test_install_without_an_inbox_folder_carries_none(tmp_path: Path) -> None:
     assert "A2KAY_INBOX_DIR" not in plistlib.loads(plist.read_bytes())["EnvironmentVariables"]
 
 
-def test_path_includes_the_folder_holding_claude() -> None:
+def test_path_includes_the_folder_holding_claude(tmp_path: Path) -> None:
     """The LLM jobs shell out to `claude`; launchd's PATH hid ~/.local/bin (NoProviderError)."""
-    which = _which({"git": "/usr/bin/git", "claude": "/Users/u/.local/bin/claude"})
-    assert li.launch_path(which) == "/Users/u/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    local = _tool_dir(tmp_path / "local", "claude")
+    assert li.launch_path({"PATH": str(local)}) == f"{local}:/usr/bin:/bin:/usr/sbin:/sbin"
 
 
 @pytest.mark.parametrize("action", [li.stop, li.start])

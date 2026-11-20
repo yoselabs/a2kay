@@ -28,11 +28,11 @@ TRAILING = "# the client's own spelling"
 
 def _annotate(path: Path) -> None:
     """Put a leading comment and a per-key trailing comment into the file's frontmatter."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     open_fence, rest = text.split("\n", 1)
     body_fm, body = rest.split("\n---\n", 1)
     lines = [f"{line}  {TRAILING}" if line.startswith("title:") else line for line in body_fm.splitlines()]
-    path.write_text(f"{open_fence}\n{LEADING}\n" + "\n".join(lines) + f"\n---\n{body}")
+    path.write_text(f"{open_fence}\n{LEADING}\n" + "\n".join(lines) + f"\n---\n{body}", encoding="utf-8")
 
 
 def test_update_preserves_the_authors_comments(vault: Vault) -> None:

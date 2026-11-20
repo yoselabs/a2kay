@@ -12,9 +12,17 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _bin(root: Path, tool: str) -> Path:
+    folder = root / "bin"
+    folder.mkdir(exist_ok=True)
+    (folder / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+    (folder / tool).chmod(0o755)
+    return folder
+
+
 def test_a_client_naming_a2kay_reads_connected_in_menu_wording(tmp_path: Path) -> None:
     (tmp_path / ".claude.json").write_text(json.dumps({"mcpServers": {"a2kay": {"type": "http"}}}), encoding="utf-8")
-    states = {c.name: c.state for c in client_statuses(tmp_path, which={"claude": "/x"}.get, applications=())}
+    states = {c.name: c.state for c in client_statuses(tmp_path, env={"PATH": str(_bin(tmp_path, "claude"))}, applications=())}
     assert states == {
         "Claude Code": ClientState.connected,
         "Claude Desktop": ClientState.not_installed,

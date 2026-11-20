@@ -37,7 +37,7 @@ _SEALED_ARGV = [
 
 
 def _fake_run(seen: list[LaunchSpec]) -> Any:
-    def run(harness: Any, spec: LaunchSpec, _limit: int) -> SimpleNamespace:
+    def run(harness: Any, spec: LaunchSpec, _limit: float, *_a: object, **_kw: object) -> SimpleNamespace:
         seen.append(spec)
         harness.evidence.final = {"result": "minutes"}
         seen_cwd.append((Path(spec.cwd), sorted(Path(spec.cwd).iterdir())))
@@ -52,11 +52,22 @@ def _fake_run(seen: list[LaunchSpec]) -> Any:
 seen_cwd: list[tuple[Path, list[Path]]] = []
 
 
+def _fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """An executable `claude` alone on PATH: the adapter looks the program up on the env it is handed."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    exe = folder / "claude"
+    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(folder))
+    return str(exe)
+
+
 def test_completion_is_sealed_command_env_and_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[LaunchSpec] = []
     seen_cwd.clear()
     monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.shutil.which", lambda _n: "/opt/bin/claude")
+    claude = _fake_claude(tmp_path, monkeypatch)
     monkeypatch.setattr(any_agent, "run", _fake_run(seen))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-never-used")
     monkeypatch.setenv("CLAUDE_CODE_SIMPLE", "1")
@@ -69,7 +80,7 @@ def test_completion_is_sealed_command_env_and_cwd(tmp_path: Path, monkeypatch: p
     (spec,) = seen
     # exact command line: no --bare (that would leave the login), no default prompt, no tools, no settings, no hooks, no MCP, one turn;
     # no --model because the job names none, so the account default applies
-    assert spec.argv == ["/opt/bin/claude", *_SEALED_ARGV]
+    assert spec.argv == [claude, *_SEALED_ARGV]
     assert spec.stdin == "PROMPT BODY"
     # environment: the subscription login stays (HOME), API-key and bare-mode variables are gone
     assert spec.env["HOME"] == str(tmp_path / "home")
@@ -86,9 +97,9 @@ def test_a_named_model_is_the_only_flag_added(tmp_path: Path, monkeypatch: pytes
     seen: list[LaunchSpec] = []
     seen_cwd.clear()
     monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.shutil.which", lambda _n: "/opt/bin/claude")
+    claude = _fake_claude(tmp_path, monkeypatch)
     monkeypatch.setattr(any_agent, "run", _fake_run(seen))
 
     select_provider(tmp_path / "registry.yml").complete("p", model="claude-sonnet-5-5")
 
-    assert seen[0].argv == ["/opt/bin/claude", *_SEALED_ARGV, "--model", "claude-sonnet-5-5"]
+    assert seen[0].argv == [claude, *_SEALED_ARGV, "--model", "claude-sonnet-5-5"]

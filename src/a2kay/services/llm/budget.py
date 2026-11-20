@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from sqlite_sidecar import connect
+from sqlite_sidecar import connect, connect_read_only
 
 from a2kay.core.typed_errors import InvalidArgumentError, ModelBudgetExceededError
 from a2kay.services.jobs.manifest import discover_all
@@ -126,7 +126,7 @@ class ModelAttempts:
         """Read usage without creating a database or table."""
         if not self.path.exists():
             return 0
-        with closing(connect(self.path, read_only=True)) as conn:
+        with closing(connect_read_only(self.path)) as conn:
             if conn.execute("SELECT name FROM sqlite_master WHERE name = 'model_attempts'").fetchone() is None:
                 return 0
             date = day or self.clock().astimezone(UTC).date().isoformat()
@@ -137,7 +137,7 @@ class ModelAttempts:
         """Whether an actual budget refusal remains unresolved today; idle jobs are not failures."""
         if not self.path.exists():
             return False
-        with closing(connect(self.path, read_only=True)) as conn:
+        with closing(connect_read_only(self.path)) as conn:
             if conn.execute("SELECT name FROM sqlite_master WHERE name = 'model_budget_refusals'").fetchone() is None:
                 return False
             date = day or self.clock().astimezone(UTC).date().isoformat()
