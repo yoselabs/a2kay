@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -166,7 +167,7 @@ class GitHistory:
         """
         if self._lfs is None and self._tracked():
             try:
-                self._lfs = git.lfs_setup(self._vault)
+                self._lfs = git.lfs_setup(self._vault, ambient=os.environ)
             except git.GitError as exc:
                 _log.warning("history: could not configure git LFS: %s", exc)
                 return False
@@ -189,7 +190,7 @@ class GitHistory:
         if self.lfs_ready():
             return paths
         present = [p for p in paths if (self._vault / p).exists()]
-        owned: set[str] = git.lfs_paths(self._vault, present) if present else set()
+        owned: set[str] = git.lfs_paths(self._vault, present, ambient=os.environ) if present else set()
         for path in owned:
             if path not in self._state.lfs_skipped:
                 _log.warning("history: left %s uncommitted: git-lfs is missing", path)
@@ -331,13 +332,20 @@ class GitHistory:
         design §3a-revised). The refuse-list, the LFS hold-back, the trailers and the lock
         all run before it."""
         return git.commit_paths(
-            self._vault, paths, label, author=author, committer=COMMITTER, trailers=trailers, config=SERVER_COMMIT_CONFIG
+            self._vault,
+            paths,
+            label,
+            author=author,
+            committer=COMMITTER,
+            trailers=trailers,
+            config=SERVER_COMMIT_CONFIG,
+            ambient=os.environ,
         )
 
     def _status(self) -> list[git.StatusEntry]:
         # `git status` rewrites the index under `index.lock` when it can: a writer too.
         with git_write_lock(self._vault):
-            return git.status(self._vault)
+            return git.status(self._vault, ambient=os.environ)
 
     def _merging(self) -> bool:
         if self._merge_head is None:
@@ -351,10 +359,10 @@ class GitHistory:
         """Every commit naming ``uri`` in an ``A2kay-Entity`` trailer, newest first."""
         if not self._tracked():
             return []
-        return git.log_grep(self._vault, f"^A2kay-Entity: {_regex_literal(uri)}$", limit=limit)
+        return git.log_grep(self._vault, f"^A2kay-Entity: {_regex_literal(uri)}$", limit=limit, ambient=os.environ)
 
     def read_at(self, rel: str, rev: str) -> str | None:
-        return git.show_at(self._vault, rel, rev) if self._tracked() else None
+        return git.show_at(self._vault, rel, rev, ambient=os.environ) if self._tracked() else None
 
     def dirty(self) -> list[git.StatusEntry]:
         return self._status() if self._tracked() else []
@@ -441,7 +449,7 @@ async def sweep_workspace(scope: WriteScope, history: History, *, vault: Path | 
         except OSError:
             return True
         # Only a pointer enters git for a path LFS owns: the cap is about repository size.
-        if size > cap and not (history.lfs_ready() and git.lfs_paths(root, [entry.path])):
+        if size > cap and not (history.lfs_ready() and git.lfs_paths(root, [entry.path], ambient=os.environ)):
             too_large.append(entry.path)
             return False
         return True

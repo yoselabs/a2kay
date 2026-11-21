@@ -284,10 +284,10 @@ class AdminRouter(verb.Router):
         if entities is None:
             return report
         vault = self._layout.vault_root
-        upstream = await asyncio.to_thread(git.upstream, vault)
+        upstream = await asyncio.to_thread(git.upstream, vault, ambient=os.environ)
 
         def published(rel: str) -> bool:
-            return upstream is not None and git.show_at(vault, rel, upstream) is not None
+            return upstream is not None and git.show_at(vault, rel, upstream, ambient=os.environ) is not None
 
         for group in duplicates.exact_groups(self._graph):
             kept = duplicates.survivor(group, published)

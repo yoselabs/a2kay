@@ -43,7 +43,7 @@ def read_at(ref: str | None, path: str) -> str | None:
     """`path` at `ref`, or in the working tree when `ref` is None; None when it does not exist."""
     if ref is None:
         p = Path(path)
-        return p.read_text() if p.exists() else None
+        return p.read_text(encoding="utf-8") if p.exists() else None
     r = git("show", f"{ref}:{path}")
     return r.stdout if r.returncode == 0 else None
 
@@ -65,7 +65,7 @@ def flags(old: Shape | None, new: Shape) -> tuple[list[str], list[str]]:
 def load_index() -> tuple[dict, str]:
     if not INDEX.exists():
         return {}, "no .lineage/index.json: run `just lineage` for the test columns"
-    data = json.loads(INDEX.read_text())
+    data = json.loads(INDEX.read_text(encoding="utf-8"))
     rev = data.get("rev", "?")
     behind = git("rev-list", "--count", f"{rev}..HEAD")
     age = f"{behind.stdout.strip()} commits behind HEAD" if behind.returncode == 0 else "rev unknown here"

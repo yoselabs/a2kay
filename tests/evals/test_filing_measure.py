@@ -228,7 +228,7 @@ def test_tap_forwards_a_stdio_session_and_logs_only_tool_calls(tmp_path: Path) -
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 _KEY = {

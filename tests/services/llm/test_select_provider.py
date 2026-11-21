@@ -29,6 +29,6 @@ def test_select_provider_unknown_translates_to_no_provider(tmp_path: Path) -> No
 
 
 def test_select_provider_unavailable_translates_to_no_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.shutil.which", lambda _n: None)
+    monkeypatch.setenv("PATH", str(tmp_path))  # no `claude` on it
     with pytest.raises(NoProviderError):
         select_provider(tmp_path / "registry.yml")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, override
 
@@ -24,10 +25,10 @@ _AUTHOR = {
 def _repo(tmp_path: Path) -> Path:
     vault = tmp_path / "vault"
     vault.mkdir()
-    _ = git.run_git(vault, "init", "-q", "-b", "main")
+    _ = git.run_git(vault, "init", "-q", "-b", "main", ambient=os.environ)
     _ = (vault / "note.md").write_text("x\n", encoding="utf-8")
-    _ = git.run_git(vault, "add", "-A")
-    _ = git.run_git(vault, "commit", "-qm", "first", env=_AUTHOR)
+    _ = git.run_git(vault, "add", "-A", ambient=os.environ)
+    _ = git.run_git(vault, "commit", "-qm", "first", env=_AUTHOR, ambient=os.environ)
     return vault
 
 
@@ -48,15 +49,15 @@ def test_a_retry_within_the_same_second_finds_its_own_tag_and_succeeds(tmp_path:
 
     assert said[0].startswith("tagged the vault's state before migrating: a2kay/pre-migrate-format-none-20261028T090000Z")
     assert said[1] == "the vault's state is already tagged: a2kay/pre-migrate-format-none-20261028T090000Z"
-    assert git.run_git(vault, "tag", "--list").split() == ["a2kay/pre-migrate-format-none-20261028T090000Z"]
+    assert git.run_git(vault, "tag", "--list", ambient=os.environ).split() == ["a2kay/pre-migrate-format-none-20261028T090000Z"]
 
 
 def test_a_same_named_tag_on_another_commit_is_still_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vault = _repo(tmp_path)
     monkeypatch.setattr(cli, "datetime", _FrozenClock)
-    _ = git.run_git(vault, "tag", "a2kay/pre-migrate-format-none-20261028T090000Z")
+    _ = git.run_git(vault, "tag", "a2kay/pre-migrate-format-none-20261028T090000Z", ambient=os.environ)
     _ = (vault / "note.md").write_text("y\n", encoding="utf-8")
-    _ = git.run_git(vault, "commit", "-qam", "second", env=_AUTHOR)
+    _ = git.run_git(vault, "commit", "-qam", "second", env=_AUTHOR, ambient=os.environ)
     with pytest.raises(SystemExit, match="could not tag"):
         cli._tag_before_format_change(vault, None, allow_dirty=False, say=lambda _s: None)
 
@@ -64,14 +65,14 @@ def test_a_same_named_tag_on_another_commit_is_still_an_error(tmp_path: Path, mo
 def test_a_vault_whose_state_cannot_be_read_stops_cleanly_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vault = _repo(tmp_path)
 
-    def broken(_vault: Path) -> list[str]:
+    def broken(_vault: Path, **_kw: object) -> list[str]:
         msg = "git is not installed"
         raise git.GitError(msg, retryable=False)
 
     monkeypatch.setattr(git, "dirty_rels", broken)
     with pytest.raises(SystemExit, match="is git installed"):
         cli._tag_before_format_change(vault, None, allow_dirty=False, say=lambda _s: None)
-    assert git.run_git(vault, "tag", "--list") == ""
+    assert git.run_git(vault, "tag", "--list", ambient=os.environ) == ""
 
 
 @pytest.mark.parametrize(("owner_job", "record_left"), [(False, False), (True, True)])

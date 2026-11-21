@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -125,9 +126,12 @@ def _print_questions(asked: list[Question], args: argparse.Namespace) -> None:
 def _dirty_rels(vault: Path) -> list[str] | None:
     """The vault's uncommitted paths, or ``None`` when it is not a git repository of its own (or git cannot say)."""
     try:
-        if not git.is_repo(vault) or Path(git.run_git(vault, "rev-parse", "--show-toplevel").strip()).resolve() != vault.resolve():
+        if (
+            not git.is_repo(vault)
+            or Path(git.run_git(vault, "rev-parse", "--show-toplevel", ambient=os.environ).strip()).resolve() != vault.resolve()
+        ):
             return None
-        return git.dirty_rels(vault)
+        return git.dirty_rels(vault, ambient=os.environ)
     except git.GitError:
         return None
 
@@ -160,7 +164,9 @@ def _commit_migration(vault: Path, recorded: int | None, dirty_before: list[str]
     subject = f"a2kay migrate: {what}"
     try:
         with git_write_lock(vault):
-            sha = git.commit_paths(vault, paths, subject, author=_AUTHOR, committer=COMMITTER, config=SERVER_COMMIT_CONFIG)
+            sha = git.commit_paths(
+                vault, paths, subject, author=_AUTHOR, committer=COMMITTER, config=SERVER_COMMIT_CONFIG, ambient=os.environ
+            )
     except git.GitError as exc:
         say(f"left uncommitted: could not commit the migration ({exc}); review with git status")
         return
@@ -186,7 +192,7 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
     if recorded == VAULT_FORMAT or not git.is_repo(vault):
         return
     try:
-        dirty = git.dirty_rels(vault)
+        dirty = git.dirty_rels(vault, ambient=os.environ)
     except git.GitError as exc:
         msg = f"a2kay: the vault is under version control but its state cannot be read ({exc}); is git installed? nothing was changed"
         raise SystemExit(msg) from exc
@@ -198,13 +204,13 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
         )
         raise SystemExit(msg)
     try:
-        head = git.head(vault)
+        head = git.head(vault, ambient=os.environ)
     except git.GitError:
         say("the vault has no commit yet, so there is no state to tag")
         return
     name = f"a2kay/pre-migrate-format-{'none' if recorded is None else recorded}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     try:
-        _ = git.run_git(vault, "tag", name, "HEAD")
+        _ = git.run_git(vault, "tag", name, "HEAD", ambient=os.environ)
     except git.GitError as exc:
         # A retry within the same second finds its own tag: the same commit is the same rollback point.
         if _tag_commit(vault, name) == head:
@@ -218,7 +224,7 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
 def _tag_commit(vault: Path, name: str) -> str | None:
     """The commit the tag ``name`` names, or ``None`` when there is no such tag."""
     try:
-        return git.run_git(vault, "rev-parse", "--verify", "-q", f"refs/tags/{name}^{{commit}}").strip() or None
+        return git.run_git(vault, "rev-parse", "--verify", "-q", f"refs/tags/{name}^{{commit}}", ambient=os.environ).strip() or None
     except git.GitError:
         return None
 

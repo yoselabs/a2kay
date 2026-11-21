@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self, cast
 
 from pydantic import TypeAdapter
-from sqlite_sidecar import connect, from_text, to_text
+from sqlite_sidecar import connect, from_text_utc, to_text
 
 #: A job's free-form result as JSON: pydantic's codec, ``str`` for what it cannot encode.
 _ANY: TypeAdapter[Any] = TypeAdapter(Any)
@@ -175,7 +175,7 @@ class RunHistoryStore:
         row = cast(
             "tuple[str | None] | None", self._conn.execute("SELECT max(finished_at) FROM job_runs WHERE name = ?", [name]).fetchone()
         )
-        return from_text(row[0], aware=True) if row and row[0] is not None else None
+        return from_text_utc(row[0]) if row and row[0] is not None else None
 
 
 def _row_to_run(row: tuple[Any, ...]) -> RunRow:
@@ -188,8 +188,8 @@ def _row_to_run(row: tuple[Any, ...]) -> RunRow:
         duration_ms=int(row[2]),
         result=result,
         error=row[4],
-        started_at=from_text(row[5], aware=True),
-        finished_at=from_text(row[6], aware=True),
+        started_at=from_text_utc(row[5]),
+        finished_at=from_text_utc(row[6]),
     )
 
 

@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import threading
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -168,7 +169,7 @@ def record_format_refusal(status_path: Path, problem: str) -> None:
 
 def history_report(vault: Path, status_path: Path, *, check_push: bool = False) -> HistoryReport:
     """What an operator surface shows: git's own readiness plus what serve last reported."""
-    ready = git.readiness(vault, check_push=check_push)
+    ready = git.readiness(vault, check_push=check_push, ambient=os.environ)
     status = read_status(status_path)
     return HistoryReport(
         tracked=ready["is_repo"],
@@ -192,7 +193,7 @@ def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
         return pending
     # `git status` rewrites the index when it can: it waits for a2kay's writers.
     with git_write_lock(vault):
-        entries = git.status(vault)
+        entries = git.status(vault, ambient=os.environ)
     for entry in entries:
         if refused(entry.path):
             pending.refused.append(entry.path)
@@ -237,7 +238,7 @@ class MergeLock:
         """The files the merge conflicted on: remembered in the status file, because a person
         who ran ``git add`` has cleared git's own list."""
         remembered = read_status(self.status_path).conflicted if self.status_path is not None else ()
-        return remembered or tuple(git.unmerged_paths(self.vault))
+        return remembered or tuple(git.unmerged_paths(self.vault, ambient=os.environ))
 
     def message(self) -> str | None:
         """What a locked knowledge base says, with the conflicted files; ``None`` when it is not locked."""
@@ -297,7 +298,6 @@ def history_sync_for(
 def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
     """``A2KAY_HISTORY_REMOTE``: ``auto`` (default) syncs when there is an upstream; ``off``
     keeps history local and contacts no remote (D15)."""
-    import os  # noqa: PLC0415 — read at call time, so a test can set it
 
     value = (environ if environ is not None else dict(os.environ)).get("A2KAY_HISTORY_REMOTE", "auto").strip().lower()
     return "off" if value == "off" else "auto"
@@ -450,9 +450,9 @@ class HistorySync:
             with _remote_lock(self.vault):
                 if self._history.lfs_ready():
                     # No LFS hook is installed: the objects go up here, before the ref (D6).
-                    remote, _branch = _split_upstream(git.upstream(self.vault))
-                    git.lfs_push(self.vault, remote, "HEAD", config=SERVER_COMMIT_CONFIG)
-                git.push(self.vault, config=SERVER_COMMIT_CONFIG)
+                    remote, _branch = _split_upstream(git.upstream(self.vault, ambient=os.environ))
+                    git.lfs_push(self.vault, remote, "HEAD", config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+                git.push(self.vault, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
         except git.RemoteError as exc:
             return self._failed(exc)
         self._m.offline_since = None
@@ -471,15 +471,15 @@ class HistorySync:
         raises ``RemoteError`` like a failed fetch, and nothing is merged.
         """
         with _remote_lock(self.vault):
-            upstream = git.upstream(self.vault)
+            upstream = git.upstream(self.vault, ambient=os.environ)
             remote, _branch = _split_upstream(upstream)
-            git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG)
+            git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
             lfs = upstream is not None and self._history.lfs_ready()
             # Before anything is merged: a pull that brings a newer format in is stopped here (ADR 0051).
             if (problem := self._upstream_format_problem()) is not None:
                 raise _FormatRefusedError(problem)
             if lfs:
-                git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG)
+                git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
             return lfs
 
     def _merge_locally(self, *, lfs: bool) -> git.MergeResult:
@@ -493,14 +493,17 @@ class HistorySync:
             outcome = self._merge()
             if lfs and outcome.state not in ("conflict", "blocked"):
                 # A clone made before LFS was configured holds pointer files; fill them.
-                git.lfs_checkout(self.vault)
+                git.lfs_checkout(self.vault, ambient=os.environ)
             return outcome
 
     def _merge(self) -> git.MergeResult:
-        upstream = git.upstream(self.vault)
+        upstream = git.upstream(self.vault, ambient=os.environ)
         if upstream is None:
             return git.MergeResult("up_to_date")
-        if read_only() and not (git.is_ancestor(self.vault, upstream, "HEAD") or git.is_ancestor(self.vault, "HEAD", upstream)):
+        if read_only() and not (
+            git.is_ancestor(self.vault, upstream, "HEAD", ambient=os.environ)
+            or git.is_ancestor(self.vault, "HEAD", upstream, ambient=os.environ)
+        ):
             msg = f"read-only: {upstream} and this vault have each moved on; a read-only server never merges"
             return git.MergeResult("blocked", error=msg)
         return git.merge(
@@ -511,6 +514,7 @@ class HistorySync:
             message=f"sync: merge {upstream}",
             trailers=[("A2kay-Principal", SYNC_PRINCIPAL)],
             config=SERVER_COMMIT_CONFIG,
+            ambient=os.environ,
         )
 
     def _finish(self) -> git.MergeResult:
@@ -526,10 +530,11 @@ class HistorySync:
             message="sync: merge resolved by hand",
             trailers=[("A2kay-Principal", SYNC_PRINCIPAL)],
             config=SERVER_COMMIT_CONFIG,
+            ambient=os.environ,
         )
 
     def _ready(self) -> bool:
-        return git.is_repo(self.vault) and git.upstream(self.vault) is not None
+        return git.is_repo(self.vault) and git.upstream(self.vault, ambient=os.environ) is not None
 
     def _early(self, *, locked_too: bool = True) -> HistoryStatus | None:
         if self.mode == "off":
@@ -538,7 +543,7 @@ class HistorySync:
             return self._set("untracked")
         if locked_too and self.lock.locked():
             return self._set("conflict")
-        if git.upstream(self.vault) is None:
+        if git.upstream(self.vault, ambient=os.environ) is None:
             return self._set("no_remote", unpushed=0)
         if (problem := self._local_format_problem()) is not None:
             return self._set("format", last_error=problem)
@@ -555,15 +560,15 @@ class HistorySync:
 
     def _upstream_format_problem(self) -> str | None:
         """Why merging the fetched upstream would bring in a newer format than this a2kay reads, else ``None``."""
-        upstream = git.upstream(self.vault)
+        upstream = git.upstream(self.vault, ambient=os.environ)
         if upstream is None:
             return None
-        text = git.run_git(self.vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", check=False)
+        text = git.try_git(self.vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", ambient=os.environ)
         recorded = parse_format(text)
         return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
 
     def _ahead(self) -> int:
-        out = git.run_git(self.vault, "rev-list", "--count", "@{upstream}..HEAD", check=False).strip()
+        out = git.try_git(self.vault, "rev-list", "--count", "@{upstream}..HEAD", ambient=os.environ).strip()
         return int(out) if out.isdigit() else 0
 
     def _failed(self, exc: git.RemoteError) -> HistoryStatus:
@@ -658,7 +663,7 @@ def _sync_identity() -> git.Identity:
 
 def head_commit_time(vault: Path) -> datetime | None:
     """When ``HEAD`` was committed, or None on an empty or missing repository."""
-    out = git.run_git(vault, "log", "-1", "--format=%cI", check=False).strip()
+    out = git.try_git(vault, "log", "-1", "--format=%cI", ambient=os.environ).strip()
     return datetime.fromisoformat(out) if out else None
 
 

@@ -17,6 +17,7 @@ the same way.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -69,7 +70,7 @@ def project(attachment_path: Path) -> ConversionResult:
 
     ``convert-md`` never raises: a file it cannot read returns a ``failed`` result.
     """
-    return convert(attachment_path)
+    return convert(attachment_path, env=os.environ)
 
 
 def render(result: ConversionResult) -> str:

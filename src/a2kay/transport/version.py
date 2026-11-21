@@ -75,7 +75,9 @@ def _identity(root: Path) -> str:
         # running server current. One process: the count is the number of lines, the
         # newest sha the first.
         # The dependency files count too (a lock or pyproject change is new code to the daemon).
-        lines = git.run_git(root, "rev-list", "--abbrev-commit", "HEAD", "--", ".", *(str(p) for p in _dependency_files(root))).split()
+        lines = git.run_git(
+            root, "rev-list", "--abbrev-commit", "HEAD", "--", ".", *(str(p) for p in _dependency_files(root)), ambient=os.environ
+        ).split()
     except Exception:  # noqa: BLE001 — any git shortfall ⇒ the identity stamped at build
         return _built_identity(base)
     if not lines:

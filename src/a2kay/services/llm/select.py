@@ -16,6 +16,7 @@ registry.yml ``llm:`` shape (all optional; default provider is claude-code-cli):
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from anyllm import AnyLLMError, build_adapter
@@ -96,7 +97,7 @@ def select_provider(registry_path: Path) -> LLMAdapter:
     cfg = _read_llm_config(registry_path)
     provider = str(cfg.get("provider") or DEFAULT_PROVIDER)
     try:
-        inner = build_adapter(provider, cfg)
+        inner = build_adapter(provider, cfg, env=os.environ)
     except AnyLLMError as exc:
         raise NoProviderError(str(exc), hint=exc.hint) from exc
     return _A2kayLLMAdapter(inner)

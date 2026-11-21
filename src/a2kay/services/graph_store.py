@@ -44,7 +44,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Concatenate, Literal, NamedTuple, Protocol, Self, cast
 
-from sqlite_sidecar import connect, from_text, to_text, transaction
+from sqlite_sidecar import connect, connect_read_only, from_text, to_text, transaction
 
 from a2kay.core import scope as lexical
 from a2kay.core.sensitivity import FULL, Level, level_of
@@ -599,7 +599,7 @@ class GraphStore:
         store.path = None if str(path) == ":memory:" else Path(path)
         store._migrate()
         if store.path is not None:  # after the schema, so the reader sees the tables
-            store._reader = connect(store.path, read_only=True)
+            store._reader = connect_read_only(store.path)
             store._reader.create_function("py_lower", 1, str.lower, deterministic=True)
         return store
 

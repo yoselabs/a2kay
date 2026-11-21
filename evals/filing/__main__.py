@@ -59,10 +59,12 @@ def _measure(args: argparse.Namespace) -> int:
     reports: list[RunReport] = [measure_run(d, key) for d in dirs]
     text = "# Filing eval numbers\n\n" + group_table(reports) + "\n" + unit_table(reports, show_pairs=args.show_pairs) + "\n"
     if args.out:
-        Path(args.out).write_text(text)
+        Path(args.out).write_text(text, encoding="utf-8")
     print(text)
     if args.json:
-        Path(args.json).write_text(json.dumps([r.__dict__ for r in reports], default=lambda o: o.__dict__, indent=1, ensure_ascii=False))
+        Path(args.json).write_text(
+            json.dumps([r.__dict__ for r in reports], default=lambda o: o.__dict__, indent=1, ensure_ascii=False), encoding="utf-8"
+        )
     return 0
 
 

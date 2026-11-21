@@ -9,14 +9,14 @@ menu's wording.
 from __future__ import annotations
 
 import enum
-import shutil
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import mcp_clients
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
 _SERVER = "a2kay"
@@ -44,12 +44,12 @@ class ClientStatus:
 def client_statuses(
     home: Path,
     *,
-    which: Callable[[str], str | None] = shutil.which,
+    env: Mapping[str, str] = os.environ,
     applications: Sequence[Path] | None = None,
 ) -> tuple[ClientStatus, ...]:
     """Claude Code, Claude Desktop and OpenCode, in menu order."""
     return tuple(
-        ClientStatus(s.name, _WORDING[s.state]) for s in mcp_clients.client_statuses(_SERVER, home, which=which, applications=applications)
+        ClientStatus(s.name, _WORDING[s.state]) for s in mcp_clients.client_statuses(_SERVER, home, applications=applications, env=env)
     )
 
 

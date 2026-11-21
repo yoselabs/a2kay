@@ -38,6 +38,7 @@ well as on every developer run.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -54,7 +55,7 @@ DOCUMENT_FORMATS = (".pdf", ".docx", ".pptx", ".xlsx")
 
 
 def test_document_engine_chains_are_installed() -> None:
-    assert missing_engines(DOCUMENT_FORMATS) == {}, (
+    assert missing_engines(DOCUMENT_FORMATS, env=os.environ) == {}, (
         "a2kay must depend on `convert-md[documents]`: convert-md never raises, so a missing "
         "engine degrades silently to fidelity='failed' in production instead of failing here."
     )

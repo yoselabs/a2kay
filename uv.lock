@@ -19,7 +19,7 @@ overrides = [{ name = "typer", specifier = ">=0.25,<1" }]
 [[package]]
 name = "a2effect"
 version = "0.3.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -117,70 +117,70 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=blueprint-v0.7.0" },
-    { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=blueprint-v0.7.0" },
-    { name = "any-frontmatter", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=blueprint-v0.7.0" },
-    { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=blueprint-v0.7.0" },
-    { name = "any-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=blueprint-v0.7.0" },
-    { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=blueprint-v0.7.0" },
-    { name = "anyllm", extras = ["agent"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=blueprint-v0.7.0" },
-    { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=blueprint-v0.7.0" },
-    { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=blueprint-v0.7.0" },
-    { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=blueprint-v0.7.0" },
-    { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=blueprint-v0.7.0" },
-    { name = "dir-trust", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=blueprint-v0.7.0" },
-    { name = "due-schedule", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=blueprint-v0.7.0" },
-    { name = "event-bus", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=blueprint-v0.7.0" },
+    { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=blueprint-v0.9.1" },
+    { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=blueprint-v0.9.1" },
+    { name = "any-frontmatter", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=blueprint-v0.9.1" },
+    { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=blueprint-v0.9.1" },
+    { name = "any-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=blueprint-v0.9.1" },
+    { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=blueprint-v0.9.1" },
+    { name = "anyllm", extras = ["agent"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=blueprint-v0.9.1" },
+    { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=blueprint-v0.9.1" },
+    { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=blueprint-v0.9.1" },
+    { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=blueprint-v0.9.1" },
+    { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=blueprint-v0.9.1" },
+    { name = "dir-trust", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=blueprint-v0.9.1" },
+    { name = "due-schedule", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=blueprint-v0.9.1" },
+    { name = "event-bus", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=blueprint-v0.9.1" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
-    { name = "fts-query", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=blueprint-v0.7.0" },
-    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=blueprint-v0.7.0" },
+    { name = "fts-query", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=blueprint-v0.9.1" },
+    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=blueprint-v0.9.1" },
     { name = "huggingface-hub", specifier = ">=1.0,<2" },
-    { name = "jsonl-log", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=blueprint-v0.7.0" },
+    { name = "jsonl-log", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=blueprint-v0.9.1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
-    { name = "launchd-agent", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=blueprint-v0.7.0" },
-    { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=blueprint-v0.7.0" },
+    { name = "launchd-agent", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=blueprint-v0.9.1" },
+    { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=blueprint-v0.9.1" },
     { name = "llama-cpp-python", marker = "platform_machine != 'x86_64' or sys_platform != 'linux'", specifier = ">=0.3.36,<0.4" },
     { name = "llama-cpp-python", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=0.3.36,<0.4", index = "https://abetlen.github.io/llama-cpp-python/whl/cpu" },
-    { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=blueprint-v0.7.0" },
-    { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=blueprint-v0.7.0" },
+    { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=blueprint-v0.9.1" },
+    { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=blueprint-v0.9.1" },
     { name = "mcp", specifier = ">=1.20,<2" },
-    { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=blueprint-v0.7.0" },
-    { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=blueprint-v0.7.0" },
-    { name = "mcp-call", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=blueprint-v0.7.0" },
-    { name = "mcp-clients", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=blueprint-v0.7.0" },
+    { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=blueprint-v0.9.1" },
+    { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=blueprint-v0.9.1" },
+    { name = "mcp-call", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=blueprint-v0.9.1" },
+    { name = "mcp-clients", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=blueprint-v0.9.1" },
     { name = "numpy", specifier = ">=2,<3" },
     { name = "onnxruntime", specifier = ">=1.20,<2" },
-    { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=blueprint-v0.7.0" },
-    { name = "partial-time", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=blueprint-v0.7.0" },
-    { name = "path-pattern", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=blueprint-v0.7.0" },
-    { name = "plugin-surface", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fplugin-surface&tag=blueprint-v0.7.0" },
-    { name = "process-lock", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fprocess-lock&tag=blueprint-v0.7.0" },
+    { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=blueprint-v0.9.1" },
+    { name = "partial-time", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=blueprint-v0.9.1" },
+    { name = "path-pattern", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=blueprint-v0.9.1" },
+    { name = "plugin-surface", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fplugin-surface&tag=blueprint-v0.9.1" },
+    { name = "process-lock", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fprocess-lock&tag=blueprint-v0.9.1" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1" },
     { name = "rumps", marker = "extra == 'desktop'", specifier = ">=0.4,<1" },
-    { name = "sqlite-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=blueprint-v0.7.0" },
+    { name = "sqlite-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=blueprint-v0.9.1" },
     { name = "sqlite-vec", specifier = "==0.1.9" },
     { name = "tokenizers", specifier = ">=0.23,<1" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
-    { name = "verb-cli", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fverb-cli&tag=blueprint-v0.7.0" },
+    { name = "verb-cli", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fverb-cli&tag=blueprint-v0.9.1" },
     { name = "watchfiles", specifier = ">=0.24,<2" },
-    { name = "yaml-merge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fyaml-merge&tag=blueprint-v0.7.0" },
+    { name = "yaml-merge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fyaml-merge&tag=blueprint-v0.9.1" },
 ]
 provides-extras = ["desktop"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "a2effect", extras = ["testing"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=blueprint-v0.7.0" },
-    { name = "any-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate&tag=blueprint-v0.7.0" },
-    { name = "any-gate-python", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate-python&tag=blueprint-v0.7.0" },
-    { name = "bdd-tags", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=blueprint-v0.7.0" },
-    { name = "blueprint", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fblueprint&tag=blueprint-v0.7.0" },
+    { name = "a2effect", extras = ["testing"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=blueprint-v0.9.1" },
+    { name = "any-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate&tag=blueprint-v0.9.1" },
+    { name = "any-gate-python", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate-python&tag=blueprint-v0.9.1" },
+    { name = "bdd-tags", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=blueprint-v0.9.1" },
+    { name = "blueprint", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fblueprint&tag=blueprint-v0.9.1" },
     { name = "codespell", specifier = ">=2.3,<3" },
     { name = "deptry", specifier = ">=0.20,<1" },
     { name = "import-linter", specifier = ">=2.0,<3" },
-    { name = "json-match", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjson-match&tag=blueprint-v0.7.0" },
-    { name = "mcp-steps", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-steps&tag=blueprint-v0.7.0" },
+    { name = "json-match", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjson-match&tag=blueprint-v0.9.1" },
+    { name = "mcp-steps", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-steps&tag=blueprint-v0.9.1" },
     { name = "openpyxl", specifier = ">=3.1.5,<4" },
     { name = "pyrefly", specifier = ">=1.3,<2" },
     { name = "pytest", specifier = ">=8,<9" },
@@ -217,32 +217,36 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.15.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-agent&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.19.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-agent&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
+    { name = "app-dirs" },
+    { name = "child-env" },
     { name = "stream-proc" },
 ]
 
 [[package]]
 name = "any-file"
 version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "anyascii" },
 ]
 
 [[package]]
 name = "any-frontmatter"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
+    { name = "atomic-io" },
+    { name = "content-digest" },
     { name = "ruamel-yaml" },
 ]
 
 [[package]]
 name = "any-gate"
-version = "0.1.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "any-lease" },
     { name = "atomic-io" },
@@ -252,33 +256,39 @@ dependencies = [
 
 [[package]]
 name = "any-gate-python"
-version = "0.1.2"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate-python&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-gate-python&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "any-gate" },
+    { name = "child-env" },
+    { name = "content-digest" },
     { name = "stream-proc" },
 ]
 
 [[package]]
 name = "any-lease"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-lease&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.3.2"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-lease&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
+    { name = "content-digest" },
     { name = "process-lock" },
 ]
 
 [[package]]
 name = "any-markdown"
-version = "0.4.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.5.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "markdown-it-py" },
 ]
 
 [[package]]
 name = "any-proc"
-version = "0.3.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.4.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "stream-proc" },
+]
 
 [[package]]
 name = "anyascii"
@@ -291,10 +301,12 @@ wheels = [
 
 [[package]]
 name = "anyembed"
-version = "0.5.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.6.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
+    { name = "content-digest" },
     { name = "numpy" },
+    { name = "sqlite-sidecar" },
 ]
 
 [package.optional-dependencies]
@@ -319,8 +331,11 @@ wheels = [
 
 [[package]]
 name = "anyllm"
-version = "0.8.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.11.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "child-env" },
+]
 
 [package.optional-dependencies]
 agent = [
@@ -328,14 +343,19 @@ agent = [
 ]
 
 [[package]]
+name = "app-dirs"
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fapp-dirs&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+
+[[package]]
 name = "asgi-token-gate"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "async-scope"
 version = "0.3.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [package.optional-dependencies]
 asgi = [
@@ -344,8 +364,8 @@ asgi = [
 
 [[package]]
 name = "atomic-io"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "attrs"
@@ -381,7 +401,7 @@ wheels = [
 [[package]]
 name = "bdd-tags"
 version = "0.1.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "pytest" },
     { name = "pytest-bdd" },
@@ -411,8 +431,8 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.7.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fblueprint&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.9.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fblueprint&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "cachetools"
@@ -623,6 +643,11 @@ wheels = [
 ]
 
 [[package]]
+name = "child-env"
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fchild-env&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+
+[[package]]
 name = "click"
 version = "8.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -660,14 +685,15 @@ wheels = [
 
 [[package]]
 name = "content-digest"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fcontent-digest&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fcontent-digest&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "convert-md"
-version = "0.10.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.12.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
+    { name = "child-env" },
     { name = "html2text" },
     { name = "trafilatura" },
 ]
@@ -903,9 +929,10 @@ wheels = [
 
 [[package]]
 name = "dir-trust"
-version = "0.1.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
+    { name = "atomic-io" },
     { name = "ruamel-yaml" },
 ]
 
@@ -939,7 +966,7 @@ wheels = [
 [[package]]
 name = "due-schedule"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "croniter" },
 ]
@@ -969,7 +996,7 @@ wheels = [
 [[package]]
 name = "event-bus"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "exceptiongroup"
@@ -1083,8 +1110,11 @@ wheels = [
 
 [[package]]
 name = "fts-query"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "sqlite-sidecar" },
+]
 
 [[package]]
 name = "gherkin-official"
@@ -1097,8 +1127,12 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.24.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.27.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "child-env" },
+    { name = "stream-proc" },
+]
 
 [[package]]
 name = "griffelib"
@@ -1394,12 +1428,12 @@ wheels = [
 [[package]]
 name = "json-match"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjson-match&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjson-match&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "jsonl-log"
-version = "0.4.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.6.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "atomic-io" },
     { name = "process-lock" },
@@ -1487,13 +1521,16 @@ wheels = [
 
 [[package]]
 name = "launchd-agent"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "child-env" },
+]
 
 [[package]]
 name = "lean-wire"
 version = "0.3.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -1541,8 +1578,8 @@ sdist = { url = "https://files.pythonhosted.org/packages/ec/e9/e7de2b0463ea3ffbf
 
 [[package]]
 name = "llm-wobble"
-version = "0.5.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.6.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "lxml"
@@ -1714,7 +1751,7 @@ wheels = [
 [[package]]
 name = "managed-region"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "markdown-it-py"
@@ -1871,7 +1908,7 @@ wheels = [
 [[package]]
 name = "mcp-arg-errors"
 version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "fastmcp" },
     { name = "pydantic" },
@@ -1880,7 +1917,7 @@ dependencies = [
 [[package]]
 name = "mcp-bridge"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "fastmcp" },
     { name = "httpx" },
@@ -1888,21 +1925,24 @@ dependencies = [
 
 [[package]]
 name = "mcp-call"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-call&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "httpx" },
 ]
 
 [[package]]
 name = "mcp-clients"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "child-env" },
+]
 
 [[package]]
 name = "mcp-steps"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-steps&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-steps&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "fastmcp" },
     { name = "pytest-bdd" },
@@ -2056,8 +2096,8 @@ wheels = [
 
 [[package]]
 name = "page-tsv"
-version = "0.2.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "lean-wire" },
     { name = "pydantic" },
@@ -2088,12 +2128,12 @@ wheels = [
 [[package]]
 name = "partial-time"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "path-pattern"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "pathable"
@@ -2175,12 +2215,15 @@ wheels = [
 [[package]]
 name = "plugin-surface"
 version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fplugin-surface&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fplugin-surface&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "process-lock"
-version = "0.2.1"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fprocess-lock&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.4.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fprocess-lock&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
+dependencies = [
+    { name = "stream-proc" },
+]
 
 [[package]]
 name = "protobuf"
@@ -3036,8 +3079,8 @@ wheels = [
 
 [[package]]
 name = "sqlite-sidecar"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.4.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "sqlite-vec"
@@ -3079,8 +3122,8 @@ wheels = [
 
 [[package]]
 name = "stream-proc"
-version = "0.9.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fstream-proc&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.12.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fstream-proc&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "tabulate"
@@ -3305,8 +3348,8 @@ wheels = [
 
 [[package]]
 name = "verb-cli"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fverb-cli&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fverb-cli&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 
 [[package]]
 name = "watchfiles"
@@ -3448,7 +3491,7 @@ wheels = [
 [[package]]
 name = "yaml-merge"
 version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fyaml-merge&tag=blueprint-v0.7.0#6566d3a9d7c2c64c129ccfc13566de9bd1810903" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fyaml-merge&tag=blueprint-v0.9.1#bfb17bd22cb4eeb8744fbd6edd47015739458d6a" }
 dependencies = [
     { name = "ruamel-yaml" },
 ]

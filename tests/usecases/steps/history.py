@@ -9,6 +9,7 @@ fetch) runs only when the scenario says `the background push runs ...`, one pass
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -116,12 +117,12 @@ def _vault_remote(agent: Agent) -> None:
     (project / "attachments").mkdir(parents=True)
     (project / "README.md").write_text('---\ntitle: Dock repair\ntype: project\nid: "8"\n---\nFix the pier.\n', encoding="utf-8")
     (project / "attachments" / "pier.bin").write_bytes(b"pier survey bytes\n")
-    assert git_lfs.lfs_setup(other), "git-lfs is not installed"
+    assert git_lfs.lfs_setup(other, ambient=os.environ), "git-lfs is not installed"
     git(other, "add", "-A")
     git(other, "commit", "-qm", "the vault on the first machine")
     git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
     git(other, "remote", "add", "origin", str(remote))
-    git_lfs.lfs_push(other, "origin", "main")
+    git_lfs.lfs_push(other, "origin", "main", ambient=os.environ)
     git(other, "push", "-q", "origin", "main")
     agent.extra["remote"] = remote
     agent.monkeypatch.setenv("A2KAY_VAULT_REMOTE", str(remote))
