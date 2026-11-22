@@ -1,0 +1,35 @@
+{
+  "body": "Move the Acme warehouse to the new schedule. Owner: [[person/robin-vale]].\n",
+  "fields": {
+    "horizon": "bounded",
+    "status": "scoping"
+  },
+  "link_counts": {
+    "in:decision:contained_in": 2,
+    "in:project:mention": 1,
+    "out:person:mention": 1
+  },
+  "links": [
+    {
+      "dir": "in",
+      "edge": "mention",
+      "ref": "project/fabrikam-pilot",
+      "text": "project/acme-rollout",
+      "title": "Fabrikam Pilot"
+    },
+    {
+      "dir": "out",
+      "edge": "mention",
+      "ref": "person/robin-vale",
+      "text": "person/robin-vale",
+      "title": "Robin Vale"
+    }
+  ],
+  "meta": {
+    "created": "2026-01-15T09:30:00Z",
+    "updated": "2026-01-15T09:30:00Z",
+    "version": "0a1b2c3d"
+  },
+  "ref": "project/acme-rollout",
+  "title": "Acme Rollout"
+}

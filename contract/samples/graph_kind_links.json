@@ -1,0 +1,24 @@
+{
+  "links": [
+    {
+      "count": 2,
+      "source": "decision",
+      "target": "person"
+    },
+    {
+      "count": 2,
+      "source": "decision",
+      "target": "project"
+    },
+    {
+      "count": 1,
+      "source": "project",
+      "target": "person"
+    },
+    {
+      "count": 1,
+      "source": "project",
+      "target": "project"
+    }
+  ]
+}

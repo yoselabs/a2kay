@@ -1,0 +1,1146 @@
+{
+  "$defs": {
+    "BrokenRefRow": {
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "link_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link Text"
+        },
+        "reason": {
+          "default": "not_found",
+          "title": "Reason",
+          "type": "string"
+        },
+        "source_uri": {
+          "title": "Source Uri",
+          "type": "string"
+        }
+      },
+      "title": "BrokenRefRow",
+      "type": "object"
+    },
+    "HistoryReport": {
+      "description": "The vault's history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.",
+      "properties": {
+        "alerts": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Alerts",
+          "type": "array"
+        },
+        "checked_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checked At"
+        },
+        "conflicted": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Conflicted",
+          "type": "array"
+        },
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Error"
+        },
+        "push_access": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Push Access"
+        },
+        "refused": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Refused",
+          "type": "array"
+        },
+        "remote": {
+          "default": false,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "state": {
+          "default": "unknown",
+          "title": "State",
+          "type": "string"
+        },
+        "synced_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Synced At"
+        },
+        "tracked": {
+          "default": false,
+          "title": "Tracked",
+          "type": "boolean"
+        },
+        "unpushed": {
+          "default": 0,
+          "title": "Unpushed",
+          "type": "integer"
+        }
+      },
+      "title": "HistoryReport",
+      "type": "object"
+    },
+    "JobSummary": {
+      "properties": {
+        "llm_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Model"
+        },
+        "missing_kinds": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Kinds",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "needs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Needs",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "schedule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schedule"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "triggers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Triggers",
+          "type": "array"
+        },
+        "valid": {
+          "title": "Valid",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "valid"
+      ],
+      "title": "JobSummary",
+      "type": "object"
+    },
+    "KindPair": {
+      "description": "References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file).",
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "KindPair",
+      "type": "object"
+    },
+    "PendingPaths": {
+      "description": "What is in the vault but not yet in history, by why: ``tracked`` and ``untracked``\nwait for a commit (the watcher, the daily sweep); ``too_large`` and ``refused`` never\nenter history on their own.",
+      "properties": {
+        "refused": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Refused",
+          "type": "array"
+        },
+        "too_large": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Too Large",
+          "type": "array"
+        },
+        "tracked": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Tracked",
+          "type": "array"
+        },
+        "untracked": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Untracked",
+          "type": "array"
+        }
+      },
+      "title": "PendingPaths",
+      "type": "object"
+    },
+    "RecentRow": {
+      "description": "One entity for ``graph.recent``: when it was made and last written, and which it is.\n\n``change`` is ``new`` for an entity written once and ``changed`` once it was written again.",
+      "properties": {
+        "change": {
+          "enum": [
+            "new",
+            "changed"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "created": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated"
+        }
+      },
+      "title": "RecentRow",
+      "type": "object"
+    },
+    "SchemaFindingRow": {
+      "properties": {
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "severity": {
+          "default": "warn",
+          "title": "Severity",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "SchemaFindingRow",
+      "type": "object"
+    },
+    "SearchHit": {},
+    "UiField": {
+      "description": "One field of a kind as the web UI draws it (ontology.ui, ADR 0082).",
+      "properties": {
+        "classes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classes"
+        },
+        "enum": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enum"
+        },
+        "format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format"
+        },
+        "link_to": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link To"
+        },
+        "many": {
+          "default": false,
+          "title": "Many",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "UiField",
+      "type": "object"
+    },
+    "UiIncoming": {
+      "description": "A field of another kind that links to this kind: ``conversation.people`` for a person.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "UiIncoming",
+      "type": "object"
+    },
+    "UiKind": {
+      "description": "One kind as the web UI needs it: what it holds, how it is timed and summarized, and who links to it.",
+      "properties": {
+        "children": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Children",
+          "type": "array"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/UiField"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "group": {
+          "default": "",
+          "title": "Group",
+          "type": "string"
+        },
+        "incoming": {
+          "items": {
+            "$ref": "#/$defs/UiIncoming"
+          },
+          "title": "Incoming",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parents": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parents",
+          "type": "array"
+        },
+        "shape": {
+          "enum": [
+            "leaf",
+            "container"
+          ],
+          "title": "Shape",
+          "type": "string"
+        },
+        "storage": {
+          "default": "file",
+          "enum": [
+            "file",
+            "inline"
+          ],
+          "title": "Storage",
+          "type": "string"
+        },
+        "summary": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Summary",
+          "type": "array"
+        },
+        "time": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Time",
+          "type": "array"
+        },
+        "ui": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ui"
+        }
+      },
+      "title": "UiKind",
+      "type": "object"
+    },
+    "WalkEdge": {
+      "properties": {
+        "edge_type": {
+          "title": "Edge Type",
+          "type": "string"
+        },
+        "source_uri": {
+          "title": "Source Uri",
+          "type": "string"
+        },
+        "target_uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Uri"
+        }
+      },
+      "title": "WalkEdge",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated by scripts/contract.py from a2kay.wire.models; do not edit.",
+  "properties": {
+    "admin_health": {
+      "properties": {
+        "code_format": {
+          "default": 0,
+          "title": "Code Format",
+          "type": "integer"
+        },
+        "config_readable": {
+          "title": "Config Readable",
+          "type": "boolean"
+        },
+        "dot_a2kay_present": {
+          "title": "Dot A2Kay Present",
+          "type": "boolean"
+        },
+        "graph_db_present": {
+          "title": "Graph Db Present",
+          "type": "boolean"
+        },
+        "history": {
+          "$ref": "#/$defs/HistoryReport",
+          "default": {
+            "alerts": [],
+            "checked_at": null,
+            "conflicted": [],
+            "last_error": null,
+            "push_access": null,
+            "refused": [],
+            "remote": false,
+            "state": "unknown",
+            "synced_at": null,
+            "tracked": false,
+            "unpushed": 0
+          }
+        },
+        "types_registered": {
+          "title": "Types Registered",
+          "type": "integer"
+        },
+        "vault_format": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vault Format"
+        },
+        "vault_writable": {
+          "title": "Vault Writable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "vault_writable",
+        "dot_a2kay_present",
+        "graph_db_present",
+        "config_readable",
+        "types_registered"
+      ],
+      "title": "HealthResult",
+      "type": "object"
+    },
+    "admin_history_status": {
+      "properties": {
+        "history": {
+          "$ref": "#/$defs/HistoryReport"
+        },
+        "pending": {
+          "$ref": "#/$defs/PendingPaths"
+        }
+      },
+      "title": "HistoryStatusResult",
+      "type": "object"
+    },
+    "admin_instance_info": {
+      "properties": {
+        "derived_root": {
+          "title": "Derived Root",
+          "type": "string"
+        },
+        "instance": {
+          "title": "Instance",
+          "type": "string"
+        },
+        "node_count": {
+          "title": "Node Count",
+          "type": "integer"
+        },
+        "types": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "vault_root": {
+          "title": "Vault Root",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_count"
+      ],
+      "title": "InstanceInfo",
+      "type": "object"
+    },
+    "admin_job_status": {
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "found": {
+          "title": "Found",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "result": {
+          "default": null,
+          "title": "Result"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        }
+      },
+      "required": [
+        "found"
+      ],
+      "title": "JobStatusReport",
+      "type": "object"
+    },
+    "admin_list_jobs": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/JobSummary"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "Page[JobSummary]",
+      "type": "object"
+    },
+    "entity_read": {},
+    "graph_activity": {
+      "description": "The vault's shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month.",
+      "properties": {
+        "days": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "title": "Days",
+          "type": "object"
+        },
+        "kinds": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Kinds",
+          "type": "object"
+        },
+        "months": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "title": "Months",
+          "type": "object"
+        }
+      },
+      "title": "ActivityResult",
+      "type": "object"
+    },
+    "graph_contains": {
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "Page[dict[str, Any]]",
+      "type": "object"
+    },
+    "graph_doctor": {
+      "properties": {
+        "broken_refs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BrokenRefRow"
+          },
+          "title": "Broken Refs",
+          "type": "array"
+        },
+        "dependency_mismatches": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency Mismatches",
+          "type": "array"
+        },
+        "missing": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "title": "Missing",
+          "type": "object"
+        },
+        "schema_findings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SchemaFindingRow"
+          },
+          "title": "Schema Findings",
+          "type": "array"
+        },
+        "summary": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Summary",
+          "type": "object"
+        }
+      },
+      "title": "ValidateVaultReport",
+      "type": "object"
+    },
+    "graph_kind_links": {
+      "description": "The vault's map for the owner: every pair of kinds that reference each other, with the number of references.",
+      "properties": {
+        "alone": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Alone",
+          "type": "object"
+        },
+        "links": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/KindPair"
+          },
+          "title": "Links",
+          "type": "array"
+        }
+      },
+      "title": "KindLinksResult",
+      "type": "object"
+    },
+    "graph_overview": {
+      "description": "A `WalkResult` for the owner's graph, plus the day each entity happened, so a page can replay the vault in time.",
+      "properties": {
+        "dates": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Dates",
+          "type": "object"
+        },
+        "edges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WalkEdge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "nodes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "titles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Titles",
+          "type": "object"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "title": "OverviewResult",
+      "type": "object"
+    },
+    "graph_pending": {
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "Page[dict[str, Any]]",
+      "type": "object"
+    },
+    "graph_query": {},
+    "graph_recent": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RecentRow"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "Page[RecentRow]",
+      "type": "object"
+    },
+    "graph_validate_vault": {
+      "properties": {
+        "broken_refs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BrokenRefRow"
+          },
+          "title": "Broken Refs",
+          "type": "array"
+        },
+        "dependency_mismatches": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency Mismatches",
+          "type": "array"
+        },
+        "missing": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "title": "Missing",
+          "type": "object"
+        },
+        "schema_findings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SchemaFindingRow"
+          },
+          "title": "Schema Findings",
+          "type": "array"
+        },
+        "summary": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Summary",
+          "type": "object"
+        }
+      },
+      "title": "ValidateVaultReport",
+      "type": "object"
+    },
+    "graph_walk": {
+      "properties": {
+        "edges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WalkEdge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "nodes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "titles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Titles",
+          "type": "object"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "title": "WalkResult",
+      "type": "object"
+    },
+    "meta_intro": {},
+    "ontology_ui": {
+      "description": "The whole ontology as the web UI reads it (ontology.ui): every kind, with its links in both directions.",
+      "properties": {
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/UiKind"
+          },
+          "title": "Kinds",
+          "type": "array"
+        }
+      },
+      "title": "UiModel",
+      "type": "object"
+    },
+    "search_search": {
+      "description": "One hit per entity, best first. ``total`` counts the name and text matches,\nhowever many ``limit`` kept; the related tail is never counted.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        }
+      },
+      "title": "SearchPage",
+      "type": "object"
+    }
+  },
+  "title": "a2kay owner API replies",
+  "type": "object"
+}

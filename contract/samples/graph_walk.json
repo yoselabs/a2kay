@@ -1,0 +1,39 @@
+{
+  "edges": [
+    {
+      "edge_type": "mention",
+      "source_uri": "kay://entity/project/acme-rollout",
+      "target_uri": "kay://entity/person/robin-vale"
+    },
+    {
+      "edge_type": "contained_in",
+      "source_uri": "kay://entity/decision/1",
+      "target_uri": "kay://entity/project/acme-rollout"
+    },
+    {
+      "edge_type": "contained_in",
+      "source_uri": "kay://entity/decision/2",
+      "target_uri": "kay://entity/project/acme-rollout"
+    },
+    {
+      "edge_type": "mention",
+      "source_uri": "kay://entity/project/fabrikam-pilot",
+      "target_uri": "kay://entity/project/acme-rollout"
+    }
+  ],
+  "nodes": [
+    "kay://entity/decision/1",
+    "kay://entity/decision/2",
+    "kay://entity/person/robin-vale",
+    "kay://entity/project/acme-rollout",
+    "kay://entity/project/fabrikam-pilot"
+  ],
+  "titles": {
+    "kay://entity/decision/1": "Use one manifest",
+    "kay://entity/decision/2": "Drop the pilot",
+    "kay://entity/person/robin-vale": "Robin Vale",
+    "kay://entity/project/acme-rollout": "Acme Rollout",
+    "kay://entity/project/fabrikam-pilot": "Fabrikam Pilot"
+  },
+  "truncated": false
+}

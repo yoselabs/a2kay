@@ -1,0 +1,30 @@
+{
+  "derived_root": "/example/config/a2kay/kay-demo",
+  "instance": "kay-demo",
+  "node_count": 5,
+  "types": [
+    "ask",
+    "assessment",
+    "conversation",
+    "decision",
+    "doc",
+    "experiment",
+    "inbox",
+    "journal",
+    "list",
+    "list_item",
+    "observation",
+    "option",
+    "org",
+    "person",
+    "profile",
+    "project",
+    "question",
+    "research",
+    "skill",
+    "source",
+    "stage",
+    "task"
+  ],
+  "vault_root": "/example/vault"
+}

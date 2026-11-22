@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "hits": 1,
+      "match": "text",
+      "ref": "project/acme-rollout",
+      "score": 1.400061,
+      "snippet": "Acme Rollout",
+      "title": "Acme Rollout",
+      "type": "project"
+    },
+    {
+      "hits": 1,
+      "match": "text",
+      "ref": "project/fabrikam-pilot",
+      "score": 0.937184,
+      "snippet": "A pilot beside [[project/acme-rollout]].",
+      "title": "Fabrikam Pilot",
+      "type": "project"
+    }
+  ],
+  "total": 2
+}

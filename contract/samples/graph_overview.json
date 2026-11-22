@@ -1,0 +1,22 @@
+{
+  "dates": {
+    "kay://entity/person/robin-vale": "2026-01-15",
+    "kay://entity/project/acme-rollout": "2026-01-15"
+  },
+  "edges": [
+    {
+      "edge_type": "mention",
+      "source_uri": "kay://entity/project/acme-rollout",
+      "target_uri": "kay://entity/person/robin-vale"
+    }
+  ],
+  "nodes": [
+    "kay://entity/person/robin-vale",
+    "kay://entity/project/acme-rollout"
+  ],
+  "titles": {
+    "kay://entity/person/robin-vale": "Robin Vale",
+    "kay://entity/project/acme-rollout": "Acme Rollout"
+  },
+  "truncated": false
+}

@@ -1,0 +1,57 @@
+{
+  "items": [
+    {
+      "name": "adopt-inbox",
+      "schedule": "2m",
+      "timeout_seconds": 300,
+      "valid": true
+    },
+    {
+      "name": "attribute-calls",
+      "schedule": "30m",
+      "timeout_seconds": 600,
+      "triggers": [
+        "conversation.created"
+      ],
+      "valid": true
+    },
+    {
+      "name": "import-calls",
+      "schedule": "5m",
+      "timeout_seconds": 600,
+      "valid": true
+    },
+    {
+      "name": "match-evidence",
+      "schedule": "30m",
+      "timeout_seconds": 300,
+      "triggers": [
+        "*.created",
+        "*.updated"
+      ],
+      "valid": true
+    },
+    {
+      "name": "project-attachment",
+      "schedule": "1h",
+      "timeout_seconds": 300,
+      "triggers": [
+        "*.created",
+        "*.updated"
+      ],
+      "valid": true
+    },
+    {
+      "name": "write-call-minutes",
+      "needs": [
+        "llm"
+      ],
+      "schedule": "30m",
+      "timeout_seconds": 600,
+      "triggers": [
+        "conversation.created"
+      ],
+      "valid": true
+    }
+  ]
+}
