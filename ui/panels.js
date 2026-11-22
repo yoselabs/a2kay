@@ -151,14 +151,13 @@ export function fieldLayout(entity, kinds) {
  * @param {string} name
  * @returns {import("./types").Fact}
  */
-export const ownerFact = (name) => ({ icon: "owner", text: name });
+const ownerFact = (name) => ({ icon: "owner", text: name });
 /**
  * @param {string} due
  * @param {string | undefined} status
  * @param {string} now
  * @returns {import("./types").Fact}
  */
-export function dueFact(due, status, now) { return lateFact(due, status === "open", now); }
 /**
  * @param {string} due
  * @param {boolean} waiting
@@ -175,7 +174,7 @@ function lateFact(due, waiting, now) {
  * @param {string} now
  * @returns {import("./types").Fact}
  */
-export const ageFact = (when, now) => ({ icon: "age", text: `${span(daysBetween(when, now))} old`, title: utc(when) });
+const ageFact = (when, now) => ({ icon: "age", text: `${span(daysBetween(when, now))} old`, title: utc(when) });
 
 /**
  * @param {import("./types").Item} r

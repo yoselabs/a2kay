@@ -877,7 +877,7 @@ DEP002 = ["llama-cpp-python"]
 lint-paths = ["src", "tests", "evals", "scripts"]
 spell-paths = ["src", "tests", "evals", "docs", "README.md", "AGENTS.md", "CONTEXT.md", "justfile"]
 # a2kay's own steps, after the rendered ones, each a recipe in the justfile and each declared in gate-inputs.toml.
-steps = ["images", "typos", "archlint", "contract-check", "ui-lint", "ui-arch", "ui-test", "ui-css-check", "ui-types"]
+steps = ["images", "typos", "archlint", "contract-check", "ui-lint", "ui-deps", "ui-arch", "ui-test", "ui-css-check", "ui-types"]
 # `just check-all`: every step over everything, the slow layer too, before a release.
 release-gate = true
 

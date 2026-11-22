@@ -9,7 +9,7 @@ const LISTS = ["parents", "children", "time", "summary", "fields", "incoming"];
  * @param {Record<string, any>} raw
  * @returns {import("./types").Kind}
  */
-export function kindOf(raw) {
+function kindOf(raw) {
   /** @type {Record<string, any>} */
   const kind = { storage: "file", group: "", ...raw };
   for (const key of LISTS) kind[key] = raw[key] || [];

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "app.js",
+    "tests/**/*.test.js"
+  ],
+  "project": [
+    "*.js",
+    "scripts/*.mjs",
+    "tests/**/*.js"
+  ],
+  "ignore": [
+    "d3-force.js"
+  ]
+}

@@ -2,7 +2,7 @@
 // pages share. Pure (no DOM, no fetch), so they are tested under node; app.js draws the page a route names.
 
 /** The title of each top-level page, by the first segment of its hash. */
-export const TITLES = /** @type {Record<string, string>} */ ({ triage: "Triage", calendar: "Calendar", map: "Map", graph: "Graph", recent: "Recent", problems: "Problems", board: "Board", queue: "Queue", kind: "Kinds", search: "Search" });
+const TITLES = /** @type {Record<string, string>} */ ({ triage: "Triage", calendar: "Calendar", map: "Map", graph: "Graph", recent: "Recent", problems: "Problems", board: "Board", queue: "Queue", kind: "Kinds", search: "Search" });
 
 /**
  * The hash the browser holds ("#/e/note/a%20b") as the path it names ("e/note/a b").

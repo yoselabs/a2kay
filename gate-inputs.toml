@@ -35,6 +35,7 @@ test = [
 ]
 ui-lint = ["ui/*"]
 ui-arch = ["ui/*"]
+ui-deps = ["ui/*"]
 ui-test = ["ui/*", "contract/*"]
 ui-css-check = ["ui/*"]
 ui-types = ["ui/*"]
