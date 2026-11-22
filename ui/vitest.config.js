@@ -11,7 +11,7 @@ export default defineConfig({
       include: ["*.js"],
       exclude: ["vitest.config.js", "markdown-it.js", "d3-force.js"],
       reporter: ["text"],
-      thresholds: { lines: 59, branches: 52 },
+      thresholds: { lines: 60.9, branches: 52.9 },
     },
   },
 });
