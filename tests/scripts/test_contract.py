@@ -104,3 +104,14 @@ def test_the_samples_hold_no_real_data(built: dict[str, Any]) -> None:
     assert "/Users/" not in text
     assert "/home/" not in text
     assert not re.search(r"\.g[0-9a-f]{7,}", text)  # a build identity names the commit: the file would change with every commit
+
+
+def test_help_prints_usage_and_an_unknown_flag_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    """`scripts/contract.py --help` exits 0 and prints its usage; an unknown flag exits 2; neither writes `contract/`."""
+    before = {p.name: p.read_bytes() for p in COMMITTED.iterdir() if p.is_file()}
+    for argv, code in ((["--help"], 0), (["--bogus"], 2)):
+        with pytest.raises(SystemExit) as exited:
+            contract.main(argv)
+        assert exited.value.code == code
+    assert "usage:" in capsys.readouterr().out
+    assert {p.name: p.read_bytes() for p in COMMITTED.iterdir() if p.is_file()} == before

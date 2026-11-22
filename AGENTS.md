@@ -8,14 +8,16 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-uv run just check    # beads-lint secrets scripts images guard preset blueprint lint typecheck archlint spell deps test
+uv run just check    # beads-lint, then at once: guard preset render blueprint secrets lint typecheck spell deps test scripts images typos archlint contract-check ui-*
 ```
 
-`just check` runs on the host in two phases: every cheap step at once, then the suite (`test`) across
-every core only if they all passed, so a lint error reports in seconds. It prints one timing line per
-phase (~2 min on the 8-core dev box, the suite being nearly all of it). There is no container and no
-other mode: the dev box and a laptop run the same command the same way. Hosted pipelines are retired
-(ADR 0079); the full local gate and push hooks remain mandatory.
+`just check` is blueprint's gate (shelf ADR 0033): every step at once, each into its own log, one timing line; no container, no
+other mode. It narrows to what the change reaches: a per-file linter reads the changed files, a step whose inputs (`gate-inputs.toml`)
+did not change is skipped, and the suite runs the test units whose key changed (`[tool.blueprint.test]` in `pyproject.toml`: one unit
+per domain, keyed by the files its tests import and read, so shared code reruns every unit that reaches it). A skipped step or unit
+passed on the same input, and a skipped unit's cached coverage still counts toward the 90% whole-repo floor, so Done stays whole-codebase.
+`just check-all` is the opt-in release gate: every step over everything. Hosted pipelines are retired (ADR 0079); the full local gate
+and push hooks remain mandatory.
 
 While iterating, `just test-fast` runs the same suite without coverage and passes any pytest
 arguments on (`just test-fast tests/usecases`, `just test-fast -n0 <file>`). It is the inner loop,
