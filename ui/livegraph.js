@@ -1,4 +1,3 @@
-// @ts-nocheck -- TODO a2kay-bde0.6: type livegraph.js, then delete this line.
 // The graph canvas, alive (a2kay-d824): a live force layout you can drag, zoom and pan, communities shaded and named, edges
 // coloured by their type, names that appear as you zoom in, and everything but the node under the pointer dimmed. Shared by
 // the local graph and the whole-vault graph. Kinds and edge types are never named here (ADR 0082): colours come from names.
@@ -8,14 +7,40 @@ import { graphPointer, zoomAt } from "./interact.js";
 import { fit, restLayout, simulate } from "./simulate.js";
 
 // Canvas colours for the tone names `look` hands out (a canvas cannot use the `.tone-*` classes).
+/** @type {Record<string, string>} */
 export const TONE_FILL = { sky: "#0ea5e9", violet: "#8b5cf6", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", slate: "#64748b" };
 const PAD = 16; // how far a community's shade reaches past its outermost node
+
+/**
+ * @typedef {object} Motion
+ * @property {string} label
+ * @property {number} sway
+ * @property {number} pace
+ * @property {"always" | "play" | "never"} birth
+ * @property {boolean} beads
+ */
+
+/**
+ * @typedef {object} Hooks
+ * @property {(kind: string) => string} tone the tone name of a kind
+ * @property {(node: import("./types").GNode | undefined, links: number) => string[]} describe the tooltip lines
+ * @property {(uri: string) => void} open a click on a node
+ * @property {boolean} [pinCentre] hold the centre node in the middle
+ * @property {number} [labelBase] how many names show at rest
+ * @property {number} [height] the canvas height in CSS pixels
+ * @property {string} [motion] a MOTION preset name
+ */
+
+/** @typedef {{ uris: string[], hub: string }} Group */
+/** @typedef {{ spot: import("./types").Box, text: string, x: number, y: number, color: string, dim: boolean }} GroupName */
 
 /**
  * How much the graph moves, by name. `sway` is the drift in screen pixels (0 for none), `pace` how fast it drifts, `birth` when
  * a newcomer glows and sends out a ring ("always", only while the replay "play"s, or "never"), `beads` whether links flow
  * on hover. Growing in and the hover fade belong to every preset; a reader who asks for reduced motion gets "still" whatever
  * they chose here, without those two as well.
+ *
+ * @type {{ alive: Motion, replay: Motion, still: Motion }}
  */
 export const MOTION = {
   alive: { label: "Alive", sway: 2.2, pace: 1, birth: "always", beads: true },
@@ -24,16 +49,25 @@ export const MOTION = {
 };
 
 /** The CSS colour of an edge type, for the legend beside the canvas (the same hue the canvas draws it in). */
-export const edgeCss = (type) => `hsl(${edgeHue(type)} 62% 52%)`;
+/** @param {string} name */
+const moodOf = (name) => /** @type {Record<string, Motion>} */ (MOTION)[name] || MOTION.alive;
 
-/** A smooth closed path through the points of a hull (each edge's midpoint is a curve's end, each vertex its control). */
+export const edgeCss = (/** @type {string} */ type) => `hsl(${edgeHue(type)} 62% 52%)`;
+
+/**
+ * A smooth closed path through the points of a hull (each edge's midpoint is a curve's end, each vertex its control).
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import("./types").Point[]} pts
+ */
 function smooth(ctx, pts) {
+  /** @type {(a: import("./types").Point, b: import("./types").Point) => import("./types").Point} */
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const first = mid(pts[pts.length - 1], pts[0]);
+  const first = mid(/** @type {import("./types").Point} */ (pts[pts.length - 1]), /** @type {import("./types").Point} */ (pts[0]));
   ctx.beginPath();
   ctx.moveTo(first[0], first[1]);
   pts.forEach((p, i) => {
-    const end = mid(p, pts[(i + 1) % pts.length]);
+    const end = mid(p, /** @type {import("./types").Point} */ (pts[(i + 1) % pts.length]));
     ctx.quadraticCurveTo(p[0], p[1], end[0], end[1]);
   });
   ctx.closePath();
@@ -48,44 +82,61 @@ function smooth(ctx, pts) {
  *   groups(on)     shade and name the communities, or not
  *   fitView()      frame everything
  *   dispose()      stop the layout and the listeners
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @param {Hooks} hooks
  */
 export function liveGraph(canvas, { tone, describe, open, pinCentre = false, labelBase = 6, height = 460, motion = "alive" }) {
-  const ctx = canvas.getContext("2d");
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   canvas.style.height = `${height}px`;
+  /** @type {import("./types").Positions} */
   const positions = {};
+  /** @type {import("./types").Camera} */
   const cam = { k: 1, x: 0, y: 0 };
-  let shown = { nodes: [], edges: [] };
+  /** @type {import("./types").Graph} */
+  let shown = { nodes: [], edges: [], kinds: [], edgeTypes: [], truncated: false };
+  /** @type {{ groups: Group[], of: Record<string, number> }} */
   let found = { groups: [], of: {} };
+  /** @type {Set<string>} */
   let hubs = new Set();
-  let mood = MOTION[motion] || MOTION.alive;
+  let mood = moodOf(motion);
   let playing = false; // the replay is running
+  /** @type {import("./types").Positions | null} */
   let anchors = null; // where each node of a growing graph belongs (see `prime`)
+  /** @type {{ title: string, line: string } | null} */
   let captioned = null;
+  /** @type {WeakMap<object, { groups: Group[], of: Record<string, number> }>} */
   const groupsMemo = new WeakMap();
+  /** @type {ReturnType<typeof simulate> | null} */
   let sim = null;
+  /** @type {string | null} */
   let lit = null;
   let withGroups = true;
   let frame = 0;
   let touched = false; // once the owner pans or zooms, the view stays where they put it
   const size = () => ({ width: canvas.clientWidth || 600, height: canvas.clientHeight || 400 });
 
+  /** @type {Map<string, number>} */
   const born = new Map(); // when each node first appeared, so it grows in rather than popping
+  /** @type {Map<string, number>} */
   const phases = new Map(); // each node's own drift, from its name: the same node always sways the same way
-  const phaseOf = (uri) => {
+  const phaseOf = (/** @type {string} */ uri) => {
     if (!phases.has(uri)) {
       let h = 2166136261;
       for (const ch of uri) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
       phases.set(uri, (h % 6283) / 1000);
     }
-    return phases.get(uri);
+    return /** @type {number} */ (phases.get(uri));
   };
-  const ease = (t) => { const c = Math.min(1, Math.max(0, t)); return 1 + 2.2 * (c - 1) ** 3 + 1.2 * (c - 1) ** 2; }; // a soft overshoot
+  const ease = (/** @type {number} */ t) => { const c = Math.min(1, Math.max(0, t)); return 1 + 2.2 * (c - 1) ** 3 + 1.2 * (c - 1) ** 2; }; // a soft overshoot
   let newest = 0; // when the latest newcomer was born
   let focus = 0; // how far the hover dimming has eased in (0 to 1), so lighting and unlighting fade rather than snap
+  /** @type {string | null} */
   let seen = null; // the last node hovered, kept while its light fades out
   let onscreen = true;
   let disposed = false;
-  const lerp = (a, b, t) => a + (b - a) * t;
+  const fillOf = (/** @type {string} */ kind) => /** @type {string} */ (TONE_FILL[tone(kind)]); // an unknown tone stays undefined, which the canvas ignores
+  const lerp = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ t) => a + (b - a) * t;
 
   const paint = () => {
     frame = 0;
@@ -104,7 +155,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
     if (!touched && shown.nodes.length) {
       // Until the owner takes the camera, it eases to frame the whole layout as it settles.
       const goal = fit(anchors || positions, { width, height });
-      for (const key of ["k", "x", "y"]) cam[key] += (goal[key] - cam[key]) * 0.2;
+      for (const key of /** @type {const} */ (["k", "x", "y"])) cam[key] += (goal[key] - cam[key]) * 0.2;
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = dark ? "#020617" : "#f8fafc"; // opaque, so a recording of the canvas has a background
@@ -113,7 +164,9 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
     const px = 1 / cam.k; // one screen pixel, in the world's units
 
     // Where each node is drawn: where the layout put it, swaying a little (about two screen pixels, slow and out of step).
+    /** @type {Record<string, import("./types").Point>} */
     const at = {};
+    /** @type {Record<string, number>} */
     const grown = {};
     const t = now / 1000;
     for (const n of shown.nodes) {
@@ -141,7 +194,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       const touches = hot && (e.from === hot || e.to === hot);
       const crowd = hubs.has(e.from) || hubs.has(e.to); // a hub's fan of lines would bury everything else
       const rest = crowd ? 0.13 : dark ? 0.5 : 0.55;
-      const fade = Math.min(grown[e.from], grown[e.to]);
+      const fade = Math.min(grown[e.from] ?? 1, grown[e.to] ?? 1);
       ctx.globalAlpha = Math.max(0, lerp(rest, touches ? 0.95 : 0.05, hot ? focus : 0) * fade);
       ctx.strokeStyle = `hsl(${edgeHue(e.type)} ${dark ? 58 : 62}% ${dark ? 62 : 50}%)`;
       ctx.lineWidth = (touches ? lerp(1, 2, focus) : 1) * px;
@@ -169,13 +222,13 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       const p = at[n.uri];
       if (!p) continue;
       const faded = near && !near.has(n.uri);
-      const r = n.radius * Math.max(0.01, grown[n.uri]);
-      ctx.globalAlpha = Math.min(1, grown[n.uri] * 1.5) * (faded ? lerp(1, 0.18, focus) : 1);
-      ctx.fillStyle = TONE_FILL[tone(n.kind)];
+      const r = n.radius * Math.max(0.01, grown[n.uri] ?? 1);
+      ctx.globalAlpha = Math.min(1, (grown[n.uri] ?? 1) * 1.5) * (faded ? lerp(1, 0.18, focus) : 1);
+      ctx.fillStyle = fillOf(n.kind);
       const age = birthOn ? now - (born.get(n.uri) || 0) : Infinity;
       if (age >= 0 && age < 2400) {
         // A newcomer glows, and a ring spreads from it and fades: the eye finds what has just arrived.
-        ctx.shadowColor = TONE_FILL[tone(n.kind)];
+        ctx.shadowColor = fillOf(n.kind);
         ctx.shadowBlur = 16 * dpr * (1 - age / 2400);
       }
       ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 2 * Math.PI); ctx.fill();
@@ -184,7 +237,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
         const before = ctx.globalAlpha;
         ctx.globalAlpha = before * 0.6 * (1 - age / 1300);
         ctx.lineWidth = 2 * px;
-        ctx.strokeStyle = TONE_FILL[tone(n.kind)];
+        ctx.strokeStyle = fillOf(n.kind);
         ctx.beginPath(); ctx.arc(p[0], p[1], r + (age / 1300) * 26 * px + 2 * px, 0, 2 * Math.PI); ctx.stroke();
         ctx.globalAlpha = before;
       }
@@ -197,7 +250,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
     ctx.globalAlpha = 1;
     const fontPx = 11;
     ctx.font = `${fontPx * px}px system-ui, sans-serif`;
-    const measure = (text) => ctx.measureText(text).width * cam.k; // a name's width on screen, whatever the zoom
+    const measure = (/** @type {string} */ text) => ctx.measureText(text).width * cam.k; // a name's width on screen, whatever the zoom
     const named = new Set(labelled(shown, at, Math.round(labelBase * cam.k * cam.k), measure, cam.k, names.map((n) => n.spot)));
     const textColor = dark ? "#e2e8f0" : "#1e293b";
     for (const n of shown.nodes) {
@@ -206,7 +259,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       const faded = near && !near.has(n.uri);
       const wanted = n.center || named.has(n.uri) || (near && near.size <= 25 && near.has(n.uri)); // a hub's whole crowd of names would bury the page
       if (!wanted) continue;
-      ctx.globalAlpha = Math.min(1, grown[n.uri] * 1.5) * (faded ? lerp(1, 0.2, focus) : 1);
+      ctx.globalAlpha = Math.min(1, (grown[n.uri] ?? 1) * 1.5) * (faded ? lerp(1, 0.2, focus) : 1);
       ctx.lineWidth = 3 * px;
       ctx.strokeStyle = bg; // a halo, so a name stays readable across a line
       ctx.strokeText(shortTitle(n.title), p[0] + n.radius + 3 * px, p[1] + 4 * px);
@@ -246,10 +299,13 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
   };
 
   // Shade each community; hands back its name and where to set it, for the caller to draw above the nodes.
-  function drawGroups(dark, px, at, hot) {
+  function drawGroups(/** @type {boolean} */ dark, /** @type {number} */ px, /** @type {Record<string, import("./types").Point>} */ at, /** @type {string | null} */ hot) {
+    /** @type {GroupName[]} */
     const names = [];
+    /** @type {import("./types").Box[]} */
     const taken = []; // the names already set, so no two group names print over each other
     for (const [rank, group] of found.groups.entries()) {
+      /** @type {import("./types").Point[]} */
       const ring = [];
       const here = group.uris.filter((uri) => at[uri]);
       if (here.length < 3) continue; // a group shows once three of its members are on the page
@@ -265,7 +321,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       if (ring.length < 6) continue;
       const outline = hull(ring);
       const hue = edgeHue(group.hub);
-      const dim = hot && !group.uris.includes(hot);
+      const dim = Boolean(hot && !group.uris.includes(hot));
       ctx.globalAlpha = dim ? lerp(1, 0.4, focus) : 1;
       smooth(ctx, outline);
       ctx.fillStyle = `hsl(${hue} 70% ${dark ? 60 : 50}% / ${dark ? 0.1 : 0.09})`;
@@ -317,19 +373,19 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
   document.addEventListener("visibilitychange", wake);
 
   return {
-    prime(whole) {
+    prime(/** @type {import("./types").Layout} */ whole) {
       const { width, height } = size();
       anchors = restLayout(whole, { width, height });
       touched = false;
     },
-    caption(title, line) { captioned = title ? { title, line } : null; redraw(); },
-    show(g, { groupsOf = g } = {}) {
+    caption(/** @type {string} */ title, /** @type {string} */ line) { captioned = title ? { title, line } : null; redraw(); },
+    show(/** @type {import("./types").Graph} */ g, { groupsOf = g } = {}) {
       shown = g;
       const now = performance.now();
       let fresh = 0;
       for (const n of g.nodes) if (!born.has(n.uri)) { born.set(n.uri, now + Math.min(700, fresh++ * 9)); newest = now + 700; } // newcomers grow in one after another
       if (!groupsMemo.has(groupsOf)) groupsMemo.set(groupsOf, communities(groupsOf));
-      found = groupsMemo.get(groupsOf);
+      found = /** @type {{ groups: Group[], of: Record<string, number> }} */ (groupsMemo.get(groupsOf));
       hubs = hubsOf(groupsOf);
       const { width, height } = size();
       const first = !sim;
@@ -338,15 +394,15 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
         if (!anchors) Object.assign(positions, settle(g, { width, height }, 120));
         sim = simulate(g, positions, { width, height }, redraw, { pinCentre, anchors });
         sim.step(anchors ? 20 : 80);
-      } else {
+      } else if (sim) {
         sim.replace(g, anchors ? 0.12 : 0.7);
       }
       if (first) Object.assign(cam, fit(anchors || positions, { width, height }));
       redraw();
     },
-    groups(on) { withGroups = on; redraw(); },
-    motion(name) { mood = MOTION[name] || MOTION.alive; newest = performance.now(); redraw(); },
-    playing(on) { playing = on; redraw(); },
+    groups(/** @type {boolean} */ on) { withGroups = on; redraw(); },
+    motion(/** @type {string} */ name) { mood = moodOf(name); newest = performance.now(); redraw(); },
+    playing(/** @type {boolean} */ on) { playing = on; redraw(); },
     fitView,
     dispose() {
       disposed = true;
@@ -356,6 +412,6 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       document.removeEventListener("visibilitychange", wake);
       cancelAnimationFrame(frame);
     },
-    zoomBy: (factor) => { const { width, height } = size(); Object.assign(cam, zoomAt(cam, [width / 2, height / 2], factor)); touched = true; redraw(); },
+    zoomBy: (/** @type {number} */ factor) => { const { width, height } = size(); Object.assign(cam, zoomAt(cam, [width / 2, height / 2], factor)); touched = true; redraw(); },
   };
 }
