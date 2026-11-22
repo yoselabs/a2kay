@@ -1,0 +1,16 @@
+# The files each gate step reads (any-gate: a step whose inputs did not change does no work; blueprint's gate.step-inputs
+# wants every step `check` runs declared). Every Python-side step keeps `*` (it reads the whole tree today); narrowing one is
+# its own change. The UI steps read the UI project and the contract it is joined to (ADR 0093 item 6).
+guard = ["*"]
+preset = ["*"]
+render = ["*"]
+blueprint = ["*"]
+secrets = ["*"]
+lint = ["*"]
+typecheck = ["*"]
+spell = ["*"]
+deps = ["*"]
+test = ["*"]
+scripts = ["*"]
+ui-test = ["ui/*", "contract/*"]
+ui-css-check = ["ui/*"]

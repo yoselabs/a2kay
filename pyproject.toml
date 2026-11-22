@@ -317,9 +317,10 @@ pyrefly-includes-omitted = []
 # `secrets` is the gitleaks scan of the history (a gate step): a2kay is written to be published, so no
 # secret may sit in any commit; the shelf's preset justfile has no such recipe.
 # `install-owner` installs the owner's uv tool at the versions uv.lock pins (a2kay-spf5); the shelf has no tool to install.
-# `ui-css` compiles the owner web UI's stylesheet with Tailwind (ADR 0078 item 6); the shelf has no web UI.
+# `ui-css` compiles the owner web UI's stylesheet with Tailwind (ADR 0078 item 6), `ui-css-check` fails on a stale one, `ui-test` runs the UI's
+# vitest suite with its coverage floor (ADR 0093); the shelf has no web UI.
 # `archive-verify` reinstalls the archived build from uv.lock into a disposable venv (a2kay-p0h0.100); the shelf has no archive lane.
-recipes-extra = ["archlint", "app", "archive-verify", "secrets", "change-report", "clean", "compose-check", "coverage-floor", "dev", "eval", "eval-filing", "fixture-vault", "install-owner", "lineage", "prune", "test-fast", "test-slow", "ui-css"]
+recipes-extra = ["archlint", "app", "archive-verify", "secrets", "change-report", "clean", "compose-check", "coverage-floor", "dev", "eval", "eval-filing", "fixture-vault", "install-owner", "lineage", "prune", "test-fast", "test-slow", "ui-css", "ui-css-check", "ui-test"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 # `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to
