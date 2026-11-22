@@ -78,3 +78,6 @@ validation:
 import:
     auto: false
 # remote: "git+ssh://git@github.com/yoselabs/a2kay.git"
+
+# bd never runs git itself (no staging, no commits): the owner or the hooks do. Blueprint backlog.strict-config.
+no-git-ops: true

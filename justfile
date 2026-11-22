@@ -141,6 +141,13 @@ ui-lint:
     [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
     cd ui && npx --no-install biome ci --error-on-warnings .
 
+# The UI's dependencies (knip, ui/knip.json): no unused or unlisted dependency, no unused export. knip reads the scripts in ui/package.json, so
+# `lint` and `arch` there name the two tools the recipes above run; keep each pair the same.
+[group('gate')]
+ui-deps:
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    cd ui && npx --no-install knip
+
 # The UI's layering (dependency-cruiser, ui/.dependency-cruiser.cjs): no cycles, no dead modules, and the pure modules never import
 # the DOM modules (app, interact, livegraph, markdown).
 [group('gate')]

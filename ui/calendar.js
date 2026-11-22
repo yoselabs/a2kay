@@ -56,7 +56,7 @@ export function queries(kinds, month) {
  * @param {string} month
  * @returns {{ date: string, inMonth: boolean }[][]}
  */
-export function weeks(month) {
+function weeks(month) {
   const [y, m] = /** @type {[number, number]} */ (month.split("-").map(Number));
   const first = Date.UTC(y, m - 1, 1);
   const lead = (new Date(first).getUTCDay() + 6) % 7;

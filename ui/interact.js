@@ -216,7 +216,7 @@ export function wheelZoom(event) {
  * @param {{ clientX: number, clientY: number }} event
  * @returns {import("./types").Point}
  */
-export function cssPoint(canvas, event) {
+function cssPoint(canvas, event) {
   const at = canvas.getBoundingClientRect();
   return [event.clientX - at.left, event.clientY - at.top];
 }

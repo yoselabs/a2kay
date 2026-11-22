@@ -15,7 +15,7 @@ const SCALARS = new Set(["string", "int", "float", "bool", "datetime"]);
  * @param {import("./types").Item} item
  * @returns {boolean}
  */
-export const waits = (def, item) => {
+const waits = (def, item) => {
   const hint = def.ui.queue;
   if (!hint.empty) return true;
   const value = item.fields?.[hint.empty];
@@ -70,7 +70,7 @@ const daysBetween = (from, to) => Math.round((Date.parse(day(to)) - Date.parse(d
  * @param {import("./types").TriageCard} card
  * @returns {string}
  */
-export function command(card) {
+function command(card) {
   if (card.empty) {
     return [
       "Help me answer this question from the system, and set the answer only after I decide.",
