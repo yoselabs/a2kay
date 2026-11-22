@@ -86,6 +86,11 @@ test("the constants: a colour per tone, three motion presets, and an edge colour
   expect(MOTION.still.sway).toBe(0);
   expect(MOTION.still.beads).toBe(false);
   expect(MOTION.replay.birth).toBe("play");
+  expect(MOTION).toEqual({
+    alive: { label: "Alive", sway: 2.2, pace: 1, birth: "always", beads: true },
+    replay: { label: "Replay only", sway: 0, pace: 1, birth: "play", beads: true },
+    still: { label: "Still", sway: 0, pace: 1, birth: "never", beads: false },
+  });
   expect(edgeCss("mention")).toBe(`hsl(${edgeHue("mention")} 62% 52%)`);
   expect(edgeCss("mention")).toBe(edgeCss("mention"));
   expect(edgeCss("mention")).not.toBe(edgeCss("parent"));
@@ -247,5 +252,45 @@ test("the tooltip lines come from the hook with the node and its link count", ()
   const [node, links] = describe.mock.calls[0];
   expect(node.uri.startsWith("kay://entity/note/")).toBe(true);
   expect(links).toBeGreaterThanOrEqual(0);
+  live.dispose();
+});
+
+/** Hover the first node drawn and count the bead fills (the only fills lit at 80% lightness) painted while it is lit. */
+function beadsOnHover(canvas, live) {
+  live.show(graph(twoClusters(), null));
+  flush(3);
+  const [, x, y] = calls(canvas, "arc")[0];
+  const world = canvas.ctx.log.filter((c) => c[0] === "setTransform").at(-1);
+  const [, scale, , , , tx, ty] = world;
+  canvas.ctx.log.length = 0;
+  canvas.listeners.pointermove({ clientX: x * scale + tx, clientY: y * scale + ty, movementX: 0, movementY: 0 });
+  flush(10);
+  return calls(canvas, "set fillStyle").filter((c) => String(c[1]).includes(" 80% ")).length;
+}
+
+test("links flow with beads while a node is lit, in the presets that ask for it and never for a reader who wants no motion", () => {
+  const flowing = (motion, reduce = false) => {
+    motionQuery["(prefers-reduced-motion: reduce)"] = reduce;
+    const canvas = canvasStub();
+    const live = liveGraph(canvas, options({ motion }));
+    const beads = beadsOnHover(canvas, live);
+    live.dispose();
+    return beads;
+  };
+  expect(flowing("alive")).toBeGreaterThan(0);
+  expect(flowing("replay")).toBeGreaterThan(0);
+  expect(flowing("still")).toBe(0);
+  expect(flowing("alive", true)).toBe(0);
+});
+
+test("switching the motion by name takes effect, and an unknown name falls back to alive", () => {
+  const canvas = canvasStub();
+  const live = liveGraph(canvas, options({ motion: "still" }));
+  live.motion("nonsense");
+  expect(beadsOnHover(canvas, live)).toBeGreaterThan(0);
+  live.motion("still");
+  canvas.ctx.log.length = 0;
+  flush(10);
+  expect(calls(canvas, "set fillStyle").filter((c) => String(c[1]).includes(" 80% "))).toEqual([]);
   live.dispose();
 });
