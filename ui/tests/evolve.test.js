@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import * as m from "../evolve.js";
 import { graph } from "../graph.js";
 import { restLayout, simulate } from "../simulate.js";
-import { twoClusters, uri } from "./fixtures.js";
+import { twoClusters, } from "./fixtures.js";
 
 const SIZE = { width: 600, height: 400 };
 

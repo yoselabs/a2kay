@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": false
+  },
+  "files": {
+    "includes": [
+      "*.js",
+      "*.cjs",
+      "tests/**/*.js",
+      "scripts/*.mjs",
+      "!markdown-it.js",
+      "!d3-force.js"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true
+  }
+}

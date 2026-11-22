@@ -29,7 +29,7 @@ export const waits = (def, item) => {
  * @param {import("./types").Page | null | undefined} page
  * @returns {number}
  */
-export const waiting = (def, page) => (def.ui.queue.empty ? ((page && page.items) || []).filter((i) => waits(def, i)).length : (page?.total ?? ((page && page.items) || []).length));
+export const waiting = (def, page) => (def.ui.queue.empty ? ((page?.items) || []).filter((i) => waits(def, i)).length : (page?.total ?? ((page?.items) || []).length));
 
 /**
  * One question per kind with a queue hint, as {kind, def, query}: its waiting items, the origin first (`when`).
@@ -111,7 +111,7 @@ export function queue(sources, titles, now) {
     const hint = def.ui.queue;
     const row = rowOf(rowSpec(def));
     total += waiting(def, page);
-    for (const item of ((page && page.items) || []).filter((i) => waits(def, i))) {
+    for (const item of ((page?.items) || []).filter((i) => waits(def, i))) {
       const made = row(item, now, { ref: null });
       const origin = item.derived_from ? { ref: item.derived_from, title: titles[item.derived_from] || item.derived_from } : null;
       const fields = Object.fromEntries(Object.entries(item.fields || {}).filter(([, v]) => v !== null && v !== ""));

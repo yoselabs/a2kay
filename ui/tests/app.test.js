@@ -10,7 +10,7 @@ let app;
 
 /** A node that accepts every call and every property: the page draws on it and nothing happens. */
 function node() {
-  const target = function () {};
+  const target = () => {};
   const self = new Proxy(target, {
     get: (_t, key) => {
       if (key === Symbol.toPrimitive) return () => "";
@@ -20,7 +20,10 @@ function node() {
       if (key === "style" || key === "classList" || key === "dataset") return node();
       return key in stored ? stored[key] : node();
     },
-    set: (_t, key, value) => ((stored[key] = value), true),
+    set: (_t, key, value) => {
+      stored[key] = value;
+      return true;
+    },
     apply: () => node(),
   });
   const stored = {};

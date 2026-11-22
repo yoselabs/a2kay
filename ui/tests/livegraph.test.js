@@ -23,7 +23,7 @@ function context() {
     },
     set: (_t, key, value) => {
       target[key] = value;
-      log.push(["set " + key, value]);
+      log.push([`set ${key}`, value]);
       return true;
     },
   });

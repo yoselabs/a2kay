@@ -284,7 +284,7 @@ function fillPanels(rail, entity, article) {
     const shaped = shape(p, entity, answer, today);
     if (!shaped.rows.length) return;
     const list = el("ul", { class: "rows" });
-    shaped.rows.forEach((/** @type {any} */ row) => list.append(panelRow(row)));
+    for (const row of /** @type {any[]} */ (shaped.rows)) list.append(panelRow(row));
     slots[i]?.append(panel(p.title, list, shaped.total));
   });
 }
@@ -440,7 +440,7 @@ async function showTriage() {
   root.append(el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.counts.mine, "mine"), tile(q.counts.others, "waiting on others"), tile(q.oldest, "longest wait")));
   for (const lane of q.lanes) {
     const list = el("ul", { class: "m-0 list-none p-0" });
-    lane.cards.forEach((c) => list.append(card(c)));
+    for (const c of lane.cards) list.append(card(c));
     root.append(el("h3", { class: "sect" }, lane.title, el("span", { class: "count" }, String(lane.cards.length))), list);
   }
   if (q.total > q.counts.total) root.append(el("p", { class: "empty" }, `Showing the ${q.counts.total} oldest of ${q.total}.`));
@@ -698,10 +698,12 @@ function heatmap(days, today) {
   const cell = 11;
   const gap = 3;
   const box = svg("svg", { class: "heat", viewBox: `0 0 ${weeks.length * (cell + gap)} ${7 * (cell + gap)}`, role: "img", "aria-label": `${total} things happened in the last year` });
-  weeks.forEach((week, w) => week.forEach((day, d) => {
-    if (day.future) return;
-    box.append(svg("rect", { class: `heat-${day.level}`, x: w * (cell + gap), y: d * (cell + gap), width: cell, height: cell, rx: 2 }, svg("title", {}, `${day.date}: ${day.count}`)));
-  }));
+  for (const [w, week] of weeks.entries()) {
+    for (const [d, day] of week.entries()) {
+      if (day.future) continue;
+      box.append(svg("rect", { class: `heat-${day.level}`, x: w * (cell + gap), y: d * (cell + gap), width: cell, height: cell, rx: 2 }, svg("title", {}, `${day.date}: ${day.count}`)));
+    }
+  }
   return el("div", { class: "heat-wrap" }, box, el("p", { class: "empty" }, `${total} in the last year`));
 }
 
@@ -745,7 +747,7 @@ function showHome() {
     const q = queue(sources, await originTitles(sources), nowIso());
     setTriageCount(q.total);
     const list = el("ul", { class: "m-0 list-none p-0" });
-    q.lanes.flatMap((lane) => lane.cards).slice(0, 5).forEach((c) => list.append(card(c)));
+    for (const c of q.lanes.flatMap((lane) => lane.cards).slice(0, 5)) list.append(card(c));
     fill("triage", q.counts.total ? el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.total, "waiting")) : el("p", { class: "empty" }, "Nothing waits."), list, el("p", {}, el("a", { href: "#/triage" }, "All of triage")));
   }).catch(failed("triage"));
 
@@ -942,7 +944,7 @@ async function showGraph() {
     live.playing(true);
     if (step >= frames.length - 1) stepTo(0);
     const tick = () => {
-      if (step >= frames.length - 1) { pause(); if (recorder) setTimeout(() => recorder && recorder.stop(), 1800); return; }
+      if (step >= frames.length - 1) { pause(); if (recorder) setTimeout(() => recorder?.stop(), 1800); return; }
       stepTo(step + 1);
       timer = setTimeout(tick, 700 / Number(speed.value));
     };
@@ -1133,7 +1135,8 @@ async function showMap() {
   };
 
   const show = async (/** @type {number} */ index) => {
-    const mineAsk = (asked += 1);
+    asked += 1;
+    const mineAsk = asked;
     when.textContent = index >= months.length ? "now" : months[index] ?? null;
     if (index >= months.length) view = { map: whole, alone: found.alone || {}, happening: recent(activity.days, today, 30), label: "now", month: null };
     else {
