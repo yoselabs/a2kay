@@ -24,11 +24,6 @@ gate_marks := '-m "not slow"'
 # What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
 prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
-# a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just). The UI's go through
-# the base's `steps`, so each skips when none of its declared inputs (gate-inputs.toml) changed.
-[private]
-check-extra: images archlint contract-check (steps "ui-lint" "ui-arch" "ui-test" "ui-css-check" "ui-types")
-
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
 # real reply per call the UI makes in `contract/samples/`, and the shipped kind names in `contract/kinds.json`. This
 # rewrites them; run it after a wire model, a shipped kind or a verb's reply changes. Running it twice changes nothing.
@@ -46,7 +41,9 @@ contract-check:
 # reason in .hadolint.yaml, and dockerfmt (pinned in mise.toml) finds it formatted: `dockerfmt -w -n <file>` rewrites
 # it. dockerfmt runs once per file: a file it cannot read stops the whole call. The digests are bumped by hand. Every tracked compose file: dclint (pinned in mise.toml) with --max-warnings 0 (its exit
 # code is 0 on warnings without it), each disabled rule's reason in .dclintrc; yamlfmt (pinned in mise.toml, its
-# config .yamlfmt.yaml) finds it formatted: `yamlfmt <file>` rewrites it; then `compose-check` below.
+# config .yamlfmt.yaml) finds it formatted: `yamlfmt <file>` rewrites it; then `compose-check` below. `docker build --check` parses and lints
+# the image's Dockerfile with BuildKit (no layer runs, about a second: blueprint's stack.dockerfile.tests accepts it, shelf ADR 0033); a failing
+# RUN is found by the image build, which is a release step.
 [group('gate')]
 images:
     #!/usr/bin/env bash
@@ -57,9 +54,19 @@ images:
     python3 -I tools/check_dockerfile_pins.py
     git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r hadolint
     git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r -n1 dockerfmt --check -n
+    docker build --check -f Dockerfile .
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r dclint --max-warnings 0
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r yamlfmt -lint
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r {{ just_executable() }} compose-check
+
+# typos (crate-ci, pinned in mise.toml; config typos.toml, which also reads identifiers) over the compose files (service, volume and image
+# names) and the UI's own scripts, page and tests; the two vendored bundles are left out. codespell (`spell`, rendered by blueprint) reads the rest.
+[group('gate')]
+typos:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v typos >/dev/null || { echo "typos: typos is not installed -- run just tools" >&2; exit 2; }
+    git ls-files -z '*compose*.yml' '*compose*.yaml' 'ui/*.js' 'ui/*.html' 'ui/*.cjs' 'ui/tests/*' ':!ui/markdown-it.js' ':!ui/d3-force.js' | xargs -0 -r typos
 
 # Each compose file given: Compose's own schema check (`config --no-interpolate -q`: unknown keys, wrong types; the
 # standalone docker-compose binary, pinned in mise.toml, needs no daemon), then every `image:` pinned as
@@ -106,13 +113,6 @@ archive-verify:
     git archive HEAD | tar -x -C "$dir"
     python3 -I "$dir/scripts/frozen_reinstall.py" --root "$dir"
 
-# The pinned tools (mise.toml, locked by mise.lock; the shelf's ADR 0024). The user's own config is
-# left out: its unlocked tools (`latest`) would make `--locked` refuse the whole install.
-tools:
-    mise trust --yes .
-    MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
-    npm ci --prefix ui --no-audit --no-fund
-
 # The UI project's own tests (ui/tests, vitest, headless): `vitest run --coverage`, thresholds in ui/vitest.config.js (the
 # measured value minus two points; a floor only rises). No Python test drives node or reads ui/ (ADR 0093 item 4).
 [group('gate')]
@@ -153,28 +153,6 @@ ui-arch:
 ui-css-check:
     [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
     npm run --prefix ui --silent check-css
-
-# The suite plus the coverage floor, which guards against REGRESSION -- set below the
-# current 94%, not at it, so a legitimate refactor is not blocked by a percentage point.
-# Runs across every core (pytest-xdist); coverage measures each worker through its own
-# subprocess patch (`[tool.coverage.run]`) and `combine` merges them. `--dist loadgroup` keeps
-# each `xdist_group` on one worker: the cold-vault contracts (`tests/contracts/`) then build one
-# vault and load the embedding model once, not once per worker. Coverage via
-# `coverage run -m pytest` (NOT the pytest-cov plugin: it breaks duckdb's lazy C-extension import).
-#
-# CI splits this step across runners (`A2KAY_TEST_SHARD=i/n`, `tests/_shard.py`, a2kay-clhm): a shard's
-# coverage is a slice of the whole, so a shard keeps its combined `.coverage` and leaves the floor to
-# `coverage-floor`, which CI runs once over every shard's data.
-[group('gate')]
-test:
-    rm -f .coverage .coverage.*
-    printf 'tests\t\n' | uv run python -m any_gate test -- env COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }}
-    uv run coverage combine -q
-    [ -n "${A2KAY_TEST_SHARD:-}" ] || {{ just_executable() }} coverage-floor
-
-# The coverage floor over the combined `.coverage` (one run's, or every CI shard's after `coverage combine`).
-coverage-floor:
-    uv run coverage report --fail-under=90
 
 # The inner loop: the gate's run without coverage (~13% faster), and any pytest arguments after it:
 # `just test-fast tests/usecases`, `just test-fast --ignore=tests/usecases`, `just test-fast -n0 <file>`.
@@ -217,22 +195,6 @@ lineage:
 # to another ref.
 change-report base="":
     uv run python scripts/lineage/check.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
-
-# evals/ is linted, formatted and typed like the code. scripts/ (prune, lineage, change-report) is
-# linted and formatted with the code too, but not
-# type-checked: the prune runner drives mutmut's untyped internals by design.
-[group('gate')]
-lint:
-    uv run ruff check src tests evals scripts
-    uv run ruff format --check src tests evals scripts
-
-format:
-    uv run ruff format src tests evals scripts
-    uv run ruff check --fix src tests evals scripts
-
-[group('gate')]
-typecheck:
-    uv run pyrefly check src tests evals
 
 # Architectural layering lint (import-linter). Enforces a2kay's own import layering
 # in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
@@ -304,21 +266,3 @@ fixture-vault src dest=".fixtures/vault" cfg=".fixtures/config":
     @echo "Serve it fully isolated (own sidecars + lock under {{ cfg }}):"
     @echo "  cd {{ dest }} && A2KAY_CONFIG_HOME={{ absolute_path(cfg) }} uv run python -m a2kay serve"
     @echo "Sidecars build cold from the copied markdown on first serve."
-
-# Typos across code, docstrings, specs and docs. Config (skips + the words we mean on
-# purpose) is `[tool.codespell]`. The compose files go to typos (pinned in mise.toml; config typos.toml), which also
-# reads service, volume and image names.
-[group('gate')]
-spell:
-    uv run codespell src tests evals docs README.md AGENTS.md CLAUDE.md CONTEXT.md justfile
-    @command -v typos >/dev/null || { echo "spell: typos is not installed -- run just tools" >&2; exit 2; }
-    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r typos
-
-# Dependency hygiene. First, uv.lock must match pyproject.toml: `uv run` and `uv sync --frozen`
-# never notice a stale lock. Then deptry: declared-but-unused, used-but-undeclared, and used-via-transitive. The shelf runs it
-# per package; a2kay is one package, so it runs once over `src`. --known-first-party silences the
-# src-layout self-import DEP003 noise.
-[group('gate')]
-deps:
-    uv lock --check
-    uv run deptry src --known-first-party a2kay

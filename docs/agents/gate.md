@@ -5,8 +5,11 @@ One command decides done. Humans, agents and hooks all call the same one.
 | item | value |
 |---|---|
 | Command | `just check` |
-| Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, `just blueprint` (the stack list is in the stack file) |
-| Passes when | exit 0 over the whole repo (never only touched files), nothing skipped |
+| Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, the UI's lint, layering, types and tests, the contract drift check, `just blueprint` (the stack list is in the stack file) |
+| Narrowed to the change | per-file linters read the changed files; a step whose `gate-inputs.toml` inputs did not change is skipped; the suite runs the units of `[tool.blueprint.test]` whose key changed |
+| Release gate | `just check-all`: every step over everything (`[tool.blueprint.gate] release-gate = true`); opt-in, no hook or agent runs it |
+| Passes when | exit 0; a skipped step or unit passed on the same input, and the 90% coverage floor stays whole-repo (cached unit coverage is combined) |
+| Recipes | the standard ones (`lint`, `format`, `spell`, `deps`, `typecheck`, `test`, `tools`) are blueprint's, rendered into `.blueprint/` by `uv run blueprint gate render`: never edited, never redefined in the justfile (`gate.recipe-shadowing`); a2kay's paths, extra steps, test units and floor are data in `pyproject.toml` |
 
 ## Never bypass
 
@@ -26,8 +29,8 @@ prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (
 | stage | runs | why here |
 |---|---|---|
 | pre-commit | `bd hooks run pre-commit`, then the stack's fast checks on staged files | Fast: seconds |
-| prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>` | bd keeps its data in step |
-| pre-push | `bd hooks run pre-push`, `bd dolt push` (non-fatal), then `just check` | Heavy checks once per push |
+| prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>`; post-merge and post-checkout also `bd sync` (a failure shows, it cannot block) | bd keeps its data in step |
+| pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal), then `just check` | Heavy checks once per push |
 
 After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
 `mise trust --yes && mise install --locked` (the exact tools mise.toml pins, from mise.lock; ADR 0024), then

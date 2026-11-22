@@ -31,6 +31,8 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.app import Components
+
 pytestmark = pytest.mark.net
 
 
@@ -99,7 +101,9 @@ def test_a_bridged_call_during_a_restart_waits_for_the_server(tmp_path: Path) ->
     a warm restart takes about five seconds, and a failed call cost an agent its turn."""
     import socket  # noqa: PLC0415
 
-    c = init_and_build("bridge", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    def boot() -> Components:  # a restart builds the components again: the first run's shutdown closed its stores
+        return init_and_build("bridge", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -107,7 +111,7 @@ def test_a_bridged_call_during_a_restart_waits_for_the_server(tmp_path: Path) ->
 
     async def scenario() -> None:
         agent = Client(build_proxy(url, wait=20.0))
-        async with serve_mcp(build_agent_http_app(build_serve_server(c, transport="http", enable_spoke=False)), port=port):
+        async with serve_mcp(build_agent_http_app(build_serve_server(boot(), transport="http", enable_spoke=False)), port=port):
             await agent.__aenter__()
             assert not (await agent.call_tool("intro", {}, raise_on_error=False)).is_error
 
@@ -115,7 +119,7 @@ def test_a_bridged_call_during_a_restart_waits_for_the_server(tmp_path: Path) ->
 
         async def come_back() -> None:  # down for a moment, then up until the waiting call is answered
             await asyncio.sleep(0.5)
-            async with serve_mcp(build_agent_http_app(build_serve_server(c, transport="http", enable_spoke=False)), port=port):
+            async with serve_mcp(build_agent_http_app(build_serve_server(boot(), transport="http", enable_spoke=False)), port=port):
                 await answered.wait()
 
         back = asyncio.create_task(come_back())

@@ -14,10 +14,20 @@ secrets = ["*"]
 scripts = ["*"]
 # ruff, pyrefly and deptry read Python files and the project's config and lockfile; no JavaScript, HTML or CSS.
 lint = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
+lint-changed = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 typecheck = ["*.py", "*.pyi", "pyproject.toml", "uv.lock"]
 deps = ["*.py", "pyproject.toml", "uv.lock"]
 # codespell reads every text file but the ones skipped in [tool.codespell]: the UI's scripts and page included.
 spell = ["*"]
+spell-changed = ["*"]
+# typos reads the compose files and the UI's own sources, and its config.
+typos = ["*compose*", "ui/*", "typos.toml", "mise.toml"]
+# hadolint, dockerfmt, dclint and yamlfmt read the Dockerfile and the compose files; the pins check reads tools/ and mise.toml: the whole repo.
+images = ["*"]
+# import-linter reads the Python files and its contracts in pyproject.toml.
+archlint = ["*.py", "pyproject.toml"]
+# scripts/contract.py rebuilds contract/ from the wire models over a throwaway vault, so it reads the backend and the script.
+contract-check = ["src/*", "scripts/*", "contract/*", "pyproject.toml", "uv.lock"]
 test = [
     "src/*", "tests/*", "contract/*", "scripts/*", "tools/*", "docs/*", "evals/*", "packaging/*", "policies/*", "policy/*",
     "pyproject.toml", "uv.lock", "justfile", "mise.toml", "Dockerfile", "compose.yml", "*.md",
