@@ -1,3 +1,4 @@
+// @ts-nocheck -- TODO a2kay-bde0.6: type livegraph.js, then delete this line.
 // The graph canvas, alive (a2kay-d824): a live force layout you can drag, zoom and pan, communities shaded and named, edges
 // coloured by their type, names that appear as you zoom in, and everything but the node under the pointer dimmed. Shared by
 // the local graph and the whole-vault graph. Kinds and edge types are never named here (ADR 0082): colours come from names.

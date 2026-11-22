@@ -4,14 +4,32 @@
 
 import { ago, fieldView, label, span, utc } from "./humanize.js";
 
-/** A catalog or kind name as a label: "action_item" reads "Action item". */
+/**
+ * A catalog or kind name as a label: "action_item" reads "Action item".
+ *
+ * @param {string} name
+ * @returns {string}
+ */
 export const labelOf = (name) => {
   const text = String(name).replace(/[_-]+/g, " ").trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-const kindOf = (ref) => String(ref ?? "").split("/")[0];
+/**
+ * @param {string | null | undefined} ref
+ * @returns {string}
+ */
+const kindOf = (ref) => /** @type {string} */ (String(ref ?? "").split("/")[0]);
+/**
+ * @param {string | null | undefined} iso
+ * @returns {string}
+ */
 const day = (iso) => String(iso || "").slice(0, 10);
+/**
+ * @param {string} from
+ * @param {string} to
+ * @returns {number}
+ */
 const daysBetween = (from, to) => Math.round((Date.parse(day(to)) - Date.parse(day(from))) / 86400000);
 
 const SCALARS = new Set(["string", "int", "float", "bool", "datetime"]);
@@ -19,19 +37,33 @@ const PAGE = 10;
 
 // What a row of a kind needs to be drawn, read once from the model: its status field and classes, the queue hint's
 // owner and due fields, the scalar summary fields. Data, so `shape` stays pure and the panel carries it.
+/**
+ * @param {import("./types").Kind} def
+ * @returns {import("./types").RowSpec}
+ */
 export function rowSpec(def) {
-  const field = (name) => def.fields.find((f) => f.name === name);
+  const field = (/** @type {string | undefined} */ name) => def.fields.find((f) => f.name === name);
   const queue = def.ui?.queue || null;
   const status = field(queue?.status) || def.fields.find((f) => f.classes && Object.keys(f.classes).length);
   const skip = new Set([status?.name, queue?.owner, queue?.due]);
-  const summary = def.summary.map(field).filter((f) => f && !skip.has(f.name) && SCALARS.has(f.type) && !f.many).map((f) => ({ name: f.name, type: f.type, format: f.format, classes: f.classes, time: def.time[0] === f.name }));
+  const summary = def.summary.map(field).filter((/** @type {import("./types").Field | undefined} */ f) => f && !skip.has(f.name) && SCALARS.has(f.type) && !f.many).map((f) => /** @type {import("./types").Field} */ (f)).map((f) => ({ name: f.name, type: f.type, format: f.format, classes: f.classes, time: def.time[0] === f.name }));
   return { inline: def.storage === "inline", status: status ? { name: status.name, classes: status.classes || {} } : null, queue, summary };
 }
 
-export const fieldsOf = (spec) => [...new Set([spec.status?.name, spec.queue?.owner, spec.queue?.due, ...spec.summary.map((f) => f.name)].filter(Boolean))];
+/**
+ * @param {import("./types").RowSpec} spec
+ * @returns {string[]}
+ */
+export const fieldsOf = (spec) => [...new Set(/** @type {string[]} */ ([spec.status?.name, spec.queue?.owner, spec.queue?.due, ...spec.summary.map((f) => f.name)].filter(Boolean)))];
 
+/**
+ * @param {{ name: string }} def
+ * @param {string | null} ref
+ * @param {import("./types").Kinds} kinds
+ * @returns {import("./types").Panel}
+ */
 const incoming = (def, ref, kinds) => {
-  const other = kinds.get(def.name);
+  const other = /** @type {import("./types").Kind} */ (kinds.get(def.name));
   return {
     key: def.name,
     title: pluralOf(labelOf(def.name)),
@@ -41,18 +73,34 @@ const incoming = (def, ref, kinds) => {
   };
 };
 
+/**
+ * @param {string} word
+ * @returns {string}
+ */
 const pluralOf = (word) => (/s$/.test(word) ? word : `${word}s`);
 
 // The ontology's own hints: `hide` drops a panel (or a field), `order` brings the named ones first, in that order.
+/**
+ * @template T
+ * @param {T[]} items
+ * @param {{ hide?: string[], order?: string[] } | undefined} hints
+ * @param {(item: T) => string} keyOf
+ * @returns {T[]}
+ */
 function hinted(items, hints, keyOf) {
   const hide = new Set(hints?.hide || []);
   const first = hints?.order || [];
-  const rank = (item) => { const at = first.indexOf(keyOf(item)); return at < 0 ? first.length : at; };
+  const rank = (/** @type {T} */ item) => { const at = first.indexOf(keyOf(item)); return at < 0 ? first.length : at; };
   return items.filter((i) => !hide.has(keyOf(i))).map((item, at) => ({ item, at })).sort((a, b) => rank(a.item) - rank(b.item) || a.at - b.at).map((x) => x.item);
 }
 
 /** The panels of an entity (the `entity_read` result), from the ontology model (`kinds`, a Map of kind name to kind):
- * what it links to, who links to it by kind, what it contains, then every link no field declares. */
+ * what it links to, who links to it by kind, what it contains, then every link no field declares.
+ *
+ * @param {import("./types").Entity} entity
+ * @param {import("./types").Kinds} kinds
+ * @returns {import("./types").Panel[]}
+ */
 export function plan(entity, kinds) {
   const def = kinds.get(kindOf(entity.ref));
   const panels = [];
@@ -72,7 +120,12 @@ export function plan(entity, kinds) {
 }
 
 /** The fields of an entity a page lists beside its panels: the kind's order first, hidden ones out, links left to their
- * panels, fields the kind says belong `together` as one block. Each block is `{name, value}` or `{group: [...]}`. */
+ * panels, fields the kind says belong `together` as one block. Each block is `{name, value}` or `{group: [...]}`.
+ *
+ * @param {import("./types").Entity} entity
+ * @param {import("./types").Kinds} kinds
+ * @returns {({ name: string, value: any } | { group: { name: string, value: any }[] })[]}
+ */
 export function fieldLayout(entity, kinds) {
   const def = kinds.get(kindOf(entity.ref));
   const links = new Set((def?.fields || []).filter((f) => f.type === "link").map((f) => f.name));
@@ -91,34 +144,64 @@ export function fieldLayout(entity, kinds) {
 
 // A fact is one small thing said about a row: who, when it is due, how long it has waited. `text` is plain words and
 // `title` the exact UTC time for the hover. Facts replace the "a · b · c" strings: the page draws each its own way.
+/**
+ * @param {string} name
+ * @returns {import("./types").Fact}
+ */
 export const ownerFact = (name) => ({ icon: "owner", text: name });
+/**
+ * @param {string} due
+ * @param {string | undefined} status
+ * @param {string} now
+ * @returns {import("./types").Fact}
+ */
 export function dueFact(due, status, now) { return lateFact(due, status === "open", now); }
+/**
+ * @param {string} due
+ * @param {boolean} waiting
+ * @param {string} now
+ * @returns {import("./types").Fact}
+ */
 function lateFact(due, waiting, now) {
   const late = waiting && day(due) < day(now);
   const text = late ? `overdue by ${span(daysBetween(due, now))}` : `due ${ago(due, now)}`;
   return { icon: "due", text, title: utc(due), ...(late ? { tone: "late" } : {}) };
 }
+/**
+ * @param {string} when
+ * @param {string} now
+ * @returns {import("./types").Fact}
+ */
 export const ageFact = (when, now) => ({ icon: "age", text: `${span(daysBetween(when, now))} old`, title: utc(when) });
 
+/**
+ * @param {import("./types").Item} r
+ * @returns {{ ref: string, kind: string, title: string, chip: string }}
+ */
 const kindRow = (r) => ({ ref: r.ref, kind: kindOf(r.ref), title: r.title, chip: labelOf(kindOf(r.ref)) });
 
 // A row of any kind, by its spec: the status as a chip (toned by its class), the queue's owner and due, the summary.
+/**
+ * @param {import("./types").RowSpec} spec
+ * @returns {(r: import("./types").Item, now: string, entity: { ref: string | null }) => import("./types").Row}
+ */
 export function rowOf(spec) {
   return (r, now, entity) => {
     const f = r.fields || {};
     const q = spec.queue;
     const status = spec.status && f[spec.status.name];
-    const waiting = Boolean(q && (q.empty ? !f[q.empty] : status && (spec.status.classes[q.waiting] || []).includes(status)));
+    const waiting = Boolean(q && (q.empty ? !f[q.empty] : status && (/** @type {{ classes: import("./types").Classes }} */ (spec.status).classes[/** @type {string} */ (q.waiting)] || []).includes(status)));
+    /** @type {import("./types").Fact[]} */
     const facts = [];
     if (q?.owner && f[q.owner]) facts.push(ownerFact(f[q.owner]));
     if (q?.due && f[q.due]) facts.push(lateFact(f[q.due], waiting, now));
     if (waiting && r.when) facts.push(ageFact(r.when, now));
     for (const s of spec.summary) {
       if (f[s.name] === undefined || f[s.name] === null || f[s.name] === "") continue;
-      facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name, s).toLowerCase()} `}${ago(f[s.name], now)}`, title: utc(f[s.name]) } : { icon: "text", text: fieldView(s.name, f[s.name], now, s).text });
+      facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name, s).toLowerCase()} `}${ago(f[s.name], now)}`, title: utc(f[s.name]) } : { icon: "text", text: /** @type {string} */ (fieldView(s.name, f[s.name], now, s).text) });
     }
     const late = facts.some((x) => x.tone === "late");
-    const done = status && (spec.status.classes.done || []).includes(status);
+    const done = status && (/** @type {{ classes: import("./types").Classes }} */ (spec.status).classes.done || []).includes(status);
     // An inline kind has no page of its own: it links to its owner, unless this is that owner.
     const to = spec.inline ? (r.derived_from && r.derived_from !== entity.ref ? r.derived_from : null) : r.ref;
     const tone = late ? "late" : done ? "done" : "";
@@ -126,10 +209,15 @@ export function rowOf(spec) {
   };
 }
 
+/** @type {Record<string, (r: import("./types").Item) => Record<string, any>>} */
 const ROWS = { plain: kindRow, backlink: kindRow };
 
 /** The outgoing links of an entity as rows: the `links` of a read, plus what its link fields hold. A read shows a link
- * field's value once, as `{ref, title}` in `fields`, and lists in `links` only what no field holds (a2kay-6cwt.21). */
+ * field's value once, as `{ref, title}` in `fields`, and lists in `links` only what no field holds (a2kay-6cwt.21).
+ *
+ * @param {import("./types").Entity} entity
+ * @returns {import("./types").EntityLink[]}
+ */
 function outLinks(entity) {
   const held = Object.entries(entity.fields || {}).flatMap(([edge, value]) =>
     (Array.isArray(value) ? value : [value]).filter((v) => v && typeof v.ref === "string").map((v) => ({ ref: v.ref, title: v.title, edge })),
@@ -138,10 +226,18 @@ function outLinks(entity) {
   return [...held, ...(entity.links || []).filter((l) => l.dir === "out")].filter((l) => typeof l.ref === "string" && l.ref);
 }
 
-/** A panel's rows. `answer` is the `find` page its query got; a panel of links reads the entity's own. `now` is a date. */
+/**
+ * A panel's rows. `answer` is the `find` page its query got; a panel of links reads the entity's own. `now` is a date.
+ *
+ * @param {import("./types").Panel} panel
+ * @param {import("./types").Entity} entity
+ * @param {import("./types").Page | null | undefined} answer
+ * @param {string} now
+ * @returns {{ title: string, rows: Record<string, any>[], total: number }}
+ */
 export function shape(panel, entity, answer, now) {
   const edges = panel.edges || (panel.edge ? [panel.edge] : null);
-  const make = panel.row === "kind" ? rowOf(panel.spec) : ROWS[panel.row];
+  const make = /** @type {(r: import("./types").Item, now: string, entity: import("./types").Entity) => Record<string, any>} */ (panel.row === "kind" ? rowOf(/** @type {import("./types").RowSpec} */ (panel.spec)) : ROWS[panel.row]);
   const rows = edges
     ? outLinks(entity).filter((l) => l.edge && edges.includes(l.edge)).map((l) => ({ ref: l.ref, kind: kindOf(l.ref), title: l.title, ...(panel.edges ? { chip: l.edge } : {}) }))
     : ((answer && answer.items) || []).filter((r) => r.ref !== entity.ref).map((r) => make(r, now, entity));

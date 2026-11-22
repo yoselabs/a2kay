@@ -1,3 +1,4 @@
+// @ts-nocheck -- TODO a2kay-bde0.7: type app.js, then delete this line.
 // The owner's read-only web UI (ADR 0078): plain ES modules, no build, no dependencies.
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
