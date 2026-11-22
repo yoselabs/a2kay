@@ -1,0 +1,54 @@
+---
+id: 0093
+title: The UI and the backend are two pieces joined by a contract
+statement: The web UI (ui/) and the Python backend are two software pieces in one repository, each built, tested and gated alone, joined only by a committed contract (schema, sample responses, kind names); neither reads the other's source.
+concerns: [server, ui]
+status: accepted
+decided_by: owner
+updated: 2026-11-22
+---
+
+# 0093 — The UI and the backend are two pieces joined by a contract
+
+Epic a2kay-bde0. The UI was ~3.8k lines of JavaScript tested from Python (node run under pytest, a Python freshness
+test for `style.css`, Python guards scanning UI source). Measured 2026-11-22: 57% of the UI (`app.js`, `livegraph.js`)
+had no behavioural test, and the Python coverage floor said nothing about it.
+
+## Decision
+
+1. **Two pieces, one repository, two folders.** `ui/` (the [UI](../../CONTEXT.md#ui)) and the Python backend ship in one
+   wheel, one release. Each folder behaves as if it were its own repository: it builds, tests and passes its gate
+   alone, given only the contract.
+2. **The UI is a top-level `ui/` project** with its own `package.json`, lockfile, vitest tests beside the code,
+   strict `checkJs` types (`noEmit`, no build step), Biome, knip, dependency-cruiser and Tailwind. Each stack runs its
+   own tests under its own runner (vitest, pytest); no stack drives another's.
+3. **The [contract](../../CONTEXT.md#contract) is a committed artifact, not shared files.** `contract/` holds a JSON
+   schema generated from the backend's pydantic wire models, one sample response per call the UI makes, and
+   `kinds.json`. Backend test: real responses validate against the schema. UI test: vitest feeds the samples to UI
+   code. Neither side reads the other's source.
+4. **What the UI produces, the UI guarantees.** `style.css` freshness is a UI gate step (rebuild, fail on diff).
+5. **ADR 0082 (no script names an installed kind) needs the contract.** The kind list lives in the backend, so the
+   backend exports the shipped kind names to `contract/kinds.json` and the UI test reads that file.
+6. **A UI-only change runs only UI gate steps; a Python-only change skips them** (`gate-inputs.toml`, per step).
+7. **No overrides** for the node rows (types, tests, coverage, architecture, hooks): the work is done.
+8. **Not done now:** separating content from backend further; a UI framework or bundler; a runtime build step.
+   No evidence of pain. The server still serves plain files and runtime needs no npm.
+
+## Why
+
+- One release, one owner: separate repositories fit separate cadence or owners, and neither exists.
+- A contract makes the join checkable from both sides, so a wire change fails a test instead of a page.
+- Each guarantee sits with the software that produces it, so the gate for a piece can run in seconds alone.
+
+## Rejected
+
+- Two repositories: one release, no separate owners; adds version coordination for nothing.
+- Overrides with an expiry for types, tests, coverage: records a gap blueprint can close and removes the only cheap check
+  reaching the untested 57%.
+- Porting the tests to vitest in place at the repo root: leaves the mixed root.
+- Editing blueprint's checkpoints to keep rows "new", or a token `node --test` script: hides or games the row.
+- Shared source files as the join: couples the two pieces' internals; the contract is what is promised.
+
+## History
+
+- 2026-11-22: owner decided in a grill (epic a2kay-bde0). Amends ADR 0078 item 6.
