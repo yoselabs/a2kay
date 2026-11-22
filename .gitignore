@@ -48,3 +48,5 @@ scratchpad/
 
 # The UI project's installed node tooling (ui/package.json); `just tools` runs npm ci there.
 node_modules/
+ui/coverage/
+coverage/

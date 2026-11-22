@@ -26,7 +26,7 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 
 # a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just).
 [private]
-check-extra: images archlint contract-check
+check-extra: images archlint contract-check ui-test ui-css-check
 
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
 # real reply per call the UI makes in `contract/samples/`, and the shipped kind names in `contract/kinds.json`. This
@@ -112,11 +112,24 @@ tools:
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
     npm ci --prefix ui --no-audit --no-fund
 
+# The UI project's own tests (ui/tests, vitest, headless): `vitest run --coverage`, thresholds in ui/vitest.config.js (the
+# measured value minus two points; a floor only rises). No Python test drives node or reads ui/ (ADR 0093 item 4).
+[group('gate')]
+ui-test:
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    cd ui && npx --no-install vitest run --coverage
+
 # The UI's stylesheet: Tailwind (npm, pinned exactly in ui/package.json, node pinned in mise.toml) compiles ui/tailwind.css into
-# ui/style.css, which is committed so the server serves plain files. tests/ui/test_style.py fails when the committed file is stale.
+# ui/style.css, which is committed so the server serves plain files. `ui-css-check` fails when the committed file is stale.
 ui-css:
     [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
     npm run --prefix ui --silent ui-css
+
+# The gate's drift check for the stylesheet: builds to a temp file, compares, exit 1 on a difference (`npm run check-css`).
+[group('gate')]
+ui-css-check:
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    npm run --prefix ui --silent check-css
 
 # The suite plus the coverage floor, which guards against REGRESSION -- set below the
 # current 94%, not at it, so a legitimate refactor is not blocked by a percentage point.

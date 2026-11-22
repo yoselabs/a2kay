@@ -4,6 +4,12 @@
 @import "tailwindcss" source("./");
 @source not "./style.css";
 @source not "./markdown-it.js";
+@source not "./tests";
+@source not "./scripts";
+@source not "./node_modules";
+@source not "./vitest.config.js";
+@source not "./package.json";
+@source not "./package-lock.json";
 
 @theme {
   /* Cool Neutral (design pass 2026-11-20): slate stays the neutral; the accent is cobalt, not Tailwind's indigo. */

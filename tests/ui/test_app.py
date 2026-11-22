@@ -1,35 +1,17 @@
-"""The UI's own scripts keep ADR 0078 item 6 (a page's text is built as text nodes, never as HTML) and ADR 0082 (no
-script names a kind: what the UI knows about a kind comes from the ontology)."""
+"""ADR 0082: no UI script names a kind (what the UI knows about a kind comes from the ontology). The other source guards
+(ADR 0078 item 6) are in ``ui/tests/guards.test.js``; this one stays until it moves there with the kinds contract guard (a2kay-bde0.8)."""
 
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
-
-import pytest
+from pathlib import Path
 
 from tests._helpers import run
 from tests._vault import init_and_build
-from tests.ui._node import UI as _UI
 
-if TYPE_CHECKING:
-    from pathlib import Path
+_UI = Path(__file__).resolve().parents[2] / "ui"
 
-_VENDORED = {"markdown-it.js", "d3-force.js"}
-_HTML_SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "DOMParser", "createContextualFragment", "srcdoc")
-
-
-@pytest.mark.parametrize("script", sorted(p.name for p in _UI.glob("*.js") if p.name not in _VENDORED))
-def test_a_script_has_no_way_to_put_markup_in_the_page(script: str) -> None:
-    text = (_UI / script).read_text(encoding="utf-8")
-    assert [s for s in _HTML_SINKS if s in text] == []
-
-
-@pytest.mark.parametrize(("script", "pin"), [("markdown-it.js", "markdown-it 14.1.0"), ("d3-force.js", "d3-force 3.0.0")])
-def test_a_vendored_library_says_how_it_was_built(script: str, pin: str) -> None:
-    head = (_UI / script).read_text(encoding="utf-8")[:700]
-    assert pin in head
-    assert "esbuild" in head
+_VENDORED = {"markdown-it.js", "d3-force.js", "vitest.config.js"}  # vendored libraries and the test config name no kind
 
 
 _COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)

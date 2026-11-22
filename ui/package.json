@@ -4,10 +4,14 @@
   "type": "module",
   "description": "The owner web UI (ADR 0078, a2kay-bde0): plain ES modules served as they are, and the build tooling of its stylesheet. Nothing here ships but the files the server serves: style.css is committed.",
   "scripts": {
-    "ui-css": "tailwindcss -i tailwind.css -o style.css --minify"
+    "ui-css": "tailwindcss -i tailwind.css -o style.css --minify",
+    "test": "vitest run --coverage",
+    "check-css": "node scripts/check-css.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.1.11",
-    "tailwindcss": "4.1.11"
+    "@vitest/coverage-v8": "5.1.1",
+    "tailwindcss": "4.1.11",
+    "vitest": "5.1.1"
   }
 }
