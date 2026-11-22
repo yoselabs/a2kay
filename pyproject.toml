@@ -180,6 +180,31 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/a2kay", "src/a2kay_migrations"]
 
+# The UI is its own project at the repo's top (ADR 0078, a2kay-bde0): the wheel places the files the server serves under
+# the package, where `a2kay.transport.ui_static.ui_root` finds them. force-include takes a folder whole, node_modules and
+# all (an exclude does not reach it), so each served file is named; tests/scripts/test_wheel_ui.py fails when this list
+# and the folder disagree. The UI's node tooling and `tailwind.css` (the stylesheet's source) stay out.
+[tool.hatch.build.targets.wheel.force-include]
+"ui/app.js" = "a2kay/ui/app.js"
+"ui/calendar.js" = "a2kay/ui/calendar.js"
+"ui/d3-force.js" = "a2kay/ui/d3-force.js"
+"ui/dashboard.js" = "a2kay/ui/dashboard.js"
+"ui/evolve.js" = "a2kay/ui/evolve.js"
+"ui/graph.js" = "a2kay/ui/graph.js"
+"ui/humanize.js" = "a2kay/ui/humanize.js"
+"ui/index.html" = "a2kay/ui/index.html"
+"ui/interact.js" = "a2kay/ui/interact.js"
+"ui/kindmap.js" = "a2kay/ui/kindmap.js"
+"ui/livegraph.js" = "a2kay/ui/livegraph.js"
+"ui/look.js" = "a2kay/ui/look.js"
+"ui/markdown-it.js" = "a2kay/ui/markdown-it.js"
+"ui/markdown.js" = "a2kay/ui/markdown.js"
+"ui/model.js" = "a2kay/ui/model.js"
+"ui/panels.js" = "a2kay/ui/panels.js"
+"ui/simulate.js" = "a2kay/ui/simulate.js"
+"ui/style.css" = "a2kay/ui/style.css"
+"ui/triage.js" = "a2kay/ui/triage.js"
+
 [tool.uv]
 # The uv the gate is written against: the floor. mise.toml pins it exactly, and CI's setup-uv step names the same version.
 required-version = ">=0.13.0"
@@ -827,7 +852,7 @@ forbidden_modules = ["evals", "tests"]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
 # The stopword list is data:
 # `cant`, `thats` are the tokens a query drops, apostrophes already stripped.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,.prune,.lineage,src/a2kay/services/search/stopwords_en.txt,src/a2kay/ui/markdown-it.js,src/a2kay/ui/d3-force.js,src/a2kay/ui/style.css"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,.prune,.lineage,src/a2kay/services/search/stopwords_en.txt,ui/markdown-it.js,ui/d3-force.js,ui/style.css,ui/node_modules,ui/package-lock.json"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
 # codespell prefers `unparsable`.

@@ -69,10 +69,12 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv venv --python /usr/local/bin/python3.12 /app/.venv \
     && uv pip sync --compile-bytecode /tmp/pylock.toml
-# The project layer: the source, then the project itself into the venv (editable: a .pth to
+# The project layer: the source and the UI, then the project itself into the venv (editable: a .pth to
 # /app/src, so this layer is the source and little else), with bytecode for the source only.
 COPY pyproject.toml README.md /app/
 COPY src /app/src
+# The owner web UI, its own top-level project: the editable install serves it from /app/ui (ui_static.ui_root).
+COPY ui /app/ui
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-deps --editable /app \

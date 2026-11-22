@@ -110,13 +110,13 @@ archive-verify:
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
-    npm ci --no-audit --no-fund
+    npm ci --prefix ui --no-audit --no-fund
 
-# The UI's stylesheet: Tailwind (npm, pinned exactly in package.json, node pinned in mise.toml) compiles tailwind.css into
-# style.css, which is committed so the server serves plain files. tests/ui/test_style.py fails when the committed file is stale.
+# The UI's stylesheet: Tailwind (npm, pinned exactly in ui/package.json, node pinned in mise.toml) compiles ui/tailwind.css into
+# ui/style.css, which is committed so the server serves plain files. tests/ui/test_style.py fails when the committed file is stale.
 ui-css:
-    [ -d node_modules ] || npm ci --no-audit --no-fund
-    npm run --silent ui-css
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    npm run --prefix ui --silent ui-css
 
 # The suite plus the coverage floor, which guards against REGRESSION -- set below the
 # current 94%, not at it, so a legitimate refactor is not blocked by a percentage point.

@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-UI = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "ui"
+UI = Path(__file__).resolve().parents[2] / "ui"
 
 
 def js_map(module: str, expression: str, inputs: list[Any]) -> list[Any]:

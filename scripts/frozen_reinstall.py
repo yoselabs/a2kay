@@ -24,6 +24,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+UI_CHECK = (
+    "import sys; from a2kay.transport.ui_static import ui_root; "
+    "sys.exit(0 if (ui_root() / 'index.html').is_file() else 'no ui_root index.html')"
+)
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -47,6 +51,8 @@ def commands(root: Path, work: Path) -> list[list[str]]:
         ],
         ["uv", "pip", "install", "--quiet", "--python", interpreter, "--requirement", str(pins)],
         ["uv", "pip", "install", "--quiet", "--python", interpreter, "--no-deps", str(root)],
+        # The installed build serves the UI it carries (a2kay-bde0.3): run from outside the tree (-I), so only the wheel counts.
+        [interpreter, "-I", "-c", UI_CHECK],
     ]
 
 

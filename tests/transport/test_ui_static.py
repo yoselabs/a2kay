@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.transport.ui_static import UiStatic
+from a2kay.transport.ui_static import UiStatic, ui_root
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping
@@ -32,6 +32,11 @@ def _get(root: Path, path: str, method: str = "GET", headers: dict[str, str] | N
     raw = [(k.encode(), v.encode()) for k, v in (headers or {}).items()]
     asyncio.run(UiStatic(_inner, root)({"type": "http", "path": path, "method": method, "headers": raw}, receive, send))
     return sent[0]["status"], dict(sent[0]["headers"]), sent[1]["body"]
+
+
+def test_the_served_folder_is_the_ui_project_and_holds_the_page() -> None:
+    assert (ui_root() / "index.html").is_file()
+    assert (ui_root() / "app.js").is_file()
 
 
 @pytest.fixture

@@ -46,5 +46,5 @@ scratchpad/
 # bd 1.3.1 writes its gate lock at the repo root (shelf-b5f).
 .beads.gate.lock*
 
-# The UI stylesheet's build tooling (package.json, package-lock.json); `just tools` runs npm ci.
+# The UI project's installed node tooling (ui/package.json); `just tools` runs npm ci there.
 node_modules/

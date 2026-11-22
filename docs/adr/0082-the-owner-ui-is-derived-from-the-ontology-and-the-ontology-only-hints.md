@@ -20,7 +20,7 @@ not want a UI edit for each change: a new kind should have a page, a renamed fie
 ## Decision
 
 1. **No UI script names a kind or a field.** What the UI knows about a kind comes from the ontology; a kind it has never
-   seen is drawn with the same rules as every other. A test scans `src/a2kay/ui/*.js` (the vendored library aside) for
+   seen is drawn with the same rules as every other. A test scans `ui/*.js` (the vendored library aside) for
    the names of the installed kinds, as it scans for HTML sinks.
 2. **One read verb gives the UI the whole ontology.** `ontology_ui`, on the `api` surface and never on MCP, returns every
    kind as a consumer model: plugin, group, shape, parents, `time`, `summary`, each field (type, enum, status classes,

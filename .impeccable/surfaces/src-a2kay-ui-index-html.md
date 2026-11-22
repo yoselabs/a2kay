@@ -1,11 +1,11 @@
 ---
 version: 1
 slug: "src-a2kay-ui-index-html"
-primary_target: "src/a2kay/ui/index.html"
+primary_target: "ui/index.html"
 related_targets: []
 ---
 
-# Surface brief: owner web UI (src/a2kay/ui)
+# Surface brief: owner web UI (ui/)
 
 Mode: Operate. Visitor: the owner, later other people; job: browse and review a typed knowledge vault.
 Constraints: no JS build step, Tailwind compiled to style.css, no kind names in JS, dark mode required, AA contrast, phone usable.
