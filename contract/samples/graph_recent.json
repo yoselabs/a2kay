@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "change": "new",
+      "created": "2026-01-15T09:30:00Z",
+      "ref": "decision/1",
+      "title": "Use one manifest",
+      "type": "decision",
+      "updated": "2026-01-15T09:30:00Z"
+    },
+    {
+      "change": "new",
+      "created": "2026-01-15T09:30:00Z",
+      "ref": "decision/2",
+      "title": "Drop the pilot",
+      "type": "decision",
+      "updated": "2026-01-15T09:30:00Z"
+    },
+    {
+      "change": "new",
+      "created": "2026-01-15T09:30:00Z",
+      "ref": "person/robin-vale",
+      "title": "Robin Vale",
+      "type": "person",
+      "updated": "2026-01-15T09:30:00Z"
+    },
+    {
+      "change": "new",
+      "created": "2026-01-15T09:30:00Z",
+      "ref": "project/acme-rollout",
+      "title": "Acme Rollout",
+      "type": "project",
+      "updated": "2026-01-15T09:30:00Z"
+    },
+    {
+      "change": "new",
+      "created": "2026-01-15T09:30:00Z",
+      "ref": "project/fabrikam-pilot",
+      "title": "Fabrikam Pilot",
+      "type": "project",
+      "updated": "2026-01-15T09:30:00Z"
+    }
+  ]
+}

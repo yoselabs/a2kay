@@ -1,0 +1,3768 @@
+{
+  "kinds": [
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "options",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "answer",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "asked_by",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "payload",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "many": false,
+          "name": "on",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "system",
+      "name": "ask",
+      "shape": "leaf",
+      "storage": "file",
+      "time": [
+        "on"
+      ],
+      "ui": {
+        "queue": {
+          "empty": "answer"
+        }
+      }
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "refuted",
+              "retired"
+            ],
+            "live": [
+              "open",
+              "supported",
+              "contested"
+            ]
+          },
+          "enum": [
+            "open",
+            "supported",
+            "contested",
+            "refuted",
+            "retired"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "observation",
+            "source"
+          ],
+          "many": true,
+          "name": "evidence",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "observation",
+            "source"
+          ],
+          "many": true,
+          "name": "counter_evidence",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "observation",
+            "source"
+          ],
+          "many": true,
+          "name": "rejected_evidence",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "assessment",
+            "decision"
+          ],
+          "many": true,
+          "name": "depends_on",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "assessment",
+            "decision",
+            "observation"
+          ],
+          "many": true,
+          "name": "contradicts",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "expires",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "link_to": [
+            "assessment"
+          ],
+          "many": false,
+          "name": "superseded_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "experiment",
+            "inbox",
+            "journal",
+            "source"
+          ],
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "source_lost",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "excerpts",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "enum": [
+            "not_quotable",
+            "paraphrased",
+            "source_unavailable"
+          ],
+          "many": false,
+          "name": "no_excerpt",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "reasoning",
+      "incoming": [
+        {
+          "field": "depends_on",
+          "kind": "assessment"
+        },
+        {
+          "field": "contradicts",
+          "kind": "assessment"
+        },
+        {
+          "field": "superseded_by",
+          "kind": "assessment"
+        },
+        {
+          "field": "evidence",
+          "kind": "decision"
+        },
+        {
+          "field": "tests",
+          "kind": "experiment"
+        },
+        {
+          "field": "evidence",
+          "kind": "option"
+        },
+        {
+          "field": "counter_evidence",
+          "kind": "option"
+        },
+        {
+          "field": "positions",
+          "kind": "question"
+        },
+        {
+          "field": "blocks",
+          "kind": "question"
+        }
+      ],
+      "name": "assessment",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "date",
+        "status"
+      ],
+      "time": [
+        "date"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "call",
+            "meeting",
+            "chat",
+            "email"
+          ],
+          "many": false,
+          "name": "medium",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "channel",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "started_at",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "ended_at",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "format": "duration",
+          "many": false,
+          "name": "duration_sec",
+          "required": false,
+          "type": "int"
+        },
+        {
+          "many": false,
+          "name": "tz",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "time_approximate",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "many": false,
+          "name": "thread",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "records",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "many": true,
+          "name": "speakers",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "many": false,
+          "name": "event_title",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "organiser",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "participants",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "project"
+          ],
+          "many": true,
+          "name": "projects",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "person"
+          ],
+          "many": true,
+          "name": "people",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "org"
+          ],
+          "many": true,
+          "name": "companies",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "person"
+          ],
+          "many": true,
+          "name": "mentions",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "attributions",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "enum": [
+            "felt",
+            "asserted",
+            "reported",
+            "documented",
+            "measured"
+          ],
+          "many": false,
+          "name": "strength",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "pending"
+          ],
+          "many": false,
+          "name": "minutes",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "pending"
+          ],
+          "many": false,
+          "name": "attribution",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "low"
+          ],
+          "many": false,
+          "name": "trust",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "one_call",
+            "split"
+          ],
+          "many": false,
+          "name": "split_decision",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "actions_reviewed",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "incoming": [
+        {
+          "field": "evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "counter_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "rejected_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "decision"
+        },
+        {
+          "field": "derived_from",
+          "kind": "observation"
+        },
+        {
+          "field": "derived_from",
+          "kind": "option"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        },
+        {
+          "field": "derived_from",
+          "kind": "question"
+        },
+        {
+          "field": "sources",
+          "kind": "task"
+        },
+        {
+          "field": "conversation",
+          "kind": "action_item"
+        }
+      ],
+      "name": "conversation",
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "started_at",
+        "medium",
+        "duration_sec"
+      ],
+      "time": [
+        "started_at"
+      ],
+      "ui": {
+        "hide": [
+          "actions_reviewed",
+          "trust",
+          "split_decision",
+          "attributions"
+        ],
+        "together": [
+          [
+            "started_at",
+            "ended_at",
+            "duration_sec"
+          ]
+        ]
+      }
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "superseded",
+              "reversed"
+            ],
+            "live": [
+              "tentative",
+              "accepted"
+            ]
+          },
+          "enum": [
+            "tentative",
+            "accepted",
+            "superseded",
+            "reversed"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "link_to": [
+            "person"
+          ],
+          "many": false,
+          "name": "decided_by",
+          "required": true,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "assessment"
+          ],
+          "many": true,
+          "name": "evidence",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "option"
+          ],
+          "many": true,
+          "name": "chooses",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "option"
+          ],
+          "many": true,
+          "name": "refuses",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "consequences",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "revisit_trigger",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "list_item"
+          ],
+          "many": true,
+          "name": "executed_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "decision"
+          ],
+          "many": false,
+          "name": "superseded_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "experiment",
+            "inbox",
+            "journal",
+            "source"
+          ],
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "source_lost",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "excerpts",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "enum": [
+            "not_quotable",
+            "paraphrased",
+            "source_unavailable"
+          ],
+          "many": false,
+          "name": "no_excerpt",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "handle",
+          "required": false,
+          "type": "int"
+        }
+      ],
+      "group": "reasoning",
+      "incoming": [
+        {
+          "field": "depends_on",
+          "kind": "assessment"
+        },
+        {
+          "field": "contradicts",
+          "kind": "assessment"
+        },
+        {
+          "field": "superseded_by",
+          "kind": "decision"
+        },
+        {
+          "field": "superseded_by",
+          "kind": "observation"
+        },
+        {
+          "field": "blocks",
+          "kind": "question"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        }
+      ],
+      "name": "decision",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "date",
+        "status",
+        "decided_by"
+      ],
+      "time": [
+        "date"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "doc_type",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "classes": {
+            "done": [
+              "delivered",
+              "superseded"
+            ],
+            "live": [
+              "draft",
+              "working"
+            ]
+          },
+          "enum": [
+            "draft",
+            "working",
+            "delivered",
+            "superseded"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "felt",
+            "asserted",
+            "reported",
+            "documented",
+            "measured"
+          ],
+          "many": false,
+          "name": "strength",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "doc"
+          ],
+          "many": false,
+          "name": "superseded_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "incoming": [
+        {
+          "field": "evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "counter_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "rejected_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "decision"
+        },
+        {
+          "field": "superseded_by",
+          "kind": "doc"
+        },
+        {
+          "field": "derived_from",
+          "kind": "observation"
+        },
+        {
+          "field": "derived_from",
+          "kind": "option"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        },
+        {
+          "field": "derived_from",
+          "kind": "question"
+        }
+      ],
+      "name": "doc",
+      "parents": [
+        "project",
+        "research",
+        "person",
+        "org"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "time": [
+        "date"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "assessment"
+          ],
+          "many": true,
+          "name": "tests",
+          "required": true,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "question"
+          ],
+          "many": true,
+          "name": "settles",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "observation"
+          ],
+          "many": true,
+          "name": "result",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "classes": {
+            "done": [
+              "done",
+              "abandoned"
+            ],
+            "live": [
+              "open",
+              "running"
+            ]
+          },
+          "enum": [
+            "open",
+            "running",
+            "done",
+            "abandoned"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "reasoning",
+      "incoming": [
+        {
+          "field": "derived_from",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "decision"
+        },
+        {
+          "field": "derived_from",
+          "kind": "observation"
+        },
+        {
+          "field": "derived_from",
+          "kind": "option"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        },
+        {
+          "field": "derived_from",
+          "kind": "question"
+        }
+      ],
+      "name": "experiment",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "status"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "triaged",
+              "absorbed",
+              "dropped"
+            ],
+            "open": [
+              "new",
+              "parked"
+            ]
+          },
+          "enum": [
+            "new",
+            "parked",
+            "triaged",
+            "absorbed",
+            "dropped"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "subtype",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "source",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "absorbed_into",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "sha256",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "origin_path",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "arrived_at",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "enum": [
+            "low"
+          ],
+          "many": false,
+          "name": "trust",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "incoming": [
+        {
+          "field": "derived_from",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "decision"
+        },
+        {
+          "field": "derived_from",
+          "kind": "observation"
+        },
+        {
+          "field": "derived_from",
+          "kind": "option"
+        },
+        {
+          "field": "derived_from",
+          "kind": "question"
+        }
+      ],
+      "name": "inbox",
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "arrived_at",
+        "status",
+        "subtype"
+      ],
+      "time": [
+        "arrived_at"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "enum": [
+            "day",
+            "month"
+          ],
+          "many": false,
+          "name": "date_precision",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "incoming": [
+        {
+          "field": "derived_from",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "decision"
+        },
+        {
+          "field": "derived_from",
+          "kind": "observation"
+        },
+        {
+          "field": "derived_from",
+          "kind": "option"
+        },
+        {
+          "field": "derived_from",
+          "kind": "question"
+        }
+      ],
+      "name": "journal",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "time": [
+        "date"
+      ]
+    },
+    {
+      "children": [
+        "list_item"
+      ],
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "item_kind",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "status_vocab",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "item_fields",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "work",
+      "name": "list",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "container",
+      "storage": "file"
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "handle",
+          "required": false,
+          "type": "int"
+        }
+      ],
+      "group": "work",
+      "incoming": [
+        {
+          "field": "executed_by",
+          "kind": "decision"
+        }
+      ],
+      "name": "list_item",
+      "parents": [
+        "list"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "time": [
+        "date"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": true,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "last_seen",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "about_time",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "enum": [
+            "said",
+            "observed",
+            "measured",
+            "estimated",
+            "simulated"
+          ],
+          "many": false,
+          "name": "nature",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "value",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "unit",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "org",
+            "person"
+          ],
+          "many": true,
+          "name": "attributed_to",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "experiment",
+            "inbox",
+            "journal",
+            "source"
+          ],
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "source_lost",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "excerpts",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "enum": [
+            "not_quotable",
+            "paraphrased",
+            "source_unavailable"
+          ],
+          "many": false,
+          "name": "no_excerpt",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "observation"
+          ],
+          "many": true,
+          "name": "restates",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "enum": [
+            "felt",
+            "asserted",
+            "reported",
+            "documented",
+            "measured"
+          ],
+          "many": false,
+          "name": "strength",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "superseded",
+              "withdrawn"
+            ],
+            "live": [
+              "live"
+            ]
+          },
+          "enum": [
+            "live",
+            "superseded",
+            "withdrawn"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "decision",
+            "observation"
+          ],
+          "many": false,
+          "name": "superseded_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "incoming": [
+        {
+          "field": "evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "counter_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "rejected_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "contradicts",
+          "kind": "assessment"
+        },
+        {
+          "field": "result",
+          "kind": "experiment"
+        },
+        {
+          "field": "restates",
+          "kind": "observation"
+        },
+        {
+          "field": "superseded_by",
+          "kind": "observation"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        }
+      ],
+      "name": "observation",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "date",
+        "nature",
+        "strength",
+        "status"
+      ],
+      "time": [
+        "date"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "built",
+              "refused"
+            ],
+            "live": [
+              "proposed",
+              "designed",
+              "partial"
+            ],
+            "open": [
+              "parked"
+            ]
+          },
+          "enum": [
+            "proposed",
+            "designed",
+            "partial",
+            "built",
+            "refused",
+            "parked"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "assessment"
+          ],
+          "many": true,
+          "name": "evidence",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "assessment"
+          ],
+          "many": true,
+          "name": "counter_evidence",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "option"
+          ],
+          "many": true,
+          "name": "depends_on",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "refused_because",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "revisit_trigger",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "built_in",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "option"
+          ],
+          "many": false,
+          "name": "superseded_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "experiment",
+            "inbox",
+            "journal",
+            "source"
+          ],
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "source_lost",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "excerpts",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "enum": [
+            "not_quotable",
+            "paraphrased",
+            "source_unavailable"
+          ],
+          "many": false,
+          "name": "no_excerpt",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "reasoning",
+      "incoming": [
+        {
+          "field": "chooses",
+          "kind": "decision"
+        },
+        {
+          "field": "refuses",
+          "kind": "decision"
+        },
+        {
+          "field": "depends_on",
+          "kind": "option"
+        },
+        {
+          "field": "superseded_by",
+          "kind": "option"
+        },
+        {
+          "field": "positions",
+          "kind": "question"
+        },
+        {
+          "field": "blocks",
+          "kind": "question"
+        }
+      ],
+      "name": "option",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "status"
+      ]
+    },
+    {
+      "children": [
+        "doc"
+      ],
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "website",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "country",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "client",
+            "partner",
+            "vendor",
+            "prospect"
+          ],
+          "many": false,
+          "name": "relationship_type",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "people",
+      "incoming": [
+        {
+          "field": "companies",
+          "kind": "conversation"
+        },
+        {
+          "field": "attributed_to",
+          "kind": "observation"
+        },
+        {
+          "field": "employer",
+          "kind": "person"
+        },
+        {
+          "field": "addressed_to",
+          "kind": "question"
+        },
+        {
+          "field": "author",
+          "kind": "source"
+        },
+        {
+          "field": "provided_by",
+          "kind": "source"
+        }
+      ],
+      "name": "org",
+      "shape": "container",
+      "storage": "file"
+    },
+    {
+      "children": [
+        "doc"
+      ],
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "tags",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "website",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "location",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "org"
+          ],
+          "many": true,
+          "name": "employer",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "relationship",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "people",
+      "incoming": [
+        {
+          "field": "people",
+          "kind": "conversation"
+        },
+        {
+          "field": "mentions",
+          "kind": "conversation"
+        },
+        {
+          "field": "decided_by",
+          "kind": "decision"
+        },
+        {
+          "field": "attributed_to",
+          "kind": "observation"
+        },
+        {
+          "field": "addressed_to",
+          "kind": "question"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        },
+        {
+          "field": "author",
+          "kind": "source"
+        },
+        {
+          "field": "provided_by",
+          "kind": "source"
+        },
+        {
+          "field": "person",
+          "kind": "speaker"
+        }
+      ],
+      "name": "person",
+      "shape": "container",
+      "storage": "file"
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "role",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "employer",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "system",
+      "name": "profile",
+      "shape": "leaf",
+      "storage": "file"
+    },
+    {
+      "children": [
+        "assessment",
+        "decision",
+        "doc",
+        "experiment",
+        "journal",
+        "list",
+        "observation",
+        "option",
+        "question",
+        "stage",
+        "task"
+      ],
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "bounded",
+            "ongoing"
+          ],
+          "many": false,
+          "name": "horizon",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "project"
+          ],
+          "many": false,
+          "name": "part_of",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "stakeholders",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "many": true,
+          "name": "tags",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "work",
+      "incoming": [
+        {
+          "field": "projects",
+          "kind": "conversation"
+        },
+        {
+          "field": "part_of",
+          "kind": "project"
+        },
+        {
+          "field": "projects",
+          "kind": "research"
+        },
+        {
+          "field": "projects",
+          "kind": "action_item"
+        }
+      ],
+      "name": "project",
+      "shape": "container",
+      "storage": "file",
+      "summary": [
+        "status",
+        "horizon",
+        "part_of"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "blocking",
+            "request",
+            "tension"
+          ],
+          "many": false,
+          "name": "kind",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "answered",
+              "dissolved"
+            ],
+            "live": [
+              "open"
+            ]
+          },
+          "enum": [
+            "open",
+            "answered",
+            "dissolved"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "assessment",
+            "option"
+          ],
+          "many": true,
+          "name": "positions",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "assessment",
+            "decision",
+            "option"
+          ],
+          "many": true,
+          "name": "blocks",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "org",
+            "person"
+          ],
+          "many": false,
+          "name": "addressed_to",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "decision",
+            "doc",
+            "experiment",
+            "observation",
+            "person",
+            "source"
+          ],
+          "many": false,
+          "name": "answered_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "conversation",
+            "doc",
+            "experiment",
+            "inbox",
+            "journal",
+            "source"
+          ],
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "source_lost",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "excerpts",
+          "required": false,
+          "type": "inline"
+        },
+        {
+          "enum": [
+            "not_quotable",
+            "paraphrased",
+            "source_unavailable"
+          ],
+          "many": false,
+          "name": "no_excerpt",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "stage"
+          ],
+          "many": false,
+          "name": "stage",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "reasoning",
+      "incoming": [
+        {
+          "field": "settles",
+          "kind": "experiment"
+        }
+      ],
+      "name": "question",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "status"
+      ]
+    },
+    {
+      "children": [
+        "assessment",
+        "decision",
+        "doc",
+        "experiment",
+        "journal",
+        "list",
+        "observation",
+        "option",
+        "question",
+        "task"
+      ],
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "concluded",
+              "dropped"
+            ],
+            "open": [
+              "open"
+            ]
+          },
+          "enum": [
+            "open",
+            "concluded",
+            "dropped"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "bounded",
+            "ongoing"
+          ],
+          "many": false,
+          "name": "horizon",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "stages",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "project"
+          ],
+          "many": true,
+          "name": "projects",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "work",
+      "name": "research",
+      "shape": "container",
+      "storage": "file",
+      "summary": [
+        "status",
+        "horizon"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "description",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "compatibility",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "retired"
+            ],
+            "live": [
+              "draft",
+              "active"
+            ]
+          },
+          "enum": [
+            "draft",
+            "active",
+            "retired"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "name": "skill",
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "description",
+        "status"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "source_type",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "url",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "date",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "fetched",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "link_to": [
+            "org",
+            "person"
+          ],
+          "many": true,
+          "name": "author",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "lang",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "org",
+            "person"
+          ],
+          "many": false,
+          "name": "provided_by",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "enum": [
+            "seller",
+            "vendor"
+          ],
+          "many": false,
+          "name": "interest",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "origin",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "note",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "felt",
+            "asserted",
+            "reported",
+            "documented",
+            "measured"
+          ],
+          "many": false,
+          "name": "strength",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "low"
+          ],
+          "many": false,
+          "name": "trust",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "record",
+      "incoming": [
+        {
+          "field": "evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "counter_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "rejected_evidence",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "assessment"
+        },
+        {
+          "field": "derived_from",
+          "kind": "decision"
+        },
+        {
+          "field": "derived_from",
+          "kind": "observation"
+        },
+        {
+          "field": "derived_from",
+          "kind": "option"
+        },
+        {
+          "field": "answered_by",
+          "kind": "question"
+        },
+        {
+          "field": "derived_from",
+          "kind": "question"
+        }
+      ],
+      "name": "source",
+      "shape": "leaf",
+      "storage": "file",
+      "time": [
+        "date",
+        "fetched"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "done",
+              "skipped"
+            ],
+            "live": [
+              "planned",
+              "active"
+            ]
+          },
+          "enum": [
+            "planned",
+            "active",
+            "done",
+            "skipped"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "starts_on",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "ends_on",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "goal",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "exit_criteria",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "handle",
+          "required": false,
+          "type": "int"
+        }
+      ],
+      "group": "work",
+      "incoming": [
+        {
+          "field": "stage",
+          "kind": "assessment"
+        },
+        {
+          "field": "stage",
+          "kind": "conversation"
+        },
+        {
+          "field": "stage",
+          "kind": "decision"
+        },
+        {
+          "field": "stage",
+          "kind": "doc"
+        },
+        {
+          "field": "stage",
+          "kind": "experiment"
+        },
+        {
+          "field": "stage",
+          "kind": "journal"
+        },
+        {
+          "field": "stage",
+          "kind": "list"
+        },
+        {
+          "field": "stage",
+          "kind": "observation"
+        },
+        {
+          "field": "stage",
+          "kind": "option"
+        },
+        {
+          "field": "stage",
+          "kind": "question"
+        }
+      ],
+      "name": "stage",
+      "parents": [
+        "project"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "starts_on",
+        "status",
+        "ends_on"
+      ],
+      "time": [
+        "starts_on"
+      ]
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "done",
+              "dropped"
+            ],
+            "live": [
+              "open",
+              "doing"
+            ]
+          },
+          "enum": [
+            "open",
+            "doing",
+            "done",
+            "dropped"
+          ],
+          "many": false,
+          "name": "status",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "now": [
+              "today",
+              "soon"
+            ]
+          },
+          "enum": [
+            "today",
+            "soon",
+            "week",
+            "later"
+          ],
+          "many": false,
+          "name": "urgency",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "due",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "owed_by",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "waiting_on",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "conversation"
+          ],
+          "many": true,
+          "name": "sources",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "source_action",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "low"
+          ],
+          "many": false,
+          "name": "trust",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "aliases",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "legal_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "extra",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "enum": [
+            "private",
+            "restricted"
+          ],
+          "many": false,
+          "name": "sensitivity",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": true,
+          "name": "about",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "related",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": true,
+          "name": "derived_from",
+          "required": false,
+          "type": "link"
+        }
+      ],
+      "group": "work",
+      "name": "task",
+      "parents": [
+        "project",
+        "research"
+      ],
+      "shape": "leaf",
+      "storage": "file",
+      "summary": [
+        "due",
+        "status",
+        "urgency"
+      ],
+      "time": [
+        "due"
+      ],
+      "ui": {
+        "options": {
+          "board": "status"
+        }
+      }
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "text",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "classes": {
+            "done": [
+              "done"
+            ],
+            "live": [
+              "open"
+            ]
+          },
+          "enum": [
+            "open",
+            "done",
+            "reviewed"
+          ],
+          "many": false,
+          "name": "status",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "owed_by",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "due",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "line_key",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "conversation"
+          ],
+          "many": false,
+          "name": "conversation",
+          "required": true,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "started_at",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "link_to": [
+            "project"
+          ],
+          "many": true,
+          "name": "projects",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "enum": [
+            "low"
+          ],
+          "many": false,
+          "name": "trust",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "action_item",
+      "shape": "leaf",
+      "storage": "inline",
+      "time": [
+        "started_at"
+      ],
+      "ui": {
+        "hide": [
+          "line_key",
+          "trust",
+          "started_at"
+        ],
+        "queue": {
+          "due": "due",
+          "owner": "owed_by",
+          "status": "status",
+          "waiting": "live"
+        }
+      }
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "record",
+          "required": true,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "at",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "quote",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "lang",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "translation",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "excerpt",
+      "shape": "leaf",
+      "storage": "inline"
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "file",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum": [
+            "audio",
+            "transcript",
+            "notes",
+            "chat",
+            "email"
+          ],
+          "many": false,
+          "name": "kind",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "stored",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "many": false,
+          "name": "produced_by",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "produced_at",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "sha256",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
+          "name": "from_sec",
+          "required": false,
+          "type": "int"
+        },
+        {
+          "many": false,
+          "name": "to_sec",
+          "required": false,
+          "type": "int"
+        }
+      ],
+      "name": "record",
+      "shape": "leaf",
+      "storage": "inline"
+    },
+    {
+      "fields": [
+        {
+          "many": false,
+          "name": "label",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "link_to": [
+            "person"
+          ],
+          "many": false,
+          "name": "person",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "many": false,
+          "name": "basis",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "speaker",
+      "shape": "leaf",
+      "storage": "inline"
+    }
+  ]
+}

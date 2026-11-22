@@ -1,0 +1,46 @@
+{
+  "build": "0.0.0+example",
+  "catalog": {
+    "items": [
+      {
+        "about": "Owner identity and questions requiring the owner's decision.",
+        "category": "plugin",
+        "name": "core",
+        "next": {
+          "args": {
+            "plugin": "core",
+            "purpose": "read"
+          },
+          "tool": "intro"
+        }
+      },
+      {
+        "about": "Track projects, people and organizations; keep conversations, documents and evidence; connect observations, assessments and decisions.",
+        "category": "plugin",
+        "name": "kernel",
+        "next": {
+          "args": {
+            "plugin": "kernel",
+            "purpose": "read"
+          },
+          "tool": "intro"
+        }
+      },
+      {
+        "about": "Additional registered kinds without owning plugin metadata.",
+        "category": "plugin",
+        "name": "owner",
+        "next": {
+          "args": {
+            "plugin": "owner",
+            "purpose": "read"
+          },
+          "tool": "intro"
+        }
+      }
+    ],
+    "revision": "4b7e3733",
+    "total": 3
+  },
+  "next": "Find/read directly. intro(view=\"asks\") lists questions; other views: stats, user, skills, constitution, copilot."
+}

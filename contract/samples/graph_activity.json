@@ -1,0 +1,21 @@
+{
+  "days": {
+    "2026-01-15": {
+      "decision": 2,
+      "person": 1,
+      "project": 2
+    }
+  },
+  "kinds": {
+    "decision": 2,
+    "person": 1,
+    "project": 2
+  },
+  "months": {
+    "2026-11": {
+      "decision": 2,
+      "person": 1,
+      "project": 2
+    }
+  }
+}

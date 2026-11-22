@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "id": "1",
+      "path": "Projects/acme-rollout/decisions/0001-use-one-manifest.md",
+      "source_uri": "kay://entity/decision/1",
+      "title": "Use one manifest",
+      "type": "decision"
+    },
+    {
+      "id": "2",
+      "path": "Projects/acme-rollout/decisions/0002-drop-the-pilot.md",
+      "source_uri": "kay://entity/decision/2",
+      "title": "Drop the pilot",
+      "type": "decision"
+    }
+  ]
+}

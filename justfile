@@ -26,7 +26,19 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 
 # a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just).
 [private]
-check-extra: images archlint
+check-extra: images archlint contract-check
+
+# The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
+# real reply per call the UI makes in `contract/samples/`, and the shipped kind names in `contract/kinds.json`. This
+# rewrites them; run it after a wire model, a shipped kind or a verb's reply changes. Running it twice changes nothing.
+[group('gate')]
+contract:
+    uv run python scripts/contract.py
+
+# The gate's drift check: exit 1, naming the files, when the committed `contract/` differs from what the code builds.
+[group('gate')]
+contract-check:
+    uv run python scripts/contract.py --check
 
 # Every tracked Dockerfile: each image it pulls is pinned by digest (tools/check_dockerfile_pins.py, a blueprint
 # recipe the repo owns), hadolint (pinned in mise.toml) passes it at the default threshold, each ignored rule's

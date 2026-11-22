@@ -1,0 +1,20 @@
+{
+  "schema_findings": [
+    {
+      "check": "source_lost",
+      "reason": "decision/1: source lost: fixture",
+      "severity": "info",
+      "type": "decision"
+    },
+    {
+      "check": "source_lost",
+      "reason": "decision/2: source lost: fixture",
+      "severity": "info",
+      "type": "decision"
+    }
+  ],
+  "summary": {
+    "broken_ref": 0,
+    "source_lost": 2
+  }
+}
