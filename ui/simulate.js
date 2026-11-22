@@ -72,7 +72,7 @@ export function simulate(g, positions, { width, height }, onTick = () => {}, { p
     }
     nodes = graph.nodes.map((n, i) => {
       const kept = known.get(n.uri);
-      const start = positions[n.uri] || (anchors && anchors[n.uri]) || (edgeEnds.get(n.uri) || []).map((/** @type {string} */ o) => positions[o]).find(Boolean) || [width / 2, height / 2];
+      const start = positions[n.uri] || (anchors?.[n.uri]) || (edgeEnds.get(n.uri) || []).map((/** @type {string} */ o) => positions[o]).find(Boolean) || [width / 2, height / 2];
       const angle = i * 2.399963; // a spread of starts around the neighbour, so two new nodes never begin on one point
       const node = kept || /** @type {import("./types").SimNode} */ ({ uri: n.uri, x: start[0] + Math.cos(angle) * 4, y: start[1] + Math.sin(angle) * 4 }); // `radius` is set just below
       node.radius = n.radius;

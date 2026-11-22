@@ -123,6 +123,14 @@ repos:
     language: system
     files: (^|/)[^/]*compose[^/]*\.ya?ml$
     stages: [pre-commit]
+  - id: biome
+    name: biome lint (ui)
+    # The UI's own scripts (ui/biome.json: the recommended rules, warnings failing); `just ui-lint` runs the same over all of them.
+    # Installs the UI's tooling on first use, as the gate does.
+    entry: sh -c '[ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund; cd ui; for f; do shift; set -- "$@" "${f#ui/}"; done; exec node_modules/.bin/biome lint --error-on-warnings --no-errors-on-unmatched "$@"' --
+    language: system
+    files: ^ui/[^/]+\.(js|cjs)$|^ui/tests/.*\.js$
+    stages: [pre-commit]
   - id: typos
     name: typos
     # The staged compose files spelled; `just spell` runs the same over every tracked one.

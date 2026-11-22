@@ -24,9 +24,10 @@ gate_marks := '-m "not slow"'
 # What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
 prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
-# a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just).
+# a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just). The UI's go through
+# the base's `steps`, so each skips when none of its declared inputs (gate-inputs.toml) changed.
 [private]
-check-extra: images archlint contract-check ui-test ui-css-check ui-types
+check-extra: images archlint contract-check (steps "ui-lint" "ui-arch" "ui-test" "ui-css-check" "ui-types")
 
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
 # real reply per call the UI makes in `contract/samples/`, and the shipped kind names in `contract/kinds.json`. This
@@ -132,6 +133,20 @@ ui-css:
 ui-types:
     [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
     cd ui && npx --no-install tsc --noEmit
+
+# The UI's lint (Biome, ui/biome.json): the recommended rules over the UI's own scripts, warnings failing too. The same tool runs on
+# the staged files in the pre-commit hook.
+[group('gate')]
+ui-lint:
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    cd ui && npx --no-install biome ci --error-on-warnings .
+
+# The UI's layering (dependency-cruiser, ui/.dependency-cruiser.cjs): no cycles, no dead modules, and the pure modules never import
+# the DOM modules (app, interact, livegraph, markdown).
+[group('gate')]
+ui-arch:
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    cd ui && npx --no-install depcruise *.js --config .dependency-cruiser.cjs
 
 # The gate's drift check for the stylesheet: builds to a temp file, compares, exit 1 on a difference (`npm run check-css`).
 [group('gate')]

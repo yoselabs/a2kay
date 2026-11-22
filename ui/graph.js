@@ -28,7 +28,7 @@ export function graph(walk, centerRef) {
       uri,
       ref,
       kind: /** @type {string} */ (ref.split("/")[0]),
-      title: (walk.titles || {})[uri] || ref.split("/").slice(1).join("/"),
+      title: walk.titles?.[uri] || ref.split("/").slice(1).join("/"),
       degree: d,
       radius: RADIUS.min + ((RADIUS.max - RADIUS.min) * Math.sqrt(d / top)),
       center: ref === centerRef,
@@ -257,7 +257,7 @@ export function communities(g, minSize = 3) {
     .sort((a, b) => b.uris.length - a.uris.length || (a.hub < b.hub ? -1 : 1));
   /** @type {Record<string, number>} */
   const of = {};
-  groups.forEach((group, i) => group.uris.forEach((uri) => { of[uri] = i; }));
+  for (const [i, group] of groups.entries()) for (const uri of group.uris) of[uri] = i;
   return { groups, of };
 }
 

@@ -137,7 +137,10 @@ export function fieldLayout(entity, kinds) {
     if (used.has(entry.name)) continue;
     const together = (def?.ui?.together || []).find((g) => g.includes(entry.name));
     const group = together ? ordered.filter((e) => together.includes(e.name)) : [];
-    if (group.length > 1) { group.forEach((e) => used.add(e.name)); blocks.push({ group }); } else blocks.push(entry);
+    if (group.length > 1) {
+      for (const e of group) used.add(e.name);
+      blocks.push({ group });
+    } else blocks.push(entry);
   }
   return blocks;
 }
@@ -240,6 +243,6 @@ export function shape(panel, entity, answer, now) {
   const make = /** @type {(r: import("./types").Item, now: string, entity: import("./types").Entity) => Record<string, any>} */ (panel.row === "kind" ? rowOf(/** @type {import("./types").RowSpec} */ (panel.spec)) : ROWS[panel.row]);
   const rows = edges
     ? outLinks(entity).filter((l) => l.edge && edges.includes(l.edge)).map((l) => ({ ref: l.ref, kind: kindOf(l.ref), title: l.title, ...(panel.edges ? { chip: l.edge } : {}) }))
-    : ((answer && answer.items) || []).filter((r) => r.ref !== entity.ref).map((r) => make(r, now, entity));
+    : ((answer?.items) || []).filter((r) => r.ref !== entity.ref).map((r) => make(r, now, entity));
   return { title: panel.title, rows, total: edges ? rows.length : Math.max(answer?.total ?? 0, rows.length) };
 }

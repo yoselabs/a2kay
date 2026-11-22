@@ -1,7 +1,9 @@
 // The UI's plain words for names, times and spans (humanize.js): `started_at` reads "Started", a timestamp reads
 // "last month" with its UTC time on hover, 2520 seconds reads "42 min". Ported from the former tests/ui/test_humanize.py.
 import { expect, test } from "vitest";
-import * as m from "../humanize.js";
+import * as humanize from "../humanize.js";
+
+const m = { ...humanize };
 
 const NOW = "2026-11-11T12:00:00Z";
 // [function, ...arguments, expected] -> what it says; NOW stands for the clock argument.

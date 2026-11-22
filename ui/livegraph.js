@@ -4,7 +4,7 @@
 
 import { communities, edgeHue, hubsOf, hull, labelled, pick, settle, shortTitle } from "./graph.js";
 import { graphPointer, zoomAt } from "./interact.js";
-import { fit, restLayout, simulate } from "./simulate.js";
+import { fit as fitCamera, restLayout, simulate } from "./simulate.js";
 
 // Canvas colours for the tone names `look` hands out (a canvas cannot use the `.tone-*` classes).
 /** @type {Record<string, string>} */
@@ -154,7 +154,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
     const now = performance.now();
     if (!touched && shown.nodes.length) {
       // Until the owner takes the camera, it eases to frame the whole layout as it settles.
-      const goal = fit(anchors || positions, { width, height });
+      const goal = fitCamera(anchors || positions, { width, height });
       for (const key of /** @type {const} */ (["k", "x", "y"])) cam[key] += (goal[key] - cam[key]) * 0.2;
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -397,7 +397,7 @@ export function liveGraph(canvas, { tone, describe, open, pinCentre = false, lab
       } else if (sim) {
         sim.replace(g, anchors ? 0.12 : 0.7);
       }
-      if (first) Object.assign(cam, fit(anchors || positions, { width, height }));
+      if (first) Object.assign(cam, fitCamera(anchors || positions, { width, height }));
       redraw();
     },
     groups(/** @type {boolean} */ on) { withGroups = on; redraw(); },

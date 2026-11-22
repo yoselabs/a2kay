@@ -16,7 +16,7 @@ const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
  * @param {string} date
  * @returns {number}
  */
-const utcMs = (date) => Date.parse(`${date}T00:00:00Z`);
+const _utcMs = (date) => Date.parse(`${date}T00:00:00Z`);
 /**
  * @param {string} day
  * @returns {string}
@@ -91,7 +91,7 @@ export function calendar(answers, changes, month, today, now = today) {
   const dayOf = (/** @type {string} */ date) => (days[date] ||= { groups: new Map(), changes: [] });
   for (const { def, field, page } of answers) {
     const row = rowOf(rowSpec(def));
-    for (const item of (page && page.items) || []) {
+    for (const item of (page?.items) || []) {
       const date = String(item.fields?.[field] || item.when || "").slice(0, 10);
       if (monthOf(date) !== month) continue;
       const group = dayOf(date).groups;

@@ -23,4 +23,4 @@ export function kindOf(raw) {
  * @param {{ kinds?: Record<string, any>[] } | null | undefined} reply
  * @returns {import("./types").Kinds}
  */
-export const kindsOf = (reply) => new Map(((reply && reply.kinds) || []).map((raw) => [raw.name, kindOf(raw)]));
+export const kindsOf = (reply) => new Map(((reply?.kinds) || []).map((raw) => [raw.name, kindOf(raw)]));
