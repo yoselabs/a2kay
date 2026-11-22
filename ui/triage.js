@@ -9,7 +9,12 @@ const LIMIT = 200;
 const SCALARS = new Set(["string", "int", "float", "bool", "datetime"]);
 
 /** Whether an item waits by the kind's queue hint: its status is in the waiting class, or (an `empty` queue) its field is blank.
- * The server filters a status class; an empty-test is made here, since `find` has no such operator (ADR 0086). */
+ * The server filters a status class; an empty-test is made here, since `find` has no such operator (ADR 0086).
+ *
+ * @param {import("./types").QueuedKind} def
+ * @param {import("./types").Item} item
+ * @returns {boolean}
+ */
 export const waits = (def, item) => {
   const hint = def.ui.queue;
   if (!hint.empty) return true;
@@ -17,19 +22,28 @@ export const waits = (def, item) => {
   return value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
 };
 
-/** How many items of a queue's answer wait. */
+/**
+ * How many items of a queue's answer wait.
+ *
+ * @param {import("./types").QueuedKind} def
+ * @param {import("./types").Page | null | undefined} page
+ * @returns {number}
+ */
 export const waiting = (def, page) => (def.ui.queue.empty ? ((page && page.items) || []).filter((i) => waits(def, i)).length : (page?.total ?? ((page && page.items) || []).length));
 
-/** One question per kind with a queue hint, as {kind, def, query}: its waiting items, the origin first (`when`). */
+/**
+ * One question per kind with a queue hint, as {kind, def, query}: its waiting items, the origin first (`when`).
+ *
+ * @param {import("./types").Kinds} kinds
+ */
 export function queues(kinds) {
-  return [...kinds.values()]
-    .filter((def) => def.ui?.queue)
+  return /** @type {import("./types").QueuedKind[]} */ ([...kinds.values()].filter((def) => def.ui?.queue))
     .map((def) => ({
       kind: def.name,
       def,
       query: {
         type: def.name,
-        ...(def.ui.queue.empty ? {} : { where: { [def.ui.queue.status]: `@${def.ui.queue.waiting}` } }),
+        ...(def.ui.queue.empty ? {} : { where: { [/** @type {string} */ (def.ui.queue.status)]: `@${def.ui.queue.waiting}` } }),
         // `title` is the row's own: a kind that also declares it as a field (the question of an ask) is not asked for it twice.
         fields: def.fields.filter((f) => SCALARS.has(f.type) && !f.many && f.name !== "title").map((f) => f.name),
         order: "when",
@@ -38,10 +52,24 @@ export function queues(kinds) {
     }));
 }
 
+/**
+ * @param {string | null | undefined} iso
+ * @returns {string}
+ */
 const day = (iso) => String(iso || "").slice(0, 10);
+/**
+ * @param {string | undefined} from
+ * @param {string} to
+ * @returns {number}
+ */
 const daysBetween = (from, to) => Math.round((Date.parse(day(to)) - Date.parse(day(from))) / 86400000);
 
-/** What the owner pastes to an agent to review one item: the decision is filed only after the owner decides in chat. */
+/**
+ * What the owner pastes to an agent to review one item: the decision is filed only after the owner decides in chat.
+ *
+ * @param {import("./types").TriageCard} card
+ * @returns {string}
+ */
 export function command(card) {
   if (card.empty) {
     return [
@@ -61,6 +89,7 @@ export function command(card) {
 }
 
 // Oldest waiting first: a lane is how long its items have waited.
+/** @type {[string, string, number][]} */
 const LANES = [
   ["month", "Waited over a month", 30],
   ["weeks", "Two to four weeks", 14],
@@ -68,8 +97,14 @@ const LANES = [
 ];
 
 /** The queue from each queue's answer, `sources` as [{def, page}], the titles of their origins ({ref: title}) and `now`
- * (a date): age lanes of cards, each lane oldest first, and the counts the tiles show. */
+ * (a date): age lanes of cards, each lane oldest first, and the counts the tiles show.
+ *
+ * @param {{ def: import("./types").QueuedKind, page: import("./types").Page | null | undefined }[]} sources
+ * @param {Record<string, string>} titles
+ * @param {string} now
+ */
 export function queue(sources, titles, now) {
+  /** @type {(import("./types").TriageCard & { copy: string })[]} */
   const cards = [];
   let total = 0;
   for (const { def, page } of sources) {
@@ -80,7 +115,7 @@ export function queue(sources, titles, now) {
       const made = row(item, now, { ref: null });
       const origin = item.derived_from ? { ref: item.derived_from, title: titles[item.derived_from] || item.derived_from } : null;
       const fields = Object.fromEntries(Object.entries(item.fields || {}).filter(([, v]) => v !== null && v !== ""));
-      const card = { ...made, kind: def.name, empty: hint.empty, origin, fields, owner: item.fields?.[hint.owner], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
+      const card = { ...made, kind: def.name, empty: hint.empty, origin, fields, owner: item.fields?.[/** @type {string} */ (hint.owner)], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
       cards.push({ ...card, copy: command(card) });
     }
   }
@@ -88,9 +123,9 @@ export function queue(sources, titles, now) {
   const lanes = LANES.map(([key, title, min], i) => ({
     key,
     title,
-    cards: cards.filter((c) => c.days >= min && (i === 0 || c.days < LANES[i - 1][2])),
+    cards: cards.filter((c) => c.days >= min && (i === 0 || c.days < /** @type {[string, string, number]} */ (LANES[i - 1])[2])),
   })).filter((lane) => lane.cards.length);
-  const late = (c) => c.tone === "late";
+  const late = (/** @type {import("./types").TriageCard} */ c) => c.tone === "late";
   return {
     total,
     counts: { total: cards.length, overdue: cards.filter(late).length, mine: cards.filter((c) => c.owner === "me").length, others: cards.filter((c) => c.owner && c.owner !== "me").length },

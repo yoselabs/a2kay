@@ -26,7 +26,7 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 
 # a2kay's own gate steps, run after the base's parallel ones (`check`, rendered into .blueprint/base.just).
 [private]
-check-extra: images archlint contract-check ui-test ui-css-check
+check-extra: images archlint contract-check ui-test ui-css-check ui-types
 
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
 # real reply per call the UI makes in `contract/samples/`, and the shipped kind names in `contract/kinds.json`. This
@@ -124,6 +124,14 @@ ui-test:
 ui-css:
     [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
     npm run --prefix ui --silent ui-css
+
+# The UI's types (a2kay-bde0.5): `tsc --noEmit` over ui/ with checkJs, strict and noUncheckedIndexedAccess, the types written as
+# JSDoc in the modules and in ui/types.d.ts. The two vendored bundles are excluded and typed by small stubs
+# (ui/markdown-it.d.ts, ui/d3-force.d.ts). app.js and livegraph.js carry a temporary `@ts-nocheck` (a2kay-bde0.7, a2kay-bde0.6).
+[group('gate')]
+ui-types:
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+    cd ui && npx --no-install tsc --noEmit
 
 # The gate's drift check for the stylesheet: builds to a temp file, compares, exit 1 on a difference (`npm run check-css`).
 [group('gate')]

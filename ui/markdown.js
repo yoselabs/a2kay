@@ -18,18 +18,32 @@ md.inline.ruler.before("link", "wikilink", (state, silent) => {
   if (!m) return false;
   if (!silent) {
     const token = state.push("wikilink", "", 0);
-    token.meta = { target: m[1].trim(), name: (m[2] || "").trim(), raw: m[0] };
+    token.meta = { target: /** @type {string} */ (m[1]).trim(), name: (m[2] || "").trim(), raw: m[0] };
   }
   state.pos += m[0].length;
   return true;
 });
 
+/**
+ * @param {string} tag
+ * @param {Record<string, string>} attrs
+ * @returns {import("./types").MdNode}
+ */
 const element = (tag, attrs = {}) => ({ tag, attrs, kids: [] });
+/**
+ * @param {string} href
+ * @returns {Record<string, string>}
+ */
 const external = (href) => ({ href, rel: "noopener noreferrer", target: "_blank" });
 
 // Tokens in, tree out. `stack` holds the open elements; a close token pops. Inline tokens recurse into their children.
+/**
+ * @param {import("./markdown-it.js").Token[]} tokens
+ * @param {import("./types").MdNode[]} stack
+ * @param {{ links: string[] }} state
+ */
 function build(tokens, stack, state) {
-  const top = () => stack[stack.length - 1];
+  const top = () => /** @type {import("./types").MdNode} */ (stack[stack.length - 1]);
   for (const token of tokens) {
     switch (token.type) {
       case "inline":
@@ -97,14 +111,14 @@ function build(tokens, stack, state) {
       }
       case "link_close": {
         const href = state.links.pop();
-        if (SAFE_HREF.test(href)) stack.pop();
+        if (SAFE_HREF.test(/** @type {string} */ (href))) stack.pop();
         else top().kids.push(` (${href})`); // the label was written inline; the address stays visible
         break;
       }
       default:
         if (token.nesting === 1 && !token.hidden) {
           const node = element(token.tag);
-          if (token.type === "ordered_list_open" && token.attrGet("start")) node.attrs.start = token.attrGet("start");
+          if (token.type === "ordered_list_open" && token.attrGet("start")) node.attrs.start = /** @type {string} */ (token.attrGet("start"));
           top().kids.push(node);
           stack.push(node);
         } else if (token.nesting === -1 && !token.hidden) {
@@ -115,6 +129,9 @@ function build(tokens, stack, state) {
 }
 
 // `- [ ] text` is a task: a disabled checkbox, then the text.
+/**
+ * @param {import("./types").MdNode | string} node
+ */
 function markTasks(node) {
   if (typeof node === "string") return;
   node.kids.forEach(markTasks);
@@ -129,10 +146,19 @@ function markTasks(node) {
 // A table row splits at every `|`, even the one inside `[[kind/id|name]]`, which would cut the link in two cells. Escaping
 // that pipe on a table row keeps the link whole (markdown-it takes `\|` back to `|` inside the cell).
 const NAMED_LINK = /\[\[[^\]|\n]+\|[^\]\n]*\]\]/g;
+/**
+ * @param {string} text
+ * @returns {string}
+ */
 const keepLinksWhole = (text) =>
   text.split("\n").map((line) => (line.trimStart().startsWith("|") ? line.replace(NAMED_LINK, (m) => m.replace("|", "\\|")) : line)).join("\n");
 
-/** Markdown text to the list of top-level nodes: strings and `{tag, attrs, kids}`. */
+/**
+ * Markdown text to the list of top-level nodes: strings and `{tag, attrs, kids}`.
+ *
+ * @param {string | null | undefined} text
+ * @returns {(import("./types").MdNode | string)[]}
+ */
 export function tree(text) {
   const root = element("div");
   build(md.parse(keepLinksWhole(text || ""), {}), [root], { links: [] });
@@ -140,6 +166,10 @@ export function tree(text) {
   return root.kids;
 }
 
+/**
+ * @param {import("./types").MdNode | string} node
+ * @returns {Node}
+ */
 function draw(node) {
   if (typeof node === "string") return document.createTextNode(node);
   const out = document.createElement(node.tag);
@@ -148,7 +178,12 @@ function draw(node) {
   return out;
 }
 
-/** Markdown text to a DOM fragment, built from text nodes and elements only. */
+/**
+ * Markdown text to a DOM fragment, built from text nodes and elements only.
+ *
+ * @param {string | null | undefined} text
+ * @returns {DocumentFragment}
+ */
 export function toDom(text) {
   const out = document.createDocumentFragment();
   for (const node of tree(text)) out.append(draw(node));
