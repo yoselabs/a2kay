@@ -938,6 +938,18 @@ The base is one address per server (`A2KAY_WEB_URL`, else where it listens), sta
 an agent writes `[ref](<base>/e/ref)` for each entity it names. Not a *link* (a link field's value) and not a *wikilink*.
 ADR 0089.
 
+### UI
+The **web UI as a software piece**: the top-level `ui/` project (plain ES modules, one page, committed `style.css`), built,
+tested and gated on its own, and shipped inside the wheel for the server to serve. Not the [web UI](#web-ui) as the
+owner's view of the vault, which is what it does; and not [UI model](#ui-model), the ontology projection it reads.
+Knows the backend only through the [contract](#contract). ADR 0093.
+
+### contract
+**What the [UI](#ui) and the backend promise each other**: the committed `contract/` folder, a JSON schema generated from the
+backend's wire models, one sample response per call the UI makes, and `kinds.json` (the shipped kind names, for ADR 0082).
+The backend tests that real responses validate against it; the UI tests that its code handles the samples. Neither side
+reads the other's source. Not a *write rule* and not an API version. ADR 0093.
+
 ---
 
 ## Contexts

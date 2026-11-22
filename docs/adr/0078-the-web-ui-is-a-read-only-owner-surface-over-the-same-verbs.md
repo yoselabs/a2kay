@@ -5,7 +5,7 @@ statement: a2kay's own light web UI, served to the owner on a local address, cal
 concerns: [server]
 status: accepted
 decided_by: owner
-updated: 2026-11-10
+updated: 2026-11-22
 ---
 
 # 0078 — The web UI is a read-only, owner-only surface over the same verbs
@@ -47,13 +47,17 @@ and newly added entities.
   - *Transport*: no browser-facing HTTP surface exists, only `/healthz` and the MCP endpoints, and `api` is gated by
     a job lease token. A local HTTP surface over the `api` read verbs comes before any view (item 7: no token).
   Each gap is a verb or transport ticket ahead of its view.
-6. **The frontend is a static bundle with no build step.** Plain ES modules, one HTML page and a few scripts and one
-   stylesheet in `src/a2kay/ui/`, no bundler in the repo; the browser loads the files as they are. The server
-   serves them at `/ui/`, and the page reads through `/api/<verb>`. A page's text (bodies, titles, fields) is always
-   built as text nodes, never as HTML. A framework is revisited only if a view needs one. One exception (2026-11-11):
-   a library that does a job the UI must not hand-roll may be vendored as a single pinned file, built once from its
-   release with the recipe in the file's header, and used only so the page still builds text nodes. The first is
-   `markdown-it` (its tokens, never its HTML output) for the Markdown of a body. The stylesheet is compiled by Tailwind (2026-11-11, the owner's choice): `just ui-css` runs Tailwind (npm, pinned exactly in `package.json`, node pinned in `mise.toml`) over `ui/tailwind.css` and writes `ui/style.css`, which is committed, so the server still serves plain files and a test fails when the committed file is stale.
+6. **The frontend is a static bundle with no build step, and its own project.** Plain ES modules, one HTML page and a few
+   scripts and one stylesheet, no bundler; the browser loads the files as they are. The source is the top-level `ui/`
+   project (ADR 0093), not `src/a2kay/`; the wheel carries the files, the server serves them at `/ui/`, and the page
+   reads through `/api/<verb>`. A page's text (bodies, titles, fields) is always built as text nodes, never as HTML.
+   A framework is revisited only if a view needs one. One exception (2026-11-11): a library that does a job the UI must
+   not hand-roll may be vendored as a single pinned file, built once from its release with the recipe in the file's
+   header, and used only so the page still builds text nodes. The first is `markdown-it` (its tokens, never its HTML
+   output) for the Markdown of a body. The stylesheet is compiled by Tailwind (2026-11-11, the owner's choice): the UI
+   project's `npm run ui-css` runs Tailwind (npm, pinned exactly in `ui/package.json`, node pinned in `mise.toml`) and
+   writes `style.css`, which is committed, so the server still serves plain files. Its freshness is guaranteed by the
+   UI gate (rebuild, fail on diff), not by a Python test: a guarantee belongs to the software that produces it.
 7. **The UI and its API carry no authentication, and refuse a page from elsewhere.** The owner decided (2026-11-10)
    that the UI asks for no token. Both are read-only. Who may reach them is the deployment's call: run a2kay
    on a local address, or behind the operator's own reverse proxy (nginx, Traefik), which protects it. They are
@@ -69,3 +73,4 @@ and newly added entities.
 - 2026-11-13 — item 7 amended (a2kay-qh19): with no token, a DNS-rebound page could read the vault through `/api/`, because the API and the UI answer ahead of the MCP app's Host/Origin check. They now sit behind the same check plus a refusal of cross-site requests, and the API drops `sensitive`. Found by the web UI security review of 2026-11-12 (F1, F3, F4).
 - 2026-11-17 — item 7 amended (a2kay-es7d, ADR 0089): the cross-site refusal lets a top-level `GET` navigation reach `/e/...` and the page, so a link clicked in claude.ai on the web or a phone opens the entity. Nothing else changes: the API and MCP endpoint stay refused to a page from elsewhere.
 - 2026-11-20 — item 6: the owner allowed a second vendored library, `d3-force` (live layout of the graph: Barnes-Hut repulsion a hand-rolled loop does not give), pinned and built once like `markdown-it`; zoom, pan, hulls and community detection are written by hand.
+- 2026-11-22 — item 6 amended (a2kay-bde0, ADR 0093): the UI moves from `src/a2kay/ui/` to its own top-level `ui/` project with its own tests and gate; `style.css` stays committed and served as plain files, but a stale one is now caught by the UI gate, and the Python test is dropped. Trigger: blueprint's node rows (types, tests, coverage, architecture, hooks) could not be met while Python tested the UI. Dropped: Python-driven node tests and a Python freshness check, since the Python gate cannot see UI coverage or types.
