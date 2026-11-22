@@ -11,6 +11,7 @@ export interface Field {
   required: boolean;
   format?: string;
   classes?: Classes;
+  enum?: string[];
 }
 
 export interface Queue {
@@ -26,6 +27,7 @@ export interface KindUi {
   hide?: string[];
   order?: string[];
   together?: string[][];
+  options?: { board?: string };
 }
 
 export interface Kind {

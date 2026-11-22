@@ -132,7 +132,7 @@ export function settle(g, { width, height }, rounds = 200, margin = 8) {
 /**
  * The uri of the node drawn under the point (x, y), the nearest when circles overlap, else null.
  *
- * @param {import("./types").Graph} g
+ * @param {{ nodes: Pick<import("./types").GNode, "uri" | "radius">[] }} g
  * @param {import("./types").Positions} positions
  * @param {number} x
  * @param {number} y
@@ -164,7 +164,7 @@ export const shortTitle = (title, max = 22) => (title.length > max ? `${title.sl
  * node; at a zoom of `scale` it takes that much less of the world, so zooming in lets more names show). `reserved` boxes are
  * places no name may cover.
  *
- * @param {import("./types").Graph} g
+ * @param {{ nodes: Pick<import("./types").GNode, "uri" | "title" | "degree" | "radius" | "center">[] }} g
  * @param {import("./types").Positions} positions
  * @param {number} limit
  * @param {(text: string) => number} widthOf
