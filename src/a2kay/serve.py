@@ -28,14 +28,12 @@ import functools
 import logging
 import os
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast, override
 
 from async_scope import ResourceScope
 from atomic_io import atomic_write_text
 
-from a2kay import ui
 from a2kay.app import build_components
 from a2kay.cli.verbs import write_verb_table
 from a2kay.core import lock_drift
@@ -69,11 +67,12 @@ from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
-from a2kay.transport.ui_static import UiStatic
+from a2kay.transport.ui_static import UiStatic, ui_root
 from a2kay.transport.version import build_identity
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+    from pathlib import Path
 
     import uvicorn
     from fastmcp import FastMCP
@@ -506,7 +505,7 @@ class HttpServer:
                 # No surface carries a token (ADR 0066, ADR 0078): local only, or behind the operator's own proxy.
                 # The owner API and the UI answer ahead of `http`, so its Host/Origin protection never sees them:
                 # one guard in front of the whole port refuses a page from elsewhere (a2kay-qh19).
-                surfaces = UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), Path(ui.__file__).parent)
+                surfaces = UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), ui_root())
                 publish(BrowserGuard(surfaces, self._hosts))
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):

@@ -40,6 +40,7 @@ def test_dry_run_builds_a_disposable_venv_and_never_touches_the_owner_tool(
     assert "uv export --frozen" in out
     assert "uv venv" in out
     assert "a2kay-frozen-" in out
+    assert "ui_root" in out  # the installed build must find the UI it serves
     assert "uv tool" not in out
     assert "install-owner" not in out
 

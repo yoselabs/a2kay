@@ -1,4 +1,4 @@
-"""The owner web UI's files: a small static bundle served beside the API (ADR 0078).
+"""The owner web UI's files (the top-level ``ui/`` project): a small static bundle served beside the API (ADR 0078).
 
 ``GET /ui/`` is the page, ``GET /ui/<file>`` its script and style. ``GET /e/<kind>/<id>`` is an entity's
 web link: it redirects to that entity in the page (a2kay-es7d). The bundle holds no vault data,
@@ -12,6 +12,7 @@ Only the file kinds in :data:`TYPES` are served, and only from directly under ``
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.typed_errors import InvalidArgumentError
@@ -20,13 +21,21 @@ from a2kay.core.web_base import forwarded_prefix
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, MutableMapping
-    from pathlib import Path
 
     type Scope = MutableMapping[str, Any]
     type Message = MutableMapping[str, Any]
     type Receive = Callable[[], Awaitable[Message]]
     type Send = Callable[[Message], Awaitable[None]]
     type ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+
+
+def ui_root() -> Path:
+    """The folder the bundle is served from. The UI is the top-level ``ui/`` project (ADR 0078, a2kay-bde0): an installed
+    wheel carries it as ``a2kay/ui`` (the build's ``force-include``); a source tree or the image's editable install
+    finds ``ui/`` beside ``src/``. No build step: the browser loads the files as they are."""
+    bundled = Path(__file__).resolve().parents[1] / "ui"
+    return bundled if bundled.is_dir() else Path(__file__).resolve().parents[3] / "ui"
+
 
 #: Where the UI lives on the server's port.
 UI_PREFIX = "/ui/"
