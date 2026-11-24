@@ -1,6 +1,6 @@
 """import-calls — files the call recorder's transcripts as conversations (a2kay-6x01.7).
 
-The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format" v2, v3 and v4: YAML
+The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format" v2 to v5: YAML
 front matter, then ``[MM:SS] speaker: text`` turns), each written atomically, so a file that is visible
 is complete. This job reads that folder and files each recording as ONE ``conversation``:
 
@@ -82,8 +82,9 @@ __a2kay_job__: dict[str, Any] = {
 CALLS_ENV = "A2KAY_CALLS_DIR"
 _KIND = "conversation"
 #: The recorder's transcript formats this job reads. v3 adds diarized tracks (``S1``, ``S2``) of the system audio;
-#: v4 adds ``P<n>`` tracks and a ``people:`` map of track to name.
-_FORMAT_VERSIONS = (2, 3, 4)
+#: v4 adds ``P<n>`` tracks and a ``people:`` map of track to name; v5 adds ``people_source`` (track to ``calendar`` or
+#: ``hint``) and ``attendees``, which this job does not store (the conversation has no field for the invite's addresses).
+_FORMAT_VERSIONS = (2, 3, 4, 5)
 _UNSUPPORTED = "unsupported_transcript_version"
 _DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
 #: Rows per page of the index read.
@@ -218,16 +219,24 @@ def parse_recording(text: str) -> Recording:
         failure_reason=_text(meta.get("failure_reason")),
         version=int(meta["transcript_version"]),
         speakers=_tracks(meta.get("speakers")),
-        named=_named(meta.get("people")),
+        named=_named(meta.get("people"), meta.get("people_source"), int(meta["transcript_version"])),
     )
 
 
-def _named(raw: object) -> tuple[tuple[str, str], ...]:
-    """The v4 ``people:`` map as ``(track, name)``. A list (v2 and v3 wrote one) or an empty name names no track."""
+def _named(raw: object, source: object = None, version: int = 4) -> tuple[tuple[str, str], ...]:
+    """The ``people:`` map as ``(track, name)``. A list (v2 and v3 wrote one) or an empty name names no track.
+
+    From v5 a name counts only when ``people_source`` says ``calendar`` for its track: a ``hint`` (or no source) is a guess
+    from the audio that may be junk (a pronoun contraction), so it is never matched and the track stays unmatched."""
     if not isinstance(raw, dict):
         return ()
+    origin: dict[object, object] = cast("dict[object, object]", source) if isinstance(source, dict) else {}
     found = ((str(track), _text(name)) for track, name in cast("dict[object, object]", raw).items())
-    return tuple((track, name) for track, name in found if name is not None and track not in ("me", "others"))
+    return tuple(
+        (track, name)
+        for track, name in found
+        if name is not None and track not in ("me", "others") and (version < 5 or _text(origin.get(track)) == "calendar")
+    )
 
 
 def _tracks(raw: object) -> tuple[tuple[str, str], ...]:

@@ -88,7 +88,7 @@ def test_a_recording_reads_through_unknown_keys_and_a_bare_timestamp() -> None:
         ("---\n- a\n- b\n---\n", "not a mapping"),
         ("---\nkind: note\ntranscript_version: 2\n---\n", "not 'call'"),
         ("---\nkind: call\n---\n", "transcript_version"),
-        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2, 3 and 4 are read"),
+        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2, 3, 4 and 5 are read"),
         ("---\nkind: call\ntranscript_version: 2\n---\n", "recorded_at is missing"),
         ("---\nkind: call\ntranscript_version: 2\nrecorded_at: later\n---\n", "not an ISO 8601 instant"),
     ],
@@ -271,14 +271,21 @@ def test_a_named_track_gets_the_one_person_of_that_name_and_nothing_else_does(tm
     assert [s.get("person") for s in speakers] == [None, None, "[[person/dana-reyes]]", None]
 
 
+def test_a_v5_people_map_names_only_the_calendar_sourced_tracks() -> None:
+    v5 = recording(
+        extra="people:\n  P20: Dana Reyes\n  P41: I'm\n  P42: Robin Vale\npeople_source:\n  P20: calendar\n  P41: hint\n"
+    ).replace("transcript_version: 2", "transcript_version: 5")
+    assert job.parse_recording(v5).named == (("P20", "Dana Reyes"),)  # a hint, or no source, names no track
+
+
 def test_an_unsupported_version_is_failed_with_a_cause_and_its_number(tmp_path: Path) -> None:
     path = tmp_path / "x.md"
-    path.write_text(recording().replace("transcript_version: 2", "transcript_version: 5"), encoding="utf-8")
+    path.write_text(recording().replace("transcript_version: 2", "transcript_version: 6"), encoding="utf-8")
     row = job.import_call(_Ctx(), path, folder=tmp_path)
     assert row == {
         "file": "x.md",
         "outcome": "failed",
-        "reason": "transcript_version is 5; only 2, 3 and 4 are read",
+        "reason": "transcript_version is 6; only 2, 3, 4 and 5 are read",
         "cause": "unsupported_transcript_version",
-        "transcript_version": 5,
+        "transcript_version": 6,
     }
