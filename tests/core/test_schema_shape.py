@@ -48,7 +48,20 @@ def test_parent_path_placeholder_never_makes_a_container() -> None:
 
 @pytest.mark.parametrize(
     ("label", "machine"),
-    [("S1", True), ("S0", True), ("s12", True), ("others", True), ("Sam", False), ("S1a", False), ("me", False), ("Dana Reyes", False)],
+    [
+        ("S1", True),
+        ("S0", True),
+        ("s12", True),
+        ("others", True),
+        ("P17", True),
+        ("p3", True),
+        ("P1a", False),
+        ("P", False),
+        ("Sam", False),
+        ("S1a", False),
+        ("me", False),
+        ("Dana Reyes", False),
+    ],
 )
 def test_machine_labels_are_the_recorders_diarized_tracks(label: str, machine: bool) -> None:
     assert is_machine_label(label) is machine

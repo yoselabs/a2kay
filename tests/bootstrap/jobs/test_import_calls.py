@@ -88,7 +88,7 @@ def test_a_recording_reads_through_unknown_keys_and_a_bare_timestamp() -> None:
         ("---\n- a\n- b\n---\n", "not a mapping"),
         ("---\nkind: note\ntranscript_version: 2\n---\n", "not 'call'"),
         ("---\nkind: call\n---\n", "transcript_version"),
-        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2 and 3 are read"),
+        ("---\nkind: call\ntranscript_version: 1\nrecorded_at: '2026-10-06T10:00:00Z'\n---\n", "only 2, 3 and 4 are read"),
         ("---\nkind: call\ntranscript_version: 2\n---\n", "recorded_at is missing"),
         ("---\nkind: call\ntranscript_version: 2\nrecorded_at: later\n---\n", "not an ISO 8601 instant"),
     ],
@@ -245,3 +245,40 @@ def test_a_recording_the_index_does_not_match_is_still_read_so_nothing_is_decide
     assert outcomes == {other: "changed", missing: "unchanged", same: "unchanged"}
     assert ctx.reads == ["profile/me", other, missing]
     assert ctx.created == []
+
+
+def test_a_v4_recording_keeps_p_tracks_and_reads_the_people_map_as_names_by_track() -> None:
+    v4 = (
+        recording(extra="people:\n  P20: Dana Reyes\n  P41: ''\n  P99: Not A Track\n")
+        .replace("transcript_version: 2", "transcript_version: 4")
+        .replace("others: system\n", "others: system\n  P20: system\n  P41: system\n", 1)
+    )
+    parsed = job.parse_recording(v4)
+    assert [label for label, _ in parsed.speakers] == ["me", "others", "P20", "P41"]
+    assert parsed.named == (("P20", "Dana Reyes"), ("P99", "Not A Track"))  # read, then unused: P99 is no track here
+    assert job.parse_recording(recording(extra="people: [Robin Vale]\n")).named == ()
+
+
+def test_a_named_track_gets_the_one_person_of_that_name_and_nothing_else_does(tmp_path: Path) -> None:
+    v4 = recording(extra="people:\n  P20: Dana Reyes\n  P41: Twin Name\n").replace("transcript_version: 2", "transcript_version: 4")
+    v4 = v4.replace("others: system\n", "others: system\n  P20: system\n  P41: system\n", 1)
+    path = tmp_path / "x.md"
+    path.write_text(v4, encoding="utf-8")
+    ctx = _Ctx()
+    people = {"dana reyes": "person/dana-reyes"}
+    assert job.import_call(ctx, path, people=people)["outcome"] == "imported"
+    speakers = ctx.created[0]["fields"]["speakers"]
+    assert [s.get("person") for s in speakers] == [None, None, "[[person/dana-reyes]]", None]
+
+
+def test_an_unsupported_version_is_failed_with_a_cause_and_its_number(tmp_path: Path) -> None:
+    path = tmp_path / "x.md"
+    path.write_text(recording().replace("transcript_version: 2", "transcript_version: 5"), encoding="utf-8")
+    row = job.import_call(_Ctx(), path, folder=tmp_path)
+    assert row == {
+        "file": "x.md",
+        "outcome": "failed",
+        "reason": "transcript_version is 5; only 2, 3 and 4 are read",
+        "cause": "unsupported_transcript_version",
+        "transcript_version": 5,
+    }

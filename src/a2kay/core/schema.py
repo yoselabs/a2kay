@@ -510,9 +510,9 @@ ANCHOR_HINT = (
 )
 
 
-#: The recorder's machine labels: a diarized track (``S0``, ``S1``, …) or the aggregate ``others`` (system audio).
+#: The recorder's machine labels: a diarized track (``S0``, ``S1``; ``P17`` from transcript v4) or the aggregate ``others``.
 #: They stay as they are until voice fingerprinting exists, so an unmatched one is not a finding (owner, 2026-11-12).
-_MACHINE_LABEL = re.compile(r"S\d+|others", re.IGNORECASE)
+_MACHINE_LABEL = re.compile(r"[SP]\d+|others", re.IGNORECASE)
 
 
 def is_machine_label(label: str) -> bool:

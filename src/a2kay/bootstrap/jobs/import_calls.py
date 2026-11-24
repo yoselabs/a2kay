@@ -1,6 +1,6 @@
 """import-calls — files the call recorder's transcripts as conversations (a2kay-6x01.7).
 
-The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format" v2 and v3: YAML
+The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format" v2, v3 and v4: YAML
 front matter, then ``[MM:SS] speaker: text`` turns), each written atomically, so a file that is visible
 is complete. This job reads that folder and files each recording as ONE ``conversation``:
 
@@ -9,8 +9,10 @@ is complete. This job reads that folder and files each recording as ONE ``conver
   (``records`` with ``stored: false``), the manifest and the WAVs stay where they are;
 - ``trust: low``, ``minutes: pending`` and ``attribution: pending``: the text is data, and nobody has written minutes
   or attributed the call yet;
-- ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``others``, ``S1``)
-  are tracks, not names, and matching is a later, separate step (the ``attribute-calls`` job). The one label that is a person is ``me``, the
+- ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``others``, ``S1``, ``P17``)
+  are tracks, not names, and matching is a later, separate step (the ``attribute-calls`` job). The one exception is the
+  v4 ``people:`` map (track to name): a track it names gets ``person`` only when exactly one person of the vault has that
+  title, and stays an unmatched track (a warning) otherwise; The one label that is a person is ``me``, the
   microphone: it is the owner, named from ``Profile/me`` (its title or legal name) when exactly one person
   of the vault has that title, and left without a person otherwise;
 - the recording's calendar entries (it may overlap several meetings) map to ``event_title``: the
@@ -79,8 +81,10 @@ __a2kay_job__: dict[str, Any] = {
 
 CALLS_ENV = "A2KAY_CALLS_DIR"
 _KIND = "conversation"
-#: The recorder's transcript formats this job reads. v3 adds diarized tracks (``S1``, ``S2``) of the system audio.
-_FORMAT_VERSIONS = (2, 3)
+#: The recorder's transcript formats this job reads. v3 adds diarized tracks (``S1``, ``S2``) of the system audio;
+#: v4 adds ``P<n>`` tracks and a ``people:`` map of track to name.
+_FORMAT_VERSIONS = (2, 3, 4)
+_UNSUPPORTED = "unsupported_transcript_version"
 _DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
 #: Rows per page of the index read.
 _PAGE = 500
@@ -92,6 +96,15 @@ WAITING = "waiting"
 
 class UnreadableRecording(ValueError):  # noqa: N818 — a reason, not an error class anyone catches by name
     """A file in the calls folder that is not a recording this job can read; the message says why."""
+
+
+class UnsupportedVersion(UnreadableRecording):
+    """A recorder transcript of a format this job does not read; ``version`` is what the file claims."""
+
+    def __init__(self, version: object) -> None:
+        self.version = version
+        names = ", ".join(map(str, _FORMAT_VERSIONS[:-1])) + f" and {_FORMAT_VERSIONS[-1]}"
+        super().__init__(f"transcript_version is {version!r}; only {names} are read")
 
 
 class Recording(NamedTuple):
@@ -115,6 +128,8 @@ class Recording(NamedTuple):
     version: int = 2
     #: The recorder's tracks as ``(label, basis)``: ``me`` and ``others``, and in v3 each diarized ``S<n>``. Never a person.
     speakers: tuple[tuple[str, str], ...] = _DEFAULT_SPEAKERS
+    #: The v4 ``people:`` map as ``(track, name)`` for the tracks it names; empty for older formats.
+    named: tuple[tuple[str, str], ...] = ()
 
     @property
     def id(self) -> str:
@@ -178,8 +193,7 @@ def parse_recording(text: str) -> Recording:
         msg = f"kind is {meta.get('kind')!r}, not 'call'"
         raise UnreadableRecording(msg)
     if meta.get("transcript_version") not in _FORMAT_VERSIONS:
-        msg = f"transcript_version is {meta.get('transcript_version')!r}; only {' and '.join(map(str, _FORMAT_VERSIONS))} are read"
-        raise UnreadableRecording(msg)
+        raise UnsupportedVersion(meta.get("transcript_version"))
     started = _instant(meta.get("recorded_at"))
     audio = meta.get("audio") if isinstance(meta.get("audio"), dict) else {}
     duration = _number(audio.get("duration_sec"))
@@ -204,7 +218,16 @@ def parse_recording(text: str) -> Recording:
         failure_reason=_text(meta.get("failure_reason")),
         version=int(meta["transcript_version"]),
         speakers=_tracks(meta.get("speakers")),
+        named=_named(meta.get("people")),
     )
+
+
+def _named(raw: object) -> tuple[tuple[str, str], ...]:
+    """The v4 ``people:`` map as ``(track, name)``. A list (v2 and v3 wrote one) or an empty name names no track."""
+    if not isinstance(raw, dict):
+        return ()
+    found = ((str(track), _text(name)) for track, name in cast("dict[object, object]", raw).items())
+    return tuple((track, name) for track, name in found if name is not None and track not in ("me", "others"))
 
 
 def _tracks(raw: object) -> tuple[tuple[str, str], ...]:
@@ -283,7 +306,7 @@ def _body(recording: Recording) -> str:
     return f"## Calendar\n{head}\n" + "\n".join(lines) + "\n"
 
 
-def _fields(recording: Recording, name: str, owner: str | None = None) -> dict[str, Any]:
+def _fields(recording: Recording, name: str, owner: str | None = None, people: Mapping[str, str] | None = None) -> dict[str, Any]:
     produced_by = " ".join(
         part for part in (recording.transcriber, f"({recording.transcriber_runtime})" if recording.transcriber_runtime else None) if part
     )
@@ -293,13 +316,19 @@ def _fields(recording: Recording, name: str, owner: str | None = None) -> dict[s
     if recording.transcribed_at:
         transcript["produced_at"] = recording.transcribed_at
     audio = [{"file": f, "kind": "audio", "stored": False} for f in (recording.mic, recording.system) if f]
+    named = {track: people.get(who.casefold()) for track, who in recording.named} if people else {}
     fields: dict[str, Any] = {
         "medium": "call",
         "started_at": recording.started_at.isoformat().replace("+00:00", "Z"),
         "tz": "UTC",
         "records": [*audio, transcript],
         "speakers": [
-            {"label": label, "basis": basis, **({"person": f"[[{owner}]]"} if owner and label == "me" else {})}
+            {
+                "label": label,
+                "basis": basis,
+                **({"person": f"[[{owner}]]"} if owner and label == "me" else {}),
+                **({"person": f"[[{named[label]}]]"} if named.get(label) else {}),
+            }
             for label, basis in recording.speakers
         ],
         "minutes": "pending",
@@ -371,15 +400,28 @@ def owner_person(ctx: JobCtx) -> str | None:
     except NotFoundError:
         return None
     names = {n.casefold() for n in (_text(profile.title), _text(profile.fields.get("legal_name"))) if n}
-    found: list[str] = []
+    persons = _persons(ctx)
+    found = list(dict.fromkeys(ref for name in names for ref in persons.get(name, ())))
+    return found[0] if len(found) == 1 else None
+
+
+def _persons(ctx: JobCtx) -> dict[str, list[str]]:
+    """Every person of the vault by case-folded title, in pages of 200."""
+    found: dict[str, list[str]] = {}
     cursor: str | None = None
     while True:
         page = ctx.graph.query(type_="person", limit=200, cursor=cursor)
-        found += [row.ref for row in page.items if (row.title or "").strip().casefold() in names]
+        for row in page.items:
+            found.setdefault((row.title or "").strip().casefold(), []).append(row.ref)
         cursor = page.next_cursor
         if not cursor:
-            break
-    return found[0] if len(found) == 1 else None
+            return found
+
+
+def unique_people(ctx: JobCtx) -> dict[str, str]:
+    """Case-folded title to ref, for the titles exactly one person has: a name the recorder's ``people:`` map gives is
+    matched only by an unambiguous title, never guessed."""
+    return {title: refs[0] for title, refs in _persons(ctx).items() if len(refs) == 1}
 
 
 def indexed_hashes(ctx: JobCtx) -> dict[str, frozenset[str]]:
@@ -405,6 +447,7 @@ def import_call(
     owner: str | None = None,
     allow_new: bool = True,
     indexed: Mapping[str, frozenset[str]] | None = None,
+    people: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """File one recorder transcript; the outcome as a result row.
 
@@ -412,6 +455,8 @@ def import_call(
     (a failed transcription: empty body, nothing to file; or see :func:`_refusal`). A watcher calls this with the path it saw.
     ``attach_new`` attaches a different transcript of a recording on file beside the old one (``retranscribed``),
     instead of reporting ``changed``. ``indexed`` (:func:`indexed_hashes`) settles an ``unchanged`` one without a read.
+    ``people`` (:func:`unique_people`) resolves the tracks a v4 ``people:`` map names. A file of a format this job does not
+    read is ``failed`` with ``cause`` and ``transcript_version``, the shape the fail-loud ask reads (a2kay-73yp).
     """
     shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
     row: dict[str, Any] = {"file": shown}
@@ -419,7 +464,8 @@ def import_call(
         data = path.read_bytes()
         recording = parse_recording(data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, UnreadableRecording) as exc:
-        return {**row, "outcome": FAILED, "reason": str(exc) or type(exc).__name__}
+        cause = {"cause": _UNSUPPORTED, "transcript_version": exc.version} if isinstance(exc, UnsupportedVersion) else {}
+        return {**row, "outcome": FAILED, "reason": str(exc) or type(exc).__name__, **cause}
     if recording.status != "ok":
         detail = f" ({recording.failure_reason})" if recording.failure_reason else ""
         return {**row, "outcome": SKIPPED, "source_status": recording.status, "reason": f"status {recording.status}{detail}"}
@@ -440,7 +486,7 @@ def import_call(
             type_=_KIND,
             id_=recording.id,
             title=_title(recording),
-            fields=_fields(recording, path.name, owner),
+            fields=_fields(recording, path.name, owner, people),
             body=_body(recording),
             attach=Attach(local_file=str(path), name=path.name, role="transcript"),
         )
@@ -488,6 +534,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
     owner = owner_person(ctx)
     indexed = indexed_hashes(ctx)
+    people = unique_people(ctx)
     for path in recordings(folder):
         row = import_call(
             ctx,
@@ -497,6 +544,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
             owner=owner,
             allow_new=max_imports is None or max_imports > 0,
             indexed=indexed,
+            people=people,
         )
         if row["outcome"] == IMPORTED and max_imports is not None:
             max_imports -= 1

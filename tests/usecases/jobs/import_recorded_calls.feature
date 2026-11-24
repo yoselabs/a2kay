@@ -800,3 +800,99 @@ calendar: []
       """
       {"results": [{"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "skipped", "reason": "private or restricted, needs the owner"}]}
       """
+
+  @bug:a2kay-w9am
+  Scenario: A version 4 recording imports, its people map names a person, and every other P track stays an unmatched track
+    Given the agent calls "create" with:
+      """
+      {"type": "person", "id": "dana-reyes", "title": "Dana Reyes"}
+      """
+    And the owner puts the file "2026-11-23/2026-11-23_17-33-03Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 4
+      kind: call
+      session_id: 2026-11-23_17-33-03Z
+      recorded_at: '2026-11-23T17:33:03Z'
+      tz: UTC
+      status: ok
+      audio:
+        mic: 2026-11-23_17-33-03Z_mic.wav
+        system: 2026-11-23_17-33-03Z_system.wav
+        duration_sec: 1429
+      speakers:
+        me: microphone
+        others: system
+        P20: system
+        P41: system
+        S1: system
+      calendar:
+        - title: 'Fabrikam berth review'
+          scheduled_start_sec: -60
+          scheduled_end_sec: 1500
+      people:
+        P20: Dana Reyes
+        P41: Unknown Visitor
+      diarizer: example-diarization
+      identifier: example-identifier-v1
+      transcribed_at: '2026-11-23T17:58:17Z'
+      transcriber: parakeet-ultra
+      transcriber_runtime: fluidaudio-0.17.5
+      ---
+
+      [00:04] P20: The berth is booked.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "failed" is "0"
+    And the result field "imported" is "2"
+    And the entity "conversation/2026-11-23_17-33-03Z" matches:
+      """
+      {
+        "fields": {
+          "speakers": [
+            {"label": "me", "basis": "microphone"},
+            {"label": "others", "basis": "system audio"},
+            {"label": "P20", "person": {"ref": "person/dana-reyes"}},
+            {"label": "P41"},
+            {"label": "S1"}
+          ]
+        }
+      }
+      """
+    And the entity "conversation/2026-11-23_17-33-03Z" field "fields.speakers.3.person" is not set
+    And the entity "conversation/2026-11-23_17-33-03Z" field "fields.speakers.4.person" is not set
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "unchanged" is "2"
+
+  @bug:a2kay-w9am
+  Scenario: A version 5 recording is refused by name, with its version as the reason, and the others still import
+    Given the owner puts the file "2026-11-24/2026-11-24_09-00-00Z.md" in the calls folder containing:
+      """
+      ---
+      transcript_version: 5
+      kind: call
+      session_id: 2026-11-24_09-00-00Z
+      recorded_at: '2026-11-24T09:00:00Z'
+      status: ok
+      ---
+      [00:04] me: A format this importer does not know.
+      """
+    When the job "import-calls" runs with:
+      """
+      {}
+      """
+    Then the result field "failed" is "1"
+    And the result field "imported" is "1"
+    And the result matches:
+      """
+      {"results": [
+        {"file": "2026-10-06/2026-10-06_10-00-00Z.md", "outcome": "imported"},
+        {"file": "2026-11-24/2026-11-24_09-00-00Z.md", "outcome": "failed", "cause": "unsupported_transcript_version", "transcript_version": 5, "reason": "transcript_version is 5; only 2, 3 and 4 are read"}
+      ]}
+      """
