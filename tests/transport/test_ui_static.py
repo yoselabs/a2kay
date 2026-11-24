@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.transport.ui_static import UiStatic, ui_root
+from a2kay.transport.ui_static import UiStatic, pick_root, ui_root
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping
@@ -37,6 +37,17 @@ def _get(root: Path, path: str, method: str = "GET", headers: dict[str, str] | N
 def test_the_served_folder_is_the_ui_project_and_holds_the_page() -> None:
     assert (ui_root() / "index.html").is_file()
     assert (ui_root() / "app.js").is_file()
+
+
+def test_a_bundled_folder_without_the_page_does_not_shadow_the_source_tree(tmp_path: Path) -> None:
+    # An old checkout leaves `src/a2kay/ui/__pycache__` behind; the page must still come from `ui/`.
+    bundled, source = tmp_path / "bundled", tmp_path / "source"
+    (bundled / "__pycache__").mkdir(parents=True)
+    source.mkdir()
+    (source / "index.html").write_text("<p>page</p>", encoding="utf-8")
+    assert pick_root(bundled, source) == source
+    (bundled / "index.html").write_text("<p>page</p>", encoding="utf-8")
+    assert pick_root(bundled, source) == bundled
 
 
 @pytest.fixture

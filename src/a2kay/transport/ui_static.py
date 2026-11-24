@@ -33,8 +33,14 @@ def ui_root() -> Path:
     """The folder the bundle is served from. The UI is the top-level ``ui/`` project (ADR 0078, a2kay-bde0): an installed
     wheel carries it as ``a2kay/ui`` (the build's ``force-include``); a source tree or the image's editable install
     finds ``ui/`` beside ``src/``. No build step: the browser loads the files as they are."""
-    bundled = Path(__file__).resolve().parents[1] / "ui"
-    return bundled if bundled.is_dir() else Path(__file__).resolve().parents[3] / "ui"
+    here = Path(__file__).resolve()
+    return pick_root(here.parents[1] / "ui", here.parents[3] / "ui")
+
+
+def pick_root(bundled: Path, source: Path) -> Path:
+    """``bundled`` when it holds the page, else ``source``. A folder alone is not enough: an old checkout leaves
+    ``src/a2kay/ui/__pycache__`` behind, and choosing that empty folder made every page a 404."""
+    return bundled if (bundled / "index.html").is_file() else source
 
 
 #: Where the UI lives on the server's port.
