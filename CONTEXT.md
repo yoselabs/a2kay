@@ -661,10 +661,9 @@ an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind)
 voice note (as kinds).
 
 ### action item
-**A candidate commitment in a conversation's minutes**, parsed from a checkbox line with an owner label.
-Its normalized `line_key` survives checkbox, owner and date changes; changed wording is a new candidate.
-The conversation's `actions_reviewed` records the owner's decision. Reviewed rows remain indexed outside
-the live candidate set. Transcript text never supplies approval (ADR 0075).
+**Retiring: a line in a conversation's minutes that a job now files as a [task](#task)** (ADR 0075 amendment
+2026-11-25). The kind, `conversation.actions_reviewed` and `task.source_action` stay in code until a2kay-ptj9.19
+supersedes them; the 4,025 legacy lines are not converted. Not a kind to build on.
 
 ### split question
 **The ask that stops a recording holding several calls from getting minutes** — `write-call-minutes` files an
@@ -676,10 +675,24 @@ minutes are written. At most 25 split questions are open at once. Answering `spl
 verb (ADR 0087): it cuts the transcript into one conversation per call, records `split_decision: split` on every part and deletes the question.
 
 ### task
-**A commitment the owner files**, by hand or by reviewing an action item through chat. Its `sources` are
-conversation links. A reviewed task's immutable `source_action` retains its originating conversation,
-line key and original quote; retrying confirmation returns that task. A disappeared source line is reported,
-never a reason to discard the task or its evidence. Source trust and sensitivity carry into the task.
+**A commitment**: what someone owes, to whom, by when. The owner files it by hand, or a reading job files it as
+`proposed`; only the owner moves a task on. `assignee` is who owes it, `owed_to` who waits, `due` the day owed by,
+`waiting_on` what blocks it in words. `derived_from` names the records it came from and `excerpts` hold the words
+said (ADR 0075). Source trust and sensitivity carry into the task. _Avoid_: commitment (as a kind), action item
+(as a kind).
+
+### proposed
+**A task's entry status when a job filed it**, in class `live`. It ends on the owner's first decision: any decision
+that keeps the task counts as acceptance, a dismissal drops it. A job never moves a task out of it (ADR 0075).
+
+### firmness
+**How far the owing party took a task on**, ordered `unaccepted < hedged < firm`: nobody accepted it, accepted with a
+reservation, accepted or assigned and not refused. It describes the world, not the owner's review; that is
+[proposed](#proposed). The task holds the latest value and each saying keeps its words in an excerpt (ADR 0075).
+
+### due_approximate
+**A flag on a task: the `due` is a guess**, such as a relative date resolved from the call. Valid only when `due` is
+set; absent means the date was stated (ADR 0075).
 
 ### doc
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its

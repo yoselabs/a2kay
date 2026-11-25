@@ -1,11 +1,11 @@
 ---
 id: 0075
 title: A task is a commitment; an action item is a line in the call until the owner files it
-statement: A task is a kind the owner files from a call's action-item line; the lines stay text, each line's review decision is stored on the call, and every task list is a query.
+statement: A task is the commitment, with no second kind for a detected one; the owner files it, or a reading job files it as proposed, and only the owner moves it on. Every task list is a query.
 concerns: [ontology]
 status: accepted
 decided_by: owner
-updated: 2026-11-09
+updated: 2026-11-25
 ---
 
 # 0075 — A task is a commitment; an action item is a line in the call until the owner files it
@@ -27,17 +27,17 @@ file for every detected item (about seven in ten would record "nothing").
 
 ## Decision
 
-1. **A `task` kind** (group `work`, leaf, numeric id). Statuses `open`, `doing`, `done`, `dropped`; classes
+1. **A `task` kind** _(amended 2026-11-25: adds status `proposed`)_ (group `work`, leaf, numeric id). Statuses `open`, `doing`, `done`, `dropped`; classes
    `live: [open, doing]` and `done: [done, dropped]`. "Blocked" and "waiting on you" are views over links and
    `waiting_on`, not states. A task may sit at the root, under a project or under a research.
-2. **An action item is a line in the call's minutes until the owner files it.** The lines keep an enforced
+2. **_(Superseded 2026-11-25.)_ An action item is a line in the call's minutes until the owner files it.** The lines keep an enforced
    grammar, readable by Obsidian Tasks (`- [ ] (owner) text`, `[x]` for done, an optional `📅 YYYY-MM-DD`;
    `_(none)_` for no items). **A write whose Action items section holds a line outside the grammar is refused**,
    naming the line and the format, whether the line is new or was there before: a write never lands with an
    item nobody can read, so none is lost. The doctor reports the same rule over files that arrived without a
    write. Bodies written before the rule are normalised by the backfill (a2kay-ww3h.4), not let through.
-3. **Pending items are derived** from the lines by the index. No file exists for a pending item.
-4. **A decision is stored per line.** The conversation carries `actions_reviewed`, a map from the hash of the
+3. **_(Superseded 2026-11-25.)_ Pending items are derived** from the lines by the index. No file exists for a pending item.
+4. **_(Superseded 2026-11-25.)_ A decision is stored per line.** The conversation carries `actions_reviewed`, a map from the hash of the
    normalised line to `confirmed | waiting | done | not_mine | dismissed`. A changed line is a new line; an unchanged
    line keeps its decision. `sources` keeps its existing conversation-link set; one immutable `source_action`
    holds `{conversation, line_key, quote}`. Confirming creates one task for that pair, independent of its later
@@ -48,11 +48,11 @@ file for every detected item (about seven in ten would record "nothing").
    `@live`, so source disappearance can be derived without discarding provenance.
 5. **Every list of tasks is a query** (pending, waiting on others, to review, today, per project, per call). A
    view has no storage of its own.
-6. **Trust.** A task with a low-trust source is `trust: low`, its quote is data, and only the owner raises it.
+6. **Trust** _(amended 2026-11-25)_. A task with a low-trust source is `trust: low`, its quote is data, and only the owner raises it.
    A transcript cannot confirm an item. Jobs cannot invoke review or forge its fields. In chat, the interactive
    agent relays the owner's explicit decision; MCP does not independently authenticate the owner's utterance.
    A new task also retains its source's sensitivity.
-7. **Urgency** is `today | soon | week | later`, default `soon` (within two days), set by a person or an agent
+7. **Urgency** _(amended 2026-11-25)_ is `today | soon | week | later`, default `soon` (within two days), set by a person or an agent
    asked to; inference waits.
 8. **A tick on a line whose task is still open is a done-signal suggestion** the owner confirms, never a status change.
 9. **Recurring ingestion is deterministic and separate from minutes generation.** A one-minute folder scan
@@ -83,7 +83,45 @@ file for every detected item (about seven in ten would record "nothing").
 - Nudging, incubation, a board screen, recurrence and `owner` as a link to a person are out of this decision.
 - Supersedes the open question of a2kay-6x01.12 and gives a2kay-6x01.70 its answer.
 
+## Amendment 2026-11-25: a task is the commitment
+
+The owner decided on 2026-11-25 (epic a2kay-ptj9) that commitments are tasks, not a new kind. This amends decisions
+1, 2, 3, 4, 6 and 7 and leaves the rest. The superseded text stays above, marked, as history.
+
+1. **No `commitment` kind and no alias.** A task is the commitment. It gains `assignee` (who owes it, a link to a
+   person or org), `owed_to` (who is waiting, links), `firmness`, `due_approximate`, `excerpts` (what was said, where
+   and when, several per record) and `derived_from` (the records it came from). `due` means the day owed by,
+   `waiting_on` what blocks it in words. `firmness` is ordered `unaccepted < hedged < firm`: nobody took it on, taken
+   on with a reservation, taken on or assigned and not refused. It is about the world, not about the owner's review.
+   `due_approximate` is a flag that is valid only with a `due`. `candidate` is not a firmness value.
+2. **Decision 1: status `proposed`.** Statuses are `proposed`, `open`, `doing`, `done`, `dropped`. `proposed` is the
+   single entry status for a task a job files, and it is in class `live`, so a `live` query returns it. It ends on the
+   owner's first decision: any decision that keeps the task (confirm, wait, mark done) counts as acceptance and
+   moves it out of `proposed`; a dismissal drops it. Nothing else moves it.
+3. **Decisions 2 and 3 are reversed.** The owner chose to give every detected item a file, as a `proposed` task,
+   over keeping a line in the minutes until filed. The refused design "a task file for every detected item (about
+   seven in ten would record 'nothing')" is taken, with the board, not a review queue, as the place the owner
+   prunes. Evidence: one line of 4,025 was ever reviewed under the old flow. The line grammar stops being a
+   write rule for new work.
+4. **Decision 4 is superseded.** `action_item`, `conversation.actions_reviewed` and `task.source_action` retire.
+   `task.sources` is superseded by `derived_from`; a task's quotes live in `excerpts`, and an excerpt's record must be
+   one of `derived_from`. A later saying of the same commitment adds a `derived_from` link and an excerpt to the
+   existing task instead of a second task; when the job is unsure it files at the root, never guesses a project.
+5. **Decision 6: jobs file, owners confirm.** A job may create a task, always `proposed`, `trust: low` when its
+   source is low-trust, and retaining the source's sensitivity. A job still cannot confirm, raise trust or invoke a
+   decision: only the owner moves a task out of `proposed`. A transcript still cannot confirm. An agent working a
+   `trust: low` task prepares inside its project and does nothing outward.
+6. **Decision 7: urgency.** A job-filed task with no date said gets urgency `later`. A person or an agent asked to may
+   set it otherwise.
+7. **Legacy.** The 4,025 existing action-item lines are not converted; their text stays in the minutes as history.
+   Calls since 2026-11-01 (65) are read again by the filing job. Minutes stop carrying a parsed Action items
+   section; until that ticket lands, the grammar and decisions 8 to 10 stand as written.
+
+Reversal: tasks and their fields are plain frontmatter; going back to lines means writing them out of `excerpts`.
+
 ## History
+
+- 2026-11-25: amended by the owner (epic a2kay-ptj9): a task is the commitment; decisions 2 and 3 reversed, 4 superseded, 1, 6 and 7 amended; see Amendment above.
 
 - 2026-11-09: implement the owner's recurring-pipeline steering from the epic, separating deterministic
   import scans from model work. Live jobs remain untrusted; this design does not authorize processing.
