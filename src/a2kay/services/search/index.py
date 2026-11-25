@@ -55,7 +55,7 @@ from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import VaultReader, entity_of, iter_indexable
-from a2kay.services.graph_inline_index import inline_items
+from a2kay.services.graph_inline_index import InlineItem, inline_items
 from a2kay.services.projection import readable
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
@@ -1219,19 +1219,26 @@ def _frontmatter_chunk_rows(
     Inline-item chunks reuse the graph indexer's own parser (``inline_items`` from
     ``graph_inline_index`` — the single parse rule, not duplicated here), so a
     search hit never joins to an item node the graph indexer itself would not make.
-    Each chunk is the item's key value, typed with its inline kind. The identity
+    Each chunk is the item's key value, typed with its inline kind, and its ``quote`` when it
+    holds one (an excerpt is found by its words, its key being only the record). The identity
     chunk (title + aliases) is written for every resolved entity.
     ``line`` is the frontmatter line (1): these rows join by ``node_uri``, not line.
     """
     rows: list[_Row] = []
     # An item's context is the entity that holds it.
-    rows.extend(_Row(item.uri, item.kind, rel, 1, item.title, parent=node_uri) for item in inline_items(node_uri, schema, fm))
+    rows.extend(_Row(item.uri, item.kind, rel, 1, _item_text(item), parent=node_uri) for item in inline_items(node_uri, schema, fm))
     title = opt_str(fm.get("title"))
     aliases = str_seq(fm.get("aliases"))
     identity_text = "\n".join([title, *aliases] if title is not None else aliases)
     if identity_text.strip():
         rows.append(_Row(node_uri, type_, rel, 1, identity_text, title, parent))
     return rows
+
+
+def _item_text(item: InlineItem) -> str:
+    """What an inline item is searched by: its key value, then the quote it holds."""
+    quote = item.values.get("quote")
+    return f"{item.title}\n{quote.strip()}" if isinstance(quote, str) and quote.strip() else item.title
 
 
 def _attachment_rows(path: Path, entity: Entity, rel: str, *, parent: str | None) -> list[_Row]:
