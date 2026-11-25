@@ -141,24 +141,41 @@ Feature: Track a task from open to done
     And the result field "kinds.0.fields" contains "firmness"
     And the result field "kinds.0.fields" contains "due_approximate"
 
-  Scenario: A task can name the conversation it came from, and nothing else
+  Scenario: A task names the record it came from in derived_from
     Given a conversation "Call with the harbour master" with:
       """
       {"id": "2026-09-30_15-30-00Z", "fields": {"medium": "call"}}
       """
     When the agent calls "create" with:
       """
-      {"type": "task", "title": "Send the tide report", "fields": {"sources": ["conversation/2026-09-30_15-30-00Z"]}, "body": "The report.\n"}
+      {"type": "task", "title": "Send the tide report", "fields": {"derived_from": ["conversation/2026-09-30_15-30-00Z"]}, "body": "The report.\n"}
       """
     Then the entity "task/1" matches:
       """
-      {"fields": {"sources": [{"ref": "conversation/2026-09-30_15-30-00Z"}]}}
+      {"fields": {"derived_from": [{"ref": "conversation/2026-09-30_15-30-00Z"}]}}
+      """
+
+  Scenario: Writing sources on a task is refused and the refusal names derived_from
+    Given a conversation "Call with the harbour master" with:
+      """
+      {"id": "2026-09-30_15-30-00Z", "fields": {"medium": "call"}}
+      """
+    And a task "Chase the tide report" with:
+      """
+      {"id": "2", "body": "Chase.\n"}
       """
     When the agent calls "create" with:
       """
-      {"type": "task", "title": "Chase the tide report", "fields": {"sources": ["project/7"]}, "body": "Chase.\n"}
+      {"type": "task", "title": "Send the tide report", "fields": {"sources": ["conversation/2026-09-30_15-30-00Z"]}, "body": "The report.\n"}
       """
-    Then the call is refused with "link_target_kind"
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "derived_from"
+    When the agent calls "update" with:
+      """
+      {"ref": "task/2", "fields": {"sources": ["conversation/2026-09-30_15-30-00Z"]}}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "message" contains "derived_from"
 
   Scenario: The live tasks leave the live set when they are done or dropped
     Given a task "Send the tide report" with:

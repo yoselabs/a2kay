@@ -100,6 +100,7 @@ from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
 from a2kay.services.new_entity_hints import new_entity_warnings
 from a2kay.services.novelty import candidates as near_matches
+from a2kay.services.retired_fields import refuse_retired_fields
 from a2kay.services.validation import Finding, ValidationResult, ValidationService, basis_findings
 from a2kay.wire.models import (
     ActionReview,
@@ -395,6 +396,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             raise InvalidArgumentError(msg, details={"argument": "type" if type_ is None else "title"})
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file, transcript=transcript)
         refuse_review_fields(type_, args.fields)
+        refuse_retired_fields(type_, args.fields)
         transcripts.refuse_other_kind(type_, args.transcript, argument="transcript")
         body = self._read_body_file(args.body_file) if args.body_file is not None else body
         # Once, here: the dedupe fingerprint, the mention check and the store all see the text that will be stored.
@@ -852,6 +854,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 with self._conflict_carries_current():
                     _require_version(current, version, force=force)
             refuse_review_fields(address.type, {**patch.fields, **patch.adding, **patch.removing})
+            refuse_retired_fields(address.type, {**patch.fields, **patch.adding})
             staged = self._stage(attach, current) if attach is not None else None
             kinds = self._ontology.schemas.keys()
             plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
