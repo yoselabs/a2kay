@@ -662,8 +662,9 @@ voice note (as kinds).
 
 ### action item
 **Retiring: a line in a conversation's minutes that a job now files as a [task](#task)** (ADR 0075 amendment
-2026-11-25). The kind, `conversation.actions_reviewed` and `task.source_action` stay in code until a2kay-ptj9.19
-supersedes them; the 4,025 legacy lines are not converted. Not a kind to build on.
+2026-11-25). No reader or writer uses it any more (a2kay-ptj9.18): the index builds no row from a line, a review files a
+task, a retired field is refused on write. Only the kind file, the two retired fields and the migrations still name them,
+until a2kay-ptj9.19 supersedes them; the 4,025 legacy lines are not converted. Not a kind to build on.
 
 ### split question
 **The ask that stops a recording holding several calls from getting minutes** — `write-call-minutes` files an
