@@ -52,7 +52,7 @@ test("the guard catches a script that names a kind", () => {
 });
 
 test("the contract's kind list is the shipped one", () => {
-  expect(kinds()).toEqual(expect.arrayContaining(["task", "person", "conversation", "action_item"]));
+  expect(kinds()).toEqual(expect.arrayContaining(["task", "person", "conversation"]));
 });
 
 test("no script names a kind the backend ships", () => {

@@ -5,7 +5,7 @@
 import { ago, fieldView, label, span, utc } from "./humanize.js";
 
 /**
- * A catalog or kind name as a label: "action_item" reads "Action item".
+ * A catalog or kind name as a label: "harbor_log" reads "Harbor log".
  *
  * @param {string} name
  * @returns {string}

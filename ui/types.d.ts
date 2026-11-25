@@ -192,6 +192,8 @@ export interface MdNode {
 export interface TriageCard extends Row {
   kind: string;
   empty?: string;
+  status?: string;
+  itemRef?: string;
   origin: { ref: string; title: string } | null;
   fields: Fields;
   owner?: string;

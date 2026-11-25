@@ -21,14 +21,14 @@ const call = {
   fields: { started_at: "2026-10-06T10:00:00Z", medium: "call" },
 };
 const tide = {
-  ref: "action_item/1",
+  ref: "task/41",
   title: "Send the tide report",
-  when: "2026-10-06T10:00:00Z",
+  when: "2026-10-10T00:00:00Z",
   derived_from: CALL,
-  fields: { status: "open", owed_by: "me", due: "2026-10-10" },
+  fields: { status: "proposed", owed_by: "me", due: "2026-10-10" },
 };
 const boat = {
-  ref: "action_item/2",
+  ref: "task/42",
   title: "Book the pilot boat",
   when: "2026-10-06T10:00:00Z",
   derived_from: CALL,
@@ -44,9 +44,9 @@ const buoys = {
 
 /** What `find` answers each panel of the fictional vault: by the question's kind, or the panel's own key. */
 const ANSWERS = {
-  [`${CALL}`]: { action_item: [tide, boat], task: [buoys], linked_from: [tide, boat, buoys] },
+  [`${CALL}`]: { task: [tide, boat, buoys], linked_from: [tide, boat, buoys] },
   "person/robin-vale": { conversation: [call] },
-  "project/7": { action_item: [tide, boat], conversation: [call], contains: [buoys] },
+  "project/7": { conversation: [call], contains: [buoys] },
   "task/43": {},
 };
 const page = (items) => ({ items, total: items.length });
@@ -74,19 +74,19 @@ function panels(ent) {
 
 const callEntity = entity(CALL, { people: [person], projects: [project] });
 
-test("a call shows its action items, people, projects and the tasks filed from it", () => {
+test("a call shows its people, projects and the tasks filed from it", () => {
   const got = panels(callEntity);
-  expect(got["Action items"]).toEqual([
-    ["action_item", "Book the pilot boat", "others", "done"],
-    ["action_item", "Send the tide report", "me | overdue by 4 weeks | 5 weeks old", "open"],
-  ]);
   expect(got.People).toEqual([["person", "Robin Vale", "", ""]]);
   expect(got.Projects).toEqual([["project", "Harbor migration", "", ""]]);
-  expect(got.Tasks).toEqual([["task", "Chart the buoys", "in 3 days | due approximate | soon | hedged", "proposed"]]);
+  expect(got.Tasks).toEqual([
+    ["task", "Book the pilot boat", "others", "done"],
+    ["task", "Chart the buoys", "due in 3 days | 0 days old | due approximate | soon | hedged", "proposed"],
+    ["task", "Send the tide report", "me | overdue by 4 weeks | 4 weeks old", "proposed"],
+  ]);
   expect(got["Linked from"]).toEqual([
-    ["action_item", "Book the pilot boat", "", "Action item"],
-    ["action_item", "Send the tide report", "", "Action item"],
+    ["task", "Book the pilot boat", "", "Task"],
     ["task", "Chart the buoys", "", "Task"],
+    ["task", "Send the tide report", "", "Task"],
   ]);
   expect("Links" in got, "every link of a call is already in a panel of its own").toBe(false);
 });
@@ -95,12 +95,8 @@ test("a person shows the calls and projects around them", () => {
   expect(panels(entity("person/robin-vale")).Conversations).toEqual([["conversation", "Harbor weekly", "last month | call", ""]]);
 });
 
-test("a project shows its action items, calls and what it contains", () => {
+test("a project shows its calls and what it contains", () => {
   const got = panels(entity("project/7"));
-  expect(got["Action items"]).toEqual([
-    ["action_item", "Book the pilot boat", "others", "done"],
-    ["action_item", "Send the tide report", "me | overdue by 4 weeks | 5 weeks old", "open"],
-  ]);
   expect(got.Conversations).toEqual([["conversation", "Harbor weekly", "last month | call", ""]]);
   expect(got.Contains).toEqual([["task", "Chart the buoys", "", "Task"]]);
 });
@@ -114,13 +110,13 @@ test("a firm task with no guessed day shows no approximate flag", () => {
   const firm = { ...buoys, fields: { status: "open", firmness: "firm", due: "2026-11-14", due_approximate: false } };
   const panel = m.plan(callEntity, kinds).find((p) => p.title === "Tasks");
   const shaped = m.shape(panel, callEntity, page([firm]), NOW);
-  expect(shaped.rows[0].facts.map((f) => f.text)).toEqual(["in 3 days", "firm"]);
+  expect(shaped.rows[0].facts.map((f) => f.text)).toEqual(["due in 3 days", "0 days old", "firm"]);
 });
 
-test("an overdue open item is marked late", () => {
-  const panel = m.plan(callEntity, kinds).find((p) => p.title === "Action items");
+test("an overdue proposed task is marked late", () => {
+  const panel = m.plan(callEntity, kinds).find((p) => p.title === "Tasks");
   const shaped = m.shape(panel, callEntity, answerOf(CALL, panel), NOW);
-  expect(Object.fromEntries(shaped.rows.map((r) => [r.title, r.tone]))).toEqual({ "Send the tide report": "late", "Book the pilot boat": "done" });
+  expect(Object.fromEntries(shaped.rows.map((r) => [r.title, r.tone]))).toMatchObject({ "Send the tide report": "late", "Book the pilot boat": "done" });
 });
 
 const kind = (name, over = {}) => ({ name, storage: "file", shape: "leaf", time: [], summary: [], fields: [], incoming: [], ...over });
