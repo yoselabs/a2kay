@@ -42,7 +42,7 @@ class InlineItem:
     title: str
     values: Mapping[str, Any]
     #: What the item is known by on its owner: ``#<id>`` when it authors one, else its
-    #: key value. Its uri hashes this, and the owner → item edge is keyed by it.
+    #: key value (``<key> @ <at>`` when it states an ``at``). Its uri hashes this, and the owner → item edge is keyed by it.
     identity: str
     #: The span the item is dated by (its owner's, for a row derived from a body); ``None`` for an authored item.
     when: tuple[datetime, datetime, str] | None = None
@@ -61,7 +61,8 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
     Defensive by design: a non-list field, a non-mapping item, or an item without a
     non-empty key value is skipped — validation already reports these; the indexer must
     never stop the walk on one malformed item. Identity is the item's ``id`` when it has
-    one, else its key value, so two items with the same identity collapse to one node.
+    one, else its key value, plus its ``at`` when it holds one (several excerpts of one record
+    differ by position), so two items with the same identity collapse to one node.
     """
     items: dict[str, InlineItem] = {}
     for spec in inline_fields(schema):
@@ -81,8 +82,11 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
             if not isinstance(title, str) or not title.strip():
                 continue
             authored_id = values.get("id")
-            identity = f"#{authored_id}" if isinstance(authored_id, str | int) and str(authored_id).strip() else title
-            identity = identity.strip()
+            authored = isinstance(authored_id, str | int) and str(authored_id).strip() != ""
+            identity = f"#{authored_id}" if authored else title.strip()
+            at = values.get("at")
+            if not authored and isinstance(at, str) and at.strip():
+                identity = f"{identity} @ {at.strip()}"  # one record cited at several positions: told apart by `at`
             uri = inline_uri(kind, owner_uri, identity)
             items[uri] = InlineItem(uri=uri, kind=kind, field=spec, title=title.strip(), values=values, identity=identity)
     return list(items.values())

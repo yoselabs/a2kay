@@ -694,6 +694,34 @@ Feature: Record a decision and link it to what it chose
       """
     Then the result field "warnings" contains "quote_not_found: conversation/2026-10-09_09-00-00Z"
 
+  @bug:a2kay-ptj9.8
+  Scenario Outline: Two excerpts of one record are two index nodes, each found by its quote, on every kind that takes excerpts
+    Given a local file "pegel-call.transcript.md" containing:
+      """
+      [00:04] S2: Pegel drei zeigt vierzig Zentimeter zu hoch.
+      [00:09] S2: Pegel drei zeigt vierzig Zentimeter zu hoch, sagt der Hafenmeister.
+      """
+    And a conversation "Gauge call" with:
+      """
+      {"id": "2026-10-09_09-00-00Z", "fields": {"started_at": "2026-10-09T09:00:00Z"}, "body": "## Summary\nGauge 3 is high.\n", "attach": {"local_file": "pegel-call.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "<kind>", "title": "Judge it", "parent": "project/7", "fields": {<own>, "derived_from": ["conversation/2026-10-09_09-00-00Z"], "excerpts": [{"record": "conversation/2026-10-09_09-00-00Z", "at": "0:04", "quote": "vierzig Zentimeter zu hoch"}, {"record": "conversation/2026-10-09_09-00-00Z", "at": "0:09", "quote": "sagt der Hafenmeister"}]}, "body": "Notes.\n"}
+      """
+    And the agent finds "vierzig"
+    Then "<ref>" is among the results
+    When the agent finds "Hafenmeister"
+    Then "<ref>" is among the results
+
+    Examples:
+      | kind        | own                           | ref           |
+      | observation | "date": "2026-10-09"          | observation/judge-it |
+      | decision    | "decided_by": "person/robin"  | decision/1    |
+      | question    | "kind": "blocking"            | question/1    |
+      | assessment  | "status": "open"              | assessment/33  |
+      | option      | "status": "proposed"          | option/10      |
+
   Scenario: Evidence is not demanded an excerpt: only a record the entity was stated in is
     Given a local file "pegel-call.transcript.md" containing:
       """
