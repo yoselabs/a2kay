@@ -3587,7 +3587,7 @@
       "storage": "file",
       "summary": [
         "due",
-        "status",
+        "due_approximate",
         "urgency",
         "firmness"
       ],

@@ -200,6 +200,11 @@ export function rowOf(spec) {
     if (waiting && r.when) facts.push(ageFact(r.when, now));
     for (const s of spec.summary) {
       if (f[s.name] === undefined || f[s.name] === null || f[s.name] === "") continue;
+      // A flag says its name when set and nothing when not: "due approximate", never "due approximate: true".
+      if (s.type === "bool") {
+        if (f[s.name] === true) facts.push({ icon: "text", text: label(s.name, s).toLowerCase() });
+        continue;
+      }
       facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name, s).toLowerCase()} `}${ago(f[s.name], now)}`, title: utc(f[s.name]) } : { icon: "text", text: /** @type {string} */ (fieldView(s.name, f[s.name], now, s).text) });
     }
     const late = facts.some((x) => x.tone === "late");

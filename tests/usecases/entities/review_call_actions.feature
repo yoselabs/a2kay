@@ -22,8 +22,10 @@ Feature: Review a call's action items into commitments
       """
     And the entity "task/1" matches:
       """
-      {"title": "Send the tide report", "fields": {"owed_by": "me", "status": "open", "trust": "low", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "source_action": {"conversation": {"ref": "conversation/2026-10-06_10-00-00Z"}, "line_key": "4c6ba9044bef", "quote": "- [ ] (me) Send the tide report"}}}
+      {"title": "Send the tide report", "fields": {"owed_by": "me", "status": "open", "trust": "low", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "excerpts": [{"record": {"ref": "conversation/2026-10-06_10-00-00Z"}, "at": "L5", "quote": "- [ ] (me) Send the tide report"}]}}
       """
+    And the entity "task/1" field "fields.source_action" is not set
+    And the entity "task/1" field "fields.sources" is not set
 
   Scenario: Repeating confirmation after editing the task returns that task
     When the agent calls "update" with:
@@ -107,7 +109,7 @@ Feature: Review a call's action items into commitments
       """
     Then the entity "task/1" matches:
       """
-      {"source_line_gone": true, "fields": {"status": "open", "source_action": {"quote": "- [ ] (me) Send the tide report"}}}
+      {"source_line_gone": true, "fields": {"status": "open", "excerpts": [{"quote": "- [ ] (me) Send the tide report"}]}}
       """
 
   Scenario Outline: Review-only fields cannot be forged through ordinary writes
@@ -156,7 +158,7 @@ Feature: Review a call's action items into commitments
       """
     Then the entity "task/1" matches:
       """
-      {"fields": {"status": "open", "waiting_on": "me", "source_action": {"line_key": "4c6ba9044bef"}}}
+      {"fields": {"status": "open", "waiting_on": "me", "excerpts": [{"at": "L5"}]}}
       """
 
   Scenario: An agent cannot remove the low-trust mark from a confirmed task
@@ -218,7 +220,7 @@ Feature: Review a call's action items into commitments
       """
     Then the entity "task/1" matches:
       """
-      {"source_line_gone": false, "fields": {"status": "open", "source_action": {"quote": "- [ ] (me) Send the tide report"}}}
+      {"source_line_gone": false, "fields": {"status": "open", "excerpts": [{"quote": "- [ ] (me) Send the tide report"}]}}
       """
     When the agent calls "find" with:
       """

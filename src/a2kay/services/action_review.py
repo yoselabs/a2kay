@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core.action_items import ActionItem, ReviewDecision, parse_section
 from a2kay.core.link import Link, parse_link
 from a2kay.core.sections import section
 from a2kay.core.sensitivity import require_visible
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.services.action_source import action_origin
 from a2kay.services.entity_view import entity_level
 
 if TYPE_CHECKING:
@@ -30,6 +31,11 @@ class ReviewedAction:
     task: Entity | None
     changed: bool
     created: bool = False
+
+
+def _excerpt(record: Link | None, quote: str, at: str | None) -> dict[str, Any]:
+    """What the minutes line says and where in the call's note it stands; ``at`` is left out when the line is not found."""
+    return {"record": record, "quote": quote, **({"at": at} if at is not None else {})}
 
 
 def refuse_review_fields(kind: str, fields: Mapping[str, Any]) -> None:
@@ -63,19 +69,19 @@ def source_line(body: str, heading: str, key: str) -> ActionItem:
 
 def originating_task(store: EntityStore, conversation: str, key: str) -> Entity | None:
     """Source files, rather than a mutable title or a timed create fingerprint, establish uniqueness."""
-    found: list[Entity] = []
-    for task in store.recover_entities("task"):
-        raw = task.fields.get("source_action")
-        if not isinstance(raw, dict):
-            continue
-        source = cast("dict[str, Any]", raw)
-        target = source.get("conversation")
-        if isinstance(target, Link) and target.anchor == conversation and source.get("line_key") == key:
-            found.append(task)
+    found = [task for task in store.recover_entities("task") if action_origin(task) == (conversation, key)]
     if len(found) > 1:
         msg = "multiple tasks claim this action item; repair their provenance before reviewing"
         raise InvalidArgumentError(msg)
     return found[0] if found else None
+
+
+def line_position(body: str, heading: str, quote: str) -> str | None:
+    """The 1-based line of ``quote`` under ``heading`` in the conversation body, as an excerpt ``at`` (``L5``)."""
+    lines = body.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip().lstrip("#").strip().casefold() == heading.casefold()), -1)
+    at = next((i for i in range(start + 1, len(lines)) if lines[i].strip() == quote), None)
+    return None if at is None else f"L{at + 1}"
 
 
 def review_action(
@@ -104,8 +110,7 @@ def review_action(
             "title": item.text,
             "owed_by": item.owner,
             "derived_from": [link],
-            "excerpts": [{"record": link, "quote": item.quote}],
-            "source_action": {"conversation": link, "line_key": key, "quote": item.quote},
+            "excerpts": [_excerpt(link, item.quote, line_position(conversation.body, heading, item.quote))],
         }
         if item.due is not None:
             fields["due"] = item.due

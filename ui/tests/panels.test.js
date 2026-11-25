@@ -34,7 +34,13 @@ const boat = {
   derived_from: CALL,
   fields: { status: "done", owed_by: "others" },
 };
-const buoys = { ref: "task/43", title: "Chart the buoys", when: "2026-11-11T08:00:00Z", fields: { status: "open", urgency: "soon" } };
+// A task a job filed from the call: proposed until the owner decides, taken on with a reservation, its day a guess (ADR 0075).
+const buoys = {
+  ref: "task/43",
+  title: "Chart the buoys",
+  when: "2026-11-11T08:00:00Z",
+  fields: { status: "proposed", urgency: "soon", due: "2026-11-14", firmness: "hedged", due_approximate: true },
+};
 
 /** What `find` answers each panel of the fictional vault: by the question's kind, or the panel's own key. */
 const ANSWERS = {
@@ -76,7 +82,7 @@ test("a call shows its action items, people, projects and the tasks filed from i
   ]);
   expect(got.People).toEqual([["person", "Robin Vale", "", ""]]);
   expect(got.Projects).toEqual([["project", "Harbor migration", "", ""]]);
-  expect(got.Tasks).toEqual([["task", "Chart the buoys", "soon", "open"]]);
+  expect(got.Tasks).toEqual([["task", "Chart the buoys", "in 3 days | due approximate | soon | hedged", "proposed"]]);
   expect(got["Linked from"]).toEqual([
     ["action_item", "Book the pilot boat", "", "Action item"],
     ["action_item", "Send the tide report", "", "Action item"],
@@ -99,9 +105,16 @@ test("a project shows its action items, calls and what it contains", () => {
   expect(got.Contains).toEqual([["task", "Chart the buoys", "", "Task"]]);
 });
 
-test("a task shows the calls it came from", () => {
-  const got = panels(entity("task/43", { sources: [{ ref: CALL, title: "Harbor weekly" }] }));
-  expect(got.Sources).toEqual([["conversation", "Harbor weekly", "", ""]]);
+test("a task shows the calls it came from, by derived_from", () => {
+  const got = panels(entity("task/43", { derived_from: { ref: CALL, title: "Harbor weekly" } }));
+  expect(got["Derived from"]).toEqual([["conversation", "Harbor weekly", "", ""]]);
+});
+
+test("a firm task with no guessed day shows no approximate flag", () => {
+  const firm = { ...buoys, fields: { status: "open", firmness: "firm", due: "2026-11-14", due_approximate: false } };
+  const panel = m.plan(callEntity, kinds).find((p) => p.title === "Tasks");
+  const shaped = m.shape(panel, callEntity, page([firm]), NOW);
+  expect(shaped.rows[0].facts.map((f) => f.text)).toEqual(["in 3 days", "firm"]);
 });
 
 test("an overdue open item is marked late", () => {

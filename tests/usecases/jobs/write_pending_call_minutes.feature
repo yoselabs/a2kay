@@ -78,7 +78,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     And the entity "task/1" matches:
       """
-      {"fields": {"trust": "low", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "source_action": {"conversation": {"ref": "conversation/2026-10-06_10-00-00Z"}, "line_key": "4c6ba9044bef", "quote": "- [ ] (me) Send the tide report"}}}
+      {"fields": {"trust": "low", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "excerpts": [{"quote": "- [ ] (me) Send the tide report"}]}}
       """
 
   Scenario: Invalid generated action lines are reported and leave the call pending
