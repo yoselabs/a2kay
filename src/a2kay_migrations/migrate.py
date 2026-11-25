@@ -44,6 +44,8 @@ Steps:
   ``--answers FILE`` finishes the run.
 - Research projects (ADR 0085, ``research_projects.py``): a project's ``research`` list is copied onto each research's
   ``projects`` and dropped; an entry whose research does not exist is a question (``research-missing``).
+- Task sources (ADR 0075 amendment, ``task_sources.py``): each task's ``sources`` links join its ``derived_from`` and
+  ``sources`` is dropped, so it reads back empty.
 - The vault records its format in ``.a2kay/vault-format.yml`` (ADR 0051), as the last step. A step that changes the
   on-disk shape bumps ``VAULT_FORMAT`` in the same change. A vault in a NEWER format is refused (``cli.py``).
 - ``.a2kay/pack.yml``, the marker before packs became plugins, is renamed ``plugin.yml``.
@@ -129,6 +131,7 @@ from a2kay_migrations.research_projects import migrate_research_projects
 from a2kay_migrations.shipped_kinds import was_shipped
 from a2kay_migrations.speakers import migrate_speakers
 from a2kay_migrations.stages import migrate_stages
+from a2kay_migrations.task_sources import migrate_task_sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
@@ -288,6 +291,7 @@ def migrate_vault(
     migrate_stages(layout, say, inquiry)
     inquiry.active = recorded is None or recorded < RESEARCH_FORMAT
     migrate_research_projects(layout, say, inquiry)
+    migrate_task_sources(layout, say)
     _job_copies(layout, say)
     for unused in inquiry.unused():
         say(f"answer {unused!r} matches no question of this run; it was not used")

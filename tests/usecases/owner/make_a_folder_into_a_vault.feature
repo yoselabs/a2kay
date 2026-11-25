@@ -16,7 +16,7 @@ Feature: Make a folder into a vault
     And the vault holds ".gitattributes"
     And the vault holds no ".a2kay/jobs/profile_regen.py"
     And the vault holds no ".a2kay/jobs/intro_regen.py"
-    And the vault file ".a2kay/vault-format.yml" contains "format: 13"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 14"
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
     And the vault holds no "**/*.sqlite"
