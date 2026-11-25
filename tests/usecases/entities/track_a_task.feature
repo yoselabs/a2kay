@@ -52,8 +52,9 @@ Feature: Track a task from open to done
 
     Examples:
       | field               | allowed                      |
-      | "status": "blocked" | open, doing, done, dropped   |
+      | "status": "blocked" | proposed, open, doing, done, dropped |
       | "urgency": "asap"   | today, soon, week, later     |
+      | "firmness": "candidate" | unaccepted, hedged, firm |
 
   Scenario: A due date that is not a date is refused
     When the agent calls "create" with:
@@ -61,6 +62,84 @@ Feature: Track a task from open to done
       {"type": "task", "title": "Send the tide report", "fields": {"due": "tomorrow"}, "body": "The report.\n"}
       """
     Then the call is refused with "validation_failed"
+
+  Scenario: A proposed task says who owes it, who waits, how firm it is and that its date is a guess
+    Given a person "Ada Example" with:
+      """
+      {"id": "ada-example"}
+      """
+    And an org "Acme" with:
+      """
+      {"id": "acme"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "parent": "project/7", "fields": {"assignee": "person/ada-example", "owed_to": ["org/acme"], "firmness": "hedged", "due": "2026-02-06", "due_approximate": true, "status": "proposed", "owed_by": "Ada"}, "body": "The report.\n"}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"fields": {"assignee": {"ref": "person/ada-example"}, "owed_to": [{"ref": "org/acme"}], "firmness": "hedged", "due_approximate": true, "status": "proposed", "owed_by": "Ada"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "where": {"status": "@live"}, "rows": "compact"}
+      """
+    Then the results are "task/1"
+
+  Scenario: Firmness is ordered, so a query can ask for at least hedged
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "fields": {"firmness": "unaccepted"}, "body": "One.\n"}
+      """
+    And a task "Book the pilot boat" with:
+      """
+      {"id": "2", "fields": {"firmness": "hedged"}, "body": "Two.\n"}
+      """
+    And a task "Order the buoys" with:
+      """
+      {"id": "3", "fields": {"firmness": "firm"}, "body": "Three.\n"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "where": {"firmness>=": "hedged"}, "rows": "compact"}
+      """
+    Then the results are "task/2, task/3"
+
+  Scenario: An approximate due date with no due date is refused
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "fields": {"due_approximate": true}, "body": "The report.\n"}
+      """
+    Then the call is refused with "validation_failed"
+
+  Scenario: An owner or a party that is not a person or an org is refused
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "fields": {"assignee": "project/7"}, "body": "The report.\n"}
+      """
+    Then the call is refused with "link_target_kind"
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "fields": {"owed_to": ["project/7"]}, "body": "The report.\n"}
+      """
+    Then the call is refused with "link_target_kind"
+
+  Scenario: A task under a project that does not exist is refused
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "parent": "project/99", "body": "The report.\n"}
+      """
+    Then the call is refused with "not_found"
+
+  Scenario: The kind's contract lists the commitment fields
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["task"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.fields" contains "assignee"
+    And the result field "kinds.0.fields" contains "owed_to"
+    And the result field "kinds.0.fields" contains "firmness"
+    And the result field "kinds.0.fields" contains "due_approximate"
 
   Scenario: A task can name the conversation it came from, and nothing else
     Given a conversation "Call with the harbour master" with:

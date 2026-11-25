@@ -2266,6 +2266,14 @@
         {
           "field": "provided_by",
           "kind": "source"
+        },
+        {
+          "field": "assignee",
+          "kind": "task"
+        },
+        {
+          "field": "owed_to",
+          "kind": "task"
         }
       ],
       "name": "org",
@@ -2396,6 +2404,14 @@
         {
           "field": "provided_by",
           "kind": "source"
+        },
+        {
+          "field": "assignee",
+          "kind": "task"
+        },
+        {
+          "field": "owed_to",
+          "kind": "task"
         },
         {
           "field": "person",
@@ -3394,11 +3410,13 @@
               "dropped"
             ],
             "live": [
+              "proposed",
               "open",
               "doing"
             ]
           },
           "enum": [
+            "proposed",
             "open",
             "doing",
             "done",
@@ -3432,6 +3450,43 @@
           "name": "due",
           "required": false,
           "type": "datetime"
+        },
+        {
+          "many": false,
+          "name": "due_approximate",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "link_to": [
+            "org",
+            "person"
+          ],
+          "many": false,
+          "name": "assignee",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "link_to": [
+            "org",
+            "person"
+          ],
+          "many": true,
+          "name": "owed_to",
+          "required": false,
+          "type": "link"
+        },
+        {
+          "enum": [
+            "unaccepted",
+            "hedged",
+            "firm"
+          ],
+          "many": false,
+          "name": "firmness",
+          "required": false,
+          "type": "string"
         },
         {
           "many": false,
@@ -3527,7 +3582,8 @@
       "summary": [
         "due",
         "status",
-        "urgency"
+        "urgency",
+        "firmness"
       ],
       "time": [
         "due"

@@ -236,7 +236,9 @@ META_SCHEMA: dict[str, Any] = {
                     "when": {
                         "type": "object",
                         "minProperties": 1,
-                        "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                        "additionalProperties": {
+                            "anyOf": [{"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}]
+                        },
                     },
                     "require": {"type": "array", "items": {"type": "string"}},
                     "require_one_of": {"type": "array", "items": {"type": "string"}, "minItems": 2},

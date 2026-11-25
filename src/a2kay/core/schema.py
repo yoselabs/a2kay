@@ -402,6 +402,13 @@ def is_unknown_thread(value: object) -> bool:
 WARN_MISSING: dict[str, CheckName] = {"thread": "thread_missing"}
 
 
+def _said(expected: str | list[str] | bool) -> str:  # noqa: FBT001
+    """A ``when`` value in words: ``a or b``, ``true``."""
+    if isinstance(expected, list):
+        return " or ".join(expected)
+    return str(expected).lower() if isinstance(expected, bool) else expected
+
+
 class Condition(_Spec):
     """What a kind requires while a field has a value (ontology-v2 D9).
 
@@ -416,7 +423,7 @@ class Condition(_Spec):
     in ``refused_because``). The meta-schema refuses it on a kind that expects no body.
     """
 
-    when: dict[str, str | list[str]]
+    when: dict[str, str | bool | list[str]]
     require: tuple[str, ...] = ()
     require_one_of: tuple[str, ...] = ()
     require_section: str | None = None
@@ -446,14 +453,14 @@ class Condition(_Spec):
         """The switch, in words: ``status is refuted``."""
         parts = []
         for field, expected in self.when.items():
-            shown = " or ".join(expected) if isinstance(expected, list) else expected
+            shown = _said(expected)
             parts.append(f"{field} is {shown}")
         return " and ".join(parts)
 
     def state(self) -> str:
         """The state the rule switches on with what it then requires, as a refusal offers it:
         ``status: refused with refused_because and revisit_trigger``."""
-        switch = ", ".join(f"{k}: {' or '.join(v) if isinstance(v, list) else v}" for k, v in self.when.items())
+        switch = ", ".join(f"{k}: {_said(v)}" for k, v in self.when.items())
         needs = [*self.require, *(["one of " + "/".join(self.require_one_of)] if self.require_one_of else [])]
         return switch + (f" with {' and '.join(needs)}" if needs else "")
 
