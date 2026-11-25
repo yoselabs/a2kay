@@ -104,6 +104,7 @@ def review_action(
             "title": item.text,
             "owed_by": item.owner,
             "derived_from": [link],
+            "excerpts": [{"record": link, "quote": item.quote}],
             "source_action": {"conversation": link, "line_key": key, "quote": item.quote},
         }
         if item.due is not None:
