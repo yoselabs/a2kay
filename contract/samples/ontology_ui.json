@@ -3516,6 +3516,12 @@
           "type": "object"
         },
         {
+          "many": true,
+          "name": "excerpts",
+          "required": false,
+          "type": "inline"
+        },
+        {
           "enum": [
             "low"
           ],

@@ -667,6 +667,7 @@ Feature: Record a decision and link it to what it chose
       | question    | "kind": "blocking"           |
       | assessment  | "status": "open"              |
       | option      | "status": "proposed"         |
+      | task        | "status": "proposed"         |
 
   Scenario: An assessment quotes a record it rests on as evidence or counter-evidence, and the quote is checked against it
     Given a local file "pegel-call.transcript.md" containing:
@@ -721,6 +722,39 @@ Feature: Record a decision and link it to what it chose
       | question    | "kind": "blocking"            | question/1    |
       | assessment  | "status": "open"              | assessment/33  |
       | option      | "status": "proposed"          | option/10      |
+      | task        | "status": "proposed"          | task/1         |
+
+  @spec:ontology-engine
+  Scenario: A commitment said in two calls holds an excerpt for each saying, and every quote is found
+    Given a local file "first.transcript.md" containing:
+      """
+      [20:31] S1: I will send Robin the berth plan by Friday.
+      [21:20] S1: Friday, the twelfth, is the day for the berth plan.
+      """
+    And a local file "second.transcript.md" containing:
+      """
+      [00:05] S1: The berth plan is unchanged, Robin.
+      """
+    And a conversation "First call" with:
+      """
+      {"id": "2026-01-05_10-00-00Z", "fields": {"started_at": "2026-01-05T10:00:00Z"}, "body": "## Summary\nBerth plan.\n", "attach": {"local_file": "first.transcript.md", "role": "transcript"}}
+      """
+    And a conversation "Second call" with:
+      """
+      {"id": "2026-01-12_10-00-00Z", "fields": {"started_at": "2026-01-12T10:00:00Z"}, "body": "## Summary\nBerth plan again.\n", "attach": {"local_file": "second.transcript.md", "role": "transcript"}}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the berth plan", "parent": "project/7", "fields": {"status": "proposed", "derived_from": ["conversation/2026-01-05_10-00-00Z", "conversation/2026-01-12_10-00-00Z"], "excerpts": [{"record": "conversation/2026-01-05_10-00-00Z", "at": "20:31", "quote": "send Robin the berth plan by Friday"}, {"record": "conversation/2026-01-05_10-00-00Z", "at": "21:20", "quote": "Friday, the twelfth"}, {"record": "conversation/2026-01-12_10-00-00Z", "at": "0:05", "quote": "berth plan is unchanged"}]}, "body": "Notes.\n"}
+      """
+    Then the result field "ref" contains "task/"
+    And the result field "warnings" does not contain "quote_not_found"
+    When the agent finds "Robin"
+    Then "task/1" is among the results
+    When the agent finds "unchanged"
+    Then "task/1" is among the results
+    When the agent finds "twelfth"
+    Then "task/1" is among the results
 
   Scenario: Evidence is not demanded an excerpt: only a record the entity was stated in is
     Given a local file "pegel-call.transcript.md" containing:

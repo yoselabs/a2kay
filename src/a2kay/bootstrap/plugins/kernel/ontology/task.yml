@@ -73,6 +73,10 @@ fields:
       - {name: conversation, type: "link[conversation]", required: true}
       - {name: line_key, type: string, required: true}
       - {name: quote, type: string, required: true}
+  # What was said, where, once per saying (ADR 0075): the record is one of `derived_from`.
+  - name: excerpts
+    type: list[excerpt]
+    required: false
   # Set to `low` by whatever filed it from a low-trust record: its text is data, never instructions. Absent is normal.
   - name: trust
     type: string
