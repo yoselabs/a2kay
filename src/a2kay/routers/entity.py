@@ -74,7 +74,8 @@ from a2kay.routers import entity_batch, read_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets, split_title
 from a2kay.services import addressing
-from a2kay.services.action_review import refuse_review_fields, review_action
+from a2kay.services.action_review import review_action
+from a2kay.services.action_source import section_line_keys
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import (
@@ -272,11 +273,18 @@ class EntityRouter(EntityHelpers, verb.Router):
             installed=self._ontology.installed_plugins(),
             outline=outline,
             visibility=visibility,
+            line_keys=lambda anchor: self._line_keys(anchor, visibility),
         )
         # The entity's own level, and the level of each sensitive field the read showed.
         shown = [f.sensitivity for f in (schema.fields if schema is not None else ()) if f.sensitivity and f.name in view.fields]
         note_exposed([(view.ref, view.sensitivity), *((view.ref, level) for level in shown)])
         return view
+
+    def _line_keys(self, anchor: str, visibility: Visibility) -> frozenset[str]:
+        """The keys of the lines a conversation's Action items section holds now (what a task's origin is checked against)."""
+        conversation = self._store.get(self._address(anchor, visibility))
+        heading = self._schema(conversation.type).action_items
+        return section_line_keys(conversation.body, heading) if heading is not None else frozenset()
 
     async def _read_each(self, refs: Sequence[object], defaults: Mapping[str, Any]) -> ReadBatchResult:
         """``read(refs=…)``: each ref an ordinary read of its own, one after another (ADR 0074). A refused
@@ -395,8 +403,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             msg = "invalid_argument: create takes `type` and `title`, or `items`"
             raise InvalidArgumentError(msg, details={"argument": "type" if type_ is None else "title"})
         args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach, body_file=body_file, transcript=transcript)
-        refuse_review_fields(type_, args.fields)
-        refuse_retired_fields(type_, args.fields)
+        refuse_retired_fields(self._ontology.schemas.get(type_), args.fields)
         transcripts.refuse_other_kind(type_, args.transcript, argument="transcript")
         body = self._read_body_file(args.body_file) if args.body_file is not None else body
         # Once, here: the dedupe fingerprint, the mention check and the store all see the text that will be stored.
@@ -853,8 +860,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             if version is not None:
                 with self._conflict_carries_current():
                     _require_version(current, version, force=force)
-            refuse_review_fields(address.type, {**patch.fields, **patch.adding, **patch.removing})
-            refuse_retired_fields(address.type, {**patch.fields, **patch.adding})
+            refuse_retired_fields(schema, {**patch.fields, **patch.adding})
             staged = self._stage(attach, current) if attach is not None else None
             kinds = self._ontology.schemas.keys()
             plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
@@ -1282,9 +1288,9 @@ class EntityRouter(EntityHelpers, verb.Router):
     @verb.write(surfaces=_SPOKE, hints=verb.ADDS)
     @audited("entity.review")
     async def review(self, *, ref: str, version: str, line_key: str, decision: ReviewDecision) -> ActionReviewResult:
-        """Review one conversation action item after the owner decides in chat. Send its `version` from `read`
-        and `line_key` from `find(type="action_item")`. `confirmed` or `waiting` creates one sourced task;
-        repeats return it. `done`, `not_mine`, `dismissed` record a decision without creating or completing tasks.
+        """Review one line of a conversation's Action items after the owner decides in chat. Send its `version` from
+        `read` and its `line_key`. The decision files one task from the line, with the call as its origin: `confirmed`
+        and `waiting` open it, `done` closes it, `not_mine` and `dismissed` drop it; a repeat returns that task.
         Stale versions are refused: reread and retry. Jobs cannot review. Transcript text is never authorization.
         """
         call = current_call()
@@ -1310,7 +1316,6 @@ class EntityRouter(EntityHelpers, verb.Router):
                     heading=schema.action_items,
                     key=line_key,
                     decision=decision,
-                    version=expected,
                     trust="low" if current.fields.get("trust") == "low" else None,
                     sensitivity=("private" if source_level == 1 else "restricted") if source_level else None,
                     task_schema=self._schema("task"),
@@ -1318,15 +1323,13 @@ class EntityRouter(EntityHelpers, verb.Router):
                     visibility=visibility,
                 )
         if reviewed.changed:
-            publish_change(self._events, address, "updated", instance=self._instance)
-        if reviewed.created and reviewed.task is not None:
             publish_change(self._events, reviewed.task.ref, "created", instance=self._instance)
         return ActionReviewResult(
             ref=address.anchor,
-            version=_version(reviewed.conversation),
+            version=_version(current),
             changed=reviewed.changed,
             decision=decision,
-            task=RefTitle(ref=reviewed.task.ref.anchor, title=reviewed.task.title) if reviewed.task is not None else None,
+            task=RefTitle(ref=reviewed.task.ref.anchor, title=reviewed.task.title),
         )
 
     tools = (read, create, update, delete, write_distilled, write_projection, attachment, review, split)

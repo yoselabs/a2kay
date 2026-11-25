@@ -245,12 +245,11 @@ class FieldSpec(_Spec):
     # The strings are names of persons (a conversation's ``participants``): a first name that more than one person
     # answers to is an ``ambiguous_name`` (ADR 0076), so the writer gives the full name.
     person_names: bool | None = None
+    # The field is retired: still read, refused on write, and this says what a writer does instead (ADR 0075).
+    retired: str | None = None
     # The inline kind's ``key`` (ADR 0038): the item field that titles each item and,
     # without an ``id``, gives it its identity. In memory only, set with ``fields``.
     item_key: str | None = Field(default=None, exclude=True)
-    # An inline-kind list the index builds from the body, never authored in frontmatter (a conversation's
-    # Action items, ADR 0075). In memory only: the kind's file never carries it.
-    derived: bool = Field(default=False, exclude=True)
     # Inherited from the core ``base`` definition rather than declared by the kind. In
     # memory only: the kind's file never carries it.
     inherited: bool = Field(default=False, exclude=True)
@@ -769,11 +768,6 @@ class Aspect(_Spec):
         return written
 
 
-#: The inline kind the index builds from a body's Action items section, and the in-memory field that carries it.
-ACTION_ITEM_KIND = "action_item"
-ACTION_ITEM_FIELD = "action_item_rows"
-
-
 def expand_inline_fields(schema: EntityType, inline_kinds: Mapping[str, InlineKind]) -> tuple[EntityType, list[str]]:
     """Give each ``list[<inline kind>]`` field its inline kind's fields and key.
 
@@ -793,11 +787,6 @@ def expand_inline_fields(schema: EntityType, inline_kinds: Mapping[str, InlineKi
             fields.append(f)
             continue
         fields.append(f.model_copy(update={"fields": inline.fields, "item_key": inline.key}))
-    rows = inline_kinds.get(ACTION_ITEM_KIND)
-    if schema.action_items is not None and rows is not None:
-        fields.append(
-            FieldSpec(name=ACTION_ITEM_FIELD, type=f"list[{ACTION_ITEM_KIND}]", fields=rows.fields, item_key=rows.key, derived=True),
-        )
     return schema.model_copy(update={"fields": tuple(fields)}), missing
 
 

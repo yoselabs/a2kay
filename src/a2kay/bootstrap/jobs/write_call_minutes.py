@@ -384,8 +384,8 @@ def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -
     held = ctx.read(ref=ref, section="*")
     if held.fields.get("minutes") != "pending":
         return "unchanged"
-    if held.fields.get("actions_reviewed") or any(s.heading.casefold() in _HEADINGS for s in Markdown(held.body).sections):
-        msg = "call already has authored minutes or review decisions; owner review needed"
+    if any(s.heading.casefold() in _HEADINGS for s in Markdown(held.body).sections):
+        msg = "call already has authored minutes; owner review needed"
         raise InvalidArgumentError(msg)
     shortlist = _shortlist(ctx, held, known)
     prompt = _prompt(ctx, held, shortlist)

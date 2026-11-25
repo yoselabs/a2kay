@@ -28,20 +28,15 @@ _MIB = 1024 * 1024
 
 @given(parsers.parse('the next action review fails at "{stage}"'))
 def _review_failure(agent: Agent, stage: str) -> None:
-    assert stage in {"task index", "review decision"}
+    assert stage == "task index"
     store = agent.c.entity_router._store
-    method = "_applied" if stage == "task index" else "save"
+    method = "_applied"
     original = getattr(store, method)
     armed = True
 
     def fail_once(*args: Any, **kwargs: Any) -> Any:
         nonlocal armed
-        target = (
-            any(path.startswith("Tasks/") for path in kwargs.get("changed", ()))
-            if stage == "task index"
-            else bool(args) and args[0].type == "conversation"
-        )
-        if armed and target:
+        if armed and any(path.startswith("Tasks/") for path in kwargs.get("changed", ())):
             armed = False
             msg = f"injected action review failure at {stage}"
             raise RuntimeError(msg)

@@ -3597,6 +3597,12 @@
       "ui": {
         "options": {
           "board": "status"
+        },
+        "queue": {
+          "due": "due",
+          "owner": "owed_by",
+          "status": "status",
+          "waiting": "live"
         }
       }
     },

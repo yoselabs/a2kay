@@ -213,7 +213,7 @@ Feature: Import recorded calls from the recorder's folder
     And the vault file "Conversations/2026/10/2026-10-06_10-00-00Z.attachments/2026-10-06_10-00-00Z.v3.md" contains "First revised transcript"
     And the entity "conversation/2026-10-06_10-00-00Z" matches:
       """
-      {"fields": {"actions_reviewed": {"4c6ba9044bef": "confirmed"}}, "body": "## Summary\nHarbor planning.\n\n## Action items\n- [ ] (me) Send the tide report\n"}
+      {"body": "## Summary\nHarbor planning.\n\n## Action items\n- [ ] (me) Send the tide report\n"}
       """
     When the server stops
     And the server starts

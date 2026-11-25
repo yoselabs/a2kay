@@ -72,23 +72,27 @@ Feature: Read the vault over the server's owner API
     When the owner's browser opens "/ui/" as host "localhost:$PORT"
     Then the server status is "200"
 
-  Scenario: The owner's browser lists the open action items of calls, newest call first
+  Scenario: The owner's browser lists the proposed tasks of calls, soonest due first
     Given the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-10\n- [x] (others) Book the pilot boat\n"}
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n"}
       """
     And the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Tide call", "id": "2026-10-09_12-00-00Z", "fields": {"started_at": "2026-10-09T12:00:00Z"}, "body": "## Summary\nTides.\n\n## Action items\n- [ ] (others) Chase the buoys\n"}
+      {"type": "task", "title": "Send the tide report", "body": "Owed.", "fields": {"status": "proposed", "owed_by": "me", "due": "2026-10-10", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Chase the buoys", "body": "Owed.", "fields": {"status": "proposed", "owed_by": "others", "due": "2026-10-12", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
       """
     When the owner's browser asks for "graph_query" over the server's API:
       """
-      {"type": "action_item", "where": {"status": "@live"}, "order": "-when", "fields": ["text", "owed_by", "conversation"]}
+      {"type": "task", "where": {"status": "@live"}, "order": "when", "fields": ["owed_by", "status"]}
       """
     Then the server status is "200"
     And the result field "total" is "2"
-    And the result field "items.*.title" is "Chase the buoys, Send the tide report"
-    And the result field "items.0.fields.conversation" is "conversation/2026-10-09_12-00-00Z"
+    And the result field "items.*.title" is "Send the tide report, Chase the buoys"
+    And the result field "items.0.fields.status" is "proposed"
 
   Scenario Outline: The problems dashboard reads <verb> over the API
     When the owner's browser asks for "<verb>" over the server's API:
@@ -215,22 +219,30 @@ Feature: Read the vault over the server's owner API
       """
     Then the result field "catalog.items.*.name" is "list, list_item, project, research, stage, task"
 
-  Scenario: The owner's browser reads the action items of calls, done ones too, to place them in time
+  Scenario: The owner's browser reads the tasks of calls, done ones too, to place them in time
     Given the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report\n- [x] (others) Book the pilot boat\n"}
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "body": "Owed.", "fields": {"status": "proposed", "owed_by": "me", "due": "2026-10-10", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Book the pilot boat", "body": "Owed.", "fields": {"status": "done", "owed_by": "others", "due": "2026-10-08", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
       """
     When the owner's browser asks for "graph_query" over the server's API:
       """
-      {"type": "action_item", "order": "-when", "fields": ["text", "status", "owed_by", "conversation"], "limit": 200}
+      {"type": "task", "order": "when", "fields": ["status", "owed_by"], "limit": 200}
       """
     Then the server status is "200"
     And the result field "total" is "2"
-    And the result field "items.*.fields.status" is "open, done"
-    And the result field "items.0.when" is "2026-10-06T10:00:00Z"
+    And the result field "items.*.fields.status" is "done, proposed"
+    And the result field "items.0.when" is "2026-10-08"
     When the owner's browser asks for "graph_query" over the server's API:
       """
-      {"type": "action_item", "where": {"status": "@done"}, "fields": ["text", "status"]}
+      {"type": "task", "where": {"status": "@done"}, "fields": ["status"]}
       """
     Then the result field "items.*.title" is "Book the pilot boat"
     When the owner's browser asks for "graph_query" over the server's API:
@@ -239,14 +251,22 @@ Feature: Read the vault over the server's owner API
       """
     Then the result field "items.0.title" is "Harbor weekly"
 
-  Scenario: The owner's browser reads the due date of an action item on its row
+  Scenario: The owner's browser reads the due date of a task on its row
     Given the agent calls "create" with:
       """
-      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-10\n- [ ] (others) Chase the buoys 📅 2026-10-12\n"}
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "body": "Owed.", "fields": {"status": "proposed", "due": "2026-10-10", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Chase the buoys", "body": "Owed.", "fields": {"status": "proposed", "due": "2026-10-12", "due_approximate": true, "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
       """
     When the owner's browser asks for "graph_query" over the server's API:
       """
-      {"type": "action_item", "order": "-when", "fields": ["text", "due"], "limit": 200}
+      {"type": "task", "order": "when", "fields": ["due", "due_approximate"], "limit": 200}
       """
     Then the server status is "200"
     And the result field "items.*.fields.due" is "2026-10-10, 2026-10-12"

@@ -133,7 +133,7 @@ fields:
   - name: actions_reviewed
     type: object
     required: false
-    hint: "Review-only decisions by line key."
+    retired: "review the line instead, which files a task derived from this call"
 conditions:
   - when: {minutes: pending}
     body: optional

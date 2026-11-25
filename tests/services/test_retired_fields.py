@@ -1,4 +1,4 @@
-"""A retired field stays readable and is refused on write; the refusal names its successor (L6, ADR 0075)."""
+"""A retired field stays readable and is refused on write; the refusal says what to write instead (L6, ADR 0075)."""
 
 from __future__ import annotations
 
@@ -14,20 +14,23 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def test_task_sources_refusal_names_derived_from() -> None:
+def test_task_sources_refusal_names_derived_from(tmp_path: Path) -> None:
+    schema = build_vault(tmp_path).ontology.schemas["task"]
     with pytest.raises(InvalidArgumentError) as caught:
-        refuse_retired_fields("task", {"title": "Send the tide report", "sources": ["conversation/c1"]})
+        refuse_retired_fields(schema, {"title": "Send the tide report", "sources": ["conversation/c1"]})
     assert "sources" in str(caught.value)
     assert "derived_from" in str(caught.value)
     assert "derived_from" in (caught.value.hint or "")
 
 
-@pytest.mark.parametrize("kind, fields", [("task", {"derived_from": ["conversation/c1"]}), ("task", {}), ("source", {"sources": []})])
-def test_other_writes_pass(kind: str, fields: dict[str, object]) -> None:
-    refuse_retired_fields(kind, fields)
+@pytest.mark.parametrize(("kind", "name"), [("task", "sources"), ("task", "source_action"), ("conversation", "actions_reviewed")])
+def test_every_retired_field_is_refused_and_still_declared(tmp_path: Path, kind: str, name: str) -> None:
+    schema = build_vault(tmp_path).ontology.schemas[kind]
+    assert name in {f.name for f in schema.fields}, "a retired field stays declared so old files read"
+    with pytest.raises(InvalidArgumentError):
+        refuse_retired_fields(schema, {name: {}})
 
 
-def test_a_retired_field_stays_declared_so_old_tasks_read(tmp_path: Path) -> None:
-    schema = build_vault(tmp_path).ontology.schemas["task"]
-    names = {f.name for f in schema.fields}
-    assert {"sources", "derived_from"} <= names
+@pytest.mark.parametrize(("kind", "fields"), [("task", {"derived_from": ["conversation/c1"]}), ("task", {}), ("source", {"sources": []})])
+def test_other_writes_pass(tmp_path: Path, kind: str, fields: dict[str, object]) -> None:
+    refuse_retired_fields(build_vault(tmp_path).ontology.schemas[kind], fields)
