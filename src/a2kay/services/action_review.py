@@ -103,7 +103,7 @@ def review_action(
         fields: dict[str, Any] = {
             "title": item.text,
             "owed_by": item.owner,
-            "sources": [link],
+            "derived_from": [link],
             "source_action": {"conversation": link, "line_key": key, "quote": item.quote},
         }
         if item.due is not None:

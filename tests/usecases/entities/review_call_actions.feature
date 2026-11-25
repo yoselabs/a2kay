@@ -22,7 +22,7 @@ Feature: Review a call's action items into commitments
       """
     And the entity "task/1" matches:
       """
-      {"title": "Send the tide report", "fields": {"owed_by": "me", "status": "open", "trust": "low", "sources": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "source_action": {"conversation": {"ref": "conversation/2026-10-06_10-00-00Z"}, "line_key": "4c6ba9044bef", "quote": "- [ ] (me) Send the tide report"}}}
+      {"title": "Send the tide report", "fields": {"owed_by": "me", "status": "open", "trust": "low", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "source_action": {"conversation": {"ref": "conversation/2026-10-06_10-00-00Z"}, "line_key": "4c6ba9044bef", "quote": "- [ ] (me) Send the tide report"}}}
       """
 
   Scenario: Repeating confirmation after editing the task returns that task
