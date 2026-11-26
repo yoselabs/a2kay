@@ -113,52 +113,58 @@ archive-verify:
     git archive HEAD | tar -x -C "$dir"
     python3 -I "$dir/scripts/frozen_reinstall.py" --root "$dir"
 
+# The UI's installed packages (`npm ci`, frozen to ui/package-lock.json), once. The gate starts every step at once and each ui-* step needs
+# them, so a fresh clone would run six `npm ci` into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) and the
+# rest wait for it, then find the packages there. A killed run leaves the lock folder behind: delete ui/.npm-ci.lock.
+[private]
+ui-install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -d ui/node_modules ] && exit 0
+    lock=ui/.npm-ci.lock
+    until mkdir "$lock" 2>/dev/null; do sleep 1; done
+    trap 'rmdir "$lock"' EXIT
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+
 # The UI project's own tests (ui/tests, vitest, headless): `vitest run --coverage`, thresholds in ui/vitest.config.js (the
 # measured value minus two points; a floor only rises). No Python test drives node or reads ui/ (ADR 0093 item 4).
 [group('gate')]
-ui-test:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-test: ui-install
     cd ui && npx --no-install vitest run --coverage
 
 # The UI's stylesheet: Tailwind (npm, pinned exactly in ui/package.json, node pinned in mise.toml) compiles ui/tailwind.css into
 # ui/style.css, which is committed so the server serves plain files. `ui-css-check` fails when the committed file is stale.
-ui-css:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-css: ui-install
     npm run --prefix ui --silent ui-css
 
 # The UI's types (a2kay-bde0.5): `tsc --noEmit` over ui/ with checkJs, strict and noUncheckedIndexedAccess, the types written as
 # JSDoc in the modules and in ui/types.d.ts. The two vendored bundles are excluded and typed by small stubs
 # (ui/markdown-it.d.ts, ui/d3-force.d.ts). app.js and livegraph.js carry a temporary `@ts-nocheck` (a2kay-bde0.7, a2kay-bde0.6).
 [group('gate')]
-ui-types:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-types: ui-install
     cd ui && npx --no-install tsc --noEmit
 
 # The UI's lint (Biome, ui/biome.json): the recommended rules over the UI's own scripts, warnings failing too. The same tool runs on
 # the staged files in the pre-commit hook.
 [group('gate')]
-ui-lint:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-lint: ui-install
     cd ui && npx --no-install biome ci --error-on-warnings .
 
 # The UI's dependencies (knip, ui/knip.json): no unused or unlisted dependency, no unused export. knip reads the scripts in ui/package.json, so
 # `lint` and `arch` there name the two tools the recipes above run; keep each pair the same.
 [group('gate')]
-ui-deps:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-deps: ui-install
     cd ui && npx --no-install knip
 
 # The UI's layering (dependency-cruiser, ui/.dependency-cruiser.cjs): no cycles, no dead modules, and the pure modules never import
 # the DOM modules (app, interact, livegraph, markdown).
 [group('gate')]
-ui-arch:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-arch: ui-install
     cd ui && npx --no-install depcruise *.js --config .dependency-cruiser.cjs
 
 # The gate's drift check for the stylesheet: builds to a temp file, compares, exit 1 on a difference (`npm run check-css`).
 [group('gate')]
-ui-css-check:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-css-check: ui-install
     npm run --prefix ui --silent check-css
 
 # The inner loop: the gate's run without coverage (~13% faster), and any pytest arguments after it:

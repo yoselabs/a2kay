@@ -50,3 +50,5 @@ scratchpad/
 node_modules/
 ui/coverage/
 coverage/
+# The lock folder of the ui-install recipe (a killed run can leave it).
+ui/.npm-ci.lock/
