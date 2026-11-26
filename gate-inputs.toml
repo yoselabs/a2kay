@@ -11,7 +11,8 @@ preset = ["*"]
 render = ["*"]
 blueprint = ["*"]
 secrets = ["*"]
-scripts = ["*"]
+# shellcheck reads shell scripts and its config.
+scripts = ["*.sh", ".shellcheckrc"]
 # ruff, pyrefly and deptry read Python files and the project's config and lockfile; no JavaScript, HTML or CSS.
 lint = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 lint-changed = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
@@ -22,8 +23,9 @@ spell = ["*"]
 spell-changed = ["*"]
 # typos reads the compose files and the UI's own sources, and its config.
 typos = ["*compose*", "ui/*", "typos.toml", "mise.toml"]
-# hadolint, dockerfmt, dclint and yamlfmt read the Dockerfile and the compose files; the pins check reads tools/ and mise.toml: the whole repo.
-images = ["*"]
+# hadolint, dockerfmt, dclint, yamlfmt, compose config and `docker build --check` (BuildKit parses and lints the Dockerfile, no layer runs) read the
+# Dockerfile, the compose files and their configs; the pins check reads the Dockerfile, tools/check_dockerfile_pins.py and mise.toml.
+images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", ".hadolint.yaml", ".dclintrc", ".yamlfmt.yaml", "mise.toml", "mise.lock", "tools/check_dockerfile_pins.py", "justfile"]
 # import-linter reads the Python files and its contracts in pyproject.toml.
 archlint = ["*.py", "pyproject.toml"]
 # scripts/contract.py rebuilds contract/ from the wire models over a throwaway vault, so it reads the backend and the script.
