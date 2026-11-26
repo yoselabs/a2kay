@@ -281,11 +281,11 @@ def test_a_comment_on_an_untouched_key_survives_a_one_key_write(tmp_path: Path) 
     assert "status: closed" in text
 
 
-def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) -> None:
+def test_minting_steps_past_and_never_clobbers_an_unindexed_file(tmp_path: Path) -> None:
     """Minting asks the graph, so it cannot see a file that exists and was never indexed.
 
-    That trade is only safe because the path check still fires: the create is refused
-    loudly instead of overwriting someone's file.
+    The mint steps past a number whose file is on disk (a2kay-ptj9.4), and the path check still fires for a number
+    asked for by name: that create is refused loudly instead of overwriting someone's file.
     """
     v = build_vault(tmp_path)
     store = VaultEntityStore(
@@ -302,8 +302,10 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
     frontmatter_io.write(stray, frontmatter_io.parse("---\ntype: project\ntitle: Stray\n---\n"))
     v.graph.delete_node(str(entity_ref("project", "2")))
 
+    minted = store.create("project", fields={"title": "Clash"}, body="Notes.\n")
+    assert minted.entity.id != "2"
     with pytest.raises(Exception, match="id_exists"):
-        store.create("project", fields={"title": "Clash"}, body="Notes.\n")
+        store.create("project", id_="2", fields={"title": "Clash"}, body="Notes.\n")
     assert stray.read_text(encoding="utf-8").count("Stray") == 1, "the unindexed file is untouched"
 
 
