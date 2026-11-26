@@ -51,6 +51,7 @@ class GoldTask:
     project: str | None
     calls: tuple[str, ...]
     excerpts: tuple[str, ...]
+    due_words: dict[str, str]  # call id -> the words that gave the date there
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ def load_gold(root: Path) -> Gold:
             project=project_of(raw.get("project")),
             calls=tuple(raw["calls"]),
             excerpts=tuple(raw["excerpts"]),
+            due_words=dict(raw.get("due_words") or {}),
         )
         _check(task, calls)
         tasks.append(task)

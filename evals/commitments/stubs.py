@@ -11,6 +11,7 @@ from datetime import date
 from typing import Any
 
 from evals.commitments.gold import Gold, GoldTask
+from evals.commitments.job import job_filer
 
 Filer = Callable[[Gold], list[dict[str, Any]]]
 
@@ -57,4 +58,6 @@ def wrong(gold: Gold) -> list[dict[str, Any]]:
     return out
 
 
-STUBS: dict[str, Filer] = {"oracle": oracle, "wrong": wrong}
+#: `job`: the real read-the-call job (a2kay-ptj9.16) over a temp vault, its model faked to answer from the gold (what a
+#: perfect reader says), so the score is the job's own rules. `job-blank`: the same job, a model that hears nothing.
+STUBS: dict[str, Filer] = {"oracle": oracle, "wrong": wrong, "job": job_filer("oracle"), "job-blank": job_filer("blank")}

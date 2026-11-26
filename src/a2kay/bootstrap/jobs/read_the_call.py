@@ -102,7 +102,7 @@ def _refs(value: Any) -> tuple[str, ...]:
 
 
 def _surroundings(ctx: JobCtx, held: EntityRead) -> CallPack:
-    """The call's surroundings as the rules read them, from the context pack builder (a2kay-ptj9.15).
+    """The call's surroundings as the rules read them, from the call-context builder (a2kay-ptj9.15).
 
     The builder's roster is only the projects the call is attributed to: those are the call's confirmed projects. The
     closed list a project is chosen from is every roster project (``closed_roster``). Names come from the people the

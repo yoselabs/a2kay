@@ -1,5 +1,5 @@
-# Gold tasks. Convention for a commitment said in several calls: one task; firmness, due and due_approximate are the
-# LATEST statement's; an approximate due is the end of the named period and scores by year-month; an unmatched speaker
+# Gold tasks. due_words (optional, per call) is how the date was said: what a faked model hands the job. Convention for a commitment said in several calls: one task; firmness, due and due_approximate are the
+# FIRST statement's (a restatement adds its call and passage, nothing else moves: ADR 0075); an approximate due is the end of the named period and scores by year-month; an unmatched speaker
 # label gives no assignee and no owed_to; project is root unless one confirmed project or the words name it.
 - id: access-list
   assignee: person/ada-example
@@ -7,6 +7,7 @@
   firmness: firm
   due: 2026-01-16
   project: project/acme-portal
+  due_words: {call-01: "by Friday"}
   calls: [call-01]
   excerpts: ["I'll send the access list by Friday."]
 - id: staging-check
@@ -16,10 +17,10 @@
   due: 2026-02-28
   due_approximate: true
   project: project/acme-portal
+  due_words: {call-01: "in February", call-04: "in February"}
   calls: [call-01, call-04]
   excerpts: ["I'll try to look at it in February.", "Still planning to check the staging server, probably in February."]
 - id: rollout-risks
-  assignee: person/mina-quill
   owed_to: [person/robin-vale]
   firmness: unaccepted
   project: project/acme-portal
@@ -31,19 +32,23 @@
   firmness: firm
   due: 2026-01-21
   project: project/fabrikam-migration
+  due_words: {call-02: "by Wednesday of next week"}
   calls: [call-02]
   excerpts: ["I'll draft the migration plan by Wednesday of next week."]
 - id: schema-export
   assignee: person/tobias-marsh
   owed_to: [person/robin-vale]
-  firmness: firm
-  due: 2026-02-03
+  firmness: hedged
+  due: 2026-01-31
+  due_approximate: true
   project: project/fabrikam-migration
+  due_words: {call-02: "around the end of the month", call-05: "the end of the month", call-08: "tomorrow"}
   calls: [call-02, call-05, call-08]
   excerpts: ["I'll get you the schema export, probably around the end of the month.", "I still think the end of the month for the schema export.", "I'll send the schema export tomorrow."]
 - id: runbook
   firmness: firm
   due: 2026-01-17
+  due_words: {call-03: "tomorrow"}
   calls: [call-03]
   excerpts: ["I will update the runbook tomorrow."]
 - id: invoice-template
@@ -52,6 +57,7 @@
   firmness: hedged
   due: 2026-01-25
   due_approximate: true
+  due_words: {call-03: "sometime next week"}
   calls: [call-03]
   excerpts: ["I'll look at the invoice template sometime next week, no promises."]
 - id: signed-addendum
@@ -60,6 +66,7 @@
   firmness: firm
   due: 2026-01-23
   project: project/acme-portal
+  due_words: {call-04: "on Friday"}
   calls: [call-04]
   excerpts: ["I'll send the signed addendum on Friday."]
 - id: acme-invoice
@@ -68,6 +75,7 @@
   firmness: firm
   due: 2026-01-30
   project: project/acme-portal
+  due_words: {call-04: "by the 30th", call-07: "on Friday"}
   calls: [call-04, call-07]
   excerpts: ["I'll send Acme the invoice by the 30th.", "The invoice goes out on Friday, as promised."]
 - id: cutover-checklist
@@ -76,6 +84,7 @@
   firmness: firm
   due: 2026-01-27
   project: project/fabrikam-migration
+  due_words: {call-05: "by Tuesday"}
   calls: [call-05]
   excerpts: ["Sure, I'll do it by Tuesday."]
 - id: onboarding-checklist
@@ -85,6 +94,7 @@
   due: 2026-03-31
   due_approximate: true
   project: project/internal-ops
+  due_words: {call-06: "by the end of the quarter"}
   calls: [call-06]
   excerpts: ["I'll fix the onboarding checklist by the end of the quarter."]
 - id: vendor-questionnaire
@@ -101,6 +111,7 @@
   due: 2026-02-13
   due_approximate: true
   project: project/acme-portal
+  due_words: {call-07: "in the second week of February"}
   calls: [call-07]
   excerpts: ["I'll arrange the user interviews in the second week of February."]
 - id: dns-vendor
@@ -116,11 +127,13 @@
   due: 2026-02-20
   due_approximate: true
   project: project/fabrikam-migration
+  due_words: {call-08: "the week of the 16th"}
   calls: [call-08]
   excerpts: ["I'll book the cutover window for the week of the 16th."]
 - id: rotate-passwords
   firmness: firm
   due: 2026-02-06
+  due_words: {call-09: "on Friday"}
   calls: [call-09]
   excerpts: ["I'll rotate the shared passwords on Friday."]
 - id: retro-notes
@@ -128,6 +141,7 @@
   owed_to: [person/lena-orchard]
   firmness: firm
   due: 2026-02-04
+  due_words: {call-09: "today"}
   calls: [call-09]
   excerpts: ["Will do, today."]
 - id: legal-addendum
@@ -137,5 +151,6 @@
   due: 2026-03-31
   due_approximate: true
   project: project/acme-portal
+  due_words: {call-10: "maybe by March"}
   calls: [call-10]
   excerpts: ["I'll get legal to look at the addendum if they have time, maybe by March."]

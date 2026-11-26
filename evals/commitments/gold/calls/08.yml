@@ -4,5 +4,5 @@ title: Fabrikam cutover
 speakers: {Robin Vale: person/robin-vale, Tobias Marsh: person/tobias-marsh}
 projects: [project/fabrikam-migration]
 transcript: |
-  Tobias Marsh: I'll send the schema export tomorrow.
-  Robin Vale: I'll book the cutover window for the week of the 16th.
+  [00:10] Tobias Marsh: I'll send the schema export tomorrow.
+  [00:25] Robin Vale: I'll book the cutover window for the week of the 16th.

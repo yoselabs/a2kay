@@ -1,6 +1,6 @@
 """`python -m evals.commitments` (or `just eval commitments`): score a filer on the gold calls. See README.md.
 
-Offline: the default filer is a stub. No model is called here.
+Offline: no model is called; the default filer is the real job with a faked model.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def below(rows: list[Row], minimum: float) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="evals.commitments")
-    parser.add_argument("--stub", choices=sorted(STUBS), default="oracle", help="the filer to score (default: the gold replayed)")
+    parser.add_argument("--stub", choices=sorted(STUBS), default="job", help="the filer to score (default: the real job, model faked)")
     parser.add_argument("--gold", default=str(GOLD))
     parser.add_argument("--min", type=float, default=0.0, help="exit 1 when any recall or precision is under this")
     parser.add_argument("--out-dir", default=None, help="write report.md and report.json here")
