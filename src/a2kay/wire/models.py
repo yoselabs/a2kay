@@ -1223,6 +1223,7 @@ class JobSummary(BaseModel):
     #: until they are (ADR 0037).
     missing_kinds: list[str] = []
     llm_model: str | None = None
+    llm_provider: str | None = None
     timeout_seconds: int = 300
 
 

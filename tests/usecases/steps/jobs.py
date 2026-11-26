@@ -179,7 +179,7 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
     args = json.loads(docstring)
     takes_args = len(inspect.signature(module.run).parameters) > 1
     try:
-        llm = _resolve_llm(c.layout, module.__a2kay_job__.get("needs") or [], name)
+        llm = _resolve_llm(c.layout, module.__a2kay_job__, name)
         ctx = JobContext(
             entity_router=c.entity_router,
             graph_router=c.graph_router,

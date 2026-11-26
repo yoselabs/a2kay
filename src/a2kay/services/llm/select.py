@@ -95,7 +95,8 @@ class _A2kayLLMAdapter:
 
 #: Folders a CLI installer uses and a launchd/systemd-started server's PATH omits (the 2026-11 write-call-minutes failure).
 _WELL_KNOWN_CLI_DIRS = ("~/.local/bin", "~/.claude/local", "/opt/homebrew/bin", "/usr/local/bin")
-_CLI_PROGRAM = "claude"
+#: The program each CLI provider runs: its folder is what the PATH rescue looks for.
+_CLI_PROGRAMS = {"claude-code-cli": "claude", "codex-cli": "codex"}
 
 
 def _cli_dirs(cfg: dict[str, Any]) -> list[str]:
@@ -104,43 +105,46 @@ def _cli_dirs(cfg: dict[str, Any]) -> list[str]:
     return [str(Path(d).expanduser()) for d in (*extra, *_WELL_KNOWN_CLI_DIRS)]
 
 
-def _env_with_cli(cfg: dict[str, Any]) -> dict[str, str]:
-    """A copy of the process environment whose PATH reaches ``claude`` when a2kay can find it.
+def _env_with_cli(cfg: dict[str, Any], cli: str) -> dict[str, str]:
+    """A copy of the process environment whose PATH reaches the provider's program (``cli``) when a2kay can find it.
 
     A server started by launchd or from a cron-like parent inherits a bare PATH; the CLI's folder is
     then appended, so a restart from any parent works. The process environment itself is untouched.
     """
     env = dict(os.environ)
     path = env.get("PATH", "")
-    if shutil.which(_CLI_PROGRAM, path=path):
+    if shutil.which(cli, path=path):
         return env
     for folder in _cli_dirs(cfg):
-        if shutil.which(_CLI_PROGRAM, path=folder):
+        if shutil.which(cli, path=folder):
             env["PATH"] = f"{path}{os.pathsep}{folder}" if path else folder
             break
     return env
 
 
-def _unusable_message(provider: str, env: dict[str, str], original: str) -> str:
-    if provider != "claude-code-cli":
+def _unusable_message(cli: str | None, env: dict[str, str], original: str) -> str:
+    if cli is None:
         return original
     return (
-        f"{original}: no `{_CLI_PROGRAM}` program on the server's PATH ({env.get('PATH', '')!r}) or in "
+        f"{original}: no `{cli}` program on the server's PATH ({env.get('PATH', '')!r}) or in "
         f"{', '.join(_cli_dirs({}))}. Put its folder on the server's PATH, or list it under `llm.cli_dirs` in registry.yml"
     )
 
 
-def select_provider(registry_path: Path) -> LLMAdapter:
-    """Return the configured adapter (a2kay registry policy). Raises NoProviderError if unusable."""
+def select_provider(registry_path: Path, provider: str | None = None) -> LLMAdapter:
+    """Return the adapter for ``provider`` (a job's own pin, e.g. ``codex-cli``), else the registry's, else the default.
+
+    Raises NoProviderError if the provider is unusable."""
     cfg = _read_llm_config(registry_path)
-    provider = str(cfg.get("provider") or DEFAULT_PROVIDER)
-    env = _env_with_cli(cfg)
+    provider = provider or str(cfg.get("provider") or DEFAULT_PROVIDER)
+    cli = _CLI_PROGRAMS.get(provider)
+    env = _env_with_cli(cfg, cli) if cli else dict(os.environ)
     try:
         inner = build_adapter(provider, cfg, env=env)
     except AnyLLMError as exc:
         text = str(exc)
         if "not usable" in text:
-            text = _unusable_message(provider, env, text)
+            text = _unusable_message(cli, env, text)
         raise NoProviderError(text, hint=exc.hint) from exc
     return _A2kayLLMAdapter(inner)
 

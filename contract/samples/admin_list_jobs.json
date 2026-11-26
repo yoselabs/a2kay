@@ -42,6 +42,15 @@
       "valid": true
     },
     {
+      "llm_provider": "codex-cli",
+      "name": "read-the-call",
+      "needs": [
+        "llm"
+      ],
+      "timeout_seconds": 900,
+      "valid": true
+    },
+    {
       "name": "write-call-minutes",
       "needs": [
         "llm"
