@@ -9,6 +9,7 @@ registry.yml ``llm:`` shape (all optional; default provider is claude-code-cli):
 
     llm:
       provider: claude-code-cli   # | anthropic-api
+      cli_dirs: [~/tools/bin]     # extra folders searched for the provider's CLI (``claude``)
       anthropic_api:
         api_key_env: ANTHROPIC_API_KEY
 """
@@ -17,7 +18,9 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+import shutil
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 from anyllm import AnyLLMError, build_adapter
 from anyllm.select import DEFAULT_PROVIDER
@@ -26,8 +29,6 @@ from ruamel.yaml import YAML
 from a2kay.core.typed_errors import LLMError, NoProviderError
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from anyllm import LLMProvider
 
 _yaml = YAML(typ="safe")
@@ -92,14 +93,55 @@ class _A2kayLLMAdapter:
         return self._inner.available()
 
 
+#: Folders a CLI installer uses and a launchd/systemd-started server's PATH omits (the 2026-11 write-call-minutes failure).
+_WELL_KNOWN_CLI_DIRS = ("~/.local/bin", "~/.claude/local", "/opt/homebrew/bin", "/usr/local/bin")
+_CLI_PROGRAM = "claude"
+
+
+def _cli_dirs(cfg: dict[str, Any]) -> list[str]:
+    configured = cfg.get("cli_dirs")
+    extra: list[str] = [str(d) for d in cast("list[object]", configured)] if isinstance(configured, list) else []
+    return [str(Path(d).expanduser()) for d in (*extra, *_WELL_KNOWN_CLI_DIRS)]
+
+
+def _env_with_cli(cfg: dict[str, Any]) -> dict[str, str]:
+    """A copy of the process environment whose PATH reaches ``claude`` when a2kay can find it.
+
+    A server started by launchd or from a cron-like parent inherits a bare PATH; the CLI's folder is
+    then appended, so a restart from any parent works. The process environment itself is untouched.
+    """
+    env = dict(os.environ)
+    path = env.get("PATH", "")
+    if shutil.which(_CLI_PROGRAM, path=path):
+        return env
+    for folder in _cli_dirs(cfg):
+        if shutil.which(_CLI_PROGRAM, path=folder):
+            env["PATH"] = f"{path}{os.pathsep}{folder}" if path else folder
+            break
+    return env
+
+
+def _unusable_message(provider: str, env: dict[str, str], original: str) -> str:
+    if provider != "claude-code-cli":
+        return original
+    return (
+        f"{original}: no `{_CLI_PROGRAM}` program on the server's PATH ({env.get('PATH', '')!r}) or in "
+        f"{', '.join(_cli_dirs({}))}. Put its folder on the server's PATH, or list it under `llm.cli_dirs` in registry.yml"
+    )
+
+
 def select_provider(registry_path: Path) -> LLMAdapter:
     """Return the configured adapter (a2kay registry policy). Raises NoProviderError if unusable."""
     cfg = _read_llm_config(registry_path)
     provider = str(cfg.get("provider") or DEFAULT_PROVIDER)
+    env = _env_with_cli(cfg)
     try:
-        inner = build_adapter(provider, cfg, env=os.environ)
+        inner = build_adapter(provider, cfg, env=env)
     except AnyLLMError as exc:
-        raise NoProviderError(str(exc), hint=exc.hint) from exc
+        text = str(exc)
+        if "not usable" in text:
+            text = _unusable_message(provider, env, text)
+        raise NoProviderError(text, hint=exc.hint) from exc
     return _A2kayLLMAdapter(inner)
 
 
