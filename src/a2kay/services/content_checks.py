@@ -34,13 +34,11 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from any_markdown import ATX_HEADING_RE, Markdown
 from lean_wire import is_empty
 
-from a2kay.core.action_items import parse_section
 from a2kay.core.call_attribution import Known
 from a2kay.core.call_attribution import name_keys as call_name_keys
 from a2kay.core.call_evidence import Turn, parse_turns, score
 from a2kay.core.link import Link
 from a2kay.core.lists import item_field_specs
-from a2kay.core.sections import section
 from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.core.vault_format import PREDATES_PROVENANCE
 from a2kay.services.excerpts import advice as excerpt_advice
@@ -334,7 +332,6 @@ def entity_findings(
                 out.extend(_label_finding(target, label, where, names, schemas.get(target.type)))
     out.extend(_extra_findings(entity, schema, item_list))
     out.extend(_standalone_findings(entity, schema))
-    out.extend(_action_item_findings(entity, schema))
     out.extend(_ambiguous_name_findings(entity, schema, names, held))
     out.extend(_unmatched_speaker_findings(entity, schema))
     out.extend(excerpt_advice(entity, schema, names))
@@ -485,30 +482,8 @@ def _stage_findings(entity: Entity, schema: EntityType, names: NameIndex | None)
     return []
 
 
-#: How many unreadable lines one finding names; the rest are counted.
+#: How many names one finding lists; the rest are counted.
 _NAMED_LINES = 5
-ACTION_ITEM_FORMAT = "- [ ] (owner) text"
-
-
-def _action_item_findings(entity: Entity, schema: EntityType) -> list[Finding]:
-    """``action_item_line``: the kind's action-items section holds a line the grammar cannot read, so the
-    item would be lost to every list of tasks (ADR 0075). The reason names each line and the format that works."""
-    if schema.action_items is None:
-        return []
-    text = section(entity.body, schema.action_items)
-    if text is None:
-        return []
-    unparsed = [line.strip() for line in parse_section(text).unparsed]
-    if not unparsed:
-        return []
-    shown = "; ".join(f"`{line}`" for line in unparsed[:_NAMED_LINES])
-    more = f" (and {len(unparsed) - _NAMED_LINES} more)" if len(unparsed) > _NAMED_LINES else ""
-    reason = (
-        f"body: the Action items section holds {len(unparsed)} line(s) outside the format: {shown}{more}. "
-        f"Write each item as `{ACTION_ITEM_FORMAT}` (`[x]` when done, an optional trailing `📅 YYYY-MM-DD`; "
-        "the owner is `me`, `others` or `others — Name`), or write `_(none)_` when there are none."
-    )
-    return [Finding("action_item_line", reason, field="body", facts={"lines": unparsed, "format": ACTION_ITEM_FORMAT})]
 
 
 def _ambiguous_name_findings(entity: Entity, schema: EntityType, names: NameIndex | None, held: Entity | None) -> list[Finding]:

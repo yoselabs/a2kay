@@ -137,8 +137,6 @@ CheckName = Literal[
     "novelty_unchecked",
     "composition_unknown_type",
     "pattern_cardinality_mismatch",
-    # A line in a kind's action-items section is outside the grammar (ADR 0075): refused at write, reported by the doctor.
-    "action_item_line",
     # A person named by a first name more than one person answers to, in a field that holds person names (ADR 0076): refused at write.
     "ambiguous_name",
     # A list of who-is-who items (a conversation's speakers) holds a label with no person matched to it (ADR 0076): advice.

@@ -184,9 +184,6 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "novelty_unchecked": "warn",  # the novelty check ran on title words only, the search index being cold
     "composition_unknown_type": "warn",  # a schema composes a kind that is not registered (ADR 0027 D-5)
     "pattern_cardinality_mismatch": "warn",  # a schema's file_pattern and cardinality disagree (ADR 0027 D-6)
-    # An action item line outside the grammar (ADR 0075): a task lost in a line nobody can read is the data loss this kind exists to
-    # prevent, so no write lands with one, old body or new. Block.
-    "action_item_line": "block",
     # A first name in a person-names field that several persons answer to (ADR 0076): the writer means one of them, and a
     # task or a quote filed under the wrong Quinn is the silent error this kind of record exists to prevent. Block.
     "ambiguous_name": "block",

@@ -23,27 +23,28 @@ from a2kay.bootstrap.jobs.write_call_minutes import (
 from a2kay.core.call_shortlist import Entry
 from a2kay.core.typed_errors import InvalidArgumentError
 
-_EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n"
+_EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n"
 
 
 @pytest.mark.parametrize(
     "text",
     [
         "Not minutes.",
-        _EMPTY.replace("## Action items\n_(none)_", "## Action items"),
         _EMPTY + "\n## Action items\n- [ ] (me) Send the tide report\n",
+        _EMPTY.replace("## Key facts", "## Action items\n_(none)_\n\n## Key facts"),
+        _EMPTY.replace("## Key facts\n_(none)_\n", ""),
         "```markdown\n" + _EMPTY + "```\n",
-        _EMPTY.replace("## Action items", "### Action items"),
+        _EMPTY.replace("## Key facts", "### Key facts"),
         _EMPTY.replace("A harbor call.", "See [[Missing harbor]]."),
         _EMPTY.replace("A harbor call.", "See [the plan](../missing.md)."),
     ],
 )
-def test_a_draft_must_have_four_explicit_sections_without_hidden_or_empty_candidates(text: str) -> None:
+def test_a_draft_must_have_exactly_three_sections_and_no_action_items_section(text: str) -> None:
     with pytest.raises(InvalidArgumentError):
         _draft(text)
 
 
-def test_no_candidates_is_explicit_and_keeps_a_valid_body() -> None:
+def test_a_three_section_draft_is_kept_as_written() -> None:
     assert _draft(_EMPTY) == _EMPTY
 
 
@@ -88,15 +89,11 @@ def test_a_single_transcript_is_sent_as_before() -> None:
     assert _sent(_prompt(ctx, held)) == ["only"]
 
 
-def test_the_prompt_keeps_a_due_date_last_and_never_inferred() -> None:
-    """A 2026-11-09 batch lost two calls' minutes to a note written after the date: the format check refuses it."""
-    assert "only when the call states" in _INSTRUCTIONS
-    assert "nothing after the date" in _INSTRUCTIONS
-
-
-def test_the_prompt_keeps_the_action_items_section_to_item_lines() -> None:
-    """A 2026-11-09 batch lost a call's minutes to an intro line the model copied under Action items."""
-    assert "nothing else in that section" in _INSTRUCTIONS
+def test_the_prompt_asks_for_no_action_items_section() -> None:
+    """Commitments live as tasks (a2kay-ptj9.20); the minutes carry no second copy and no item-line grammar."""
+    assert "Action items" not in _INSTRUCTIONS
+    assert "- [ ]" not in _INSTRUCTIONS
+    assert "Decisions & agreements" in _INSTRUCTIONS
 
 
 def test_a_long_call_within_the_bound_is_sent_whole() -> None:
