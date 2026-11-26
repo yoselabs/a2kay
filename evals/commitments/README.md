@@ -25,7 +25,7 @@ Loading refuses an excerpt that is not in its call.
 
 Conventions: a restated commitment is one task, firmness/due/due_approximate are the first statement's (the job's merge adds a call and a passage, nothing else); an approximate
 due is the end of the named period and scores by year-month; an unmatched speaker label gives no assignee and no owed_to;
-project is root unless one confirmed project or the words name it (root, None and "" are all unknown).
+project is root unless the call has one confirmed roster project (the item goes under it even when the model names none, a2kay-ptj9.4) or the words name it (root, None and "" are all unknown).
 
 ## Scoring (`score.py`)
 

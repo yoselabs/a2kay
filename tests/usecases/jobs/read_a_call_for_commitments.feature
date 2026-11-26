@@ -204,6 +204,24 @@ Feature: Read a call and file each commitment as a proposed task
       """
     Then the entity "task/1" field "ancestors.0.ref" is "project/acme-portal"
 
+  Scenario: A call with one confirmed project files an item under it when the model named no project (reverses null means root, a2kay-ptj9.4)
+    Given the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-02-02_10-00-00Z", "add": {"projects": ["project/acme-portal"]}}
+      """
+    And a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": [
+        {"title": "Review the pricing sheet", "quote": "I will review the pricing sheet.",
+         "assignee": "P39", "owed_to": [], "project": null, "firmness": "firm", "due_words": null}
+      ]}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the entity "task/1" field "ancestors.0.ref" is "project/acme-portal"
+
   Scenario: A quote the transcript does not hold files nothing and is reported
     Given a fake "codex" on the path that answers in turn:
       """
