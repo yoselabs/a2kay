@@ -437,7 +437,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`. `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes. Sets: `replace=[\"field\"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first; result members lists final sets. Membership-only changes need no version. `parent` moves it; ref and links stay. `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none. `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply. `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit, each with ref/version/arguments; beside-items defaults, each item's fields winning. `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task, retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and force. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.",
+  "description": "Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`. `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes. Sets: `replace=[\"field\"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first; Membership-only changes need no version. `parent` moves it. `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none. `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply. `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit, each with ref/version/arguments; beside-items defaults, each item's fields winning. `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task, retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and force. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -529,6 +529,9 @@
       "type": "object"
      },
      "type": "array"
+    },
+    "owner_said": {
+     "type": "string"
     },
     "parent": {
      "type": "string"
