@@ -132,3 +132,10 @@ Reversal: tasks and their fields are plain frontmatter; going back to lines mean
 
 - 2026-11-06: decided by the owner after an adversarial review of four designs (a2kay-ww3h). Step 1, the kind, shipped first.
 - 2026-11-06: the owner chose to refuse every bad line on write, old bodies included, over letting legacy lines through or listing them as work to do later ("writes should never succeed if there is a problem with the format"). The backfill is therefore urgent: until it runs, an update to a call with a plain-bullet section is refused with the fix.
+
+## Amendment 2026-11-26 (a2kay-ptj9.4): a single-project call files under its project
+
+Reverses "when the model says null the task files at the root" for a call with exactly one attributed project that is on
+the roster: the task goes under that project, from the call's own attribution, not a model guess. A call with none or
+two or more projects still files at the root. Owner can revert by restoring the `None` branch of `choose_parent`
+(`src/a2kay/core/call_commitments.py`) and the pinned cases in `tests/core/test_call_commitments.py`.

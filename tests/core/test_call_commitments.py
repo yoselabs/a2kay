@@ -94,7 +94,11 @@ def test_resolve_party(said: str | None, expected: tuple[str | None, str | None]
         (ACME.ref, "send the plan", (FABRIKAM.ref,), None),  # the model disagrees with the call
         (ACME.ref, "send the plan", (), None),
         ("project/zephyr-billing", "Zephyr Billing invoice", ("project/zephyr-billing",), None),  # off the roster
-        (None, "Acme Portal", (ACME.ref,), None),
+        (None, "Acme Portal", (ACME.ref,), ACME.ref),  # the model chose none, the call has one project (a2kay-ptj9.4)
+        (None, "send the plan", (ACME.ref,), ACME.ref),
+        (None, "send the plan", (ACME.ref, FABRIKAM.ref), None),  # two projects: root
+        (None, "send the plan", (), None),  # none: root
+        (None, "send the plan", ("project/zephyr-billing",), None),  # one project, off the roster: root
         (ACME.ref, "the Acmeville plan", (), None),  # whole words only
     ],
 )
