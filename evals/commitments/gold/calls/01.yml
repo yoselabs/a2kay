@@ -1,0 +1,13 @@
+id: call-01
+date: 2026-01-12
+title: Acme portal kickoff
+speakers: {Robin Vale: person/robin-vale, Ada Example: person/ada-example, Mina Quill: person/mina-quill}
+projects: [project/acme-portal]
+transcript: |
+  Robin Vale: Welcome to the Acme portal kickoff. First, access: who has the list of accounts?
+  Ada Example: I'll send the access list by Friday.
+  Robin Vale: Good. Mina, could you check whether the staging server can take the new build?
+  Mina Quill: Maybe. I'll try to look at it in February.
+  Robin Vale: Someone should write up the rollout risks for the portal.
+  Mina Quill: Right, moving on to the budget slide.
+  Ada Example: Budget is flat for the quarter, nothing new there.

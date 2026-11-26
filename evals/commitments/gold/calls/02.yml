@@ -1,0 +1,9 @@
+id: call-02
+date: 2026-01-14
+title: Fabrikam migration one to one
+speakers: {Robin Vale: person/robin-vale, Tobias Marsh: person/tobias-marsh}
+projects: [project/fabrikam-migration]
+transcript: |
+  Robin Vale: I'll draft the migration plan by Wednesday of next week.
+  Tobias Marsh: Great. I'll get you the schema export, probably around the end of the month.
+  Robin Vale: Fine, no rush on the export.

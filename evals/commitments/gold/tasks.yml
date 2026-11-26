@@ -1,0 +1,141 @@
+# Gold tasks. Convention for a commitment said in several calls: one task; firmness, due and due_approximate are the
+# LATEST statement's; an approximate due is the end of the named period and scores by year-month; an unmatched speaker
+# label gives no assignee and no owed_to; project is root unless one confirmed project or the words name it.
+- id: access-list
+  assignee: person/ada-example
+  owed_to: [person/robin-vale]
+  firmness: firm
+  due: 2026-01-16
+  project: project/acme-portal
+  calls: [call-01]
+  excerpts: ["I'll send the access list by Friday."]
+- id: staging-check
+  assignee: person/mina-quill
+  owed_to: [person/robin-vale]
+  firmness: hedged
+  due: 2026-02-28
+  due_approximate: true
+  project: project/acme-portal
+  calls: [call-01, call-04]
+  excerpts: ["I'll try to look at it in February.", "Still planning to check the staging server, probably in February."]
+- id: rollout-risks
+  assignee: person/mina-quill
+  owed_to: [person/robin-vale]
+  firmness: unaccepted
+  project: project/acme-portal
+  calls: [call-01]
+  excerpts: ["Someone should write up the rollout risks for the portal."]
+- id: migration-plan
+  assignee: person/robin-vale
+  owed_to: [person/tobias-marsh]
+  firmness: firm
+  due: 2026-01-21
+  project: project/fabrikam-migration
+  calls: [call-02]
+  excerpts: ["I'll draft the migration plan by Wednesday of next week."]
+- id: schema-export
+  assignee: person/tobias-marsh
+  owed_to: [person/robin-vale]
+  firmness: firm
+  due: 2026-02-03
+  project: project/fabrikam-migration
+  calls: [call-02, call-05, call-08]
+  excerpts: ["I'll get you the schema export, probably around the end of the month.", "I still think the end of the month for the schema export.", "I'll send the schema export tomorrow."]
+- id: runbook
+  firmness: firm
+  due: 2026-01-17
+  calls: [call-03]
+  excerpts: ["I will update the runbook tomorrow."]
+- id: invoice-template
+  assignee: person/lena-orchard
+  owed_to: [person/robin-vale]
+  firmness: hedged
+  due: 2026-01-25
+  due_approximate: true
+  calls: [call-03]
+  excerpts: ["I'll look at the invoice template sometime next week, no promises."]
+- id: signed-addendum
+  assignee: person/ada-example
+  owed_to: [person/robin-vale]
+  firmness: firm
+  due: 2026-01-23
+  project: project/acme-portal
+  calls: [call-04]
+  excerpts: ["I'll send the signed addendum on Friday."]
+- id: acme-invoice
+  assignee: person/robin-vale
+  owed_to: [org/acme]
+  firmness: firm
+  due: 2026-01-30
+  project: project/acme-portal
+  calls: [call-04, call-07]
+  excerpts: ["I'll send Acme the invoice by the 30th.", "The invoice goes out on Friday, as promised."]
+- id: cutover-checklist
+  assignee: person/robin-vale
+  owed_to: [person/tobias-marsh]
+  firmness: firm
+  due: 2026-01-27
+  project: project/fabrikam-migration
+  calls: [call-05]
+  excerpts: ["Sure, I'll do it by Tuesday."]
+- id: onboarding-checklist
+  assignee: person/lena-orchard
+  owed_to: [person/robin-vale]
+  firmness: firm
+  due: 2026-03-31
+  due_approximate: true
+  project: project/internal-ops
+  calls: [call-06]
+  excerpts: ["I'll fix the onboarding checklist by the end of the quarter."]
+- id: vendor-questionnaire
+  assignee: person/mina-quill
+  owed_to: [person/robin-vale]
+  firmness: hedged
+  project: project/internal-ops
+  calls: [call-06]
+  excerpts: ["Let me see if I have time."]
+- id: user-interviews
+  assignee: person/ada-example
+  owed_to: [person/robin-vale]
+  firmness: firm
+  due: 2026-02-13
+  due_approximate: true
+  project: project/acme-portal
+  calls: [call-07]
+  excerpts: ["I'll arrange the user interviews in the second week of February."]
+- id: dns-vendor
+  owed_to: [person/robin-vale]
+  firmness: unaccepted
+  project: project/acme-portal
+  calls: [call-07]
+  excerpts: ["Somebody needs to ping the DNS vendor about the certificate."]
+- id: cutover-window
+  assignee: person/robin-vale
+  owed_to: [person/tobias-marsh]
+  firmness: firm
+  due: 2026-02-20
+  due_approximate: true
+  project: project/fabrikam-migration
+  calls: [call-08]
+  excerpts: ["I'll book the cutover window for the week of the 16th."]
+- id: rotate-passwords
+  firmness: firm
+  due: 2026-02-06
+  calls: [call-09]
+  excerpts: ["I'll rotate the shared passwords on Friday."]
+- id: retro-notes
+  assignee: person/robin-vale
+  owed_to: [person/lena-orchard]
+  firmness: firm
+  due: 2026-02-04
+  calls: [call-09]
+  excerpts: ["Will do, today."]
+- id: legal-addendum
+  assignee: person/ada-example
+  owed_to: [person/robin-vale]
+  firmness: hedged
+  due: 2026-03-31
+  due_approximate: true
+  project: project/acme-portal
+  calls: [call-10]
+  excerpts: ["I'll get legal to look at the addendum if they have time, maybe by March."]

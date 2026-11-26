@@ -1,0 +1,8 @@
+id: call-08
+date: 2026-02-02
+title: Fabrikam cutover
+speakers: {Robin Vale: person/robin-vale, Tobias Marsh: person/tobias-marsh}
+projects: [project/fabrikam-migration]
+transcript: |
+  Tobias Marsh: I'll send the schema export tomorrow.
+  Robin Vale: I'll book the cutover window for the week of the 16th.

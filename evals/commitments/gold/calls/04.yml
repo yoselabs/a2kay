@@ -1,0 +1,10 @@
+id: call-04
+date: 2026-01-20
+title: Acme follow-up
+speakers: {Robin Vale: person/robin-vale, Ada Example: person/ada-example, Mina Quill: person/mina-quill}
+projects: [project/acme-portal]
+transcript: |
+  Robin Vale: Mina, is the staging check still on?
+  Mina Quill: Still planning to check the staging server, probably in February.
+  Ada Example: I'll send the signed addendum on Friday.
+  Robin Vale: I'll send Acme the invoice by the 30th.

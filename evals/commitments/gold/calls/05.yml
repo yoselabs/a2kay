@@ -1,0 +1,9 @@
+id: call-05
+date: 2026-01-22
+title: Fabrikam check-in
+speakers: {Robin Vale: person/robin-vale, Tobias Marsh: person/tobias-marsh}
+projects: [project/fabrikam-migration]
+transcript: |
+  Tobias Marsh: I still think the end of the month for the schema export.
+  Tobias Marsh: Could you review the cutover checklist?
+  Robin Vale: Sure, I'll do it by Tuesday.

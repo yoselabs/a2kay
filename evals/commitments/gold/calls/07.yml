@@ -1,0 +1,10 @@
+id: call-07
+date: 2026-01-28
+title: Acme status
+speakers: {Robin Vale: person/robin-vale, Ada Example: person/ada-example, Mina Quill: person/mina-quill}
+projects: [project/acme-portal]
+transcript: |
+  Robin Vale: The invoice goes out on Friday, as promised.
+  Ada Example: I'll arrange the user interviews in the second week of February.
+  Robin Vale: Somebody needs to ping the DNS vendor about the certificate.
+  Ada Example: Noted.

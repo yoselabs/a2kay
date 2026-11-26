@@ -1,0 +1,9 @@
+id: call-10
+date: 2026-02-09
+title: Acme legal and staging
+speakers: {Robin Vale: person/robin-vale, Ada Example: person/ada-example, Mina Quill: person/mina-quill}
+projects: [project/acme-portal]
+transcript: |
+  Mina Quill: I checked the staging server last week and it takes the build.
+  Ada Example: I'll get legal to look at the addendum if they have time, maybe by March.
+  Robin Vale: Thanks, that is useful.
