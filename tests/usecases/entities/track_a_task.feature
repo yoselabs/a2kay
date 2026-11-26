@@ -269,3 +269,100 @@ Feature: Track a task from open to done
       {"kinds": ["task"], "purpose": "write"}
       """
     Then the result field "kinds.0.when_to_use" contains "commitment"
+
+  # ADR 0075 (amended 2026-11-25): a job files `proposed` and never clears `trust: low`; only the owner moves a
+  # proposed task on. A relayed decision is the owner's words, sent as `owner_said`.
+  Scenario Outline: A job writes a task as proposed only, and never takes the low-trust mark off
+    Given the owner puts the file ".a2kay/jobs/file_task.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "file-task", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx, args):
+          return getattr(ctx, args["verb"])(**args["with"]).model_dump()
+      """
+    And a task "Send the tide report" with:
+      """
+      {"id": "1", "fields": {"status": "proposed", "trust": "low"}, "body": "One.\n"}
+      """
+    When the job "file-task" runs with:
+      """
+      {"verb": "<verb>", "with": <call>}
+      """
+    Then the call is refused with "trust_raise"
+    And the refusal field "message" contains "<why>"
+
+    Examples:
+      | verb   | call                                                                                                                | why                |
+      | create | {"type_": "task", "title": "Ring Robin Vale", "fields": {"status": "open"}, "body": "Ring."}                                          | proposed           |
+      | update | {"ref": "task/1", "version": "x", "force": true, "fields": {"status": "open"}}                                                      | proposed           |
+      | update | {"ref": "task/1", "version": "x", "force": true, "fields": {"trust": null}}                                                         | low-trust          |
+
+  Scenario: A job files a task as proposed without saying so
+    Given the owner puts the file ".a2kay/jobs/file_task.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "file-task", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx, args):
+          return getattr(ctx, args["verb"])(**args["with"]).model_dump()
+      """
+    When the job "file-task" runs with:
+      """
+      {"verb": "create", "with": {"type_": "task", "title": "Ring Robin Vale", "fields": {"trust": "low"}, "body": "Ring.\n"}}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"fields": {"status": "proposed", "trust": "low"}}
+      """
+
+  Scenario: An agent cannot start a proposed low-trust task, and the refusal points at the owner's decision
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "fields": {"status": "proposed", "trust": "low"}, "body": "One.\n"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "task/1", "version": "x", "force": true, "fields": {"status": "doing"}}
+      """
+    Then the call is refused with "trust_raise"
+    And the refusal field "message" contains "owner"
+    And the refusal field "hint" contains "owner_said"
+    When the agent calls "find" with:
+      """
+      {"type": "task", "where": {"status": "@live"}, "rows": "compact"}
+      """
+    Then the results are "task/1"
+
+  Scenario: An agent keeps its hands off the other fields' status too: resending proposed changes nothing
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "fields": {"status": "proposed", "trust": "low"}, "body": "One.\n"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "task/1", "version": "x", "force": true, "fields": {"status": "proposed", "waiting_on": "the tide table"}}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"fields": {"status": "proposed", "waiting_on": "the tide table"}}
+      """
+
+  Scenario: The owner's decision, relayed from chat, moves a proposed task
+    Given a task "Send the tide report" with:
+      """
+      {"id": "1", "fields": {"status": "proposed", "trust": "low"}, "body": "One.\n"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "task/1", "version": "x", "force": true, "fields": {"status": "doing"}, "owner_said": "yes, start on the tide report"}
+      """
+    Then the entity "task/1" matches:
+      """
+      {"fields": {"status": "doing", "trust": "low"}}
+      """
+
+  Scenario: The kind's guidance says what an agent may do with a proposed low-trust task
+    When the agent calls "intro" with:
+      """
+      {"kinds": ["task"], "purpose": "write"}
+      """
+    Then the result field "kinds.0.guidance" contains "inside the project"

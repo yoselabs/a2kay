@@ -73,7 +73,7 @@ from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, read_batch
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args, replace_sets, split_title
-from a2kay.services import addressing
+from a2kay.services import addressing, task_trust
 from a2kay.services.action_review import review_action
 from a2kay.services.action_source import section_line_keys
 from a2kay.services.audit_middleware import audited
@@ -409,7 +409,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         # Once, here: the dedupe fingerprint, the mention check and the store all see the text that will be stored.
         body = plain_quotes(body) if body is not None else None
         visibility = base_visibility(current_call())
-        sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
+        sent = task_trust.filed_by_job(
+            current_call(), type_, create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC)), args.fields
+        )
         if type_ == transcripts.KIND:
             sent = require_time(sent, supplied_id=args.supplied_id)
         # A parent that an earlier item of this validated batch would create does not exist yet: nothing to check it against.
@@ -722,6 +724,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
         transcript: str | None = None,
+        owner_said: str | None = None,
         validate_only: bool = False,
     ) -> WriteResult: ...
     @overload
@@ -741,6 +744,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach: Attach | str | None = None,
         body_file: BodyFile | str | None = None,
         transcript: str | None = None,
+        owner_said: str | None = None,
         validate_only: bool = False,
     ) -> ChangeBatchResult: ...
     @verb.write(hints=verb.CHANGES)
@@ -764,12 +768,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         transcript: str | None = None,
         items: list[dict[str, Any]] | None = None,
         review: ActionReview | None = None,
+        owner_said: str | None = None,
         validate_only: bool = False,
     ) -> WriteResult | ChangeBatchResult:
         """Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`.
         `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes.
         Sets: `replace=["field"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first;
-        result members lists final sets. Membership-only changes need no version. `parent` moves it; ref and links stay.
+        Membership-only changes need no version. `parent` moves it.
         `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none.
         `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply.
         `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit,
@@ -796,7 +801,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         if items is not None:
             sent = {"ref": ref, "version": version, "title": title, "parent": parent, "fields": fields, "add": add, "remove": remove}
             sent |= {"replace": replace, "body": body, "edits": edits, "attach": attach, "body_file": body_file, "transcript": transcript}
-            return await self._change_each(items, sent | {"force": force or None}, "update", validate_only=validate_only)
+            return await self._change_each(
+                items, sent | {"force": force or None, "owner_said": owner_said}, "update", validate_only=validate_only
+            )
         return await self._update_one(
             ref=_one_ref(ref, "update"),
             version=version,
@@ -813,6 +820,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             body_file=body_file,
             transcript=transcript,
             validate_only=validate_only,
+            owner_said=owner_said,
         )
 
     async def _update_one(
@@ -833,6 +841,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         body_file: BodyFile | str | None,
         transcript: str | None,
         validate_only: bool,
+        owner_said: str | None = None,
     ) -> WriteResult:
         """``update`` of one entity."""
         text = transcripts.text_of(transcript, argument="transcript")
@@ -866,6 +875,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, plan.sent, new_parent)
+            task_trust.refuse_undecided_move(call, address.anchor, current.fields, plan.changed, owner_said)
             above = self._list_above(address.type, new_parent or current.parent)
             resolution = self._admit(
                 address.type,
