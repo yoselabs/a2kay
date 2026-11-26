@@ -61,7 +61,6 @@ from a2kay.services.files.walk import iter_stored, read_entity
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_inline_index import (
     InlineItem,
-    action_item_rows,
     emit_link,
     index_item_edges,
     inline_fields,
@@ -358,9 +357,6 @@ def index_vault(
                 with store.transaction():
                     store.delete_derived_from(uri)
                     items = inline_items(uri, schema, fields)
-                    items += action_item_rows(
-                        uri, schema, fields, entity.body, domain_time(fields, schema, server_owned_frontmatter(entity).get("created"))
-                    )
                     for item in items:
                         store.upsert_node(
                             Node(

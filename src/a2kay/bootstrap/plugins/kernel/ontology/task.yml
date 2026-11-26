@@ -23,9 +23,10 @@ time: due
 summary: [due, due_approximate, urgency, firmness]
 body: expected
 parents: [project, research]
-# Hints for the owner UI (ADR 0082): a board of tasks groups by status.
+# Hints for the owner UI (ADR 0082): a board of tasks groups by status; a live task, the proposed ones first of all, waits for the owner, so the kind is a queue.
 ui:
   options: {board: status}
+  queue: {status: status, waiting: live, owner: owed_by, due: due}
 fields:
   - name: title
     type: string
@@ -68,11 +69,11 @@ fields:
   - name: sources
     type: set[link[conversation]]
     required: false
-    hint: "Retired: read-only, write derived_from."
+    retired: "write derived_from instead"
   - name: source_action
     type: object
     required: false
-    hint: "Review-only immutable origin."
+    retired: "write derived_from and an excerpt instead"
     fields:
       - {name: conversation, type: "link[conversation]", required: true}
       - {name: line_key, type: string, required: true}

@@ -82,9 +82,9 @@ function command(card) {
   return [
     "Review this item with me, and file it only after I decide.",
     `Where it came from: ${card.origin?.title || card.origin?.ref || "unknown"} (${card.origin?.ref || card.ref})`,
-    `Item: "${card.title}", ${card.facts.map((f) => f.text).join(", ")}`,
+    `Item: "${card.title}" (${card.itemRef}), ${card.facts.map((f) => f.text).join(", ")}`,
     ...Object.entries(card.fields).map(([name, value]) => `${name}: ${value}`),
-    "Read the origin for its version, then call update(ref, version, review={line_key, decision}) with my decision: confirmed, waiting, done, not_mine or dismissed.",
+    `Read it for its version, then call update(ref, version, fields={${card.status}: <my decision>}) with the status I choose.`,
   ].join("\n");
 }
 
@@ -115,7 +115,7 @@ export function queue(sources, titles, now) {
       const made = row(item, now, { ref: null });
       const origin = item.derived_from ? { ref: item.derived_from, title: titles[item.derived_from] || item.derived_from } : null;
       const fields = Object.fromEntries(Object.entries(item.fields || {}).filter(([, v]) => v !== null && v !== ""));
-      const card = { ...made, kind: def.name, empty: hint.empty, origin, fields, owner: item.fields?.[/** @type {string} */ (hint.owner)], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
+      const card = { ...made, kind: def.name, empty: hint.empty, status: hint.status, itemRef: item.ref, origin, fields, owner: item.fields?.[/** @type {string} */ (hint.owner)], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
       cards.push({ ...card, copy: command(card) });
     }
   }

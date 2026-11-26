@@ -60,6 +60,8 @@ _field_item: dict[str, Any] = {
         "standalone": {"type": "boolean"},
         # The strings are person names: a first name that several persons answer to is refused (ADR 0076).
         "person_names": {"type": "boolean"},
+        # The field is retired: read as before, refused on write; the text says what to write instead (ADR 0075).
+        "retired": {"type": "string", "minLength": 1},
         # What the owner UI may be told about the field (ADR 0082): a unit the type cannot say.
         "ui": {"type": "object", "additionalProperties": False, "properties": {"format": {"enum": ["duration"]}}},
         # Nested sub-fields for object / list[object] types; each item is itself a

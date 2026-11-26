@@ -15,19 +15,19 @@ const berth = "conversation/2026-10-20_09-00-00Z";
 const crane = "conversation/2026-11-09_15-00-00Z";
 const TITLES = { [harbor]: "Harbor weekly", [berth]: "Berth review", [crane]: "Crane call" };
 const item = (n, title, call, when, status, owner, due) => ({
-  ref: `action_item/${n}`,
+  ref: `task/${n}`,
   title,
   when,
   derived_from: call,
-  fields: { status, owed_by: owner, line_key: `key${n}`, ...(due ? { due } : {}) },
+  fields: { status, owed_by: owner, ...(due ? { due } : {}) },
 });
 
-/** What `find` answers the action-item queue: the waiting (open) ones, oldest first; the done one is filtered out by the verb. */
+/** What `find` answers the task queue: the proposed ones, oldest first; the decided ones are filtered out by the verb. */
 const OPEN = [
-  item(1, "Send the tide report", harbor, "2026-10-06T10:00:00Z", "open", "me", "2026-10-10"),
-  item(2, "Chase the buoys", harbor, "2026-10-06T10:00:00Z", "open", "others"),
-  item(4, "Review the berth plan", berth, "2026-10-20T09:00:00Z", "open", "me"),
-  item(5, "Confirm the crane slot", crane, "2026-11-09T15:00:00Z", "open", "me", "2026-11-20"),
+  item(1, "Send the tide report", harbor, "2026-10-06T10:00:00Z", "proposed", "me", "2026-10-10"),
+  item(2, "Chase the buoys", harbor, "2026-10-06T10:00:00Z", "proposed", "others"),
+  item(4, "Review the berth plan", berth, "2026-10-20T09:00:00Z", "proposed", "me"),
+  item(5, "Confirm the crane slot", crane, "2026-11-09T15:00:00Z", "proposed", "me", "2026-11-20"),
 ];
 
 function queueOf(answers) {
@@ -35,7 +35,7 @@ function queueOf(answers) {
   const sources = asked.map((q) => ({ def: kinds.get(q.kind), page: answers[q.kind] ?? { items: [], total: 0 } }));
   return m.queue(sources, TITLES, NOW);
 }
-const queue = () => queueOf({ action_item: { items: OPEN, total: OPEN.length } });
+const queue = () => queueOf({ task: { items: OPEN, total: OPEN.length } });
 const cards = (q) => Object.fromEntries(q.lanes.flatMap((l) => l.cards).map((c) => [c.title, c]));
 
 const lanes = (q) =>
@@ -77,15 +77,13 @@ test("a card carries the text an agent needs to review it", () => {
   expect(text).toContain("Send the tide report");
   expect(text).toContain("Harbor weekly");
   expect(text).toContain("conversation/2026-10-06_10-00-00Z");
-  expect(text).toContain("line_key:");
-  expect(text).toContain("confirmed");
-  expect(text).toContain("dismissed");
-  expect(text).toContain("update");
-  expect(text).toContain("review={line_key, decision}"); // the MCP verb an agent has; there is no MCP "review" verb
+  expect(text).toContain("task/1");
+  expect(text).toContain("update(ref, version, fields={status: <my decision>})"); // the one verb an agent has to change a task
 });
 
-test("a card links to its call", () => {
-  expect(cards(queue())["Review the berth plan"].to).toBe(berth);
+test("a card links to its task, and names its call", () => {
+  expect(cards(queue())["Review the berth plan"].to).toBe("task/4");
+  expect(cards(queue())["Review the berth plan"].origin.ref).toBe(berth);
 });
 
 test("a kind given a queue hint gets a question with no change to the UI", () => {

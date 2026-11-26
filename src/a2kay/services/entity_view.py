@@ -34,7 +34,7 @@ from a2kay.services.link_resolution import mask_withheld_links, read_view
 from a2kay.wire.models import AttachmentInfo, BodySize, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
@@ -77,6 +77,7 @@ def entity_view(
     installed: Collection[str] | None = None,
     outline: bool = False,
     visibility: Visibility,
+    line_keys: Callable[[str], frozenset[str]] | None = None,
 ) -> EntityRead:
     """``entity`` as ``read`` returns it; ``section`` picks one part of a long body, ``outline``
     describes the body instead of sending it (:func:`_outline_view`).
@@ -130,7 +131,7 @@ def entity_view(
         id=entity.id,
         handle=schema.handle_label(entity.fields.get("handle")) if schema is not None else None,
         title=entity.title,
-        source_line_gone=source_line_gone(entity, graph, visibility),
+        source_line_gone=source_line_gone(entity, graph, visibility, line_keys),
         sensitivity=level_of(level),
         withheld_fields=hidden or None,
         omitted_fields=omitted or None,

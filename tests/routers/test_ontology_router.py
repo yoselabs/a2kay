@@ -330,6 +330,9 @@ def test_the_ui_model_is_a_read_on_the_api_and_never_on_mcp(tmp_path: Path) -> N
 def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:
     kinds = _ui(tmp_path)
     assert kinds["action_item"]["ui"]["queue"] == {"status": "status", "waiting": "live", "owner": "owed_by", "due": "due"}
+    assert kinds["task"]["ui"]["queue"] == {"status": "status", "waiting": "live", "owner": "owed_by", "due": "due"}, (
+        "a live task, the proposed ones among them, waits for the owner"
+    )
     assert kinds["conversation"]["ui"]["together"] == [["started_at", "ended_at", "duration_sec"]]
     duration = next(f for f in kinds["conversation"]["fields"] if f["name"] == "duration_sec")
     assert duration["format"] == "duration"

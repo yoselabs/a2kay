@@ -195,7 +195,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 ## Given or When: changes to the world, before or during the scenario
 
 | phrase | status | does |
-| `the next action review fails at "{stage}"` | implemented | injects one failure at `task index` or `review decision`, after the task file was written; both stages exercise retry recovery |
+| `the next action review fails at "{stage}"` | implemented | injects one failure at `task index`, after the task file was written; the retry recovers the task |
 | `two reviewers submit this action decision concurrently:` + JSON | implemented | sends the same version and review through two MCP sessions; a version conflict rereads and retries, retaining both returned task refs; exercised for confirmed and waiting |
 |---|---|---|
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |

@@ -437,7 +437,7 @@ def kind_structure(
         fields=[
             field_definition(f, required_when=required_when(schema, f.name))
             for f in schema.fields
-            if not f.aspects and not f.derived and f.name not in ESCAPE_FIELDS
+            if not f.aspects and f.name not in ESCAPE_FIELDS
         ],
         parents=parents or None,
         children=children or None,

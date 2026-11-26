@@ -43,11 +43,6 @@ Feature: Turn pending call transcripts into reviewable minutes
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is not set
     When the agent calls "find" with:
       """
-      {"type": "action_item", "where": {"status": "@live"}}
-      """
-    Then the result field "items" has 1 item
-    When the agent calls "find" with:
-      """
       {"type": "task"}
       """
     Then the result field "total" is "0"

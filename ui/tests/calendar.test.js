@@ -11,7 +11,7 @@ const kinds = kindsOf(sample("ontology_ui"));
 
 const call = (id, title, started) => ({ ref: `conversation/${id}`, title, when: started, fields: { started_at: started } });
 const action = (n, title, status, owner, started, due) => ({
-  ref: `action_item/${n}`,
+  ref: `task/${n}`,
   title,
   when: started,
   derived_from: "conversation/2026-10-06_10-00-00Z",
@@ -24,11 +24,11 @@ const ANSWERS = {
     call("2026-10-20_09-00-00Z", "Berth review", "2026-10-20T09:00:00Z"),
     call("2026-09-30_09-00-00Z", "Quarter close", "2026-09-30T09:00:00Z"),
   ],
-  action_item: [
+  task: [
     action(1, "Send the tide report", "open", "me", "2026-10-06T10:00:00Z", "2026-10-10"),
-    action(2, "Book the pilot boat", "done", "others", "2026-10-06T10:00:00Z"),
+    action(2, "Book the pilot boat", "done", "others", "2026-10-06T10:00:00Z", "2026-10-06"),
+    { ref: "task/43", title: "Chart the buoys", when: "2026-10-20T00:00:00Z", fields: { status: "open", due: "2026-10-20" } },
   ],
-  task: [{ ref: "task/43", title: "Chart the buoys", when: "2026-10-20T00:00:00Z", fields: { status: "open", due: "2026-10-20" } }],
 };
 // The fixture writes its entities on one day: they are that day's changes.
 const CHANGES = [
@@ -55,17 +55,18 @@ test("a month is whole weeks, Monday first", () => {
 
 test("a day counts what happened on it by kind", () => {
   const c = cells(month("2026-10"));
-  expect(c["2026-10-06"].kinds).toEqual([{ kind: "action_item", count: 2 }, { kind: "conversation", count: 1 }]);
+  expect(c["2026-10-06"].kinds).toEqual([{ kind: "conversation", count: 1 }, { kind: "task", count: 1 }]);
+  expect(c["2026-10-10"].kinds).toEqual([{ kind: "task", count: 1 }]);
   expect(c["2026-10-20"].kinds).toEqual([{ kind: "conversation", count: 1 }, { kind: "task", count: 1 }]);
   expect(c["2026-10-07"].kinds).toEqual([]);
 });
 
-test("a day lists its calls, the action items they produced and what changed", () => {
+test("a day lists its calls, the tasks they produced and what changed", () => {
   const day = month("2026-10").days["2026-10-06"];
   const rows = Object.fromEntries(day.groups.map((g) => [g.kind, g.rows.map((r) => [r.title, r.chip]).sort()]));
   expect(rows).toEqual({
     conversation: [["Harbor weekly", ""]],
-    action_item: [["Book the pilot boat", "done"], ["Send the tide report", "open"]],
+    task: [["Book the pilot boat", "done"]],
   });
 });
 

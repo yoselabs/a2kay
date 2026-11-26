@@ -69,7 +69,7 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
         fields=[
             field_definition(f, required_when=required_when(schema, f.name))
             for f in schema.fields
-            if not f.aspects and not f.derived and f.name not in ESCAPE_FIELDS
+            if not f.aspects and f.name not in ESCAPE_FIELDS
         ],
         time=list(schema.time_fields),
         summary=list(schema.summary),
@@ -113,7 +113,7 @@ def _ui_field(spec: FieldSpec) -> UiField:
 
 def _ui_fields(schema: EntityType | InlineKind) -> list[FieldSpec]:
     """The fields a page shows: the same set ``describe`` lists (no aspect, derived or escape field)."""
-    return [f for f in schema.fields if not f.aspects and not f.derived and f.name not in ESCAPE_FIELDS]
+    return [f for f in schema.fields if not f.aspects and f.name not in ESCAPE_FIELDS]
 
 
 def _ui_model(schemas: Iterable[EntityType], inline: Iterable[InlineKind] = ()) -> UiModel:

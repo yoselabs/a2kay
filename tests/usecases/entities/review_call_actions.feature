@@ -66,7 +66,7 @@ Feature: Review a call's action items into commitments
       """
     Then the result field "total" is "0"
 
-  Scenario Outline: A decision without a task survives unrelated edits and restart
+  Scenario Outline: A decision that keeps nothing files its task closed, and it survives unrelated edits and restart
     When the agent calls "update" with:
       """
       {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "<decision>"}}
@@ -77,26 +77,22 @@ Feature: Review a call's action items into commitments
       """
     And the server stops
     And the server starts
-    Then the entity "conversation/2026-10-06_10-00-00Z" matches:
+    Then the entity "task/1" matches:
       """
-      {"fields": {"actions_reviewed": {"4c6ba9044bef": "<decision>"}}}
+      {"fields": {"status": "<status>", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}]}}
       """
+    And the entity "task/1" field "fields.source_action" is not set
     When the agent calls "find" with:
       """
-      {"type": "action_item", "where": {"conversation": "conversation/2026-10-06_10-00-00Z", "status": "@live"}}
-      """
-    Then the result field "total" is "0"
-    When the agent calls "find" with:
-      """
-      {"type": "task"}
+      {"type": "task", "where": {"status": "@live"}}
       """
     Then the result field "total" is "0"
 
     Examples:
-      | decision  |
-      | dismissed |
-      | not_mine  |
-      | done      |
+      | decision  | status  |
+      | dismissed | dropped |
+      | not_mine  | dropped |
+      | done      | done    |
 
   Scenario: Removing the source line preserves the task and marks the source as gone
     When the agent calls "update" with:
@@ -112,7 +108,7 @@ Feature: Review a call's action items into commitments
       {"source_line_gone": true, "fields": {"status": "open", "excerpts": [{"quote": "- [ ] (me) Send the tide report"}]}}
       """
 
-  Scenario Outline: Review-only fields cannot be forged through ordinary writes
+  Scenario Outline: Retired review fields are refused on write
     When the agent calls "<tool>" with:
       """
       <args>
@@ -148,8 +144,7 @@ Feature: Review a call's action items into commitments
 
     Examples:
       | stage           |
-      | task index      |
-      | review decision |
+      | task index |
 
   Scenario: Waiting creates a sourced task without completing it
     When the agent calls "update" with:
@@ -224,9 +219,9 @@ Feature: Review a call's action items into commitments
       """
     When the agent calls "find" with:
       """
-      {"type": "action_item", "where": {"status": "@live"}}
+      {"type": "task"}
       """
-    Then the result field "total" is "0"
+    Then the result field "items" has 1 item
 
     Examples:
       | line                                                       |
