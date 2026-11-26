@@ -24,7 +24,6 @@ import json
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, cast
-from zoneinfo import ZoneInfo
 
 from a2kay.core.call_commitments import (
     CallPack,
@@ -43,6 +42,7 @@ from a2kay.core.call_commitments import (
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, NotFoundError, VersionConflictError
 from a2kay.services.jobs.call_candidates import paged
+from a2kay.services.jobs.call_pack import closed_roster, read_pack
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
 if TYPE_CHECKING:
@@ -87,7 +87,7 @@ Say "same" only when you are sure; "different" when none of them is it; "unsure"
 """
 
 
-# --- the call's surroundings: a stand-in for the extraction context builder (a2kay-ptj9.15) until it is on main ----------
+# --- links as a read or a row gives them ----------------------------------------------------------------------------
 
 
 def _ref(value: Any) -> str:
@@ -101,48 +101,23 @@ def _refs(value: Any) -> tuple[str, ...]:
     return (_ref(value),) if isinstance(value, (str, dict)) else tuple(_ref(v) for v in value)
 
 
-def _names(raw: Any) -> tuple[str, ...]:
-    return (raw,) if isinstance(raw, str) else tuple(str(a) for a in raw or ())
+def _surroundings(ctx: JobCtx, held: EntityRead) -> CallPack:
+    """The call's surroundings as the rules read them, from the context pack builder (a2kay-ptj9.15).
 
-
-def _call_date(held: EntityRead) -> date:
-    started = parse_timestamp(held.fields.get("started_at"))
-    if started is None:
+    The builder's roster is only the projects the call is attributed to: those are the call's confirmed projects. The
+    closed list a project is chosen from is every roster project (``closed_roster``). Names come from the people the
+    call links and its resolved speakers; a plain-name participant nobody linked can only stay words, never a link."""
+    built = read_pack(ctx, held.ref)
+    if built.date is None:
         msg = f"{held.ref} has no start time to date its relative words from"
         raise InvalidArgumentError(msg)
-    tz = held.fields.get("tz")
-    try:
-        return started.astimezone(ZoneInfo(str(tz))).date() if tz else started.date()
-    except (KeyError, ValueError):
-        return started.date()
-
-
-def _pack(ctx: JobCtx, held: EntityRead) -> CallPack:
-    roster: list[PackProject] = []
-    standing: dict[str, list[str]] = {}  # person ref -> roster projects they are a stakeholder of
-    for row in paged(ctx, type_="project", fields=["aliases", "tags"]):
-        fields = row.fields or {}
-        if "roster" not in _names(fields.get("tags")):
-            continue
-        roster.append(PackProject(row.ref, row.title or row.ref, _names(fields.get("aliases"))))
-        for stakeholder in ctx.read(ref=row.ref).fields.get("stakeholders") or ():  # a row cannot carry the list
-            standing.setdefault(_ref(stakeholder.get("person") if isinstance(stakeholder, dict) else stakeholder), []).append(row.ref)
-    speakers = tuple(
-        PackSpeaker(str(s["label"]), _ref(s["person"]) if s.get("person") else None)
-        for s in cast("list[dict[str, Any]]", held.fields.get("speakers") or [])
+    return CallPack(
+        date.fromisoformat(built.date),
+        tuple(PackProject(p.ref, p.title, p.aliases) for p in closed_roster(ctx)),
+        tuple(PackPerson(p.ref, p.name, (), p.projects) for p in built.people),
+        tuple(PackSpeaker(s.label, s.person) for s in built.speakers),
+        tuple(p.ref for p in built.roster),
     )
-    wanted = (
-        {s.person for s in speakers if s.person}
-        | {_ref(r) for f in ("people", "mentions") for r in held.fields.get(f) or []}
-        | set(standing)
-    )
-    people = tuple(
-        PackPerson(row.ref, row.title or row.ref, _names((row.fields or {}).get("aliases")), tuple(standing.get(row.ref, ())))
-        for row in paged(ctx, type_="person", fields=["aliases"])
-        if row.ref in wanted
-    )
-    confirmed = tuple(_ref(p) for p in held.fields.get("projects") or [])
-    return CallPack(_call_date(held), tuple(roster), people, speakers, confirmed)
 
 
 # --- the model ----------------------------------------------------------------------------------
@@ -403,7 +378,7 @@ def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]
 
 def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: list[dict[str, str]]) -> None:
     held = ctx.read(ref=ref)
-    around = _pack(ctx, held)
+    around = _surroundings(ctx, held)
     transcript = _transcript(ctx, held)
     items = _commitments(ctx.llm.complete(_extract_prompt(held, around, transcript)))
     for item in items:
