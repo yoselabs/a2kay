@@ -544,12 +544,6 @@
           "type": "string"
         },
         {
-          "many": false,
-          "name": "actions_reviewed",
-          "required": false,
-          "type": "object"
-        },
-        {
           "many": true,
           "name": "aliases",
           "required": false,
@@ -637,10 +631,6 @@
         {
           "field": "sources",
           "kind": "task"
-        },
-        {
-          "field": "conversation",
-          "kind": "action_item"
         }
       ],
       "name": "conversation",
@@ -656,7 +646,6 @@
       ],
       "ui": {
         "hide": [
-          "actions_reviewed",
           "trust",
           "split_decision",
           "attributions"
@@ -2612,10 +2601,6 @@
         {
           "field": "projects",
           "kind": "research"
-        },
-        {
-          "field": "projects",
-          "kind": "action_item"
         }
       ],
       "name": "project",
@@ -3510,12 +3495,6 @@
           "type": "link"
         },
         {
-          "many": false,
-          "name": "source_action",
-          "required": false,
-          "type": "object"
-        },
-        {
           "many": true,
           "name": "excerpts",
           "required": false,
@@ -3598,105 +3577,6 @@
         "options": {
           "board": "status"
         },
-        "queue": {
-          "due": "due",
-          "owner": "owed_by",
-          "status": "status",
-          "waiting": "live"
-        }
-      }
-    },
-    {
-      "fields": [
-        {
-          "many": false,
-          "name": "text",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "classes": {
-            "done": [
-              "done"
-            ],
-            "live": [
-              "open"
-            ]
-          },
-          "enum": [
-            "open",
-            "done",
-            "reviewed"
-          ],
-          "many": false,
-          "name": "status",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "many": false,
-          "name": "owed_by",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "many": false,
-          "name": "due",
-          "required": false,
-          "type": "datetime"
-        },
-        {
-          "many": false,
-          "name": "line_key",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "link_to": [
-            "conversation"
-          ],
-          "many": false,
-          "name": "conversation",
-          "required": true,
-          "type": "link"
-        },
-        {
-          "many": false,
-          "name": "started_at",
-          "required": false,
-          "type": "datetime"
-        },
-        {
-          "link_to": [
-            "project"
-          ],
-          "many": true,
-          "name": "projects",
-          "required": false,
-          "type": "link"
-        },
-        {
-          "enum": [
-            "low"
-          ],
-          "many": false,
-          "name": "trust",
-          "required": false,
-          "type": "string"
-        }
-      ],
-      "name": "action_item",
-      "shape": "leaf",
-      "storage": "inline",
-      "time": [
-        "started_at"
-      ],
-      "ui": {
-        "hide": [
-          "line_key",
-          "trust",
-          "started_at"
-        ],
         "queue": {
           "due": "due",
           "owner": "owed_by",

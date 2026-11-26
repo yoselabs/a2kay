@@ -59,6 +59,8 @@ def main() -> None:
             if kept not in digests:
                 digests.insert(0, kept)
         table[name] = digests
+    for name, kept in TABLE.items():  # a kind file removed from the tree keeps its digests: a vault copy is still a shipped version
+        table.setdefault(name, kept)
     out = ROOT / "src" / "a2kay_migrations" / "shipped_kinds.json"
     out.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {out.relative_to(ROOT)}: {sum(map(len, table.values()))} versions of {len(table)} kind files")

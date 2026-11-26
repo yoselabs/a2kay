@@ -87,4 +87,4 @@ Feature: See what is pending from the calls
       """
       {"type": "action_item"}
       """
-    Then the result field "items" has 0 items
+    Then the call is refused with "unknown_type"

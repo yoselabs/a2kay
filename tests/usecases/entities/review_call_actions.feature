@@ -108,12 +108,12 @@ Feature: Review a call's action items into commitments
       {"source_line_gone": true, "fields": {"status": "open", "excerpts": [{"quote": "- [ ] (me) Send the tide report"}]}}
       """
 
-  Scenario Outline: Retired review fields are refused on write
+  Scenario Outline: A field of the retired review is refused on write
     When the agent calls "<tool>" with:
       """
       <args>
       """
-    Then the call is refused with "invalid_argument"
+    Then the call is refused with "validation_failed"
 
     Examples:
       | tool   | args                                                                                                                           |

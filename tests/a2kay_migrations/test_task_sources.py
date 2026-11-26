@@ -98,7 +98,7 @@ def test_migrate_takes_a_format_13_vault_to_the_current_one_and_is_idempotent(tm
     said: list[str] = []
     assert migrate_vault(layout, said.append) == []
     assert read_format(layout.vault_root) == VAULT_FORMAT
-    assert recorded + 1 == VAULT_FORMAT
+    assert recorded < VAULT_FORMAT
     assert f"derived_from:\n  - {_LINK}\n" in _read(layout, _TASK)
     assert "sources" not in _read(layout, _TASK).split("---")[1]
     assert (layout.vault_root / _CALL).is_file()

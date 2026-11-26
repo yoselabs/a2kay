@@ -67,14 +67,6 @@ fields:
     type: set[link[conversation]]
     required: false
     retired: "write derived_from instead"
-  - name: source_action
-    type: object
-    required: false
-    retired: "write derived_from and an excerpt instead"
-    fields:
-      - {name: conversation, type: "link[conversation]", required: true}
-      - {name: line_key, type: string, required: true}
-      - {name: quote, type: string, required: true}
   # What was said, where, once per saying (ADR 0075): the record is one of `derived_from`.
   - name: excerpts
     type: list[excerpt]

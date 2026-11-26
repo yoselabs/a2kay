@@ -31,6 +31,8 @@ Format 13 brings every vault kind file that is any version a2kay shipped up to t
 that lacks a declaration (ADR 0088, ``a2kay_migrations/shipped_kinds.py``).
 Format 14 moves each task's ``sources`` into ``derived_from`` and empties ``sources``
 (ADR 0075 amendment, ``a2kay_migrations/task_sources.py``).
+Format 15 retires ``action_item``, ``conversation.actions_reviewed`` and ``task.source_action``: the notes and the kind file go,
+the lines are not converted (ADR 0075 amendment, ``a2kay_migrations/retired_commitments.py``).
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The vault format this a2kay reads and writes. Bump with any migration step that changes the on-disk shape.
-VAULT_FORMAT: Final = 14
+VAULT_FORMAT: Final = 15
 
 #: The ``source_lost`` reason the format 7 migration stamps on a judgement that predates provenance fields (ADR 0065 item 7);
 #: the doctor counts it apart from the reasons an owner or agent wrote.

@@ -298,7 +298,7 @@ def test_a_kind_lists_the_fields_of_other_kinds_that_link_to_it(tmp_path: Path) 
     kinds = _ui(tmp_path)
     assert {"kind": "conversation", "field": "people"} in kinds["person"]["incoming"]
     assert {"kind": "task", "field": "sources"} in kinds["conversation"]["incoming"]
-    assert {"kind": "action_item", "field": "conversation"} in kinds["conversation"]["incoming"], "an inline kind links too"
+    assert {"kind": "speaker", "field": "person"} in kinds["person"]["incoming"], "an inline kind links too"
 
 
 def test_a_kind_carries_its_time_summary_shape_and_status_classes(tmp_path: Path) -> None:
@@ -306,11 +306,12 @@ def test_a_kind_carries_its_time_summary_shape_and_status_classes(tmp_path: Path
     assert kinds["conversation"]["time"] == ["started_at"]
     assert kinds["conversation"]["shape"] == "leaf"
     assert kinds["project"]["shape"] == "container"
-    assert kinds["action_item"]["storage"] == "inline"
+    assert kinds["speaker"]["storage"] == "inline"
     assert kinds["conversation"]["storage"] == "file"
-    status = next(f for f in kinds["action_item"]["fields"] if f["name"] == "status")
-    assert status["enum"] == ["open", "done", "reviewed"]
-    assert status["classes"] == {"live": ["open"], "done": ["done"]}
+    assert "action_item" not in kinds, "the kind is retired (ADR 0075 amendment)"
+    status = next(f for f in kinds["task"]["fields"] if f["name"] == "status")
+    assert status["classes"]["live"] == ["proposed", "open", "doing"]
+    assert status["classes"]["done"] == ["done", "dropped"]
 
 
 def test_a_container_names_the_kinds_it_may_hold(tmp_path: Path) -> None:
@@ -329,7 +330,6 @@ def test_the_ui_model_is_a_read_on_the_api_and_never_on_mcp(tmp_path: Path) -> N
 
 def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:
     kinds = _ui(tmp_path)
-    assert kinds["action_item"]["ui"]["queue"] == {"status": "status", "waiting": "live", "owner": "owed_by", "due": "due"}
     assert kinds["task"]["ui"]["queue"] == {"status": "status", "waiting": "live", "owner": "owed_by", "due": "due"}, (
         "a live task, the proposed ones among them, waits for the owner"
     )
@@ -337,12 +337,6 @@ def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:
     duration = next(f for f in kinds["conversation"]["fields"] if f["name"] == "duration_sec")
     assert duration["format"] == "duration"
     assert "ui" not in kinds["person"], "a kind with no hints says none"
-
-
-def test_an_inline_kind_says_when_its_items_happened(tmp_path: Path) -> None:
-    kinds = _ui(tmp_path)
-    assert kinds["action_item"]["time"] == ["started_at"], "the calendar places an action item on the day of its call"
-    assert kinds["conversation"]["time"] == ["started_at"]
 
 
 def test_a_registered_kind_keeps_its_ui_hints_through_describe(tmp_path: Path) -> None:

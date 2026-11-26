@@ -1,5 +1,5 @@
 {
-  "code_format": 14,
+  "code_format": 15,
   "config_readable": true,
   "dot_a2kay_present": true,
   "graph_db_present": true,
@@ -11,6 +11,6 @@
     "unpushed": 0
   },
   "types_registered": 22,
-  "vault_format": 14,
+  "vault_format": 15,
   "vault_writable": true
 }

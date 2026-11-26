@@ -23,7 +23,7 @@ def test_task_sources_refusal_names_derived_from(tmp_path: Path) -> None:
     assert "derived_from" in (caught.value.hint or "")
 
 
-@pytest.mark.parametrize(("kind", "name"), [("task", "sources"), ("task", "source_action"), ("conversation", "actions_reviewed")])
+@pytest.mark.parametrize(("kind", "name"), [("task", "sources")])
 def test_every_retired_field_is_refused_and_still_declared(tmp_path: Path, kind: str, name: str) -> None:
     schema = build_vault(tmp_path).ontology.schemas[kind]
     assert name in {f.name for f in schema.fields}, "a retired field stays declared so old files read"

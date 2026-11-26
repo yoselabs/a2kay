@@ -660,12 +660,6 @@ dictation (one voice, no one else: an `inbox` item), not one mail we received (a
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
 voice note (as kinds).
 
-### action item
-**Retiring: a line in a conversation's minutes that a job now files as a [task](#task)** (ADR 0075 amendment
-2026-11-25). No reader or writer uses it any more (a2kay-ptj9.18): the index builds no row from a line, a review files a
-task, a retired field is refused on write. Only the kind file, the two retired fields and the migrations still name them,
-until a2kay-ptj9.19 supersedes them; the 4,025 legacy lines are not converted. Not a kind to build on.
-
 ### split question
 **The ask that stops a recording holding several calls from getting minutes** — `write-call-minutes` files an
 `ask` (`asked_by: write-call-minutes:split`, `about` the conversation, options `one_call` / `split`, `payload.parts`
@@ -680,7 +674,7 @@ verb (ADR 0087): it cuts the transcript into one conversation per call, records 
 `proposed`; only the owner moves a task on. `assignee` is who owes it, `owed_to` who waits, `due` the day owed by,
 `waiting_on` what blocks it in words. `derived_from` names the records it came from and `excerpts` hold the words
 said (ADR 0075). Source trust and sensitivity carry into the task. _Avoid_: commitment (as a kind), action item
-(as a kind).
+(the retired kind).
 
 ### proposed
 **A task's entry status when a job filed it**, in class `live`. It ends on the owner's first decision: any decision
@@ -943,7 +937,7 @@ An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find
 
 ### web UI
 The owner's **own browser view of the vault**, served by the a2kay server on a local address and calling only the
-existing verbs. Read-only in v1: browse and search, the unfiled action items of calls, a board of tasks, recent changes,
+existing verbs. Read-only in v1: browse and search, the proposed tasks of calls, a board of tasks, recent changes,
 and a problems dashboard (vault health, pipeline state, data quality, server state). Obsidian can read the same folder
 but is never bundled, and an id-canonical link does not resolve there. ADR 0078.
 

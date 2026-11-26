@@ -15,10 +15,10 @@ time: started_at
 action_items: action-items
 summary: [started_at, medium, duration_sec]
 body: expected
-# Hints for the owner UI (ADR 0082): the timing fields read as one block; the review ledger is noise on a page.
+# Hints for the owner UI (ADR 0082): the timing fields read as one block; trust and the split verdict are noise on a page.
 ui:
   together: [[started_at, ended_at, duration_sec]]
-  hide: [actions_reviewed, trust, split_decision, attributions]
+  hide: [trust, split_decision, attributions]
 fields:
   - name: title
     type: string
@@ -130,10 +130,6 @@ fields:
     type: string
     required: false
     enum: [one_call, split]
-  - name: actions_reviewed
-    type: object
-    required: false
-    retired: "review the line instead, which files a task derived from this call"
 conditions:
   - when: {minutes: pending}
     body: optional
