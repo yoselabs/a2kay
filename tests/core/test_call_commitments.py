@@ -127,8 +127,10 @@ FILED = Filed(
 
 
 def test_already_filed_matches_by_conversation_and_place_or_quote() -> None:
-    assert already_filed([FILED], CONVERSATION, "00:10", "other words") is FILED
+    assert already_filed([FILED], CONVERSATION, "00:10", "send the plan") is FILED  # the same place, words that overlap
     assert already_filed([FILED], CONVERSATION, None, "I'll  send the plan.") is FILED
+    # two commitments in one speaker turn share a place: the second is not the first (a2kay-ptj9.4)
+    assert already_filed([FILED], CONVERSATION, "00:10", "other words") is None
     assert already_filed([FILED], CONVERSATION, "00:11", "something else") is None
     assert already_filed([FILED], "conversation/other", "00:10", "I'll send the plan.") is None
 
