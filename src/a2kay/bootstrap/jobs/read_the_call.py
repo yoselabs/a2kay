@@ -74,7 +74,7 @@ A commitment is a concrete action someone said they will do, or was asked to do 
 a complaint or a question; a wish or plan with no one to do it ("we should", "it would be good to"); something only said under a
 condition ("if X, then I will"); a vague pledge with no concrete deliverable ("I will be proactive", "let's talk tomorrow",
 "I'll reach out"); something already done; a remark about people who are not in the call.
-Prefer fewer, concrete commitments: when unsure, leave it out.
+A missed commitment costs more than a noisy one: when it is unclear whether something is a commitment, include it.
 Answer with one JSON object and nothing else: {"commitments": [ ... ]}. Each commitment has exactly:
   "title": a short imperative title.
   "quote": the words of the promise, copied exactly from one transcript line.
