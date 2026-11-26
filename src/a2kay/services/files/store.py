@@ -20,6 +20,7 @@ from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name, projection_na
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, attachment_entries, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
+from a2kay.core.file_pattern import PatternError
 from a2kay.core.ids import dated_id, id_problem
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
@@ -215,7 +216,7 @@ class VaultEntityStore:
         title_text = str(title) if title not in (None, "") else None
         if id_ is not None and (problem := id_problem(schema, id_)) is not None:
             refuse_blocked(ValidationResult(severity="block", errors=(Finding("invalid_id", problem, field="id"),)))
-        resolved_id = id_ if id_ is not None else self._minted_id(schema, title_text, fields)
+        resolved_id = id_ if id_ is not None else self._minted_id(schema, title_text, fields, parent)
         if id_ is not None and self._placement.retired(type_, resolved_id):
             msg = f"id_exists: {type_}/{resolved_id} belonged to a deleted entity, and an id is never given out twice; pick another id"
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
@@ -577,7 +578,7 @@ class VaultEntityStore:
 
     # --- internals --------------------------------------------------------
 
-    def _minted_id(self, schema: EntityType, title: str | None, fields: Mapping[str, Any]) -> str:
+    def _minted_id(self, schema: EntityType, title: str | None, fields: Mapping[str, Any], parent: EntityURI | None = None) -> str:
         """The id a create with none supplied takes, by what the kind's ``id.type`` says an id is.
 
         ``number``: the next one of the kind. ``slug``: the title's words, unique among the
@@ -588,7 +589,7 @@ class VaultEntityStore:
         type_ = schema.name
         match schema.id.type:
             case "number":
-                return self._placement.mint_id(type_)
+                return self._free_number(schema, title, fields, parent)
             case "slug" if title is not None and title.strip():  # a blank title names nothing
                 return self._placement.mint_slug(type_, title)
             case "date" | "instant":
@@ -596,6 +597,25 @@ class VaultEntityStore:
                     return stamped
         msg = f"id_required: a {type_} is named by its id; pass an id" + (" or a title" if schema.id.type == "slug" else "")
         raise IdRequiredError(msg, details={"type": type_})
+
+    def _free_number(self, schema: EntityType, title: str | None, fields: Mapping[str, Any], parent: EntityURI | None) -> str:
+        """The next number of the kind that no file already holds.
+
+        The graph's highest number + 1 is blind to a file the graph does not hold under this kind, such as a
+        legacy file in the kind's folder that declares another kind (``Tasks/0001-x.md`` typed ``list_item`` is
+        ``list_item/1``). Handing out its number made every create refuse with ``id_exists`` for good, so the
+        mint steps past each number whose file is on disk, under any name.
+        """
+        number = int(self._placement.mint_id(schema.name))
+        while True:
+            args = self._placement.build_args(schema, id_=str(number), title=title, parent=parent, fields=fields)
+            try:
+                taken = self._placement.path_for(schema, args).exists()
+            except PatternError:  # a path the create refuses later, with its own reason
+                taken = False
+            if not (taken or self._placement.id_on_disk(schema, args)):
+                return str(number)
+            number += 1
 
     def _holders(self, type_: str) -> Callable[[str, str], list[str]]:
         """Who of ``type_`` holds a value in a field, by the graph's property index."""
