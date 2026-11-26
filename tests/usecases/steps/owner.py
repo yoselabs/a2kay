@@ -102,6 +102,30 @@ def _fake(agent: Agent, program: str, code: str, docstring: str | None = None) -
         agent.monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
 
 
+@given(parsers.parse('a fake "codex" on the path that answers in turn:'))
+def _fake_codex(agent: Agent, docstring: str) -> None:
+    """A `codex` shim that answers as `codex exec --json` does: one agent message per call, the docstring's answers
+    (separated by a line `---`) in order, the last repeating. Its argv goes to the log, one line per call."""
+    answers = [a.strip() for a in docstring.split("\n---\n")]
+    fake = agent.bin / "codex"
+    Path(f"{fake}.log").unlink(missing_ok=True)  # a new set of answers starts counting calls again
+    for n, answer in enumerate(answers, start=1):
+        events = [
+            {"type": "thread.started", "thread_id": "t1"},
+            {"type": "turn.started"},
+            {"type": "item.completed", "item": {"id": "i1", "type": "agent_message", "text": answer}},
+            {"type": "turn.completed", "usage": {"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 1}},
+        ]
+        (agent.bin / f"codex.answer{n}").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    fake.write_text(
+        f'#!/bin/sh\necho "$@" >> "{fake}.log"\nn=$(wc -l < "{fake}.log" | tr -d " ")\n'
+        f'[ "$n" -gt {len(answers)} ] && n={len(answers)}\ncat "{fake}.answer$n"\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    agent.monkeypatch.setattr("anyllm.providers.codex_cli.CodexCliAdapter.available", lambda _self: True)
+
+
 # --- what the owner does ----------------------------------------------------------------
 
 

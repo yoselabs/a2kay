@@ -148,6 +148,18 @@
           "default": null,
           "title": "Llm Model"
         },
+        "llm_provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Provider"
+        },
         "missing_kinds": {
           "default": [],
           "items": {

@@ -71,17 +71,22 @@ def _accepts_args(run_fn: Any) -> bool:
     return len([p for p in params if p.kind in _POSITIONAL_KINDS]) >= 2
 
 
-def _resolve_llm(layout: VaultLayout, needs: list[str], job: str) -> LLMAdapter | None:
-    """Resolve the LLM adapter locally when the job declared ``needs: ['llm']``."""
-    if "llm" not in needs:
+def _resolve_llm(layout: VaultLayout, meta: dict[str, Any], job: str) -> LLMAdapter | None:
+    """Resolve the LLM adapter locally when the job declared ``needs: ['llm']``; its ``llm_provider`` pins the provider
+    (the job's own choice, e.g. ``codex-cli``), else the registry's decides."""
+    if "llm" not in (meta.get("needs") or []):
         return None
+    pinned = meta.get("llm_provider")
+    provider = pinned if isinstance(pinned, str) and pinned.strip() else None
     from a2kay.services.llm import select_provider  # noqa: PLC0415
     from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts, daily_limit  # noqa: PLC0415
 
     limit = daily_limit(layout.registry_path, job)
     raw = os.environ.get(MAX_MODEL_CALLS_ENV)
     run_cap = int(raw) if raw else None  # the router validated it; absent means the day's ceiling
-    return BudgetedLLM(select_provider(layout.registry_path), job=job, limit=limit, attempts=ModelAttempts(layout.runs_db), run_cap=run_cap)
+    return BudgetedLLM(
+        select_provider(layout.registry_path, provider), job=job, limit=limit, attempts=ModelAttempts(layout.runs_db), run_cap=run_cap
+    )
 
 
 def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
@@ -90,7 +95,7 @@ def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_ro
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    llm = _resolve_llm(layout, meta.get("needs") or [], str(meta.get("name") or job))
+    llm = _resolve_llm(layout, meta, str(meta.get("name") or job))
     components = build_components(instance, vault_root, config_root)
     return JobContext(
         entity_router=components.entity_router,
@@ -113,7 +118,7 @@ def _build_loopback_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path
     # ``ctx.llm`` stays local to the subprocess; resolving its provider needs only
     # the registry path from a cheap layout — NOT build_components, so no DB opens.
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    llm = _resolve_llm(layout, meta.get("needs") or [], str(meta["name"]))
+    llm = _resolve_llm(layout, meta, str(meta["name"]))
     spoke = SpokeClient(os.environ[SPOKE_URL_ENV], os.environ[SPOKE_TOKEN_ENV])
     return LoopbackCtx(spoke=spoke, llm=llm), spoke
 
