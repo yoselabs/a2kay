@@ -286,12 +286,19 @@ def derived_here(filed: Filed, conversation: str) -> bool:
 
 
 def already_filed(filed: Iterable[Filed], conversation: str, at: str | None, quote: str) -> Filed | None:
-    """The task that already holds this saying: its excerpt is of this conversation at this place (or this quote)."""
+    """The task that already holds this saying: its excerpt is of this conversation and has this quote, or sits at this
+    place and its words overlap this quote's (one holds the other).
+
+    The place alone is not a match (a2kay-ptj9.4): two commitments said in one speaker turn share a stamp, and the second
+    was dropped as already filed. Words that overlap still match, so a re-read that quotes a longer or shorter piece of
+    the same sentence files nothing new."""
+    wanted = _key(quote)
     for task in filed:
         for record, held_at, held_quote in task.excerpts:
-            if record != conversation:
+            if record != conversation or held_quote is None:
                 continue
-            if (at is not None and held_at == at) or (held_quote is not None and _key(held_quote) == _key(quote)):
+            held = _key(held_quote)
+            if held == wanted or (at is not None and held_at == at and wanted and (wanted in held or held in wanted)):
                 return task
     return None
 
