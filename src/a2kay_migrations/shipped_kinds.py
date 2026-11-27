@@ -1,6 +1,6 @@
 """The digest of every version of each shipped kind file a2kay ever committed (ADR 0088).
 
-``shipped_kinds.json`` is data generated from git history by ``scripts/shipped_kind_history.py``: per kind file name, the
+``shipped_kinds.json`` is data generated from git history by ``tools/shipped_kind_history/shipped_kind_history.py``: per kind file name, the
 ``kind_digest`` (parsed YAML, so comments, key order and flow style do not count) of each version, oldest first, the
 current one last. A vault copy whose digest is in the list is an unedited stale shipped file, whatever its ledger says.
 """

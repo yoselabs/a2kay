@@ -55,13 +55,15 @@ class JobMeta(BaseModel):
     #: are not all registered is skipped and reported, never started to fail mid-run.
     kinds: tuple[str, ...] = ()
     llm_model: str | None = None
+    #: The provider the job's model calls go to (``codex-cli``), in place of the registry's; absent keeps the registry's.
+    llm_provider: str | None = None
     timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
     # Per-job OS resource-limit override (jobs-on-demand-args). A subset of
     # {memory_bytes, file_size_bytes, nproc}; empty means "use a2kay defaults". `nproc` is
     # headroom: how many processes the job may add to what the user already runs.
     resource_limits: dict[str, int] = Field(default_factory=dict)
 
-    @field_validator("schedule", "llm_model", mode="before")
+    @field_validator("schedule", "llm_model", "llm_provider", mode="before")
     @classmethod
     def _as_optional_text(cls, value: object) -> str | None:
         """`schedule: ""` wrote nothing, same as leaving the key out (`opt_str`)."""

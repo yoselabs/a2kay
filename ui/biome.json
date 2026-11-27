@@ -8,7 +8,6 @@
       "*.js",
       "*.cjs",
       "tests/**/*.js",
-      "scripts/*.mjs",
       "!markdown-it.js",
       "!d3-force.js"
     ]

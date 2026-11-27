@@ -1,4 +1,0 @@
-# typos (crate-ci, pinned in mise.toml) over the compose files; `just spell` runs it. codespell covers the rest of
-# the tree ([tool.codespell] in pyproject.toml). An image or host name typos misreads goes in [default.extend-words]
-# with the reason beside it; none does yet.
-[default.extend-words]

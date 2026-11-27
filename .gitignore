@@ -24,20 +24,14 @@ htmlcov/
 .beads/proxieddb/
 
 # Local working files, never part of the repo. `scratchpad/` is a spike directory;
-# `.fixtures/` is `just fixture-vault`'s output (a writable copy of a real vault, so
-# it must never be committed — AGENTS.md §2, no real data in the repo).
+# `.fixtures/` held a writable copy of a real vault (the retired `just fixture-vault`); kept ignored so a copy can never be
+# committed — AGENTS.md §2, no real data in the repo).
 scratchpad/
 .fixtures/
 .pyrefly_cache/
 
 # `just eval` output (`.eval/<name>/`); the baseline worth keeping is `evals/<name>/baseline.*`.
 .eval/
-
-# `just prune` reports.
-.prune/
-
-# `just lineage` output: generated from the suite, never committed.
-.lineage/
 
 # Agent worktrees: one per agent, never committed (blueprint agents.worktrees)
 .worktrees/
@@ -51,4 +45,4 @@ node_modules/
 ui/coverage/
 coverage/
 # The lock folder of the ui-install recipe (a killed run can leave it).
-ui/.npm-ci.lock/
+ui/.node-install.lock/

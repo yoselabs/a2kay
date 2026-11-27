@@ -281,7 +281,9 @@ class OwnerDaemon:
         crash.write(f"=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
         crash.flush()
         # stdout goes nowhere: the server's logger writes daemon.log itself, so a copy here would grow without bound.
-        return subprocess.Popen(self.default_child_command(), cwd=cwd, stdout=subprocess.DEVNULL, stderr=crash)
+        # The child holds its own copy of the crash log; this one closes once it is started (no descriptor kept per restart).
+        with crash:
+            return subprocess.Popen(self.default_child_command(), cwd=cwd, stdout=subprocess.DEVNULL, stderr=crash)
 
     def _default_probe(self) -> Health:
         import asyncio  # noqa: PLC0415

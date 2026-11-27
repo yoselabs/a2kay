@@ -1,0 +1,10 @@
+id: call-03
+date: 2026-01-16
+title: Team sync
+speakers: {Robin Vale: person/robin-vale, Lena Orchard: person/lena-orchard, Speaker 3: null}
+projects: [project/acme-portal, project/fabrikam-migration]
+transcript: |
+  [00:10] Robin Vale: Quick sync. The runbook is out of date.
+  [00:25] Speaker 3: I will update the runbook tomorrow.
+  [00:40] Robin Vale: Lena, the invoice template needs a look too.
+  [00:55] Lena Orchard: I'll look at the invoice template sometime next week, no promises.

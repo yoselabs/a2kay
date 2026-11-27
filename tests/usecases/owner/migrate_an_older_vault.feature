@@ -1578,7 +1578,7 @@ Feature: Migrate an older vault
     And the vault's files and commit are as they were noted
 
   @bug:a2kay-ba8o.67
-  Scenario Outline: A dry run says exactly what the apply does, step by step, with the same refs (the summary is the apply's own report)
+  Scenario: A dry run says exactly what the apply does, step by step, with the same refs (the summary is the apply's own report)
     Given the owner runs "a2kay init"
     And the owner runs "git init -q"
     And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
@@ -1740,28 +1740,37 @@ Feature: Migrate an older vault
     Given the vault's files and commit are noted
     When the owner runs "a2kay migrate --dry-run --answers answers.yml"
     Then the exit code is "0"
-    And the output contains "<said>"
+    And the output contains "confidence was dropped from 2 assessment(s)"
+    And the output contains "Assessments/tide-risk.md, Assessments/wind-risk.md"
+    And the output contains "no_excerpt: translated became paraphrased on 1 entit(ies)"
+    And the output contains "Notes/quote.md"
+    And the output contains "unmatched speakers: me"
+    And the output contains "reef: 2 stage(s) made"
+    And the output contains "linked 1 page(s) to their stage: Projects/reef/docs/chart.md"
+    And the output contains "gave dates to 1 stage(s): Projects/reef/stages/0001-survey.md"
+    And the output contains "reef: 2 research(es) now name it"
+    And the output contains "fjord: 2 research(es) now name it"
+    And the output contains "mesa: 1 research(es) now name it"
+    And the output contains "tundra: 2 research(es) now name it"
+    And the output contains "steppe: 1 research(es) now name it"
+    And the output contains "research: 11 link(s) across 8 project(s)"
     And the vault's files and commit are as they were noted
     When the owner runs "a2kay migrate --answers answers.yml"
     Then the exit code is "0"
-    And the output contains "<said>"
-
-    Examples:
-      | said |
-      | confidence was dropped from 2 assessment(s) |
-      | Assessments/tide-risk.md, Assessments/wind-risk.md |
-      | no_excerpt: translated became paraphrased on 1 entit(ies) |
-      | Notes/quote.md |
-      | unmatched speakers: me |
-      | reef: 2 stage(s) made |
-      | linked 1 page(s) to their stage: Projects/reef/docs/chart.md |
-      | gave dates to 1 stage(s): Projects/reef/stages/0001-survey.md |
-      | reef: 2 research(es) now name it |
-      | fjord: 2 research(es) now name it |
-      | mesa: 1 research(es) now name it |
-      | tundra: 2 research(es) now name it |
-      | steppe: 1 research(es) now name it |
-      | research: 11 link(s) across 8 project(s) |
+    And the output contains "confidence was dropped from 2 assessment(s)"
+    And the output contains "Assessments/tide-risk.md, Assessments/wind-risk.md"
+    And the output contains "no_excerpt: translated became paraphrased on 1 entit(ies)"
+    And the output contains "Notes/quote.md"
+    And the output contains "unmatched speakers: me"
+    And the output contains "reef: 2 stage(s) made"
+    And the output contains "linked 1 page(s) to their stage: Projects/reef/docs/chart.md"
+    And the output contains "gave dates to 1 stage(s): Projects/reef/stages/0001-survey.md"
+    And the output contains "reef: 2 research(es) now name it"
+    And the output contains "fjord: 2 research(es) now name it"
+    And the output contains "mesa: 1 research(es) now name it"
+    And the output contains "tundra: 2 research(es) now name it"
+    And the output contains "steppe: 1 research(es) now name it"
+    And the output contains "research: 11 link(s) across 8 project(s)"
 
   @bug:a2kay-ba8o.67
   Scenario: A dry run with questions open still names every project whose research it would write

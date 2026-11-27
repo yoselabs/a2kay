@@ -12,7 +12,7 @@ v0.1 foundation in flight. Open work is tracked in beads (`bd ready`).
 ## Quickstart
 
 ```bash
-uv run just bootstrap # uv sync + install deps
+uv run just sync      # uv sync + install deps
 uv run just test # pytest
 uv run just lint # ruff
 uv run just typecheck # pyrefly

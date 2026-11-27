@@ -76,7 +76,8 @@ Feature: Restore after losing state
     When the owner runs "a2kay doctor"
     Then the exit code is "0"
 
-  @real_git
+  # slow: real git: clone, push and pull between a vault and its bare remote are separate git processes, not recorded commits (5 s alone)
+  @real_git @slow
   Scenario: Whatever the remote holds beyond an older copy is brought back by the start's own sync
     Given a fresh vault served over MCP, with its history in git
     And a project "Harbor migration" with id "7" and body:
@@ -105,7 +106,8 @@ Feature: Restore after losing state
     Then the first result is "project/7"
     And the remote has the latest local commit
 
-  @real_git
+  # slow: real git: clone, push and pull between a vault and its bare remote are separate git processes, not recorded commits (5 s alone)
+  @real_git @slow
   Scenario: Work done on an older copy that the remote has moved past is a conflict to resolve, never a force push
     Given a fresh vault served over MCP, with its history in git
     And a project "Harbor migration" with id "7" and body:
@@ -134,7 +136,8 @@ Feature: Restore after losing state
     Then the call is refused with "vault_locked"
     And the refusal field "message" contains "a2kay sync"
 
-  @real_git
+  # slow: real git: clone, push and pull between a vault and its bare remote are separate git processes, not recorded commits (5 s alone)
+  @real_git @slow
   Scenario: Older files copied over a newer git history are committed as a new change on top, and the history keeps what they replaced
     Given a fresh vault served over MCP, with its history in git
     And a project "Harbor migration" with id "7" and body:

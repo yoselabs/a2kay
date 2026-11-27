@@ -1,43 +1,4 @@
-# The files each gate step reads (any-gate: a step whose inputs did not change does no work; blueprint's gate.step-inputs
-# wants every step `check` runs declared). A step is declared by what it reads, never narrower (an under-declared step would
-# skip a change that breaks it). Two sides, joined by the contract (ADR 0093):
-#   - the Python steps read the backend, the contract, the repo's tooling and docs; of ui/ they read only the page the server
-#     serves (ui/index.html, ui/app.js: tests/transport/test_ui_static.py, tests/usecases/owner/read_the_vault_over_the_owner_api.feature).
-#     The one test that reads all of ui/ (tests/scripts/test_wheel_ui.py) is `slow`: `just test-slow` and `just check-all`, never `just check`.
-#   - the UI steps read ui/ and contract/.
-# A new top-level folder the Python side reads must be added to `test` here.
-guard = ["*"]
-preset = ["*"]
-render = ["*"]
-blueprint = ["*"]
-secrets = ["*"]
-# shellcheck reads shell scripts and its config.
-scripts = ["*.sh", ".shellcheckrc"]
-# ruff, pyrefly and deptry read Python files and the project's config and lockfile; no JavaScript, HTML or CSS.
-lint = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
-lint-changed = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
-typecheck = ["*.py", "*.pyi", "pyproject.toml", "uv.lock"]
-deps = ["*.py", "pyproject.toml", "uv.lock"]
-# codespell reads every text file but the ones skipped in [tool.codespell]: the UI's scripts and page included.
-spell = ["*"]
-spell-changed = ["*"]
-# typos reads the compose files and the UI's own sources, and its config.
-typos = ["*compose*", "ui/*", "typos.toml", "mise.toml"]
-# hadolint, dockerfmt, dclint, yamlfmt, compose config and `docker build --check` (BuildKit parses and lints the Dockerfile, no layer runs) read the
-# Dockerfile, the compose files and their configs; the pins check reads the Dockerfile, tools/check_dockerfile_pins.py and mise.toml.
-images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", ".hadolint.yaml", ".dclintrc", ".yamlfmt.yaml", "mise.toml", "mise.lock", "tools/check_dockerfile_pins.py", "justfile"]
-# import-linter reads the Python files and its contracts in pyproject.toml.
-archlint = ["*.py", "pyproject.toml"]
-# scripts/contract.py rebuilds contract/ from the wire models over a throwaway vault, so it reads the backend and the script.
-contract-check = ["src/*", "scripts/*", "contract/*", "pyproject.toml", "uv.lock"]
-test = [
-    "src/*", "tests/*", "contract/*", "scripts/*", "tools/*", "docs/*", "evals/*", "packaging/*", "policies/*", "policy/*",
-    "pyproject.toml", "uv.lock", "justfile", "mise.toml", "Dockerfile", "compose.yml", "*.md",
-    "ui/index.html", "ui/app.js",
-]
-ui-lint = ["ui/*"]
-ui-arch = ["ui/*"]
-ui-deps = ["ui/*"]
-ui-test = ["ui/*", "contract/*"]
-ui-css-check = ["ui/*"]
-ui-types = ["ui/*"]
+# a2kay's exceptions to the step inputs blueprint ships (.blueprint/step-inputs.toml, rendered; never edit). A list here widens a
+# default or declares a step of a2kay's own; `[narrow] <step> = "<why>"` would replace a default.
+# ui-test: the UI's tests read the committed wire contract (ADR 0093: tests/tools/contract/test_contract.py writes it, ui/tests read it).
+ui-test = ["contract/*"]

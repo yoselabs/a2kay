@@ -112,7 +112,7 @@ def test_a_sys_path_entry_that_cannot_be_listed_does_not_stop_startup(
 def test_a_first_request_after_ready_imports_no_third_party_module(tmp_path: Path) -> None:
     # A fresh interpreter, because only there is anything left to import: serve with fake models, then the
     # first initialize, tools/list and tool calls over HTTP. A module they pull in is an import on the loop
-    # (a2kay-6x01.54); it belongs in `preimport.FIRST_REQUEST`. Out of the gate (`just test-slow`); the gate
+    # (a2kay-6x01.54); it belongs in `preimport.FIRST_REQUEST`. Out of the gate (`uv run pytest -m slow`); the gate
     # pins the lists above and the directory listing instead.
     probe = Path(__file__).with_name("_first_request_probe.py")
     run = subprocess.run([sys.executable, str(probe), str(tmp_path)], capture_output=True, text=True, timeout=120, check=False)

@@ -8,7 +8,7 @@ One command decides done. Humans, agents and hooks all call the same one.
 | Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, the UI's lint, layering, types and tests, the contract drift check, `just blueprint` (the stack list is in the stack file) |
 | Narrowed to the change | per-file linters read the changed files; a step whose `gate-inputs.toml` inputs did not change is skipped; the suite runs the units of `[tool.blueprint.test]` whose key changed |
 | Release gate | `just check-all`: every step over everything (`[tool.blueprint.gate] release-gate = true`); opt-in, no hook or agent runs it |
-| Passes when | exit 0; a skipped step or unit passed on the same input, and the 90% coverage floor stays whole-repo (cached unit coverage is combined) |
+| Passes when | exit 0; a skipped step or unit passed on the same input, and the coverage floor (blueprint default, 65%) stays whole-repo (cached unit coverage is combined) |
 | Recipes | the standard ones (`lint`, `format`, `spell`, `deps`, `typecheck`, `test`, `tools`) are blueprint's, rendered into `.blueprint/` by `uv run blueprint gate render`: never edited, never redefined in the justfile (`gate.recipe-shadowing`); a2kay's paths, extra steps, test units and floor are data in `pyproject.toml` |
 
 ## Never bypass

@@ -147,6 +147,7 @@ class JobScheduler:
         # ordered set). Capped: past the cap, the job's scheduled run is the backstop.
         self._pending: dict[str, dict[str, None]] = {}
         self._tasks: set[asyncio.Task[None]] = set()
+        self._stopping = False
         # The cap IS this pool. A counter beside the default executor would be a second
         # thing to keep in step with `_in_flight`, and would still leave jobs competing
         # for the threads `asyncio.to_thread` hands out process-wide. Threads are created
@@ -225,6 +226,8 @@ class JobScheduler:
         ``{"node_uris": [...]}`` over STDIN; the time-poll path passes none (no args).
         The single ``_in_flight`` set keeps a job from running twice at once.
         """
+        if self._stopping:
+            return
         if name in self._in_flight:
             pending = self._pending.setdefault(name, {})
             for uri in uris or ():
@@ -248,6 +251,14 @@ class JobScheduler:
         # A run that ends with entities pending starts one more, so wait until none is left.
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    def stop_queued(self) -> None:
+        """Shutdown: no job starts from here on.
+
+        A run holding a worker finishes (``drain`` awaits it); a job still queued for a worker is dropped.
+        """
+        self._stopping = True
+        self._executor.shutdown(wait=False, cancel_futures=True)
 
     def close(self) -> None:
         """Release the job executor. Call after :meth:`drain`, never instead of it."""
@@ -306,6 +317,7 @@ def make_job_trigger_service(
             with components.events.subscribed(scheduler.on_change):
                 await scheduler.run_forever()
         finally:
+            scheduler.stop_queued()
             await scheduler.drain()
             scheduler.close()
             history.close()

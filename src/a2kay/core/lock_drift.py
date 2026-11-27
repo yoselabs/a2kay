@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-#: The one command that makes the environment the locked set (justfile, scripts/install_owner.py).
+#: The one command that makes the environment the locked set (justfile, tools/owner_install/owner_install.py).
 FIX = "just install-owner"
 
 

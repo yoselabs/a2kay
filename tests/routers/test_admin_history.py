@@ -124,6 +124,7 @@ def test_a2kay_sync_with_a_server_running_asks_the_server(tmp_path: Path) -> Non
     finally:
         loop.call_soon_threadsafe(stop.set)
         server.join(timeout=10)
+        loop.close()
 
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["state"] == "ok"

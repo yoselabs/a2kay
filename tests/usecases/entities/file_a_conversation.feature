@@ -897,7 +897,7 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "changed" is "false"
 
-  Scenario: Minutes with action items in the format are filed, and so are minutes with none
+  Scenario: Old minutes with an Action items section are filed as plain text, and so are minutes with none
     When the agent calls "create" with:
       """
       {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n- [ ] (me) Send the tide report 📅 2026-10-09\n- [x] (others — Ana Ortiz) Book the pilot boat\n"}
@@ -909,17 +909,12 @@ Feature: File a conversation and link the project it was about
       """
     Then the result field "ref" is "conversation/2026-10-07_10-00-00Z"
 
-  Scenario Outline: An action item line outside the format is refused, naming the line and the format that is good
+  Scenario Outline: An Action items line in any shape is plain text and passes the content checks
     When the agent calls "create" with:
       """
       {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n\n## Action items\n<line>\n"}
       """
-    Then the call is refused with "validation_failed"
-    And the refusal matches:
-      """
-      {"details": {"findings": [{"check": "action_item_line", "field": "body"}]}}
-      """
-    And the refusal field "message" contains "- [ ] (owner) text"
+    Then the result field "ref" is "conversation/2026-10-06_10-00-00Z"
 
     Examples:
       | line                             |
@@ -1064,36 +1059,6 @@ Feature: File a conversation and link the project it was about
     And the entity "person/ana-ortiz" matches:
       """
       {"fields": {"aliases": ["Annie", "Ani"]}}
-      """
-
-  Scenario: Minutes already filed with a bad line cannot be changed until the line is mended
-    Given the owner puts the file "Conversations/2026/10/2026-10-06_10-00-00Z.md" in the vault containing:
-      """
-      ---
-      type: conversation
-      title: Harbor weekly
-      started_at: 2026-10-06T10:00:00Z
-      ---
-      ## Summary
-      Ship on Friday.
-
-      ## Action items
-      - Send the tide report
-      """
-    When the background file watcher runs once
-    And the agent reads "conversation/2026-10-06_10-00-00Z"
-    And the agent calls "update" with:
-      """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Summary\nShip on Saturday.\n\n## Action items\n- Send the tide report\n"}
-      """
-    Then the call is refused with "validation_failed"
-    When the agent calls "update" with:
-      """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Summary\nShip on Friday.\n\n## Action items\n- [x] (me) Send the tide report\n"}
-      """
-    Then the entity "conversation/2026-10-06_10-00-00Z" matches:
-      """
-      {"title": "Harbor weekly"}
       """
 
   Scenario: A call names the people it mentions apart from who spoke, and keeps the evidence for each link, a rejected one included

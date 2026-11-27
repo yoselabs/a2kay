@@ -73,3 +73,20 @@ def test_an_explicit_id_that_was_deleted_is_refused(c: Components) -> None:
     with pytest.raises(AppError) as err:
         _observation(c, "Something else", no_project=True, id_=first.split("/")[1])
     assert "deleted entity" in str(err.value)
+
+
+# --- a number whose file exists is not minted (a2kay-ptj9.4) ----------------------------------
+
+
+def test_a_number_held_by_a_file_of_another_kind_is_skipped(tmp_path: Path) -> None:
+    """``Tasks/0001-x.md`` typed ``list_item`` is ``list_item/1``, so the graph holds no task 1; the file still holds the number."""
+    vault = tmp_path / "vault"
+    c = init_and_build("kay-demo", vault_root=vault, config_root=tmp_path / "config", plugin="kernel")
+    (vault / "Tasks").mkdir(exist_ok=True)
+    (vault / "Tasks" / "0001-draft-x.md").write_text("---\ntype: list_item\ntitle: Draft x\nstatus: open\n---\n- [ ] Draft x\n")
+    c = init_and_build("kay-demo", vault_root=vault, config_root=tmp_path / "config", plugin="kernel")
+    fields = {"firmness": "firm", "status": "proposed", "trust": "low"}
+    first = run(c.entity_router.create(type_="task", title="New thing", fields=fields, body="x")).ref
+    second = run(c.entity_router.create(type_="task", title="Another thing", fields=fields, body="x")).ref
+    assert (first, second) == ("task/2", "task/3")
+    assert run(c.entity_router.read(ref="list_item/1")).title == "Draft x"

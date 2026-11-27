@@ -1,7 +1,7 @@
 @scheduler @spec:llm-adapter @spec:call-import @spec:task-kind @bundled_jobs
 Feature: Turn pending call transcripts into reviewable minutes
   Periodic work catches up on pending calls within the owner's explicit model budget.
-  Generated action lines are candidates; only the owner confirms a sourced task.
+  Minutes carry no Action items section: commitments live as tasks, filed by the read-the-call job.
 
   Background:
     Given a fresh vault served over MCP
@@ -27,10 +27,10 @@ Feature: Turn pending call transcripts into reviewable minutes
           write-call-minutes: 1
       """
 
-  Scenario: A transcript becomes candidates and owner confirmation creates exactly one sourced task
+  Scenario: A transcript becomes minutes without an Action items section and no task is filed
     Given a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\nA tide report is needed.\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -41,42 +41,14 @@ Feature: Turn pending call transcripts into reviewable minutes
       {"written": 1, "failed": 0, "waiting": 0, "coverage": {"eligible": 1, "complete": true, "through": "2026-10-06_10-00-00Z"}}
       """
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is not set
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" does not contain "Action items"
     When the agent calls "find" with:
       """
       {"type": "task"}
       """
     Then the result field "total" is "0"
-    When the agent reads "conversation/2026-10-06_10-00-00Z"
-    And the agent calls "update" with:
-      """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "confirmed"}}
-      """
-    Then the result matches:
-      """
-      {"task": {"ref": "task/1"}}
-      """
-    When the server stops
-    And the server starts
-    And the job "write-call-minutes" runs with:
-      """
-      {}
-      """
-    Then the result field "written" is "0"
-    When the agent reads "conversation/2026-10-06_10-00-00Z"
-    And the agent calls "update" with:
-      """
-      {"ref": "conversation/2026-10-06_10-00-00Z", "version": "$version_read", "review": {"line_key": "4c6ba9044bef", "decision": "confirmed"}}
-      """
-    Then the result matches:
-      """
-      {"changed": false, "task": {"ref": "task/1"}}
-      """
-    And the entity "task/1" matches:
-      """
-      {"fields": {"trust": "low", "derived_from": [{"ref": "conversation/2026-10-06_10-00-00Z"}], "excerpts": [{"quote": "- [ ] (me) Send the tide report"}]}}
-      """
 
-  Scenario: Invalid generated action lines are reported and leave the call pending
+  Scenario: Minutes that carry an Action items section are reported and leave the call pending
     Given a fake "claude" on the path that exits 0
       """
       {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\nSend the tide report without an owner.\n\n## Key facts\n_(none)_\n"}
@@ -120,7 +92,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     And a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -178,7 +150,7 @@ Feature: Turn pending call transcripts into reviewable minutes
   Scenario: The model call is a sealed pure completion, not an ordinary Claude session
     Given a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -189,11 +161,12 @@ Feature: Turn pending call transcripts into reviewable minutes
     And the fake "claude" log does not contain "--resume"
     And the fake "claude" log contains "--model claude-sonnet-5-5"
 
-  @net @subprocess @bug:a2kay-ypd8
+  # slow: real time it cannot fake: each run starts job child interpreters (a fresh python importing a2kay) that talk to the server over its spoke; the process boundary is what the scenario proves (7 s alone)
+  @net @subprocess @bug:a2kay-ypd8 @slow
   Scenario: A half-hourly backstop catches a missed creation event and does not regenerate completed minutes
     Given a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\n_(none)_\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n"}
       """
     When the server stops
     Given only the bundled jobs "write-call-minutes" run
@@ -240,7 +213,8 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result field "stats.model_budget" is not set
 
-  @net @subprocess @bug:a2kay-ww3h.5 @bug:a2kay-ypd8
+  # slow: real time it cannot fake: each run starts job child interpreters (a fresh python importing a2kay) that talk to the server over its spoke; the process boundary is what the scenario proves (6 s alone)
+  @net @subprocess @bug:a2kay-ww3h.5 @bug:a2kay-ypd8 @slow
   Scenario: A repeated failed draft remains visible, unrewritten, after another successful model completion
     Given a fake "claude" on the path that exits 0
       """
@@ -383,7 +357,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Given a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n- [ ] (me) Send the tide report\n\n## Key facts\nA tide report is needed.\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -474,7 +448,7 @@ Feature: Turn pending call transcripts into reviewable minutes
     Scenario: A pick from the shortlist links that project with the model as the evidence
       Given a fake "claude" on the path that exits 0
         """
-        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": [\"project/acme\"]}"}
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": [\"project/acme\"]}"}
         """
       When the job "write-call-minutes" runs with:
         """
@@ -495,7 +469,7 @@ Feature: Turn pending call transcripts into reviewable minutes
     Scenario: A target the shortlist did not hold is refused and the call stays pending
       Given a fake "claude" on the path that exits 0
         """
-        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": [\"project/invented\"]}"}
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": [\"project/invented\"]}"}
         """
       When the job "write-call-minutes" runs with:
         """
@@ -512,7 +486,7 @@ Feature: Turn pending call transcripts into reviewable minutes
     Scenario: None is accepted: the minutes are written and no project is linked
       Given a fake "claude" on the path that exits 0
         """
-        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": \"none\"}"}
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"pick\": \"none\"}"}
         """
       When the job "write-call-minutes" runs with:
         """
@@ -529,7 +503,7 @@ Feature: Turn pending call transcripts into reviewable minutes
     Scenario: An answer that breaks the schema leaves the call pending
       Given a fake "claude" on the path that exits 0
         """
-        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"choice\": \"acme\"}"}
+        {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nCranes.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n\nATTRIBUTION {\"choice\": \"acme\"}"}
         """
       When the job "write-call-minutes" runs with:
         """

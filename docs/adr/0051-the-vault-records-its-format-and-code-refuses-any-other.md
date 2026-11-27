@@ -36,7 +36,7 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
    written or pushed. A vault whose own record is newer is not synced or pushed either.
 5. **It is shown.** `a2kay status` prints the vault's format and the one this a2kay reads (and exits 1 on a mismatch, even
    with no server up); `admin health` carries `vault_format` and `code_format`.
-6. **Updating the Mac** is `scripts/mac-update.sh`, which after the restart checks that the server answers and that
+6. **Updating the Mac** is `tools/owner_install/update.sh`, which after the restart checks that the server answers and that
    it runs the checkout's commit and a vault format it reads.
 
 ## Consequences

@@ -16,7 +16,7 @@ The manual steps below are the mechanism; the **menu-bar app** is the ergonomic 
 them. Build the dev bundle and launch it — starting the app *is* starting the owning server:
 
 ```bash
-uv run just app      # builds dist/a2kay.app (+ dist/a2kay.dmg)
+packaging/macos/build_app.sh --dmg      # builds dist/a2kay.app (+ dist/a2kay.dmg)
 open dist/a2kay.app
 ```
 
@@ -117,7 +117,7 @@ read as 120.
 
 ## 4. Keep it always-on (login item + self-heal)
 
-Install a2kay for the login item with `just install-owner` (or `scripts/install_owner.py`), never a bare
+Install a2kay for the login item with `just install-owner` (or `tools/owner_install/owner_install.py install`), never a bare
 `uv tool install`: that resolves the dependencies afresh and ignores `uv.lock`, so the server would run other
 versions than the gate and the evals test (onnxruntime 1.31.0 against the locked 1.20.1, a2kay-spf5). The script
 passes the lock's pins to `uv tool install` as constraints. `a2kay status`, the server's startup log and its
@@ -157,7 +157,7 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
 
 ## Updating the Mac
 
-Run `scripts/mac-update.sh` in the Mac's checkout. It fast-forwards to `origin/main`, reinstalls a2kay at the locked versions (`scripts/install_owner.py`), restarts the
+Run `tools/owner_install/update.sh` in the Mac's checkout. It fast-forwards to `origin/main`, reinstalls a2kay at the locked versions (`owner_install.py install`), restarts the
 daemon, waits for the server, and then verifies the restarted server: it must report the checkout's own build (a
 launchd-restarted old install shows another commit) and `a2kay status` must show the vault's format and the one this
 a2kay reads. A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by
@@ -217,8 +217,8 @@ No GitHub Actions dispatch builds or deploys the image anymore.
 
 **Build speed.** Keep the dependency layer separate from source: the Dockerfile's `lock`
 stage exports runtime dependencies so dev-only configuration changes can reuse installed wheels.
-An operator building a release can inspect Docker's `CACHED` steps and compare published layers
-with `scripts/image_layers.py`. There is no hosted build cache verification or automatic publish.
+An operator building a release can inspect Docker's `CACHED` steps for the dependency layer. There is no hosted build cache
+verification or automatic publish.
 
 ## Backup and restore
 

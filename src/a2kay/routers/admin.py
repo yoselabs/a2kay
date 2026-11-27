@@ -549,6 +549,7 @@ class AdminRouter(verb.Router):
                     needs=list(m.needs) if m else [],
                     missing_kinds=list(missing_kinds(m, self._ontology.names())) if m else [],
                     llm_model=m.llm_model if m else None,
+                    llm_provider=m.llm_provider if m else None,
                     timeout_seconds=m.timeout_seconds if m else 300,
                 )
             )

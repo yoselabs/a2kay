@@ -126,7 +126,7 @@ Feature: Split a recording that holds several calls into one conversation per ca
     And "ask/1" does not exist
     Given a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nA call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\nA fact.\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nA call.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA fact.\n"}
       """
     When the job "write-call-minutes" runs with:
       """
@@ -178,7 +178,7 @@ Feature: Split a recording that holds several calls into one conversation per ca
     When the owner answers the ask "Is “Call, 2026-10-06 10:00:00Z” one call or 2? Suggested parts: 00:00:04 Harbor weekly; 00:58:32 Crane review" with "split"
     Given a fake "claude" on the path that exits 0
       """
-      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nA call.\n\n## Decisions & agreements\n_(none)_\n\n## Action items\n_(none)_\n\n## Key facts\nA fact.\n"}
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nA call.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA fact.\n"}
       """
     When the job "write-call-minutes" runs with:
       """

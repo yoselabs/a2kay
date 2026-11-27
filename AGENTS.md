@@ -8,26 +8,25 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-uv run just check    # beads-lint, then at once: guard preset render blueprint secrets lint typecheck spell deps test scripts images typos archlint contract-check ui-*
+uv run just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test arch scripts ui-* images generated-contract generated-ui-css
 ```
 
 `just check` is blueprint's gate (shelf ADR 0033): every step at once, each into its own log, one timing line; no container, no
 other mode. It narrows to what the change reaches: a per-file linter reads the changed files, a step whose inputs (`gate-inputs.toml`)
 did not change is skipped, and the suite runs the test units whose key changed (`[tool.blueprint.test]` in `pyproject.toml`: one unit
 per domain, keyed by the files its tests import and read, so shared code reruns every unit that reaches it). A skipped step or unit
-passed on the same input, and a skipped unit's cached coverage still counts toward the 90% whole-repo floor, so Done stays whole-codebase.
+passed on the same input, and a skipped unit's cached coverage still counts toward the whole-repo coverage floor (blueprint default, 65%), so Done stays whole-codebase.
 `just check-all` is the opt-in release gate: every step over everything. Hosted pipelines are retired (ADR 0079); the full local gate
 and push hooks remain mandatory.
 
-While iterating, `just test-fast` runs the same suite without coverage and passes any pytest
-arguments on (`just test-fast tests/usecases`, `just test-fast -n0 <file>`). It is the inner loop,
-never the gate: Done is `just check`.
-The suite in the gate leaves out one layer (§2): `slow` runs only as `just test-slow`. No test
+While iterating, run pytest directly, without coverage: `uv run pytest -n auto -m "not slow" tests/usecases`,
+`uv run pytest -n0 <file>`. It is the inner loop, never the gate: Done is `just check`.
+The suite in the gate leaves out one layer (§2): `slow` runs only as `uv run pytest -n auto -m slow`. No test
 loads real weights, on any machine (ADR 0067): what a real model embeds or ranks is an eval
 (`evals/`, `just eval models`, `just eval retrieval`).
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
-plus a2kay's own `archlint`. All of it must be green over all of `src/` and
+plus the rendered `arch` (import-linter). All of it must be green over all of `src/` and
 `tests/`:
 
 1. `guard` — no committed local shelf source (`[tool.uv.sources]` `path=`).
@@ -78,7 +77,7 @@ deferral.
   child processes (a unit test starts no a2kay process: run the CLI in-process with
   `tests/_cli.py`; a process boundary under test is a use-case scenario), sleeps and timeouts
   (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
-  fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `just test-slow`
+  fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `uv run pytest -m slow`
   runs those, outside the gate. Real models run only in the evals (`evals/`,
   `just eval`; see `evals/README.md`), never in `just check` or CI (ADR 0067).
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
@@ -110,10 +109,6 @@ deferral.
 - Before hand-rolling a private helper, grep the primitive shelf
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
-- Before changing a function, read its row in `.lineage/ranking.md` (`just lineage`, generated
-  and never committed): how many tests aim at it, its fan-out and complexity. A function many
-  tests aim at gets its new test as a row in an existing table, not a new function. After the
-  change, run `just change-report` and justify, or undo, any growth it flags.
 
 The six below are code rules, not process. Each is written down because the linter
 that would have caught it is deliberately off, or because no linter expresses it —
