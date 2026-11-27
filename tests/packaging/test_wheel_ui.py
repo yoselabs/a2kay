@@ -13,8 +13,9 @@ from a2kay.transport.ui_static import TYPES
 
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "ui"
-#: `tailwind.css` is the stylesheet's source: it compiles into the served `style.css` and is never served itself.
-SOURCE_ONLY = {"tailwind.css"}
+#: `tailwind.css` is the stylesheet's source (it compiles into the served `style.css`) and `vitest.config.js` is the UI's test tooling:
+#: neither is served.
+SOURCE_ONLY = {"tailwind.css", "vitest.config.js"}
 
 
 @pytest.mark.slow  # a real wheel build through hatchling: ~15 s of disk work no fake can stand in for
