@@ -12,7 +12,7 @@ Stack: python-uv. The gate is `just check`; this file is what to know before wri
 | types | pyrefly, `preset = "strict"` | `just typecheck` |
 | spelling | codespell | `just spell` |
 | dependencies | `uv lock --check` (lock matches pyproject), then deptry (unused, missing, transitive) | `just deps` |
-| tests | pytest, strict markers, xdist | `just test` (`just test-fast [pytest args]` while iterating: same suite, no coverage) |
+| tests | pytest, strict markers, xdist | `just test` (`uv run pytest -n auto -m "not slow" [path]` while iterating: same suite, no coverage) |
 | coverage | coverage.py (`coverage run -m pytest -p no:cov`, then `coverage report --fail-under=90`); the pytest-cov plugin stays off because it breaks duckdb's lazy C-extension import | in `just test` |
 | architecture | import-linter, contracts in `[tool.importlinter]` | `just archlint`; see [architecture.md](architecture.md) |
 | hooks | prek: ruff check and ruff format on staged `.py`, preset drift when `pyproject.toml` is staged | [gate.md](gate.md) |

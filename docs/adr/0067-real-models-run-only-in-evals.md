@@ -12,7 +12,7 @@ updated: 2026-11-09
 
 ## Decision
 
-1. **The gate never loads real weights.** `just check`, `just test`, `just test-fast` and CI run
+1. **The gate never loads real weights.** `just check`, `just test`, plain `pytest` and CI run
    with fake models only (`A2KAY_FAKE_MODELS`). A test that only *depends* on a model —
    an integration or use-case test that searches — fakes it: what it checks is a2kay's
    behaviour, not what the model ranks.

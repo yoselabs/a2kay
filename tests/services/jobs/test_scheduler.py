@@ -319,3 +319,38 @@ def test_jobs_run_on_the_schedulers_own_pool_not_the_default_one(tmp_path: Path)
 
     assert spawner.threads[0].name.startswith("a2kay-job")
     history.close()
+
+
+def test_stopping_lets_the_running_job_finish_and_never_starts_the_queued_ones(tmp_path: Path) -> None:
+    """Shutdown drains what is running; a job waiting for a worker is dropped, not started (a serve stop took 8 s over 7 queued jobs)."""
+    layout = _layout(tmp_path)
+    for name in ("alpha", "beta", "gamma"):
+        _write_job(layout, name, schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    started = threading.Event()
+    release = threading.Event()
+    ran: list[str] = []
+
+    class _Slow:
+        def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
+            ran.append(name)
+            started.set()
+            assert release.wait(10)
+            return JobRunResult(name=name, status="success", duration_ms=1, result={})
+
+    async def go() -> None:
+        sched = JobScheduler(
+            layout=layout, spawner=_Slow(), history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0, max_concurrent=1
+        )
+        await sched.tick()
+        assert await asyncio.to_thread(started.wait, 10)  # one holds the only worker; two wait
+        sched.stop_queued()
+        release.set()
+        await sched.drain()
+        sched.close()
+
+    asyncio.run(go())
+
+    assert len(ran) == 1  # the running job finished; the two queued never started
+    assert history.last(ran[0]) is not None
+    history.close()

@@ -17,10 +17,9 @@ import '.blueprint/shell.just'
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The gate leaves one layer out: `slow` (over 3.5 s for a stated reason, `just test-slow`). The
+# The gate leaves one layer out: `slow` (over 3.5 s for a stated reason, `uv run pytest -n auto -m slow`). The
 # models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`),
 # so the gate needs no download; what a real model embeds is an eval (`just eval models`, ADR 0067).
-gate_marks := '-m "not slow"'
 # What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
 prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
@@ -59,15 +58,6 @@ images:
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r yamlfmt -lint
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r {{ just_executable() }} compose-check
 
-# typos (crate-ci, pinned in mise.toml; config typos.toml, which also reads identifiers) over the compose files (service, volume and image
-# names) and the UI's own scripts, page and tests; the two vendored bundles are left out. codespell (`spell`, rendered by blueprint) reads the rest.
-[group('gate')]
-typos:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    command -v typos >/dev/null || { echo "typos: typos is not installed -- run just tools" >&2; exit 2; }
-    git ls-files -z '*compose*.yml' '*compose*.yaml' 'ui/*.js' 'ui/*.html' 'ui/*.cjs' 'ui/tests/*' ':!ui/markdown-it.js' ':!ui/d3-force.js' | xargs -0 -r typos
-
 # Each compose file given: Compose's own schema check (`config --no-interpolate -q`: unknown keys, wrong types; the
 # standalone docker-compose binary, pinned in mise.toml, needs no daemon), then every `image:` pinned as
 # `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine). The one exception is a2kay's own image,
@@ -91,11 +81,6 @@ compose-check +files:
     done
     exit "$rc"
 
-bootstrap:
-    uv sync
-
-dev: bootstrap
-
 # The owner's install (the Mac): a2kay as a uv tool holding exactly the versions uv.lock pins. A bare
 # `uv tool install` resolves afresh and ignores the lock (a2kay-spf5). Run it again after each git pull;
 # `a2kay status` and the server's /healthz report when the environment differs from the lock.
@@ -113,69 +98,59 @@ archive-verify:
     git archive HEAD | tar -x -C "$dir"
     python3 -I "$dir/scripts/frozen_reinstall.py" --root "$dir"
 
+# The UI's installed packages (`npm ci`, frozen to ui/package-lock.json), once. The gate starts every step at once and each ui-* step needs
+# them, so a fresh clone would run six `npm ci` into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) and the
+# rest wait for it, then find the packages there. A killed run leaves the lock folder behind: delete ui/.npm-ci.lock.
+[private]
+ui-install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -d ui/node_modules ] && exit 0
+    lock=ui/.npm-ci.lock
+    until mkdir "$lock" 2>/dev/null; do sleep 1; done
+    trap 'rmdir "$lock"' EXIT
+    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+
 # The UI project's own tests (ui/tests, vitest, headless): `vitest run --coverage`, thresholds in ui/vitest.config.js (the
 # measured value minus two points; a floor only rises). No Python test drives node or reads ui/ (ADR 0093 item 4).
 [group('gate')]
-ui-test:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-test: ui-install
     cd ui && npx --no-install vitest run --coverage
 
 # The UI's stylesheet: Tailwind (npm, pinned exactly in ui/package.json, node pinned in mise.toml) compiles ui/tailwind.css into
 # ui/style.css, which is committed so the server serves plain files. `ui-css-check` fails when the committed file is stale.
-ui-css:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-css: ui-install
     npm run --prefix ui --silent ui-css
 
 # The UI's types (a2kay-bde0.5): `tsc --noEmit` over ui/ with checkJs, strict and noUncheckedIndexedAccess, the types written as
 # JSDoc in the modules and in ui/types.d.ts. The two vendored bundles are excluded and typed by small stubs
 # (ui/markdown-it.d.ts, ui/d3-force.d.ts). app.js and livegraph.js carry a temporary `@ts-nocheck` (a2kay-bde0.7, a2kay-bde0.6).
 [group('gate')]
-ui-types:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-types: ui-install
     cd ui && npx --no-install tsc --noEmit
 
 # The UI's lint (Biome, ui/biome.json): the recommended rules over the UI's own scripts, warnings failing too. The same tool runs on
 # the staged files in the pre-commit hook.
 [group('gate')]
-ui-lint:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-lint: ui-install
     cd ui && npx --no-install biome ci --error-on-warnings .
 
 # The UI's dependencies (knip, ui/knip.json): no unused or unlisted dependency, no unused export. knip reads the scripts in ui/package.json, so
 # `lint` and `arch` there name the two tools the recipes above run; keep each pair the same.
 [group('gate')]
-ui-deps:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-deps: ui-install
     cd ui && npx --no-install knip
 
 # The UI's layering (dependency-cruiser, ui/.dependency-cruiser.cjs): no cycles, no dead modules, and the pure modules never import
 # the DOM modules (app, interact, livegraph, markdown).
 [group('gate')]
-ui-arch:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-arch: ui-install
     cd ui && npx --no-install depcruise *.js --config .dependency-cruiser.cjs
 
 # The gate's drift check for the stylesheet: builds to a temp file, compares, exit 1 on a difference (`npm run check-css`).
 [group('gate')]
-ui-css-check:
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
+ui-css-check: ui-install
     npm run --prefix ui --silent check-css
-
-# The inner loop: the gate's run without coverage (~13% faster), and any pytest arguments after it:
-# `just test-fast tests/usecases`, `just test-fast --ignore=tests/usecases`, `just test-fast -n0 <file>`.
-# Iterate here; finish on `just check`.
-test-fast *args:
-    printf 'tests\t\n' | uv run python -m any_gate test -- bash -c 'set -- "${@:1:$#-1}"; exec uv run pytest -n auto --dist loadgroup -q -p no:cov {{ gate_marks }} "$@"' _ {{ args }}
-
-# The long-running tests (`slow`): each says why it takes over 3.5 s. Outside the gate; run it
-# when you touch what they cover. An empty layer (pytest exit 5) is not a failure.
-test-slow:
-    #!/usr/bin/env bash
-    set -uo pipefail
-    printf 'tests\t\n' | uv run python -m any_gate test -- bash -c 'set -- "${@:1:$#-1}"; exec uv run pytest -n auto --dist loadgroup -q -p no:cov -m slow "$@"' _
-    rc=$?
-    if [ $rc -eq 5 ]; then echo "test-slow: no test is marked slow"; rc=0; fi
-    exit $rc
 
 # Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
 # `just prune jobs`. It runs on a copy of the checkout, never in it: mutmut's trees and the per-mutant
@@ -237,39 +212,3 @@ eval *names:
 # the prompts; no model is called here and none of it is in `check`. See evals/filing/README.md.
 eval-filing *args:
     uv run python -m evals.filing {{ args }}
-
-clean:
-    rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build
-    find . -type d -name __pycache__ -prune -exec rm -rf {} +
-
-# app -- build the dev macOS menu-bar bundle (dist/a2kay.app + .dmg).
-#
-# A thin-launcher .app that shells out to THIS uv-managed checkout (rumps via the
-# `desktop` extra). Ad-hoc signed, NOT notarized -- a dev artifact, not a store build.
-# Recipients need the checkout + uv, and right-click -> Open once (Gatekeeper).
-#
-# A .app launches with cwd=/, so the vault to serve is baked in. Defaults to this
-# checkout; point it at a real vault with:  just app /path/to/a2kay-vault
-app vault="":
-    packaging/macos/build_app.sh --dmg {{ if vault != "" { "--vault " + quote(vault) } else { "" } }}
-
-# fixture-vault -- an isolated, WRITABLE copy of a real vault for safe testing.
-#
-# The sunset/owner-bridge work must be exercised against realistically-shaped data,
-# but the real vault is single-owner (the owner lock) and read-only per AGENTS.md §2.
-# This makes a throwaway copy of the vault markdown + `.a2kay/` portable config. The
-# derived stores are NOT copied -- they live under config_root, not the vault, and
-# rebuild cold on first serve (build_components runs index_vault on boot). Combined
-# with a fresh cfg (config home) the fixture is doubly isolated: its own sidecars,
-# its own lock, its own git history -- the real vault is never touched or contended.
-#
-#   just fixture-vault /path/to/real/vault [.fixtures/vault] [.fixtures/config]
-fixture-vault src dest=".fixtures/vault" cfg=".fixtures/config":
-    @test -d {{ quote(src / ".a2kay") }} || { echo "{{ src }} has no .a2kay/ -- not an a2kay vault"; exit 2; }
-    @mkdir -p {{ quote(dest) }} {{ quote(cfg) }}
-    rsync -a --delete --exclude '*.duckdb' --exclude '*.duckdb.wal' {{ quote(src + "/") }} {{ quote(dest + "/") }}
-    @echo
-    @echo "Fixture vault ready: {{ dest }}  (writable copy -- real vault untouched, sidecars excluded)"
-    @echo "Serve it fully isolated (own sidecars + lock under {{ cfg }}):"
-    @echo "  cd {{ dest }} && A2KAY_CONFIG_HOME={{ absolute_path(cfg) }} uv run python -m a2kay serve"
-    @echo "Sidecars build cold from the copied markdown on first serve."

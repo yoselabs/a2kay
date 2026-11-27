@@ -19,9 +19,9 @@ digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns), had
 | format | yamlfmt `-lint` (`.yamlfmt.yaml`) | `yamlfmt compose.yml` |
 | schema | `docker-compose config --no-interpolate -q` (`just compose-check`; the standalone Compose binary, no daemon) | edit the file |
 | pins | every `image:` is `name:tag@sha256:<64 hex>` (`just compose-check`), except a2kay's own image (rules below) | `crane digest <image:tag>` |
-| spelling | typos (`typos.toml`), in `just spell` | edit the word, or add it to `typos.toml` with its reason |
+| spelling | codespell (`[tool.codespell]` in `pyproject.toml`), in `just spell` and `just check` | edit the word, or add it to `ignore-words-list` with its reason |
 
-prek hooks run hadolint, dockerfmt, dclint, yamlfmt, `compose-check` and typos per commit on the
+prek hooks run hadolint, dockerfmt, dclint, yamlfmt, and `compose-check` per commit on the
 staged files. Dependabot (`.github/dependabot.yml`) proposes the base-image digest bumps.
 How the build caches, and how to read it, is in [docs/shared-server.md](../shared-server.md),
 "Build speed".

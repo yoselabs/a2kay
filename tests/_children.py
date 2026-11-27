@@ -35,6 +35,9 @@ for sig in (signal.SIGTERM, signal.SIGKILL):
 type Child = subprocess.Popen[Any]
 
 _live: list[Child] = []
+# Each child's watcher, held so the Popen is not collected while it still runs (a collected live Popen is a ResourceWarning,
+# an error under `filterwarnings = ["error"]`); `kill_group` reaps it once the group is gone and the watcher exits on its own.
+_watchers: dict[int, subprocess.Popen[Any]] = {}
 
 
 def kill_group(child: subprocess.Popen[Any], *, grace: float = 10.0) -> None:
@@ -46,14 +49,21 @@ def kill_group(child: subprocess.Popen[Any], *, grace: float = 10.0) -> None:
     with contextlib.suppress(ProcessLookupError):
         os.killpg(child.pid, signal.SIGKILL)
     child.wait()
+    for pipe in (child.stdin, child.stdout, child.stderr):
+        if pipe is not None:
+            pipe.close()
     if child in _live:
         _live.remove(child)
+    watcher = _watchers.pop(child.pid, None)
+    if watcher is not None:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            watcher.wait(5)
 
 
 def spawn(argv: list[str], **kwargs: Any) -> subprocess.Popen[Any]:
     """`subprocess.Popen(argv, **kwargs)` as the leader of a new process group, watched."""
     child = subprocess.Popen(argv, start_new_session=True, **kwargs)
-    subprocess.Popen(
+    _watchers[child.pid] = subprocess.Popen(
         [sys.executable, "-c", _WATCHER, str(os.getpid()), str(child.pid)],
         start_new_session=True,
         stdin=subprocess.DEVNULL,

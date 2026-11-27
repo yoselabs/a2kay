@@ -53,6 +53,8 @@ def test_a_killed_test_process_leaves_no_child_or_grandchild() -> None:
     assert len(_group_pids(child)) >= 2
     runner.send_signal(signal.SIGKILL)  # no finalizer runs
     runner.wait()
+    runner.stdin.close()  # type: ignore[union-attr]
+    runner.stdout.close()
     deadline = time.monotonic() + 3
     while _group_pids(child) and time.monotonic() < deadline:
         time.sleep(0.1)

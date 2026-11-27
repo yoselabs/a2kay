@@ -161,7 +161,8 @@ Feature: Turn pending call transcripts into reviewable minutes
     And the fake "claude" log does not contain "--resume"
     And the fake "claude" log contains "--model claude-sonnet-5-5"
 
-  @net @subprocess @bug:a2kay-ypd8
+  # slow: real time it cannot fake: each run starts job child interpreters (a fresh python importing a2kay) that talk to the server over its spoke; the process boundary is what the scenario proves (7 s alone)
+  @net @subprocess @bug:a2kay-ypd8 @slow
   Scenario: A half-hourly backstop catches a missed creation event and does not regenerate completed minutes
     Given a fake "claude" on the path that exits 0
       """
@@ -212,7 +213,8 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result field "stats.model_budget" is not set
 
-  @net @subprocess @bug:a2kay-ww3h.5 @bug:a2kay-ypd8
+  # slow: real time it cannot fake: each run starts job child interpreters (a fresh python importing a2kay) that talk to the server over its spoke; the process boundary is what the scenario proves (6 s alone)
+  @net @subprocess @bug:a2kay-ww3h.5 @bug:a2kay-ypd8 @slow
   Scenario: A repeated failed draft remains visible, unrewritten, after another successful model completion
     Given a fake "claude" on the path that exits 0
       """

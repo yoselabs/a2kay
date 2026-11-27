@@ -3,39 +3,39 @@
 # skip a change that breaks it). Two sides, joined by the contract (ADR 0093):
 #   - the Python steps read the backend, the contract, the repo's tooling and docs; of ui/ they read only the page the server
 #     serves (ui/index.html, ui/app.js: tests/transport/test_ui_static.py, tests/usecases/owner/read_the_vault_over_the_owner_api.feature).
-#     The one test that reads all of ui/ (tests/scripts/test_wheel_ui.py) is `slow`: `just test-slow` and `just check-all`, never `just check`.
+#     The one test that reads all of ui/ (tests/scripts/test_wheel_ui.py) is `slow`: `uv run pytest -m slow` and `just check-all`, never `just check`.
 #   - the UI steps read ui/ and contract/.
-# A new top-level folder the Python side reads must be added to `test` here.
-guard = ["*"]
-preset = ["*"]
-render = ["*"]
+# The test step reads the whole tree through its units; a new folder the tests read goes to the unit whose tests read it.
+# `blueprint` runs the commit guard, the linter preset check, the render check and the audit in one process (blueprint 0.15), so those
+# three have no step of their own here.
 blueprint = ["*"]
 secrets = ["*"]
-scripts = ["*"]
-# ruff, pyrefly and deptry read Python files and the project's config and lockfile; no JavaScript, HTML or CSS.
-lint = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
-lint-changed = ["*.py", "*.pyi", "pyproject.toml", "ruff.toml", ".ruff.toml"]
+# shellcheck reads shell scripts and its config.
+scripts = ["*.sh", ".shellcheckrc"]
+# ruff, pyrefly and deptry read Python files and the project's config and lockfile; no JavaScript, HTML or CSS. `lint-changed` (the gate's
+# per-file ruff and codespell) reads the changed files, so it is declared wide: codespell reads every text file.
+lint-changed = ["*"]
 typecheck = ["*.py", "*.pyi", "pyproject.toml", "uv.lock"]
 deps = ["*.py", "pyproject.toml", "uv.lock"]
-# codespell reads every text file but the ones skipped in [tool.codespell]: the UI's scripts and page included.
-spell = ["*"]
-spell-changed = ["*"]
-# typos reads the compose files and the UI's own sources, and its config.
-typos = ["*compose*", "ui/*", "typos.toml", "mise.toml"]
-# hadolint, dockerfmt, dclint and yamlfmt read the Dockerfile and the compose files; the pins check reads tools/ and mise.toml: the whole repo.
-images = ["*"]
+# hadolint, dockerfmt, dclint, yamlfmt, compose config and `docker build --check` (BuildKit parses and lints the Dockerfile, no layer runs) read the
+# Dockerfile, the compose files and their configs; the pins check reads the Dockerfile, tools/check_dockerfile_pins.py and mise.toml.
+images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", ".hadolint.yaml", ".dclintrc", ".yamlfmt.yaml", "mise.toml", "mise.lock", "tools/check_dockerfile_pins.py", "justfile"]
 # import-linter reads the Python files and its contracts in pyproject.toml.
-archlint = ["*.py", "pyproject.toml"]
+archlint = ["*.py", "pyproject.toml", "uv.lock"]
 # scripts/contract.py rebuilds contract/ from the wire models over a throwaway vault, so it reads the backend and the script.
 contract-check = ["src/*", "scripts/*", "contract/*", "pyproject.toml", "uv.lock"]
-test = [
-    "src/*", "tests/*", "contract/*", "scripts/*", "tools/*", "docs/*", "evals/*", "packaging/*", "policies/*", "policy/*",
-    "pyproject.toml", "uv.lock", "justfile", "mise.toml", "Dockerfile", "compose.yml", "*.md",
-    "ui/index.html", "ui/app.js",
-]
-ui-lint = ["ui/*"]
-ui-arch = ["ui/*"]
-ui-deps = ["ui/*"]
-ui-test = ["ui/*", "contract/*"]
-ui-css-check = ["ui/*"]
-ui-types = ["ui/*"]
+# Self-keyed: the test units hash what each reaches ([tool.blueprint.test.units]), so the step starts on any change and the engine decides.
+test = ["*"]
+ui-lint = ["ui/*", "mise.toml", "mise.lock"]
+ui-arch = ["ui/*", "mise.toml", "mise.lock"]
+ui-deps = ["ui/*", "mise.toml", "mise.lock"]
+ui-test = ["ui/*", "contract/*", "mise.toml", "mise.lock"]
+ui-css-check = ["ui/*", "mise.toml", "mise.lock"]
+ui-types = ["ui/*", "mise.toml", "mise.lock"]
+
+# Why each step declared `*` starts on any change (gate.wide-inputs-have-a-reason).
+[wide]
+blueprint = "reads-everything: the audit answers for the whole tree (guard, linter preset, render, every checkpoint)"
+secrets = "change-set: gitleaks scans the staged files and the commits of the change"
+lint-changed = "change-set: ruff and codespell read the changed files; codespell reads every text file"
+test = "self-keyed: each test unit hashes the files it reaches, so the engine decides what runs"
