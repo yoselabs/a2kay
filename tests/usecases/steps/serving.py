@@ -18,6 +18,7 @@ import urllib.request
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from any_proc.testing import kill_group, start_child
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from mcp.shared.exceptions import McpError
@@ -32,7 +33,6 @@ from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.stage_log import log_stages
-from tests._children import kill_group, spawn
 from tests.usecases.steps.jobs import wait_until
 
 if TYPE_CHECKING:
@@ -63,7 +63,7 @@ def _served_over_http(agent: Agent) -> None:
     # `a2kay serve` as the owner starts it: its own process, owning the vault.
     assert agent.components is None, "this process already owns the vault"
     log = (agent.root / "serve.log").open("w")
-    child = spawn(
+    child = start_child(
         [sys.executable, "-m", "a2kay", "serve", "--transport", "http", "--port", str(agent.port)],
         cwd=agent.workdir,
         env=dict(os.environ),

@@ -126,13 +126,6 @@ repos:
     language: system
     files: (^|/)[^/]*compose[^/]*\.ya?ml$
     stages: [pre-commit]
-  - id: compose-check
-    name: compose config and digest pins
-    # The staged compose files: Compose's schema check and every image pinned by digest; `just images` runs the same.
-    entry: uv run --frozen just compose-check
-    language: system
-    files: (^|/)[^/]*compose[^/]*\.ya?ml$
-    stages: [pre-commit]
   - id: biome
     name: biome lint (ui)
     # The UI's own scripts (ui/biome.json: the recommended rules, warnings failing); `just ui-lint` runs the same over all of them.

@@ -8,7 +8,7 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-uv run just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test arch scripts ui-* images generated-contract generated-ui-css compose-pins
+uv run just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test arch scripts ui-* images generated-contract generated-ui-css
 ```
 
 `just check` is blueprint's gate (shelf ADR 0033): every step at once, each into its own log, one timing line; no container, no

@@ -17,12 +17,11 @@ digest (blueprint's `image-pins = true`), hadolint passes it
 |---|---|---|
 | lint | dclint `--max-warnings 0` (`.dclintrc` holds any disabled rule with its reason; none is) | edit the file |
 | format | yamlfmt `-lint` (`.yamlfmt.yaml`) | `yamlfmt compose.yml` |
-| schema | `docker-compose config --no-interpolate -q` (`just compose-check`; the standalone Compose binary, no daemon) | edit the file |
-| pins | every `image:` is `name:tag@sha256:<64 hex>` (`just compose-check`), except a2kay's own image (rules below) | `crane digest <image:tag>` |
+| schema | `docker-compose config --no-interpolate -q` (in `just images`; the standalone Compose binary, no daemon) | edit the file |
+| pins | every `image:` is `name:tag@sha256:<64 hex>` (`image-pins` in `pyproject.toml`, run by `just images`), except a2kay's own image (`image-pin-exempt`; rules below) | `crane digest <image:tag>` |
 | spelling | codespell (`[tool.codespell]` in `pyproject.toml`), in `just spell` and `just check` | edit the word, or add it to `ignore-words-list` with its reason |
 
-prek hooks run hadolint, dockerfmt, dclint, yamlfmt, and `compose-check` per commit on the
-staged files. Dependabot (`.github/dependabot.yml`) proposes the base-image digest bumps.
+prek hooks run hadolint, dockerfmt, dclint and yamlfmt per commit on the staged files; the digest rule runs in `just images`. Dependabot (`.github/dependabot.yml`) proposes the base-image digest bumps.
 How the build caches, and how to read it, is in [docs/shared-server.md](../shared-server.md),
 "Build speed".
 
@@ -30,7 +29,7 @@ How the build caches, and how to read it, is in [docs/shared-server.md](../share
 
 | rule | why |
 |---|---|
-| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The operator sets the tag built and tested, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `compose-check` exempts exactly this reference |
+| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The operator sets the tag built and tested, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `image-pin-exempt` exempts exactly this reference |
 | Any other image is `name:tag@sha256:<64 hex>` | A tag moves; a digest is the image that was tested |
 | A base image in the `Dockerfile` is pinned by tag and digest | A tag moves; a digest is the image the smoke run tested |
 | The dependency layer reads only the `lock` stage's export, never `pyproject.toml` or `src/` | Anything else it reads rebuilds every dependency when that changes; read Docker's `CACHED` steps for the dependency layer |

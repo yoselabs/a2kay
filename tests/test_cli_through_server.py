@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import kill_group, start_child
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from mcp.types import Implementation
@@ -27,7 +28,6 @@ from a2kay.core.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.services.search import embed
 from a2kay.transport.endpoint import serve_mcp
-from tests._children import kill_group, spawn
 from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -79,7 +79,7 @@ def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Ite
         for args in (["init", "-q", "-b", "main"], ["add", "-A"], commit):
             subprocess.run(["git", "-C", str(vault), *args], check=True, capture_output=True)
         child_env = {**os.environ, "A2KAY_CONFIG_HOME": str(config), "A2KAY_HISTORY_REMOTE": "off"}
-    child = spawn(
+    child = start_child(
         [sys.executable, "-m", "a2kay", "serve"],
         cwd=vault,
         env=child_env,

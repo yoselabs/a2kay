@@ -32,40 +32,6 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 contract:
     uv run python tools/contract/contract.py
 
-# Each compose file given: Compose's own schema check (`config --no-interpolate -q`: unknown keys, wrong types; the
-# standalone docker-compose binary, pinned in mise.toml, needs no daemon), then every `image:` pinned as
-# `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine). The one exception is a2kay's own image,
-# `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?...}`: it is built from the same commit, so there is no digest to write; the
-# deploy names the tag CI built and smoked (docs/agents/compose.md). The prek hook runs this on staged compose files; the gate runs it
-# over every compose file as `compose-pins` (the rendered `images` step has Compose's schema check, not the digest rule).
-[private]
-compose-check +files:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    rc=0
-    for f in {{ files }}; do
-        docker-compose -f "$f" config --no-interpolate -q || { rc=1; continue; }
-        unpinned=$(docker-compose -f "$f" config --no-interpolate --format json | jq -r '.services[].image // empty
-            | select(test("@sha256:[0-9a-f]{64}$") | not)
-            | select(startswith("ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?") | not)')
-        if [ -n "$unpinned" ]; then
-            echo "$f: an image not pinned by digest (name:tag@sha256:<64 hex>):" >&2
-            printf '%s\n' "$unpinned" | sed 's/^/  /' >&2
-            rc=1
-        fi
-    done
-    exit "$rc"
-
-# The gate's digest-pin rule for compose files: `compose-check` over every tracked one.
-[group('gate')]
-compose-pins:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for t in docker-compose jq; do
-        command -v "$t" >/dev/null || { echo "compose-pins: $t is not installed -- run just tools" >&2; exit 2; }
-    done
-    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r {{ just_executable() }} compose-check
-
 # The owner's install (the Mac): a2kay as a uv tool holding exactly the versions uv.lock pins. A bare
 # `uv tool install` resolves afresh and ignores the lock (a2kay-spf5). Run it again after each git pull;
 # `a2kay status` and the server's /healthz report when the environment differs from the lock.

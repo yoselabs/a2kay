@@ -1,6 +1,4 @@
 # a2kay's exceptions to the step inputs blueprint ships (.blueprint/step-inputs.toml, rendered; never edit). A list here widens a
 # default or declares a step of a2kay's own; `[narrow] <step> = "<why>"` would replace a default.
-# ui-test: the UI's tests read the committed wire contract (ADR 0093: tests/scripts/test_contract.py writes it, ui/tests read it).
+# ui-test: the UI's tests read the committed wire contract (ADR 0093: tests/tools/contract/test_contract.py writes it, ui/tests read it).
 ui-test = ["contract/*"]
-# compose-pins: the digest rule over the compose files (justfile `compose-pins`) reads them and the pinned docker-compose and jq.
-compose-pins = ["*compose*", "mise.*"]

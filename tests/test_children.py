@@ -1,4 +1,4 @@
-"""tests/_children.py: a child a test starts does not outlive the test process."""
+"""`any_proc.testing` (the shelf's child helper): a child a test starts does not outlive the test process."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from pathlib import Path
 _STAND_IN = textwrap.dedent(
     """
     import subprocess, sys
-    from tests._children import spawn
+    from any_proc.testing import start_child
     # a child that itself starts a child, as `a2kay serve` does
     code = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)']); import time; time.sleep(300)"
-    child = spawn([sys.executable, "-c", code])
+    child = start_child([sys.executable, "-c", code])
     print(child.pid, flush=True)
     sys.stdin.readline()
     """

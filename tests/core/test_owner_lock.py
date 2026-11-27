@@ -14,10 +14,10 @@ import textwrap
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import Child, kill_group, start_child
 
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
-from tests._children import Child, kill_group, spawn
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -37,7 +37,7 @@ _HOLDER = textwrap.dedent(
 
 def _hold(lock_path: Path, vault: Path) -> Child:
     """A second process that holds the lock until its stdin closes."""
-    holder = spawn(
+    holder = start_child(
         [sys.executable, "-c", _HOLDER, str(lock_path), str(vault)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
