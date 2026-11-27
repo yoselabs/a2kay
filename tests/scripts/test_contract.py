@@ -79,24 +79,9 @@ def test_the_kinds_are_the_shipped_ones_sorted(built: dict[str, Any]) -> None:
     assert {"project", "person", "decision", "ask", "profile"} <= set(kinds)
 
 
-def test_the_committed_contract_is_what_the_code_builds(built: dict[str, Any], tmp_path: Path) -> None:
-    """A wire model, a shipped kind or a verb's reply that changed without `just contract` shows here."""
-    contract.write(tmp_path, built["schema"], built["kinds"], built["samples"])
-    assert contract.drift(COMMITTED, tmp_path) == []
-
-
 def test_the_schema_is_the_same_every_time(built: dict[str, Any]) -> None:
     """The samples are the same across runs too: the committed files, written by an earlier run in another folder, equal this build."""
     assert contract.build_schema() == built["schema"]
-
-
-def test_drift_names_each_file_that_differs(tmp_path: Path) -> None:
-    (tmp_path / "a").mkdir()
-    (tmp_path / "b").mkdir()
-    (tmp_path / "a" / "kinds.json").write_text("[]\n")
-    (tmp_path / "b" / "kinds.json").write_text('["x"]\n')
-    (tmp_path / "b" / "extra.json").write_text("{}\n")
-    assert contract.drift(tmp_path / "a", tmp_path / "b") == ["extra.json", "kinds.json"]
 
 
 def test_the_samples_hold_no_real_data(built: dict[str, Any]) -> None:

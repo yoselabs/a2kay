@@ -6,8 +6,8 @@
 fictional vault through the owner API's own call path; ``contract/kinds.json`` is the shipped kind names, sorted
 (ADR 0082: the UI never names an installed kind, so it learns the list here).
 
-``uv run python scripts/contract.py`` rewrites them; ``--check`` rewrites nothing and exits 1 when what is committed
-differs from what the code builds (``just contract-check``, reached by ``just check``). Neither side reads the other's
+``uv run python scripts/contract.py`` rewrites them; ``--out DIR`` writes them to ``DIR/contract`` instead and touches nothing in the
+repo (the gate's ``generated-contract`` step compares that with what is committed). Neither side reads the other's
 source: the UI's tests read ``contract/``, and ``tests/scripts/test_contract.py`` holds the backend side.
 """
 
@@ -230,33 +230,12 @@ def write(directory: Path, schema: dict[str, Any], kinds: list[str], samples: di
         (directory / "samples" / f"{call}.json").write_text(_text(reply), encoding="utf-8")
 
 
-def drift(committed: Path, built: Path) -> list[str]:
-    """The files (relative, sorted) that differ between two contract folders, or that only one holds."""
-    names = {p.relative_to(root).as_posix() for root in (committed, built) for p in root.rglob("*.json")}
-    return sorted(
-        name
-        for name in names
-        if not (committed / name).is_file()
-        or not (built / name).is_file()
-        or (committed / name).read_bytes() != (built / name).read_bytes()
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when contract/ differs from what the code builds")
+    parser.add_argument("--out", type=Path, help="write DIR/contract instead of the repo's contract/ (the gate's drift check)")
     args = parser.parse_args(argv)
     schema, kinds, samples = build_schema(), build_kinds(), build_samples()
-    if args.check:
-        with tempfile.TemporaryDirectory() as tmp:
-            write(Path(tmp), schema, kinds, samples)
-            differing = drift(CONTRACT, Path(tmp))
-        if differing:
-            print("contract/ is stale: " + ", ".join(differing) + " (run `just contract`)", file=sys.stderr)
-            return 1
-        print("contract/ matches the code")
-        return 0
-    write(CONTRACT, schema, kinds, samples)
+    write(args.out / "contract" if args.out else CONTRACT, schema, kinds, samples)
     print(f"wrote contract/: {len(samples)} samples, {len(kinds)} kinds")
     return 0
 

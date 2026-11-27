@@ -1,3 +1,7 @@
+import '.blueprint/node.just'
+import '.blueprint/images.just'
+import '.blueprint/generated.just'
+
 set allow-duplicate-recipes
 
 # The gate's common recipes (check, steps, guard, preset, blueprint, secrets, beads-lint, ...) are rendered into .blueprint/ by `uv run blueprint render`;
@@ -30,39 +34,12 @@ prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1
 contract:
     uv run python scripts/contract.py
 
-# The gate's drift check: exit 1, naming the files, when the committed `contract/` differs from what the code builds.
-[group('gate')]
-contract-check:
-    uv run python scripts/contract.py --check
-
-# Every tracked Dockerfile: each image it pulls is pinned by digest (tools/check_dockerfile_pins.py, a blueprint
-# recipe the repo owns), hadolint (pinned in mise.toml) passes it at the default threshold, each ignored rule's
-# reason in .hadolint.yaml, and dockerfmt (pinned in mise.toml) finds it formatted: `dockerfmt -w -n <file>` rewrites
-# it. dockerfmt runs once per file: a file it cannot read stops the whole call. The digests are bumped by hand. Every tracked compose file: dclint (pinned in mise.toml) with --max-warnings 0 (its exit
-# code is 0 on warnings without it), each disabled rule's reason in .dclintrc; yamlfmt (pinned in mise.toml, its
-# config .yamlfmt.yaml) finds it formatted: `yamlfmt <file>` rewrites it; then `compose-check` below. `docker build --check` parses and lints
-# the image's Dockerfile with BuildKit (no layer runs, about a second: blueprint's stack.dockerfile.tests accepts it, shelf ADR 0033); a failing
-# RUN is found by the image build, which is a release step.
-[group('gate')]
-images:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for t in hadolint dockerfmt dclint yamlfmt docker-compose jq; do
-        command -v "$t" >/dev/null || { echo "images: $t is not installed -- run just tools" >&2; exit 2; }
-    done
-    python3 -I tools/check_dockerfile_pins.py
-    git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r hadolint
-    git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\.dockerignore$' | xargs -0 -r -n1 dockerfmt --check -n
-    docker build --check -f Dockerfile .
-    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r dclint --max-warnings 0
-    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r yamlfmt -lint
-    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r {{ just_executable() }} compose-check
-
 # Each compose file given: Compose's own schema check (`config --no-interpolate -q`: unknown keys, wrong types; the
 # standalone docker-compose binary, pinned in mise.toml, needs no daemon), then every `image:` pinned as
 # `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine). The one exception is a2kay's own image,
 # `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?...}`: it is built from the same commit, so there is no digest to write; the
-# deploy names the tag CI built and smoked (docs/agents/compose.md). The prek hook runs this on staged compose files.
+# deploy names the tag CI built and smoked (docs/agents/compose.md). The prek hook runs this on staged compose files; the gate runs it
+# over every compose file as `compose-pins` (the rendered `images` step has Compose's schema check, not the digest rule).
 [private]
 compose-check +files:
     #!/usr/bin/env bash
@@ -81,6 +58,16 @@ compose-check +files:
     done
     exit "$rc"
 
+# The gate's digest-pin rule for compose files: `compose-check` over every tracked one.
+[group('gate')]
+compose-pins:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for t in docker-compose jq; do
+        command -v "$t" >/dev/null || { echo "compose-pins: $t is not installed -- run just tools" >&2; exit 2; }
+    done
+    git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r {{ just_executable() }} compose-check
+
 # The owner's install (the Mac): a2kay as a uv tool holding exactly the versions uv.lock pins. A bare
 # `uv tool install` resolves afresh and ignores the lock (a2kay-spf5). Run it again after each git pull;
 # `a2kay status` and the server's /healthz report when the environment differs from the lock.
@@ -98,59 +85,10 @@ archive-verify:
     git archive HEAD | tar -x -C "$dir"
     python3 -I "$dir/scripts/frozen_reinstall.py" --root "$dir"
 
-# The UI's installed packages (`npm ci`, frozen to ui/package-lock.json), once. The gate starts every step at once and each ui-* step needs
-# them, so a fresh clone would run six `npm ci` into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) and the
-# rest wait for it, then find the packages there. A killed run leaves the lock folder behind: delete ui/.npm-ci.lock.
-[private]
-ui-install:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [ -d ui/node_modules ] && exit 0
-    lock=ui/.npm-ci.lock
-    until mkdir "$lock" 2>/dev/null; do sleep 1; done
-    trap 'rmdir "$lock"' EXIT
-    [ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund
-
-# The UI project's own tests (ui/tests, vitest, headless): `vitest run --coverage`, thresholds in ui/vitest.config.js (the
-# measured value minus two points; a floor only rises). No Python test drives node or reads ui/ (ADR 0093 item 4).
-[group('gate')]
-ui-test: ui-install
-    cd ui && npx --no-install vitest run --coverage
-
 # The UI's stylesheet: Tailwind (npm, pinned exactly in ui/package.json, node pinned in mise.toml) compiles ui/tailwind.css into
-# ui/style.css, which is committed so the server serves plain files. `ui-css-check` fails when the committed file is stale.
+# ui/style.css, which is committed so the server serves plain files. the gate's `generated-ui-css` fails when the committed file is stale.
 ui-css: ui-install
     npm run --prefix ui --silent ui-css
-
-# The UI's types (a2kay-bde0.5): `tsc --noEmit` over ui/ with checkJs, strict and noUncheckedIndexedAccess, the types written as
-# JSDoc in the modules and in ui/types.d.ts. The two vendored bundles are excluded and typed by small stubs
-# (ui/markdown-it.d.ts, ui/d3-force.d.ts). app.js and livegraph.js carry a temporary `@ts-nocheck` (a2kay-bde0.7, a2kay-bde0.6).
-[group('gate')]
-ui-types: ui-install
-    cd ui && npx --no-install tsc --noEmit
-
-# The UI's lint (Biome, ui/biome.json): the recommended rules over the UI's own scripts, warnings failing too. The same tool runs on
-# the staged files in the pre-commit hook.
-[group('gate')]
-ui-lint: ui-install
-    cd ui && npx --no-install biome ci --error-on-warnings .
-
-# The UI's dependencies (knip, ui/knip.json): no unused or unlisted dependency, no unused export. knip reads the scripts in ui/package.json, so
-# `lint` and `arch` there name the two tools the recipes above run; keep each pair the same.
-[group('gate')]
-ui-deps: ui-install
-    cd ui && npx --no-install knip
-
-# The UI's layering (dependency-cruiser, ui/.dependency-cruiser.cjs): no cycles, no dead modules, and the pure modules never import
-# the DOM modules (app, interact, livegraph, markdown).
-[group('gate')]
-ui-arch: ui-install
-    cd ui && npx --no-install depcruise *.js --config .dependency-cruiser.cjs
-
-# The gate's drift check for the stylesheet: builds to a temp file, compares, exit 1 on a difference (`npm run check-css`).
-[group('gate')]
-ui-css-check: ui-install
-    npm run --prefix ui --silent check-css
 
 # Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
 # `just prune jobs`. It runs on a copy of the checkout, never in it: mutmut's trees and the per-mutant
@@ -177,14 +115,6 @@ lineage:
 # to another ref.
 change-report base="":
     uv run python scripts/lineage/check.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
-
-# Architectural layering lint (import-linter). Enforces a2kay's own import layering
-# in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
-# composition root, and core stays below the verb surface. Config-driven, so no
-# inline suppressions needed.
-[group('gate')]
-archlint:
-    uv run lint-imports
 
 # The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
 # `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,

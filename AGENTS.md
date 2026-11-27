@@ -8,7 +8,7 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-uv run just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test scripts images archlint contract-check ui-*
+uv run just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test arch scripts ui-* images generated-contract generated-ui-css compose-pins
 ```
 
 `just check` is blueprint's gate (shelf ADR 0033): every step at once, each into its own log, one timing line; no container, no
@@ -26,7 +26,7 @@ loads real weights, on any machine (ADR 0067): what a real model embeds or ranks
 (`evals/`, `just eval models`, `just eval retrieval`).
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
-plus a2kay's own `archlint`. All of it must be green over all of `src/` and
+plus the rendered `arch` (import-linter). All of it must be green over all of `src/` and
 `tests/`:
 
 1. `guard` — no committed local shelf source (`[tool.uv.sources]` `path=`).

@@ -8,12 +8,12 @@
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (any-gate), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "scripts" "images" "archlint" "contract-check" "ui-lint" "ui-deps" "ui-arch" "ui-test" "ui-css-check" "ui-types") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "arch" "scripts" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "generated-contract" "generated-ui-css" "compose-pins") check-extra
     uv run python -m any_gate passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps" "test-all" "scripts-all" "images" "archlint" "contract-check" "ui-lint" "ui-deps" "ui-arch" "ui-test" "ui-css-check" "ui-types") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps" "test-all" "arch" "scripts-all" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "generated-contract" "generated-ui-css" "compose-pins") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]

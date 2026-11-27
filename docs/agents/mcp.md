@@ -71,7 +71,7 @@ A2KAY_UPDATE_SNAPSHOT=1 uv run pytest tests/contracts/test_mcp_tool_list.py   # 
 | thing | where |
 |---|---|
 | Server object, tool registration, error mapping, annotations | `src/a2kay/mcp/server.py` (+ `resources.py`): an adapter, no domain rules |
-| Domain logic | `src/a2kay/core`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just archlint`) |
+| Domain logic | `src/a2kay/core`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
 | Contract tests, snapshot | `tests/contracts/` (`test_mcp_tool_list.py`, `mcp_tool_list.snapshot.json`, 13,978 B budget); in-memory `Client(fastmcp_server_from_components(...))` in `_surface.py` |
 | Stdio smoke test | `tests/test_serve_stdio_e2e.py` |
 

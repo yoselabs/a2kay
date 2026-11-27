@@ -9,7 +9,7 @@ before changing `compose.yml` or the `Dockerfile`.
 ## Tools per role
 
 The `Dockerfile` is checked by `just images` (in `just check`): every image it pulls is pinned by
-digest (`tools/check_dockerfile_pins.py`, a blueprint recipe the repo owns), hadolint passes it
+digest (blueprint's `image-pins = true`), hadolint passes it
 (`.hadolint.yaml` says why each ignored rule is ignored) and dockerfmt finds it formatted
 (`dockerfmt -w -n Dockerfile` rewrites it). The same step checks `compose.yml`:
 
