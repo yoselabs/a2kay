@@ -33,12 +33,6 @@ scratchpad/
 # `just eval` output (`.eval/<name>/`); the baseline worth keeping is `evals/<name>/baseline.*`.
 .eval/
 
-# `just prune` reports.
-.prune/
-
-# `just lineage` output: generated from the suite, never committed.
-.lineage/
-
 # Agent worktrees: one per agent, never committed (blueprint agents.worktrees)
 .worktrees/
 .claude/worktrees/

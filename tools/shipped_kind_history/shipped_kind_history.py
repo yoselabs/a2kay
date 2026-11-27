@@ -1,10 +1,11 @@
 # ruff: noqa: INP001, T201, E402 — a script: it reports on stdout and imports the package after fixing sys.path
 """Regenerate ``src/a2kay_migrations/shipped_kinds.json``: the digest of every version of each shipped kind file (ADR 0088).
 
-Run ``uv run python scripts/shipped_kind_history.py`` after any change to a kind file under ``bootstrap/core/ontology`` or
-``bootstrap/plugins/*/ontology``; ``tests/a2kay_migrations/test_shipped_kinds.py`` fails until the table holds the working
-tree's version. It reads git history (``--follow``, so a renamed kind keeps its past) and writes oldest first; a version
-the working tree holds that is not committed yet is appended, so the table can be made before the commit.
+Run ``uv run python tools/shipped_kind_history/shipped_kind_history.py`` after any change to a kind file under
+``bootstrap/core/ontology`` or ``bootstrap/plugins/*/ontology``;
+``tests/a2kay_migrations/test_shipped_kinds.py`` fails until the table holds the working tree's version. It reads git history
+(``--follow``, so a renamed kind keeps its past) and writes oldest first; a version the working tree holds that is not committed
+yet is appended, so the table can be made before the commit.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from a2kay.bootstrap.install import _text_digest

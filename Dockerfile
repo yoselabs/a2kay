@@ -7,8 +7,7 @@
 # Layers, from the most stable: the OS packages; the dependencies, rebuilt only when the
 # runtime dependency set changes (`lock` below), not on every pyproject.toml edit; the
 # project's source, rebuilt per push. A code-only push rebuilds the last three small layers.
-# The workflow fails when the dependency layer was rebuilt although uv.lock and this file did
-# not change (scripts/image_layers.py, ADR 0066 decision 7).
+# A build that rebuilt the dependency layer although uv.lock and this file did not change missed its cache (ADR 0066 decision 7).
 
 ARG PYTHON_IMAGE=python:3.12.15-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168

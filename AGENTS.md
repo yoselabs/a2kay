@@ -109,10 +109,6 @@ deferral.
 - Before hand-rolling a private helper, grep the primitive shelf
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
-- Before changing a function, read its row in `.lineage/ranking.md` (`just lineage`, generated
-  and never committed): how many tests aim at it, its fan-out and complexity. A function many
-  tests aim at gets its new test as a row in an existing table, not a new function. After the
-  change, run `just change-report` and justify, or undo, any growth it flags.
 
 The six below are code rules, not process. Each is written down because the linter
 that would have caught it is deliberately off, or because no linter expresses it —

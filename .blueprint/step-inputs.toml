@@ -15,7 +15,7 @@ ui-deps = ["ui/*", "mise.*"]
 ui-arch = ["ui/*", "mise.*"]
 ui-test = ["ui/*", "mise.*"]
 images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "mise.*"]
-generated-contract = ["contract/*", "src/*", "scripts/*", "pyproject.toml", "uv.lock", "*pyproject.toml"]
+generated-contract = ["contract/*", "src/*", "tools/*", "pyproject.toml", "uv.lock", "*pyproject.toml"]
 generated-ui-css = ["ui/style.css", "ui/*", "mise.toml", "mise.lock", "*pyproject.toml"]
 
 [wide]

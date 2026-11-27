@@ -1,4 +1,4 @@
-"""scripts/contract.py: the committed contract the web UI and the backend meet at (ADR 0078, epic a2kay-bde0).
+"""tools/contract/contract.py: the committed contract the web UI and the backend meet at (ADR 0078, epic a2kay-bde0).
 
 `contract/` holds a JSON schema of every reply the UI reads, one sample reply per call, and the
 shipped kind names. The samples are real replies over a throwaway vault, so a sample that
@@ -20,8 +20,8 @@ import pytest
 if TYPE_CHECKING:
     from types import ModuleType
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "contract.py"
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "tools" / "contract" / "contract.py"
 COMMITTED = ROOT / "contract"
 
 
@@ -92,7 +92,7 @@ def test_the_samples_hold_no_real_data(built: dict[str, Any]) -> None:
 
 
 def test_help_prints_usage_and_an_unknown_flag_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
-    """`scripts/contract.py --help` exits 0 and prints its usage; an unknown flag exits 2; neither writes `contract/`."""
+    """`tools/contract/contract.py --help` exits 0 and prints its usage; an unknown flag exits 2; neither writes `contract/`."""
     before = {p.name: p.read_bytes() for p in COMMITTED.iterdir() if p.is_file()}
     for argv, code in ((["--help"], 0), (["--bogus"], 2)):
         with pytest.raises(SystemExit) as exited:

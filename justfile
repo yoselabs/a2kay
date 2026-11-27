@@ -24,15 +24,13 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # The gate leaves one layer out: `slow` (over 3.5 s for a stated reason, `uv run pytest -n auto -m slow`). The
 # models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`),
 # so the gate needs no download; what a real model embeds is an eval (`just eval models`, ADR 0067).
-# What `just prune` adds to the project's environment for its run (the versions the mutants were proven on).
-prune_with := "--with mutmut==3.8.0 --with 'libcst>=1.9' --with 'setproctitle>=1.3.7' --with 'textual>=1'"
 
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
 # real reply per call the UI makes in `contract/samples/`, and the shipped kind names in `contract/kinds.json`. This
 # rewrites them; run it after a wire model, a shipped kind or a verb's reply changes. Running it twice changes nothing.
 [group('gate')]
 contract:
-    uv run python scripts/contract.py
+    uv run python tools/contract/contract.py
 
 # Each compose file given: Compose's own schema check (`config --no-interpolate -q`: unknown keys, wrong types; the
 # standalone docker-compose binary, pinned in mise.toml, needs no daemon), then every `image:` pinned as
@@ -72,7 +70,7 @@ compose-pins:
 # `uv tool install` resolves afresh and ignores the lock (a2kay-spf5). Run it again after each git pull;
 # `a2kay status` and the server's /healthz report when the environment differs from the lock.
 install-owner:
-    python3 scripts/install_owner.py
+    python3 tools/owner_install/owner_install.py install
 
 # The archive gate's frozen reinstall (a2kay-p0h0.100): `git archive` HEAD into a temp dir (so no .git, and
 # only committed files), reinstall it from uv.lock into a disposable venv and compare the installed
@@ -83,38 +81,7 @@ archive-verify:
     set -euo pipefail
     dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
     git archive HEAD | tar -x -C "$dir"
-    python3 -I "$dir/scripts/frozen_reinstall.py" --root "$dir"
-
-# The UI's stylesheet: Tailwind (npm, pinned exactly in ui/package.json, node pinned in mise.toml) compiles ui/tailwind.css into
-# ui/style.css, which is committed so the server serves plain files. the gate's `generated-ui-css` fails when the committed file is stale.
-ui-css: ui-install
-    npm run --prefix ui --silent ui-css
-
-# Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
-# `just prune jobs`. It runs on a copy of the checkout, never in it: mutmut's trees and the per-mutant
-# results stay under ~/.cache/a2kay/prune/, one folder per checkout, so a repeat re-runs only what
-# changed; the report lands in `.prune/<domain>/`. It edits no test. `just prune jobs full` mutates
-# every line any test covers in the domain, not only the candidates' lines, and lists the surviving
-# mutants by function and the owned tests that catch nothing (`.prune/<domain>-full/`).
-# mutmut and its generator's libraries are not project dependencies: uv adds them for this run only.
-prune domain full="":
-    uv run {{ prune_with }} python scripts/prune/run.py --domain {{ quote(domain) }} {{ if full != "" { "--full" } else { "" } }}
-
-# Which function each unit test aims at (its act target: the last src call in its body), ranked by
-# tests per function, with fan-out and complexity (research `test-merge-and-complexity.md` §2). The
-# coverage contexts are `just prune`'s, in the same cache, so a run after either one is cached.
-# Output: `.lineage/index.json` and `.lineage/ranking.md`, generated and never committed.
-lineage:
-    LINEAGE_REV=$(git rev-parse HEAD) LINEAGE_DIRTY=$(git status --porcelain -- src tests | wc -l | tr -d ' ') \
-        uv run python scripts/lineage/build.py
-
-# Every function changed against `git merge-base main HEAD` (the working tree included): complexity,
-# branches, statements, fan-out and IO kinds before and after, and its tests from the last
-# `just lineage`. Host, ~2 s. It reports and never fails: as a gate it would have stopped 7 of
-# the 16 src commits among the last 30 (research §4 addendum). `just change-report <ref>` compares
-# to another ref.
-change-report base="":
-    uv run python scripts/lineage/check.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
+    python3 "$dir/tools/owner_install/owner_install.py" verify --root "$dir"
 
 # The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
 # `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,

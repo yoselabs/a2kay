@@ -13,5 +13,5 @@
     "skipLibCheck": true
   },
   "include": ["*.js", "*.d.ts"],
-  "exclude": ["node_modules", "markdown-it.js", "d3-force.js", "vitest.config.js", "tests", "scripts"]
+  "exclude": ["node_modules", "markdown-it.js", "d3-force.js", "vitest.config.js", "tests"]
 }

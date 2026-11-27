@@ -1,11 +1,10 @@
-/* The UI's stylesheet source (ADR 0078 item 6). `just ui-css` compiles it with Tailwind into style.css, which is
+/* The UI's stylesheet source (ADR 0078 item 6). `npm run --prefix ui ui-css` compiles it with Tailwind into style.css, which is
    committed: the server serves plain files and the browser needs no build. Utilities are used straight in
    index.html and the scripts; the classes below are the few names the scripts share. Dark mode follows the system. */
 @import "tailwindcss" source("./");
 @source not "./style.css";
 @source not "./markdown-it.js";
 @source not "./tests";
-@source not "./scripts";
 @source not "./node_modules";
 @source not "./vitest.config.js";
 @source not "./package.json";

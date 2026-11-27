@@ -6,7 +6,6 @@
   ],
   "project": [
     "*.js",
-    "scripts/*.mjs",
     "tests/**/*.js"
   ],
   "ignore": [

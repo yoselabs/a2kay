@@ -6,7 +6,6 @@
   "scripts": {
     "ui-css": "tailwindcss -i tailwind.css -o style.css --minify",
     "test": "vitest run --coverage",
-    "check-css": "node scripts/check-css.mjs",
     "knip": "knip",
     "lint": "biome ci --error-on-warnings .",
     "arch": "depcruise *.js --config .dependency-cruiser.cjs"

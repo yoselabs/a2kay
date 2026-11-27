@@ -25,7 +25,7 @@ not written drifted: on the live vault `conversation.yml` lacked `split_decision
 ## Decision
 
 1. **`a2kay_migrations/shipped_kinds.json` lists, per kind file, the digest of every version a2kay ever committed**
-   (parsed YAML, so comments and key order do not count; the current one last). `scripts/shipped_kind_history.py`
+   (parsed YAML, so comments and key order do not count; the current one last). `tools/shipped_kind_history/shipped_kind_history.py`
    regenerates it from git history; a test fails until it holds the working tree's version, so a kernel kind change
    cannot ship without its digest.
 2. **A vault copy whose digest is in that list is an unedited stale shipped file** and is replaced by the current one,
@@ -40,7 +40,7 @@ not written drifted: on the live vault `conversation.yml` lacked `split_decision
 
 - A field added to a kernel kind reaches every vault whose copy was never edited, with the next `migrate`.
 - An owner's edited kind file is asked about once, not lost and not left drifting unannounced.
-- Adding a kernel kind change means running `scripts/shipped_kind_history.py` and committing the table.
+- Adding a kernel kind change means running `tools/shipped_kind_history/shipped_kind_history.py` and committing the table.
 
 ## Rejected
 

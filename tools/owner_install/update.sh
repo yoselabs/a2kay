@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Bring the Mac's a2kay up to origin/main and restart its daemon: pull, reinstall, restart, check.
 # Safe to run again and again. It changes nothing when the checkout is not clean, and it stops
-# at the first step that fails, naming it. Usage: scripts/mac-update.sh
+# at the first step that fails, naming it. Usage: tools/owner_install/update.sh
 set -euo pipefail
 
 step="start"
-trap 'echo; echo "mac-update: FAILED at: $step" >&2' ERR
+trap 'echo; echo "update.sh: FAILED at: $step" >&2' ERR
 say() { step="$1"; echo "== $1"; }
-fail() { echo "mac-update: FAILED at: $step -- $1" >&2; trap - ERR; exit 1; }
+fail() { echo "update.sh: FAILED at: $step -- $1" >&2; trap - ERR; exit 1; }
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 [ "$(uname -s)" = Darwin ] || fail "this is for macOS (the daemon is a LaunchAgent)"
 
 say "check the checkout is clean"
@@ -26,7 +26,7 @@ git merge --quiet --ff-only origin/main
 echo "at $(git log --oneline -1)"
 
 say "reinstall a2kay at the versions uv.lock pins"
-python3 scripts/install_owner.py
+python3 tools/owner_install/owner_install.py install
 a2kay="$(uv tool dir --bin)/a2kay"
 [ -x "$a2kay" ] || fail "no a2kay at $a2kay after the install"
 
@@ -54,4 +54,4 @@ expected="$(git log -1 --format=%h -- src/a2kay)"
 echo "$out" | grep -q "version .*g${expected}" || fail "the server reports another build than this checkout's ${expected}: $(echo "$out" | grep 'server up')"
 echo "$out" | grep -q "^a2kay: environment matches uv.lock" || fail "the server's environment is not uv.lock's: $(echo "$out" | grep 'environment')"
 echo "$out" | grep -q "^a2kay: vault format [0-9]*, this a2kay reads" || fail "status did not report the vault format"
-echo "mac-update: OK"
+echo "update.sh: OK"

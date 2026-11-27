@@ -20,7 +20,7 @@ expires = 2027-04-12
 
 [[override]]
 id = "detection"
-scope = "scripts/mac-update.sh"
+scope = "tools/owner_install/update.sh"
 reason = "macOS-only tool the owner runs by hand; nothing in the gate can execute it"
 decided_by = "owner"
 expires = 2027-04-12
@@ -57,7 +57,7 @@ decided_by = "owner"
 expires = 2027-01-29
 
 # The one contract the two stacks meet at (ADR 0093): the committed JSON schema, one real reply per call and the shipped kind names,
-# built from the backend's wire models by scripts/contract.py. The UI's tests (node) read the samples; the backend's tests (python-uv)
+# built from the backend's wire models by tools/contract/contract.py. The UI's tests (node) read the samples; the backend's tests (python-uv)
 # validate against the schema. Neither stack imports the other.
 [[edge]]
 from = "node"
