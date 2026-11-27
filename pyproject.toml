@@ -1008,7 +1008,6 @@ paths = [
     "tests/test_serve_version_skew.py",
     "tests/test_server_instructions.py",
     "tests/test_sets_and_nested_links.py",
-    "tests/test_shard.py",
     "tests/test_source_vs_doc_rule.py",
     "tests/test_spoke.py",
     "tests/test_spoke_auth.py",

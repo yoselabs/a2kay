@@ -40,7 +40,6 @@ from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
-from tests._shard import SHARD_ENV, parse, shard_of
 from tests._vault import NUMBERED, init_and_build, install_fixture_kinds, install_plugin
 
 if TYPE_CHECKING:
@@ -395,25 +394,6 @@ def _unflushed_sqlite(connect: Callable[..., sqlite3.Connection]) -> Callable[..
         return conn
 
     return connect_unflushed
-
-
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """With `A2KAY_TEST_SHARD=i/n` set (CI's test shards), keep shard `i`'s tests and deselect the rest."""
-    spec = os.environ.get(SHARD_ENV, "")
-    if not spec:
-        return
-    index, count = parse(spec)
-    kept: list[pytest.Item] = []
-    dropped: list[pytest.Item] = []
-    for item in items:
-        group = item.get_closest_marker("xdist_group")
-        # Either spelling xdist reads: `xdist_group("name")` or `xdist_group(name="name")`.
-        name = (group.args[0] if group.args else group.kwargs.get("name")) if group is not None else None
-        key = str(name) if name is not None else item.nodeid
-        (kept if shard_of(key, count) == index else dropped).append(item)
-    if dropped:
-        config.hook.pytest_deselected(items=dropped)
-    items[:] = kept
 
 
 @pytest.fixture(autouse=True)
