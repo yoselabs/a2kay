@@ -2,6 +2,15 @@
 
 The one instructions file: there is no CLAUDE.md. Design docs live under `docs/`; every change goes through the grill, spec, ticket flow (§2).
 
+**Layout** (shelf ADR 0034): two code bases, each in its own folder, and the root holds only what is repo-wide.
+`backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `evals/`, `tools/contract`,
+`tools/shipped_kind_history`); `frontend/` is the web UI (plain ES modules, `package.json`, committed `style.css`). The root keeps
+`justfile`, `.blueprint/`, `mise.toml`, `gate-inputs.toml`, `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
+the deploy files (`Dockerfile`, `compose.yml`) and `tools/owner_install` + `packaging/`. In this file and in `docs/`, a bare `src/`,
+`tests/`, `evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
+`backend/` (or `uv run --project backend`); `just` recipes run from anywhere. `just install` sets a fresh clone up, `just build`
+makes the one app (the frontend copied into the backend package, then the wheel).
+
 ## §1. Definition of Done
 
 A task is **done** only when the full quality gate passes across the **entire

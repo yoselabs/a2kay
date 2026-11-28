@@ -43,7 +43,7 @@ same verbs over the internal spoke as `<router>_<verb>`.
 ## Layout
 
 ```
-src/a2kay/
+backend/src/a2kay/      (the Python package; frontend/ is the web UI, contract/ the file they share)
   core/         pure libraries (file_pattern, frontmatter_io, uri, typed_errors)
   services/    stateful services (validation, graph_store, search, audit log)
   routers/     a2kit verb routers (ontology, entity, graph, admin)
