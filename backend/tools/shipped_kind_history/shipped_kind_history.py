@@ -1,7 +1,7 @@
 # ruff: noqa: INP001, T201, E402 — a script: it reports on stdout and imports the package after fixing sys.path
 """Regenerate ``src/a2kay_migrations/shipped_kinds.json``: the digest of every version of each shipped kind file (ADR 0088).
 
-Run ``uv run python tools/shipped_kind_history/shipped_kind_history.py`` after any change to a kind file under
+Run ``uv run python tools/shipped_kind_history/shipped_kind_history.py`` from ``backend/`` after any change to a kind file under
 ``bootstrap/core/ontology`` or ``bootstrap/plugins/*/ontology``;
 ``tests/a2kay_migrations/test_shipped_kinds.py`` fails until the table holds the working tree's version. It reads git history
 (``--follow``, so a renamed kind keeps its past) and writes oldest first; a version the working tree holds that is not committed
@@ -15,7 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]  # backend/
+REPO = ROOT.parent  # git paths (`git show <sha>:<path>`) are the repository's
 sys.path.insert(0, str(ROOT / "src"))
 
 from a2kay.bootstrap.install import _text_digest
@@ -25,7 +26,7 @@ BOOTSTRAP = "src/a2kay/bootstrap"
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["git", *args], cwd=REPO, check=True, capture_output=True, text=True).stdout
 
 
 def _shipped_files() -> dict[str, Path]:
@@ -36,7 +37,7 @@ def _shipped_files() -> dict[str, Path]:
 
 
 def _history(path: Path) -> list[str]:
-    rel = path.relative_to(ROOT).as_posix()
+    rel = path.relative_to(REPO).as_posix()
     digests: list[str] = []
     for line in reversed(_git("log", "--follow", "--name-status", "--format=commit %H", "-M", "--", rel).split("commit ")[1:]):
         sha, *rows = line.strip().splitlines()
@@ -44,7 +45,7 @@ def _history(path: Path) -> list[str]:
             status, *names = row.split("\t")
             if status == "D":
                 continue
-            show = subprocess.run(["git", "show", f"{sha}:{names[-1]}"], cwd=ROOT, capture_output=True, text=True, check=False)
+            show = subprocess.run(["git", "show", f"{sha}:{names[-1]}"], cwd=REPO, capture_output=True, text=True, check=False)
             if show.returncode == 0 and (digest := _text_digest(show.stdout)) and digest not in digests:
                 digests.append(digest)
     return digests

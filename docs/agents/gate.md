@@ -35,12 +35,12 @@ prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (
 After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
 `mise trust --yes && mise install --locked` (the exact tools mise.toml pins, from mise.lock; ADR 0024), then
 `uv sync --locked`, `bd bootstrap` (the database comes from refs/dolt/data, not from git), then `prek install`.
-After a pin bump: `uv run just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
+After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
 ## Local gate only
 
 The owner retired all GitHub Actions pipelines on 2026-11-09 (ADR 0079). Run the full
-`uv run just check` locally before publishing, and retain its commit and result in the bead.
+`just check` locally before publishing, and retain its commit and result in the bead.
 The pre-push hook enforces the same gate. No hosted check is required evidence of Done.
 Automatic image publishing/deployment and scheduled evals are retired too. Local `just eval`
 commands remain separate from the gate; deployment and model runs require their own authorization.

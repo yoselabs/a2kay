@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
+#: The Python project (pyproject.toml, uv.lock, .python-version, src/) inside a checkout or an archive of it.
+BACKEND = "backend"
 UI_CHECK = (
     "import sys; from a2kay.transport.ui_static import ui_root; "
     "sys.exit(0 if (ui_root() / 'index.html').is_file() else 'no ui_root index.html')"
@@ -37,12 +39,12 @@ UI_CHECK = (
 
 def export_pins(output: Path, *extra: str) -> list[str]:
     """The export of uv.lock's pins (--frozen: the lock as it is, never re-locked; no hashes, no dev group, no project itself)."""
-    return ["uv", "export", "--frozen", "--quiet", "--no-hashes", "--no-dev", "--no-emit-project", *extra, "--output-file", str(output)]
+    return ["uv", "export", "--project", BACKEND, "--frozen", "--quiet", "--no-hashes", "--no-dev", "--no-emit-project", *extra, "--output-file", str(output)]
 
 
 def python_pin(root: Path) -> str:
     """The interpreter the gate tests (.python-version): without it uv picks the newest one installed (3.14 on the Mac)."""
-    return (root / ".python-version").read_text(encoding="utf-8").strip()
+    return (root / BACKEND / ".python-version").read_text(encoding="utf-8").strip()
 
 
 def install_commands(constraints: Path) -> tuple[list[str], list[str]]:
@@ -56,7 +58,7 @@ def install_commands(constraints: Path) -> tuple[list[str], list[str]]:
         "--python",
         python_pin(ROOT),
         "--editable",
-        ".[desktop]",
+        f"./{BACKEND}[desktop]",
         "--constraints",
         str(constraints),
     ]
@@ -71,7 +73,9 @@ def verify_commands(root: Path, work: Path) -> list[list[str]]:
         ["uv", "venv", "--quiet", "--python", python_pin(root), str(venv)],
         export_pins(pins),
         ["uv", "pip", "install", "--quiet", "--python", interpreter, "--requirement", str(pins)],
-        ["uv", "pip", "install", "--quiet", "--python", interpreter, "--no-deps", str(root)],
+        # The wheel carries the UI the build copied in (tools/build_static.py): the archive has no copy, it is not committed.
+        [sys.executable, str(root / "tools" / "build_static.py")],
+        ["uv", "pip", "install", "--quiet", "--python", interpreter, "--no-deps", str(root / BACKEND)],
         # The installed build serves the UI it carries (a2kay-bde0.3): run from outside the tree (-I), so only the wheel counts.
         [interpreter, "-I", "-c", UI_CHECK],
     ]
@@ -90,10 +94,10 @@ def installed_in(venv: Path) -> dict[str, str]:
 
 def verdict(root: Path, installed: Mapping[str, str]) -> tuple[bool, str]:
     """(ok, summary): the installed set against the archived tree's own lock, by core.lock_drift."""
-    sys.path.insert(0, str(root / "src"))
+    sys.path.insert(0, str(root / BACKEND / "src"))
     from a2kay.core import lock_drift  # noqa: PLC0415 — the archived tree's own copy, found after the path edit
 
-    result = lock_drift.check(root / "uv.lock", installed=lambda: installed)
+    result = lock_drift.check(root / BACKEND / "uv.lock", installed=lambda: installed)
     return result.state == "ok", result.summary()
 
 

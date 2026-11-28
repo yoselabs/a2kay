@@ -168,8 +168,6 @@ dev = [
     "json-match",
     "bdd-tags",
     "a2effect[testing]",
-    # The gate runner (the shelf's ADR 0023): `uv run just check`.
-    "rust-just>=1.58,<2",
 ]
 
 [build-system]
@@ -179,32 +177,12 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/a2kay", "src/a2kay_migrations"]
 
-# The UI is its own project at the repo's top (ADR 0078, a2kay-bde0): the wheel places the files the server serves under
-# the package, where `a2kay.transport.ui_static.ui_root` finds them. force-include takes a folder whole, node_modules and
-# all (an exclude does not reach it), so each served file is named; tests/packaging/test_wheel_ui.py fails when this list
-# and the folder disagree. The UI's node tooling (`vitest.config.js`) and `tailwind.css` (the stylesheet's source) stay out.
-[tool.hatch.build.targets.wheel.force-include]
-"frontend/app.js" = "a2kay/ui/app.js"
-"frontend/calendar.js" = "a2kay/ui/calendar.js"
-"frontend/d3-force.js" = "a2kay/ui/d3-force.js"
-"frontend/dashboard.js" = "a2kay/ui/dashboard.js"
-"frontend/evolve.js" = "a2kay/ui/evolve.js"
-"frontend/graph.js" = "a2kay/ui/graph.js"
-"frontend/humanize.js" = "a2kay/ui/humanize.js"
-"frontend/index.html" = "a2kay/ui/index.html"
-"frontend/interact.js" = "a2kay/ui/interact.js"
-"frontend/kindmap.js" = "a2kay/ui/kindmap.js"
-"frontend/livegraph.js" = "a2kay/ui/livegraph.js"
-"frontend/look.js" = "a2kay/ui/look.js"
-"frontend/markdown-it.js" = "a2kay/ui/markdown-it.js"
-"frontend/markdown.js" = "a2kay/ui/markdown.js"
-"frontend/model.js" = "a2kay/ui/model.js"
-"frontend/panels.js" = "a2kay/ui/panels.js"
-"frontend/problems.js" = "a2kay/ui/problems.js"
-"frontend/route.js" = "a2kay/ui/route.js"
-"frontend/simulate.js" = "a2kay/ui/simulate.js"
-"frontend/style.css" = "a2kay/ui/style.css"
-"frontend/triage.js" = "a2kay/ui/triage.js"
+# The UI is its own project (`frontend/`, ADR 0078, a2kay-bde0): `just build` (tools/build_static.py) copies the files the server
+# serves into `src/a2kay/ui` (gitignored), where `a2kay.transport.ui_static.ui_root` finds them in an installed wheel. Hatch leaves
+# ignored files out, so the folder is named as an artifact. tests/packaging/test_wheel_ui.py fails when the wheel and
+# `frontend/` disagree. The UI's node tooling (`vitest.config.js`) and `tailwind.css` (the stylesheet's source) stay out.
+[tool.hatch.build]
+artifacts = ["src/a2kay/ui"]
 
 [tool.uv]
 # The uv the gate is written against: the floor. mise.toml pins it exactly, and CI's setup-uv step names the same version.
@@ -840,7 +818,7 @@ forbidden_modules = ["evals", "tests"]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
 # The stopword list is data:
 # `cant`, `thats` are the tokens a query drops, apostrophes already stripped.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,src/a2kay/services/search/stopwords_en.txt,frontend/markdown-it.js,frontend/d3-force.js,frontend/style.css,frontend/node_modules,frontend/package-lock.json"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,src/a2kay/services/search/stopwords_en.txt,markdown-it.js,d3-force.js,style.css,node_modules,package-lock.json"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
 # codespell prefers `unparsable`.
@@ -863,8 +841,8 @@ DEP002 = ["llama-cpp-python"]
 [tool.blueprint.gate]
 # What ruff and codespell read (the rendered `lint`, `format`, `spell`). evals/ and tools/ are linted and formatted like the code;
 # pyrefly does not check tools/ (`[tool.pyrefly] project-includes`).
-lint-paths = ["src", "tests", "evals", "tools", ".a2kay/jobs"]
-spell-paths = ["src", "tests", "evals", "docs", "frontend", "compose.yml", "README.md", "AGENTS.md", "CONTEXT.md", "justfile"]
+lint-paths = [".", "../.a2kay/jobs"]
+spell-paths = ["src", "tests", "evals", "../docs", "../frontend", "../compose.yml", "../README.md", "../AGENTS.md", "../CONTEXT.md", "../justfile"]
 # `image-pins` makes the rendered `images` step check every Dockerfile's and compose file's images by digest.
 image-pins = true
 # The one compose image not pinned by digest: a2kay's own, built from the same commit; the deploy names the tag CI built and smoked.
@@ -874,12 +852,12 @@ release-gate = true
 
 # The two committed files a tool builds: `generated-<name>` runs the command into a temp folder and fails when the repo's copy differs.
 # `contract/` is the wire contract the UI and the backend meet at (ADR 0093); `frontend/style.css` is the Tailwind build, committed so the
-# server serves plain files (ADR 0078 item 6). Regenerate with `just contract` and `npm run --prefix ui ui-css`.
+# server serves plain files (ADR 0078 item 6). Regenerate with `just contract` and `npm run --prefix frontend ui-css`.
 [[tool.blueprint.gate.generated]]
 name = "contract"
-command = "uv run python tools/contract/contract.py --out {out}"
+command = "uv run --project backend python backend/tools/contract/contract.py --out {out}"
 outputs = ["contract"]
-reads = ["src/*", "tools/*", "contract/*", "pyproject.toml", "uv.lock"]
+reads = ["backend/src/*", "backend/tools/*", "contract/*", "backend/pyproject.toml", "backend/uv.lock"]
 
 [[tool.blueprint.gate.generated]]
 name = "ui-css"

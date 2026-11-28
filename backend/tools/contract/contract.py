@@ -6,7 +6,7 @@
 fictional vault through the owner API's own call path; ``contract/kinds.json`` is the shipped kind names, sorted
 (ADR 0082: the UI never names an installed kind, so it learns the list here).
 
-``uv run python tools/contract/contract.py`` rewrites them; ``--out DIR`` writes them to ``DIR/contract`` instead and touches nothing in the
+``just contract`` rewrites them; ``--out DIR`` writes them to ``DIR/contract`` instead and touches nothing in the
 repo (the gate's ``generated-contract`` step compares that with what is committed). Neither side reads the other's
 source: the UI's tests read ``contract/``, and ``tests/tools/contract/test_contract.py`` holds the backend side.
 """
@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]  # backend/
 sys.path.insert(0, str(ROOT / "src"))
 
 from page_tsv import Page
@@ -53,7 +53,7 @@ from a2kay.wire.models import (
     WalkResult,
 )
 
-CONTRACT = ROOT / "contract"
+CONTRACT = ROOT.parent / "contract"  # the repo's: the file the backend and the frontend share
 BOOTSTRAP = ROOT / "src" / "a2kay" / "bootstrap"
 
 #: Each call the UI makes, by its owner-API name: the type of its reply, and the arguments the sample is taken with.

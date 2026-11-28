@@ -23,8 +23,8 @@ FROM ${UV_IMAGE} AS uv
 FROM ${PYTHON_IMAGE} AS lock
 WORKDIR /src
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=backend/pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=backend/uv.lock,target=uv.lock \
     UV_PYTHON_DOWNLOADS=never uv export --locked --no-dev --no-emit-project \
     --format pylock.toml --output-file /pylock.toml >/dev/null
 
@@ -69,18 +69,19 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv venv --python /usr/local/bin/python3.12 /app/.venv \
     && uv pip sync --compile-bytecode /tmp/pylock.toml
 # The project layer: the source and the UI, then the project itself into the venv (editable: a .pth to
-# /app/src, so this layer is the source and little else), with bytecode for the source only.
-COPY pyproject.toml README.md /app/
-COPY src /app/src
+# /app/backend/src, so this layer is the source and little else), with bytecode for the source only.
+# The backend sits at /app/backend and the frontend beside it, as in a checkout: ui_static.ui_root finds `../../frontend` from the code.
+COPY backend/pyproject.toml backend/README.md /app/backend/
+COPY backend/src /app/backend/src
 # The owner web UI, its own top-level project: the editable install serves it from /app/frontend (ui_static.ui_root).
 COPY frontend /app/frontend
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-deps --editable /app \
-    && python -m compileall -q /app/src
+    uv pip install --no-deps --editable /app/backend \
+    && python -m compileall -q /app/backend/src
 
 # The image carries the commit it was built from (ADR 0066 decision 7): the same two parts
-# `git rev-list` gives in a checkout (src/a2kay/transport/version.py). Last, so a new commit
+# `git rev-list` gives in a checkout (backend/src/a2kay/transport/version.py). Last, so a new commit
 # rebuilds nothing above.
 ARG A2KAY_BUILD_COUNT=""
 ARG A2KAY_BUILD_COMMIT=""

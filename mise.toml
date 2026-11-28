@@ -1,8 +1,9 @@
 # Every tool a2kay runs, pinned exactly (the shelf's ADR 0024); mise.lock holds a checksum per platform.
-# Install: `just tools`. Python is uv's (.python-version); just is the rust-just dev dependency (ADR 0023).
+# Install: `mise install`, then `just install`. Python is uv's (backend/.python-version); just is pinned here (ADR 0023, amended: the Python stack lives in backend/).
 # Bump a pin by commit: edit the version, run `mise lock`, commit both files.
 [tools]
 uv = "0.13.0"
+just = "1.58.0"
 prek = "0.5.5"
 gitleaks = "8.30.1"
 shellcheck = "0.11.0"

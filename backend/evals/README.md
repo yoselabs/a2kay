@@ -21,8 +21,8 @@ queries, its names.
 ## Running
 
 ```bash
-uv run just eval              # every eval
-uv run just eval retrieval    # one, by folder name
+just eval              # every eval
+just eval retrieval    # one, by folder name
 ```
 
 Each writes its report to `.eval/<name>/` (git-ignored) and ends with its scores against the
@@ -32,7 +32,7 @@ are not.
 ## Local execution
 
 Hosted eval pipelines and their Monday schedule are retired (ADR 0079). Run an authorized
-`uv run just eval <name>` locally on a quiet machine and retain `.eval/<name>/` reports.
+`just eval <name>` locally on a quiet machine and retain `.eval/<name>/` reports.
 Real model runs stay outside `just check`. Compare latency only on the same machine class;
 re-record baselines deliberately. Removing the hosted pipeline does not authorize a model run.
 
@@ -101,7 +101,7 @@ a2kay never imports it (import-linter).
 A baseline moves only on purpose, in the change that moves it: a ranking change, a new model, or
 a change to the corpus or the judgments.
 
-1. Run the eval in full, warm, on a quiet machine: `uv run just eval <name>`.
+1. Run the eval in full, warm, on a quiet machine: `just eval <name>`.
 2. Copy `.eval/<name>/report.json` over `evals/<name>/baseline.json`.
 3. In `baseline.md`, add a dated section with the before and after of the slices that moved and
    why, and replace the full report section with `.eval/<name>/report.md`. Say the machine and

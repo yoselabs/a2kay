@@ -1,10 +1,10 @@
 # The image is built from five things (Dockerfile); everything else stays out of the context,
 # so a docs or test commit does not change what is sent, and no local state can leak in.
 *
-!pyproject.toml
-!uv.lock
-!README.md
-!src/
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/README.md
+!backend/src/
 !frontend/
 frontend/node_modules
 frontend/tests

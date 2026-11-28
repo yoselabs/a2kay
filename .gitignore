@@ -46,3 +46,7 @@ frontend/coverage/
 coverage/
 # The lock folder of the ui-install recipe (a killed run can leave it).
 frontend/.node-install.lock/
+
+# `just build`: the frontend copied for the wheel (tools/build_static.py).
+frontend/dist/
+backend/src/a2kay/ui/

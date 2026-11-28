@@ -40,6 +40,6 @@ def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
 
 def test_readme_documents_second_instance_onboarding() -> None:
     # 17.6: README mentions the multi-instance story (kay-alt onboarding).
-    readme = Path(__file__).resolve().parents[1] / "README.md"
+    readme = Path(__file__).resolve().parents[2] / "README.md"  # the repo's, beside backend/
     text = readme.read_text(encoding="utf-8").lower()
     assert "multi-instance" in text or "kay-alt" in text or "instance" in text

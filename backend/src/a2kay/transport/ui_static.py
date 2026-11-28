@@ -31,16 +31,17 @@ if TYPE_CHECKING:
 
 def ui_root() -> Path:
     """The folder the bundle is served from. The UI is the top-level ``frontend/`` project (ADR 0078, a2kay-bde0): an installed
-    wheel carries it as ``a2kay/ui`` (the build's ``force-include``); a source tree or the image's editable install
-    finds ``frontend/`` beside ``src/``. No build step: the browser loads the files as they are."""
+    wheel carries it as ``a2kay/ui`` (``just build`` copies the served files in); a checkout or the image's editable install
+    serves ``frontend/`` at the repo's top, beside ``backend/``, live. No build step: the browser loads the files as they are."""
     here = Path(__file__).resolve()
-    return pick_root(here.parents[1] / "ui", here.parents[3] / "frontend")
+    return pick_root(here.parents[1] / "ui", here.parents[4] / "frontend")
 
 
 def pick_root(bundled: Path, source: Path) -> Path:
-    """``bundled`` when it holds the page, else ``source``. A folder alone is not enough: an old checkout leaves
-    ``src/a2kay/ui/__pycache__`` behind, and choosing that empty folder made every page a 404."""
-    return bundled if (bundled / "index.html").is_file() else source
+    """``source`` when it holds the page (a checkout: its files are live, and a copy ``just build`` left in the package is never
+    served stale), else ``bundled`` (an installed wheel has no ``frontend/``). A folder alone is not enough: an old checkout
+    leaves ``src/a2kay/ui/__pycache__`` behind, and choosing that empty folder made every page a 404."""
+    return source if (source / "index.html").is_file() else bundled
 
 
 #: Where the UI lives on the server's port.

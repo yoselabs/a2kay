@@ -13,7 +13,7 @@ from a2kay.core.typed_errors import ReferencedRequiredError, UnknownSectionError
 if TYPE_CHECKING:
     import pytest
 
-_ADR = next((Path(__file__).parents[2] / "docs" / "adr").glob("0072-*.md"))
+_ADR = next((Path(__file__).parents[3] / "docs" / "adr").glob("0072-*.md"))
 _DOCTOR = ("graph", "doctor")
 
 
