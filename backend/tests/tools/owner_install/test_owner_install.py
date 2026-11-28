@@ -3,6 +3,7 @@ both at the versions uv.lock pins (a2kay-spf5, a2kay-p0h0.100)."""
 
 from __future__ import annotations
 
+import plistlib
 import runpy
 import subprocess
 import sys
@@ -109,3 +110,40 @@ def test_a_stale_install_is_caught_and_a_matching_one_passes(tmp_path: Path) -> 
     ok, summary = verdict(root, {"left-pad": "1.0.0"})
     assert not ok
     assert "left-pad 1.0.0 installed, 1.2.3 locked" in summary
+
+
+def _plist(agents: Path, vault: str | None) -> None:
+    """The login item's plist as `login_item.install` writes it: the vault in its environment."""
+    agents.mkdir(parents=True, exist_ok=True)
+    environment = {"PATH": "/usr/bin"} | ({"A2KAY_VAULT": vault} if vault is not None else {})
+    (agents / "dev.a2kay.menubar.plist").write_bytes(plistlib.dumps({"Label": "dev.a2kay.menubar", "EnvironmentVariables": environment}))
+
+
+def test_vault_is_the_environment_vault_when_set(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    _plist(tmp_path, "/from/plist")
+    monkeypatch.setenv("A2KAY_VAULT", "/from/env")
+    assert _run(monkeypatch, "vault", "--agents-dir", str(tmp_path)) == 0
+    assert capsys.readouterr().out.strip() == "/from/env"
+
+
+def test_vault_is_the_login_items_own_setting_when_the_environment_has_none(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    _plist(tmp_path, "/from/plist")
+    monkeypatch.delenv("A2KAY_VAULT", raising=False)
+    assert _run(monkeypatch, "vault", "--agents-dir", str(tmp_path)) == 0
+    assert capsys.readouterr().out.strip() == "/from/plist"
+
+
+@pytest.mark.parametrize("plist_vault", [None, ""])
+def test_vault_names_what_is_missing_when_neither_source_knows_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, plist_vault: str | None
+) -> None:
+    monkeypatch.delenv("A2KAY_VAULT", raising=False)
+    assert _run(monkeypatch, "vault", "--agents-dir", str(tmp_path)) == 1  # no plist at all
+    assert "dev.a2kay.menubar.plist" in capsys.readouterr().err
+    _plist(tmp_path, plist_vault)
+    assert _run(monkeypatch, "vault", "--agents-dir", str(tmp_path)) == 1  # a plist without a vault
+    assert "A2KAY_VAULT" in capsys.readouterr().err

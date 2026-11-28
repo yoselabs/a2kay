@@ -3,6 +3,7 @@
 
     python3 tools/owner_install/owner_install.py install [--dry-run]
     python3 tools/owner_install/owner_install.py verify [--root DIR] [--dry-run]
+    python3 tools/owner_install/owner_install.py vault [--agents-dir DIR]
 
 ``install``: a2kay as the owner's uv tool with exactly the versions uv.lock pins. `uv tool install` alone resolves afresh and ignores
 uv.lock (the Mac's server ran onnxruntime 1.31.0 while the gate tested 1.20.1), so the lock's pins go in as constraints. Run it from the
@@ -18,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import plistlib
 import shlex
 import subprocess
 import sys
@@ -114,6 +117,34 @@ def verdict(root: Path, installed: Mapping[str, str]) -> tuple[bool, str]:
     return result.state == "ok", result.summary()
 
 
+LOGIN_ITEM_LABEL = "dev.a2kay.menubar"
+
+
+def owner_vault(agents_dir: Path) -> tuple[str | None, str]:
+    """(vault, why not): ``$A2KAY_VAULT``, else the login item's own ``A2KAY_VAULT`` read from its launchd plist; never a guessed path."""
+    if env := os.environ.get("A2KAY_VAULT"):
+        return env, ""
+    plist = agents_dir / f"{LOGIN_ITEM_LABEL}.plist"
+    if not plist.is_file():
+        return None, f"$A2KAY_VAULT is unset and {plist} does not exist"
+    try:
+        found = plistlib.loads(plist.read_bytes()).get("EnvironmentVariables", {}).get("A2KAY_VAULT")
+    except (plistlib.InvalidFileException, ValueError, OSError) as exc:
+        return None, f"$A2KAY_VAULT is unset and {plist} is unreadable: {exc}"
+    if not found:
+        return None, f"$A2KAY_VAULT is unset and {plist} sets no A2KAY_VAULT"
+    return str(found), ""
+
+
+def vault(args: argparse.Namespace) -> int:
+    found, why = owner_vault(args.agents_dir)
+    if found is None:
+        print(f"owner_install: no owner vault: {why}", file=sys.stderr)
+        return 1
+    print(found)
+    return 0
+
+
 def _run_all(commands: Sequence[Sequence[str]], cwd: Path) -> int:
     for command in commands:
         code = subprocess.run(command, cwd=cwd, check=False).returncode
@@ -160,6 +191,11 @@ def main(argv: list[str]) -> int:
     _ = two.add_argument("--root", type=Path, default=ROOT, help="the archived tree (default: this checkout)")
     _ = two.add_argument("--dry-run", action="store_true", help="print the commands and run nothing")
     two.set_defaults(run=verify)
+    three = commands.add_parser("vault", help="print the owner's vault: $A2KAY_VAULT, else the login item's own setting")
+    _ = three.add_argument(
+        "--agents-dir", type=Path, default=Path.home() / "Library" / "LaunchAgents", help="where the login item's plist lives"
+    )
+    three.set_defaults(run=vault)
     args = parser.parse_args(argv)
     return int(args.run(args))
 
