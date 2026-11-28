@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ inputs.ref || github.sha }}
-          # The whole history: the build identity counts the commits that touch src/a2kay.
+          # The whole history: the build identity counts the commits that touch the backend package, its lock and pyproject, and the frontend.
           fetch-depth: 0
 
       - name: Tag and build identity
@@ -58,9 +58,11 @@ jobs:
           {
             echo "tag=sha-$(git rev-parse --short=7 HEAD)"
             echo "sha=$(git rev-parse HEAD)"
-            # The two parts src/a2kay/transport/version.py reads from git in a checkout.
-            echo "count=$(git rev-list --count HEAD -- src/a2kay)"
-            echo "commit=$(git rev-list --abbrev-commit -1 HEAD -- src/a2kay)"
+            # The two parts backend/src/a2kay/transport/version.py reads from git in a checkout: the commits
+            # that touch the package, its lock and pyproject, and the frontend. The same paths, so an
+            # image and a checkout count alike (tests/transport/test_version.py holds the two together).
+            echo "count=$(git rev-list --count HEAD -- backend/src/a2kay backend/uv.lock backend/pyproject.toml frontend)"
+            echo "commit=$(git rev-list --abbrev-commit -1 HEAD -- backend/src/a2kay backend/uv.lock backend/pyproject.toml frontend)"
             # main writes the shared build cache; a branch writes its own, so a branch with
             # other dependencies never overwrites what main's next build reads.
             if [ "$GITHUB_REF" = refs/heads/main ]; then
