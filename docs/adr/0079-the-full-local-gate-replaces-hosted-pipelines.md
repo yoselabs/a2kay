@@ -1,7 +1,7 @@
 ---
 id: 0079
 title: The full local gate replaces hosted pipelines
-statement: The full local just check and hooks decide Done; no GitHub Actions checks, image deployments or scheduled evals run.
+statement: The full local just check and hooks decide Done; no GitHub Actions checks or scheduled evals run (image build and deploy: ADR 0094).
 concerns: [process]
 status: accepted
 decided_by: owner
@@ -38,3 +38,5 @@ hosted runner verification and automatic image releases and scheduled eval repor
 
 - 2026-11-09: accepted by the owner while reviewing PR4. Supersedes ADR 0066 decision 7's
   automatic image releases and ADR 0067 decision 3's hosted eval pipeline.
+- 2026-11-28: ADR 0094 restores hosted image build and deploy (decision 2, image part); hosted
+  checks and evals stay retired.

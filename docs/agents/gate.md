@@ -42,8 +42,8 @@ After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.y
 The owner retired all GitHub Actions pipelines on 2026-11-09 (ADR 0079). Run the full
 `just check` locally before publishing, and retain its commit and result in the bead.
 The pre-push hook enforces the same gate. No hosted check is required evidence of Done.
-Automatic image publishing/deployment and scheduled evals are retired too. Local `just eval`
-commands remain separate from the gate; deployment and model runs require their own authorization.
+Scheduled evals stay retired. Every push to main builds, publishes and deploys the image (ADR 0094);
+that workflow runs no check. Local `just eval` commands remain separate from the gate.
 
 ## Adding a check
 
