@@ -1,8 +1,8 @@
 # Compose conventions
 
 Stack: compose. a2kay has one compose file, `compose.yml`, and it is a deploy input.
-Image publication and deployment are explicit operator actions (ADRs 0066 and 0079);
-source pushes do neither. How to run and operate the container is in
+Every push to main builds, publishes and deploys the image (ADR 0094) through
+`.github/workflows/image.yml`; no check runs there (ADR 0079). How to run and operate the container is in
 [docs/shared-server.md](../shared-server.md), "Run it in a container". This file is what to know
 before changing `compose.yml` or the `Dockerfile`.
 

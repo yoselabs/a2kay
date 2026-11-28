@@ -166,10 +166,9 @@ it, so update first, then restart; a vault the new code finds in an older format
 ## Run it in a container
 
 One image serves one vault (ADR 0066): `ghcr.io/yoselabs/a2kay:sha-<short>`, built from
-`Dockerfile`. ADR 0079 retires automatic image building, publishing and deployment; a source
-push leaves the running service unchanged. A new image release needs an explicitly authorized
-build, smoke test, publication and deployment, with source commit identity recorded. Existing
-image tags remain available. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
+`Dockerfile`. ADR 0094: every push to main builds, smoke-tests and publishes the image and deploys it on
+the homelab (`.github/workflows/image.yml`). Rollback: dispatch that workflow with an earlier
+commit as `ref`. Existing image tags remain available. The container runs `a2kay serve --transport http --host 0.0.0.0 --port
 8000` under `tini`, as the non-root user `a2kay`; `docker stop` sends SIGTERM and the server shuts
 down gracefully (compose gives it 30 s).
 
