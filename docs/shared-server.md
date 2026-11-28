@@ -118,11 +118,11 @@ read as 120.
 ## 4. Keep it always-on (login item + self-heal)
 
 Install a2kay for the login item with `just install-owner` (or `tools/owner_install/owner_install.py install`), never a bare
-`uv tool install`: that resolves the dependencies afresh and ignores `uv.lock`, so the server would run other
+`uv tool install`: that resolves the dependencies afresh and ignores `backend/uv.lock`, so the server would run other
 versions than the gate and the evals test (onnxruntime 1.31.0 against the locked 1.20.1, a2kay-spf5). The script
 passes the lock's pins to `uv tool install` as constraints. `a2kay status`, the server's startup log and its
 `/healthz` (`lock`) say when the environment differs from the lock. The container image installs from the lock
-by construction (`uv pip sync` of a `pylock.toml` exported from it) and ships no `uv.lock`, so it reports
+by construction (`uv pip sync` of a `pylock.toml` exported from it) and ships no `backend/uv.lock`, so it reports
 `not checked`.
 
 Two layers keep the owner up so many sessions never hit `-32000` for a dead daemon:
@@ -224,8 +224,8 @@ verification or automatic publish.
 
 The vault's files and their git history are the truth; the remote (`A2KAY_VAULT_REMOTE`) is its
 backup. Everything in `/data/config` is derived or can be granted again. Pinned by
-`tests/usecases/owner/restore_after_losing_state.feature`, `repair_derived_state.feature` and
-`tests/usecases/index/restart_and_edit_embed_only_what_changed.feature`.
+`backend/tests/usecases/owner/restore_after_losing_state.feature`, `repair_derived_state.feature` and
+`backend/tests/usecases/index/restart_and_edit_embed_only_what_changed.feature`.
 
 **Back up:** the vault's git remote, kept pushed (`docker exec a2kay a2kay sync`; the server also pushes on its own).
 Optionally `embed-cache.sqlite` from the config volume, copied while the server is stopped: it is the one derived file

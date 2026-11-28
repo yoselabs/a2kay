@@ -18,8 +18,8 @@ digest (blueprint's `image-pins = true`), hadolint passes it
 | lint | dclint `--max-warnings 0` (`.dclintrc` holds any disabled rule with its reason; none is) | edit the file |
 | format | yamlfmt `-lint` (`.yamlfmt.yaml`) | `yamlfmt compose.yml` |
 | schema | `docker-compose config --no-interpolate -q` (in `just images`; the standalone Compose binary, no daemon) | edit the file |
-| pins | every `image:` is `name:tag@sha256:<64 hex>` (`image-pins` in `pyproject.toml`, run by `just images`), except a2kay's own image (`image-pin-exempt`; rules below) | `crane digest <image:tag>` |
-| spelling | codespell (`[tool.codespell]` in `pyproject.toml`), in `just spell` and `just check` | edit the word, or add it to `ignore-words-list` with its reason |
+| pins | every `image:` is `name:tag@sha256:<64 hex>` (`image-pins` in `backend/pyproject.toml`, run by `just images`), except a2kay's own image (`image-pin-exempt`; rules below) | `crane digest <image:tag>` |
+| spelling | codespell (`[tool.codespell]` in `backend/pyproject.toml`), in `just spell` and `just check` | edit the word, or add it to `ignore-words-list` with its reason |
 
 prek hooks run hadolint, dockerfmt, dclint and yamlfmt per commit on the staged files; the digest rule runs in `just images`. Dependabot (`.github/dependabot.yml`) proposes the base-image digest bumps.
 How the build caches, and how to read it, is in [docs/shared-server.md](../shared-server.md),
@@ -32,7 +32,7 @@ How the build caches, and how to read it, is in [docs/shared-server.md](../share
 | a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The operator sets the tag built and tested, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `image-pin-exempt` exempts exactly this reference |
 | Any other image is `name:tag@sha256:<64 hex>` | A tag moves; a digest is the image that was tested |
 | A base image in the `Dockerfile` is pinned by tag and digest | A tag moves; a digest is the image the smoke run tested |
-| The dependency layer reads only the `lock` stage's export, never `pyproject.toml` or `src/` | Anything else it reads rebuilds every dependency when that changes; read Docker's `CACHED` steps for the dependency layer |
+| The dependency layer reads only the `lock` stage's export, never `backend/pyproject.toml` or `backend/src/` | Anything else it reads rebuilds every dependency when that changes; read Docker's `CACHED` steps for the dependency layer |
 | A build arg that changes per commit (`A2KAY_BUILD_*`) is declared after the last layer | An `ARG` invalidates every step after its first use, on every commit |
 | Every deployment value is `${NAME:?<what breaks without it>}`; no value is written in the file | The file is published; `:?` fails the deploy when a value is missing |
 | The deploy key is `${A2KAY_VAULT_SSH_KEY:-}` beside `${A2KAY_VAULT_SSH_KEY_FILE:-}`, the one `:-` among them | An ssh remote needs one of the two (an https remote needs none), which `:?` cannot say; the server refuses an ssh remote with neither, both set, and an unreadable or empty file, at start. The file form keeps the key out of `docker inspect` |

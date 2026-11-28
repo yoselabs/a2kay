@@ -21,10 +21,10 @@ Stack-neutral doctrine. The stack file names the tools.
 
 | the behaviour is | the test is | it goes in |
 |---|---|---|
-| something an actor does or sees | a scenario | `tests/usecases/` |
-| one function's logic or a single-call rule | a unit test, table-style | `tests/`, mirroring the source path |
+| something an actor does or sees | a scenario | `backend/tests/usecases/` |
+| one function's logic or a single-call rule | a unit test, table-style | `backend/tests/`, mirroring the source path |
 | a shelf package's own contract | that package's tests, in the shelf | never here; one wiring scenario here |
-| an architecture rule | the architecture check ([architecture.md](architecture.md)) | pyproject.toml `[tool.importlinter]`, guarded by `tests/test_layer_contract.py` |
+| an architecture rule | the architecture check ([architecture.md](architecture.md)) | backend/pyproject.toml `[tool.importlinter]`, guarded by `backend/tests/test_layer_contract.py` |
 
 ## Do not
 

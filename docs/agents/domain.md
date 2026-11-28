@@ -7,7 +7,7 @@ This repo is **single-context**: one set of domain docs at the root, no per-pack
 | Glossary | `CONTEXT.md` at the repo root | One canonical name per concept; each entry has a definition and, where a stray name exists, `_Avoid_:` names. Use these names in code, tests, beads and commits |
 | Decisions | `docs/adr/NNNN-slug.md` | One file per decision topic, numbered, never renumbered (0001–0025 live in the owner's project vault, outside this repo). Living: rewritten when the decision changes |
 | Decision index | `docs/adr/INDEX.md` | Generated from ADR frontmatter, one line per decision in force; never hand-edit. It is all you need to work: open an ADR only to challenge or change it |
-| Behavior | `tests/usecases/**/*.feature` and the unit tests | What the system does, as scenarios that run. A change's spec lives in its epic bead (ADR 0048) until the epic closes |
+| Behavior | `backend/tests/usecases/**/*.feature` and the unit tests | What the system does, as scenarios that run. A change's spec lives in its epic bead (ADR 0048) until the epic closes |
 | Design docs | `docs/design/` | Longer-form design records (`docs/design/philosophy.md`, `docs/design/node-model-architecture.md`, `docs/design/primitive-shelf.md`, …) |
 
 ## CONTEXT.md
