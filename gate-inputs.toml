@@ -2,3 +2,5 @@
 # default or declares a step of a2kay's own; `[narrow] <step> = "<why>"` would replace a default.
 # ui-test: the UI's tests read the committed wire contract (ADR 0093: tests/tools/contract/test_contract.py writes it, frontend/tests read it).
 ui-test = ["contract/*"]
+# test: backend/tests/tools/contract/test_contract.py compares the code's output with the committed contract/ (a2kay-cydc).
+test = ["contract/*"]

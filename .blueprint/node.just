@@ -4,38 +4,57 @@
 # vitest), after one locked install.
 
 # The node packages, installed once from the frozen lockfile. The gate starts every step at once and each needs them, so a
-# fresh clone would run several installs into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) and the rest
-# wait for it, then find the packages there. A killed run leaves the lock folder behind: delete frontend/.node-install.lock.
+# fresh clone would run several installs into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) holding its
+# pid, the rest wait for it, then find the packages there. The lock is an absolute path, released on any exit; one whose owner is dead
+# is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder.
 [private]
 ui-install:
     #!/usr/bin/env bash
     set -euo pipefail
-    [ -d frontend/node_modules ] && exit 0
-    until mkdir frontend/.node-install.lock 2>/dev/null; do sleep 1; done
-    trap 'rmdir frontend/.node-install.lock' EXIT
-    [ -d frontend/node_modules ] || cd frontend && npm ci --no-audit --no-fund
+    root="$PWD"
+    lock="$root/frontend/.node-install.lock"
+    [ -d "$root/frontend/node_modules" ] && exit 0
+    limit="${BLUEPRINT_INSTALL_WAIT:-600}"
+    waited=0
+    until mkdir "$lock" 2>/dev/null; do
+        holder="$(cat "$lock/pid" 2>/dev/null || true)"
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+            echo "ui-install: reclaiming $lock, its holder pid $holder is dead" >&2
+            rm -rf "$lock"
+            continue
+        fi
+        if [ "$waited" -ge "$limit" ]; then
+            echo "ui-install: waited ${limit}s for $lock, held by pid ${holder:-unknown}; delete it if no install runs" >&2
+            exit 1
+        fi
+        waited=$((waited + 1))
+        sleep 1
+    done
+    trap 'rm -rf "$lock"' EXIT
+    echo "$$" > "$lock/pid"
+    [ -d "$root/frontend/node_modules" ] || ( cd frontend && pnpm install --frozen-lockfile )
 
 # Biome over the folder (format and lint), warnings failing too.
 [group('gate')]
 ui-lint: ui-install
-    cd frontend && npx --no-install biome ci --error-on-warnings .
+    cd frontend && pnpm exec biome ci --error-on-warnings .
 
 # tsc over the folder, nothing emitted.
 [group('gate')]
 ui-types: ui-install
-    cd frontend && npx --no-install tsc --noEmit
+    cd frontend && pnpm exec tsc --noEmit
 
 # knip: no unused or unlisted dependency, no unused export.
 [group('gate')]
 ui-deps: ui-install
-    cd frontend && npx --no-install knip
+    cd frontend && pnpm exec knip
 
 # dependency-cruiser: the layering rules of the folder's config.
 [group('gate')]
 ui-arch: ui-install
-    cd frontend && npx --no-install depcruise *.js --config .dependency-cruiser.cjs
+    cd frontend && pnpm exec depcruise *.js --config .dependency-cruiser.cjs
 
 # vitest, headless, run once.
 [group('gate')]
 ui-test: ui-install
-    cd frontend && npx --no-install vitest run --coverage
+    cd frontend && pnpm exec vitest run --coverage

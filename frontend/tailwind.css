@@ -1,4 +1,4 @@
-/* The UI's stylesheet source (ADR 0078 item 6). `npm run --prefix ui ui-css` compiles it with Tailwind into style.css, which is
+/* The UI's stylesheet source (ADR 0078 item 6). `pnpm --dir frontend run ui-css` compiles it with Tailwind into style.css, which is
    committed: the server serves plain files and the browser needs no build. Utilities are used straight in
    index.html and the scripts; the classes below are the few names the scripts share. Dark mode follows the system. */
 @import "tailwindcss" source("./");
@@ -8,7 +8,7 @@
 @source not "./node_modules";
 @source not "./vitest.config.js";
 @source not "./package.json";
-@source not "./package-lock.json";
+@source not "./pnpm-lock.yaml";
 
 @theme {
   /* Cool Neutral (design pass 2026-11-20): slate stays the neutral; the accent is cobalt, not Tailwind's indigo. */

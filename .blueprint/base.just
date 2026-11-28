@@ -46,12 +46,12 @@ beads-lint:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run --project backend python -m any_gate steps --runner {{ just_executable() }} {{ names }}
+    uv run --project backend python -m any_gate steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run --project backend python -m any_gate steps --all --runner {{ just_executable() }} {{ names }}
+    uv run --project backend python -m any_gate steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
@@ -90,4 +90,4 @@ render:
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
-    cd frontend && npm ci --no-audit --no-fund
+    cd frontend && pnpm install --frozen-lockfile

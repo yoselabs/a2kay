@@ -13,7 +13,7 @@ v0.1 foundation in flight. Open work is tracked in beads (`bd ready`).
 
 ```bash
 mise install          # the pinned tools (uv, just, node, ...)
-just install          # uv sync --project backend --locked, npm ci --prefix frontend, the commit hooks
+just install          # uv sync --project backend --locked, pnpm install --frozen-lockfile --dir frontend, the commit hooks
 just check            # the gate; `just test`, `just lint`, `just typecheck` are its steps
 just build            # the one app: the frontend copied into the backend package, then the wheel
 a2kay init            # make the current folder a knowledge base (the only command that does)

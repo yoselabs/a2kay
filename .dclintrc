@@ -1,4 +1,0 @@
-# dclint (pinned in mise.toml), run by `just images` and a prek hook with --max-warnings 0.
-# Every rule is on at its default level. A rule turned off goes under `rules:` with a comment
-# saying why; the strict answer to a finding is to fix compose.yml, not to disable the rule.
-rules: {}

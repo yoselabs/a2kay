@@ -37,7 +37,7 @@ contract:
 [group('setup')]
 install:
     uv sync --project backend --locked
-    npm ci --prefix frontend --no-audit --no-fund
+    pnpm install --frozen-lockfile --dir frontend
     prek install
 
 # The one app: the frontend's served files into frontend/dist and then into the backend package (tools/build_static.py; no node

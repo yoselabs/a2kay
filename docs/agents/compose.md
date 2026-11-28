@@ -10,13 +10,13 @@ before changing `compose.yml` or the `Dockerfile`.
 
 The `Dockerfile` is checked by `just images` (in `just check`): every image it pulls is pinned by
 digest (blueprint's `image-pins = true`), hadolint passes it
-(`.hadolint.yaml` says why each ignored rule is ignored) and dockerfmt finds it formatted
+(`.config/hadolint.yaml` says why each ignored rule is ignored) and dockerfmt finds it formatted
 (`dockerfmt -w -n Dockerfile` rewrites it). The same step checks `compose.yml`:
 
 | role | tool (pinned in mise.toml) | fix |
 |---|---|---|
-| lint | dclint `--max-warnings 0` (`.dclintrc` holds any disabled rule with its reason; none is) | edit the file |
-| format | yamlfmt `-lint` (`.yamlfmt.yaml`) | `yamlfmt compose.yml` |
+| lint | dclint `--max-warnings 0` (`.config/dclintrc.json` holds any disabled rule, JSON has no comments, so its reason goes in this file; none is disabled) | edit the file |
+| format | yamlfmt `-lint` (`.config/yamlfmt.yaml`) | `yamlfmt compose.yml` |
 | schema | `docker-compose config --no-interpolate -q` (in `just images`; the standalone Compose binary, no daemon) | edit the file |
 | pins | every `image:` is `name:tag@sha256:<64 hex>` (`image-pins` in `backend/pyproject.toml`, run by `just images`), except a2kay's own image (`image-pin-exempt`; rules below) | `crane digest <image:tag>` |
 | spelling | codespell (`[tool.codespell]` in `backend/pyproject.toml`), in `just spell` and `just check` | edit the word, or add it to `ignore-words-list` with its reason |
