@@ -898,7 +898,8 @@ paths = ["tests/contracts"]
 
 [tool.blueprint.test.units.surfaces]
 paths = ["tests/transport", "tests/mcp", "tests/cli", "tests/jobsdk"]
-reads = ["frontend/index.html", "frontend/app.js"]
+# test_version.py reads the image workflow: its build count must use the paths the checkout identity uses.
+reads = ["frontend/index.html", "frontend/app.js", ".github/workflows/image.yml"]
 
 [tool.blueprint.test.units.owner]
 paths = ["tests/owner", "tests/bootstrap", "tests/a2kay_migrations", "tests/sensitivity"]
