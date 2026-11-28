@@ -7,6 +7,18 @@ name: image
 on:
   push:
     branches: [main]
+    # What the image is built from (Dockerfile COPY lines, .dockerignore) and how it runs
+    # (compose.yml). A push that changes none of them leaves the running service as it is.
+    paths:
+      - backend/pyproject.toml
+      - backend/uv.lock
+      - backend/README.md
+      - backend/src/**
+      - frontend/**
+      - Dockerfile
+      - .dockerignore
+      - compose.yml
+      - .github/workflows/image.yml
   workflow_dispatch:
     inputs:
       ref:
