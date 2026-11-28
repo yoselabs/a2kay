@@ -100,8 +100,8 @@ repos:
     stages: [pre-commit]
   - id: hadolint
     name: hadolint
-    # The staged Dockerfiles, with .hadolint.yaml; `just images` runs the same over every tracked one.
-    entry: hadolint
+    # The staged Dockerfiles, with .config/hadolint.yaml; `just images` runs the same over every tracked one.
+    entry: hadolint -c .config/hadolint.yaml
     language: system
     files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
     stages: [pre-commit]
@@ -114,15 +114,15 @@ repos:
     stages: [pre-commit]
   - id: dclint
     name: dclint
-    # The staged compose files, with .dclintrc; `just images` runs the same over every tracked one.
-    entry: dclint --max-warnings 0
+    # The staged compose files, with .config/dclintrc.json; `just images` runs the same over every tracked one.
+    entry: dclint -c .config/dclintrc.json --max-warnings 0
     language: system
     files: (^|/)[^/]*compose[^/]*\.ya?ml$
     stages: [pre-commit]
   - id: yamlfmt
     name: yamlfmt
     # The staged compose files formatted (`yamlfmt <file>` rewrites one); `just images` checks every tracked one.
-    entry: yamlfmt -lint
+    entry: yamlfmt -conf .config/yamlfmt.yaml -lint
     language: system
     files: (^|/)[^/]*compose[^/]*\.ya?ml$
     stages: [pre-commit]
@@ -130,7 +130,7 @@ repos:
     name: biome lint (ui)
     # The UI's own scripts (frontend/biome.json: the recommended rules, warnings failing); `just ui-lint` runs the same over all of them.
     # Installs the UI's tooling on first use, as the gate does.
-    entry: sh -c '[ -d frontend/node_modules ] || npm ci --prefix frontend --no-audit --no-fund; cd frontend; for f; do shift; set -- "$@" "${f#frontend/}"; done; exec node_modules/.bin/biome lint --error-on-warnings --no-errors-on-unmatched "$@"' --
+    entry: sh -c '[ -d frontend/node_modules ] || pnpm install --frozen-lockfile --dir frontend; cd frontend; for f; do shift; set -- "$@" "${f#frontend/}"; done; exec node_modules/.bin/biome lint --error-on-warnings --no-errors-on-unmatched "$@"' --
     language: system
     files: ^frontend/[^/]+\.(js|cjs)$|^frontend/tests/.*\.js$
     stages: [pre-commit]
