@@ -1,18 +1,18 @@
 ---
 id: 0094
-title: Every push to main builds the image and deploys it on the homelab
-statement: A push to main builds, smoke-runs and publishes the image, then deploys it on the homelab; checks stay local (ADR 0079), rollback is a dispatch of the same workflow.
+title: A push to main that changes the image builds it and deploys it on the homelab
+statement: A push to main that changes the image's inputs builds, smoke-runs and publishes the image, then deploys it on the homelab; checks stay local (ADR 0079), rollback is a dispatch of the same workflow.
 concerns: [process, server]
 status: accepted
 decided_by: owner
 updated: 2026-11-28
 ---
 
-# 0094 — Every push to main builds the image and deploys it on the homelab
+# 0094 — A push to main that changes the image builds it and deploys it on the homelab
 
 ## Decision
 
-1. **One hosted workflow, `.github/workflows/image.yml`, runs on every push to main.** It builds the
+1. **One hosted workflow, `.github/workflows/image.yml`, runs on a push to main that changes the image's inputs** (`backend/` packaging and `src/`, `frontend/`, `Dockerfile`, `.dockerignore`, `compose.yml`, the workflow itself); a docs-only push builds and deploys nothing. It builds the
    image, smoke-runs it, publishes `ghcr.io/yoselabs/a2kay:sha-<short>` and the compose under the same
    tag, then dispatches the homelab's `deploy.yml` for the stack `a2kay` and waits for it. It is
    the homelab's documented app-repo path (homelab `docs/runbooks/onboard-app-repo.md`).
@@ -56,5 +56,6 @@ updated: 2026-11-28
 
 ## History
 
+- 2026-11-28: a `paths:` filter added after the first deploy: a docs-only merge restarted Sol for no change.
 - 2026-11-28: accepted by the owner ("deploy on every merge") after Sol was found at `sha-396b8d1`
   while main had moved on.
