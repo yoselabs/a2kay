@@ -27,7 +27,7 @@ This repo is **single-context**: one set of domain docs at the root, no per-pack
 - Changing a decision: rewrite the top, move the old decision into History. Do not open a new ADR for
   the same topic; that splits its history.
 - Write one when a choice has two defensible answers and a cost, or when you overrule a default.
-- After any ADR change: `blueprint adr-index --repo . --write`; the gate fails on a stale index.
+- After any ADR change: `uv run blueprint gate render` (it rewrites `docs/adr/INDEX.md`; `adr-index = true` in `[tool.blueprint.gate]`); the gate fails on a stale index.
 - Output that contradicts an ADR says so explicitly instead of silently overriding:
   _Contradicts ADR 0029 (two-layer validation), but worth reopening because…_
 

@@ -845,6 +845,8 @@ lint-paths = [".", "../.a2kay/jobs", "../tools"]
 spell-paths = ["src", "tests", "evals", "../docs", "../frontend", "../compose.yml", "../README.md", "../AGENTS.md", "../CONTEXT.md", "../justfile"]
 # `image-pins` makes the rendered `images` step check every Dockerfile's and compose file's images by digest.
 image-pins = true
+# Opt-in module: `blueprint gate render` writes docs/adr/INDEX.md and `render --check` fails on a stale one. Needs blueprint >= the release that has it.
+adr-index = true
 # The one compose image not pinned by digest: a2kay's own, built from the same commit; the deploy names the tag CI built and smoked.
 image-pin-exempt = ["ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?"]
 # `just check-all`: every step over everything, the slow layer too, before a release.
