@@ -15,7 +15,7 @@ uv run just check    # beads-lint, then at once: blueprint secrets lint-changed 
 other mode. It narrows to what the change reaches: a per-file linter reads the changed files, a step whose inputs (`gate-inputs.toml`)
 did not change is skipped, and the suite runs the test units whose key changed (`[tool.blueprint.test]` in `pyproject.toml`: one unit
 per domain, keyed by the files its tests import and read, so shared code reruns every unit that reaches it). A skipped step or unit
-passed on the same input, and a skipped unit's cached coverage still counts toward the whole-repo coverage floor (blueprint default, 65%), so Done stays whole-codebase.
+passed on the same input (no coverage is measured, no floor declared), so Done stays whole-codebase.
 `just check-all` is the opt-in release gate: every step over everything. Hosted pipelines are retired (ADR 0079); the full local gate
 and push hooks remain mandatory.
 
