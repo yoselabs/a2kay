@@ -4,7 +4,7 @@ import '.blueprint/generated.just'
 
 set allow-duplicate-recipes
 
-# The gate's common recipes (check, steps, guard, preset, blueprint, secrets, beads-lint, ...) are rendered into .blueprint/ by `uv run blueprint render`;
+# The gate's common recipes (check, steps, guard, preset, blueprint, secrets, beads-lint, ...) are rendered into .blueprint/ by `uv run --project backend blueprint gate render`;
 # a recipe defined below replaces the rendered one of the same name.
 import '.blueprint/base.just'
 import '.blueprint/python.just'
@@ -12,8 +12,8 @@ import '.blueprint/shell.just'
 
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs (AGENTS.md §1).
 #
-# The runner is just (the shelf's ADR 0023): pinned as the `rust-just` dev dependency, run as
-# `uv run just <recipe>`. Each recipe is one tool doing one job; `check` is the gate.
+# The runner is just (the shelf's ADR 0023): pinned in mise.toml (the Python stack lives in
+# backend/, so there is no root pyproject to carry it), run as `just <recipe>`. Each recipe is one tool doing one job; `check` is the gate.
 #
 # No backticks anywhere in this file: `just --dry-run` evaluates them, and blueprint's
 # gate.one-command dry-runs `check` and reads this graph from `just --dump --dump-format json`.
@@ -30,7 +30,22 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # rewrites them; run it after a wire model, a shipped kind or a verb's reply changes. Running it twice changes nothing.
 [group('gate')]
 contract:
-    uv run python tools/contract/contract.py
+    uv run --project backend python backend/tools/contract/contract.py
+
+# A fresh clone, ready to work: the backend's locked environment, the frontend's locked packages and the commit hooks. The tools
+# themselves (uv, just, node, prek, ...) come from `mise install` first (mise.toml pins them).
+[group('setup')]
+install:
+    uv sync --project backend --locked
+    npm ci --prefix frontend --no-audit --no-fund
+    prek install
+
+# The one app: the frontend's served files into frontend/dist and then into the backend package (tools/build_static.py; no node
+# needed, `style.css` is committed), then the wheel (backend/dist/). The installed wheel serves the UI from `a2kay/ui`.
+[group('setup')]
+build:
+    python3 tools/build_static.py
+    uv build --project backend --wheel
 
 # The owner's install (the Mac): a2kay as a uv tool holding exactly the versions uv.lock pins. A bare
 # `uv tool install` resolves afresh and ignores the lock (a2kay-spf5). Run it again after each git pull;
@@ -52,8 +67,9 @@ archive-verify:
 # The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
 # `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,
 # `just eval retrieval` one. Never part of `check`: they load real models (minutes, gigabytes).
-# Reports: `.eval/<name>/`. The retrieval eval loads the embedding model (~1 min); the models eval
+# Reports: `backend/.eval/<name>/`. The retrieval eval loads the embedding model (~1 min); the models eval
 # (`evals/models/`) pulls what the cache misses, then checks both models on their real weights.
+[working-directory('backend')]
 eval *names:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -73,5 +89,6 @@ eval *names:
 # generated vault, one isolated folder per run. Subcommands: `vault` (template), `prepare` / `batch`
 # (run folders and the prompts), `measure` (the numbers table). A person or an orchestrating agent runs
 # the prompts; no model is called here and none of it is in `check`. See evals/filing/README.md.
+[working-directory('backend')]
 eval-filing *args:
     uv run python -m evals.filing {{ args }}

@@ -12,10 +12,10 @@ v0.1 foundation in flight. Open work is tracked in beads (`bd ready`).
 ## Quickstart
 
 ```bash
-uv run just sync      # uv sync + install deps
-uv run just test # pytest
-uv run just lint # ruff
-uv run just typecheck # pyrefly
+mise install          # the pinned tools (uv, just, node, ...)
+just install          # uv sync --project backend --locked, npm ci --prefix frontend, the commit hooks
+just check            # the gate; `just test`, `just lint`, `just typecheck` are its steps
+just build            # the one app: the frontend copied into the backend package, then the wheel
 a2kay init            # make the current folder a knowledge base (the only command that does)
 a2kay serve           # every other command refuses a folder `a2kay init` has not made a vault
 ```
@@ -27,7 +27,7 @@ live and new, the one call per everyday question), `find` (words, ids, kind, par
 field values in one call), `read`, `create`, `update`, `delete`, `attachment` and `feedback`.
 Every result names an entity as `type/id`; every addressing argument also takes a name one
 entity answers to. No file path, frontmatter or `kay://` URI reaches the agent; the tool list
-fits 12 KB (`tests/contracts/mcp_tool_list.snapshot.json` pins it). Operators keep the CLI
+fits 12 KB (`backend/tests/contracts/mcp_tool_list.snapshot.json` pins it). Operators keep the CLI
 (`a2kay <router> <verb>`, e.g. `a2kay admin locate project/85`); bundled and vault jobs reach the
 same verbs over the internal spoke as `<router>_<verb>`.
 
@@ -43,7 +43,7 @@ same verbs over the internal spoke as `<router>_<verb>`.
 ## Layout
 
 ```
-src/a2kay/
+backend/src/a2kay/      (the Python package; frontend/ is the web UI, contract/ the file they share)
   core/         pure libraries (file_pattern, frontmatter_io, uri, typed_errors)
   services/    stateful services (validation, graph_store, search, audit log)
   routers/     a2kit verb routers (ontology, entity, graph, admin)

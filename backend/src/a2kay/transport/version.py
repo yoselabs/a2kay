@@ -74,9 +74,17 @@ def _identity(root: Path) -> str:
         # Only commits that change the package: a docs, spec or tracker commit leaves a
         # running server current. One process: the count is the number of lines, the
         # newest sha the first.
-        # The dependency files count too (a lock or pyproject change is new code to the daemon).
+        # The dependency files count too (a lock or pyproject change is new code to the daemon), and so does the
+        # frontend the server serves (a UI-only commit is new code to the browser; tools/owner_install/update.sh holds the same list).
         lines = git.run_git(
-            root, "rev-list", "--abbrev-commit", "HEAD", "--", ".", *(str(p) for p in _dependency_files(root)), ambient=os.environ
+            root,
+            "rev-list",
+            "--abbrev-commit",
+            "HEAD",
+            "--",
+            ".",
+            *(str(p) for p in (*_dependency_files(root), *_frontend_dirs(root))),
+            ambient=os.environ,
         ).split()
     except Exception:  # noqa: BLE001 — any git shortfall ⇒ the identity stamped at build
         return _built_identity(base)
@@ -86,9 +94,15 @@ def _identity(root: Path) -> str:
 
 
 def _dependency_files(root: Path) -> list[Path]:
-    """``uv.lock`` and ``pyproject.toml`` of the checkout holding ``root`` (``<repo>/src/<pkg>``), those that exist."""
+    """``uv.lock`` and ``pyproject.toml`` of the checkout holding ``root`` (``<repo>/backend/src/<pkg>``), those that exist."""
     repo = root.parents[1] if len(root.parents) > 1 else root
     return [p for p in (repo / "uv.lock", repo / "pyproject.toml") if p.is_file()]
+
+
+def _frontend_dirs(root: Path) -> list[Path]:
+    """The UI project beside the backend (``<repo>/frontend``), when ``root`` is in a checkout; none in an installed wheel."""
+    repo = root.parents[1] if len(root.parents) > 1 else root
+    return [p for p in (repo.parent / "frontend",) if p.is_dir()]
 
 
 def _lock_suffix(root: Path) -> str:

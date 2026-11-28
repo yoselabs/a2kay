@@ -23,7 +23,7 @@ Why: one tool per role, strictest preset.
 
 ```bash
 uv sync                  # environment from the lockfile
-uv run just check       # the gate: whole repo, same as CI
+just check       # the gate: whole repo, same as CI
 uv run pytest path::name # one test while iterating; the gate still decides done
 ```
 

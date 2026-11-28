@@ -1,7 +1,7 @@
 # MCP server conventions
 
 Framework layer on top of [python.md](python.md) for a Python MCP server built on the standalone `fastmcp`
-package. Every Python rule applies. Here the MCP root is the repo root: `pyproject.toml` declares `fastmcp`.
+package. Every Python rule applies. Here the MCP root is `backend/`: `backend/pyproject.toml` declares `fastmcp`. Paths below are backend-relative; run the commands from `backend/`.
 
 ## a2kay's server
 

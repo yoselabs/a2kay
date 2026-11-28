@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
-SRC = REPO / "src"
+SRC = REPO / "src"  # REPO is backend/ here: pyproject.toml and src/ live there
 #: The markdown format's modules; outside `core`, only the file storage imports them.
 TARGETS = ("a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_pattern")
 OWNER = "a2kay.services.files"

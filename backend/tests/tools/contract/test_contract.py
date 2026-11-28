@@ -20,9 +20,9 @@ import pytest
 if TYPE_CHECKING:
     from types import ModuleType
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[3]  # backend/
 SCRIPT = ROOT / "tools" / "contract" / "contract.py"
-COMMITTED = ROOT / "contract"
+COMMITTED = ROOT.parent / "contract"  # the repo's, shared with frontend/
 
 
 def _load() -> ModuleType:

@@ -40,9 +40,13 @@ scratchpad/
 # bd 1.3.1 writes its gate lock at the repo root (shelf-b5f).
 .beads.gate.lock*
 
-# The UI project's installed node tooling (ui/package.json); `just tools` runs npm ci there.
+# The UI project's installed node tooling (frontend/package.json); `just tools` runs npm ci there.
 node_modules/
-ui/coverage/
+frontend/coverage/
 coverage/
 # The lock folder of the ui-install recipe (a killed run can leave it).
-ui/.node-install.lock/
+frontend/.node-install.lock/
+
+# `just build`: the frontend copied for the wheel (tools/build_static.py).
+frontend/dist/
+backend/src/a2kay/ui/

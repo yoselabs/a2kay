@@ -40,14 +40,21 @@ def test_the_served_folder_is_the_ui_project_and_holds_the_page() -> None:
 
 
 def test_a_bundled_folder_without_the_page_does_not_shadow_the_source_tree(tmp_path: Path) -> None:
-    # An old checkout leaves `src/a2kay/ui/__pycache__` behind; the page must still come from `ui/`.
+    # An old checkout leaves `src/a2kay/ui/__pycache__` behind; the page must still come from `frontend/`.
     bundled, source = tmp_path / "bundled", tmp_path / "source"
     (bundled / "__pycache__").mkdir(parents=True)
     source.mkdir()
     (source / "index.html").write_text("<p>page</p>", encoding="utf-8")
     assert pick_root(bundled, source) == source
     (bundled / "index.html").write_text("<p>page</p>", encoding="utf-8")
-    assert pick_root(bundled, source) == bundled
+    assert pick_root(bundled, source) == source, "a checkout serves its live files, never the copy a build left"
+
+
+def test_an_installed_wheel_without_a_source_tree_serves_the_bundled_folder(tmp_path: Path) -> None:
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "index.html").write_text("<p>page</p>", encoding="utf-8")
+    assert pick_root(bundled, tmp_path / "no-frontend-here") == bundled
 
 
 @pytest.fixture

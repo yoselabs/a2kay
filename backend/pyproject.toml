@@ -168,8 +168,6 @@ dev = [
     "json-match",
     "bdd-tags",
     "a2effect[testing]",
-    # The gate runner (the shelf's ADR 0023): `uv run just check`.
-    "rust-just>=1.58,<2",
 ]
 
 [build-system]
@@ -179,32 +177,12 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/a2kay", "src/a2kay_migrations"]
 
-# The UI is its own project at the repo's top (ADR 0078, a2kay-bde0): the wheel places the files the server serves under
-# the package, where `a2kay.transport.ui_static.ui_root` finds them. force-include takes a folder whole, node_modules and
-# all (an exclude does not reach it), so each served file is named; tests/packaging/test_wheel_ui.py fails when this list
-# and the folder disagree. The UI's node tooling (`vitest.config.js`) and `tailwind.css` (the stylesheet's source) stay out.
-[tool.hatch.build.targets.wheel.force-include]
-"ui/app.js" = "a2kay/ui/app.js"
-"ui/calendar.js" = "a2kay/ui/calendar.js"
-"ui/d3-force.js" = "a2kay/ui/d3-force.js"
-"ui/dashboard.js" = "a2kay/ui/dashboard.js"
-"ui/evolve.js" = "a2kay/ui/evolve.js"
-"ui/graph.js" = "a2kay/ui/graph.js"
-"ui/humanize.js" = "a2kay/ui/humanize.js"
-"ui/index.html" = "a2kay/ui/index.html"
-"ui/interact.js" = "a2kay/ui/interact.js"
-"ui/kindmap.js" = "a2kay/ui/kindmap.js"
-"ui/livegraph.js" = "a2kay/ui/livegraph.js"
-"ui/look.js" = "a2kay/ui/look.js"
-"ui/markdown-it.js" = "a2kay/ui/markdown-it.js"
-"ui/markdown.js" = "a2kay/ui/markdown.js"
-"ui/model.js" = "a2kay/ui/model.js"
-"ui/panels.js" = "a2kay/ui/panels.js"
-"ui/problems.js" = "a2kay/ui/problems.js"
-"ui/route.js" = "a2kay/ui/route.js"
-"ui/simulate.js" = "a2kay/ui/simulate.js"
-"ui/style.css" = "a2kay/ui/style.css"
-"ui/triage.js" = "a2kay/ui/triage.js"
+# The UI is its own project (`frontend/`, ADR 0078, a2kay-bde0): `just build` (tools/build_static.py) copies the files the server
+# serves into `src/a2kay/ui` (gitignored), where `a2kay.transport.ui_static.ui_root` finds them in an installed wheel. Hatch leaves
+# ignored files out, so the folder is named as an artifact. tests/packaging/test_wheel_ui.py fails when the wheel and
+# `frontend/` disagree. The UI's node tooling (`vitest.config.js`) and `tailwind.css` (the stylesheet's source) stay out.
+[tool.hatch.build]
+artifacts = ["src/a2kay/ui"]
 
 [tool.uv]
 # The uv the gate is written against: the floor. mise.toml pins it exactly, and CI's setup-uv step names the same version.
@@ -217,57 +195,57 @@ required-version = ">=0.13.0"
 override-dependencies = ["typer>=0.25,<1"]
 
 [tool.uv.sources]
-blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "blueprint-v0.18.0" }
-any-gate-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate-python", tag = "blueprint-v0.18.0" }
-content-digest = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/content-digest", tag = "blueprint-v0.18.0" }
-any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "blueprint-v0.18.0" }
-any-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate", tag = "blueprint-v0.18.0" }
+blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "blueprint-v0.19.1" }
+any-gate-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate-python", tag = "blueprint-v0.19.1" }
+content-digest = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/content-digest", tag = "blueprint-v0.19.1" }
+any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "blueprint-v0.19.1" }
+any-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate", tag = "blueprint-v0.19.1" }
 # The shelf packages live in the distributable `shelf` repo, pinned by git tag so
 # a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins
 # the exact commit. For local co-development of shelf + a2kay, override to a path
 # source in an uncommitted uv.toml — never commit the path form.
-mcp-steps = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-steps", tag = "blueprint-v0.18.0" }
-json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/json-match", tag = "blueprint-v0.18.0" }
-bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "blueprint-v0.18.0" }
-a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "blueprint-v0.18.0" }
-mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "blueprint-v0.18.0" }
-mcp-call = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-call", tag = "blueprint-v0.18.0" }
-mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "blueprint-v0.18.0" }
-# EVERY shelf source names the SAME tag, `blueprint-v0.18.0`. The shelf's tags are namespaced (`<package>-vX.Y.Z`) but repo-wide: each is a
+mcp-steps = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-steps", tag = "blueprint-v0.19.1" }
+json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/json-match", tag = "blueprint-v0.19.1" }
+bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "blueprint-v0.19.1" }
+a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "blueprint-v0.19.1" }
+mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "blueprint-v0.19.1" }
+mcp-call = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-call", tag = "blueprint-v0.19.1" }
+mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "blueprint-v0.19.1" }
+# EVERY shelf source names the SAME tag, `blueprint-v0.19.1`. The shelf's tags are namespaced (`<package>-vX.Y.Z`) but repo-wide: each is a
 # snapshot of every package, and uv resolves a package's shelf dependencies (page-tsv's lean-wire, any-gate's atomic-io, any-agent's
 # stream-proc) out of that package's own checkout. Two tags for one package name are two URLs, and uv refuses to resolve. So the
 # whole set moves together, to one snapshot (a2kay-shelf-snapshot, 2026-11-20); a package's own latest tag is not the one to pin.
-page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "blueprint-v0.18.0" }
-lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "blueprint-v0.18.0" }
-convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "blueprint-v0.18.0" }
-anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "blueprint-v0.18.0" }
-any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "blueprint-v0.18.0" }
-stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "blueprint-v0.18.0" }
-anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "blueprint-v0.18.0" }
-git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "blueprint-v0.18.0" }
-atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "blueprint-v0.18.0" }
-managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "blueprint-v0.18.0" }
-sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "blueprint-v0.18.0" }
-llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "blueprint-v0.18.0" }
-yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "blueprint-v0.18.0" }
-any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "blueprint-v0.18.0" }
-plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "blueprint-v0.18.0" }
-async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "blueprint-v0.18.0" }
-fts-query = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/fts-query", tag = "blueprint-v0.18.0" }
-launchd-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/launchd-agent", tag = "blueprint-v0.18.0" }
-path-pattern = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/path-pattern", tag = "blueprint-v0.18.0" }
-due-schedule = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/due-schedule", tag = "blueprint-v0.18.0" }
-any-file = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-file", tag = "blueprint-v0.18.0" }
-jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "blueprint-v0.18.0" }
-process-lock = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/process-lock", tag = "blueprint-v0.18.0" }
-partial-time = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/partial-time", tag = "blueprint-v0.18.0" }
-asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "blueprint-v0.18.0" }
-verb-cli = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verb-cli", tag = "blueprint-v0.18.0" }
-dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/dir-trust", tag = "blueprint-v0.18.0" }
-mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "blueprint-v0.18.0" }
-any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "blueprint-v0.18.0" }
-event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "blueprint-v0.18.0" }
-any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "blueprint-v0.18.0" }
+page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "blueprint-v0.19.1" }
+lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "blueprint-v0.19.1" }
+convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "blueprint-v0.19.1" }
+anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "blueprint-v0.19.1" }
+any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "blueprint-v0.19.1" }
+stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "blueprint-v0.19.1" }
+anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "blueprint-v0.19.1" }
+git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "blueprint-v0.19.1" }
+atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "blueprint-v0.19.1" }
+managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "blueprint-v0.19.1" }
+sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "blueprint-v0.19.1" }
+llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "blueprint-v0.19.1" }
+yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "blueprint-v0.19.1" }
+any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "blueprint-v0.19.1" }
+plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "blueprint-v0.19.1" }
+async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "blueprint-v0.19.1" }
+fts-query = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/fts-query", tag = "blueprint-v0.19.1" }
+launchd-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/launchd-agent", tag = "blueprint-v0.19.1" }
+path-pattern = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/path-pattern", tag = "blueprint-v0.19.1" }
+due-schedule = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/due-schedule", tag = "blueprint-v0.19.1" }
+any-file = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-file", tag = "blueprint-v0.19.1" }
+jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "blueprint-v0.19.1" }
+process-lock = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/process-lock", tag = "blueprint-v0.19.1" }
+partial-time = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/partial-time", tag = "blueprint-v0.19.1" }
+asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "blueprint-v0.19.1" }
+verb-cli = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verb-cli", tag = "blueprint-v0.19.1" }
+dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/dir-trust", tag = "blueprint-v0.19.1" }
+mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "blueprint-v0.19.1" }
+any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "blueprint-v0.19.1" }
+event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "blueprint-v0.19.1" }
+any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "blueprint-v0.19.1" }
 # llama-cpp-python on Linux x86_64 comes from its project's CPU wheel index: PyPI has only the
 # sdist, a five-minute compile per image build. The wheel is portable (AVX2, no AVX-512, the
 # same as a GGML_NATIVE=OFF build) and bundles its OpenMP runtime. Elsewhere (macOS: Metal,
@@ -840,7 +818,7 @@ forbidden_modules = ["evals", "tests"]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
 # The stopword list is data:
 # `cant`, `thats` are the tokens a query drops, apostrophes already stripped.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,src/a2kay/services/search/stopwords_en.txt,ui/markdown-it.js,ui/d3-force.js,ui/style.css,ui/node_modules,ui/package-lock.json"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,src/a2kay/services/search/stopwords_en.txt,markdown-it.js,d3-force.js,style.css,node_modules,package-lock.json"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
 # codespell prefers `unparsable`.
@@ -863,8 +841,8 @@ DEP002 = ["llama-cpp-python"]
 [tool.blueprint.gate]
 # What ruff and codespell read (the rendered `lint`, `format`, `spell`). evals/ and tools/ are linted and formatted like the code;
 # pyrefly does not check tools/ (`[tool.pyrefly] project-includes`).
-lint-paths = ["src", "tests", "evals", "tools", ".a2kay/jobs"]
-spell-paths = ["src", "tests", "evals", "docs", "ui", "compose.yml", "README.md", "AGENTS.md", "CONTEXT.md", "justfile"]
+lint-paths = [".", "../.a2kay/jobs", "../tools"]
+spell-paths = ["src", "tests", "evals", "../docs", "../frontend", "../compose.yml", "../README.md", "../AGENTS.md", "../CONTEXT.md", "../justfile"]
 # `image-pins` makes the rendered `images` step check every Dockerfile's and compose file's images by digest.
 image-pins = true
 # The one compose image not pinned by digest: a2kay's own, built from the same commit; the deploy names the tag CI built and smoked.
@@ -873,21 +851,21 @@ image-pin-exempt = ["ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?"]
 release-gate = true
 
 # The two committed files a tool builds: `generated-<name>` runs the command into a temp folder and fails when the repo's copy differs.
-# `contract/` is the wire contract the UI and the backend meet at (ADR 0093); `ui/style.css` is the Tailwind build, committed so the
-# server serves plain files (ADR 0078 item 6). Regenerate with `just contract` and `npm run --prefix ui ui-css`.
+# `contract/` is the wire contract the UI and the backend meet at (ADR 0093); `frontend/style.css` is the Tailwind build, committed so the
+# server serves plain files (ADR 0078 item 6). Regenerate with `just contract` and `npm run --prefix frontend ui-css`.
 [[tool.blueprint.gate.generated]]
 name = "contract"
-command = "uv run python tools/contract/contract.py --out {out}"
+command = "uv run --project backend python backend/tools/contract/contract.py --out {out}"
 outputs = ["contract"]
-reads = ["src/*", "tools/*", "contract/*", "pyproject.toml", "uv.lock"]
+reads = ["backend/src/*", "backend/tools/*", "contract/*", "backend/pyproject.toml", "backend/uv.lock"]
 
 [[tool.blueprint.gate.generated]]
 name = "ui-css"
 # `just ui-install` in the command, not `needs`: the audit dumps each rendered part alone, and a `needs` edge into node.just makes
 # generated.just undumpable (gate.recipe-shadowing then reads NOT_CHECKED, which no waiver can excuse).
-command = "just ui-install && ui/node_modules/.bin/tailwindcss -i ui/tailwind.css -o {out}/ui/style.css --minify"
-outputs = ["ui/style.css"]
-reads = ["ui/*", "mise.toml", "mise.lock"]
+command = "just ui-install && frontend/node_modules/.bin/tailwindcss -i frontend/tailwind.css -o {out}/frontend/style.css --minify"
+outputs = ["frontend/style.css"]
+reads = ["frontend/*", "mise.toml", "mise.lock"]
 
 # The tests the change reaches (`just test`): one unit per domain, keyed by the files its tests import and read; a unit whose key
 # already passed is skipped. A change to shared code (core, wire) changes the key of every unit that reaches it (17 of 19 folders
@@ -910,14 +888,14 @@ paths = ["tests/routers"]
 [tool.blueprint.test.units.usecases]
 paths = ["tests/usecases"]
 # The owner scenarios read the page the server serves.
-reads = ["ui/index.html", "ui/app.js"]
+reads = ["frontend/index.html", "frontend/app.js"]
 
 [tool.blueprint.test.units.contracts]
 paths = ["tests/contracts"]
 
 [tool.blueprint.test.units.surfaces]
 paths = ["tests/transport", "tests/mcp", "tests/cli", "tests/jobsdk"]
-reads = ["ui/index.html", "ui/app.js"]
+reads = ["frontend/index.html", "frontend/app.js"]
 
 [tool.blueprint.test.units.owner]
 paths = ["tests/owner", "tests/bootstrap", "tests/a2kay_migrations", "tests/sensitivity"]
@@ -925,12 +903,12 @@ paths = ["tests/owner", "tests/bootstrap", "tests/a2kay_migrations", "tests/sens
 # The repo's own tools, the wheel check, evals and the contract folder the tests rebuild (tests/tools/contract/test_contract.py).
 [tool.blueprint.test.units.repo]
 paths = ["tests/tools", "tests/packaging", "tests/evals"]
-reads = ["tools/**", "contract/**", "ui/*", "Dockerfile", "pyproject.toml"]
+reads = ["tools/**", "contract/**", "frontend/*", "Dockerfile", "pyproject.toml"]
 
 # The top-level test files, and any test file or folder no other unit claims: a new one joins this unit.
 [tool.blueprint.test.units.root]
 rest = true
-reads = ["ui/index.html", "ui/app.js", "pyproject.toml"]
+reads = ["frontend/index.html", "frontend/app.js", "pyproject.toml"]
 
 # Tests get the lighter bar, exactly as they do in ruff's per-file-ignores: a fixture
 # `lambda` and a throwaway helper carry their meaning in the assertion around them, and
