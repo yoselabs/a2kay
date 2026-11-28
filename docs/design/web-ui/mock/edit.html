@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit · Zephyr launch · a2kay</title>
+<link rel="stylesheet" href="tokens.css">
+</head>
+<body>
+<!-- Clickable static mock of editing one entity. Fictional data.
+     ?variant=a  form built from field kinds + Markdown body
+     ?variant=b  fields read-only, body editable
+     ?variant=c  one Markdown text: props block + body, parsed client-side for preview
+     Every Save shows the entity.update(...) call it would make; storage never reaches the browser. -->
+<div class="shell solo">
+  <header class="topbar">
+    <a class="brand" href="entity.html"><span class="brand-mark">k</span><span class="brand-name">a2kay</span></a>
+    <button class="search-trigger" type="button">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>
+      <span>Search or jump to…</span><kbd>⌘K</kbd>
+    </button>
+  </header>
+
+  <main class="main">
+    <div class="edit-bar">
+      <span class="what">Editing</span>
+      <span class="ver" id="ver">v7</span>
+      <span class="dirty-count" id="dirty"></span>
+      <span class="spacer"></span>
+      <button class="btn ghost" type="button" id="discard">Discard</button>
+      <button class="btn primary" type="button" id="save">Save</button>
+    </div>
+
+    <article class="page with-proto" data-type="project">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="#">Companies</a><span class="sep">/</span>
+        <a href="#">Acme</a><span class="sep">/</span>
+        <a href="#">projects</a><span class="sep">/</span>
+        <span aria-current="page" class="mono">0147</span>
+      </nav>
+
+      <div id="banner"></div>
+      <div id="call"></div>
+
+      <header class="entity-head">
+        <div class="entity-kind">
+          <span class="type-pill"><span class="type-dot"></span>project</span>
+          <span class="mono">project/0147</span>
+        </div>
+        <h1 class="entity-title">Zephyr launch</h1>
+      </header>
+
+      <div id="root"></div>
+    </article>
+  </main>
+</div>
+
+<div class="proto-bar" role="toolbar" aria-label="Prototype controls">
+  <span class="tag">prototype</span>
+  <nav class="seg" aria-label="Variant">
+    <a href="?variant=a" data-v="a">a · form</a>
+    <a href="?variant=b" data-v="b">b · body only</a>
+    <a href="?variant=c" data-v="c">c · md bridge</a>
+  </nav>
+  <label><input type="checkbox" id="conflict"> conflict on next save</label>
+  <button type="button" id="reset">reset</button>
+</div>
+
+<!-- Demo-only behaviour. Hooks are ids and data-* attributes; no on* handlers in markup. -->
+<script>
+(() => {
+  const V = (new URLSearchParams(location.search).get("variant") || "a").toLowerCase();
+  const variant = ["a", "b", "c"].includes(V) ? V : "a";
+  document.querySelectorAll(".proto-bar .seg a").forEach(a => a.setAttribute("aria-current", String(a.dataset.v === variant)));
+
+  /* ---------- fictional server state ---------- */
+  const ENUM = ["planned", "active", "paused", "done"];
+  const PEOPLE = [
+    { id: "person/0007", title: "Robin Vale", path: "People · Acme" },
+    { id: "person/0012", title: "Sam Okafor", path: "People · Zephyr Labs" },
+    { id: "person/0019", title: "Ana Ruiz", path: "People · Contoso" },
+    { id: "person/0023", title: "Lee Park", path: "People · Acme" },
+  ];
+  const KNOWN = new Set(["Zephyr Labs", "Acme", "Contoso", "Robin Vale", "Sam Okafor", "Vendors change config weekly"]);
+  const KIND = { status: "enum", owner: "link → person", due: "date", tags: "list", budget: "number" };
+  const BODY = [
+    "## Goal",
+    "Ship the [[Zephyr Labs]] connector to [[Acme]] before the Q4 change freeze. [[Robin Vale]] owns the go/no-go.",
+    "",
+    "## Checklist",
+    "- [x] Sign the data processing agreement",
+    "- [x] Staging connector green for 7 days",
+    "- [ ] Load test at [[Contoso]] volumes",
+    "- [ ] Go/no-go call with **Acme ops**",
+    "",
+    "## Milestones",
+    "| milestone | date       | state   |",
+    "|-----------|------------|---------|",
+    "| Staging   | 2026-10-10 | done    |",
+    "| Pilot     | 2026-10-24 | next    |",
+    "| GA        | 2026-11-15 | planned |",
+    "",
+    "## Notes",
+    "- Risk: vendor rate limits, see [[Vendors change config weekly]].",
+    "- Not created yet: [[decision/0031]]",
+  ].join("\n") + "\n";
+  const V7 = { status: "active", owner: "person/0007", due: "2026-11-15", tags: ["launch", "q4", "acme"], budget: 48000 };
+  const V8 = { ...V7, status: "paused", budget: 52000 };        // what "someone else" saved meanwhile
+  const V8_BY = "Sam Okafor", V8_AT = "14:02";
+  const TODAY = new Date("2026-10-04T00:00:00");
+
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const person = id => PEOPLE.find(p => p.id === id);
+  const $ = id => document.getElementById(id);
+
+  const st = { version: 7, base: clone(V7), cur: clone(V7), bodyBase: BODY, editing: null, conflictArmed: false, errors: [] };
+
+  /* ---------- fake CodeMirror ---------- */
+  function inline(s) {
+    let out = "", last = 0;
+    const re = /\[\[([^\]]+)\]\]|\*\*([^*]+)\*\*|`([^`]+)`/g;
+    for (let m; (m = re.exec(s));) {
+      out += esc(s.slice(last, m.index));
+      if (m[1] !== undefined) out += `<span class="mk">[[</span><span class="wl${KNOWN.has(m[1]) ? "" : " unresolved"}">${esc(m[1])}</span><span class="mk">]]</span>`;
+      else if (m[2] !== undefined) out += `<span class="mk">**</span><strong>${esc(m[2])}</strong><span class="mk">**</span>`;
+      else out += `<span class="mk">\`</span><span class="code">${esc(m[3])}</span><span class="mk">\`</span>`;
+      last = re.lastIndex;
+    }
+    return out + esc(s.slice(last));
+  }
+  function tokenize(t, ctx) {
+    if (ctx.bridge && ctx.i === 0 && t === "```props") { ctx.inProps = true; return { cls: "fence", html: esc(t) }; }
+    if (ctx.inProps) {
+      if (t === "```") { ctx.inProps = false; return { cls: "fence", html: esc(t) }; }
+      const m = /^([\w-]+)(:\s?)(.*)$/.exec(t);
+      return m ? { cls: "prop", html: `<span class="key">${esc(m[1])}</span>${esc(m[2])}<span class="val">${inline(m[3])}</span>` } : { cls: "prop", html: esc(t) };
+    }
+    let m;
+    if ((m = /^(#{1,6} )(.*)$/.exec(t))) return { cls: `h h${m[1].length - 1}`, html: `<span class="mk">${m[1]}</span>${inline(m[2])}` };
+    if ((m = /^(\s*- \[( |x)\] )(.*)$/.exec(t))) return { cls: "task" + (m[2] === "x" ? " done" : ""), html: `<span class="mk">${esc(m[1])}</span><span class="txt">${inline(m[3])}</span>` };
+    if ((m = /^(\s*- )(.*)$/.exec(t))) return { cls: "li", html: `<span class="mk">${esc(m[1])}</span>${inline(m[2])}` };
+    if (t.startsWith("|")) {
+      const sep = /^\|[\s\-:|]+$/.test(t);
+      return { cls: "table" + (sep ? " sep" : ""), html: t.split("|").map(c => sep ? esc(c) : inline(c)).join('<span class="pipe">|</span>') };
+    }
+    return { cls: "", html: inline(t) };
+  }
+  function makeEditor(host, text, opts) {
+    host.innerHTML = `<div class="cm"><div class="cm-head"><span>${esc(opts.label)}</span><span>syntax shows on the line you edit · <span class="mono">[[</span> links</span></div>
+      <div class="cm-content" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"></div></div>`;
+    const el = host.querySelector(".cm-content");
+    let active = null, errLines = new Set();
+    const setText = s => { el.innerHTML = s.replace(/\n$/, "").split("\n").map(() => '<div class="cm-line"></div>').join(""); s.replace(/\n$/, "").split("\n").forEach((t, i) => { el.children[i].textContent = t; }); active = null; render(); };
+    const normalize = () => [...el.childNodes].forEach(n => {
+      if (n.nodeType === 1 && n.classList.contains("cm-line")) return;
+      const d = document.createElement("div"); d.className = "cm-line";
+      if (n.nodeType === 3) d.textContent = n.data; else if (n.nodeName !== "BR") d.textContent = n.textContent;
+      el.replaceChild(d, n);
+    });
+    function render() {
+      normalize();
+      const ctx = { bridge: !!opts.bridge, inProps: false, i: 0 };
+      [...el.children].forEach((d, i) => {
+        ctx.i = i;
+        const t = d.textContent, r = tokenize(t, ctx);
+        d.className = ["cm-line", r.cls, d === active ? "active" : "", errLines.has(i) ? "err" : ""].filter(Boolean).join(" ");
+        if (d !== active) d.innerHTML = r.html || "<br>";
+      });
+    }
+    const getText = () => [...el.childNodes].map(n => n.textContent).join("\n") + "\n";
+    document.addEventListener("selectionchange", () => {
+      const s = getSelection(); let n = s.anchorNode;
+      if (n && n.nodeType === 3) n = n.parentNode;
+      const line = n && el.contains(n) ? n.closest(".cm-line") : null;
+      if (line !== active) { active = line; render(); }
+    });
+    el.addEventListener("focusout", () => { if (active) { active = null; render(); } });
+    el.addEventListener("input", () => { opts.onInput && opts.onInput(); });
+    el.addEventListener("keydown", e => { if (e.key === "Tab") { e.preventDefault(); document.execCommand("insertText", false, "  "); } });
+    setText(text);
+    return { getText, setText, setErrors(lines) { errLines = new Set(lines); render(); } };
+  }
+
+  /* ---------- shared: dirty, save, payload ---------- */
+  let editor;
+  const changedFields = () => Object.fromEntries(Object.keys(st.cur).filter(k => !same(st.cur[k], st.base[k])).map(k => [k, st.cur[k]]));
+  const bodyNow = () => variant === "c" ? splitBridge(editor.getText()).body : editor.getText();
+  function refreshBar() {
+    const n = Object.keys(changedFields()).length + (bodyNow() !== st.bodyBase ? 1 : 0);
+    $("ver").textContent = "v" + st.version;
+    const blocked = st.errors.length > 0;
+    $("dirty").textContent = (n ? `${n} unsaved change${n > 1 ? "s" : ""}` : "no changes") + (blocked ? ` · ${st.errors.length} error${st.errors.length > 1 ? "s" : ""}` : "");
+    $("save").disabled = !n || blocked;
+    $("save").title = blocked ? `fix ${st.errors.length} error${st.errors.length > 1 ? "s" : ""} first` : "";
+    $("discard").disabled = !n;
+    if (variant === "a") document.querySelectorAll(".props.editable dt[data-k]").forEach(dt => dt.classList.toggle("dirty", !same(st.cur[dt.dataset.k], st.base[dt.dataset.k])));
+  }
+  function payload() {
+    const p = { type: "project", id: "0147", version: st.version };
+    const fm = changedFields();
+    if (Object.keys(fm).length) p.frontmatter = fm;
+    p.body = bodyNow();
+    return p;
+  }
+  function showCall(p, res, ok) {
+    $("call").innerHTML = `<section class="call" aria-label="Request preview">
+      <div class="call-head">would call: entity.update(...)<button class="x" type="button" data-close-call aria-label="Close">✕</button></div>
+      <pre>entity.update(${esc(JSON.stringify(p, null, 2))})</pre>
+      <div class="res${ok ? "" : " err"}">→ ${esc(res)}</div>
+      <div class="note">Typed fields that changed, the body, and the version you started from. No YAML, no file path, no line endings: the server writes storage. A link travels as an entity ref (<span class="mono">person/0012</span>), never a path.</div>
+    </section>`;
+    $("call").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  document.addEventListener("click", e => { if (e.target.closest("[data-close-call]")) $("call").innerHTML = ""; });
+
+  const fmtVal = (k, v) => k === "owner" ? (person(v) || { title: v }).title : k === "tags" ? v.join(", ") : k === "budget" ? Number(v).toLocaleString("en-US") : String(v);
+  function save() {
+    const p = payload();
+    if (st.conflictArmed && st.version === 7) {
+      showCall(p, "409 version_conflict · current version 8", false);
+      const theirs = Object.keys(V8).filter(k => !same(V8[k], V7[k]));
+      const mine = Object.keys(p.frontmatter || {});
+      const clash = theirs.filter(k => mine.includes(k));
+      $("banner").innerHTML = `<div class="banner warning" role="alert">
+        <div><strong>Not saved.</strong> ${V8_BY} saved v8 at ${V8_AT}, after you opened v7.</div>
+        <ul>${theirs.map(k => `<li>${k}: <span class="diff-old">${esc(fmtVal(k, V7[k]))}</span> → <span class="diff-new">${esc(fmtVal(k, V8[k]))}</span>${clash.includes(k) ? " · <b>you changed it too</b>" : ""}</li>`).join("")}</ul>
+        <div>Your edits: ${mine.length ? mine.join(", ") : "no fields"}${p.body !== st.bodyBase ? ", body" : ""}. They are kept.</div>
+        <div class="actions"><button class="btn primary" type="button" data-rebase>Load v8, keep my edits</button><button class="btn" type="button" data-take>Discard mine, load v8</button></div>
+      </div>`;
+      $("banner").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    showCall(p, `ok · version ${st.version + 1}`, true);
+    st.version += 1; st.base = clone(st.cur); st.bodyBase = p.body;
+    $("banner").innerHTML = "";
+    if (variant === "c") editor.setText(bridgeText(st.cur, st.bodyBase));
+    rerender();
+  }
+  function rebase(keepMine) {
+    const mine = keepMine ? changedFields() : {};
+    const body = keepMine ? bodyNow() : st.bodyBase;
+    st.version = 8; st.base = clone(V8); st.cur = { ...clone(V8), ...clone(mine) };
+    st.conflictArmed = false; $("conflict").checked = false;
+    $("banner").innerHTML = `<div class="banner info"><div>Form now shows <b>v8</b> from the server${keepMine && (Object.keys(mine).length || body !== st.bodyBase) ? ", with your edits re-applied on top" : ""}. Review, then Save again.</div></div>`;
+    $("call").innerHTML = "";
+    if (variant === "c") editor.setText(bridgeText(st.cur, body)); else editor.setText(body);
+    rerender();
+  }
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-rebase]")) rebase(true);
+    if (e.target.closest("[data-take]")) rebase(false);
+  });
+  $("save").addEventListener("click", save);
+  $("discard").addEventListener("click", () => {
+    st.cur = clone(st.base); st.editing = null;
+    editor.setText(variant === "c" ? bridgeText(st.base, st.bodyBase) : st.bodyBase);
+    $("banner").innerHTML = ""; rerender();
+  });
+  $("conflict").addEventListener("change", e => { st.conflictArmed = e.target.checked; });
+  $("reset").addEventListener("click", () => location.reload());
+
+  /* ---------- property display (shared by a and b) ---------- */
+  const STATUS_TONE = { planned: "", active: "info", paused: "warning", done: "success" };
+  function display(k, v) {
+    if (k === "status") return `<span class="badge ${STATUS_TONE[v] || ""}">${esc(v)}</span>`;
+    if (k === "owner") { const p = person(v); return p ? `<span class="chip" data-type="person"><span class="type-dot"></span><span class="label">${esc(p.title)}</span></span>` : `<span class="chip unresolved">${esc(v)}</span>`; }
+    if (k === "due") { const d = Math.round((new Date(v + "T00:00:00") - TODAY) / 864e5); return `<span class="date">${esc(v)}</span><span class="badge plain">${d >= 0 ? `in ${d} days` : `${-d} days ago`}</span>`; }
+    if (k === "budget") return `<span class="date">${Number(v).toLocaleString("en-US")}</span><span style="color:var(--color-text-tertiary)">USD</span>`;
+    if (k === "tags") return v.map(t => `<span class="chip"><span class="label">${esc(t)}</span></span>`).join("");
+  }
+
+  /* ---------- variant a: form from field kinds ---------- */
+  function widget(k) {
+    const v = st.cur[k];
+    if (k === "status") return `<select class="ctl" data-w="status">${ENUM.map(o => `<option${o === v ? " selected" : ""}>${o}</option>`).join("")}</select>`;
+    if (k === "due") return `<input class="ctl" type="date" data-w="due" value="${esc(v)}">`;
+    if (k === "budget") return `<span class="ctl-num"><input class="ctl" type="number" step="500" min="0" data-w="budget" value="${esc(v)}"><span class="unit">USD</span></span>`;
+    if (k === "owner") return `<div class="picker"><input class="ctl" type="text" data-w="owner" placeholder="Search people…" autocomplete="off" value=""><ul class="picker-list" role="listbox"></ul></div>`;
+  }
+  function renderForm() {
+    const rows = ["status", "owner", "due", "tags", "budget"].map(k => {
+      let dd;
+      if (k === "tags") dd = `<div class="chips">${st.cur.tags.map((t, i) => `<span class="chip"><span class="label">${esc(t)}</span><button type="button" data-untag="${i}" aria-label="Remove ${esc(t)}">✕</button></span>`).join("")}<input type="text" data-w="tags" placeholder="+ add tag"></div>`;
+      else dd = st.editing === k ? widget(k) : `<button class="prop-value" type="button" data-edit="${k}">${display(k, st.cur[k])}</button>`;
+      return `<dt data-k="${k}">${k}<span class="dot" title="changed"></span></dt><dd data-k="${k}">${dd}</dd>`;
+    }).join("");
+    $("props").innerHTML = rows;
+    if (st.editing) {
+      const w = document.querySelector(`[data-w="${st.editing}"]`);
+      w.focus(); if (st.editing === "owner") pickerFill("");
+      if (st.editing === "status" && w.showPicker) try { w.showPicker(); } catch (_) {}
+    }
+    refreshBar();
+  }
+  function pickerFill(q) {
+    const ul = document.querySelector(".picker-list"); if (!ul) return;
+    const hits = PEOPLE.filter(p => p.title.toLowerCase().includes(q.toLowerCase()));
+    ul.innerHTML = hits.length ? hits.map((p, i) => `<li role="option" data-pick="${p.id}" aria-selected="${i === 0}" data-type="person"><span class="type-dot"></span>${esc(p.title)}<span class="path">${esc(p.path)}</span></li>`).join("")
+      : `<li class="none">No person matches “${esc(q)}”</li>`;
+  }
+  function commit(k, v) { if (v !== undefined) st.cur[k] = v; st.editing = null; renderForm(); }
+  function wireForm() {
+    const props = $("props");
+    props.addEventListener("click", e => {
+      const b = e.target.closest("[data-edit]"); if (b) { st.editing = b.dataset.edit; renderForm(); return; }
+      const u = e.target.closest("[data-untag]"); if (u) { st.cur.tags = st.cur.tags.filter((_, i) => i !== +u.dataset.untag); renderForm(); props.querySelector('[data-w="tags"]').focus(); }
+    });
+    props.addEventListener("mousedown", e => { const li = e.target.closest("[data-pick]"); if (li) { e.preventDefault(); commit("owner", li.dataset.pick); } });
+    props.addEventListener("change", e => {
+      const w = e.target.dataset.w;
+      if (w === "status") commit("status", e.target.value);
+      if (w === "due" && e.target.value) commit("due", e.target.value);
+    });
+    props.addEventListener("input", e => { if (e.target.dataset.w === "owner") pickerFill(e.target.value); });
+    props.addEventListener("keydown", e => {
+      const w = e.target.dataset.w; if (!w) return;
+      if (e.key === "Escape") { commit(w === "tags" ? "tags" : w); return; }
+      if (w === "tags") {
+        const t = e.target.value.trim().toLowerCase();
+        if ((e.key === "Enter" || e.key === ",") && t) { e.preventDefault(); if (!st.cur.tags.includes(t)) st.cur.tags = [...st.cur.tags, t]; renderForm(); props.querySelector('[data-w="tags"]').focus(); }
+        else if (e.key === "Backspace" && !e.target.value && st.cur.tags.length) { st.cur.tags = st.cur.tags.slice(0, -1); renderForm(); props.querySelector('[data-w="tags"]').focus(); }
+        return;
+      }
+      if (w === "owner" && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+        e.preventDefault();
+        const li = [...props.querySelectorAll("[data-pick]")], i = li.findIndex(x => x.getAttribute("aria-selected") === "true");
+        const j = (i + (e.key === "ArrowDown" ? 1 : li.length - 1)) % li.length; li.forEach((x, n) => x.setAttribute("aria-selected", String(n === j)));
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (w === "owner") { const sel = props.querySelector('[data-pick][aria-selected="true"]'); commit("owner", sel ? sel.dataset.pick : undefined); }
+        if (w === "budget" && e.target.value !== "") commit("budget", Number(e.target.value));
+        if (w === "due" && e.target.value) commit("due", e.target.value);
+      }
+    });
+    props.addEventListener("focusout", e => {
+      const w = e.target.dataset.w; if (!w || w === "tags" || props.contains(e.relatedTarget)) return;
+      if (w === "budget" && e.target.value !== "") return commit("budget", Number(e.target.value));
+      commit(w);
+    });
+  }
+
+  /* ---------- variant c: markdown bridge ---------- */
+  function bridgeText(f, body) {
+    return "```props\n" + `status: ${f.status}\nowner: [[${(person(f.owner) || { title: f.owner }).title}]]\ndue: ${f.due}\ntags: ${f.tags.join(", ")}\nbudget: ${f.budget}\n` + "```\n\n" + body;
+  }
+  function splitBridge(text) {
+    const lines = text.replace(/\n$/, "").split("\n");
+    if (lines[0] !== "```props") return { props: [], body: text, start: 0, noFence: true };
+    const end = lines.indexOf("```", 1);
+    if (end < 0) return { props: lines.slice(1).map((t, i) => ({ t, i: i + 1 })), body: "", unclosed: true };
+    let b = end + 1; if (lines[b] === "") b++;
+    const rest = lines.slice(b);
+    return { props: lines.slice(1, end).map((t, i) => ({ t, i: i + 1 })), body: rest.length ? rest.join("\n") + "\n" : "" };
+  }
+  function parseBridge() {
+    const sp = splitBridge(editor.getText()), errs = [], out = clone(st.base), rows = [], seen = new Set();
+    if (sp.noFence) errs.push({ line: 0, msg: "First line must be <code>```props</code>." });
+    if (sp.unclosed) errs.push({ line: 0, msg: "Props block is not closed with <code>```</code>." });
+    for (const { t, i } of sp.props) {
+      if (!t.trim()) continue;
+      const m = /^([\w-]+):\s*(.*)$/.exec(t);
+      if (!m) { errs.push({ line: i, msg: `Line ${i + 1}: expected <code>name: value</code>.` }); continue; }
+      const [, k, raw] = m; seen.add(k);
+      let ok = true, val = raw, shown = esc(raw);
+      if (!(k in KIND)) { errs.push({ line: i, msg: `<code>${esc(k)}</code> is not a field of project.` }); rows.push({ k, shown, ok: false, kind: "?" }); continue; }
+      if (k === "status") {
+        ok = ENUM.includes(raw);
+        if (!ok) errs.push({ line: i, msg: `status “${esc(raw)}” is not allowed. Use one of: ${ENUM.map(o => `<button type="button" data-fix="${o}">${o}</button>`).join(" · ")}` });
+        else shown = display("status", raw);
+      } else if (k === "owner") {
+        const m2 = /^\[\[(.+)\]\]$/.exec(raw.trim()), p = m2 && PEOPLE.find(x => x.title === m2[1]);
+        ok = !!p; if (p) { val = p.id; shown = display("owner", p.id) + `<span class="mono" style="color:var(--color-text-tertiary)">${p.id}</span>`; }
+        else errs.push({ line: i, msg: `owner must be <code>[[Person name]]</code> of an existing person.` });
+      } else if (k === "due") {
+        ok = /^\d{4}-\d{2}-\d{2}$/.test(raw) && !isNaN(new Date(raw)); if (!ok) errs.push({ line: i, msg: `due must be a date, YYYY-MM-DD.` });
+      } else if (k === "tags") {
+        val = raw.split(",").map(s => s.trim().toLowerCase()).filter(Boolean); shown = display("tags", val);
+      } else if (k === "budget") {
+        ok = raw.trim() !== "" && !isNaN(Number(raw)); val = Number(raw); if (!ok) errs.push({ line: i, msg: `budget must be a number.` });
+      }
+      if (ok) out[k] = val;
+      rows.push({ k, shown, ok, kind: KIND[k] });
+    }
+    st.cur = out; st.errors = errs;
+    editor.setErrors(errs.filter(e => e.line > 0).map(e => e.line));
+    $("parse").innerHTML = `<h4>parsed → entity.update fields</h4>
+      <dl>${rows.map(r => `<dt>${esc(r.k)}</dt><dd class="${r.ok ? "" : "bad"}">${r.shown}<span class="kind">${esc(r.kind)}</span></dd>`).join("")}</dl>
+      <div class="errs">${errs.map(e => `<div>${e.msg}</div>`).join("")}</div>`;
+    refreshBar();
+  }
+
+  /* ---------- mount ---------- */
+  const root = $("root");
+  function rerender() {
+    if (variant === "a") renderForm();
+    else if (variant === "b") { $("props").innerHTML = Object.keys(st.cur).map(k => `<dt>${k}</dt><dd>${display(k, st.cur[k])}</dd>`).join(""); refreshBar(); }
+    else parseBridge();
+  }
+  if (variant === "a") {
+    root.innerHTML = `<dl class="props editable" id="props"></dl><div id="ed"></div>`;
+    editor = makeEditor($("ed"), BODY, { label: "body · Markdown", onInput: refreshBar });
+    wireForm();
+  } else if (variant === "b") {
+    root.innerHTML = `<dl class="props" id="props"></dl>
+      <p class="lock-note"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>Fields are read-only here; agents change them. Only the body is editable.</p>
+      <div id="ed"></div>`;
+    editor = makeEditor($("ed"), BODY, { label: "body · Markdown", onInput: refreshBar });
+  } else {
+    document.querySelector(".page").classList.add("wide");
+    root.innerHTML = `<div class="bridge"><div id="ed"></div><aside class="parse" id="parse" aria-live="polite"></aside></div>`;
+    // Demo seed: the user has typed a status that is not in the enum.
+    editor = makeEditor($("ed"), bridgeText({ ...V7, status: "launched" }, BODY), { label: "props + body · Markdown", bridge: true, onInput: parseBridge });
+    root.addEventListener("click", e => {
+      const b = e.target.closest("[data-fix]"); if (!b) return;
+      editor.setText(editor.getText().replace(/^status: .*$/m, "status: " + b.dataset.fix)); parseBridge();
+    });
+  }
+  rerender();
+})();
+</script>
+</body>
+</html>
