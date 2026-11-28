@@ -80,4 +80,5 @@ updated: 2026-11-10
 
 - 2026-10-20: accepted (grilling with the owner: homelab on sol, phone through the MCP gateway).
 - 2026-11-09: ADR 0079 retires automatic image publishing/deployment; local checks remain mandatory.
+- 2026-11-28: ADR 0094 restores decision 7's automatic releases (every push to main deploys).
 - 2026-11-10: decision 6 amended (a2kay-8760): the agent and CLI tokens and `A2KAY_AUTH` are removed. The CLI endpoint gains Host/Origin protection in their place.

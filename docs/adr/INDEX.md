@@ -77,7 +77,8 @@ the file holds the reasons, the rejected options and the history.
 - [0048](0048-pocock-flow-replaces-openspec.md) **Matt Pocock's flow replaces OpenSpec; beads stays the tracker**: Grill against CONTEXT.md and the ADRs, spec in the epic bead, tickets as child beads, tests-first one ticket per commit; behaviour truth is the tests, with no separate spec documents.
 - [0049](0049-core-is-greenfield-migrations-are-isolated.md) **Core is greenfield; migrations live in an isolated package**: Core carries no backward compatibility; converting an older vault is the job of the separate a2kay_migrations package, run by `a2kay migrate`, which core never imports (an import-linter contract).
 - [0051](0051-the-vault-records-its-format-and-code-refuses-any-other.md) **The vault records its format; a2kay refuses any format but its own**: The vault records one integer, its format; a2kay reads only its own, refuses a newer vault (update) and an older or unrecorded one (migrate); a shape-changing migration bumps it.
-- [0079](0079-the-full-local-gate-replaces-hosted-pipelines.md) **The full local gate replaces hosted pipelines**: The full local just check and hooks decide Done; no GitHub Actions checks, image deployments or scheduled evals run.
+- [0079](0079-the-full-local-gate-replaces-hosted-pipelines.md) **The full local gate replaces hosted pipelines**: The full local just check and hooks decide Done; no GitHub Actions checks or scheduled evals run (image build and deploy: ADR 0094).
+- [0094](0094-every-merge-to-main-deploys-on-the-homelab.md) **Every push to main builds the image and deploys it on the homelab**: A push to main builds, smoke-runs and publishes the image, then deploys it on the homelab; checks stay local (ADR 0079), rollback is a dispatch of the same workflow.
 
 ## search
 
@@ -95,6 +96,7 @@ the file holds the reasons, the rejected options and the history.
 - [0086](0086-an-ask-is-a-queue-that-waits-while-its-answer-is-empty.md) **An ask is a queue that waits while its answer is empty**: A ui.queue may wait while one field is empty (owner optional), so open asks show on Triage; ask gets an optional `on` datetime as its time.
 - [0089](0089-an-entitys-web-link-is-built-from-the-request-the-caller-made.md) **An entity's web link is a pattern the server states once, from its own address**: The connect-time instructions tell an agent to name each entity as `[type/id](<base>/e/type/id)`, the base fixed at startup; `/e/<kind>/<id>` redirects to the web UI.
 - [0093](0093-the-ui-and-the-backend-are-two-pieces-joined-by-a-contract.md) **The UI and the backend are two pieces joined by a contract**: The web UI (frontend/) and the Python backend are two software pieces in one repository, each built, tested and gated alone, joined only by a committed contract (schema, sample responses, kind names); neither reads the other's source.
+- [0094](0094-every-merge-to-main-deploys-on-the-homelab.md) **Every push to main builds the image and deploys it on the homelab**: A push to main builds, smoke-runs and publishes the image, then deploys it on the homelab; checks stay local (ADR 0079), rollback is a dispatch of the same workflow.
 
 ## storage
 

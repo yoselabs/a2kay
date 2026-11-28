@@ -25,7 +25,7 @@ other mode. It narrows to what the change reaches: a per-file linter reads the c
 did not change is skipped, and the suite runs the test units whose key changed (`[tool.blueprint.test]` in `backend/pyproject.toml`: one unit
 per domain, keyed by the files its tests import and read, so shared code reruns every unit that reaches it). A skipped step or unit
 passed on the same input (no coverage is measured, no floor declared), so Done stays whole-codebase.
-`just check-all` is the opt-in release gate: every step over everything. Hosted pipelines are retired (ADR 0079); the full local gate
+`just check-all` is the opt-in release gate: every step over everything. Hosted checks are retired (ADR 0079); only the image build and deploy runs hosted (ADR 0094); the full local gate
 and push hooks remain mandatory.
 
 While iterating, run pytest directly from `backend/`, without coverage: `uv run pytest -n auto -m "not slow" tests/usecases`,
