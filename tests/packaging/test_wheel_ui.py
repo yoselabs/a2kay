@@ -1,4 +1,4 @@
-"""The built wheel carries the UI at the path the server serves from (a2kay-bde0.3): the UI lives in the top-level `ui/`
+"""The built wheel carries the UI at the path the server serves from (a2kay-bde0.3): the UI lives in the top-level `frontend/`
 project and the build backend places the files the server serves inside the package, and nothing of the UI's tooling."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 from a2kay.transport.ui_static import TYPES
 
 ROOT = Path(__file__).resolve().parents[2]
-UI = ROOT / "ui"
+UI = ROOT / "frontend"
 #: `tailwind.css` is the stylesheet's source (it compiles into the served `style.css`) and `vitest.config.js` is the UI's test tooling:
 #: neither is served.
 SOURCE_ONLY = {"tailwind.css", "vitest.config.js"}

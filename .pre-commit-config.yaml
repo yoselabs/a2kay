@@ -128,11 +128,11 @@ repos:
     stages: [pre-commit]
   - id: biome
     name: biome lint (ui)
-    # The UI's own scripts (ui/biome.json: the recommended rules, warnings failing); `just ui-lint` runs the same over all of them.
+    # The UI's own scripts (frontend/biome.json: the recommended rules, warnings failing); `just ui-lint` runs the same over all of them.
     # Installs the UI's tooling on first use, as the gate does.
-    entry: sh -c '[ -d ui/node_modules ] || npm ci --prefix ui --no-audit --no-fund; cd ui; for f; do shift; set -- "$@" "${f#ui/}"; done; exec node_modules/.bin/biome lint --error-on-warnings --no-errors-on-unmatched "$@"' --
+    entry: sh -c '[ -d frontend/node_modules ] || npm ci --prefix frontend --no-audit --no-fund; cd frontend; for f; do shift; set -- "$@" "${f#frontend/}"; done; exec node_modules/.bin/biome lint --error-on-warnings --no-errors-on-unmatched "$@"' --
     language: system
-    files: ^ui/[^/]+\.(js|cjs)$|^ui/tests/.*\.js$
+    files: ^frontend/[^/]+\.(js|cjs)$|^frontend/tests/.*\.js$
     stages: [pre-commit]
 - repo: local
   hooks:

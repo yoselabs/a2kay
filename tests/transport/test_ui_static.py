@@ -40,7 +40,7 @@ def test_the_served_folder_is_the_ui_project_and_holds_the_page() -> None:
 
 
 def test_a_bundled_folder_without_the_page_does_not_shadow_the_source_tree(tmp_path: Path) -> None:
-    # An old checkout leaves `src/a2kay/ui/__pycache__` behind; the page must still come from `ui/`.
+    # An old checkout leaves `src/a2kay/ui/__pycache__` behind; the page must still come from `frontend/`.
     bundled, source = tmp_path / "bundled", tmp_path / "source"
     (bundled / "__pycache__").mkdir(parents=True)
     source.mkdir()

@@ -90,4 +90,4 @@ render:
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
-    cd ui && npm ci --no-audit --no-fund
+    cd frontend && npm ci --no-audit --no-fund

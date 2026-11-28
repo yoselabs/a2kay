@@ -1,4 +1,4 @@
-"""The owner web UI's files (the top-level ``ui/`` project): a small static bundle served beside the API (ADR 0078).
+"""The owner web UI's files (the top-level ``frontend/`` project): a small static bundle served beside the API (ADR 0078).
 
 ``GET /ui/`` is the page, ``GET /ui/<file>`` its script and style. ``GET /e/<kind>/<id>`` is an entity's
 web link: it redirects to that entity in the page (a2kay-es7d). The bundle holds no vault data,
@@ -30,11 +30,11 @@ if TYPE_CHECKING:
 
 
 def ui_root() -> Path:
-    """The folder the bundle is served from. The UI is the top-level ``ui/`` project (ADR 0078, a2kay-bde0): an installed
+    """The folder the bundle is served from. The UI is the top-level ``frontend/`` project (ADR 0078, a2kay-bde0): an installed
     wheel carries it as ``a2kay/ui`` (the build's ``force-include``); a source tree or the image's editable install
-    finds ``ui/`` beside ``src/``. No build step: the browser loads the files as they are."""
+    finds ``frontend/`` beside ``src/``. No build step: the browser loads the files as they are."""
     here = Path(__file__).resolve()
-    return pick_root(here.parents[1] / "ui", here.parents[3] / "ui")
+    return pick_root(here.parents[1] / "ui", here.parents[3] / "frontend")
 
 
 def pick_root(bundled: Path, source: Path) -> Path:
