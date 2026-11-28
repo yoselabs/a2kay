@@ -39,7 +39,20 @@ UI_CHECK = (
 
 def export_pins(output: Path, *extra: str) -> list[str]:
     """The export of uv.lock's pins (--frozen: the lock as it is, never re-locked; no hashes, no dev group, no project itself)."""
-    return ["uv", "export", "--project", BACKEND, "--frozen", "--quiet", "--no-hashes", "--no-dev", "--no-emit-project", *extra, "--output-file", str(output)]
+    return [
+        "uv",
+        "export",
+        "--project",
+        BACKEND,
+        "--frozen",
+        "--quiet",
+        "--no-hashes",
+        "--no-dev",
+        "--no-emit-project",
+        *extra,
+        "--output-file",
+        str(output),
+    ]
 
 
 def python_pin(root: Path) -> str:
