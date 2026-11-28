@@ -908,6 +908,51 @@ Feature: Migrate an older vault
     And the output does not contain "unplaced_file"
     And the output does not contain "list_item"
 
+  @bug:a2kay-3xst
+  Scenario: Migrate gives a repeated number id the next free number, never a suffix
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      """
+    And the owner puts the file "Projects/dock/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Dock
+      ---
+      """
+    And the owner puts the file "Projects/harbor/decisions/0005-adopt-gauges.md" in the vault containing:
+      """
+      ---
+      type: decision
+      id: 5
+      handle: 1
+      title: Adopt gauges
+      ---
+      """
+    And the owner puts the file "Projects/dock/decisions/0005-pour-the-pier.md" in the vault containing:
+      """
+      ---
+      type: decision
+      id: 5
+      handle: 2
+      title: Pour the pier
+      ---
+      """
+    When the owner runs "a2kay migrate --dry-run"
+    Then the exit code is "0"
+    When the owner runs "a2kay migrate"
+    Then the exit code is "0"
+    And the vault holds "Projects/dock/decisions/0005-pour-the-pier.md"
+    And the vault holds "Projects/harbor/decisions/0006-adopt-gauges.md"
+    And the vault holds no "Projects/harbor/decisions/0005-adopt-gauges.md"
+    When the owner runs "a2kay migrate --dry-run"
+    Then the output does not contain "would"
+
   @spec:attachment-projection @bundled_jobs
   Scenario: Migrate moves a call's transcript out of its minutes and a doc's projection beside its file
     Given the owner runs "a2kay init"

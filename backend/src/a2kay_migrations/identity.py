@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
-from path_pattern import placeholders, resolve, reverse_match
+from path_pattern import parse, placeholders, resolve, reverse_match
 from ruamel.yaml.comments import CommentedMap
 
 from a2kay.core.attachments import attachments_dir
@@ -117,18 +117,18 @@ def migrate_written_ids(layout: VaultLayout, say: Callable[[str], None]) -> None
     for by_id in _by_name_id(root, _id_patterns(layout)).values():
         taken = set(by_id)
         for id_, holders in by_id.items():
-            holders.sort(key=lambda h: not h.agreed)  # stable: the file that wrote the same id keeps it
+            holders.sort(key=lambda h: (not h.agreed, h.path))  # the file that wrote the same id keeps it, else the first by path
             for index, held in enumerate(holders):
                 target = held.path
                 if index:
-                    suffix = _next_suffix(id_, taken)
-                    target = root / resolve(held.pattern, {**held.captures, "id": suffix})
+                    fresh = _next_number(taken) if _counts_ids(held.pattern) else _next_suffix(id_, taken)
+                    target = root / resolve(held.pattern, {**held.captures, "id": fresh})
                     renamed += 1
                 dropped += _rewrite(held.path, target)
     if dropped:
         say(f"{dropped} file(s) wrote their id in the name and in the frontmatter; the frontmatter copy is gone")
     if renamed:
-        say(f"{renamed} file(s) shared an id with another file of their kind; each took the next free suffix")
+        say(f"{renamed} file(s) shared an id with another file of their kind; each took the next free suffix (or number)")
 
 
 @dataclass(frozen=True)
@@ -157,6 +157,18 @@ def _by_name_id(root: Path, patterns: dict[str, list[str]]) -> dict[str, dict[st
                 seen.setdefault(kind, {}).setdefault(captures["id"], []).append(_Holder(path, pattern, captures, agreed))
                 break
     return seen
+
+
+def _counts_ids(pattern: str) -> bool:
+    """Whether ``pattern`` spells its id as a number (``{id:04}``): such a slot takes digits only, so no ``-2`` suffix fits."""
+    return any(p.name == "id" and p.width is not None for p in parse(pattern))
+
+
+def _next_number(taken: set[str]) -> str:
+    """The id after the highest number ``taken`` holds (``taken`` gains it); a suffixed or non-number id is not counted."""
+    fresh = str(max((int(t) for t in taken if t.isdigit()), default=0) + 1)
+    taken.add(fresh)
+    return fresh
 
 
 def _next_suffix(id_: str, taken: set[str]) -> str:
