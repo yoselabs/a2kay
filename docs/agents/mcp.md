@@ -8,7 +8,7 @@ package. Every Python rule applies. Here the MCP root is `backend/`: `backend/py
 - **Pins:** `fastmcp>=3.4,<4` and `mcp>=1.20,<2`, majors moved together (see Traps). `mcp` is direct
   only for `mcp.types` content types. The shelf's `mcp-arg-errors`, `mcp-bridge`, `mcp-clients` and
   (tests) `mcp-steps` ride on them.
-- **Tools are derived, not hand-registered:** `src/a2kay/mcp/server.py` builds each tool from a verb
+- **Tools are derived, not hand-registered:** `backend/src/a2kay/mcp/server.py` builds each tool from a verb
   descriptor with `FunctionTool.from_function(...)`, its annotations from `desc.hints`
   (`openWorldHint=False`). Change a tool by changing its verb and descriptor, never the server module.
 - **No output schema, on purpose** (`output_schema=None`, mcp-wire-v2 D18): the wire is lean text.
@@ -32,7 +32,7 @@ until the owner resolves it and runs `a2kay sync`. One entity per file keeps con
 
 | role | tool | enforced by |
 |---|---|---|
-| framework-version | `fastmcp` in `[project].dependencies` with a lower bound and a major cap, locked in `uv.lock`; one test asserts the negotiated protocol version | config check, test |
+| framework-version | `fastmcp` in `[project].dependencies` with a lower bound and a major cap, locked in `backend/uv.lock`; one test asserts the negotiated protocol version | config check, test |
 | project-hygiene | no `print()` in server code (ruff `T20`); logs go to stderr; stdout carries only JSON-RPC | ruff, stdio test |
 | build | stdio smoke test: real subprocess, handshake, list tools, one call, one bad call | gate (`pytest`) |
 | tests | in-memory `Client(server)` contract tests; Gherkin through `mcp-steps` where steps are shared | gate (`pytest`) |
@@ -44,8 +44,8 @@ until the owner resolves it and runs `a2kay sync`. One entity per file keeps con
 
 ```bash
 just check                          # includes the contract and stdio tests
-uv run pytest tests/contracts -q    # the tool-list snapshot and property tests
-A2KAY_UPDATE_SNAPSHOT=1 uv run pytest tests/contracts/test_mcp_tool_list.py   # regenerate the snapshot, then read the diff
+uv run pytest backend/tests/contracts -q    # the tool-list snapshot and property tests
+A2KAY_UPDATE_SNAPSHOT=1 uv run pytest backend/tests/contracts/test_mcp_tool_list.py   # regenerate the snapshot, then read the diff
 ```
 
 ## Rules
@@ -70,14 +70,14 @@ A2KAY_UPDATE_SNAPSHOT=1 uv run pytest tests/contracts/test_mcp_tool_list.py   # 
 
 | thing | where |
 |---|---|
-| Server object, tool registration, error mapping, annotations | `src/a2kay/mcp/server.py` (+ `resources.py`): an adapter, no domain rules |
-| Domain logic | `src/a2kay/core`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
-| Contract tests, snapshot | `tests/contracts/` (`test_mcp_tool_list.py`, `mcp_tool_list.snapshot.json`, 13,978 B budget); in-memory `Client(fastmcp_server_from_components(...))` in `_surface.py` |
-| Stdio smoke test | `tests/test_serve_stdio_e2e.py` |
+| Server object, tool registration, error mapping, annotations | `backend/src/a2kay/mcp/server.py` (+ `resources.py`): an adapter, no domain rules |
+| Domain logic | `backend/src/a2kay/core`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
+| Contract tests, snapshot | `backend/tests/contracts/` (`test_mcp_tool_list.py`, `mcp_tool_list.snapshot.json`, 13,978 B budget); in-memory `Client(fastmcp_server_from_components(...))` in `_surface.py` |
+| Stdio smoke test | `backend/tests/test_serve_stdio_e2e.py` |
 
 ## Traps
 
-- FastMCP 4 dumps `ToolAnnotations` in snake_case unless you pass `by_alias=True`; FastMCP 3 does not care. Dump the snapshot with `model_dump(mode="json", by_alias=True, exclude_none=True)` so it reads as the wire does (`tests/contracts/_surface.py` omits `by_alias` today: fix it with the 4 bump). A 3 to 4 bump adds a `title` field to every tool in the snapshot.
+- FastMCP 4 dumps `ToolAnnotations` in snake_case unless you pass `by_alias=True`; FastMCP 3 does not care. Dump the snapshot with `model_dump(mode="json", by_alias=True, exclude_none=True)` so it reads as the wire does (`backend/tests/contracts/_surface.py` omits `by_alias` today: fix it with the 4 bump). A 3 to 4 bump adds a `title` field to every tool in the snapshot.
 - `strict_input_validation` is off by default: `"10"` is coerced to `10`. Decide on purpose; the contract test for a wrong argument type must match the choice.
 - The official SDK renamed its server class: `mcp.server.fastmcp` is removed in `mcp` 2.x (`MCPServer` instead). Depend on `fastmcp`, not on the SDK's server class; import `mcp.types` only when you need a content type.
 - A tool body exception is masked by FastMCP before middleware sees it. Convert at the tool boundary (`ToolError`, or the shelf's `mcp-arg-errors` `ErrorWire.guard`), or the model gets a generic message.

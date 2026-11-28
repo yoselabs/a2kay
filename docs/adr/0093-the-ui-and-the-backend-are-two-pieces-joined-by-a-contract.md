@@ -52,3 +52,4 @@ had no behavioural test, and the Python coverage floor said nothing about it.
 ## History
 
 - 2026-11-22: owner decided in a grill (epic a2kay-bde0). Amends ADR 0078 item 6.
+- 2026-11-28: the folders were renamed (shelf-a0sn): `ui/` is now `frontend/`, and the Python stack (`src/`, `tests/`, `evals/`, `pyproject.toml`, `uv.lock`) lives in `backend/`. The decision is unchanged; read every path above with those names.
