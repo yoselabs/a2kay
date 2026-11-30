@@ -77,6 +77,7 @@ from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
 from a2kay.transport.ui_static import UiStatic, ui_root
 from a2kay.transport.version import build_identity
+from a2kay_migrations.auto import migrate_older_vault
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
@@ -474,11 +475,20 @@ class HttpServer:
         if not is_empty(layout.vault_root):
             # Before the format guard: another machine may have migrated this vault already (a2kay-sk1e).
             await asyncio.to_thread(fast_forward_older_vault, layout.vault_root)
+            await self._migrate_older_vault(layout)
             return
         if source.remote is None:
             raise refuse_empty(layout.vault_root)
         with self.readiness.stage("cloning", f"cloning the vault from {REMOTE_ENV}"):
             await asyncio.to_thread(clone_vault, source.remote, layout.vault_root, progress=self.readiness.progress)
+
+    async def _migrate_older_vault(self, layout: VaultLayout) -> None:
+        """An older vault is migrated here when that loses nothing (a2kay-0fw0.4), else refused as before, recorded for the surfaces."""
+        try:
+            await asyncio.to_thread(migrate_older_vault, layout, logging.getLogger(STARTUP_LOGGER).info)
+        except VaultFormatError as exc:
+            record_format_refusal(layout.history_status_path, str(exc))
+            raise
 
     def _where(self) -> str:
         """Where the server stands, for a stall report: the readiness stage and the model warm-up."""

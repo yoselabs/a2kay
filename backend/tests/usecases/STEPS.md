@@ -214,7 +214,11 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the graph index still holds "{key}" as a name of "{ref}"` | implemented | stops the server and writes one `node_key` row into the graph index by hand, as an older build's key rule left it |
 | `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, trust, history status, audit log |
 | `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |
-| `the vault is at format 13 and its upstream is at format 15` | implemented | commits format 13 in the vault, pushes it to a bare remote, and another machine's clone commits format 15 on top and pushes (Sol's state, a2kay-sk1e) |
+| `the vault is at format {n} and its upstream is at format {m}` | implemented | commits format `n` in the vault, pushes it to a bare remote, and (when `m` differs) another machine's clone commits format `m` on top and pushes (Sol's state at 13 and 15, a2kay-sk1e) |
+| `the vault is at format {n} under git, with no upstream` | implemented | commits format `n`; no remote |
+| `the vault is in a merge conflict on "{path}"` | implemented | two branches write `path` differently and the merge stops: git's MERGE_HEAD, the conflict lock |
+| `another a2kay holds the vault` | implemented | a second descriptor holds the owner lock's flock, as another process serving the vault would |
+| `the vault is not under git` | implemented | removes the vault's `.git` |
 | `the vault has a commit its upstream lacks` | implemented | one local commit, so the vault and its upstream have diverged |
 | `the vault's upstream is unreachable` | implemented | `origin` points at a path that does not exist |
 | `the vault is copied aside` | implemented | a backup of the whole vault folder, `.git` included, in the scenario's folder |

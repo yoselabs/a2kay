@@ -626,12 +626,13 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 # Core is greenfield (constitution article 11): nothing in `a2kay` imports the migrations package, which
 # converts older vaults and ships in the same distribution. The one exception is the line in `__main__` that
-# dispatches `a2kay migrate`; `a2kay_migrations` itself may (and does) import core.
+# dispatches `a2kay migrate`, and the one in `serve` that runs a lossless migration at start (a2kay-0fw0.4);
+# `a2kay_migrations` itself may (and does) import core.
 name = "core never imports the migrations package"
 type = "forbidden"
 source_modules = ["a2kay"]
 forbidden_modules = ["a2kay_migrations"]
-ignore_imports = ["a2kay.__main__ -> a2kay_migrations.cli"]
+ignore_imports = ["a2kay.__main__ -> a2kay_migrations.cli", "a2kay.serve -> a2kay_migrations.auto"]
 
 [[tool.importlinter.contracts]]
 # The MCP framework stays at the edge (the shelf's mcp profile, architecture role): the domain,

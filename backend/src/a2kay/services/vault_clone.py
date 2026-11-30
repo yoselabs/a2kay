@@ -211,6 +211,17 @@ def fast_forward_older_vault(vault: Path) -> bool:
     return True
 
 
+def upstream_format(vault: Path) -> int | None:
+    """The format the vault's upstream records after a fetch; ``None`` when it has no upstream or records none.
+
+    Raises ``git.GitError`` when the upstream cannot be fetched: its format is then unknown, not absent."""
+    upstream = git.upstream(vault, ambient=os.environ)
+    if upstream is None:
+        return None
+    git.fetch(vault, upstream.partition("/")[0], config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+    return parse_format(git.try_git(vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", ambient=os.environ))
+
+
 def _read_progress(stream: IO[bytes] | None, progress: Callable[[int, int], None] | None) -> str:
     """Read git's stderr to its end, reporting the objects received; the last lines, for an error."""
     if stream is None:
@@ -244,4 +255,5 @@ __all__ = [
     "install_deploy_key",
     "is_empty",
     "refuse_empty",
+    "upstream_format",
 ]
