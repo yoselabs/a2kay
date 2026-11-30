@@ -203,3 +203,35 @@ def _sessions(agent: Agent, n: str) -> None:
     sessions = [s.strip() for s in out.split("\0")][: int(n)]
     assert all(sessions), f"a commit names no session: {sessions}"
     assert len(set(sessions)) == len(sessions), f"the sessions repeat: {sessions}"
+
+
+def _commit_format(vault: Any, value: int, message: str) -> None:
+    (vault / ".a2kay" / "vault-format.yml").write_text(f"format: {value}\n", encoding="utf-8")
+    git(vault, "add", "-A")
+    git(vault, "-c", "user.name=Robin Vale", "-c", "user.email=robin@example.test", "commit", "-qm", message)
+
+
+@given("the vault is at format 13 and its upstream is at format 15")
+def _vault_behind_its_upstream(agent: Agent) -> None:
+    # Sol's state: this machine stopped at an older format, another machine migrated and pushed.
+    vault, remote, other = agent.vault, agent.root / "remote.git", agent.root / "other"
+    _commit_format(vault, 13, "the vault at format 13")
+    git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(vault, "remote", "add", "origin", str(remote))
+    git(vault, "push", "-q", "-u", "origin", "main")
+    git(agent.root, "clone", "-q", str(remote), str(other))
+    _commit_format(other, 15, "the vault at format 15")
+    git(other, "push", "-q", "origin", "main")
+    agent.extra["remote"] = remote
+
+
+@given("the vault has a commit its upstream lacks")
+def _vault_has_its_own_commit(agent: Agent) -> None:
+    (agent.vault / "scratch.md").write_text("local only\n", encoding="utf-8")
+    git(agent.vault, "add", "-A")
+    git(agent.vault, "-c", "user.name=Robin Vale", "-c", "user.email=robin@example.test", "commit", "-qm", "a local commit")
+
+
+@given("the vault's upstream is unreachable")
+def _upstream_unreachable(agent: Agent) -> None:
+    git(agent.vault, "remote", "set-url", "origin", str(agent.root / "gone.git"))
