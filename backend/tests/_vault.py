@@ -116,7 +116,7 @@ def write_config(vault: Path, text: str) -> None:
     path.write_text((path.read_text(encoding="utf-8") if path.is_file() else "") + text, encoding="utf-8")
 
 
-def init_and_build(
+def init_test_vault(
     instance: str = "default",
     vault_root: Path | None = None,
     config_root: Path | None = None,
@@ -124,9 +124,9 @@ def init_and_build(
     *,
     fixture_plugins: Collection[str] = (),
     sensitivity: bool = False,
-) -> Components:
-    """A vault made as `a2kay init` makes it, plus the test kinds, opened.
-    ``fixture_plugins`` names the test-only plugins installed before it opens. ``sensitivity`` sets
+) -> VaultLayout:
+    """A vault's files, made as `a2kay init` makes them, plus the test kinds; nothing opened.
+    ``fixture_plugins`` names the test-only plugins installed first. ``sensitivity`` sets
     ``sensitivity: on`` in the vault's config.yml: the product default is off, so a test of withheld
     content turns it on."""
     layout = init_plugin_vault(instance, vault_root=vault_root, config_root=config_root, plugin=plugin)
@@ -136,4 +136,18 @@ def init_and_build(
         install_fixture_plugin(layout, name)
     if sensitivity:
         write_config(layout.vault_root, "sensitivity: on\n")
+    return layout
+
+
+def init_and_build(
+    instance: str = "default",
+    vault_root: Path | None = None,
+    config_root: Path | None = None,
+    plugin: str | None = None,
+    *,
+    fixture_plugins: Collection[str] = (),
+    sensitivity: bool = False,
+) -> Components:
+    """A vault made as `a2kay init` makes it, plus the test kinds, opened (`init_test_vault`, then open)."""
+    init_test_vault(instance, vault_root, config_root, plugin, fixture_plugins=fixture_plugins, sensitivity=sensitivity)
     return build_components(instance, vault_root=vault_root, config_root=config_root)
