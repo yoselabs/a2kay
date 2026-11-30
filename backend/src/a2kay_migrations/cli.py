@@ -109,6 +109,21 @@ def run(argv: list[str]) -> None:
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
 
 
+def migrate_unattended(layout: VaultLayout, recorded: int | None, say: Callable[[str], None]) -> list[Question]:
+    """The run ``a2kay migrate`` makes with no flag, for a server at start: tag ``HEAD``, run every step, commit once.
+
+    A dirty tree is refused as ``a2kay migrate`` refuses it (``SystemExit``), nothing changed. What it returns is
+    the questions a step could not decide: the run is then not committed, as for the owner (a2kay-0fw0.4)."""
+    _tag_before_format_change(layout.vault_root, recorded, allow_dirty=False, say=say)
+    dirty_before = _dirty_rels(layout.vault_root)
+    rename_legacy_marker(layout)
+    asked = migrate_vault(layout, say)
+    _clear_trust_of_an_empty_jobs_folder(layout)
+    if not asked:
+        _commit_migration(layout.vault_root, recorded, dirty_before, say)
+    return asked
+
+
 def _print_questions(asked: list[Question], args: argparse.Namespace) -> None:
     """Print the open questions as YAML, then how to answer them. Nothing is printed when none is open."""
     if not asked:
