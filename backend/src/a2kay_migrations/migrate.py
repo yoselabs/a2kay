@@ -126,6 +126,7 @@ from a2kay_migrations.conversations import migrate_conversations
 from a2kay_migrations.excerpts import migrate_excerpts
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
+from a2kay_migrations.lossiness import lossy_signals
 from a2kay_migrations.observations import migrate_observations
 from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.questions import Inquiry, Question
@@ -316,6 +317,18 @@ def _record_format(layout: VaultLayout, say: Callable[[str], None]) -> None:
     write_format(layout.vault_root)
 
 
+@dataclass(frozen=True)
+class MigrationPlan:
+    """What a dry run found: the questions still open and, per way the copy destroys data, one sentence (empty: lossless)."""
+
+    questions: list[Question]
+    lossy: tuple[str, ...]
+
+    @property
+    def lossless(self) -> bool:
+        return not self.lossy
+
+
 def plan_migration(
     layout: VaultLayout,
     say: Callable[[str], None],
@@ -324,6 +337,17 @@ def plan_migration(
     answers: Mapping[str, Any] | None = None,
 ) -> list[Question]:
     """Run every step on a copy of the vault's notes and kind files, say what each would change and which files, and touch nothing."""
+    return classify_migration(layout, say, refresh_ontology=refresh_ontology, answers=answers).questions
+
+
+def classify_migration(
+    layout: VaultLayout,
+    say: Callable[[str], None],
+    *,
+    refresh_ontology: Collection[str] | None = None,
+    answers: Mapping[str, Any] | None = None,
+) -> MigrationPlan:
+    """:func:`plan_migration`, and the plan's class from comparing the copy with the original (``lossiness.py``)."""
     said: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / "vault"
@@ -354,7 +378,7 @@ def plan_migration(
             ):
                 say(f"    {row}")
     say("dry run: nothing was written" if moves or said else "dry run: nothing to migrate")
-    return open_questions
+    return MigrationPlan(open_questions, tuple(lossy_signals(before, after)))
 
 
 def _not_a_note_or_kind_file(folder: str, names: list[str]) -> set[str]:
