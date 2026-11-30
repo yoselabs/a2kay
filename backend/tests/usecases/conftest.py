@@ -10,11 +10,14 @@ holds the world they act on: the sessions, what the agent remembers between step
 from __future__ import annotations
 
 import asyncio
+import atexit
 import itertools
 import logging
 import os
 import re
+import shutil
 import socket
+import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,7 +38,7 @@ from a2kay.serve import build_serve_server, serve_cli_endpoint
 from a2kay.services.history import GitHistory
 from a2kay.services.search_warm import embed_batch
 from tests._helpers import reply_of
-from tests._vault import init_and_build
+from tests._vault import init_test_vault
 
 # The step modules register their steps as fixtures in their own namespace; importing
 # them here makes every step visible to every domain folder. The generic ones come from the
@@ -441,17 +444,43 @@ class Agent:
         return str(int(str(self.attachment_reads[-1]["lines"]).split("-")[-1]) + 1)
 
 
+#: Committed vault templates, one per (plugins, sensitivity), built on first use in this process
+#: (one per xdist worker) under a folder removed at exit.
+_GIT_VAULT_TEMPLATES: dict[tuple[tuple[str, ...], bool], Path] = {}
+_TEMPLATE_HOME: list[Path] = []
+
+
+def _git_vault_template(plugins: tuple[str, ...], sensitivity: bool) -> Path:
+    """A vault as production keeps it, built once: `git init`, `a2kay init` and the test kinds, one commit.
+
+    The files hold no absolute path (the stores and their config live under the config root, not in
+    the vault), so a copy of the folder is the same vault. Built with real git: the first scenario
+    of each worker pays for it, the rest copy."""
+    key = (plugins, sensitivity)
+    if key not in _GIT_VAULT_TEMPLATES:
+        if not _TEMPLATE_HOME:
+            home = Path(tempfile.mkdtemp(prefix="a2kay-vault-template-"))
+            atexit.register(shutil.rmtree, home, ignore_errors=True)
+            _TEMPLATE_HOME.append(home)
+        template = _TEMPLATE_HOME[0] / str(len(_GIT_VAULT_TEMPLATES))
+        template.mkdir()
+        git(template, "init", "-q", "-b", "main")
+        init_test_vault(
+            INSTANCE, vault_root=template, config_root=_TEMPLATE_HOME[0] / "config", fixture_plugins=plugins, sensitivity=sensitivity
+        )
+        git(template, "add", "-A")
+        git(template, "commit", "-qm", "bootstrap")
+        _GIT_VAULT_TEMPLATES[key] = template
+    return _GIT_VAULT_TEMPLATES[key]
+
+
 def git_vault(vault: Path, plugins: tuple[str, ...] = (), *, sensitivity: bool = False) -> Components:
     """A vault as production keeps it: a git repository with history on (design §3a).
 
-    `git init`, then `a2kay init` and the test kinds, then one commit of all of it, so the
-    tree is clean when the server's boot recovery looks. The identity is the hermetic env's."""
-    vault.mkdir(parents=True, exist_ok=True)
-    git(vault, "init", "-q", "-b", "main")
-    components = init_and_build(INSTANCE, vault_root=vault, fixture_plugins=plugins, sensitivity=sensitivity)
-    git(vault, "add", "-A")
-    git(vault, "commit", "-qm", "bootstrap")
-    return components
+    A copy of the worker's committed template (`_git_vault_template`), opened, so the tree is
+    clean when the server's boot recovery looks. The identity is the hermetic env's."""
+    shutil.copytree(_git_vault_template(plugins, sensitivity), vault, dirs_exist_ok=True)
+    return build_components(INSTANCE, vault_root=vault)
 
 
 @pytest.fixture
