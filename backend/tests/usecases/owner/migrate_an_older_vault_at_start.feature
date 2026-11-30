@@ -25,6 +25,24 @@ Feature: Migrate an older vault at start
     Then the output is ""
     And the remote has the latest local commit
 
+  Scenario: Two servers on one upstream both migrate, and neither is left in a merge
+    Given the vault is at format 13 and its upstream is at format 13
+    And another server migrates and pushes the upstream just after this server reads it
+    When the vault is served over HTTP from this process
+    And the owner runs "a2kay health --port $PORT"
+    Then the exit code is "0"
+    And the output field "stage" is "ready"
+    Then the server log contains "committed but not pushed"
+    When the owner runs "git fetch -q"
+    And the owner runs "git diff origin/main"
+    Then the output is ""
+    When the owner runs "git -c user.name=Robin -c user.email=robin@example.test merge --no-edit origin/main"
+    Then the exit code is "0"
+    When the owner runs "git rev-parse -q --verify MERGE_HEAD"
+    Then the exit code is "1"
+    When the owner runs "git diff origin/main"
+    Then the output is ""
+
   Scenario: A vault with no upstream is migrated and served, with nothing to push
     Given the vault is at format 13 under git, with no upstream
     When the vault is served over HTTP from this process

@@ -215,6 +215,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, trust, history status, audit log |
 | `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |
 | `the vault is at format {n} and its upstream is at format {m}` | implemented | commits format `n` in the vault, pushes it to a bare remote, and (when `m` differs) another machine's clone commits format `m` on top and pushes (Sol's state at 13 and 15, a2kay-sk1e) |
+| `another server migrates and pushes the upstream just after this server reads it` | implemented | Mac and Sol start together: once this server has read the upstream's format, a second clone runs `a2kay migrate` and pushes, so this server's own identical migration push is rejected (a2kay-0fw0.6) |
 | `the vault is at format {n} under git, with no upstream` | implemented | commits format `n`; no remote |
 | `the vault is in a merge conflict on "{path}"` | implemented | two branches write `path` differently and the merge stops: git's MERGE_HEAD, the conflict lock |
 | `another a2kay holds the vault` | implemented | a second descriptor holds the owner lock's flock, as another process serving the vault would |
