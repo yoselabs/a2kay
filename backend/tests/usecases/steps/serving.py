@@ -170,6 +170,7 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
         log.close()
 
     agent.cleanups.append(stop)
+    agent.extra["http stop"] = stop
     reached = held if pause is not None else settled
     assert reached.wait(_START_TIMEOUT), f"the server did not reach {pause or 'ready'} within {_START_TIMEOUT}s"
     if refuses is not None:
@@ -180,6 +181,16 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
     # A boot-stage event can precede uvicorn binding its socket. A paused or conflicted server answers 503.
     agent.runner.run(wait_until(lambda: _ready(agent, starting=True), within=_START_TIMEOUT))
     agent.extra["resume"] = (resume, settled)
+
+
+@when("the HTTP server restarts")
+def _http_server_restarts(agent: Agent) -> None:
+    # The server of `over HTTP from this process` stops, its sessions with it, and starts again on the same vault and config home.
+    agent.mcp.close()
+    stop = agent.extra.pop("http stop")
+    agent.cleanups.remove(stop)
+    stop()
+    _served_from_this_process(agent, None, None)
 
 
 @given(parsers.re(r"the search warm-up runs at once, and its rerankers (?P<behaviour>wait until released|fail to load)$"))

@@ -49,6 +49,7 @@ from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, p
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.git_write_lock import git_write_lock
 from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SERVER_COMMIT_CONFIG, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
+from a2kay.services.migration_notice import peek as peek_notice
 from a2kay.wire.models import HistoryReport, HistorySyncResult, PendingPaths
 
 if TYPE_CHECKING:
@@ -118,6 +119,13 @@ def read_status(path: Path) -> HistoryStatus:
         return HistoryStatus()
 
 
+def read_status_for_surface(path: Path) -> HistoryStatus:
+    """What an operator surface shows: the last status, plus the unread migration notice as one more alert."""
+    status = read_status(path)
+    notice = peek_notice(path)
+    return status if notice is None else replace(status, alerts=(*status.alerts, NOTICE_ALERT + notice))
+
+
 # Each alert in plain words, with what to do (D18). Shared by every operator surface.
 ALERT_TEXT = {
     "conflict": "History: the knowledge base is locked by a merge conflict — resolve the files in the vault folder, then run `a2kay sync`",
@@ -134,10 +142,15 @@ ALERT_TEXT = {
 #: An alert that carries its own sentence: ``format: <what is wrong and what to do>``.
 FORMAT_ALERT = "format: "
 
+#: An alert that is the unread notice of an automatic migration: ``notice: <the sentence>``.
+NOTICE_ALERT = "notice: "
+
 
 def alert_text(alert: str) -> str:
     if alert.startswith(FORMAT_ALERT):
         return alert.removeprefix(FORMAT_ALERT)
+    if alert.startswith(NOTICE_ALERT):
+        return alert.removeprefix(NOTICE_ALERT)
     return ALERT_TEXT.get(alert, f"History: {alert}")
 
 
@@ -170,7 +183,7 @@ def record_format_refusal(status_path: Path, problem: str) -> None:
 def history_report(vault: Path, status_path: Path, *, check_push: bool = False) -> HistoryReport:
     """What an operator surface shows: git's own readiness plus what serve last reported."""
     ready = git.readiness(vault, check_push=check_push, ambient=os.environ)
-    status = read_status(status_path)
+    status = read_status_for_surface(status_path)
     return HistoryReport(
         tracked=ready["is_repo"],
         remote=ready["remote"],
@@ -719,6 +732,7 @@ __all__ = [
     "make_history_sync_service",
     "pending_paths",
     "read_status",
+    "read_status_for_surface",
     "remote_mode",
     "sync_result",
 ]

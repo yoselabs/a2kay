@@ -38,6 +38,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, Unknown
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit_middleware import bridged_session
 from a2kay.services.history_sync import stop_line
+from a2kay.services.migration_notice import take as take_migration_notice
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import SENSITIVE_SHAPE
 
@@ -263,6 +264,25 @@ class SyncStopMiddleware(Middleware):
         return result
 
 
+class MigrationNoticeMiddleware(Middleware):
+    """Append the notice of an automatic migration to the first tool result an agent gets, then drop it (a2kay-0fw0.5).
+
+    One text block after the result's own. Reading it is what drops it: a restart before then keeps it."""
+
+    def __init__(self, status_path: Path) -> None:
+        self._status_path = status_path
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        text = take_migration_notice(self._status_path)
+        if text is not None:
+            result.content = [*result.content, TextContent(type="text", text=f"Notice: {text}")]
+        return result
+
+
 class CliAskNoticeMiddleware(Middleware):
     """Append the open-asks count to a CLI call's result as a text block after its own.
 
@@ -380,6 +400,7 @@ def fastmcp_server_from_components(
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     server.add_middleware(SyncStopMiddleware(c.layout.history_status_path))
+    server.add_middleware(MigrationNoticeMiddleware(c.layout.history_status_path))
     if renderer is not None:
         # The optional HTML hook (mcp-surface): no renderer, no change to any result.
         server.add_middleware(RenderMiddleware(renderer))

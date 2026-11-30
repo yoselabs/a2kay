@@ -130,3 +130,69 @@ Feature: Migrate an older vault at start
     Then the server log contains "needs a supervised migration"
     And the server log contains "not under git"
     And the vault holds no ".a2kay/vault-format.yml"
+
+  Scenario: The next agent session is told of an automatic migration, and the one after is not
+    Given the vault is at format 13 and its upstream is at format 13
+    When the vault is served over HTTP from this process
+    And the agent connects as client "pier-desk" through "http"
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "migrated format 13 to 15"
+    And the result field "notices" contains "files, commit "
+    When someone else connects as client "harbor-desk" through "http"
+    And someone else calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" has 0 items
+
+  Scenario: The owner sees the notice on the status surfaces without taking it from the agent
+    Given the vault is at format 13 and its upstream is at format 13
+    When the vault is served over HTTP from this process
+    And the owner runs "a2kay admin history_status"
+    Then the output contains "migrated format 13 to 15"
+    When the agent connects as client "pier-desk" through "http"
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "migrated format 13 to 15"
+
+  Scenario: A notice no agent has read yet survives a restart of the server
+    Given the vault is at format 13 and its upstream is at format 13
+    When the vault is served over HTTP from this process
+    And the HTTP server restarts
+    And the agent connects as client "pier-desk" through "http"
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "migrated format 13 to 15"
+
+  Scenario: A server that migrated nothing raises no notice
+    Given the vault is served over HTTP from this process
+    When the agent connects as client "pier-desk" through "http"
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" has 0 items
+
+  Scenario: A notice an agent has read does not come back after a restart
+    Given the vault is at format 13 and its upstream is at format 13
+    When the vault is served over HTTP from this process
+    And the agent connects as client "pier-desk" through "http"
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "migrated format 13 to 15"
+    When the HTTP server restarts
+    And the agent connects as client "pier-desk" through "http"
+    And the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" has 0 items
