@@ -214,6 +214,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the graph index still holds "{key}" as a name of "{ref}"` | implemented | stops the server and writes one `node_key` row into the graph index by hand, as an older build's key rule left it |
 | `the config home is deleted` | implemented | stops the server and empties the config home (the folder stays, as a lost volume leaves it): indexes, embed cache, trust, history status, audit log |
 | `the vault's files and commit are noted` | implemented | remembers every vault file's content hash (outside `.git`) and the commit `HEAD` names |
+| `the vault is at format 13 and its upstream is at format 15` | implemented | commits format 13 in the vault, pushes it to a bare remote, and another machine's clone commits format 15 on top and pushes (Sol's state, a2kay-sk1e) |
+| `the vault has a commit its upstream lacks` | implemented | one local commit, so the vault and its upstream have diverged |
+| `the vault's upstream is unreachable` | implemented | `origin` points at a path that does not exist |
 | `the vault is copied aside` | implemented | a backup of the whole vault folder, `.git` included, in the scenario's folder |
 | `the vault is replaced by the copy made aside` | implemented | stops the server and swaps the vault's contents for that copy (the folder itself stays); the config home is left as it is, so the indexes are newer than the files. `the vault's files, not its git history, are replaced by ...` leaves `.git` as it is |
 | `the embedding model is replaced by "{name}"` | implemented | stops the server and gives the index a different model name, so its built marker no longer matches |

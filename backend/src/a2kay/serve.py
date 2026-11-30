@@ -54,7 +54,15 @@ from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
 from a2kay.services.search_warm import make_search_warm_service, rerank_models
 from a2kay.services.search_warm import status as search_status
-from a2kay.services.vault_clone import REMOTE_ENV, VaultSource, clone_vault, install_deploy_key, is_empty, refuse_empty
+from a2kay.services.vault_clone import (
+    REMOTE_ENV,
+    VaultSource,
+    clone_vault,
+    fast_forward_older_vault,
+    install_deploy_key,
+    is_empty,
+    refuse_empty,
+)
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport import preimport
 from a2kay.transport.agent_surface import allowed_hosts
@@ -464,6 +472,8 @@ class HttpServer:
             os.environ["GIT_SSH_COMMAND"] = install_deploy_key(source.ssh_key, layout.deploy_key_dir)
             logging.getLogger(STARTUP_LOGGER).info("deploy key: %s, for every git fetch and push", layout.deploy_key_dir / "deploy_key")
         if not is_empty(layout.vault_root):
+            # Before the format guard: another machine may have migrated this vault already (a2kay-sk1e).
+            await asyncio.to_thread(fast_forward_older_vault, layout.vault_root)
             return
         if source.remote is None:
             raise refuse_empty(layout.vault_root)

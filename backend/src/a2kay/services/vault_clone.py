@@ -25,6 +25,7 @@ import git_porcelain as git
 import git_porcelain.lfs as git_lfs
 
 from a2kay.core.typed_errors import GitError, InvalidArgumentError, NotAVaultError
+from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, parse_format, read_format
 from a2kay.services.history import SERVER_COMMIT_CONFIG
 
 if TYPE_CHECKING:
@@ -178,6 +179,38 @@ def clone_vault(remote: str, vault: Path, *, progress: Callable[[int, int], None
         log.warning("git-lfs is not installed: attachments stay LFS pointers until it is")
 
 
+def fast_forward_older_vault(vault: Path) -> bool:
+    """Bring a vault recorded in an older format up to its upstream, when the upstream is in this a2kay's format.
+
+    Another machine may have migrated the vault already (a2kay-sk1e): the format guard would refuse
+    this copy, yet it only needs the commits. Fetches, then fast-forwards (``--ff-only``): never a merge,
+    never a push, never a migration, and nothing at all unless the vault records an older number and its
+    upstream records exactly this a2kay's. Any refusal (no upstream, offline, diverged, dirty tree) leaves the
+    vault as it was, for the format guard to refuse. True when the vault moved."""
+    recorded = read_format(vault)
+    if recorded is None or recorded >= VAULT_FORMAT or not git.is_repo(vault):
+        return False
+    try:
+        upstream = git.upstream(vault, ambient=os.environ)
+        if upstream is None:
+            return False
+        remote = upstream.partition("/")[0]
+        git.fetch(vault, remote, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+        if parse_format(git.try_git(vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", ambient=os.environ)) != VAULT_FORMAT:
+            return False
+        lfs = git_lfs.lfs_setup(vault, ambient=os.environ)
+        if lfs:
+            git_lfs.lfs_fetch(vault, remote, upstream, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+        git.merge_ff(vault, upstream, ambient=os.environ)
+        if lfs:
+            git_lfs.lfs_checkout(vault, ambient=os.environ)
+    except git.GitError as exc:
+        log.warning("the vault records format %s and was not fast-forwarded from its upstream: %s", recorded, exc)
+        return False
+    log.info("the vault recorded format %s; fast-forwarded it to its upstream, which is in format %s", recorded, VAULT_FORMAT)
+    return True
+
+
 def _read_progress(stream: IO[bytes] | None, progress: Callable[[int, int], None] | None) -> str:
     """Read git's stderr to its end, reporting the objects received; the last lines, for an error."""
     if stream is None:
@@ -207,6 +240,7 @@ __all__ = [
     "SSH_KEY_FILE_ENV",
     "VaultSource",
     "clone_vault",
+    "fast_forward_older_vault",
     "install_deploy_key",
     "is_empty",
     "refuse_empty",
