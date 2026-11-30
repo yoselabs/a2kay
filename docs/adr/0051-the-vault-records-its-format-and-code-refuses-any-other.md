@@ -1,11 +1,11 @@
 ---
 id: 0051
 title: The vault records its format; a2kay refuses any format but its own
-statement: The vault records one integer, its format; a2kay reads only its own, refuses a newer vault (update) and an older or unrecorded one (migrate); a shape-changing migration bumps it.
+statement: The vault records one integer, its format; a2kay reads only its own, refuses a newer vault (update), migrates an older one automatically when the plan is lossless and refuses it when lossy or unrecorded (supervised a2kay migrate); a shape-changing migration bumps it.
 concerns: [process]
 status: accepted
 decided_by: owner
-updated: 2026-10-17
+updated: 2026-11-29
 ---
 
 # 0051 — The vault records its format; a2kay refuses any format but its own
@@ -26,11 +26,19 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
    kind files to digests and is rewritten by other steps. `a2kay init` writes it for a new vault only; `a2kay migrate`
    writes it as its last step, so a run that failed earlier leaves the vault unstamped, and `--dry-run` reports
    `vault format X -> N`. Init never stamps an existing vault: one without the record is older, not current.
-3. **Refusals.** Equal proceeds. A vault with a recorded format **newer** than `VAULT_FORMAT` is refused: "this vault is in
-   format N, written by a newer a2kay; this a2kay reads up to M - update a2kay and restart". **Older**, or **no record**:
-   "run `a2kay migrate`". Opening the vault (`build_components`: `serve` and every verb) raises `VaultFormatError`;
-   `serve` also writes it into the history status file (state `format`, an alert), so `a2kay status`, `admin health` and
-   the menu bar show it. `a2kay migrate` itself refuses a newer vault and never lowers a record.
+3. **Refusals, and the one automatic migration.** Equal proceeds. A vault with a recorded format **newer** than `VAULT_FORMAT`
+   is refused: "this vault is in format N, written by a newer a2kay; this a2kay reads up to M - update a2kay and
+   restart". **Older**: `serve` first fast-forwards the vault from its upstream (ff-only; upstream may already be at the
+   code's format), then classifies the migration plan from its dry run (the plan runs on a copy; a deleted file, a
+   removed frontmatter value that is not in the new file, or a changed note body makes it **lossy**, anything else
+   **lossless**). A lossless plan on a clean tree with no conflict lock runs automatically at start, as `a2kay migrate`
+   does (tag, one commit, push), and the next agent session is told. A **lossy** plan is never run automatically:
+   "needs a supervised migration - run `a2kay migrate`", naming the lossy steps and files, and nothing is written. An
+   **unrecorded** vault is refused the same way ("run `a2kay migrate`"). Opening the vault (`build_components`: `serve`
+   and every verb) raises `VaultFormatError` on a refusal; `serve` also writes it into the history status file (state
+   `format`, an alert), so `a2kay status`, `admin health` and the menu bar show it. `a2kay migrate` itself refuses a
+   newer vault and never lowers a record. The deploy of ADR 0094 relies on this: a lossless bump needs no manual step
+   after a merge.
 4. **Sync stops before it writes.** After the fetch and before the merge, a sync reads `.a2kay/vault-format.yml` from the
    upstream; a newer format than `VAULT_FORMAT` ends the sync in state `format` with the alert, and nothing is merged,
    written or pushed. A vault whose own record is newer is not synced or pushed either.
@@ -44,6 +52,10 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
 - An old server on a migrated vault stops loudly instead of syncing it; the owner sees why in `a2kay status`.
 - A new migration step costs one more line: the bump. A migration that forgets it leaves old servers reading a changed vault.
 - A clone of a pre-record vault must run `a2kay migrate` once.
+- A deploy across a lossless bump ends green by itself; across a lossy one the server stays down and refuses until the
+  owner runs `a2kay migrate` where they can read the dry run (ADR 0094).
+- Rolling an image back across a bump needs the vault reverted first: revert the migration commit, then the older image
+  reads it (`docs/shared-server.md`, "Upgrade and rollback").
 
 ## Rejected
 
@@ -53,4 +65,7 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
 
 ## History
 
+- 2026-11-29: item 3 amended (owner, epic a2kay-0fw0): an older vault was always refused; now a lossless plan migrates
+  automatically at serve start and a lossy one is refused. Cause: the first auto-deploy (ADR 0094, 2026-11-28)
+  restart-looped on a vault one bump behind.
 - 2026-10-17: decided (owner request after the 2026-10-16 cutover).

@@ -5,7 +5,7 @@ statement: A push to main that changes the image's inputs builds, smoke-runs and
 concerns: [process, server]
 status: accepted
 decided_by: owner
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # 0094 — A push to main that changes the image builds it and deploys it on the homelab
@@ -51,11 +51,15 @@ updated: 2026-11-28
   (index kept in its volume) stays inside the 15 s window of ADR 0044.
 - A merge that passes the local gate but breaks the image fails the smoke run and is not deployed.
   One that boots but misbehaves is deployed: roll back by dispatch.
+- A merge that bumps the vault format deploys without a manual step when the migration is lossless; a lossy one
+  keeps the server refusing until the owner runs `a2kay migrate` (ADR 0051 item 3). Rolling an image back across
+  a bump first reverts the migration commit in the vault (`docs/shared-server.md`).
 - Supersedes ADR 0079 decision 2 as to image publishing and deployment, and restores ADR 0066
   decision 7's automatic releases. Scheduled evals and hosted checks stay retired.
 
 ## History
 
+- 2026-11-29: Consequences note the format-bump path of ADR 0051 item 3 (epic a2kay-0fw0).
 - 2026-11-28: a `paths:` filter added after the first deploy: a docs-only merge restarted Sol for no change.
 - 2026-11-28: accepted by the owner ("deploy on every merge") after Sol was found at `sha-396b8d1`
   while main had moved on.

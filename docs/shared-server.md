@@ -161,7 +161,7 @@ Run `tools/owner_install/update.sh` in the Mac's checkout. It fast-forwards to `
 daemon, waits for the server, and then verifies the restarted server: it must report the checkout's own build (a
 launchd-restarted old install shows another commit) and `a2kay status` must show the vault's format and the one this
 a2kay reads. A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by
-it, so update first, then restart; a vault the new code finds in an older format needs `a2kay migrate` once.
+it, so update first, then restart; a vault the new code finds in an older format is migrated at start when the plan is lossless, else it needs `a2kay migrate` once.
 
 ## Run it in a container
 
@@ -344,9 +344,10 @@ or empty file with the path. Compose ignores `uid` and `mode` for a file secret 
 itself must be readable by uid 1000.
 
 **Upgrade and rollback.** An image upgrade is a deploy of a newer tag; the volumes carry over. When the new
-a2kay reads a newer vault format the server refuses to start and says `run a2kay migrate`. Migrations are
-one way: an older image refuses a vault in a newer format, so rolling the image back after a migration needs
-the vault back as it was. The order:
+a2kay finds an older vault it fast-forwards it from upstream, then migrates it by itself if the plan is lossless
+(ADR 0051 item 3); a lossy plan is refused with `needs a supervised migration` and `run a2kay migrate`. Migrations
+are one way: an older image refuses a vault in a newer format, so rolling the image back after a migration needs
+the vault back as it was. The order for a supervised migration:
 
 1. Before the upgrade, with the old server still up: `docker exec a2kay a2kay sync`. `migrate` refuses a
    vault with uncommitted changes, because it wants a commit to go back to.
@@ -360,6 +361,13 @@ the vault back as it was. The order:
    syncs. Once the migrated state has been pushed, the remote has to go back to the tag's commit too: from a
    laptop with write access, `git push --force <remote> <tag-commit>:<branch>`, with a2kay stopped (a deliberate rollback, the one force-push the Backup section's "do not" does not mean). The tag is
    local to the volume, so read its commit (`git -C /data/vault rev-parse <tag>`) before any volume is lost.
+
+**Rolling an image back across a bump** (an automatic migration included, ADR 0094's dispatch of an earlier `ref`):
+the older image refuses the migrated vault, so revert the migration first. The run is one commit naming the format,
+so with a2kay stopped: `git -C /data/vault revert <migration-commit>` (find it with `git log --grep 'format'`), push
+it, then deploy the older image; it reads the vault. A revert adds a commit and rewrites nothing, so it needs no
+force-push, unlike the reset in step 4. A pipeline that rolls an image back across a bump must run this step before
+the older image starts, or the older image restart-loops on the refusal. Rolling forward again migrates once more.
 
 **What the homelab owns.** The placement's `health_timeout_seconds` and `deploy_timeout_seconds` must outlast a
 first start (a warm one is under 30 s, a first one up to the 45 min above); autoheal must not be pointed at a
