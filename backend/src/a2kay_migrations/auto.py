@@ -21,6 +21,7 @@ from a2kay.core.typed_errors import VaultFormatError
 from a2kay.core.vault_format import VAULT_FORMAT, read_format
 from a2kay.services.history import SERVER_COMMIT_CONFIG
 from a2kay.services.history_sync import MergeLock
+from a2kay.services.migration_notice import raise_notice, sentence
 from a2kay.services.vault_clone import upstream_format
 from a2kay_migrations.cli import migrate_unattended
 from a2kay_migrations.migrate import classify_migration, legacy_marker
@@ -53,12 +54,14 @@ def migrate_older_vault(layout: VaultLayout, say: Callable[[str], None] = log.in
             raise _refusal(layout, recorded, f"the plan is lossy: {_listed(plan.lossy)}")
         if plan.questions:
             raise _refusal(layout, recorded, f"the plan has {len(plan.questions)} question(s) only the owner can answer")
+        before = git.head(vault, ambient=os.environ)
         try:
             asked = migrate_unattended(layout, recorded, say)
         except SystemExit as exc:  # a refusal before any change: the tag could not be made
             raise _refusal(layout, recorded, str(exc.code)) from exc
         if asked:
             raise _refusal(layout, recorded, "a step asked a question after the plan had none; the run is written but not committed")
+        _raise_notice(layout, recorded, before)
         _push(layout, say)
     finally:
         owner.release()
@@ -90,6 +93,14 @@ def _require_safe(layout: VaultLayout, recorded: int | None) -> None:
         )
     if theirs is not None and theirs > VAULT_FORMAT:
         raise _refusal(layout, recorded, f"the upstream is in format {theirs}, written by a newer a2kay; update a2kay and restart")
+
+
+def _raise_notice(layout: VaultLayout, recorded: int | None, before: str) -> None:
+    """Leave the next agent session one sentence: the format change, the files it touched, the commit that holds it."""
+    vault = layout.vault_root
+    after = git.head(vault, ambient=os.environ)
+    names = git.run_git(vault, "diff", "--name-only", before, after, ambient=os.environ) if after != before else ""
+    raise_notice(layout.history_status_path, sentence(recorded, VAULT_FORMAT, len(names.split()), after))
 
 
 def _push(layout: VaultLayout, say: Callable[[str], None]) -> None:
