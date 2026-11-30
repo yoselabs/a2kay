@@ -9,6 +9,7 @@ fetch) runs only when the scenario says `the background push runs ...`, one pass
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import fcntl
 import os
 import shutil
@@ -226,6 +227,27 @@ def _vault_behind_its_upstream(agent: Agent, mine: str, theirs: str) -> None:
         _commit_format(other, int(theirs), f"the vault at format {theirs}")
         git(other, "push", "-q", "origin", "main")
     agent.extra["remote"] = remote
+
+
+@given("another server migrates and pushes the upstream just after this server reads it")
+def _another_server_races(agent: Agent) -> None:
+    # Mac and Sol start together: this server has read the upstream at the old format, then the other
+    # one migrates its clone and pushes, before this server pushes its own (identical) migration.
+    from a2kay.__main__ import main as a2kay_main  # noqa: PLC0415
+    from a2kay_migrations import auto  # noqa: PLC0415
+
+    other, real = agent.root / "other", auto.upstream_format
+    ident = ["-c", "user.name=Robin Vale", "-c", "user.email=robin@example.test"]
+
+    def read_then_race(vault: Any) -> int | None:
+        seen = real(vault)
+        agent.monkeypatch.setattr(auto, "upstream_format", real)
+        with contextlib.suppress(SystemExit):
+            a2kay_main(["migrate", "--vault", str(other)])
+        git(other, *ident, "push", "-q", "origin", "main")
+        return seen
+
+    agent.monkeypatch.setattr(auto, "upstream_format", read_then_race)
 
 
 @given(parsers.re(r"the vault is at format (?P<mine>\d+) under git, with no upstream"))
