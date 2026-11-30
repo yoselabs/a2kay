@@ -627,7 +627,9 @@ include_external_packages = true
 # Core is greenfield (constitution article 11): nothing in `a2kay` imports the migrations package, which
 # converts older vaults and ships in the same distribution. The one exception is the line in `__main__` that
 # dispatches `a2kay migrate`, and the one in `serve` that runs a lossless migration at start (a2kay-0fw0.4);
-# `a2kay_migrations` itself may (and does) import core.
+# `a2kay_migrations` itself may (and does) import core. Both are start-up modules that decide whether the
+# process starts at all. Injecting the call from `__main__` would add an argument for one call and guard
+# nothing the rule is for (a2kay-fb9l, decided 2026-11-30: keep the exception, add no third).
 name = "core never imports the migrations package"
 type = "forbidden"
 source_modules = ["a2kay"]
