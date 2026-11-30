@@ -19,6 +19,7 @@ import hashlib
 import os
 import re
 import sqlite3
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -346,6 +347,11 @@ def pytest_configure(config: pytest.Config) -> None:
     from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
 
     os.environ[embed.FAKE_MODELS_ENV] = "1"
+    # Bytecode is written, even where the shell says not to (`PYTHONDONTWRITEBYTECODE=1`, set by some agent
+    # hosts): a child `a2kay serve` imports ~2200 modules, and without cached bytecode each one is compiled
+    # from source, 2.5 CPU-s per child instead of 1.2. ~80 scenarios start a child (2026-12-01, a2kay-8dei).
+    os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+    sys.dont_write_bytecode = False
     # Pytest deletes all but the newest three `pytest-N` folders of its temp root when a session starts, so two checkouts
     # running the suite at the same time delete each other's live folders. One root per checkout; xdist workers inherit it.
     if "PYTEST_DEBUG_TEMPROOT" not in os.environ:

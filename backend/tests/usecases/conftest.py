@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import ctypes
 import itertools
 import logging
 import os
 import re
 import shutil
 import socket
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -474,12 +476,32 @@ def _git_vault_template(plugins: tuple[str, ...], sensitivity: bool) -> Path:
     return _GIT_VAULT_TEMPLATES[key]
 
 
+def _clone_tree(source: Path, dest: Path) -> None:
+    """Copy a folder; on APFS as one `clonefile(2)` call, else file by file.
+
+    The template is ~95 files (`.git` included); copying them one by one cost ~0.1 s of syscalls per
+    scenario and was the largest shared cost of the use-case suite (2026-12-01 profile, a2kay-8dei).
+    A clone shares the data blocks copy-on-write, so a scenario writing into its vault never touches
+    the template. `dest` may exist only if empty (clonefile needs it absent)."""
+    if sys.platform == "darwin":
+        libc = ctypes.CDLL(None, use_errno=True)
+        try:
+            if dest.is_dir() and not any(dest.iterdir()):
+                dest.rmdir()
+            if libc.clonefile(os.fsencode(source), os.fsencode(dest), 0) == 0:
+                return
+        except OSError:
+            pass
+        shutil.rmtree(dest, ignore_errors=True)  # a half-made clone: start the copy clean
+    shutil.copytree(source, dest, dirs_exist_ok=True)
+
+
 def git_vault(vault: Path, plugins: tuple[str, ...] = (), *, sensitivity: bool = False) -> Components:
     """A vault as production keeps it: a git repository with history on (design §3a).
 
     A copy of the worker's committed template (`_git_vault_template`), opened, so the tree is
     clean when the server's boot recovery looks. The identity is the hermetic env's."""
-    shutil.copytree(_git_vault_template(plugins, sensitivity), vault, dirs_exist_ok=True)
+    _clone_tree(_git_vault_template(plugins, sensitivity), vault)
     return build_components(INSTANCE, vault_root=vault)
 
 
