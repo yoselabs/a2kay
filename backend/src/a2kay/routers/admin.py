@@ -22,6 +22,7 @@ import git_porcelain as git
 
 from a2kay.core.attachments import attachments_dir
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
+from a2kay.core.read_only import SYNC_PRINCIPAL
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
@@ -372,12 +373,14 @@ class AdminRouter(verb.Router):
         # divergence events reach the in-serve trigger dispatcher
         # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
         # its events fire nothing.
-        return self._reconcile(None)
+        async with self._write_scope(principal=SYNC_PRINCIPAL):  # index repair, allowed on a read-only server like the watcher
+            return self._reconcile(None)
 
     async def reconcile_paths(self, paths: Sequence[str]) -> ReconcileResult:
         """``reconcile`` scoped to ``paths`` (vault-relative): what the fs-watcher runs per
         burst. Not a verb, on no surface. Same events as ``reconcile``."""
-        return self._reconcile(paths)
+        async with self._write_scope(principal=SYNC_PRINCIPAL):  # index repair, allowed on a read-only server like the watcher
+            return self._reconcile(paths)
 
     def _reconcile(self, paths: Sequence[str] | None) -> ReconcileResult:
         def emit(_type: str, _id: str, uri: str, op: ChangeOp) -> None:

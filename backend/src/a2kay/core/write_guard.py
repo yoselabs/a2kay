@@ -24,6 +24,7 @@ transaction, whole against it, so a read never lands inside another coroutine's 
 from __future__ import annotations
 
 import asyncio
+import secrets
 from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
@@ -44,6 +45,24 @@ class WriteGuard:
 
     def __init__(self) -> None:
         self._lock = asyncio.Lock()
+        # A random token per guard (per process): a restart never reissues a revision an old
+        # client still holds in an ETag. The count moves at every release.
+        self._boot = secrets.token_hex(4)
+        self._count = 0
+
+    @property
+    def revision(self) -> str:
+        """The vault revision: changes after every write section, reindex slice and index fill.
+
+        Every writer takes this guard, so a release is the one place that cannot miss a change
+        (files, graph and search are durable by then). An HTTP layer reads it *before* running
+        a read verb and builds its ETag from it: data newer than the label only costs a refetch,
+        data older than the label cannot happen. A release moves it even when the body raised,
+        because files may already have landed. Not covered: an edit made outside a2kay shows only
+        once the fs-watcher applies it (its burst takes the guard), and state that is not the
+        vault (audit log, feedback list, health, job status) never goes through here.
+        """
+        return f"{self._boot}.{self._count}"
 
     async def __aenter__(self) -> Self:
         await self._lock.acquire()
@@ -55,4 +74,5 @@ class WriteGuard:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
+        self._count += 1
         self._lock.release()

@@ -88,3 +88,42 @@ def test_guard_released_between_sequential_acquisitions() -> None:
         "start:2",
         "end:2",
     ]
+
+
+def test_every_release_bumps_the_revision_and_a_reader_sees_it_change() -> None:
+    """The revision is what an HTTP ETag is built from: any write section moves it, a read does not."""
+
+    async def scenario() -> tuple[str, str, str]:
+        guard = WriteGuard()
+        before = guard.revision
+        assert guard.revision == before  # reading is free and stable
+        async with guard:
+            during = guard.revision
+        return before, during, guard.revision
+
+    before, during, after = asyncio.run(scenario())
+    assert during == before  # the bump is at release: a read inside the write still carries the old label
+    assert after != before
+
+
+def test_a_failed_write_still_bumps_the_revision() -> None:
+    """Files may have landed before the body raised, so a failure moves the revision too."""
+
+    async def scenario() -> tuple[str, str]:
+        guard = WriteGuard()
+        before = guard.revision
+        try:
+            async with guard:
+                msg = "boom"
+                raise RuntimeError(msg)
+        except RuntimeError:
+            pass
+        return before, guard.revision
+
+    before, after = asyncio.run(scenario())
+    assert before != after
+
+
+def test_two_guards_never_share_a_revision() -> None:
+    """A restart builds a new guard: its first revision must not collide with the old process's (a client holds old ETags)."""
+    assert WriteGuard().revision != WriteGuard().revision
