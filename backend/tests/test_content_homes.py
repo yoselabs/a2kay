@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import A2KayError
-from a2kay.services.entity_store_memory import MemoryEntityStore
+from a2kay.services.entity.memory import MemoryEntityStore
 from tests._helpers import run
 from tests._vault import init_and_build
 

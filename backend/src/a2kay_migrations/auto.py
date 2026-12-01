@@ -19,10 +19,10 @@ import git_porcelain.lfs as git_lfs
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import VaultFormatError
 from a2kay.core.vault_format import VAULT_FORMAT, read_format
-from a2kay.services.history import SERVER_COMMIT_CONFIG
-from a2kay.services.history_sync import MergeLock
-from a2kay.services.migration_notice import raise_notice, sentence
-from a2kay.services.vault_clone import upstream_format
+from a2kay.services.history.commits import SERVER_COMMIT_CONFIG
+from a2kay.services.history.migration_notice import raise_notice, sentence
+from a2kay.services.history.sync import MergeLock
+from a2kay.services.history.vault_clone import upstream_format
 from a2kay_migrations.cli import migrate_unattended
 from a2kay_migrations.migrate import classify_migration, legacy_marker
 

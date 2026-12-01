@@ -37,12 +37,13 @@ from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, Met
 from a2kay.core.field_patch import apply_patch
 from a2kay.core.ids import dated_id
 from a2kay.core.link import parse_link_fields, render_link_fields
+from a2kay.core.schema import require_type
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.content_checks import EntityNames, plain_quotes
-from a2kay.services.entity_store import (
+from a2kay.services.entity.store import (
     AttachmentBytes,
     AttachmentRef,
     CreateOutcome,
@@ -55,7 +56,6 @@ from a2kay.services.entity_store import (
 )
 from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import wire_too_large
-from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     import asyncio
@@ -102,7 +102,7 @@ class _Held:
 
 
 class MemoryEntityStore:
-    """:class:`~a2kay.services.entity_store.EntityStore` over a dict."""
+    """:class:`~a2kay.services.entity.store.EntityStore` over a dict."""
 
     def __init__(
         self,

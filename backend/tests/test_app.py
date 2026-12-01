@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import build_components
-from a2kay.services.audit_store import AuditStore
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.audit.store import AuditStore
+from a2kay.services.graph.store import GraphStore
+from a2kay.services.history.watcher import make_fs_watcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
-from a2kay.services.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

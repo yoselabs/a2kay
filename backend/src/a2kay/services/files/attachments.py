@@ -1,6 +1,6 @@
 """Raw attachments — the rules every entity store applies, and the bytes on disk.
 
-Internal to :class:`~a2kay.services.entity_store.EntityStore`; not part of its interface.
+Internal to :class:`~a2kay.services.entity.store.EntityStore`; not part of its interface.
 The rules (:func:`prepare`, :func:`record`, :func:`choose`) are plain functions both the
 vault store and the in-memory store call, so the two refuse the same input for the same
 reason and record the same entry. :class:`AttachmentStore` is the vault store's half: bytes

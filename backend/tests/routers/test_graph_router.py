@@ -8,7 +8,7 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import CreateResult, FindPage
@@ -302,7 +302,7 @@ def test_a_text_find_costs_few_thread_hops(tmp_path: Path, monkeypatch: pytest.M
     """Every hop to a worker thread waits on the scheduler (a2kay-6x01.48), so a find merges its reads: a text find
     takes at most five, a structured one at most two."""
     import a2kay.routers.graph as graph_mod  # noqa: PLC0415
-    import a2kay.services.retrieval as retrieval_mod  # noqa: PLC0415
+    import a2kay.services.search.retrieval as retrieval_mod  # noqa: PLC0415
 
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     run(c.entity_router.create(type_="project", title="Harbor tide", body="## Notes\ntide tables quay\n"))

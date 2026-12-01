@@ -44,17 +44,11 @@ from a2kay.core.typed_errors import VaultFormatError
 from a2kay.core.web_base import WEB_URL_ENV, startup_web_url
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, build_internal_server, fastmcp_server_from_components, owner_api
-from a2kay.services.discovery import connect_pitch
-from a2kay.services.history import recover_at_boot
-from a2kay.services.history_sweep import make_workspace_sweep_service
-from a2kay.services.history_sync import MergeLock, make_history_sync_service, record_format_refusal
-from a2kay.services.jobs.scheduler import make_job_trigger_service
-from a2kay.services.search import rerank
-from a2kay.services.search.embed import models_faked
-from a2kay.services.search.model_cache import ModelCache
-from a2kay.services.search_warm import make_search_warm_service, rerank_models
-from a2kay.services.search_warm import status as search_status
-from a2kay.services.vault_clone import (
+from a2kay.services.discovery.sections import connect_pitch
+from a2kay.services.history.commits import recover_at_boot
+from a2kay.services.history.sweep import make_workspace_sweep_service
+from a2kay.services.history.sync import MergeLock, make_history_sync_service, record_format_refusal
+from a2kay.services.history.vault_clone import (
     REMOTE_ENV,
     VaultSource,
     clone_vault,
@@ -63,7 +57,13 @@ from a2kay.services.vault_clone import (
     is_empty,
     refuse_empty,
 )
-from a2kay.services.watcher import make_fs_watcher_service
+from a2kay.services.history.watcher import make_fs_watcher_service
+from a2kay.services.jobs.scheduler import make_job_trigger_service
+from a2kay.services.search import rerank
+from a2kay.services.search.embed import models_faked
+from a2kay.services.search.model_cache import ModelCache
+from a2kay.services.search.warm import make_search_warm_service, rerank_models
+from a2kay.services.search.warm import status as search_status
 from a2kay.transport import preimport
 from a2kay.transport.agent_surface import allowed_hosts
 from a2kay.transport.browser_guard import BrowserGuard

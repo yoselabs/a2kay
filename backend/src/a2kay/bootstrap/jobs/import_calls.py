@@ -63,7 +63,7 @@ from a2kay.core.typed_errors import (
     PrivateWithheldError,
     RestrictedError,
 )
-from a2kay.services.graph_store_schema import ATTACHMENT_SHA
+from a2kay.services.graph.store_schema import ATTACHMENT_SHA
 from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:

@@ -315,7 +315,7 @@ def _run_status(argv: list[str]) -> None:
     coverage = _search_coverage(args.host, args.port)
     if coverage is not None:
         print(f"a2kay: {coverage}")
-    from a2kay.services.history_sync import alert_text, read_status_for_surface  # noqa: PLC0415
+    from a2kay.services.history.sync import alert_text, read_status_for_surface  # noqa: PLC0415
 
     history = read_status_for_surface(layout.history_status_path)
     print(f"a2kay: history {history.state}" + (f", {history.unpushed} not pushed" if history.unpushed else ""))

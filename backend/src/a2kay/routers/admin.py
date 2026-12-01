@@ -31,14 +31,14 @@ from a2kay.core.vault_format import VAULT_FORMAT, read_format
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import frontmatter_out
-from a2kay.services import addressing, duplicates, link_names
-from a2kay.services.audit_middleware import audited
-from a2kay.services.feedback_store import FeedbackStore
+from a2kay.services import addressing, duplicates
+from a2kay.services.audit.feedback_store import FeedbackStore
+from a2kay.services.audit.middleware import audited
 from a2kay.services.files import verify as attachment_verify
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.history import GitHistory, History
-from a2kay.services.history_sync import history_report, history_sync_for, pending_paths
+from a2kay.services.history.commits import GitHistory, History
+from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
@@ -48,8 +48,9 @@ from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
 from a2kay.services.jobs.runner import resolve_trusted_record
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from a2kay.services.links import names as link_names
 from a2kay.services.reconciler import reconcile as run_reconcile
-from a2kay.services.search_warm import embed_batch
+from a2kay.services.search.warm import embed_batch
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import (
     AttachmentVerifyReport,
@@ -80,10 +81,10 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
     from a2kay.routers.entity import EntityRouter
-    from a2kay.services.audit_store import AuditStore
-    from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphStore
-    from a2kay.services.history_sync import HistorySync
+    from a2kay.services.audit.store import AuditStore
+    from a2kay.services.entity.store import EntityStore
+    from a2kay.services.graph.store import GraphStore
+    from a2kay.services.history.sync import HistorySync
     from a2kay.services.jobs.runner import JobRunResult
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
@@ -108,7 +109,7 @@ def _parse_instant(value: str | None, *, argument: str = "since") -> datetime | 
     input error, and the message says what shape was wanted. A naive value is UTC: the
     records it is compared with are aware, and naive against aware raises ``TypeError``.
 
-    Deliberately NOT the lenient parse ``feedback_store._parse_ts`` does. That one reads
+    Deliberately NOT the lenient parse ``audit.feedback_store._parse_ts`` does. That one reads
     a timestamp out of a FILE and floors an unreadable one to ``datetime.min``, because a
     reader over stored data must stay total — one bad file must not hide the rest. A
     filter argument has no such duty: silently widening it to "everything" would answer a

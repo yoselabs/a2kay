@@ -19,15 +19,15 @@ from async_scope import to_thread_joined
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
-from a2kay.services.audit_middleware import audited
+from a2kay.services.audit.middleware import audited
 from a2kay.services.indexes import IndexSet
-from a2kay.services.retrieval import Retrieval
 from a2kay.services.search import embed, wants_vector
+from a2kay.services.search.retrieval import Retrieval
 from a2kay.wire.models import SearchMode, SearchPage
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 

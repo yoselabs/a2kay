@@ -19,14 +19,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from a2kay.services.graph_store import Predicate
+from a2kay.services.graph.store import Predicate
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from a2kay.core.entity import Entity
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 #: The kinds whose creation is the moment: the people, companies and projects the owner talks about.
 KINDS = frozenset({"person", "org", "project"})

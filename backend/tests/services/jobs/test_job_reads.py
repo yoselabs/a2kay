@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core.sensitivity import FULL
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_store import Edge, GraphStore, Node
+from a2kay.services.graph.store import Edge, GraphStore, Node
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import search
 from a2kay.services.validation import ValidationService

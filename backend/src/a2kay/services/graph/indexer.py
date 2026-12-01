@@ -18,7 +18,7 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
     ``origin='wikilink'``, a bare one ``origin='frontmatter_ref'``.
   - **Inline items** — each item of a ``list[<inline kind>]`` field is a node owned by
     the entity, with an owner → item edge named after the field and its own link
-    fields as edges (``graph_inline_index``).
+    fields as edges (``graph.inline_index``).
   - **Body mention** — a ``[[…]]`` written in the document body, outside code.
     ``edge_type='mention'``, because prose naming something is a weaker claim
     than a declared relation and the storage says so. ``origin`` still says
@@ -58,8 +58,8 @@ from a2kay.core.sensitivity import FULL, rank
 from a2kay.services.content_checks import body_digest
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored, read_entity
-from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
-from a2kay.services.graph_inline_index import (
+from a2kay.services.graph.edge_rules import emit_ref, wikilink_anchor
+from a2kay.services.graph.inline_index import (
     InlineItem,
     emit_link,
     index_item_edges,
@@ -67,8 +67,8 @@ from a2kay.services.graph_inline_index import (
     inline_items,
     link_values,
 )
-from a2kay.services.graph_store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
-from a2kay.services.graph_store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
+from a2kay.services.graph.store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
+from a2kay.services.graph.store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -504,7 +504,7 @@ def _index_edges_for(
     explicit ``[[wikilink]]`` in another field (``edge_type`` = ``references``).
     Everything else — a bare value outside a link field — is never an edge; it is still
     projected as a ``node_prop`` by ``_frontmatter_props``. An inline-kind field's items are indexed by
-    ``graph_inline_index``, never read here as refs.
+    ``graph.inline_index``, never read here as refs.
     """
     edges = 0
     for item in items:

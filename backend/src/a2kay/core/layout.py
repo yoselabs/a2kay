@@ -16,7 +16,7 @@ Two homes, deliberately split:
 A vault is also kept git-ready: a2kay's regions of ``.gitignore`` and ``.gitattributes``
 are kept current by ``a2kay init``. Writing them is all this module does with
 git. The server owns the vault's history: every write is committed by
-``services/history.py`` through the write scope, and pushed by the history push service.
+``services/history/commits.py`` through the write scope, and pushed by the history push service.
 
 Every path a2kay touches resolves through a ``VaultLayout`` so the split is
 enforced by construction, never duplicated per call site.
@@ -312,7 +312,7 @@ class VaultLayout:
         """Keep a2kay's regions of ``.gitignore`` and ``.gitattributes`` current.
 
         Makes the vault git-ready; runs no git commands itself (history lives in
-        ``services/history.py``). Each region is rewritten when it differs, and everything
+        ``services/history/commits.py``). Each region is rewritten when it differs, and everything
         outside it is the owner's. Atomic, like every other vault write. Returns the files
         it wrote.
         """

@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 
 _SRC = Path(__file__).resolve().parents[2] / "src" / "a2kay"
-_HISTORY_MODULES = sorted(p for p in _SRC.rglob("*.py") if "history" in p.stem or p.stem == "write_scope")
+# `commits`, `sync` and `sweep` are the history package's git modules; `vault_clone` there runs ssh-keygen, not git.
+_GIT_MODULES = {"commits", "sync", "sweep"}
+_HISTORY_MODULES = sorted(
+    p
+    for p in _SRC.rglob("*.py")
+    if "history" in p.stem
+    or p.stem == "write_scope"
+    or (p.relative_to(_SRC).parts[:2] == ("services", "history") and p.stem in _GIT_MODULES)
+)
 
 
 def test_history_modules_exist() -> None:

@@ -9,7 +9,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from a2kay.services.audit_store import SCHEMA_VERSION, AuditEntry, AuditStore
+from a2kay.services.audit.store import SCHEMA_VERSION, AuditEntry, AuditStore
 
 _DAY = datetime(2026, 7, 1, tzinfo=UTC)
 
@@ -82,6 +82,6 @@ def test_a_jobs_lines_go_to_their_own_file_and_a_query_reads_both(tmp_path: Path
 
 
 def test_the_owners_and_agents_file_keeps_ten_rolls_and_the_jobs_file_three(tmp_path: Path) -> None:
-    from a2kay.services.audit_store import JOBS_KEEP, KEEP  # noqa: PLC0415
+    from a2kay.services.audit.store import JOBS_KEEP, KEEP  # noqa: PLC0415
 
     assert (KEEP, JOBS_KEEP) == (10, 3)

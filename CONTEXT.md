@@ -58,14 +58,14 @@ command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vaul
 **Embedding coverage.** How much of the search index has a vector: `search.coverage` on `/healthz` (`total`, `embedded`,
 `pending`, `skipped` by `embed_skip`, `percent`, the background `pass`, `batch_in_flight`, `last_query`) and one line in
 `a2kay status`; a find says only `semantic` (`off`, `partial`). The `pass` is `restoring` while cached vectors go back in
-bulk (no model), then `embedding`. Code: `Coverage`, `SearchStore.coverage`, `search_warm.status`.
+bulk (no model), then `embedding`. Code: `Coverage`, `SearchStore.coverage`, `search.warm.status`.
 
 **Find stage line.** One INFO line per find on the `a2kay.startup` logger, `find: stages embed_ms= fts_ms= vector_ms= fuse_ms= graph_ms=
 rerank1_docs= rerank1_ms= rerank2_docs= rerank2_ms= enrich_ms= other_ms= total_ms=`: where the time went; `other_ms` is what no stage
 claims. Never in the reply. Code: `search/stages.py`; see `docs/shared-server.md`.
 
 **Keep-warm.** While idle (120 s with no find; `A2KAY_KEEP_WARM` changes or stops it), the search-warm service touches what a find
-reads (query embedding, one short pair per reranker, the vector scan, a keyword read) so the OS keeps it resident. Code: `search_warm.touch`.
+reads (query embedding, one short pair per reranker, the vector scan, a keyword read) so the OS keeps it resident. Code: `search.warm.touch`.
 
 **Vault format.** One integer, `VAULT_FORMAT` (`a2kay.core.vault_format`), names the on-disk shape this a2kay reads; the
 vault records the one it is in at `.a2kay/vault-format.yml` (`format: N`). `a2kay init` writes it for a new vault, `a2kay migrate`
@@ -261,7 +261,7 @@ Canonical: **wikilink**. Code: `any_markdown.WIKILINK_RE`, `origin="wikilink"`. 
 **How an edge was made**, set once and never changed (edge-lifecycle): `wikilink` (written
 `[[x]]`), `frontmatter_ref` (a bare name in a declared field), `contained_in` (the folder path)
 or `derived` (an owner's own inline item). Whether the edge has found its target is a separate
-fact: its `target_uri` is empty while it waits. Code: `graph_store.Origin`.
+fact: its `target_uri` is empty while it waits. Code: `graph.store.Origin`.
 
 ### resolution key
 **What a reference names, in the form it is matched in** (edge-lifecycle): a `type/id` anchor
@@ -368,7 +368,7 @@ outermost scope exits, exactly those paths become one commit. A verb that calls 
 batch of writes, commits once. ADR 0040.
 
 ### history
-The vault's git history, **owned by the server** (`services/history.py`). Every write is a commit
+The vault's git history, **owned by the server** (`services/history/commits.py`). Every write is a commit
 whose trailers name the entity (`A2kay-Entity`), who wrote it (`A2kay-Principal`) and the audit
 trace (`A2kay-Trace`). Recovery and, later, restore read it back by those trailers. The agent never
 sees git. ADR 0040.
@@ -484,7 +484,7 @@ real directory and the index is the [file storage](#file-storage)'s job (`servic
 
 ### Retrieval
 The **metadata read path** — every question the derived indexes already hold, answered without
-opening a document. Code: `Retrieval` (`services/retrieval.py`). Backs `graph.query`,
+opening a document. Code: `Retrieval` (`services/search/retrieval.py`). Backs `graph.query`,
 `graph.broken_refs` and `search`. It also backed `entity.list` until that verb was deleted
 for being a narrower spelling of `graph.query` over the same index rows.
 
@@ -879,7 +879,7 @@ name. Code: `services/addressing.py`.
 link as `{ref, title}`, without `title` and without any server-owned key — and `meta`, the
 server's envelope (`created`, `updated`, `version`, `attachments`, each with its `projection?`). Distinct from
 the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMeta`
-(`wire/models.py`), built once by `services/entity_view.py`.
+(`wire/models.py`), built once by `services/entity/view.py`.
 A reply leaves out what its `ref` already says (a2kay-rded): a `read` and a `find` row send no `type` or `id` (a
 model read back takes them from the ref; only a compact row of a text query keeps `type`), a row's
 `when_source` is `created` only for a kind that declares a time field, its `summary` leaves out a field at its

@@ -15,7 +15,7 @@ from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph.indexer import index_vault
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests._vault import add_timeline_companion

@@ -11,8 +11,8 @@ from a2kay.core.typed_errors import InternalError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._base import VERB_MARKER_ATTR
-from a2kay.services.audit_middleware import AuditEmitter, audited
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit.middleware import AuditEmitter, audited
+from a2kay.services.audit.store import AuditStore
 from a2kay.wire.models import Attach
 from tests._helpers import run
 from tests._vault import init_and_build

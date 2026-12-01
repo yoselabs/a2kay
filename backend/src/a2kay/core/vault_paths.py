@@ -6,7 +6,7 @@ none:
 - **Derived** — a machine-written sibling (`*.distilled.md`). It must be indexer-skipped,
   **event-free** so a regen job cannot re-fire on its own output, and never synced. The
   invariant is valuable and non-obvious, which is exactly why restating it per call site
-  was how it got weakened: `reconciler`, `graph_indexer`, `watcher`,
+  was how it got weakened: `reconciler`, `graph.indexer`, `watcher`,
   `migration/provenance` and the write side each answered "is this machine-written?"
   their own way.
 - **Config** — a2kay's own tree (`.a2kay/`) and any other dot-directory. Never vault

@@ -28,8 +28,8 @@ from pytest_bdd import given, parsers, then, when
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.serve import HttpServer
-from a2kay.services import search_warm
 from a2kay.services.search import embed, model_cache, rerank
+from a2kay.services.search import warm as search_warm
 from a2kay.services.search.model_cache import ModelCache, ModelFile
 from a2kay.transport.readiness import Readiness
 from a2kay.transport.stage_log import log_stages

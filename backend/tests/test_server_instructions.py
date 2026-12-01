@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from fastmcp import Client
 
 from a2kay.serve import build_serve_server, resolve_instructions
-from a2kay.services.discovery import PITCH_MAX
+from a2kay.services.discovery.sections import PITCH_MAX
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

@@ -1,4 +1,4 @@
-"""EntityRouter — the entity verbs over :class:`~a2kay.services.entity_store.EntityStore`.
+"""EntityRouter — the entity verbs over :class:`~a2kay.services.entity.store.EntityStore`.
 
 Generic CRUD over any registered type, addressed by ``ref`` (``type/id``, or a name one
 entity answers to — mcp-wire-v2 D4). The router knows the wire: which arguments an agent
@@ -76,7 +76,7 @@ from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change,
 from a2kay.services import addressing, task_trust
 from a2kay.services.action_review import review_action
 from a2kay.services.action_source import section_line_keys
-from a2kay.services.audit_middleware import audited
+from a2kay.services.audit.middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import (
     alias_clashes,
@@ -90,18 +90,18 @@ from a2kay.services.content_checks import (
     twin_findings,
 )
 from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, require_time, span_of, twin_warnings
-from a2kay.services.discovery import field_definition, required_when
-from a2kay.services.entity_store import refuse_blocked
-from a2kay.services.entity_view import entity_level, entity_view, made_links
+from a2kay.services.discovery.sections import field_definition, required_when
+from a2kay.services.entity.store import refuse_blocked
+from a2kay.services.entity.view import entity_level, entity_view, made_links
 from a2kay.services.files import attachments as attach_rules
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.body_file import read_body_file
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.graph_store import CONTAINED_IN
-from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
+from a2kay.services.graph.store import CONTAINED_IN
+from a2kay.services.links.resolution import LinkResolver, Resolution, unresolved_mentions
 from a2kay.services.new_entity_hints import new_entity_warnings
-from a2kay.services.novelty import candidates as near_matches
 from a2kay.services.retired_fields import refuse_retired_fields
+from a2kay.services.search.novelty import candidates as near_matches
 from a2kay.services.validation import Finding, ValidationResult, ValidationService, basis_findings
 from a2kay.wire.models import (
     ActionReview,
@@ -132,11 +132,11 @@ if TYPE_CHECKING:
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
-    from a2kay.services.entity_store import AttachmentRef, EntityStore
-    from a2kay.services.graph_store import GraphReads, GraphStore
+    from a2kay.services.entity.store import AttachmentRef, EntityStore
+    from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
-    from a2kay.services.retrieval import Retrieval
+    from a2kay.services.search.retrieval import Retrieval
 
 
 # CLI + internal-spoke surface: off the agent MCP surface, but on the HTTP ``api``

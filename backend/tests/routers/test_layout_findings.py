@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph.indexer import index_vault
 from a2kay.services.validation import DEFAULT_SEVERITY, ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault

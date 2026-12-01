@@ -37,8 +37,8 @@ from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server, serve_cli_endpoint
-from a2kay.services.history import GitHistory
-from a2kay.services.search_warm import embed_batch
+from a2kay.services.history.commits import GitHistory
+from a2kay.services.search.warm import embed_batch
 from tests._helpers import reply_of
 from tests._vault import init_test_vault
 

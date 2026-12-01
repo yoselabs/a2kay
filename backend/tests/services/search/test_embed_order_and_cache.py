@@ -21,7 +21,7 @@ import pytest
 from a2kay.app import build_components, init_vault
 from a2kay.services.search import embed, fuzzy
 from a2kay.services.search.index import BUILT_MARKER, SCHEMA_VERSION, Coverage, SearchStore, _recency
-from a2kay.services.search_warm import embed_batch
+from a2kay.services.search.warm import embed_batch
 from tests._vault import install_fixture_kinds
 
 if TYPE_CHECKING:

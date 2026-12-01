@@ -3,7 +3,7 @@
 A find waits for the embedder behind whatever batch the background pass has started, and the
 model's threads compete with the rerankers for the cores. The pass therefore asks the gate before
 each batch: while a find runs, and for a short grace after the last one ends, it waits. A batch
-already in flight finishes; only new ones wait. One gate per :class:`~a2kay.services.retrieval.Retrieval`,
+already in flight finishes; only new ones wait. One gate per :class:`~a2kay.services.search.retrieval.Retrieval`,
 never a global, and it counts finds on the loop only (no lock).
 """
 

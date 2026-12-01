@@ -336,7 +336,7 @@ def test_a_summary_leaves_out_the_field_the_rows_when_already_says(c: Components
 
 def _related_before_the_match(monkeypatch: pytest.MonkeyPatch, owners: list[str]) -> None:
     """The reranker rates every related row above the one text match: the head a question's ranking produced in a2kay-e20a."""
-    from a2kay.services import retrieval  # noqa: PLC0415 — only this test reaches the head
+    from a2kay.services.search import retrieval  # noqa: PLC0415 — only this test reaches the head
 
     def head(self: Any, text: str, phrasings: Any, vectors: Any, schemas: Any, *, base: Any, allowed: Any, visibility: Any) -> Any:
         related = tuple(retrieval._Match(str(retrieval.ref_to_uri(u)), "related") for u in owners)

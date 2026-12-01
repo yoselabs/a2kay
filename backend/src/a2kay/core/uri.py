@@ -84,7 +84,7 @@ def inline_uri(kind: str, owner_uri: str, identity: str) -> str:
     """Deterministic URI for an item stored inline in ``owner_uri``'s frontmatter (ADR 0038).
 
     ``identity`` is the item's ``id`` when it authors one, else its key value (see
-    ``graph_inline_index``). A pure function of owner and identity, so re-indexing an
+    ``graph.inline_index``). A pure function of owner and identity, so re-indexing an
     unchanged owner yields the same URI — no orphan, no duplicate — and a changed
     identity yields a new one (the old node is swept with its owner's). ``identity`` is
     stripped before hashing; the digest is the leading 16 hex chars of SHA-256

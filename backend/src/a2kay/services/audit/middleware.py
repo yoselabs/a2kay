@@ -33,10 +33,10 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeVar, cast
 
 from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, is_read_verb, stamp_trace
-from a2kay.services.audit_store import AuditEntry, AuditStore
+from a2kay.services.audit.store import AuditEntry, AuditStore
 from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
@@ -46,9 +46,19 @@ if TYPE_CHECKING:
     from fastmcp.server.context import Context
 
     from a2kay.core.leases import LeaseRegistry
-    from a2kay.services.history_sync import MergeLock
 
 _log = logging.getLogger(__name__)
+
+
+class _VerbLock(Protocol):
+    """What the audit emitter needs of a knowledge-base lock: refuse a verb while locked.
+
+    A protocol, so the audit slice names no history module (the one consumer is
+    ``history.sync.MergeLock``; the composition root passes it).
+    """
+
+    def refuse(self, verb: str) -> None: ...
+
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -192,7 +202,7 @@ class _AuditEmitter:
         store: AuditStore,
         instance: str = "default",
         leases: LeaseRegistry | None = None,
-        lock: MergeLock | None = None,
+        lock: _VerbLock | None = None,
         *,
         sensitivity: bool = True,
         clock: Callable[[], float] = time.monotonic,

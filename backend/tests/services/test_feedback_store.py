@@ -12,8 +12,8 @@ from pathlib import Path
 
 from a2kay.core import frontmatter_io
 from a2kay.core.layout import VaultLayout
-from a2kay.services.audit_store import AuditEntry, AuditStore
-from a2kay.services.feedback_store import FeedbackStore
+from a2kay.services.audit.feedback_store import FeedbackStore
+from a2kay.services.audit.store import AuditEntry, AuditStore
 
 
 def _layout(tmp_path: Path) -> VaultLayout:

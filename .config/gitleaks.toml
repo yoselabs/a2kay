@@ -3,7 +3,7 @@
 useDefault = true
 
 [[allowlists]]
-description = "Git trailer names a2kay writes on its commits (`key == \"A2kay-Principal\"` in services/history.py): a header name, not a key"
+description = "Git trailer names a2kay writes on its commits (`key == \"A2kay-Principal\"` in services/history/commits.py): a header name, not a key"
 regexes = ['''A2kay-[A-Z][A-Za-z]+''']
 
 [[allowlists]]

@@ -29,8 +29,8 @@ import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL
-from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.indexes import GraphIndex
 from tests._helpers import statements_field
 

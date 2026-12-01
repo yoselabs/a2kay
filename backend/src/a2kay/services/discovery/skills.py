@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from a2kay.core.sensitivity import FULL, Visibility
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 SKILL_KIND = "skill"
 

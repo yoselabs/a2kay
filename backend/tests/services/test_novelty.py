@@ -1,9 +1,9 @@
-"""The ranking of a create's near matches (``services/novelty.py``, ADR 0055). The candidates a create
+"""The ranking of a create's near matches (``services/search/novelty.py``, ADR 0055). The candidates a create
 returns, and the warnings, are the scenarios of ``tests/usecases/entities/log_an_observation.feature``."""
 
 from __future__ import annotations
 
-from a2kay.services.novelty import MAX_CANDIDATES, rank
+from a2kay.services.search.novelty import MAX_CANDIDATES, rank
 
 
 def test_the_better_of_the_title_overlap_and_the_text_tier_ranks_a_candidate_best_first() -> None:

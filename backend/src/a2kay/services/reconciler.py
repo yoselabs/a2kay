@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeOp
     from a2kay.core.schema import EntityType
     from a2kay.services.files.walk import FileStamp
-    from a2kay.services.graph_store import GraphStore, Node
+    from a2kay.services.graph.store import GraphStore, Node
     from a2kay.services.indexes import IndexSet
 
 

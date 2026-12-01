@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
 
 
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, GraphStore]:

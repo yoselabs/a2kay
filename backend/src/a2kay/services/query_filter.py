@@ -10,7 +10,7 @@ compares as a span, so ``{"date": "2026-07"}`` is July and ``{"date>=": "2026-07
 range; an ``int`` field and an ordered enum (by rank) compare as numbers; anything else is
 text, where only ``=`` and ``!=`` mean something; a link field names an entity (a ref or a
 name) and matches the edge to it. The store receives
-:class:`~a2kay.services.graph_store.Predicate` and :class:`~a2kay.services.graph_store.Sort`
+:class:`~a2kay.services.graph.store.Predicate` and :class:`~a2kay.services.graph.store.Sort`
 values and stays ontology-free.
 
 ``where`` keys carry their operator as a suffix — ``field``, ``field!=``, ``field>=``,
@@ -32,13 +32,12 @@ from partial_time import interval
 
 from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
-from a2kay.core.schema import FieldSpec
+from a2kay.core.schema import FieldSpec, require_type
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.addressing import ref_of
-from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
-from a2kay.services.graph_store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
-from a2kay.services.ontology_store import require_type
+from a2kay.services.graph.store import Operator, Predicate, Sort, ValueKind
+from a2kay.services.graph.store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

@@ -32,8 +32,8 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.uri import EntityURI
-    from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.entity.store import EntityStore
+    from a2kay.services.graph.store import GraphStore
 
 
 @dataclass

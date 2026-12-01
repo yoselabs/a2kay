@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.routers.admin import AdminRouter
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit.store import AuditStore
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run, write_job
 from tests._vault import init_and_build
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
 
 
 def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditStore]:

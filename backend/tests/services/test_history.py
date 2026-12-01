@@ -19,8 +19,8 @@ from any_proc.testing import kill_group, start_child
 from git_porcelain.testing import git as _git
 
 from a2kay.core.write_scope import Change
-from a2kay.services import git_write_lock
-from a2kay.services.history import GitHistory, NullHistory, refused
+from a2kay.services.history import write_lock as git_write_lock
+from a2kay.services.history.commits import GitHistory, NullHistory, refused
 from tests._history import RecordingHistory
 
 if TYPE_CHECKING:

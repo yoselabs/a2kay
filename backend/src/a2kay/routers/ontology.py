@@ -27,8 +27,8 @@ from a2kay.core.schema import EntityType, FieldSpec, InlineKind, children_of
 from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
-from a2kay.services.audit_middleware import audited
-from a2kay.services.discovery import ESCAPE_FIELDS, field_definition, required_when
+from a2kay.services.audit.middleware import audited
+from a2kay.services.discovery.sections import ESCAPE_FIELDS, field_definition, required_when
 from a2kay.services.validation import ValidationService, schema_findings
 from a2kay.wire.models import (
     CheckEntry,

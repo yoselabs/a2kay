@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Meta
     from a2kay.core.schema import EntityType
-    from a2kay.services.entity_store import EntityStore
+    from a2kay.services.entity.store import EntityStore
 
 _CHUNK = 1024 * 1024
 

@@ -61,8 +61,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Mapping
 
     from a2kay.core.write_scope import WriteScope
-    from a2kay.services.retrieval import Retrieval
     from a2kay.services.search.index import Coverage, SearchStore
+    from a2kay.services.search.retrieval import Retrieval
 
 log = logging.getLogger(_STARTUP)
 

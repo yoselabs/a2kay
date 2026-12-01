@@ -18,12 +18,12 @@ from typing import TYPE_CHECKING
 from a2kay.core.sensitivity import FULL
 from a2kay.services import addressing
 from a2kay.services.content_checks import normalized_title
-from a2kay.services.graph_store import CONTAINED_IN
+from a2kay.services.graph.store import CONTAINED_IN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.services.graph_store import GraphReads, Node
+    from a2kay.services.graph.store import GraphReads, Node
 
 
 def exact_groups(graph: GraphReads) -> list[list[Node]]:

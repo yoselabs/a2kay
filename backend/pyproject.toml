@@ -406,7 +406,7 @@ runtime-evaluated-decorators = [
     "a2kay.routers._base.read",
     "a2kay.routers._base.write",
     "a2kay.routers._base.list_",
-    "a2kay.services.audit_middleware.audited",
+    "a2kay.services.audit.middleware.audited",
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -651,7 +651,7 @@ type = "forbidden"
 source_modules = ["a2kay.core", "a2kay.wire", "a2kay.services", "a2kay.routers", "a2kay.app"]
 forbidden_modules = ["fastmcp", "mcp"]
 ignore_imports = [
-    "a2kay.services.audit_middleware -> fastmcp",
+    "a2kay.services.audit.middleware -> fastmcp",
     "a2kay.services.consent -> fastmcp",
     "a2kay.services.jobs.spoke_client -> a2kay.transport.endpoint",
 ]
@@ -681,6 +681,100 @@ layers = [
     "a2kay.services",
     "a2kay.wire | a2kay.transport",
     "a2kay.core",
+]
+
+[[tool.importlinter.contracts]]
+# Slices inside `services` (a2kay-uxtg): each leaf is a package or a single module
+# no other leaf reaches, so a change to one leaf can only touch the tests that reach that leaf, plus
+# the kernel below it. A leaf may import the kernel. `jobs` and `llm` are one pair on purpose: `llm`
+# (the attempts ledger, the adapter pick) is kernel and knows no job file; the per-job budget views
+# live in `jobs.budgets`. Direct and indirect imports both count.
+name = "services leaf slices are independent of each other"
+type = "independence"
+modules = [
+    "a2kay.services.history",
+    "a2kay.services.audit",
+    "a2kay.services.discovery",
+    "a2kay.services.search",
+    "a2kay.services.jobs",
+    "a2kay.services.reconciler",
+    "a2kay.services.duplicates",
+    "a2kay.services.action_review",
+    "a2kay.services.conversation_twins",
+    "a2kay.services.gaps",
+    "a2kay.services.new_entity_hints",
+    "a2kay.services.schema_suggestions",
+    "a2kay.services.task_trust",
+    "a2kay.services.consent",
+    "a2kay.services.retired_fields",
+]
+
+[[tool.importlinter.contracts]]
+# The other half of the slice rule: the kernel (the entity store and what it stands on) imports no
+# leaf slice. A kernel module that needed a leaf would turn every leaf into a dependency of the kernel
+# and every test of the kernel into a test of that leaf.
+name = "services kernel imports no leaf slice"
+type = "forbidden"
+source_modules = [
+    "a2kay.services.action_source",
+    "a2kay.services.addressing",
+    "a2kay.services.asks",
+    "a2kay.services.content_checks",
+    "a2kay.services.derived_store",
+    "a2kay.services.effective_trust",
+    "a2kay.services.entity",
+    "a2kay.services.excerpts",
+    "a2kay.services.files",
+    "a2kay.services.findings",
+    "a2kay.services.graph",
+    "a2kay.services.indexes",
+    "a2kay.services.links",
+    "a2kay.services.llm",
+    "a2kay.services.ontology_store",
+    "a2kay.services.projection",
+    "a2kay.services.query_filter",
+    "a2kay.services.suggest",
+    "a2kay.services.validation",
+]
+forbidden_modules = [
+    "a2kay.services.history",
+    "a2kay.services.audit",
+    "a2kay.services.discovery",
+    "a2kay.services.search",
+    "a2kay.services.jobs",
+    "a2kay.services.reconciler",
+    "a2kay.services.duplicates",
+    "a2kay.services.action_review",
+    "a2kay.services.conversation_twins",
+    "a2kay.services.gaps",
+    "a2kay.services.new_entity_hints",
+    "a2kay.services.schema_suggestions",
+    "a2kay.services.task_trust",
+    "a2kay.services.consent",
+    "a2kay.services.retired_fields",
+]
+
+[[tool.importlinter.contracts]]
+# The kernel's own order (a2kay-uxtg, phase 2). The entity store looks like one 12-package knot when its
+# packages are the unit (`files` holds the format modules that `validation` reads and the store that
+# `validation` is called from), but module by module it is a DAG once two pairs are cut: `NameIndex` moved
+# to `excerpts` (it was `content_checks`'s, read back by `excerpts`) and `require_type` moved to
+# `core.schema` (it was `ontology_store`'s, read back by `query_filter`). These are the strata of that DAG,
+# top first; a module imports its own stratum (`:`) and below, never above. Each stratum is the longest
+# import chain under it, so a new import that climbs breaks this contract: fix the import, or re-stratum
+# the module on purpose.
+name = "the kernel's modules import downward only"
+type = "layers"
+layers = [
+    "a2kay.services.entity.memory : a2kay.services.entity.view : a2kay.services.files.store : a2kay.services.files.verify : a2kay.services.links.names",
+    "a2kay.services.entity.store : a2kay.services.files.reid : a2kay.services.links.resolution",
+    "a2kay.services.files.placement : a2kay.services.validation",
+    "a2kay.services.indexes : a2kay.services.ontology_store",
+    "a2kay.services.graph.indexer : a2kay.services.query_filter",
+    "a2kay.services.addressing : a2kay.services.graph.inline_index",
+    "a2kay.services.action_source : a2kay.services.asks : a2kay.services.content_checks : a2kay.services.effective_trust : a2kay.services.files.body_file : a2kay.services.files.walk : a2kay.services.graph.edge_rules : a2kay.services.graph.leg : a2kay.services.suggest",
+    "a2kay.services.excerpts : a2kay.services.files.attachments : a2kay.services.files.parse : a2kay.services.graph.store : a2kay.services.llm.budget",
+    "a2kay.services.derived_store : a2kay.services.files.documents : a2kay.services.files.export : a2kay.services.files.identity : a2kay.services.files.render : a2kay.services.findings : a2kay.services.graph.store_schema : a2kay.services.llm.select : a2kay.services.projection",
 ]
 
 [[tool.importlinter.contracts]]
@@ -766,13 +860,13 @@ forbidden_modules = [
 name = "storage adapters import no other service"
 type = "forbidden"
 source_modules = [
-    "a2kay.services.graph_store",
-    "a2kay.services.graph_store_schema",
-    "a2kay.services.audit_store",
+    "a2kay.services.graph.store",
+    "a2kay.services.graph.store_schema",
+    "a2kay.services.audit.store",
 ]
 forbidden_modules = ["a2kay.services"]
 ignore_imports = [
-    "a2kay.services.graph_store -> a2kay.services.graph_store_schema",
+    "a2kay.services.graph.store -> a2kay.services.graph.store_schema",
 ]
 
 [[tool.importlinter.contracts]]
@@ -786,8 +880,8 @@ name = "the entity names no document: model, store interface, verbs and jobs imp
 type = "forbidden"
 source_modules = [
     "a2kay.core.entity",
-    "a2kay.services.entity_store",
-    "a2kay.services.entity_store_memory",
+    "a2kay.services.entity.store",
+    "a2kay.services.entity.memory",
     "a2kay.routers",
     "a2kay.jobsdk",
     "a2kay.bootstrap.jobs",

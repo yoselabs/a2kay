@@ -4,9 +4,9 @@ Nothing here reads the store to decide what to emit. Extraction sees one entity'
 file and emits rows keyed on the raw text it found; binding those rows to targets is
 ``index_vault``'s job, once, after the whole walk.
 
-Split out of ``graph_indexer.py`` (AK014 500-SLOC) because both the top-level
-frontmatter loop (``graph_indexer._index_edges_for``) and the inline-item link
-loop (``graph_inline_index.emit_link``) need the identical
+Split out of ``graph/indexer.py`` (AK014 500-SLOC) because both the top-level
+frontmatter loop (``graph.indexer._index_edges_for``) and the inline-item link
+loop (``graph.inline_index.emit_link``) need the identical
 "is this value an explicit wikilink, else resolve-or-pend" primitives
 (generic-edge-extraction D-A/D-B). Package-private to the graph-indexer family —
 not part of the public service surface.
@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING
 from any_markdown import parse_one
 
 from a2kay.core.uri import resolution_key
-from a2kay.services.graph_store import Edge
+from a2kay.services.graph.store import Edge
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import GraphWrites, Origin
+    from a2kay.services.graph.store import GraphWrites, Origin
 
 
 def wikilink_anchor(raw: str) -> str | None:

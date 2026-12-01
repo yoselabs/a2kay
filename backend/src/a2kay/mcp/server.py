@@ -36,9 +36,9 @@ from a2kay.core.lean_reply import lean, wire_json
 from a2kay.core.read_only import read_only
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
-from a2kay.services.audit_middleware import bridged_session
-from a2kay.services.history_sync import stop_line
-from a2kay.services.migration_notice import take as take_migration_notice
+from a2kay.services.audit.middleware import bridged_session
+from a2kay.services.history.migration_notice import take as take_migration_notice
+from a2kay.services.history.sync import stop_line
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import SENSITIVE_SHAPE
 
@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     import mcp.types as mt
 
     from a2kay.app import Components
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 
 # Verbs carrying a server-reads-a-local-path param, and the param itself. Off-host

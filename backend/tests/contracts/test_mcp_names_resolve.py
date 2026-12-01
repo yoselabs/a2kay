@@ -25,7 +25,7 @@ import pytest
 
 from a2kay.core.routes import mcp_call
 from a2kay.core.typed_errors import A2KayError
-from a2kay.services.discovery import connect_pitch
+from a2kay.services.discovery.sections import connect_pitch
 from tests.contracts._surface import components, tool_list
 
 if TYPE_CHECKING:

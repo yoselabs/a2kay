@@ -29,8 +29,8 @@ from a2kay.core.version import partial
 from a2kay.services.action_source import source_line_gone
 from a2kay.services.addressing import ref_of
 from a2kay.services.effective_trust import cites, effective_trust
-from a2kay.services.graph_store import CONTAINED_IN, MENTION
-from a2kay.services.link_resolution import mask_withheld_links, read_view
+from a2kay.services.graph.store import CONTAINED_IN, MENTION
+from a2kay.services.links.resolution import mask_withheld_links, read_view
 from a2kay.wire.models import AttachmentInfo, BodySize, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
 
 if TYPE_CHECKING:
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads, LinkEnd
+    from a2kay.services.graph.store import GraphReads, LinkEnd
 
 #: How many links a read lists; the rest are counted (05-read-granularity §4.2).
 LINKS_SHOWN = 20

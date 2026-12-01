@@ -21,7 +21,7 @@ _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 
 #: Tags already landed. `participant-edges`: a `[[person/N]]` in a call's `participants`
 #: (a plain `list[string]` field) is already a `references` edge
-#: (`graph_indexer._index_edges_for`). The review's miss there was data — attendees left
+#: (`graph.indexer._index_edges_for`). The review's miss there was data — attendees left
 #: in `extra` (C13) — which the migration owns, not the server. `exact-search` and
 #: `entity-hits`: search-matches (ids/dates/phrases match whole, one hit per entity).
 #: `read-budget`: a read over 12 KB (the whole response) is lead + outline, `section=` reads one part,

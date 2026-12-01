@@ -1,7 +1,7 @@
 """What is left of :class:`a2kay.routers.entity.EntityRouter` once storage moved out.
 
 ``EntityHelpers`` was the router's path-resolution, composition, write and reindex layer.
-All of that is now :class:`~a2kay.services.entity_store.EntityStore`. What stayed is the
+All of that is now :class:`~a2kay.services.entity.store.EntityStore`. What stayed is the
 part that was never about storage:
 
 - **graph policy** — may this type sit under that parent, and would deleting this entity
@@ -26,12 +26,11 @@ from llm_wobble import is_double_escaped
 from a2kay.core import version as version_
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import server_owned_frontmatter
-from a2kay.core.schema import children_of, effective_fields
+from a2kay.core.schema import children_of, effective_fields, require_type
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
-from a2kay.services.entity_view import current_view
-from a2kay.services.link_resolution import read_view
-from a2kay.services.ontology_store import require_type
+from a2kay.services.entity.view import current_view
+from a2kay.services.links.resolution import read_view
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -40,7 +39,7 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 

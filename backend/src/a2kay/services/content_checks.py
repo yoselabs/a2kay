@@ -29,7 +29,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import ATX_HEADING_RE, Markdown
 from lean_wire import is_empty
@@ -41,8 +41,8 @@ from a2kay.core.link import Link
 from a2kay.core.lists import item_field_specs
 from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.core.vault_format import PREDATES_PROVENANCE
+from a2kay.services.excerpts import NameIndex, record_text_of
 from a2kay.services.excerpts import advice as excerpt_advice
-from a2kay.services.excerpts import record_text_of
 from a2kay.services.findings import Finding
 
 if TYPE_CHECKING:
@@ -91,31 +91,6 @@ class PathLink:
     label: str
     target: str
     span: tuple[int, int]
-
-
-class NameIndex(Protocol):
-    """What the label rule reads about the entities a link names.
-
-    ``entity`` is the entity at an anchored ``type/id`` (``None`` for none: a waiting link is
-    another rule's); ``holders`` the anchors of every entity answering to a name, case-folded.
-    """
-
-    def entity(self, ref: str) -> Entity | None: ...
-
-    @property
-    def vault(self) -> Path | None:
-        """The vault's root, so a local path inside it is not outside it; ``None`` when unknown (every local path is then outside)."""
-        ...
-
-    def holders(self, name: str) -> set[str]: ...
-
-    def first_name_holders(self, first_name: str) -> dict[str, str]:
-        """The persons whose name starts with ``first_name`` and goes on: ``{type/id: title}``, for the ambiguous-name rule."""
-        ...
-
-    def record_text(self, ref: str) -> RecordText | None:
-        """What the record at ``type/id`` offers to quote (ADR 0065); ``None`` when it has no transcript or projection."""
-        ...
 
 
 class EntityNames:
@@ -949,7 +924,6 @@ __all__ = [
     "NEAR_DUPLICATE",
     "ContentFinding",
     "EntityNames",
-    "NameIndex",
     "PathLink",
     "alias_clashes",
     "body_digest",

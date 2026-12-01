@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from lean_wire import is_empty
 
@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import AttachmentEntry, Entity
     from a2kay.core.schema import EntityType
-    from a2kay.services.content_checks import NameIndex
 
 #: The inline kind an ``excerpts`` field lists, and the field its ``record`` must be among.
 EXCERPT_KIND = "excerpt"
@@ -153,6 +152,31 @@ def _received(name: str, items: Sequence[Mapping[str, Any]]) -> str:
         return f"no {name} given"
     records = dict.fromkeys(a if (a := _anchor(i.get("record"))) is not None else "no record" for i in items)
     return f"{len(items)} {name} given, for {', '.join(records)}"
+
+
+class NameIndex(Protocol):
+    """What the label rule reads about the entities a link names.
+
+    ``entity`` is the entity at an anchored ``type/id`` (``None`` for none: a waiting link is
+    another rule's); ``holders`` the anchors of every entity answering to a name, case-folded.
+    """
+
+    def entity(self, ref: str) -> Entity | None: ...
+
+    @property
+    def vault(self) -> Path | None:
+        """The vault's root, so a local path inside it is not outside it; ``None`` when unknown (every local path is then outside)."""
+        ...
+
+    def holders(self, name: str) -> set[str]: ...
+
+    def first_name_holders(self, first_name: str) -> dict[str, str]:
+        """The persons whose name starts with ``first_name`` and goes on: ``{type/id: title}``, for the ambiguous-name rule."""
+        ...
+
+    def record_text(self, ref: str) -> RecordText | None:
+        """What the record at ``type/id`` offers to quote (ADR 0065); ``None`` when it has no transcript or projection."""
+        ...
 
 
 def advice(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[Finding]:

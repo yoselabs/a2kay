@@ -18,7 +18,7 @@ Schema v1:
   never require a schema change (kernel-identity).
 - ``edge(source_uri, edge_type, key, text, origin, target_uri NULL, source_span,
          UNIQUE (source_uri, edge_type, key))`` — one row per reference as written
-  (edge-lifecycle; the DDL in ``graph_store_schema`` says what each column holds).
+  (edge-lifecycle; the DDL in ``graph.store_schema`` says what each column holds).
 
 ``edge_type`` names the kind of claim: a declared field or relation, ``contained_in``
 for folder nesting, ``mention`` for a body link, ``references`` for a ``[[x]]`` in an
@@ -49,8 +49,8 @@ from sqlite_sidecar import connect, connect_read_only, from_text, to_text, trans
 from a2kay.core import scope as lexical
 from a2kay.core.sensitivity import FULL, Level, level_of
 from a2kay.core.uri import canonical_id, node_keys, resolution_key
-from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
-from a2kay.services.graph_store_schema import migrate as _apply_schema
+from a2kay.services.graph.store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
+from a2kay.services.graph.store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
     import sqlite3
@@ -643,7 +643,7 @@ class GraphStore:
     # --- migrations --------------------------------------------------------
 
     def _migrate(self) -> None:
-        """Create the schema, or empty a file of another version (``graph_store_schema``)."""
+        """Create the schema, or empty a file of another version (``graph.store_schema``)."""
         _apply_schema(self._conn)
 
     def _exec(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:

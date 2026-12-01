@@ -43,8 +43,8 @@ from watchfiles import awatch
 
 from a2kay.core import vault_paths
 from a2kay.core.uri import parse as parse_uri
-from a2kay.services.history import EXTERNAL_EDIT, History, commit_external_edits
-from a2kay.services.history_sync import MergeLock
+from a2kay.services.history.commits import EXTERNAL_EDIT, History, commit_external_edits
+from a2kay.services.history.sync import MergeLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Sequence
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.core.write_scope import WriteScope
     from a2kay.services.files.store import VaultEntityStore
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.wire.models import ReconcileResult
 

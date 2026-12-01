@@ -1,6 +1,6 @@
 """``VaultEntityStore`` — the entity store over the vault's markdown files.
 
-The file storage's adapter of :class:`~a2kay.services.entity_store.EntityStore`: every
+The file storage's adapter of :class:`~a2kay.services.entity.store.EntityStore`: every
 ``Path``, pattern resolution, template loading, composition, atomic writes, the
 ``if_version`` precondition, id minting, attachment bytes and relocation live here or
 in this package, and nowhere above it (ADR 0036).
@@ -24,6 +24,7 @@ from a2kay.core.file_pattern import PatternError
 from a2kay.core.ids import dated_id, id_problem
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
+from a2kay.core.schema import require_type
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import (
@@ -40,7 +41,7 @@ from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.content_checks import plain_quotes
-from a2kay.services.entity_store import (
+from a2kay.services.entity.store import (
     AttachmentBytes,
     AttachmentRef,
     CreateOutcome,
@@ -62,7 +63,6 @@ from a2kay.services.files.render import render_aspects, render_identity, render_
 from a2kay.services.files.walk import VaultReader, indexable_rels
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
-from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import ValidationResult, ValidationService
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
     from a2kay.services.excerpts import RecordText
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
 

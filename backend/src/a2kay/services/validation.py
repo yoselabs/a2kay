@@ -40,7 +40,8 @@ from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
-from a2kay.services.content_checks import NameIndex, entity_findings
+from a2kay.services.content_checks import entity_findings
+from a2kay.services.excerpts import NameIndex
 from a2kay.services.excerpts import refusals as excerpt_refusals
 from a2kay.services.files import documents
 from a2kay.services.files.identity import type_of

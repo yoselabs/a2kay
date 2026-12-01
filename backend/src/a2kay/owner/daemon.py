@@ -228,7 +228,7 @@ class OwnerDaemon:
     def history_alerts(self) -> tuple[str, ...]:
         """What the running server last reported history needs from a human (read from the
         machine-local status file serve writes; empty when there is none)."""
-        from a2kay.services.history_sync import read_status_for_surface  # noqa: PLC0415 — lazy, like the layout
+        from a2kay.services.history.sync import read_status_for_surface  # noqa: PLC0415 — lazy, like the layout
 
         return read_status_for_surface(self._layout().history_status_path).alerts
 

@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_family
 from a2kay.core.sensitivity import Level
+from a2kay.core.typed_errors import UnknownTypeError
 from a2kay.core.vault_placement import Shape, VaultPlacement
 
 if TYPE_CHECKING:
@@ -860,3 +861,29 @@ def field_type_clashes(schemas: Iterable[EntityType]) -> list[FieldClash]:
             if seen[0] != schema.name and type_family(seen[1]) != type_family(spec.type):
                 clashes.append(FieldClash(spec.name, seen[0], seen[1], schema.name, spec.type))
     return clashes
+
+
+def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
+    """Return the ``EntityType`` for ``type_``, or raise a self-correcting error.
+
+    The single "type not registered" path (surface-hardening F4): when ``type_``
+    is absent from ``schemas`` it raises :class:`UnknownTypeError` carrying the
+    sorted registered-type set in ``details`` so an agent corrects from the error
+    alone, without a second exploratory round-trip. All five former bare
+    ``NotFoundError(f"type not registered: …")`` sites converge here.
+    """
+    schema = schemas.get(type_)
+    if schema is None:
+        # A plugin kind is `plugin.kind`; the bare name finds it when only one plugin has it.
+        named = sorted(name for name in schemas if name.endswith(f".{type_}"))
+        if len(named) == 1:
+            return schemas[named[0]]
+        if named:
+            msg = f"ambiguous_type: {type_} is {', '.join(named)}; use the full name"
+            raise UnknownTypeError(msg, details={"type": type_, "candidates": named, "registered": sorted(schemas)})
+        msg = f"unknown_type: {type_}"
+        raise UnknownTypeError(
+            msg,
+            details={"type": type_, "registered": sorted(schemas)},
+        )
+    return schema

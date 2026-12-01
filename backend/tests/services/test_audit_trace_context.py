@@ -19,8 +19,8 @@ from a2kay.core.call_context import current_call
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.uri import ref as entity_ref
 from a2kay.serve import build_serve_server
-from a2kay.services.audit_middleware import AuditEmitter, audited
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit.middleware import AuditEmitter, audited
+from a2kay.services.audit.store import AuditStore
 from a2kay.transport.endpoint import MCP_PATH, connect, serve_mcp
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._spoke_rig import serve_spoke

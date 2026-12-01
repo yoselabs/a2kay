@@ -18,9 +18,9 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
-from a2kay.services.audit_middleware import AuditEmitter
-from a2kay.services.audit_store import AuditStore
-from a2kay.services.discovery import must_lines
+from a2kay.services.audit.middleware import AuditEmitter
+from a2kay.services.audit.store import AuditStore
+from a2kay.services.discovery.sections import must_lines
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
 

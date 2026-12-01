@@ -11,14 +11,14 @@ from a2kay.core.sections import section
 from a2kay.core.sensitivity import require_visible
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.action_source import action_origin
-from a2kay.services.entity_view import entity_level
+from a2kay.services.entity.view import entity_level
 
 if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.entity.store import EntityStore
+    from a2kay.services.graph.store import GraphReads
 
 
 @dataclass(frozen=True)

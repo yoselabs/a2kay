@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.services.retrieval import (
+from a2kay.services.search.retrieval import (
     PASSAGE_CHARS,
     Tier,
     _blind_guesses,

@@ -13,8 +13,8 @@ from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
 from a2kay.core.vault_format import VAULT_FORMAT
 from a2kay.routers.admin import AdminRouter
-from a2kay.services.audit_middleware import AuditEmitter
-from a2kay.services.audit_store import AuditEntry, AuditStore
+from a2kay.services.audit.middleware import AuditEmitter
+from a2kay.services.audit.store import AuditEntry, AuditStore
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -58,7 +58,7 @@ def test_health_reports_history_not_git_identity(tmp_path: Path) -> None:
 def test_health_shows_what_serve_last_reported(tmp_path: Path) -> None:
     import subprocess  # noqa: PLC0415
 
-    from a2kay.services.history_sync import HistoryStatus  # noqa: PLC0415
+    from a2kay.services.history.sync import HistoryStatus  # noqa: PLC0415
 
     admin, _, layout = _setup(tmp_path)
     subprocess.run(["git", "-C", str(layout.vault_root), "init", "-q"], check=True)

@@ -38,21 +38,21 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
-from a2kay.services.audit_middleware import AuditEmitter
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit.feedback_store import FeedbackStore
+from a2kay.services.audit.middleware import AuditEmitter
+from a2kay.services.audit.store import AuditStore
 from a2kay.services.derived_store import set_aside
-from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.history import GitHistory
-from a2kay.services.history_sync import MergeLock
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import GraphStore
+from a2kay.services.history.commits import GitHistory
+from a2kay.services.history.sync import MergeLock
 from a2kay.services.indexes import IndexSet
-from a2kay.services.llm.budget import job_budgets
+from a2kay.services.jobs.budgets import job_budgets
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.reconciler import reconcile
-from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
+from a2kay.services.search.retrieval import Retrieval
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:

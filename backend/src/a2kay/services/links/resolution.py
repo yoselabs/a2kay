@@ -51,8 +51,8 @@ from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import resolution_key
 from a2kay.services.addressing import ref_of
-from a2kay.services.graph_inline_index import inline_items
-from a2kay.services.graph_store import MENTION, anchor_of
+from a2kay.services.graph.inline_index import inline_items
+from a2kay.services.graph.store import MENTION, anchor_of
 from a2kay.services.suggest import LIMIT, closest
 from a2kay.services.validation import Finding
 from a2kay.wire.models import LinkRead, UnresolvedMention
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
-    from a2kay.services.graph_store import GraphReads, Node
+    from a2kay.services.graph.store import GraphReads, Node
     from a2kay.services.ontology_store import OntologyStore
 
 

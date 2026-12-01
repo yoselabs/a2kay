@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
-from a2kay.services.history import GitHistory
+from a2kay.services.history.commits import GitHistory
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

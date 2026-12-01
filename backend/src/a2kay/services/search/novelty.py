@@ -16,15 +16,15 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from a2kay.services.content_checks import NEAR_DUPLICATE, near_duplicate_reason, title_overlap
-from a2kay.services.graph_store import CONTAINED_IN, anchor_of
+from a2kay.services.graph.store import CONTAINED_IN, anchor_of
 from a2kay.wire.models import Candidate, Nearest
 
 if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType, NoveltySpec
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
-    from a2kay.services.retrieval import Retrieval
+    from a2kay.services.graph.store import GraphReads
+    from a2kay.services.search.retrieval import Retrieval
     from a2kay.wire.models import SearchMatch
 
 #: How many candidates a create returns, best first.

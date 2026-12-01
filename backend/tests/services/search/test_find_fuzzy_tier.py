@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from a2kay.services.search import fuzzy, rerank
+from a2kay.services.search.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from tests._helpers import decider, run, walk_pages
 from tests._vault import init_and_build
 

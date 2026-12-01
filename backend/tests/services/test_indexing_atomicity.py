@@ -18,9 +18,9 @@ import pytest
 
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.sensitivity import FULL
-from a2kay.services import graph_indexer
-from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph import indexer as graph_indexer
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import GraphStore
 from tests.services.test_derivation_equivalence import _snapshot
 
 if TYPE_CHECKING:

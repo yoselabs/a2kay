@@ -6,21 +6,31 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import cursor as cursors
 from a2kay.core.typed_errors import CursorMismatchError, InvalidArgumentError
-from a2kay.services import discovery
+from a2kay.services.discovery import sections as discovery
 from a2kay.wire.models import AsksSection, DiscoveryCall, IntroResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from a2kay.core.layout import VaultLayout
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.wire.models import ModelBudgetSummary
 
 
 class DiscoveryViews:
     """Owner-requested operational views; no view expands the overview implicitly."""
 
-    def __init__(self, layout: VaultLayout, ontology: OntologyStore, graph: GraphReads) -> None:
+    def __init__(
+        self,
+        layout: VaultLayout,
+        ontology: OntologyStore,
+        graph: GraphReads,
+        model_budget: Callable[[], ModelBudgetSummary | None] = lambda: None,
+    ) -> None:
         self.layout, self.ontology, self.graph = layout, ontology, graph
+        self.model_budget = model_budget
 
     def page(self, view: str, *, cursor: str | None, visibility: Visibility, revision: str) -> IntroResult:
         result = self._content(view, visibility)
@@ -82,7 +92,9 @@ class DiscoveryViews:
                     ),
                 )
             case "stats":
-                return IntroResult(stats=discovery.stats_section(self.layout, self.graph, visibility=visibility))
+                return IntroResult(
+                    stats=discovery.stats_section(self.layout, self.graph, visibility=visibility, model_budget=self.model_budget)
+                )
             case "user":
                 return IntroResult(
                     user=discovery.user_section(self.layout, self.ontology.schemas, self.graph, detail=True, visibility=visibility)

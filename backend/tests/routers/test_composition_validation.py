@@ -11,7 +11,7 @@ from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import A2KayError, ChildTypeNotPermittedError
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.validation import ValidationService, check_pattern_shape, check_shape_mismatch, schema_findings
 from tests.conftest import build_vault
 
