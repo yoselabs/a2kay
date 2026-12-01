@@ -23,13 +23,13 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from a2kay.services.graph_store import MENTION
+from a2kay.services.graph.store import MENTION
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import Edge, GraphReads, Node
+    from a2kay.services.graph.store import Edge, GraphReads, Node
 
 _WORD = re.compile(r"[^\W_][\w\-]*", re.UNICODE)
 _POSSESSIVE = re.compile("(?:'|\u2019)s\\b", re.IGNORECASE)

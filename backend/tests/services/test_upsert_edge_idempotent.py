@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import EntityType, IdSpec
-from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import Edge, GraphStore, Node
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
     from pathlib import Path

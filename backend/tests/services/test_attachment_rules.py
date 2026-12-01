@@ -16,7 +16,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import A2KayError
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.entity_store_memory import MemoryEntityStore
+from a2kay.services.entity.memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import AttachmentEntry
     from a2kay.core.uri import EntityURI
-    from a2kay.services.entity_store import EntityStore
+    from a2kay.services.entity.store import EntityStore
 
 PDF = b"%PDF-1.7\n\x00\x01binary"
 REF = entity_ref("project", "136")

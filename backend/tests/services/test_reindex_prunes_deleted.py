@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import EntityURI
 from a2kay.services import indexes
-from a2kay.services.graph_store import Node
+from a2kay.services.graph.store import Node
 from tests._helpers import run
 from tests._vault import init_and_build
 

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 #: The edges a claim rests on: the records it was derived from, the claims that are its evidence, the assessments it depends on.
 CITES = ("derived_from", "evidence", "depends_on")

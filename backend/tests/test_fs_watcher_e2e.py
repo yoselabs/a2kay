@@ -17,9 +17,9 @@ import contextlib
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from a2kay.services import watcher
-from a2kay.services.history import commit_external_edits
-from a2kay.services.watcher import make_fs_watcher_service
+from a2kay.services.history import watcher
+from a2kay.services.history.commits import commit_external_edits
+from a2kay.services.history.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

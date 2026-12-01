@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
-from a2kay.services import discovery
+from a2kay.services.discovery import sections as discovery
 from tests._helpers import run
 
 if TYPE_CHECKING:

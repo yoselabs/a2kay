@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING, Any
 
 from git_porcelain.testing import git as _git
 
-from a2kay.services.history import recover_at_boot, sweep_workspace
-from a2kay.services.history_sweep import make_workspace_sweep_service
-from a2kay.services.watcher import make_fs_watcher_service
+from a2kay.services.history.commits import recover_at_boot, sweep_workspace
+from a2kay.services.history.sweep import make_workspace_sweep_service
+from a2kay.services.history.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

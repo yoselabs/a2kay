@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from a2kay.services.graph_store import GraphStore, Node
+from a2kay.services.graph.store import GraphStore, Node
 
 
 def _keys(store: GraphStore, uri: str) -> list[str]:

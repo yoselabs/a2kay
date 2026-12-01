@@ -1,6 +1,6 @@
 """Where an entity's bytes go — a type's :class:`VaultPlacement`, against a real vault.
 
-Internal to :class:`~a2kay.services.entity_store.EntityStore`; not part of its interface.
+Internal to :class:`~a2kay.services.entity.store.EntityStore`; not part of its interface.
 Nothing above the store calls this, and nothing above the store holds a ``Path``.
 
 Three jobs that all reduce to the same one — turning `(type, id)` plus a caller's
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 # A UTC date id/slug (journal-kind D-B): matched to derive {yyyy}/{mm} pattern args

@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.typed_errors import NotFoundError, ValidationFailedError
-from a2kay.services.audit_middleware import AuditEmitter, audited
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit.middleware import AuditEmitter, audited
+from a2kay.services.audit.store import AuditStore
 
 if TYPE_CHECKING:
     from pathlib import Path

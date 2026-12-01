@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.sensitivity import FULL
-from a2kay.services.graph_store import SCHEMA_VERSION, Edge, GraphStore, Node
+from a2kay.services.graph.store import SCHEMA_VERSION, Edge, GraphStore, Node
 
 if TYPE_CHECKING:
     from pathlib import Path

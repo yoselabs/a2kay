@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.sensitivity import FULL
-from a2kay.services.graph_leg import rank
+from a2kay.services.graph.leg import rank
 from tests._helpers import run
 from tests._vault import init_and_build
 

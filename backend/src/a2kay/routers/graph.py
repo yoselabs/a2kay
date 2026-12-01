@@ -1,4 +1,4 @@
-"""GraphRouter — the MCP verbs over :class:`~a2kay.services.retrieval.Retrieval`.
+"""GraphRouter — the MCP verbs over :class:`~a2kay.services.search.retrieval.Retrieval`.
 
 All verbs read the derived index; none mutate the vault, and none open a file. The router
 knows the wire — which arguments an agent may send and what shape comes back — while the
@@ -34,19 +34,19 @@ from a2kay.core.uri import parse as parse_uri
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, find_batch
-from a2kay.services.audit_middleware import audited
+from a2kay.services.audit.middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import EntityNames, content_findings, short_ref
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.gaps import gap_findings
-from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
-from a2kay.services.graph_store import CONTAINED_IN
+from a2kay.services.graph.indexer import ids_written_twice, type_mismatches
+from a2kay.services.graph.store import CONTAINED_IN
+from a2kay.services.jobs.budgets import budget_findings
 from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
-from a2kay.services.llm.budget import budget_findings
-from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.services.search import embed, stages
+from a2kay.services.search.retrieval import Retrieval
 from a2kay.wire.models import (
     ActivityResult,
     BrokenRefRow,
@@ -71,8 +71,8 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Entity
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import Edge, GraphReads, GraphStore
-    from a2kay.services.llm.budget import BudgetStatus
+    from a2kay.services.graph.store import Edge, GraphReads, GraphStore
+    from a2kay.services.jobs.budgets import BudgetStatus
     from a2kay.services.validation import ValidationService
 
 _SUGGEST_LIMIT = 3

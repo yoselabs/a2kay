@@ -26,7 +26,7 @@ import git_porcelain.lfs as git_lfs
 
 from a2kay.core.typed_errors import GitError, InvalidArgumentError, NotAVaultError
 from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, parse_format, read_format
-from a2kay.services.history import SERVER_COMMIT_CONFIG
+from a2kay.services.history.commits import SERVER_COMMIT_CONFIG
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

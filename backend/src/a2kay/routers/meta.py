@@ -10,18 +10,19 @@ from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
-from a2kay.services import discovery
-from a2kay.services.audit_middleware import audited
-from a2kay.services.discovery_catalog import DiscoveryCatalog
-from a2kay.services.discovery_views import DiscoveryViews
-from a2kay.services.history_sync import MergeLock
+from a2kay.services.audit.middleware import audited
+from a2kay.services.discovery import sections as discovery
+from a2kay.services.discovery.catalog import DiscoveryCatalog
+from a2kay.services.discovery.views import DiscoveryViews
+from a2kay.services.history.sync import MergeLock
+from a2kay.services.jobs.budgets import budget_summary
 from a2kay.transport.version import build_identity
 from a2kay.wire.models import DiscoveryCall, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
-    from a2kay.services.feedback_store import FeedbackStore
-    from a2kay.services.graph_store import GraphReads, GraphStore
+    from a2kay.services.audit.feedback_store import FeedbackStore
+    from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
@@ -100,7 +101,7 @@ class MetaRouter(verb.Router):
                 )
                 result.build = build_identity()
             return result
-        return DiscoveryViews(self._layout, self._ontology, self._graph).page(
+        return DiscoveryViews(self._layout, self._ontology, self._graph, model_budget=lambda: budget_summary(self._layout)).page(
             view, cursor=cursor, visibility=visibility, revision=catalog.revision
         )
 

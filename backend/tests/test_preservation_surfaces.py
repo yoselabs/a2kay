@@ -28,9 +28,9 @@ from a2kay.jobsdk.ctx import (
     LoopbackCtx,
     LoopbackGraphFacade,
 )
-from a2kay.services.audit_middleware import _result_label
+from a2kay.services.audit.middleware import _result_label
+from a2kay.services.history.watcher import make_fs_watcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
-from a2kay.services.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

@@ -29,7 +29,7 @@ from a2kay.core.call_context import VERB_MARKER_ATTR
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.services.audit_middleware import AuditEmitter
+    from a2kay.services.audit.middleware import AuditEmitter
 
 #: A surface a verb can mount on. A Literal so a type checker flags a typo at the call site;
 #: `_expose` refuses an unknown name at runtime for callers the checker does not see.

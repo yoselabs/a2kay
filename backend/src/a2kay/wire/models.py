@@ -3,7 +3,7 @@
 Typed returns give MCP clients richer tool-output schemas than raw dicts. These models
 live BELOW the verb layer, not beside it, because more than the routers have to name
 the shape a verb returns: the job runtime declares them to rehydrate a subprocess
-result, and `services/discovery.py` and `services/sync.py` build them directly. While
+result, and `services/discovery/sections.py` and `services/sync.py` build them directly. While
 they lived in `routers/`, a service could only name a verb's return type by importing
 the verb — six upward imports for models that depend on nothing but pydantic.
 

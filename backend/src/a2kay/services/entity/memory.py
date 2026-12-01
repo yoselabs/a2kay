@@ -42,7 +42,7 @@ from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgum
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.content_checks import EntityNames, plain_quotes
-from a2kay.services.entity_store import (
+from a2kay.services.entity.store import (
     AttachmentBytes,
     AttachmentRef,
     CreateOutcome,
@@ -102,7 +102,7 @@ class _Held:
 
 
 class MemoryEntityStore:
-    """:class:`~a2kay.services.entity_store.EntityStore` over a dict."""
+    """:class:`~a2kay.services.entity.store.EntityStore` over a dict."""
 
     def __init__(
         self,

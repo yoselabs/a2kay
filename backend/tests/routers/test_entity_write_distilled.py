@@ -14,8 +14,8 @@ import pytest
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import NotFoundError
-from a2kay.services.audit_middleware import AuditEmitter
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit.middleware import AuditEmitter
+from a2kay.services.audit.store import AuditStore
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
     from a2kay.routers.entity import EntityRouter
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
 
 
 class _SearchSpy:

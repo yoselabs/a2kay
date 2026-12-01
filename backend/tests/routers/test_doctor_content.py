@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph.indexer import index_vault
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault

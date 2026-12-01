@@ -28,14 +28,13 @@ from a2kay.core.schema import PROVENANCE_FIELDS, EntityType, children_of
 from a2kay.core.sensitivity import FULL, level_of, rank
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.services.asks import open_asks
-from a2kay.services.discovery_catalog import DiscoveryCatalog
+from a2kay.services.discovery.catalog import DiscoveryCatalog
+from a2kay.services.discovery.skills import active_skills
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
-from a2kay.services.graph_inline_index import inline_fields
-from a2kay.services.llm.budget import budget_summary
+from a2kay.services.graph.inline_index import inline_fields
 from a2kay.services.ontology_store import require_type
 from a2kay.services.query_filter import QueryShape
-from a2kay.services.skills import active_skills
 from a2kay.wire.models import (
     AskLine,
     AsksSection,
@@ -67,15 +66,16 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
     from a2kay.core.constitution import Constitution
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import FieldSpec
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.wire.models import ModelBudgetSummary
 
 _L0_PROSE_CHARS = 600
 
@@ -674,7 +674,13 @@ def asks_section(
     return AsksSection(asks=lines, shown=len(lines), total=len(asks))
 
 
-def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibility) -> StatsSection:
+def stats_section(
+    layout: VaultLayout,
+    graph: GraphReads,
+    *,
+    visibility: Visibility,
+    model_budget: Callable[[], ModelBudgetSummary | None] = lambda: None,
+) -> StatsSection:
     """The graph's size, its broken links, and how much markdown is no entity.
 
     No per-kind counts: the menu's ``count`` is the one enumeration. One pass over the
@@ -682,6 +688,7 @@ def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibil
     admits are ``nodes_total``, the rest are counted by level in ``sensitive``, so the two
     add up to the vault's entities. The caller learns that there is more, never what
     (entity-sensitivity). ``broken_refs`` counts only links written by entities it admits.
+    ``model_budget`` reads the per-job model budget; the caller supplies it, since the jobs own that read.
     """
     shown = 0
     inline = 0
@@ -703,7 +710,7 @@ def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibil
         broken_refs=len(graph.broken_refs_seen(visibility=visibility)),
         unindexed_files=unindexed_files(layout, graph),
         sensitive=withheld or None,
-        model_budget=budget_summary(layout),
+        model_budget=model_budget(),
     )
 
 

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from a2kay.core.layout import VaultLayout
-    from a2kay.services.audit_store import AuditEntry, AuditStore
+    from a2kay.services.audit.store import AuditEntry, AuditStore
 
 # Auto-correlation window (feedback-loop D3): the last ~2 min or ~20 rows, whichever is
 # smaller, gives the complaint a bounded trail without dragging in unrelated history.

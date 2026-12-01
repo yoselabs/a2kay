@@ -8,7 +8,7 @@ a unit that reads other units' derived state produces a different answer dependi
 on the order the vault was walked in.
 
 The issue proposed a fourth import-linter contract. A contract cannot express this:
-``graph_indexer`` legitimately imports ``graph_store`` for ``Edge`` and ``Node``, and
+``graph.indexer`` legitimately imports ``graph.store`` for ``Edge`` and ``Node``, and
 what must not happen is a CALL, not an import. So the guard is a store that refuses
 to be read — which is strictly stronger, because it also catches a read reached
 through a helper in another module.
@@ -22,12 +22,12 @@ import pytest
 
 from a2kay.core.link import parse_link_fields
 from a2kay.core.schema import IdSpec
-from a2kay.services.graph_indexer import _index_edges_for
-from a2kay.services.graph_inline_index import inline_items
+from a2kay.services.graph.indexer import _index_edges_for
+from a2kay.services.graph.inline_index import inline_items
 from tests._helpers import statements_field
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import Edge
+    from a2kay.services.graph.store import Edge
 
 # Everything on GraphStore that answers a question about the graph. Extraction may
 # WRITE (upsert_edge, set_prop) and must not read.

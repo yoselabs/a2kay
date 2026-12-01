@@ -1,6 +1,6 @@
 """GraphStore's DDL and its one migration rule: another schema version is a rebuild.
 
-Split out of ``graph_store.py`` (AK014 500-SLOC). ``GraphStore`` owns the read/write API
+Split out of ``graph/store.py`` (AK014 500-SLOC). ``GraphStore`` owns the read/write API
 against the tables; this module owns what they look like.
 
 There is no migration ladder (sqlite-graph-and-logs D4). The graph is derived, so a file
@@ -27,8 +27,8 @@ SCHEMA_VERSION = 28
 # The ``node`` columns that MIRROR a frontmatter key — declared once, because three
 # things need the same answer and used to spell it out separately: this DDL, what
 # ``graph.query(where=…)`` may filter on structurally
-# (``graph_store._QUERY_WHERE_FIELDS``), and what the indexer must NOT re-project as a
-# generic property (``graph_indexer._PROP_SKIP_FIELDS``) — a key already held as a
+# (``graph.store._QUERY_WHERE_FIELDS``), and what the indexer must NOT re-project as a
+# generic property (``graph.indexer._PROP_SKIP_FIELDS``) — a key already held as a
 # column would otherwise be queryable by two different paths with two different
 # spellings of the same value.
 #

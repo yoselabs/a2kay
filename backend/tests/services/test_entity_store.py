@@ -22,8 +22,8 @@ from a2kay.core.link import Link
 from a2kay.core.typed_errors import ServerOwnedKeyError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.entity_store import CreateOutcome, MoveOutcome
-from a2kay.services.entity_store_memory import MemoryEntityStore
+from a2kay.services.entity.memory import MemoryEntityStore
+from a2kay.services.entity.store import CreateOutcome, MoveOutcome
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -31,7 +31,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.services.entity_store import EntityStore
+    from a2kay.services.entity.store import EntityStore
 
 
 def test_recovery_reads_only_the_requested_kind(store: EntityStore) -> None:

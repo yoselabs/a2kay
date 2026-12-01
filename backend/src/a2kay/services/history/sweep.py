@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from atomic_io import atomic_write_text
 
-from a2kay.services.history import History, SweepReport, sweep_workspace
+from a2kay.services.history.commits import History, SweepReport, sweep_workspace
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine

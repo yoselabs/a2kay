@@ -30,7 +30,7 @@ from a2kay.serve import (
     build_serve_server,
     resolve_instructions,
 )
-from a2kay.services.discovery import connect_pitch
+from a2kay.services.discovery.sections import connect_pitch
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.response_once import ResponseOnceMiddleware
 from tests._vault import init_and_build

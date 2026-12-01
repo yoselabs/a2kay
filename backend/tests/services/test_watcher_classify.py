@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
-from a2kay.services.watcher import classify_change
+from a2kay.services.history.watcher import classify_change
 
 if TYPE_CHECKING:
     from pathlib import Path

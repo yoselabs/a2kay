@@ -20,8 +20,8 @@ import pytest
 
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import one_row

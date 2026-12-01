@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.vault_clone import GITHUB_KNOWN_HOSTS, VaultSource, install_deploy_key, is_empty
+from a2kay.services.history.vault_clone import GITHUB_KNOWN_HOSTS, VaultSource, install_deploy_key, is_empty
 
 if TYPE_CHECKING:
     from pathlib import Path

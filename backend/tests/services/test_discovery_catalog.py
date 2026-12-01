@@ -11,8 +11,8 @@ from ruamel.yaml import YAML
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.sensitivity import FULL, NORMAL
 from a2kay.core.typed_errors import CursorMismatchError, InvalidArgumentError
-from a2kay.services import discovery_catalog
-from a2kay.services.discovery_catalog import DiscoveryCatalog
+from a2kay.services.discovery import catalog as discovery_catalog
+from a2kay.services.discovery.catalog import DiscoveryCatalog
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

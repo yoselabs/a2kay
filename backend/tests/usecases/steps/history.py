@@ -25,10 +25,10 @@ from watchfiles import Change
 
 from a2kay.app import init_vault
 from a2kay.routers import admin
-from a2kay.services import history_sync
-from a2kay.services.history import commit_external_edits
-from a2kay.services.history_sync import head_commit_time, history_sync_for, make_history_sync_service, read_status
-from a2kay.services.watcher import _apply_entity_burst
+from a2kay.services.history import sync as history_sync
+from a2kay.services.history.commits import commit_external_edits
+from a2kay.services.history.sync import head_commit_time, history_sync_for, make_history_sync_service, read_status
+from a2kay.services.history.watcher import _apply_entity_burst
 from tests.usecases.steps.jobs import duration, wait_until
 
 if TYPE_CHECKING:

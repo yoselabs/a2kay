@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING
 from a2kay.core.layout import VaultLayout
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
-from a2kay.services.audit_middleware import AuditEmitter
-from a2kay.services.audit_store import AuditStore
-from a2kay.services.feedback_store import FeedbackStore
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.audit.feedback_store import FeedbackStore
+from a2kay.services.audit.middleware import AuditEmitter
+from a2kay.services.audit.store import AuditStore
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:

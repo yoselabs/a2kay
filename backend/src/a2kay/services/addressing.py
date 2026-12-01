@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection
 
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 #: Most candidates an ``ambiguous_ref`` lists.
 CANDIDATES_SHOWN = 10

@@ -6,8 +6,8 @@ present and always this shape, zeroed (0%, never 100%) until the first count.
 
 from __future__ import annotations
 
-from a2kay.services import search_warm
 from a2kay.services.search import embed
+from a2kay.services.search import warm as search_warm
 from a2kay.transport.healthz import healthz_body
 from a2kay.transport.readiness import Readiness
 

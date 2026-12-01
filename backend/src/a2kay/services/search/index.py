@@ -55,7 +55,7 @@ from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import VaultReader, entity_of, iter_indexable
-from a2kay.services.graph_inline_index import InlineItem, inline_items
+from a2kay.services.graph.inline_index import InlineItem, inline_items
 from a2kay.services.projection import readable
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
@@ -1217,7 +1217,7 @@ def _frontmatter_chunk_rows(
     """Round 5 frontmatter chunks for one already-resolved entity.
 
     Inline-item chunks reuse the graph indexer's own parser (``inline_items`` from
-    ``graph_inline_index`` — the single parse rule, not duplicated here), so a
+    ``graph.inline_index`` — the single parse rule, not duplicated here), so a
     search hit never joins to an item node the graph indexer itself would not make.
     Each chunk is the item's key value, typed with its inline kind, and its ``quote`` when it
     holds one (an excerpt is found by its words, its key being only the record). The identity

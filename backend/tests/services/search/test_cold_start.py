@@ -22,11 +22,11 @@ from a2kay.app import build_components
 from a2kay.core.sensitivity import FULL
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
-from a2kay.services import search_warm
-from a2kay.services.find_gate import FindGate
 from a2kay.services.search import embed, rerank
+from a2kay.services.search import warm as search_warm
+from a2kay.services.search.find_gate import FindGate
 from a2kay.services.search.index import SearchStore
-from a2kay.services.search_warm import make_search_warm_service
+from a2kay.services.search.warm import make_search_warm_service
 from tests._helpers import run
 from tests._vault import init_and_build, init_plugin_vault, install_fixture_kinds
 

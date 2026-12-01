@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.daemon import DaemonState
-from a2kay.services.history_sync import alert_text
+from a2kay.services.history.sync import alert_text
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -14,7 +14,7 @@ from rapidfuzz import fuzz, process
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from a2kay.services.graph_store import Node
+    from a2kay.services.graph.store import Node
 
 #: Most suggestions offered.
 LIMIT = 3

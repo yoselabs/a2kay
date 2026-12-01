@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.routers.entity import EntityRouter
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph.store import GraphStore
     from a2kay.wire.models import FindPage
 
 

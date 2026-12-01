@@ -6,7 +6,7 @@ import asyncio
 import threading
 from typing import TYPE_CHECKING, Any
 
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.verb_derivation import derive_descriptors

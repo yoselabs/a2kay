@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Entity
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 
 def action_origin(entity: Entity) -> tuple[str, str] | None:

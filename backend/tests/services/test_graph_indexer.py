@@ -7,8 +7,8 @@ import pytest
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import parse
-from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.indexer import ids_written_twice, index_vault, type_mismatches
+from a2kay.services.graph.store import GraphStore
 from tests._helpers import assessment_uri, statements_field
 from tests.conftest import build_vault
 
@@ -910,7 +910,7 @@ def _excerpt_owner(tmp_path: Path) -> tuple[str, EntityType]:
 
 
 def test_excerpts_of_one_record_told_apart_by_at_are_distinct_nodes(tmp_path: Path) -> None:
-    from a2kay.services.graph_inline_index import inline_items  # noqa: PLC0415
+    from a2kay.services.graph.inline_index import inline_items  # noqa: PLC0415
 
     record = "[[conversation/2026-01-05_10-00-00Z]]"
     owner, schema = _excerpt_owner(tmp_path)

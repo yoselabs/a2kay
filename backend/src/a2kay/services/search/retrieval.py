@@ -1,6 +1,6 @@
 """``Retrieval`` — the metadata read path, which never opens a file.
 
-The other half of the split :class:`~a2kay.services.entity_store.EntityStore` makes. The
+The other half of the split :class:`~a2kay.services.entity.store.EntityStore` makes. The
 store opens documents; this answers every question the derived indexes already hold, and
 opening a file to answer one of them is the defect it exists to remove.
 
@@ -49,11 +49,10 @@ from a2kay.core.uri import parse_anchor, resolution_key
 from a2kay.services import addressing
 from a2kay.services.addressing import ref_of
 from a2kay.services.asks import ASK_KIND
-from a2kay.services.find_gate import FindGate
-from a2kay.services.graph_leg import GraphLeg
-from a2kay.services.graph_leg import rank as graph_leg_rank
-from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
-from a2kay.services.link_resolution import mask_withheld_links
+from a2kay.services.graph.leg import GraphLeg
+from a2kay.services.graph.leg import rank as graph_leg_rank
+from a2kay.services.graph.store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
+from a2kay.services.links.resolution import mask_withheld_links
 from a2kay.services.query_filter import (
     FILTER_COLUMNS,
     QueryShape,
@@ -64,6 +63,7 @@ from a2kay.services.query_filter import (
     echo_where,
     filtered_fields,
 )
+from a2kay.services.search.find_gate import FindGate
 from a2kay.services.suggest import closest
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, NameGuess, Neighbour, Passage, SearchHit
 
@@ -73,7 +73,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.write_guard import WriteGuard
-    from a2kay.services.graph_store import GraphReads, Node, Predicate, Sort
+    from a2kay.services.graph.store import GraphReads, Node, Predicate, Sort
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
     from a2kay.services.search.query import Hit, Results, Tiers
@@ -131,7 +131,7 @@ class Retrieval:
     """The reads that add something to the graph: paging, suggestions, search.
 
     Not every read. A caller that needs a node, an edge list or a containment walk asks
-    the store through :class:`~a2kay.services.graph_store.GraphReads` directly; routing
+    the store through :class:`~a2kay.services.graph.store.GraphReads` directly; routing
     those through here would make this a pass-through with a method per query
     (architecture review candidate 4). What lives here earns its place: keyset cursors
     over a listing, fuzzy suggestions on a broken reference, and the cold search index.

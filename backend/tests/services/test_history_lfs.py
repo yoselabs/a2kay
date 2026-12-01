@@ -14,8 +14,8 @@ import pytest
 from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import LfsMissingError
-from a2kay.services.history import sweep_workspace
-from a2kay.services.history_sync import MergeLock, history_sync_for
+from a2kay.services.history.commits import sweep_workspace
+from a2kay.services.history.sync import MergeLock, history_sync_for
 from a2kay.wire.models import Attach
 from tests._helpers import latest, run
 from tests._vault import init_and_build
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-    from a2kay.services.history_sync import HistorySync
+    from a2kay.services.history.sync import HistorySync
 
 pytestmark = pytest.mark.skipif(not git.lfs_available(ambient=os.environ), reason="git-lfs is not installed")
 

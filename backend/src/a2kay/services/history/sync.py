@@ -47,9 +47,17 @@ from a2kay.core.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.write_scope import WriteScope
-from a2kay.services.git_write_lock import git_write_lock
-from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SERVER_COMMIT_CONFIG, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
-from a2kay.services.migration_notice import peek as peek_notice
+from a2kay.services.history.commits import (
+    COMMITTER,
+    EXTERNAL_EDIT,
+    SERVER_COMMIT_CONFIG,
+    SWEEP_CAP_BYTES,
+    NullHistory,
+    edited_by_hand,
+    refused,
+)
+from a2kay.services.history.migration_notice import peek as peek_notice
+from a2kay.services.history.write_lock import git_write_lock
 from a2kay.wire.models import HistoryReport, HistorySyncResult, PendingPaths
 
 if TYPE_CHECKING:
@@ -57,7 +65,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
-    from a2kay.services.history import History, HistoryHealth
+    from a2kay.services.history.commits import History, HistoryHealth
 
 log = logging.getLogger(__name__)
 

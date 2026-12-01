@@ -33,7 +33,7 @@ import git_porcelain as git
 from a2kay.core import vault_paths
 from a2kay.core.layout import gitattributes_current
 from a2kay.core.secret_names import SECRET_NAME_PATTERNS, secret_pattern
-from a2kay.services.git_write_lock import git_write_lock
+from a2kay.services.history.write_lock import git_write_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

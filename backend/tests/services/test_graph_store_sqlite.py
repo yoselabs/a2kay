@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from a2kay.core.sensitivity import FULL
-from a2kay.services.graph_store import Edge, GraphStore, Node, Predicate, Prop, Sort
+from a2kay.services.graph.store import Edge, GraphStore, Node, Predicate, Prop, Sort
 
 
 def _at(day: int) -> datetime:

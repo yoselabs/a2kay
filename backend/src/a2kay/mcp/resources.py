@@ -24,8 +24,8 @@ from fastmcp.resources import ResourceContent
 from a2kay.core import sections
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.audit_middleware import audited
-from a2kay.services.entity_view import entity_view
+from a2kay.services.audit.middleware import audited
+from a2kay.services.entity.view import entity_view
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -34,9 +34,9 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.audit_middleware import AuditEmitter
-    from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.audit.middleware import AuditEmitter
+    from a2kay.services.entity.store import EntityStore
+    from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.wire.models import EntityRead, IntroResult
 

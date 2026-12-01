@@ -24,7 +24,7 @@ which rewrites only the keys a write names.
 
 **Two adapters, one interface.** :class:`~a2kay.services.files.store.VaultEntityStore`
 over the filesystem — the file storage, which alone knows how an entity looks on disk
-(ADR 0036) — and :class:`~a2kay.services.entity_store_memory.MemoryEntityStore` for
+(ADR 0036) — and :class:`~a2kay.services.entity.memory.MemoryEntityStore` for
 tests, which is what lets a test about cardinality stop writing markdown.
 """
 

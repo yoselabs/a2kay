@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from a2kay.services import duplicates
-from a2kay.services.graph_store import GraphStore, Node
+from a2kay.services.graph.store import GraphStore, Node
 
 
 def _node(id_: str, *, title: str = "Plan", fp: str | None = None, path: bool = True) -> Node:

@@ -15,8 +15,8 @@ from git_porcelain.testing import git as _git
 
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
-from a2kay.services.history import commit_external_edits
-from a2kay.services.watcher import stamp_hand_edits
+from a2kay.services.history.commits import commit_external_edits
+from a2kay.services.history.watcher import stamp_hand_edits
 from tests._helpers import run
 from tests._vault import init_and_build
 

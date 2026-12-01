@@ -18,9 +18,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, IdSpec
-from a2kay.services.graph_indexer import _PROP_SKIP_FIELDS, index_vault
-from a2kay.services.graph_store import _QUERY_WHERE_FIELDS, GraphStore
-from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
+from a2kay.services.graph.indexer import _PROP_SKIP_FIELDS, index_vault
+from a2kay.services.graph.store import _QUERY_WHERE_FIELDS, GraphStore
+from a2kay.services.graph.store_schema import NODE_FIELD_COLUMNS
 from tests._helpers import statements_field
 
 if TYPE_CHECKING:

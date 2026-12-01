@@ -14,7 +14,7 @@ import pytest
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph.indexer import index_vault
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run

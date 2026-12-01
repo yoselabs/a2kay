@@ -22,8 +22,8 @@ from a2kay.core import frontmatter_io
 from a2kay.core.sensitivity import FULL
 from a2kay.core.write_guard import WriteGuard
 from a2kay.services import indexes
-from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.indexes import IndexSet
 from a2kay.services.search.index import SearchStore
 from tests._helpers import run

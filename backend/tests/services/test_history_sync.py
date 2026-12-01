@@ -17,8 +17,8 @@ from git_porcelain.testing import git as _git
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.vault_format import VAULT_FORMAT
 from a2kay.services import reconciler
-from a2kay.services.history import recover_at_boot
-from a2kay.services.history_sync import (
+from a2kay.services.history.commits import recover_at_boot
+from a2kay.services.history.sync import (
     HistorySync,
     MergeLock,
     alert_text,
@@ -487,7 +487,7 @@ def test_a_failed_sync_leaves_a_log_line_naming_the_reason_and_the_retry(tmp_pat
     _git(vault, "remote", "set-url", "origin", "https://127.0.0.1:9/nowhere.git")
     engine = _engine(vault, tmp_path, _Clock())
 
-    with caplog.at_level("WARNING", logger="a2kay.services.history_sync"):
+    with caplog.at_level("WARNING", logger="a2kay.services.history.sync"):
         engine.push_now()
 
     text = " ".join(r.getMessage() for r in caplog.records)

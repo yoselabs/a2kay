@@ -19,15 +19,15 @@ from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.link import Link, iter_links
 from a2kay.core.uri import inline_uri
-from a2kay.services.graph_edge_rules import emit_ref
-from a2kay.services.graph_store import Edge
+from a2kay.services.graph.edge_rules import emit_ref
+from a2kay.services.graph.store import Edge
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import datetime
 
     from a2kay.core.schema import EntityType, FieldSpec
-    from a2kay.services.graph_store import GraphWrites
+    from a2kay.services.graph.store import GraphWrites
 
 
 @dataclass(frozen=True)

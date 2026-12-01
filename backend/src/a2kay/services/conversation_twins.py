@@ -21,15 +21,15 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from a2kay.core.schema import is_unknown_thread
 from a2kay.core.typed_errors import ConflictError, InvalidArgumentError
-from a2kay.services.graph_store import Predicate
-from a2kay.services.graph_store_schema import ATTACHMENT_SHA
+from a2kay.services.graph.store import Predicate
+from a2kay.services.graph.store_schema import ATTACHMENT_SHA
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from a2kay.core.entity import Entity
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph.store import GraphReads
 
 Span = tuple[datetime, datetime]
 
