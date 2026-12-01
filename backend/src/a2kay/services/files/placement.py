@@ -30,11 +30,11 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core.file_pattern import PatternError
 from a2kay.core.ids import dated_folder
+from a2kay.core.schema import require_type
 from a2kay.core.slug import word_slugify
 from a2kay.core.typed_errors import InternalError, InvalidArgumentError, NotFoundError
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
-from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

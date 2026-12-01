@@ -24,6 +24,7 @@ from a2kay.core.file_pattern import PatternError
 from a2kay.core.ids import dated_id, id_problem
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
+from a2kay.core.schema import require_type
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import (
@@ -62,7 +63,6 @@ from a2kay.services.files.render import render_aspects, render_identity, render_
 from a2kay.services.files.walk import VaultReader, indexable_rels
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
-from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import ValidationResult, ValidationService
 
 if TYPE_CHECKING:

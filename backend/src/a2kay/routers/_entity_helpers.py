@@ -26,12 +26,11 @@ from llm_wobble import is_double_escaped
 from a2kay.core import version as version_
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import server_owned_frontmatter
-from a2kay.core.schema import children_of, effective_fields
+from a2kay.core.schema import children_of, effective_fields, require_type
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
 from a2kay.services.entity.view import current_view
 from a2kay.services.links.resolution import read_view
-from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from collections.abc import Generator

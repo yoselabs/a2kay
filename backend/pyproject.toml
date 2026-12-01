@@ -755,6 +755,29 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+# The kernel's own order (a2kay-uxtg, phase 2). The entity store looks like one 12-package knot when its
+# packages are the unit (`files` holds the format modules that `validation` reads and the store that
+# `validation` is called from), but module by module it is a DAG once two pairs are cut: `NameIndex` moved
+# to `excerpts` (it was `content_checks`'s, read back by `excerpts`) and `require_type` moved to
+# `core.schema` (it was `ontology_store`'s, read back by `query_filter`). These are the strata of that DAG,
+# top first; a module imports its own stratum (`:`) and below, never above. Each stratum is the longest
+# import chain under it, so a new import that climbs breaks this contract: fix the import, or re-stratum
+# the module on purpose.
+name = "the kernel's modules import downward only"
+type = "layers"
+layers = [
+    "a2kay.services.entity.memory : a2kay.services.entity.view : a2kay.services.files.store : a2kay.services.files.verify : a2kay.services.links.names",
+    "a2kay.services.entity.store : a2kay.services.files.reid : a2kay.services.links.resolution",
+    "a2kay.services.files.placement : a2kay.services.validation",
+    "a2kay.services.indexes : a2kay.services.ontology_store",
+    "a2kay.services.graph.indexer : a2kay.services.query_filter",
+    "a2kay.services.addressing : a2kay.services.graph.inline_index",
+    "a2kay.services.action_source : a2kay.services.asks : a2kay.services.content_checks : a2kay.services.effective_trust : a2kay.services.files.body_file : a2kay.services.files.walk : a2kay.services.graph.edge_rules : a2kay.services.graph.leg : a2kay.services.suggest",
+    "a2kay.services.excerpts : a2kay.services.files.attachments : a2kay.services.files.parse : a2kay.services.graph.store : a2kay.services.llm.budget",
+    "a2kay.services.derived_store : a2kay.services.files.documents : a2kay.services.files.export : a2kay.services.files.identity : a2kay.services.files.render : a2kay.services.findings : a2kay.services.graph.store_schema : a2kay.services.llm.select : a2kay.services.projection",
+]
+
+[[tool.importlinter.contracts]]
 # The markdown file format has one owner (layer-contract, mcp-wire-v2 D12.3). A knowledge
 # engine whose consumers see entities keeps its knowledge of markdown files in one
 # package, so a storage word cannot leak back onto the wire through a module that happens

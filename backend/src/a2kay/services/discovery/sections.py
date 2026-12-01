@@ -24,7 +24,7 @@ from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.plugin_groups import PluginMetadata, plugin_groups
 from a2kay.core.read_only import read_only
 from a2kay.core.routes import cli_call, mcp_call
-from a2kay.core.schema import PROVENANCE_FIELDS, EntityType, children_of
+from a2kay.core.schema import PROVENANCE_FIELDS, EntityType, children_of, require_type
 from a2kay.core.sensitivity import FULL, level_of, rank
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.services.asks import open_asks
@@ -33,7 +33,6 @@ from a2kay.services.discovery.skills import active_skills
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph.inline_index import inline_fields
-from a2kay.services.ontology_store import require_type
 from a2kay.services.query_filter import QueryShape
 from a2kay.wire.models import (
     AskLine,

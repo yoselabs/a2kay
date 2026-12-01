@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.schema import require_type
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
-from a2kay.services.ontology_store import require_type
 from a2kay.wire.models import Attach
 from tests._helpers import run
 

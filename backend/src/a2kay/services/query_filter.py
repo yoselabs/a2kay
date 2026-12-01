@@ -32,13 +32,12 @@ from partial_time import interval
 
 from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
-from a2kay.core.schema import FieldSpec
+from a2kay.core.schema import FieldSpec, require_type
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.addressing import ref_of
 from a2kay.services.graph.store import Operator, Predicate, Sort, ValueKind
 from a2kay.services.graph.store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
-from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

@@ -23,10 +23,10 @@ from fastmcp.resources import ResourceContent
 
 from a2kay.core import sections
 from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.schema import require_type
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.audit.middleware import audited
 from a2kay.services.entity.view import entity_view
-from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

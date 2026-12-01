@@ -31,9 +31,19 @@ from yaml_merge import merge_into
 from a2kay.core.aspects import parse_aspect, with_aspects
 from a2kay.core.coerce import str_seq
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import Aspect, EntityType, FieldSpec, InlineKind, expand_inline_fields, field_type_clashes, inherit_fields
-from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
+from a2kay.core.schema import (
+    Aspect,
+    EntityType,
+    FieldSpec,
+    InlineKind,
+    expand_inline_fields,
+    field_type_clashes,
+    inherit_fields,
+    require_type,
+)
+from a2kay.core.typed_errors import OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
+from a2kay.services.query_filter import route_problem
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -42,32 +52,6 @@ if TYPE_CHECKING:
 
 # Written like frontmatter: comments kept, the same indent, a double-spaced string quoted.
 _YAML = round_trip_yaml()
-
-
-def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
-    """Return the ``EntityType`` for ``type_``, or raise a self-correcting error.
-
-    The single "type not registered" path (surface-hardening F4): when ``type_``
-    is absent from ``schemas`` it raises :class:`UnknownTypeError` carrying the
-    sorted registered-type set in ``details`` so an agent corrects from the error
-    alone, without a second exploratory round-trip. All five former bare
-    ``NotFoundError(f"type not registered: …")`` sites converge here.
-    """
-    schema = schemas.get(type_)
-    if schema is None:
-        # A plugin kind is `plugin.kind`; the bare name finds it when only one plugin has it.
-        named = sorted(name for name in schemas if name.endswith(f".{type_}"))
-        if len(named) == 1:
-            return schemas[named[0]]
-        if named:
-            msg = f"ambiguous_type: {type_} is {', '.join(named)}; use the full name"
-            raise UnknownTypeError(msg, details={"type": type_, "candidates": named, "registered": sorted(schemas)})
-        msg = f"unknown_type: {type_}"
-        raise UnknownTypeError(
-            msg,
-            details={"type": type_, "registered": sorted(schemas)},
-        )
-    return schema
 
 
 def _refuse_field_clashes(schemas: Iterable[EntityType]) -> None:
@@ -108,8 +92,6 @@ def base_fields() -> tuple[FieldSpec, ...]:
 
 def _route_findings(schemas: dict[str, EntityType]) -> list[str]:
     """A finding for each route of a kind that names a kind, field or class the ontology lacks (ADR 0068)."""
-    from a2kay.services.query_filter import route_problem  # noqa: PLC0415 — query_filter reads this module's `require_type`
-
     return [
         f"{name}:route:{route.ask!r}: {problem}"
         for name, schema in schemas.items()
