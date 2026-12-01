@@ -82,7 +82,16 @@ Feature: Split a recording that holds several calls into one conversation per ca
       | [{"title": "A"}, {"at": "00:58:32", "title": "B"}, {"at": "00:58:32", "title": "C"}] |
       | [{"title": "A"}, {"at": "01:02:10", "title": "B"}, {"at": "00:58:32", "title": "C"}] |
       | [{"title": "A"}, {"at": "00:58:32"}] |
-      | [{"title": "A"}, {"at": "00:58:32", "title": "B", "colour": "red"}] |
+
+  Scenario: A cut with a field the tool does not have is refused as an unknown argument and writes nothing
+    When the owner splits "conversation/2026-10-06_10-00-00Z" into parts:
+      """
+      [{"title": "A"}, {"at": "00:58:32", "title": "B", "colour": "red"}]
+      """
+    Then the exit code is "2"
+    And the output contains "unknown_argument"
+    And "conversation/2026-10-06_10-58-32Z" does not exist
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.split_decision" is not set
 
   Scenario: Repeating the same cuts changes nothing
     Given the owner splits "conversation/2026-10-06_10-00-00Z" into parts:

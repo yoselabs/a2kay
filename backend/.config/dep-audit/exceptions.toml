@@ -4,10 +4,3 @@ version = "5.6.3"
 ids = ["PYSEC-2026-2447"]
 reason = "unsafe pickle deserialization; 5.6.3 is the newest release and no fixed one exists, so there is nothing to upgrade to; re-check when a release lands"
 until = 2027-01-15
-
-[[exception]]
-package = "pytest"
-version = "8.4.2"
-ids = ["PYSEC-2026-1845"]
-reason = "tmpdir handling, fixed in 9.0.3; dev-only, never shipped; blocked because shelf packages (a2effect testing extra, bdd-tags) cap pytest below 9: shelf moves first"
-until = 2027-01-15
