@@ -235,10 +235,7 @@ def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
     async def _drive() -> None:
         task = asyncio.create_task(service(None))
         try:
-            for _ in range(500):
-                if c.search.is_built() and not c.search.pending(1):
-                    break
-                await asyncio.sleep(0.01)
+            await _poll(lambda: c.search.is_built() and not c.search.pending(1))
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -249,14 +246,24 @@ def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
     assert _count(c.search, "SELECT count(*) FROM search_chunks WHERE emb IS NULL") == 0
 
 
+#: How long `_drive_until` waits for its condition. It returns the moment the condition holds, so the limit costs a passing
+#: run nothing; a count of 10 ms sleeps (500, 5 s of sleeping) ended early under a loaded gate and failed `[] == [1500]`.
+_DRIVE_LIMIT = 60.0
+
+
+async def _poll(done: Callable[[], bool]) -> None:
+    """Wait for ``done`` to hold, at most ``_DRIVE_LIMIT``; the caller's assertion says what failed."""
+    for _ in range(int(_DRIVE_LIMIT / 0.01)):  # each sleep lasts at least 10 ms, so a loaded host only lengthens the wait
+        if done():
+            return
+        await asyncio.sleep(0.01)
+
+
 def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> None:
     async def _drive() -> None:
         task = asyncio.create_task(service(None))
         try:
-            for _ in range(500):
-                if done():
-                    break
-                await asyncio.sleep(0.01)
+            await _poll(done)
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -600,18 +607,12 @@ def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp
             assert await asyncio.to_thread(in_flight.wait, 30)
             with c.retrieval.finds.running():  # a find starts while batch 1 is in flight
                 release.set()  # the batch in flight finishes, and the pass comes back for the next one
-                for _ in range(500):
-                    if len(c.search.pending(100)) == waiting - 2:  # batch 1's two chunks are stored
-                        break
-                    await asyncio.sleep(0.01)
+                await _poll(lambda: len(c.search.pending(100)) == waiting - 2)  # batch 1's two chunks are stored
                 # The negative side: a window in which the next batch would have started were nothing holding it back.
                 assert not await asyncio.to_thread(second.wait, 0.5)
                 assert batches == [2]
             assert await asyncio.to_thread(second.wait, 30)  # the find is over: the pass goes on
-            for _ in range(500):
-                if not c.search.pending(1):
-                    break
-                await asyncio.sleep(0.01)
+            await _poll(lambda: not c.search.pending(1))
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -773,10 +774,9 @@ async def _ticks(n: int = 15) -> None:
 
 
 async def _until(done: Callable[[], bool]) -> None:
-    for _ in range(500):
-        if done():
-            return
-        await asyncio.sleep(0.01)
+    await _poll(done)
+    if done():
+        return
     msg = "the condition never held"
     raise AssertionError(msg)
 
@@ -1080,10 +1080,7 @@ def test_a_rebuilt_index_with_a_whole_cache_is_restored_in_a_few_steps_with_no_m
         beat = asyncio.create_task(ticker())
         task = asyncio.create_task(make_search_warm_service(c, settle=60.0, tick=0.01)(None))
         try:
-            for _ in range(2000):
-                if not c.search.pending(1):
-                    break
-                await asyncio.sleep(0.01)
+            await _poll(lambda: not c.search.pending(1))
         finally:
             for t in (task, beat):
                 t.cancel()
@@ -1135,10 +1132,7 @@ def test_a_find_that_is_running_holds_back_the_cache_restore_until_it_ends(tmp_p
             with c.retrieval.finds.running():
                 await asyncio.sleep(0.3)  # a window in which a step would have run were nothing holding it back
                 assert steps == []
-            for _ in range(2000):
-                if not c.search.pending(1):
-                    break
-                await asyncio.sleep(0.01)
+            await _poll(lambda: not c.search.pending(1))
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
