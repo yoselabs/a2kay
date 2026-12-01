@@ -1,14 +1,16 @@
-import '.blueprint/node.just'
-import '.blueprint/images.just'
-import '.blueprint/generated.just'
+import '.config/blueprint/workflows.just'
+
+import '.config/blueprint/node.just'
+import '.config/blueprint/images.just'
+import '.config/blueprint/generated.just'
 
 set allow-duplicate-recipes
 
 # The gate's common recipes (check, steps, guard, preset, blueprint, secrets, beads-lint, ...) are rendered into .blueprint/ by `uv run --project backend blueprint gate render`;
 # a recipe defined below replaces the rendered one of the same name.
-import '.blueprint/base.just'
-import '.blueprint/python.just'
-import '.blueprint/shell.just'
+import '.config/blueprint/base.just'
+import '.config/blueprint/python.just'
+import '.config/blueprint/shell.just'
 
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs (AGENTS.md §1).
 #

@@ -1,20 +1,23 @@
 # Rendered by `blueprint gate render` -- never edit. The files each gate step reads (any-gate):
 # a step none of whose inputs changed is not started.
-# The repo's gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
+# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
 blueprint = ["*"]
 secrets = ["*"]
 lint-changed = ["backend/*"]
 typecheck = ["backend/*.py", "backend/*.pyi", "backend/*pyproject.toml", "backend/*uv.lock", "backend/*pyrefly.toml", "backend/.python-version"]
 deps = ["backend/*.py", "backend/*.pyi", "backend/*pyproject.toml", "backend/*uv.lock", "backend/.python-version"]
 test = ["backend/*"]
+stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
+dep-audit = ["backend/*uv.lock", "backend/*pyproject.toml", "backend/*.config/dep-audit/*"]
 arch = ["backend/*.py", "backend/*.pyi", "backend/*pyproject.toml", "backend/*uv.lock", "backend/*.importlinter"]
 scripts = ["*.sh", "*.shellcheckrc"]
-ui-lint = ["frontend/*", "mise.*"]
-ui-types = ["frontend/*", "mise.*"]
-ui-deps = ["frontend/*", "mise.*"]
-ui-arch = ["frontend/*", "mise.*"]
-ui-test = ["frontend/*", "mise.*"]
-images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "*config/dclintrc*", "mise.*"]
+ui-lint = ["frontend/*", "mise.*", "*config/mise.*"]
+ui-types = ["frontend/*", "mise.*", "*config/mise.*"]
+ui-deps = ["frontend/*", "mise.*", "*config/mise.*"]
+ui-arch = ["frontend/*", "mise.*", "*config/mise.*"]
+ui-test = ["frontend/*", "mise.*", "*config/mise.*"]
+images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "*config/dclintrc*", "mise.*", "*config/mise.*"]
+workflows = [".github/workflows/*", "mise.*", "*config/mise.*"]
 generated-contract = ["contract/*", "backend/src/*", "backend/tools/*", "backend/pyproject.toml", "backend/uv.lock", "*pyproject.toml"]
 generated-ui-css = ["frontend/style.css", "frontend/*", "mise.toml", "mise.lock", "*pyproject.toml"]
 

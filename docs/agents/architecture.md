@@ -1,3 +1,4 @@
+<!-- shelf-template: architecture 6c5f877d75fa -->
 # Architecture
 
 Layers are declared once, in one place, and enforced by a tool that fails the gate. A rule that is
@@ -5,14 +6,11 @@ only prose is not a rule.
 
 ## Layers
 
+<!-- Agent fills {{layers}}: one row per layer, with the enforcing tool and its config path. -->
+
 | layer | holds | may depend on | enforced by |
 |---|---|---|---|
-| entrypoints | starting a2kay and driving its verbs from outside: `serve`, `__main__`, `cli`, `jobsdk`, `mcp`, `owner`, `menubar`, `bootstrap.jobs` | each other, and every layer below | import-linter (`just archlint`), `[tool.importlinter]` in backend/pyproject.toml |
-| app | the composition root: builds the server and wires services | routers, services, wire, transport, core | same |
-| routers | the verbs: parse arguments, call services, shape replies | services, wire, transport, core | same |
-| services | the rules and the storage adapters | wire, transport, core | same |
-| wire · transport | wire: the verbs' return types. transport: how processes talk (ASGI types, the MCP endpoint, spoke and server auth, version identity). Siblings, neither imports the other | core | same |
-| core | the entity model, addresses, kinds, field types, typed errors | nothing in a2kay | same, plus the forbidden contracts in the same file |
+{{layers}}
 
 ## Rules
 
@@ -21,10 +19,10 @@ only prose is not a rule.
 | The **core is free of frameworks**: no UI, engine, web, database or OS API in the layer that holds the rules | Core logic stays testable without the substrate and survives its replacement |
 | Dependencies point inward only; the shell depends on the core, never the reverse | One direction makes cycles impossible |
 | Wire things in one **composition root**; the core receives what it needs | Swapping a dependency touches one file |
-| Declare the layer map in one file the tool reads (`backend/pyproject.toml `[tool.importlinter]``); do not restate it in prose | Two copies drift |
-| Banned APIs (clock, random, global state, network in the core) live in one list with a reason per entry | The list is checked; a sentence is not |
+| Declare the layer map in one file the tool reads (`{{layer_config}}`); do not restate it in prose | Two copies drift |
+| Banned APIs (clock, random, global state, network in the core) live in one list with a reason per entry (Python: `[tool.ruff.lint.flake8-tidy-imports.banned-api]`, run by `ruff check`) | The list is checked; a sentence is not |
 | A new dependency edge that the map forbids is a design change: ask the owner, update the map in its own commit | Silent edges rot the layers |
-| Shared domain terms live in `CONTEXT.md` and are used in code names ([domain.md](domain.md)) | Names are the cheapest architecture |
+| Shared domain terms live in CONTEXT.md and are used in code names ([domain.md](domain.md)) | Names are the cheapest architecture |
 
 ## Where code goes
 
@@ -38,5 +36,8 @@ only prose is not a rule.
 One concept per file ([constitution.md](constitution.md) article 6).
 
 ## Changing a layer
+
+Edit the map and enforcer config together (an exhaustive layers contract fails on a module no layer lists, so a new module is placed on purpose); plant a forbidden edge, see the gate fail, remove it; record an ADR.
+<!-- shelf-template: repo additions below this line survive a template update -->
 
 Edit the map and enforcer config together; plant a forbidden edge, see the gate fail, remove it; record an ADR.

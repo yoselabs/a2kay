@@ -13,7 +13,7 @@ images:
     uv run --project backend python -I -m blueprint.recipes.check_dockerfile_pins || rc=1
     git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | { grep -zv '\.dockerignore$' || true; } | xargs -0 -r hadolint -c .config/hadolint.yaml || rc=1
     git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | { grep -zv '\.dockerignore$' || true; } | xargs -0 -r -n1 dockerfmt --check -n || rc=1
-    while IFS= read -r -d "" f; do docker build --check -f "$f" "$(dirname "$f")" || rc=1; done < <(git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | { grep -zv '\.dockerignore$' || true; })
+    while IFS= read -r -d "" f; do case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac; docker build --check -f "$f" "$ctx" || rc=1; done < <(git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | { grep -zv '\.dockerignore$' || true; })
     uv run --project backend python -I -m blueprint.compose_pins --exempt 'ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?' || rc=1
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r dclint -c .config/dclintrc.json --max-warnings 0 || rc=1
     git ls-files -z '*compose*.yml' '*compose*.yaml' | xargs -0 -r yamlfmt -conf .config/yamlfmt.yaml -lint || rc=1
