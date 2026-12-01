@@ -195,6 +195,7 @@ def build_samples() -> dict[str, Any]:
 #: What a reply holds that differs from one run to the next, and what a sample shows in its place.
 _STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
 _DAY = re.compile(r"\d{4}-\d\d-\d\d")
+_MONTH = re.compile(r'"\d{4}-\d{2}"(?=:)')  # the activity sample is keyed by the month the vault was written in
 _VERSION = re.compile(r'("version": ")[0-9a-f]{8}(")')
 _BUILD = re.compile(r'("build": ")[^"]*(")')
 
@@ -208,6 +209,7 @@ def _steady(replies: dict[str, Any], root: Path) -> dict[str, Any]:
         text = text.replace(path.replace("\\", "\\\\"), "/example")
     text = _STAMP.sub("2026-01-15T09:30:00Z", text)
     text = _DAY.sub("2026-01-15", text)
+    text = _MONTH.sub('"2026-01"', text)
     text = _VERSION.sub(r"\g<1>0a1b2c3d\g<2>", text)
     text = _BUILD.sub(r"\g<1>0.0.0+example\g<2>", text)
     steady: dict[str, Any] = json.loads(text)

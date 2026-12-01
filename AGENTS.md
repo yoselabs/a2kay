@@ -5,8 +5,8 @@ The one instructions file: there is no CLAUDE.md. Design docs live under `docs/`
 **Layout** (shelf ADR 0034): two code bases, each in its own folder, and the root holds only what is repo-wide.
 `backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `evals/`, `tools/contract`,
 `tools/shipped_kind_history`); `frontend/` is the web UI (plain ES modules, `package.json`, committed `style.css`). The root keeps
-`justfile`, `.blueprint/`, `mise.toml`, `gate-inputs.toml`, `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
-the deploy files (`Dockerfile`, `compose.yml`) and `tools/owner_install` + `packaging/`. In this file and in `docs/`, a bare `src/`,
+`justfile`, `.config/` (tool config, ADR 0035), `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
+`deploy/` (`Dockerfile`, `compose.yml`) and `tools/owner_install` + `packaging/`. In this file and in `docs/`, a bare `src/`,
 `tests/`, `evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
 `backend/` (or `uv run --project backend`); `just` recipes run from anywhere. `just install` sets a fresh clone up, `just build`
 makes the one app (the frontend copied into the backend package, then the wheel).
@@ -21,7 +21,7 @@ just check    # beads-lint, then at once: blueprint secrets lint-changed typeche
 ```
 
 `just check` is blueprint's gate (shelf ADR 0033): every step at once, each into its own log, one timing line; no container, no
-other mode. It narrows to what the change reaches: a per-file linter reads the changed files, a step whose inputs (`gate-inputs.toml`)
+other mode. It narrows to what the change reaches: a per-file linter reads the changed files, a step whose inputs (`.config/gate-inputs.toml`)
 did not change is skipped, and the suite runs the test units whose key changed (`[tool.blueprint.test]` in `backend/pyproject.toml`: one unit
 per domain, keyed by the files its tests import and read, so shared code reruns every unit that reaches it). A skipped step or unit
 passed on the same input (no coverage is measured, no floor declared), so Done stays whole-codebase.

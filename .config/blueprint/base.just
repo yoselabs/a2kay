@@ -8,12 +8,12 @@
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (any-gate), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "arch" "scripts" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "generated-contract" "generated-ui-css") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "scripts" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "workflows" "generated-contract" "generated-ui-css") check-extra
     uv run --project backend python -m any_gate passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "arch" "scripts-all" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "generated-contract" "generated-ui-css") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "scripts-all" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "workflows" "generated-contract" "generated-ui-css") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
@@ -46,12 +46,12 @@ beads-lint:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run --project backend python -m any_gate steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
+    uv run --project backend python -m any_gate steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label workflows=repo:workflows --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
 
-# `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `gate-inputs.toml` says its inputs did not change).
+# `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run --project backend python -m any_gate steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
+    uv run --project backend python -m any_gate steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label workflows=repo:workflows --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
@@ -59,7 +59,7 @@ steps-all +names:
 blueprint:
     uv run --project backend blueprint gate blueprint --repo .
 
-# Secrets in the code this branch changed: gitleaks (pinned in mise.toml) over the commits since the upstream merge-base plus the staged,
+# Secrets in the code this branch changed: gitleaks (pinned in .config/mise.toml) over the commits since the upstream merge-base plus the staged,
 # unstaged and untracked work. The commit hook scans only the index and a hook can be skipped; this is the enforcement.
 [group('gate')]
 secrets:
@@ -86,7 +86,7 @@ preset:
 render:
     uv run --project backend blueprint gate render --repo . --check
 
-# The pinned tools (mise.toml, locked by mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
+# The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked

@@ -1,41 +1,62 @@
-# Issue tracker: Beads (`bd`)
+<!-- shelf-template: issue-tracker cd1342140e84 -->
+# Issue tracker: beads
 
-Issues and specs for this repo live in **beads**, the repo's own tracker. Use the `bd` CLI for
-all operations. Do **not** use GitHub Issues, `TodoWrite`, `TaskCreate`, or markdown TODO lists —
-`AGENTS.md` prohibits them, and a second tracking surface splits the queue.
+Issues and specs live in beads (`bd`), a local Dolt database synced through the git remote.
+Never edit `.beads/issues.jsonl` by hand; never use `bd edit` (it opens an editor). Use `bd` for
+work tracking only, never for project memory (`bd remember` is not used).
+
+## Operations
+
+| operation | command |
+|---|---|
+| Create | `bd create --title "..." --description "..." --type task\|bug\|feature\|epic --priority 0-4`; criteria in `--acceptance`, design notes in `--design` |
+| Read | `bd show <id>` (`--json` to parse) |
+| List | `bd list --status open --json`; filter `--label`, `--type`, `--parent` |
+| What is workable | `bd ready` (open, unblocked, unclaimed) |
+| Claim | `bd update <id> --claim`, the session's first write |
+| Comment | `bd comments add <id> "..."` |
+| Label | `bd label add <id> <label>` / `bd label remove <id> <label>` |
+| Close | `bd close <id> --reason "..."` |
+| Link to a decision | `bd update <id> --spec-id docs/adr/NNNN-slug.md` |
+| Provenance | `bd update <id> --set-metadata branch=<name> --set-metadata commit=<sha>` |
+| Sync remote over SSH | `bd dolt remote remove origin && bd dolt remote add origin git+ssh://git@github.com/<owner>/<repo>.git --allow-git-origin` (bd refuses a remote matching the git origin without the flag); the pre-push hook fails when the push does not land |
+| Supersede | `bd dep add <new> <old> --type supersedes`; never delete the old bead |
+
+## Specs and tickets
+
+| artefact | in beads |
+|---|---|
+| A spec | one bead, `--type epic`, the spec as description |
+| A ticket | one bead per ticket, `--parent <epic id>`; each blocking edge `bd dep add <ticket> <blocker> --type blocks`, blockers created first |
+| Fetch a ticket | `bd show <id>` |
+| Map of open questions | an epic bead holding notes, decisions so far, fog; children are tickets with label `wayfinder:<type>`; frontier is `bd ready --parent <map id>`; resolve with a comment, close, then `bd update <map id> --append-notes "..."` |
+
+## Triage roles
+
+| role | in beads |
+|---|---|
+| needs-triage | label `needs-triage` |
+| needs-info | status `blocked` plus a comment saying what is missing |
+| ready-for-agent | status `open`, no open blocker (shows in `bd ready`) |
+| ready-for-human | label `ready-for-human` |
+| wontfix | `bd close <id> --reason "wontfix: ..."` |
+| category | `--type bug` / `--type feature` |
+
+## Not ready, three kinds
+
+Blocked by a bead: `bd dep add ... --type blocks`. Shelved: `bd defer <id> --reason "<trigger>"`.
+Waiting on a person or access: `--status blocked` plus a comment. Do not collapse them.
+
+## Config traps
+
+- Every bead still to be started (open or blocked) needs acceptance criteria; `just beads-lint` in the gate enforces it. An idea without criteria yet is deferred (`bd defer`), not open; claimed work is past that gate.
+- `bd config set` edits the tracked `.beads/config.yaml`; a `git checkout` silently reverts it. Read back with `bd config get <key>`.
+- In a git worktree `bd` uses the main checkout's `.beads` database, which is right: one database for every worktree. Never set `BEADS_DIR` to a worktree's `.beads` and never run `bd init` or `bd bootstrap` there: bd then makes a private, empty database in the worktree (auto-push warns `remote 'origin' not found`, and beads written there are lost with the worktree). `bd where` must name the main checkout's `.beads/embeddeddolt` before the first write; `backlog.worktree-database` fails the audit when a worktree holds its own.
+- Hooks are prek's, not bd's ([gate.md](gate.md)).
+<!-- shelf-template: repo additions below this line survive a template update -->
 
 Issue ids are prefixed from the repo name (`a2kay-<n>`). Run `bd prime` for the full command
 reference and the session-close protocol.
-
-## Conventions
-
-- **Create an issue**: `bd create --title "..." --description "..." --type=task|bug|feature --priority=2`.
-  Priority is `0`–`4` (`0` = critical, `2` = medium, `4` = backlog) — never `high`/`medium`/`low`.
-  Use `--body-file -` for a multi-line description from stdin. Add `--acceptance "..."` and
-  `--design "..."` when the skill produced them; `bd create --validate` checks the required sections.
-- **Create a child**: `bd create ... --parent=<id>` for a task under an epic or a subtask under a
-  task. Children inherit the parent's labels.
-- **Read an issue**: `bd show <id>` (add `--json` for structured output). Comments come back with it.
-- **List issues**: `bd list --status=open` (comma-separate for multiple: `--status=open,in_progress`),
-  filtered with `-l/--label`, `-a/--assignee`, or `--json` for machine reading. `bd search <query>`
-  matches text; `bd query` takes the query language.
-- **Comment**: `bd comment <id> "..."`, or `bd comment <id> --stdin` for a piped body.
-- **Apply / remove labels**: `bd label add <id> <label>` / `bd label remove <id> <label>`
-  (`bd tag <id> <label>` is the shorthand for adding one).
-- **Claim**: `bd update <id> --claim`. Assign to someone else with `bd update <id> --assignee=<who>`.
-- **Close**: `bd close <id> --reason="..."`. Close several at once — `bd close <id1> <id2> ...` —
-  rather than one call each.
-- **Never** run `bd edit`: it opens `$EDITOR` and blocks a non-interactive agent.
-
-## When a skill says "publish to the issue tracker"
-
-Run `bd create`. If the work belongs under an existing epic or task, pass `--parent=<id>` so the
-hierarchy is real rather than implied by the title.
-
-## When a skill says "fetch the relevant ticket"
-
-Run `bd show <id>`. The user will normally pass the id directly; `bd ready` lists what is
-unblocked and available if they don't.
 
 ## Specs live in beads
 

@@ -7,17 +7,17 @@ name: image
 on:
   push:
     branches: [main]
-    # What the image is built from (Dockerfile COPY lines, .dockerignore) and how it runs
-    # (compose.yml). A push that changes none of them leaves the running service as it is.
+    # What the image is built from (deploy/Dockerfile COPY lines, .dockerignore) and how it runs
+    # (deploy/compose.yml). A push that changes none of them leaves the running service as it is.
     paths:
       - backend/pyproject.toml
       - backend/uv.lock
       - backend/README.md
       - backend/src/**
       - frontend/**
-      - Dockerfile
+      - deploy/Dockerfile
       - .dockerignore
-      - compose.yml
+      - deploy/compose.yml
       - .github/workflows/image.yml
   workflow_dispatch:
     inputs:
@@ -86,6 +86,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: deploy/Dockerfile
           push: true
           # `main` moves only after the smoke run passes (below).
           tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
@@ -128,14 +129,14 @@ jobs:
 
       # The homelab fetches this file by the image tag (homelab docs/runbooks/onboard-app-repo.md).
       - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
-      - name: Publish compose.yml under the image tag
+      - name: Publish deploy/compose.yml under the image tag
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           # publish refuses an unset ${VAR:?}; placeholders satisfy it, and only the
           # file itself is uploaded, never these values.
-          grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*' compose.yml | cut -c3- | sort -u | sed 's/$/=placeholder/' > /tmp/placeholders.env
-          docker compose -f compose.yml --env-file /tmp/placeholders.env publish "${IMAGE}-compose:$TAG" --yes
+          grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*' deploy/compose.yml | cut -c3- | sort -u | sed 's/$/=placeholder/' > /tmp/placeholders.env
+          docker compose -f deploy/compose.yml --env-file /tmp/placeholders.env publish "${IMAGE}-compose:$TAG" --yes
 
       # Until the owner adds HOMELAB_DEPLOY_APP_ID / _KEY, the deploy job is skipped, not failed.
       - name: Deploy credentials present
