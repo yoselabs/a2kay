@@ -45,30 +45,13 @@ export interface Kind {
 }
 export type Kinds = Map<string, Kind>;
 
+/** What the generated client says of the replies the UI reads (api.d.ts, from contract/openapi.json). */
+type Schemas = import("./api").components["schemas"];
 /** One row of a `find` page. */
-export interface Item {
-  ref: string;
-  title: string;
-  fields?: Fields;
-  when?: string;
-  derived_from?: string;
-}
-export interface Page {
-  items?: Item[];
-  total?: number;
-}
-
-export interface EntityLink {
-  dir?: string;
-  edge: string;
-  ref?: string;
-  title?: string;
-}
-export interface Entity {
-  ref: string | null;
-  fields?: Fields;
-  links?: EntityLink[];
-}
+export type Item = Schemas["EntityRow"];
+export type Page = Schemas["FindPage"];
+export type EntityLink = Schemas["LinkRow"];
+export type Entity = Schemas["EntityRead"];
 
 export interface Fact {
   icon: string;

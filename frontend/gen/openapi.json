@@ -1,0 +1,2835 @@
+{
+  "components": {
+    "schemas": {
+      "ActionReview": {
+        "additionalProperties": false,
+        "description": "One action-item decision.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "confirmed",
+              "waiting",
+              "done",
+              "not_mine",
+              "dismissed"
+            ],
+            "type": "string"
+          },
+          "line_key": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Attach": {
+        "additionalProperties": false,
+        "description": "A file to store; `role` is what it is (a conversation's `transcript`).",
+        "properties": {
+          "local_file": {
+            "type": "string"
+          },
+          "media_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "role": {
+            "default": "supporting",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttachmentInfo": {
+        "description": "One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.\n``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes.\n``projection`` is absent for a text file, which reads as itself.",
+        "properties": {
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sha256"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "title": "AttachmentInfo",
+        "type": "object"
+      },
+      "BodyEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "new_string": {
+            "type": "string"
+          },
+          "old_string": {
+            "type": "string"
+          },
+          "replace_all": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "BodyFile": {
+        "additionalProperties": false,
+        "properties": {
+          "local_file": {
+            "type": "string"
+          },
+          "strip_front_matter": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "BodySize": {
+        "description": "What ``read(ref, outline=true)`` says of a body's size instead of sending it (a2kay-6x01.5):\nits line count and its length in characters.",
+        "properties": {
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines",
+          "chars"
+        ],
+        "title": "BodySize",
+        "type": "object"
+      },
+      "ChangeBatchResult": {
+        "description": "What ``update(items=…)`` and ``delete(items=…)`` return: one entry per item, in the order sent: the\nitem's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`.",
+        "properties": {
+          "results": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WriteResult"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteResult"
+                },
+                {
+                  "$ref": "#/components/schemas/ItemRefusal"
+                }
+              ]
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "title": "ChangeBatchResult",
+        "type": "object"
+      },
+      "DeleteResult": {
+        "description": "What ``delete`` returns; ``dangling_referrers`` are the children a forced delete left.",
+        "properties": {
+          "dangling_referrers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dangling Referrers",
+            "type": "array"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "title": "DeleteResult",
+        "type": "object"
+      },
+      "EntityMeta": {
+        "description": "What the server keeps about an entity: never a field, never written as one.\n\n``version`` is what a later ``update`` passes; ``truncated`` says the body is its lead and an outline.",
+        "properties": {
+          "aspects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Aspects"
+          },
+          "attachments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInfo"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "effective_trust": {
+            "anyOf": [
+              {
+                "const": "low",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effective Trust"
+          },
+          "truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Truncated"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Updated"
+          },
+          "version": {
+            "default": "",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "title": "EntityMeta",
+        "type": "object"
+      },
+      "EntityRead": {
+        "description": "One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).\n\n``type`` and ``id`` are in the ``ref``: the wire leaves them out, and a read back takes them from it.\n``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),\nwithout ``title`` and without any server-owned key. ``ancestors`` is the containment\nchain, root first, the parent last. ``links`` lists up to 20 authored links in and\nout that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``\ntotals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.\nA read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A\n``outline`` read is leaner still: the body's size and outline in place of the body.",
+        "properties": {
+          "ancestors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RefTitle"
+            },
+            "title": "Ancestors",
+            "type": "array"
+          },
+          "aspect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Aspect"
+          },
+          "body": {
+            "default": "",
+            "title": "Body",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Fields",
+            "type": "object"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Handle"
+          },
+          "link_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Link Counts"
+          },
+          "links": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LinkRow"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "links_cut": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Links Cut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EntityMeta",
+            "default": {
+              "attachments": [],
+              "version": ""
+            }
+          },
+          "omitted_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Omitted Fields"
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OutlineEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outline"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Section"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "restricted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensitivity"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BodySize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source_line_gone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Line Gone"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "withheld_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Withheld Fields"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "EntityRead",
+        "type": "object"
+      },
+      "EntityRow": {
+        "description": "One entity as ``find`` lists it: who it is, when it happened, and how it matched.\n\n``when`` is its domain time at its precision, with ``when_source`` ``created`` when the kind\ndeclares a time field and the entity's was empty; a kind with none has ``created`` for its time,\nwhich says nothing more. ``summary`` is the kind's declared one-line summary, without the fields\nheld at their default. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``\nopens) and ``related`` (at most three other hits of the query it links to; a neighbour the query did\nnot find is in the ``read``) are set when the query had ``text``; ``alias`` on a ``name`` row an alias\nfound. ``derived_from`` is the ref of the entity that holds an inline item.\n\n``type`` and ``id`` are in the ``ref``: a row never sends ``id``, and one read back (a job over the\nspoke) takes both from it. A ``compact`` row (``find(rows=\"compact\")``, a2kay-6x01.5) is ``ref``,\n``title`` and ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a\nstub. On a text query it also keeps ``type``, ``match`` and ``missing``, so a name row is told from a\nrelated one (a2kay-6x01.32).",
+        "properties": {
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Alias"
+          },
+          "children": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Children"
+          },
+          "derived_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Derived From"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fields"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Handle"
+          },
+          "hits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hits"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "enum": [
+                  "name",
+                  "text",
+                  "partial",
+                  "related"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Match"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Missing"
+          },
+          "passages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Passage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Passages"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "related": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Neighbour"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Related"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "restricted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensitivity"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Summary"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "weak": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Weak"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When"
+          },
+          "when_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When Source"
+          },
+          "withheld": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Withheld"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "EntityRow",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "description": "The serialized form of an :class:`~a2effect.errors.AppError` on the wire (v2).\n\n`code` says what went wrong, `message` is the sentence, `hint` what to do next (or\nnull), `retryable` whether the same call can succeed unchanged or after a re-read, and\n`details` the facts to act on. The class name, the effect kind and the chained cause\nare not on the wire: the kind picks HTTP status and exit code, the cause is the\nserver's to log.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "envelope_version": {
+            "const": "2",
+            "default": "2",
+            "title": "Envelope Version",
+            "type": "string"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hint"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "retryable"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "FacetValue": {
+        "description": "One value and how many matches hold it; ``title`` names a link value's entity.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "FacetValue",
+        "type": "object"
+      },
+      "Facets": {
+        "description": "Counts of the whole match set by one field (one of ``find(counts=[…])``).\n\n``truncated`` is set when more values exist than ``values`` lists: the counts of a\nsingle-valued field then add up to less than ``total``.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Truncated"
+          },
+          "values": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "title": "Facets",
+        "type": "object"
+      },
+      "FindBatchResult": {
+        "description": "What ``find(queries=…)`` returns: one entry per question, in the order sent: the question's\n:class:`FindPage`, or its :class:`ItemRefusal`.",
+        "properties": {
+          "results": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FindPage"
+                },
+                {
+                  "$ref": "#/components/schemas/ItemRefusal"
+                }
+              ]
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "title": "FindBatchResult",
+        "type": "object"
+      },
+      "FindPage": {
+        "description": "A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.\n\n``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).\n``related`` counts the ``related`` rows this page carries after them: similar entities\nfrom a capped pool, never a population, so never part of ``total``. ``withheld`` counts\nthe private matches left out because the call did not opt in; restricted ones are never\ncounted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in\nscope with entities that do not declare it, so none of theirs could match. ``filter``,\non a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,\non a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some\nnot yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.\n``rerank: warming`` says the related rows keep the fused order because serve is still loading the\nrerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row\nwas checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept\nand marked ``weak: true`` (a2kay-ba8o.61).",
+        "properties": {
+          "counts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Facets"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Counts"
+          },
+          "did_you_mean": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NameGuess"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Did You Mean"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filter"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EntityRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Cursor"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "related": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Related"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "enum": [
+                  "warming",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rerank"
+          },
+          "semantic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "partial"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Semantic"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "undeclared": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Undeclared"
+          },
+          "weak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Weak"
+          },
+          "withheld": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Withheld"
+          },
+          "withheld_kinds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Withheld Kinds"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Words"
+          }
+        },
+        "title": "FindPage",
+        "type": "object"
+      },
+      "ItemRefusal": {
+        "description": "One batch item that was not written: the refusal a single ``create`` of it would have\nreturned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Details"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hint"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "ref_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ref As"
+          }
+        },
+        "title": "ItemRefusal",
+        "type": "object"
+      },
+      "LinkRead": {
+        "description": "A link field value as a read returns it (links-as-values D4).\n\n``ref`` is the target's ``type/id`` as the graph binds it now, ``None`` while the link\nwaits. ``title`` is the target's current title, else the text as written; optional, so\na reader that may not see a target's title can be handed none.",
+        "properties": {
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "restricted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensitivity"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "title": "LinkRead",
+        "type": "object"
+      },
+      "LinkRow": {
+        "description": "One authored link of a read entity (mcp-wire-v2 D19).\n\n``dir`` is ``out`` for a link the entity holds, ``in`` for one held to it. ``edge`` is\nthe link field's name, or ``mention`` for a body wikilink. ``ref`` is null while the\nlink waits for its target; ``title`` is then the text as written. ``text`` is a\nmention's wikilink source, so a client matches each body link to its row (the agent wire leaves it out\nwhere it is the ref and a label, which the body holds).",
+        "properties": {
+          "children": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Children"
+          },
+          "dir": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "title": "Dir",
+            "type": "string"
+          },
+          "edge": {
+            "minLength": 1,
+            "title": "Edge",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "restricted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensitivity"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Text"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "title": "LinkRow",
+        "type": "object"
+      },
+      "NameGuess": {
+        "description": "A did-you-mean: an entity whose title or alias is close to a name that matched nothing.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "NameGuess",
+        "type": "object"
+      },
+      "Neighbour": {
+        "description": "An entity linked to a row, the edge that links them (a field, ``mention``,\n``contained_in``) and which way it points: ``out`` from the row (the row is\n``contained_in`` it), ``in`` to the row (it is ``contained_in`` the row).",
+        "properties": {
+          "dir": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "title": "Dir",
+            "type": "string"
+          },
+          "edge": {
+            "minLength": 1,
+            "title": "Edge",
+            "type": "string"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "ref",
+          "edge"
+        ],
+        "title": "Neighbour",
+        "type": "object"
+      },
+      "OutlineEntry": {
+        "properties": {
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level",
+          "chars"
+        ],
+        "title": "OutlineEntry",
+        "type": "object"
+      },
+      "Passage": {
+        "description": "Where a text query matched inside an entity: the section ``read(ref, section)``\nopens, and the words around the match. No section for a frontmatter statement; in an\nattachment's text, ``attachment`` names it, read with ``attachment(format=\"text\")``.",
+        "properties": {
+          "attachment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Section"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "Passage",
+        "type": "object"
+      },
+      "ProjectionInfo": {
+        "description": "One attachment's projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,\nread with ``attachment(format=\"text\")``), ``failed``, or ``none`` (no converter reads it).",
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Engine"
+          },
+          "fidelity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fidelity"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "File"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "ProjectionInfo",
+        "type": "object"
+      },
+      "ReadBatchResult": {
+        "description": "What ``read(refs=…)`` returns: one entry per ref, in the order sent: the ref's\n:class:`EntityRead`, or its :class:`ItemRefusal`.",
+        "properties": {
+          "results": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EntityRead"
+                },
+                {
+                  "$ref": "#/components/schemas/ItemRefusal"
+                }
+              ]
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "title": "ReadBatchResult",
+        "type": "object"
+      },
+      "RefTitle": {
+        "description": "An entity named by its ``type/id`` ref and its title; ``children`` when it holds any.\n\n``sensitivity`` is set when the entity is private or restricted; a withheld one is a stub,\nits ``title`` left out (entity-sensitivity D9).",
+        "properties": {
+          "children": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Children"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "restricted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensitivity"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "RefTitle",
+        "type": "object"
+      },
+      "Sensitive": {
+        "additionalProperties": false,
+        "description": "Opt in; restricted asks the user.",
+        "properties": {
+          "level": {
+            "enum": [
+              "private",
+              "restricted"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UnresolvedMention": {
+        "description": "A body ``[[…]]`` of the written entity that binds to nothing, or to several.",
+        "properties": {
+          "candidates": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LinkRead"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "UnresolvedMention",
+        "type": "object"
+      },
+      "WriteResult": {
+        "description": "What ``update`` returns. ``changed`` is part of the contract, not a convenience.\n\nAn agent re-sending content it already sent is ordinary, and without this flag it is\nindistinguishable from a real edit — the caller cannot tell whether its write did\nanything, so neither can anything it reports to. A returned handle that cannot say\nwhether it changed something is incomplete (AGENTS.md §2).",
+        "properties": {
+          "body_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Body Sha256"
+          },
+          "changed": {
+            "default": true,
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "members": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Members",
+            "type": "object"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "unresolved_mentions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedMention"
+            },
+            "title": "Unresolved Mentions",
+            "type": "array"
+          },
+          "validate_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Validate Only"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "entity_read_args": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "outline": {
+            "default": false,
+            "type": "boolean"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "sensitive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sensitive"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "entity_read_batch_args": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "outline": {
+            "default": false,
+            "type": "boolean"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "refs": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "sensitive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sensitive"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "type": "object"
+      },
+      "entity_update_args": {
+        "additionalProperties": false,
+        "properties": {
+          "add": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "attach": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attach"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "body_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BodyFile"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "edits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyEdit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "force": {
+            "default": false,
+            "type": "boolean"
+          },
+          "owner_said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "ref": {
+            "type": "string"
+          },
+          "remove": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "replace": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionReview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "validate_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "entity_update_batch_args": {
+        "additionalProperties": false,
+        "properties": {
+          "add": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "attach": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attach"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "body_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BodyFile"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "edits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyEdit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "force": {
+            "default": false,
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "owner_said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "remove": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "replace": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "validate_only": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "graph_query_args": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "backlinks_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "outgoing_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "compact"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "sensitive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sensitive"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "transitive": {
+            "default": true,
+            "type": "boolean"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "where": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "graph_query_batch_args": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "backlinks_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "outgoing_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "queries": {
+            "items": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "compact"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "sensitive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sensitive"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "transitive": {
+            "default": true,
+            "type": "boolean"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "where": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "queries"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "a2kay owner API (experiment)",
+    "version": "0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/entity_read": {
+      "post": {
+        "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as\n{ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out\n(cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its\nopening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns\nthat part alone, with ref, title and version; \"*\" is everything. `aspect=<name>` returns a plugin's fields (named in meta)\nalone; \"*\"\nhas every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a\n`~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.\n`refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or\nwithheld one refusing itself; keys beside it default every ref, an item's own win.",
+        "operationId": "entity_read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/entity_read_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityRead"
+                }
+              }
+            },
+            "description": "The verb's reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "x-a2kay-read-only": true
+      }
+    },
+    "/api/entity_read_batch": {
+      "post": {
+        "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as\n{ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out\n(cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its\nopening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns\nthat part alone, with ref, title and version; \"*\" is everything. `aspect=<name>` returns a plugin's fields (named in meta)\nalone; \"*\"\nhas every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a\n`~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.\n`refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or\nwithheld one refusing itself; keys beside it default every ref, an item's own win.",
+        "operationId": "entity_read_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/entity_read_batch_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadBatchResult"
+                }
+              }
+            },
+            "description": "The verb's reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "x-a2kay-read-only": true
+      }
+    },
+    "/api/entity_update": {
+      "post": {
+        "description": "Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`.\n`fields` replaces values (lists too); objects (`extra` too) merge by key; null removes.\nSets: `replace=[\"field\"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first;\nMembership-only changes need no version. `parent` moves it.\n`edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none.\n`body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply.\n`transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit,\neach with ref/version/arguments; beside-items defaults, each item's fields winning.\n`review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task,\nretries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and\nforce. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.",
+        "operationId": "entity_update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/entity_update_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            },
+            "description": "The verb's reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "x-a2kay-read-only": false
+      }
+    },
+    "/api/entity_update_batch": {
+      "post": {
+        "description": "Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`.\n`fields` replaces values (lists too); objects (`extra` too) merge by key; null removes.\nSets: `replace=[\"field\"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first;\nMembership-only changes need no version. `parent` moves it.\n`edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none.\n`body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply.\n`transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit,\neach with ref/version/arguments; beside-items defaults, each item's fields winning.\n`review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task,\nretries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and\nforce. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.",
+        "operationId": "entity_update_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/entity_update_batch_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeBatchResult"
+                }
+              }
+            },
+            "description": "The verb's reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "x-a2kay-read-only": false
+      }
+    },
+    "/api/graph_query": {
+      "post": {
+        "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names\nfirst; ids, dates, \"quoted phrases\" and one word are looked up whole. A row has no match when it is a name or\ntext match (total counts those);\npartial (most words; missing names the rest) or related (close in meaning) say so. `text`\nmay be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the\n`section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take\n`type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\",\n\"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\":\nnull} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters.\n`order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds\ntheir values to each row; `rows` \"compact\" is ref, title, status (a text row adds match, missing). A text\npage may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused\nwith valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);\n`sensitive` opts in.\n`queries`: ≤10 questions, text or object; compact rows; others are defaults.\n`items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.\nColumns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),\nwhen_source created (no time field), children (it holds).",
+        "operationId": "graph_query",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/graph_query_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindPage"
+                }
+              }
+            },
+            "description": "The verb's reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "x-a2kay-read-only": true
+      }
+    },
+    "/api/graph_query_batch": {
+      "post": {
+        "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names\nfirst; ids, dates, \"quoted phrases\" and one word are looked up whole. A row has no match when it is a name or\ntext match (total counts those);\npartial (most words; missing names the rest) or related (close in meaning) say so. `text`\nmay be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the\n`section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take\n`type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\",\n\"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\":\nnull} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters.\n`order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds\ntheir values to each row; `rows` \"compact\" is ref, title, status (a text row adds match, missing). A text\npage may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused\nwith valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);\n`sensitive` opts in.\n`queries`: ≤10 questions, text or object; compact rows; others are defaults.\n`items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.\nColumns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),\nwhen_source created (no time field), children (it holds).",
+        "operationId": "graph_query_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/graph_query_batch_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindBatchResult"
+                }
+              }
+            },
+            "description": "The verb's reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "x-a2kay-read-only": true
+      }
+    }
+  }
+}

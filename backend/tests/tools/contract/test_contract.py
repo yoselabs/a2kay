@@ -100,3 +100,47 @@ def test_help_prints_usage_and_an_unknown_flag_is_refused(capsys: pytest.Capture
         assert exited.value.code == code
     assert "usage:" in capsys.readouterr().out
     assert {p.name: p.read_bytes() for p in COMMITTED.iterdir() if p.is_file()} == before
+
+
+#: Where a reply is open on purpose: JSON pointer of the schema node, and why. A new open object is a decision, not an accident.
+OPEN_OBJECTS = {
+    "/properties/entity_read/properties/fields": "an entity's own fields: vault YAML of its kind, read through the ontology (ADR 0082)",
+    "/properties/graph_query/properties/filter/anyOf/0": "how each argument was read: an echo of the caller's own arguments",
+    "/properties/graph_contains/properties/items/items": "a contains row: a verb that answers rows of any kind's fields (not yet modelled)",
+    "/properties/graph_pending/properties/items/items": "a pending row: a verb that answers rows of any kind's fields (not yet modelled)",
+    "/$defs/UiKind/properties/ui/anyOf/0": "a kind's `ui` hints block, which the meta-schema checks (ADR 0082) and the UI may ignore",
+}
+
+
+def _walk(node: Any, path: str = "") -> Any:
+    yield path, node
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from _walk(value, f"{path}/{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _walk(value, f"{path}/{index}")
+
+
+def test_no_union_of_objects_without_a_discriminator_and_no_open_object_unlisted(built: dict[str, Any]) -> None:
+    """A client cannot narrow `A | B` of two objects without a tag, and `additionalProperties: true` types a reply as anything
+    (a2kay-rer8). `T | null` is no union of objects."""
+    loose: list[str] = []
+    open_: set[str] = set()
+    for path, node in _walk(built["schema"]):
+        if not isinstance(node, dict):
+            continue
+        for key in ("anyOf", "oneOf"):
+            objects = [b for b in node.get(key, []) if b.get("type") != "null" and ("$ref" in b or b.get("type") == "object")]
+            if len(objects) > 1 and "discriminator" not in node:
+                loose.append(path)
+        if node.get("additionalProperties") is True:
+            open_.add(path)
+    assert not loose
+    assert open_ == set(OPEN_OBJECTS)  # also fails when an entry no longer matches anything: the list stays honest
+
+
+def test_a_reply_that_depends_on_the_arguments_is_not_one_opaque_schema(built: dict[str, Any]) -> None:
+    """`entity_read` and `graph_query` once had `{}` for a schema (a serializer annotated `-> Any` hides its model)."""
+    for call in ("entity_read", "graph_query"):
+        assert built["schema"]["properties"][call].get("properties"), call

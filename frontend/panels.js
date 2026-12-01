@@ -180,7 +180,11 @@ const ageFact = (when, now) => ({ icon: "age", text: `${span(daysBetween(when, n
  * @param {import("./types").Item} r
  * @returns {{ ref: string, kind: string, title: string, chip: string }}
  */
-const kindRow = (r) => ({ ref: r.ref, kind: kindOf(r.ref), title: r.title, chip: labelOf(kindOf(r.ref)) });
+const kindRow = (r) => ({ ref: r.ref, kind: kindOf(r.ref), title: r.title || r.ref, chip: labelOf(kindOf(r.ref)) });
+
+/** A row's columns as the wire sends them (a string, or a list of them) as one string each. */
+export const cells = (/** @type {Record<string, string | string[]> | null | undefined} */ fields) =>
+  Object.fromEntries(Object.entries(fields || {}).map(([name, value]) => [name, Array.isArray(value) ? value.join(", ") : value]));
 
 // A row of any kind, by its spec: the status as a chip (toned by its class), the queue's owner and due, the summary.
 /**
@@ -189,30 +193,33 @@ const kindRow = (r) => ({ ref: r.ref, kind: kindOf(r.ref), title: r.title, chip:
  */
 export function rowOf(spec) {
   return (r, now, entity) => {
-    const f = r.fields || {};
+    const f = cells(r.fields);
     const q = spec.queue;
     const status = spec.status && f[spec.status.name];
     const waiting = Boolean(q && (q.empty ? !f[q.empty] : status && (/** @type {{ classes: import("./types").Classes }} */ (spec.status).classes[/** @type {string} */ (q.waiting)] || []).includes(status)));
     /** @type {import("./types").Fact[]} */
     const facts = [];
-    if (q?.owner && f[q.owner]) facts.push(ownerFact(f[q.owner]));
-    if (q?.due && f[q.due]) facts.push(lateFact(f[q.due], waiting, now));
+    const owner = q?.owner ? f[q.owner] : undefined;
+    if (owner) facts.push(ownerFact(owner));
+    const due = q?.due ? f[q.due] : undefined;
+    if (due) facts.push(lateFact(due, waiting, now));
     if (waiting && r.when) facts.push(ageFact(r.when, now));
     for (const s of spec.summary) {
-      if (f[s.name] === undefined || f[s.name] === null || f[s.name] === "") continue;
+      const value = f[s.name];
+      if (value === undefined || value === "") continue;
       // A flag says its name when set and nothing when not: "due approximate", never "due approximate: true".
       if (s.type === "bool") {
-        if (f[s.name] === true) facts.push({ icon: "text", text: label(s.name, s).toLowerCase() });
+        if (value === "true") facts.push({ icon: "text", text: label(s.name, s).toLowerCase() });
         continue;
       }
-      facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name, s).toLowerCase()} `}${ago(f[s.name], now)}`, title: utc(f[s.name]) } : { icon: "text", text: /** @type {string} */ (fieldView(s.name, f[s.name], now, s).text) });
+      facts.push(s.type === "datetime" ? { icon: "time", text: `${s.time ? "" : `${label(s.name, s).toLowerCase()} `}${ago(value, now)}`, title: utc(value) } : { icon: "text", text: /** @type {string} */ (fieldView(s.name, value, now, s).text) });
     }
     const late = facts.some((x) => x.tone === "late");
     const done = status && (/** @type {{ classes: import("./types").Classes }} */ (spec.status).classes.done || []).includes(status);
     // An inline kind has no page of its own: it links to its owner, unless this is that owner.
     const to = spec.inline ? (r.derived_from && r.derived_from !== entity.ref ? r.derived_from : null) : r.ref;
     const tone = late ? "late" : done ? "done" : "";
-    return { ref: r.ref, to, title: r.title, facts, chip: status || "", ...(tone ? { tone } : {}) };
+    return { ref: r.ref, to, title: r.title || r.ref, facts, chip: status || "", ...(tone ? { tone } : {}) };
   };
 }
 

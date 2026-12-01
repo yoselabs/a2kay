@@ -109,6 +109,8 @@ def _can_be_empty(schema: dict[str, Any], defs: dict[str, Any]) -> bool:
         return _can_be_empty(defs[schema["$ref"].rsplit("/", 1)[-1]], defs)
     if "anyOf" in schema or "oneOf" in schema:
         return any(_can_be_empty(branch, defs) for branch in schema.get("anyOf", schema.get("oneOf", [])))
+    if schema.get("minLength", 0) >= 1 or schema.get("minItems", 0) >= 1:  # declared never empty
+        return False
     if "const" in schema or "enum" in schema:
         return None in schema.get("enum", []) or "" in schema.get("enum", []) or schema.get("const") in (None, "")
     return schema.get("type") in ("string", "array", "object", "null") or "type" not in schema

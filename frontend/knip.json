@@ -9,6 +9,7 @@
     "tests/**/*.js"
   ],
   "ignore": [
-    "d3-force.js"
+    "d3-force.js",
+    "openapi-fetch.js"
   ]
 }

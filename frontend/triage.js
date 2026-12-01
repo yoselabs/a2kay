@@ -3,7 +3,7 @@
 // questions, `queue` turns their answers into age lanes of cards. The page only draws it; nothing here writes.
 
 import { span } from "./humanize.js";
-import { rowOf, rowSpec } from "./panels.js";
+import { cells, rowOf, rowSpec } from "./panels.js";
 
 const LIMIT = 200;
 const SCALARS = new Set(["string", "int", "float", "bool", "datetime"]);
@@ -115,7 +115,7 @@ export function queue(sources, titles, now) {
       const made = row(item, now, { ref: null });
       const origin = item.derived_from ? { ref: item.derived_from, title: titles[item.derived_from] || item.derived_from } : null;
       const fields = Object.fromEntries(Object.entries(item.fields || {}).filter(([, v]) => v !== null && v !== ""));
-      const card = { ...made, kind: def.name, empty: hint.empty, status: hint.status, itemRef: item.ref, origin, fields, owner: item.fields?.[/** @type {string} */ (hint.owner)], started: item.when, days: Math.max(daysBetween(item.when, now), 0) };
+      const card = { ...made, kind: def.name, empty: hint.empty, status: hint.status, itemRef: item.ref, origin, fields, owner: cells(item.fields)[/** @type {string} */ (hint.owner)], started: item.when ?? undefined, days: Math.max(daysBetween(item.when ?? undefined, now), 0) };
       cards.push({ ...card, copy: command(card) });
     }
   }

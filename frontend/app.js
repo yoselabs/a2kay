@@ -1,6 +1,7 @@
 // The owner's read-only web UI (ADR 0078): plain ES modules, no build, no dependencies.
 // Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
 
+import { entityRead, graphQuery } from "./rpc.js";
 import { toDom } from "./markdown.js";
 import { canvasPoint, hideTip, installTips, showTip } from "./interact.js";
 import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
@@ -275,7 +276,7 @@ function fillPanels(rail, entity, article) {
   panels.forEach(async (p, i) => {
     let answer = null;
     try {
-      if (p.query) answer = await api("graph_query", p.query);
+      if (p.query) answer = await graphQuery(p.query);
     } catch (error) {
       if (view.firstChild === article) slots[i]?.append(panel(p.title, el("p", { class: "error" }, messageOf(error))));
       return;
@@ -304,7 +305,7 @@ async function resolveLinks(root, mine) {
   }
   await Promise.all([...byRef].map(async ([ref, anchors]) => {
     try {
-      const found = await api("entity_read", { ref, outline: true });
+      const found = await entityRead({ ref, outline: true });
       if (mine !== navigation) return;
       for (const a of anchors) { a.textContent = found.title || ref; /** @type {HTMLElement} */ (a).dataset.tip = ref; }
     } catch (error) {
@@ -317,14 +318,14 @@ async function resolveLinks(root, mine) {
 /** @param {string} ref */
 async function showEntity(ref) {
   const mine = navigation;
-  const entity = await api("entity_read", { ref, section: "*" }); // the whole body: the page is where it is read
+  const entity = await entityRead({ ref, section: "*" }); // the whole body: the page is where it is read
   document.title = `${entity.title || ref} · A2K`;
   const [type = "", ...rest] = ref.split("/");
   const crumbs = el("div", { class: "crumbs" });
-  (entity.ancestors || []).forEach((/** @type {{ ref: string, title: string }} */ a) => { crumbs.append(entityLink(a.ref, a.title), " / "); });
+  (entity.ancestors || []).forEach((a) => { crumbs.append(entityLink(a.ref, a.title || a.ref), " / "); });
   const head = el("header", { class: "entity-head" }, crumbs, el("h1", {}, entity.title || ref), el("div", { class: "kind" }, kindChip(type), el("code", {}, rest.join("/")), ...(entity.handle ? [el("span", {}, entity.handle)] : [])));
   const mainCol = el("div", { class: "min-w-0" }, head);
-  if (entity.truncated) mainCol.append(el("p", { class: "empty" }, "This body is shown in part; the server cut it. Read the rest through an agent or the file."));
+  if (entity.meta?.truncated) mainCol.append(el("p", { class: "empty" }, "This body is shown in part; the server cut it. Read the rest through an agent or the file."));
   if (entity.body) {
     const body = el("div", { class: "body" }, toDom(entity.body));
     mainCol.append(body);
@@ -381,7 +382,7 @@ function setTriageCount(total) {
 /** @param {Record<string, any>} [args] */
 async function askQueues(args = {}) {
   // An empty-test queue is filtered here, so its page must hold the items: a count-only call keeps its limit.
-  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await api("graph_query", { ...q.query, ...(q.def.ui.queue.empty ? {} : args) }) })));
+  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await graphQuery({ ...q.query, ...(q.def.ui.queue.empty ? {} : args) }) })));
 }
 async function refreshTriageCount() {
   try { setTriageCount((await askQueues({ limit: 0 })).reduce((sum, { def, page }) => sum + waiting(def, page), 0)); } catch { setTriageCount(0); }
@@ -412,7 +413,7 @@ async function originTitles(sources) {
   const kinds = new Set(sources.flatMap(({ page }) => (page.items || []).map((i) => i.derived_from).filter(/** @returns {r is string} */ (r) => Boolean(r)).map((r) => r.split("/")[0])));
   /** @type {Record<string, string>} */
   const titles = {};
-  for (const kind of kinds) for (const row of (await api("graph_query", { type: kind, limit: 200 })).items || []) titles[row.ref] = row.title;
+  for (const kind of kinds) for (const row of (await graphQuery({ type: kind, limit: 200 })).items || []) titles[row.ref] = row.title || row.ref;
   return titles;
 }
 
@@ -459,7 +460,7 @@ async function showQueueKind(kind, filter) {
   const classes = Object.keys((hint.status && def.fields.find((f) => f.name === hint.status)?.classes) || {});
   const pick = filter !== undefined && classes.includes(filter) ? filter : "all";
   const { where, ...base } = entry.query;
-  const found = await api("graph_query", { ...base, ...(pick === "all" ? {} : { where: { [/** @type {string} */ (hint.status)]: `@${pick}` } }), order: "-when" });
+  const found = await graphQuery({ ...base, ...(pick === "all" ? {} : { where: { [/** @type {string} */ (hint.status)]: `@${pick}` } }), order: "-when" });
   const items = found.items || [];
   const titles = await originTitles([{ page: found }]);
   const row = rowOf(rowSpec(def));
@@ -501,7 +502,7 @@ async function showCalendar(arg) {
   const month = (picked || arg || today).slice(0, 7);
   const asked = calendarQueries(model, month);
   const [answers, recent] = await Promise.all([
-    Promise.all(asked.map(async (q) => ({ def: /** @type {import("./types").Kind} */ (model.get(q.kind)), field: q.field, page: await api("graph_query", q.query) }))),
+    Promise.all(asked.map(async (q) => ({ def: /** @type {import("./types").Kind} */ (model.get(q.kind)), field: q.field, page: await graphQuery(q.query) }))),
     api("graph_recent", { limit: 200 }),
   ]);
   const cal = calendar(answers, recent.items || [], month, today, nowIso());
@@ -654,7 +655,7 @@ async function showBoard(kind) {
   const field = def?.fields.find((f) => f.name === def.ui?.options?.board);
   if (!def || !field) throw new Error(`${kind} has no board`);
   const spec = rowSpec(def);
-  const found = await api("graph_query", { type: kind, fields: [...new Set([...fieldsOf(spec), field.name])], limit: 200 });
+  const found = await graphQuery({ type: kind, fields: [...new Set([...fieldsOf(spec), field.name])], limit: 200 });
   const items = found.items || [];
   const row = rowOf(spec);
   const board = el("div", { class: "board" });
@@ -812,10 +813,10 @@ async function buildSidebar() {
 
 /** @param {HTMLElement} folder @param {string} type */
 async function fillKind(folder, type) {
-  const items = (await api("graph_query", { type, limit: 200 })).items || [];
+  const items = (await graphQuery({ type, limit: 200 })).items || [];
   if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
   const list = el("ul");
-  for (const item of items) list.append(treeRow(item.ref, item.title, model.get(type)?.shape === "container"));
+  for (const item of items) list.append(treeRow(item.ref, item.title || item.ref, model.get(type)?.shape === "container"));
   folder.append(list);
 }
 
@@ -862,10 +863,10 @@ function treeRow(ref, title, canHold) {
 /** @param {string} type */
 async function showKind(type) {
   const mine = navigation;
-  const result = await api("graph_query", { type, limit: 200 });
+  const result = await graphQuery({ type, limit: 200 });
   const items = result.items || [];
   const page = el("section", {}, el("h2", {}, labelOf(type), el("span", { class: "count" }, String(result.total ?? items.length))));
-  page.append(rows(items.map((/** @type {import("./types").Item} */ i) => [i.ref, i.title, null])));
+  page.append(rows(items.map((i) => [i.ref, i.title ?? null, null])));
   paint(mine, page);
 }
 

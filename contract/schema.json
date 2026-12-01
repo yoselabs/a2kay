@@ -1,5 +1,133 @@
 {
   "$defs": {
+    "AskLine": {
+      "description": "One open ask: a question from the system waiting for the owner's answer (asks).",
+      "properties": {
+        "about": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "About",
+          "type": "array"
+        },
+        "asked_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asked By"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "title": "AskLine",
+      "type": "object"
+    },
+    "AsksSection": {
+      "description": "Pending-question count at overview; explicit asks view lists a bounded complete page.\n\nAnswer with an update; the asker applies the answer and deletes the ask.",
+      "properties": {
+        "asks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AskLine"
+          },
+          "title": "Asks",
+          "type": "array"
+        },
+        "shown": {
+          "default": 0,
+          "title": "Shown",
+          "type": "integer"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "title": "AsksSection",
+      "type": "object"
+    },
+    "AttachmentInfo": {
+      "description": "One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.\n``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes.\n``projection`` is absent for a text file, which reads as itself.",
+      "properties": {
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "projection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectionInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "size": {
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "title": "AttachmentInfo",
+      "type": "object"
+    },
+    "BodySize": {
+      "description": "What ``read(ref, outline=true)`` says of a body's size instead of sending it (a2kay-6x01.5):\nits line count and its length in characters.",
+      "properties": {
+        "chars": {
+          "title": "Chars",
+          "type": "integer"
+        },
+        "lines": {
+          "title": "Lines",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lines",
+        "chars"
+      ],
+      "title": "BodySize",
+      "type": "object"
+    },
     "BrokenRefRow": {
       "properties": {
         "candidates": {
@@ -33,6 +161,665 @@
         }
       },
       "title": "BrokenRefRow",
+      "type": "object"
+    },
+    "CatalogCard": {
+      "description": "One navigation choice, never evidence of stored personal data.",
+      "properties": {
+        "about": {
+          "title": "About",
+          "type": "string"
+        },
+        "applies_to": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applies To"
+        },
+        "category": {
+          "enum": [
+            "plugin",
+            "group",
+            "kind",
+            "aspect"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "next": {
+          "$ref": "#/$defs/DiscoveryCall"
+        }
+      },
+      "title": "CatalogCard",
+      "type": "object"
+    },
+    "CatalogPage": {
+      "description": "A bounded branch with a revision-bound continuation.",
+      "properties": {
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guidance"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CatalogCard"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiscoveryCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "plugin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plugin"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "string"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total"
+      ],
+      "title": "CatalogPage",
+      "type": "object"
+    },
+    "ConstitutionSection": {
+      "description": "The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).\n\nThe scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).",
+      "properties": {
+        "plugin_rules": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plugin Rules"
+        },
+        "vault_rules": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vault Rules"
+        }
+      },
+      "title": "ConstitutionSection",
+      "type": "object"
+    },
+    "CopilotSection": {
+      "description": "Hand-authored KB conventions from `.a2kay/prompt.md`.",
+      "properties": {
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "CopilotSection",
+      "type": "object"
+    },
+    "DiscoveryCall": {
+      "description": "An exact supported next call, rendered from one typed machine contract.",
+      "properties": {
+        "args": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "title": "Args",
+          "type": "object"
+        },
+        "tool": {
+          "const": "intro",
+          "default": "intro",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "title": "DiscoveryCall",
+      "type": "object"
+    },
+    "EntityMeta": {
+      "description": "What the server keeps about an entity: never a field, never written as one.\n\n``version`` is what a later ``update`` passes; ``truncated`` says the body is its lead and an outline.",
+      "properties": {
+        "aspects": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aspects"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AttachmentInfo"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
+        "created": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created"
+        },
+        "effective_trust": {
+          "anyOf": [
+            {
+              "const": "low",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective Trust"
+        },
+        "truncated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Truncated"
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated"
+        },
+        "version": {
+          "default": "",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "title": "EntityMeta",
+      "type": "object"
+    },
+    "EntityRow": {
+      "description": "One entity as ``find`` lists it: who it is, when it happened, and how it matched.\n\n``when`` is its domain time at its precision, with ``when_source`` ``created`` when the kind\ndeclares a time field and the entity's was empty; a kind with none has ``created`` for its time,\nwhich says nothing more. ``summary`` is the kind's declared one-line summary, without the fields\nheld at their default. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``\nopens) and ``related`` (at most three other hits of the query it links to; a neighbour the query did\nnot find is in the ``read``) are set when the query had ``text``; ``alias`` on a ``name`` row an alias\nfound. ``derived_from`` is the ref of the entity that holds an inline item.\n\n``type`` and ``id`` are in the ``ref``: a row never sends ``id``, and one read back (a job over the\nspoke) takes both from it. A ``compact`` row (``find(rows=\"compact\")``, a2kay-6x01.5) is ``ref``,\n``title`` and ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a\nstub. On a text query it also keeps ``type``, ``match`` and ``missing``, so a name row is told from a\nrelated one (a2kay-6x01.32).",
+      "properties": {
+        "alias": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alias"
+        },
+        "children": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Children"
+        },
+        "derived_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derived From"
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fields"
+        },
+        "handle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handle"
+        },
+        "hits": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hits"
+        },
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "enum": [
+                "name",
+                "text",
+                "partial",
+                "related"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match"
+        },
+        "missing": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing"
+        },
+        "passages": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Passage"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passages"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "related": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Neighbour"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Related"
+        },
+        "sensitivity": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensitivity"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "weak": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weak"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "when_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Source"
+        },
+        "withheld": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Withheld"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "EntityRow",
+      "type": "object"
+    },
+    "FacetValue": {
+      "description": "One value and how many matches hold it; ``title`` names a link value's entity.",
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "FacetValue",
+      "type": "object"
+    },
+    "Facets": {
+      "description": "Counts of the whole match set by one field (one of ``find(counts=[…])``).\n\n``truncated`` is set when more values exist than ``values`` lists: the counts of a\nsingle-valued field then add up to less than ``total``.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "truncated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Truncated"
+        },
+        "values": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FacetValue"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "title": "Facets",
+      "type": "object"
+    },
+    "GroupLine": {
+      "description": "One group of kinds on the first screen: its word, what it is for, and the kinds' names (space-separated, no more).",
+      "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "About"
+        },
+        "group": {
+          "title": "Group",
+          "type": "string"
+        },
+        "kinds": {
+          "title": "Kinds",
+          "type": "string"
+        }
+      },
+      "title": "GroupLine",
       "type": "object"
     },
     "HistoryReport": {
@@ -134,6 +921,27 @@
       "title": "HistoryReport",
       "type": "object"
     },
+    "InlineCount": {
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "InlineCount",
+      "type": "object"
+    },
     "JobSummary": {
       "properties": {
         "llm_model": {
@@ -228,6 +1036,312 @@
       "title": "JobSummary",
       "type": "object"
     },
+    "KindAspect": {
+      "description": "An aspect that may attach to a kind: a plugin's fields on its entities, named with the plugin's prefix.\n\nWriting any of ``fields`` attaches the aspect and clearing the last detaches it (ADR 0042 item 11).",
+      "properties": {
+        "fields": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/KindField"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guidance"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "title": "KindAspect",
+      "type": "object"
+    },
+    "KindBody": {
+      "description": "What a kind's body is for (ADR 0052): ``policy`` expected|none|optional|derived, and the\nstates in which an ``expected`` body may stay empty (``status: refused with refused_because``).",
+      "properties": {
+        "empty_when": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Empty When"
+        },
+        "policy": {
+          "title": "Policy",
+          "type": "string"
+        }
+      },
+      "title": "KindBody",
+      "type": "object"
+    },
+    "KindField": {
+      "description": "One field of a kind as ``intro(kinds=[…])`` shows it.\n\nA link field's ``type`` spells the kinds it accepts; an inline kind shows as a field whose\n``fields`` are the inline kind's own.",
+      "properties": {
+        "classes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classes"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "enum": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enum"
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindField"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fields"
+        },
+        "inherited_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inherited From"
+        },
+        "list": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "List"
+        },
+        "max_length": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Length"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "one_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "One Of"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "required_when": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required When"
+        },
+        "set": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "KindField",
+      "type": "object"
+    },
+    "KindFilter": {
+      "description": "An actual query predicate: space-separated operators, enum values and applicable classes.",
+      "properties": {
+        "class_operators": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Class Operators"
+        },
+        "classes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classes"
+        },
+        "enum": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enum"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "operators": {
+          "default": "= !=",
+          "title": "Operators",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "KindFilter",
+      "type": "object"
+    },
+    "KindLink": {
+      "description": "A kind this one sits under, or one it holds, with when to reach for it.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "when_to_use": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When To Use"
+        }
+      },
+      "title": "KindLink",
+      "type": "object"
+    },
     "KindPair": {
       "description": "References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file).",
       "properties": {
@@ -248,6 +1362,576 @@
         "count"
       ],
       "title": "KindPair",
+      "type": "object"
+    },
+    "KindStructure": {
+      "description": "One kind's whole contract: what ``intro(kinds=[…])`` returns, every rule a write of it applies\n(ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule\nsections whose heading is a field of the kind.",
+      "properties": {
+        "aspects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindAspect"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aspects"
+        },
+        "attach": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attach"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KindBody"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "children": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindLink"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Children"
+        },
+        "constitution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Constitution"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/KindField"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "filters": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindFilter"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filters"
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guidance"
+        },
+        "handle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handle"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "inline_in": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inline In"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "must": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Must"
+        },
+        "parents": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindLink"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parents"
+        },
+        "placement": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Placement"
+        },
+        "relationships": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindFilter"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relationships"
+        },
+        "routes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Route"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Routes"
+        },
+        "rules": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rules"
+        },
+        "shared_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared Fields"
+        },
+        "shared_filters": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared Filters"
+        },
+        "shared_relationships": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared Relationships"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time"
+        },
+        "unique": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unique"
+        },
+        "when_to_use": {
+          "default": "",
+          "title": "When To Use",
+          "type": "string"
+        }
+      },
+      "title": "KindStructure",
+      "type": "object"
+    },
+    "LinkRow": {
+      "description": "One authored link of a read entity (mcp-wire-v2 D19).\n\n``dir`` is ``out`` for a link the entity holds, ``in`` for one held to it. ``edge`` is\nthe link field's name, or ``mention`` for a body wikilink. ``ref`` is null while the\nlink waits for its target; ``title`` is then the text as written. ``text`` is a\nmention's wikilink source, so a client matches each body link to its row (the agent wire leaves it out\nwhere it is the ref and a label, which the body holds).",
+      "properties": {
+        "children": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Children"
+        },
+        "dir": {
+          "enum": [
+            "in",
+            "out"
+          ],
+          "title": "Dir",
+          "type": "string"
+        },
+        "edge": {
+          "minLength": 1,
+          "title": "Edge",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ref"
+        },
+        "sensitivity": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensitivity"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        }
+      },
+      "required": [
+        "edge"
+      ],
+      "title": "LinkRow",
+      "type": "object"
+    },
+    "ModelBudgetSummary": {
+      "description": "UTC-day model attempts, not an estimate of token usage or currency cost.",
+      "properties": {
+        "attempts": {
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "day": {
+          "title": "Day",
+          "type": "string"
+        },
+        "exhausted": {
+          "title": "Exhausted",
+          "type": "integer"
+        },
+        "jobs": {
+          "title": "Jobs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "jobs",
+        "attempts",
+        "exhausted"
+      ],
+      "title": "ModelBudgetSummary",
+      "type": "object"
+    },
+    "NameGuess": {
+      "description": "A did-you-mean: an entity whose title or alias is close to a name that matched nothing.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "NameGuess",
+      "type": "object"
+    },
+    "Neighbour": {
+      "description": "An entity linked to a row, the edge that links them (a field, ``mention``,\n``contained_in``) and which way it points: ``out`` from the row (the row is\n``contained_in`` it), ``in`` to the row (it is ``contained_in`` the row).",
+      "properties": {
+        "dir": {
+          "enum": [
+            "in",
+            "out"
+          ],
+          "title": "Dir",
+          "type": "string"
+        },
+        "edge": {
+          "minLength": 1,
+          "title": "Edge",
+          "type": "string"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "edge"
+      ],
+      "title": "Neighbour",
+      "type": "object"
+    },
+    "OutlineEntry": {
+      "properties": {
+        "chars": {
+          "title": "Chars",
+          "type": "integer"
+        },
+        "heading": {
+          "title": "Heading",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "level": {
+          "title": "Level",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "level",
+        "chars"
+      ],
+      "title": "OutlineEntry",
+      "type": "object"
+    },
+    "Passage": {
+      "description": "Where a text query matched inside an entity: the section ``read(ref, section)``\nopens, and the words around the match. No section for a frontmatter statement; in an\nattachment's text, ``attachment`` names it, read with ``attachment(format=\"text\")``.",
+      "properties": {
+        "attachment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attachment"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "title": "Passage",
       "type": "object"
     },
     "PendingPaths": {
@@ -289,6 +1973,65 @@
       "title": "PendingPaths",
       "type": "object"
     },
+    "ProjectionInfo": {
+      "description": "One attachment's projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,\nread with ``attachment(format=\"text\")``), ``failed``, or ``none`` (no converter reads it).",
+      "properties": {
+        "engine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine"
+        },
+        "fidelity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fidelity"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "title": "ProjectionInfo",
+      "type": "object"
+    },
     "RecentRow": {
       "description": "One entity for ``graph.recent``: when it was made and last written, and which it is.\n\n``change`` is ``new`` for an entity written once and ``changed`` once it was written again.",
       "properties": {
@@ -313,6 +2056,7 @@
           "title": "Created"
         },
         "ref": {
+          "minLength": 1,
           "title": "Ref",
           "type": "string"
         },
@@ -345,7 +2089,80 @@
           "title": "Updated"
         }
       },
+      "required": [
+        "ref"
+      ],
       "title": "RecentRow",
+      "type": "object"
+    },
+    "RefTitle": {
+      "description": "An entity named by its ``type/id`` ref and its title; ``children`` when it holds any.\n\n``sensitivity`` is set when the entity is private or restricted; a withheld one is a stub,\nits ``title`` left out (entity-sensitivity D9).",
+      "properties": {
+        "children": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Children"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "sensitivity": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensitivity"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "RefTitle",
+      "type": "object"
+    },
+    "Route": {
+      "description": "An everyday question of a kind and the one call that answers it, spelled for the caller's surface (ADR 0068).",
+      "properties": {
+        "ask": {
+          "title": "Ask",
+          "type": "string"
+        },
+        "call": {
+          "title": "Call",
+          "type": "string"
+        }
+      },
+      "title": "Route",
       "type": "object"
     },
     "SchemaFindingRow": {
@@ -371,7 +2188,242 @@
       "title": "SchemaFindingRow",
       "type": "object"
     },
-    "SearchHit": {},
+    "SearchHit": {
+      "description": "One entity a spoke or CLI ``search`` found (ADR 0023, mcp-wire-v2 D16).\n\nNamed by ``ref``. ``score`` is the fused rank the evidence job reads; agents never see\nit (their search is ``find(text=…)``). ``match`` is unset for ``mode=\"lex\"``.",
+      "properties": {
+        "hits": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hits"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "enum": [
+                "name",
+                "text",
+                "partial",
+                "related"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "snippet": {
+          "title": "Snippet",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "score"
+      ],
+      "title": "SearchHit",
+      "type": "object"
+    },
+    "SkillLine": {
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "title": "SkillLine",
+      "type": "object"
+    },
+    "SkillsSection": {
+      "properties": {
+        "skills": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SkillLine"
+          },
+          "title": "Skills",
+          "type": "array"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "title": "SkillsSection",
+      "type": "object"
+    },
+    "StatsSection": {
+      "description": "The graph's size, its waiting links, and markdown ``find`` cannot reach.",
+      "properties": {
+        "broken_refs": {
+          "default": 0,
+          "title": "Broken Refs",
+          "type": "integer"
+        },
+        "inline_items": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inline Items"
+        },
+        "model_budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelBudgetSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nodes_total": {
+          "default": 0,
+          "title": "Nodes Total",
+          "type": "integer"
+        },
+        "sensitive": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensitive"
+        },
+        "unindexed_files": {
+          "default": 0,
+          "title": "Unindexed Files",
+          "type": "integer"
+        }
+      },
+      "title": "StatsSection",
+      "type": "object"
+    },
+    "TypeLine": {
+      "description": "One routing line per registered kind — the intro menu.\n\nL0 answers the question a cold agent has at connect time — *which kind do I reach\nfor* — with its name, its ``when_to_use`` trigger and its count. The write-time\nstructure is L1-only (``detail=True``); one kind's fields are ``intro(kinds=[…])``.",
+      "properties": {
+        "count": {
+          "default": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/InlineCount"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Items"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeStructure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "when_to_use": {
+          "default": "",
+          "title": "When To Use",
+          "type": "string"
+        }
+      },
+      "title": "TypeLine",
+      "type": "object"
+    },
+    "TypeStructure": {
+      "description": "A type's write-time shape — L1 only (lean-l0-ontology D1).",
+      "properties": {
+        "composition": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Composition",
+          "type": "array"
+        },
+        "shape": {
+          "default": "container",
+          "title": "Shape",
+          "type": "string"
+        }
+      },
+      "title": "TypeStructure",
+      "type": "object"
+    },
     "UiField": {
       "description": "One field of a kind as the web UI draws it (ontology.ui, ADR 0082).",
       "properties": {
@@ -558,6 +2610,148 @@
         }
       },
       "title": "UiKind",
+      "type": "object"
+    },
+    "UserSection": {
+      "description": "Owner context from the authored profile or an unambiguous self-tagged person.",
+      "properties": {
+        "aliases": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aliases"
+        },
+        "complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Complete"
+        },
+        "fix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix"
+        },
+        "guide": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guide"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefTitle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "standing_docs": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RefTitle"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Standing Docs"
+        },
+        "standing_docs_total": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Standing Docs Total"
+        },
+        "status": {
+          "default": "missing",
+          "enum": [
+            "ok",
+            "fallback",
+            "missing"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "UserSection",
       "type": "object"
     },
     "WalkEdge": {
@@ -783,7 +2977,224 @@
       "title": "Page[JobSummary]",
       "type": "object"
     },
-    "entity_read": {},
+    "entity_read": {
+      "description": "One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).\n\n``type`` and ``id`` are in the ``ref``: the wire leaves them out, and a read back takes them from it.\n``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),\nwithout ``title`` and without any server-owned key. ``ancestors`` is the containment\nchain, root first, the parent last. ``links`` lists up to 20 authored links in and\nout that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``\ntotals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.\nA read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A\n``outline`` read is leaner still: the body's size and outline in place of the body.",
+      "properties": {
+        "ancestors": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RefTitle"
+          },
+          "title": "Ancestors",
+          "type": "array"
+        },
+        "aspect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aspect"
+        },
+        "body": {
+          "default": "",
+          "title": "Body",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Fields",
+          "type": "object"
+        },
+        "handle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handle"
+        },
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "link_counts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link Counts"
+        },
+        "links": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LinkRow"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "links_cut": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Links Cut"
+        },
+        "meta": {
+          "$ref": "#/$defs/EntityMeta",
+          "default": {
+            "attachments": [],
+            "version": ""
+          }
+        },
+        "omitted_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Omitted Fields"
+        },
+        "outline": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OutlineEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outline"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "sensitivity": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensitivity"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BodySize"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source_line_gone": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Line Gone"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "withheld_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Withheld Fields"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "EntityRead",
+      "type": "object"
+    },
     "graph_activity": {
       "description": "The vault's shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month.",
       "properties": {
@@ -989,7 +3400,208 @@
       "title": "Page[dict[str, Any]]",
       "type": "object"
     },
-    "graph_query": {},
+    "graph_query": {
+      "description": "A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.\n\n``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).\n``related`` counts the ``related`` rows this page carries after them: similar entities\nfrom a capped pool, never a population, so never part of ``total``. ``withheld`` counts\nthe private matches left out because the call did not opt in; restricted ones are never\ncounted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in\nscope with entities that do not declare it, so none of theirs could match. ``filter``,\non a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,\non a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some\nnot yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.\n``rerank: warming`` says the related rows keep the fused order because serve is still loading the\nrerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row\nwas checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept\nand marked ``weak: true`` (a2kay-ba8o.61).",
+      "properties": {
+        "counts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Facets"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counts"
+        },
+        "did_you_mean": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/NameGuess"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Did You Mean"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filter"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/EntityRow"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "related": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Related"
+        },
+        "rerank": {
+          "anyOf": [
+            {
+              "enum": [
+                "warming",
+                "off"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rerank"
+        },
+        "semantic": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "partial"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Semantic"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "undeclared": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Undeclared"
+        },
+        "weak": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weak"
+        },
+        "withheld": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Withheld"
+        },
+        "withheld_kinds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Withheld Kinds"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Words"
+        }
+      },
+      "title": "FindPage",
+      "type": "object"
+    },
     "graph_recent": {
       "properties": {
         "items": {
@@ -1099,7 +3711,284 @@
       "title": "WalkResult",
       "type": "object"
     },
-    "meta_intro": {},
+    "meta_intro": {
+      "description": "A bounded catalog page, one explicit view, or kind contracts (ADR 0068).\n\nIn a batch, each kind's shared-field indexes refer to this result's field definitions.\nA continuation is an exact typed call; it never implicitly expands unrelated views.",
+      "properties": {
+        "asks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AsksSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "build": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Build"
+        },
+        "catalog": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CatalogPage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Complete"
+        },
+        "constitution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConstitutionSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "copilot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CopilotSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "find_first": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Find First"
+        },
+        "global_rules": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Global Rules"
+        },
+        "groups": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GroupLine"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Groups"
+        },
+        "health": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Health"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/KindStructure"
+          },
+          "title": "Kinds",
+          "type": "array"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next"
+        },
+        "next_call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiscoveryCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ontology": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TypeLine"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ontology"
+        },
+        "plugin_guidance": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plugin Guidance"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "enum": [
+                "read",
+                "write",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purpose"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "shared_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindField"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared Fields"
+        },
+        "shared_queries": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KindFilter"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared Queries"
+        },
+        "skills": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillsSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stats": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatsSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "IntroResult",
+      "type": "object"
+    },
     "ontology_ui": {
       "description": "The whole ontology as the web UI reads it (ontology.ui): every kind, with its links in both directions.",
       "properties": {

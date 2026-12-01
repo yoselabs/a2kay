@@ -39,7 +39,7 @@ const buoys = {
   ref: "task/43",
   title: "Chart the buoys",
   when: "2026-11-11T08:00:00Z",
-  fields: { status: "proposed", urgency: "soon", due: "2026-11-14", firmness: "hedged", due_approximate: true },
+  fields: { status: "proposed", urgency: "soon", due: "2026-11-14", firmness: "hedged", due_approximate: "true" },
 };
 
 /** What `find` answers each panel of the fictional vault: by the question's kind, or the panel's own key. */
@@ -107,7 +107,7 @@ test("a task shows the calls it came from, by derived_from", () => {
 });
 
 test("a firm task with no guessed day shows no approximate flag", () => {
-  const firm = { ...buoys, fields: { status: "open", firmness: "firm", due: "2026-11-14", due_approximate: false } };
+  const firm = { ...buoys, fields: { status: "open", firmness: "firm", due: "2026-11-14", due_approximate: "false" } };
   const panel = m.plan(callEntity, kinds).find((p) => p.title === "Tasks");
   const shaped = m.shape(panel, callEntity, page([firm]), NOW);
   expect(shaped.rows[0].facts.map((f) => f.text)).toEqual(["due in 3 days", "0 days old", "firm"]);
