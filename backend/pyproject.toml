@@ -420,6 +420,9 @@ runtime-evaluated-decorators = [
 # exercise: all of them are what a test is for.
 "tests/test_children.py" = ["TID251"]  # the regression test builds a bare runner on purpose
 "src/**" = ["TID251"]  # the ban is for tests; production code spawns its own children
+# A wrap serializer annotated `-> Any` makes pydantic emit `{}` as the model's serialization schema (the OpenAPI/JSON schema of
+# entity_read and graph_query was empty); unannotated, the schema is derived from the fields (a2kay-rer8).
+"src/a2kay/wire/models.py" = ["ANN202"]
 "tests/**" = [
     "ANN", "ARG", "PLR2004", "PLR0915",
     # S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists
@@ -1021,6 +1024,13 @@ reads = ["frontend/index.html", "frontend/app.js", "pyproject.toml"]
 # not-iterable, bad-return — which is most of what a type checker is for here, and what
 # turned up a lossy `serialized_write` annotation, four overstated parameter types, a
 # Protocol two stubs did not actually satisfy, and an assertion that asserted nothing.
+[[tool.pyrefly.sub-config]]
+matches = "src/a2kay/wire/models.py"
+
+[tool.pyrefly.sub-config.errors]
+# See ruff's ANN202 entry for this file: the wire models' wrap serializers stay unannotated so their schema is not `{}` (a2kay-rer8).
+unannotated-return = false
+
 [[tool.pyrefly.sub-config]]
 matches = "tests/**"
 

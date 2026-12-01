@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.services.jobs.spoke_client import _decode
 from a2kay.transport.endpoint import connect
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._spoke_rig import serve_spoke
@@ -42,9 +43,11 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
             assert not wrote.is_error, wrote.content
             # A read over the spoke reflects the write — one shared store handle.
             read = await client.call_tool("entity_read", {"ref": "project/200"})
-            # No output schema (mcp-wire-v2): the decoded result is `.data`, as the job's SpokeClient reads it.
-            assert isinstance(read.data, dict)
-            assert (read.data["ref"], read.data["title"]) == ("project/200", "Spoke")
+            # The spoke declares output schemas (the models' own, a2kay-rer8): `.data` is a typed object FastMCP builds, and
+            # the job's SpokeClient decodes it to the JSON dict.
+            decoded = _decode(read)
+            assert isinstance(decoded, dict)
+            assert (decoded["ref"], decoded["title"]) == ("project/200", "Spoke")
 
     asyncio.run(scenario())
 

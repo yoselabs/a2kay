@@ -9,7 +9,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["*.js"],
-      exclude: ["vitest.config.js", "markdown-it.js", "d3-force.js"],
+      exclude: ["vitest.config.js", "markdown-it.js", "d3-force.js", "openapi-fetch.js"],
       reporter: ["text"],
       thresholds: { lines: 60.9, branches: 52.9 },
     },

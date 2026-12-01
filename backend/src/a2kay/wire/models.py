@@ -199,7 +199,7 @@ class _Lean(BaseModel):
     _OMIT: ClassVar[tuple[str, ...]] = ()
 
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _drop_none(handler(self), self._OMIT)
 
 
@@ -219,14 +219,14 @@ class RefTitle(_Lean):
 
     _OMIT: ClassVar[tuple[str, ...]] = ("children", "sensitivity")
 
-    ref: str
+    ref: str = Field(min_length=1)
     title: str | None = None
     children: int | None = None
     sensitivity: Sensitivity | None = None
 
     @override
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _stubbed(_drop_none(handler(self), self._OMIT))
 
 
@@ -249,11 +249,11 @@ class Neighbour(_Lean):
 
     _OMIT: ClassVar[tuple[str, ...]] = ("title",)
 
-    ref: str
+    ref: str = Field(min_length=1)
     title: str | None = None
     #: The kind of ``ref``; never on the wire, where the ref says it.
     type: str
-    edge: str
+    edge: str = Field(min_length=1)
     dir: Literal["in", "out"]
 
     @model_validator(mode="before")
@@ -263,7 +263,7 @@ class Neighbour(_Lean):
 
     @override
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         data = _drop_none(handler(self), self._OMIT)
         if isinstance(data, dict):
             data.pop("type", None)
@@ -309,7 +309,7 @@ class EntityRow(_Lean):
         "handle",
     )
 
-    ref: str
+    ref: str = Field(min_length=1)
     #: The kind and id of ``ref``, taken from it when not given. The wire leaves them to it, but for
     #: ``type`` on a compact row of a text query: a non-empty ``type`` given is a ``type`` sent.
     type: str = ""
@@ -356,7 +356,7 @@ class EntityRow(_Lean):
 
     @override
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         data = _drop_none(handler(self), self._OMIT)
         if isinstance(data, dict):
             data.pop("id", None)
@@ -373,7 +373,7 @@ class FacetValue(BaseModel):
     title: str | None = None
 
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _drop_none(handler(self), ("title",))
 
 
@@ -388,14 +388,14 @@ class Facets(BaseModel):
     truncated: bool | None = None
 
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _drop_none(handler(self), ("truncated",))
 
 
 class NameGuess(BaseModel):
     """A did-you-mean: an entity whose title or alias is close to a name that matched nothing."""
 
-    ref: str
+    ref: str = Field(min_length=1)
     name: str
 
 
@@ -436,7 +436,7 @@ class FindPage(Page[EntityRow]):
     words: dict[str, int] | None = None
 
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         absent = ("next_cursor", "related", "weak", "counts", "withheld", "undeclared", "filter", "semantic", "rerank")
         return _drop_none(handler(self), (*absent, "withheld_kinds", "note", "did_you_mean", "words"))
 
@@ -463,7 +463,7 @@ class RecentRow(BaseModel):
     ``change`` is ``new`` for an entity written once and ``changed`` once it was written again.
     """
 
-    ref: str
+    ref: str = Field(min_length=1)
     type: str
     title: str | None = None
     change: Literal["new", "changed"]
@@ -493,7 +493,7 @@ class LinkRow(_Lean):
 
     ref: str | None
     title: str | None = None
-    edge: str
+    edge: str = Field(min_length=1)
     dir: Literal["in", "out"]
     text: str | None = None
     children: int | None = None
@@ -502,7 +502,7 @@ class LinkRow(_Lean):
 
     @override
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _stubbed(_drop_none(handler(self), self._OMIT))
 
 
@@ -592,7 +592,7 @@ class EntityRead(_Lean):
     #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
 
-    ref: str
+    ref: str = Field(min_length=1)
     #: The kind and id of ``ref``, taken from it when not given; never on the wire.
     type: str = ""
     id: str = ""
@@ -631,7 +631,7 @@ class EntityRead(_Lean):
 
     @override
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         data = _drop_none(handler(self), self._OMIT)
         if isinstance(data, dict):
             data.pop("type", None)
@@ -661,7 +661,7 @@ class LinkRead(BaseModel):
     sensitivity: Sensitivity | None = None
 
     @model_serializer(mode="wrap")
-    def _stub(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _stub(self, handler: SerializerFunctionWrapHandler):
         return _stubbed(_drop_none(handler(self), ("sensitivity",)))
 
 
@@ -1427,7 +1427,7 @@ class StatsSection(BaseModel):
     model_budget: ModelBudgetSummary | None = None
 
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _drop_none(handler(self), ("sensitive", "inline_items", "model_budget"))
 
 
@@ -1607,7 +1607,7 @@ class AsksSection(BaseModel):
     total: int = 0
 
     @model_serializer(mode="wrap")
-    def _drop_unlisted(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_unlisted(self, handler: SerializerFunctionWrapHandler):
         """At L0 no ask is listed: `asks: []` and `shown: 0` say nothing, so only `total` is sent (ADR 0068)."""
         data = handler(self)
         if isinstance(data, dict) and not self.asks:
@@ -1628,7 +1628,7 @@ class ConstitutionSection(BaseModel):
     vault_rules: str | None = None
 
     @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):
         return _drop_none(handler(self), ("plugin_rules", "vault_rules"))
 
 

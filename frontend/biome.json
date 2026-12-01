@@ -9,7 +9,9 @@
       "*.cjs",
       "tests/**/*.js",
       "!markdown-it.js",
-      "!d3-force.js"
+      "!d3-force.js",
+      "!openapi-fetch.js",
+      "!api.d.ts"
     ]
   },
   "formatter": {
