@@ -1,12 +1,14 @@
 // The typed calls of the owner API: what api.d.ts (generated from contract/openapi.json by gen/) says of each operation, over
-// the vendored openapi-fetch. A reply is the generated type of its operation, a failure throws its typed error's message.
+// the vendored openapi-fetch. A flat read is a GET (cached by its ETag), every other read a POST of its arguments as JSON; the
+// verb names the operation, so a verb of the wrong kind, a misspelt argument or a reply read wrongly is a tsc error.
+// A reply is the generated type of its operation, a failure throws its typed error's message.
 
 import createClient from "./openapi-fetch.js";
 
 /** @type {import("./openapi-fetch").Client<import("./api").paths>} */
 const client = createClient({ baseUrl: globalThis.location?.origin });
 
-/** @typedef {import("./api").components["schemas"]} Schemas */
+/** @typedef {import("./types").GetVerb} GetVerb @typedef {import("./types").PostVerb} PostVerb */
 
 /**
  * @param {{ message?: string } | undefined} error
@@ -17,21 +19,25 @@ function failed(error, verb) {
 }
 
 /**
- * @param {Schemas["entity_read_args"]} body
- * @returns {Promise<Schemas["EntityRead"]>}
+ * @template {GetVerb} V
+ * @param {V} verb
+ * @param {import("./types").Query<V>} [query]
+ * @returns {Promise<import("./types").Reply<V, "get">>}
  */
-export async function entityRead(body) {
-  const { data, error } = await client.POST("/api/entity_read", { body });
-  if (!data) throw failed(error, "entity_read");
+export async function get(verb, query) {
+  const { data, error } = await /** @type {any} */ (client).GET(`/v1/${verb}`, { params: { query } });
+  if (data === undefined) throw failed(error, verb);
   return data;
 }
 
 /**
- * @param {Schemas["graph_query_args"]} body
- * @returns {Promise<Schemas["FindPage"]>}
+ * @template {PostVerb} V
+ * @param {V} verb
+ * @param {import("./types").Body<V>} [body]
+ * @returns {Promise<import("./types").Reply<V, "post">>}
  */
-export async function graphQuery(body) {
-  const { data, error } = await client.POST("/api/graph_query", { body });
-  if (!data) throw failed(error, "graph_query");
+export async function post(verb, body) {
+  const { data, error } = await /** @type {any} */ (client).POST(`/v1/${verb}`, { body: body ?? {} });
+  if (data === undefined) throw failed(error, verb);
   return data;
 }

@@ -106,8 +106,8 @@ def test_help_prints_usage_and_an_unknown_flag_is_refused(capsys: pytest.Capture
 OPEN_OBJECTS = {
     "/properties/entity_read/properties/fields": "an entity's own fields: vault YAML of its kind, read through the ontology (ADR 0082)",
     "/properties/graph_query/properties/filter/anyOf/0": "how each argument was read: an echo of the caller's own arguments",
-    "/properties/graph_contains/properties/items/items": "a contains row: a verb that answers rows of any kind's fields (not yet modelled)",
-    "/properties/graph_pending/properties/items/items": "a pending row: a verb that answers rows of any kind's fields (not yet modelled)",
+    "/properties/graph_contains/items": "a contains row: a verb that answers rows of any kind's fields (not yet modelled)",
+    "/properties/graph_pending/items": "a pending row: a verb that answers rows of any kind's fields (not yet modelled)",
     "/$defs/UiKind/properties/ui/anyOf/0": "a kind's `ui` hints block, which the meta-schema checks (ADR 0082) and the UI may ignore",
 }
 

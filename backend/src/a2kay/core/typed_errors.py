@@ -49,6 +49,7 @@ class NotFoundError(A2KayError):
 
     kind: ClassVar[ErrorKind] = "input"
     code = "not_found"
+    http_status = 404
 
 
 class UnknownTypeError(A2KayError):
@@ -87,6 +88,7 @@ class VersionConflictError(A2KayError):
 
     kind: ClassVar[ErrorKind] = "policy"
     code = "version_conflict"
+    http_status = 409
     retryable = True
     hint = (
         "re-read the body if needed, re-apply your change to details.current and retry with its version, "

@@ -2,9 +2,9 @@
   "name": "a2kay-ui-gen",
   "private": true,
   "type": "module",
-  "description": "Throwaway (a2kay-m41t): the generator of frontend/api.d.ts. Its own package because openapi-typescript drives the TypeScript 5 compiler API, which TypeScript 7 (frontend/) no longer has.",
+  "description": "The generator of frontend/api.d.ts from contract/openapi.json (the document the owner API serves). Its own package because openapi-typescript drives the TypeScript 5 compiler API, which TypeScript 7 (frontend/) no longer has.",
   "scripts": {
-    "gen": "openapi-typescript openapi.json -o ../api.d.ts --default-non-nullable false"
+    "gen": "openapi-typescript ../../contract/openapi.json -o ../api.d.ts --default-non-nullable false"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",

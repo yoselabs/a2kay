@@ -1,6 +1,6 @@
 """The guard in front of every surface on the server's port: a page from elsewhere is refused.
 
-The owner API (``/api/<verb>``) and the UI (``/ui/``) answer ahead of the MCP app, so the MCP
+The owner API (``/v1/<verb>``) and the UI (``/ui/``) answer ahead of the MCP app, so the MCP
 app's own Host/Origin protection never sees them; nothing else gates them (no token, ADR 0066,
 ADR 0078). Without this a DNS-rebound page reads the vault: its ``Host`` is its own name and its
 fetches are same-origin to that name (a2kay-qh19).

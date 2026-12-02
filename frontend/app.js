@@ -1,7 +1,8 @@
 // The owner's read-only web UI (ADR 0078): plain ES modules, no build, no dependencies.
-// Every read is a POST to /api/<verb>; the server answers only a local page and nothing here writes.
+// Every read is a typed call of the owner API (rpc.js): a GET of a flat read, a POST of the rest; the server answers only a local page
+// and nothing here writes.
 
-import { entityRead, graphQuery } from "./rpc.js";
+import { get, post } from "./rpc.js";
 import { toDom } from "./markdown.js";
 import { canvasPoint, hideTip, installTips, showTip } from "./interact.js";
 import { ago, fieldView, parts, tidy, utc } from "./humanize.js";
@@ -22,18 +23,6 @@ const view = /** @type {HTMLElement} */ (document.getElementById("view"));
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
 
 /**
- * @param {string} verb
- * @param {Record<string, any>} [args]
- * @returns {Promise<any>} the reply, as the contract's sample for this verb shows it
- */
-export async function api(verb, args = {}) {
-  const reply = await fetch(`/api/${verb}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(args) });
-  const data = await reply.json();
-  if (!reply.ok) throw new Error(data?.error?.message || data?.message || `${verb} failed (${reply.status})`);
-  return data;
-}
-
-/**
  * @template {keyof HTMLElementTagNameMap} K
  * @param {K} tag
  * @param {Record<string, string>} [attrs]
@@ -49,7 +38,7 @@ function el(tag, attrs = {}, ...kids) {
   return node;
 }
 
-/** @param {string} ref @param {string} [text] */
+/** @param {string} ref @param {string | null} [text] */
 const entityLink = (ref, text) => el("a", { href: `#/e/${ref}` }, text || ref);
 
 const nowIso = () => new Date().toISOString();
@@ -62,15 +51,15 @@ const timeEl = (/** @type {string} */ value) => el("time", { datetime: value, ti
 const model = new Map();
 async function loadModel() {
   try {
-    for (const [name, kind] of kindsOf(await api("ontology_ui"))) model.set(name, kind);
+    for (const [name, kind] of kindsOf(await get("ontology_ui"))) model.set(name, kind);
   } catch { /* the pages still draw, every kind with the plain look */ }
 }
 const kindLook = (/** @type {string} */ kind) => look(kind, model.get(kind)?.shape);
 
 // A kind as a chip: its icon and colour, the same everywhere the kind is named.
-/** @param {string} kind @param {string} [text] */
+/** @param {string | null | undefined} kind @param {string} [text] */
 function kindChip(kind, text) {
-  return el("span", { class: "chip tone-slate" }, text || labelOf(kind));
+  return el("span", { class: "chip tone-slate" }, text || labelOf(kind || ""));
 }
 
 // A person as round initials. "me" and "others" are the owner and everyone else; the rest get a colour from the name.
@@ -220,7 +209,7 @@ function graphPanel(ref) {
     open.disabled = true;
     note.textContent = "Walking the links…";
     try {
-      const walk = await api("graph_walk", { type, id: rest.join("/"), steps });
+      const walk = await post("graph_walk", { type, id: rest.join("/"), steps });
       whole = graph(walk, ref);
       controls.replaceChildren(
         ...whole.kinds.map((k) => toggle(hidden.kinds, k, labelOf(k))),
@@ -276,7 +265,7 @@ function fillPanels(rail, entity, article) {
   panels.forEach(async (p, i) => {
     let answer = null;
     try {
-      if (p.query) answer = await graphQuery(p.query);
+      if (p.query) answer = await post("graph_query", p.query);
     } catch (error) {
       if (view.firstChild === article) slots[i]?.append(panel(p.title, el("p", { class: "error" }, messageOf(error))));
       return;
@@ -305,7 +294,7 @@ async function resolveLinks(root, mine) {
   }
   await Promise.all([...byRef].map(async ([ref, anchors]) => {
     try {
-      const found = await entityRead({ ref, outline: true });
+      const found = await get("entity_read", { ref, outline: true });
       if (mine !== navigation) return;
       for (const a of anchors) { a.textContent = found.title || ref; /** @type {HTMLElement} */ (a).dataset.tip = ref; }
     } catch (error) {
@@ -318,7 +307,7 @@ async function resolveLinks(root, mine) {
 /** @param {string} ref */
 async function showEntity(ref) {
   const mine = navigation;
-  const entity = await entityRead({ ref, section: "*" }); // the whole body: the page is where it is read
+  const entity = await get("entity_read", { ref, section: "*" }); // the whole body: the page is where it is read
   document.title = `${entity.title || ref} · A2K`;
   const [type = "", ...rest] = ref.split("/");
   const crumbs = el("div", { class: "crumbs" });
@@ -353,13 +342,13 @@ function rows(entries) {
 /** @param {string} text */
 async function showSearch(text) {
   const mine = navigation;
-  const result = await api("search_search", { query: text, limit: 25 });
+  const result = await post("search_search", { query: text, limit: 25 });
   const items = result.items || [];
   const page = el("section", {}, el("h2", {}, `Search: ${text}`));
   if (!items.length) page.append(el("p", { class: "empty" }, "Nothing found."));
   const list = el("ul", { class: "rows" });
   for (const hit of items) {
-    list.append(el("li", {}, entityLink(hit.ref, hit.title), el("span", { class: "chip" }, hit.type), el("div", { class: "snippet" }, renderSnippet(hit.snippet || ""))));
+    list.append(el("li", {}, entityLink(hit.ref, hit.title), el("span", { class: "chip" }, hit.type || ""), el("div", { class: "snippet" }, renderSnippet(hit.snippet || ""))));
   }
   page.append(list);
   paint(mine, page);
@@ -382,7 +371,7 @@ function setTriageCount(total) {
 /** @param {Record<string, any>} [args] */
 async function askQueues(args = {}) {
   // An empty-test queue is filtered here, so its page must hold the items: a count-only call keeps its limit.
-  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await graphQuery({ ...q.query, ...(q.def.ui.queue.empty ? {} : args) }) })));
+  return Promise.all(queues(model).map(async (q) => ({ def: q.def, page: await post("graph_query", { ...q.query, ...(q.def.ui.queue.empty ? {} : args) }) })));
 }
 async function refreshTriageCount() {
   try { setTriageCount((await askQueues({ limit: 0 })).reduce((sum, { def, page }) => sum + waiting(def, page), 0)); } catch { setTriageCount(0); }
@@ -413,7 +402,7 @@ async function originTitles(sources) {
   const kinds = new Set(sources.flatMap(({ page }) => (page.items || []).map((i) => i.derived_from).filter(/** @returns {r is string} */ (r) => Boolean(r)).map((r) => r.split("/")[0])));
   /** @type {Record<string, string>} */
   const titles = {};
-  for (const kind of kinds) for (const row of (await graphQuery({ type: kind, limit: 200 })).items || []) titles[row.ref] = row.title || row.ref;
+  for (const kind of kinds) for (const row of (await post("graph_query", { type: kind, limit: 200 })).items || []) titles[row.ref] = row.title || row.ref;
   return titles;
 }
 
@@ -460,7 +449,7 @@ async function showQueueKind(kind, filter) {
   const classes = Object.keys((hint.status && def.fields.find((f) => f.name === hint.status)?.classes) || {});
   const pick = filter !== undefined && classes.includes(filter) ? filter : "all";
   const { where, ...base } = entry.query;
-  const found = await graphQuery({ ...base, ...(pick === "all" ? {} : { where: { [/** @type {string} */ (hint.status)]: `@${pick}` } }), order: "-when" });
+  const found = await post("graph_query", { ...base, ...(pick === "all" ? {} : { where: { [/** @type {string} */ (hint.status)]: `@${pick}` } }), order: "-when" });
   const items = found.items || [];
   const titles = await originTitles([{ page: found }]);
   const row = rowOf(rowSpec(def));
@@ -502,8 +491,8 @@ async function showCalendar(arg) {
   const month = (picked || arg || today).slice(0, 7);
   const asked = calendarQueries(model, month);
   const [answers, recent] = await Promise.all([
-    Promise.all(asked.map(async (q) => ({ def: /** @type {import("./types").Kind} */ (model.get(q.kind)), field: q.field, page: await graphQuery(q.query) }))),
-    api("graph_recent", { limit: 200 }),
+    Promise.all(asked.map(async (q) => ({ def: /** @type {import("./types").Kind} */ (model.get(q.kind)), field: q.field, page: await post("graph_query", q.query) }))),
+    post("graph_recent", { limit: 200 }),
   ]);
   const cal = calendar(answers, recent.items || [], month, today, nowIso());
   const head = el("div", { class: "cal-head" }, el("a", { href: `#/calendar/${cal.prev}` }, "‹"), el("h2", {}, cal.title), el("a", { href: `#/calendar/${cal.next}` }, "›"), el("a", { class: "cal-today", href: "#/calendar" }, "Today"));
@@ -543,7 +532,7 @@ async function showCalendar(arg) {
 // What changed lately, newest first across kinds; each row says whether the entity is new or was changed.
 async function showRecent() {
   const mine = navigation;
-  const rows_ = (await api("graph_recent", { limit: 50 })).items || [];
+  const rows_ = (await post("graph_recent", { limit: 50 })).items || [];
   const page = el("section", {}, el("h2", {}, "Recent"));
   if (!rows_.length) page.append(el("p", { class: "empty" }, "Nothing yet."));
   const list = el("ul", { class: "rows" });
@@ -599,7 +588,7 @@ async function showProblems() {
     button.addEventListener("click", async () => {
       button.disabled = true;
       button.textContent = "Checking…";
-      const [valid, doctor] = await Promise.all([settled(() => api("graph_validate_vault"), "graph_validate_vault"), settled(() => api("graph_doctor"), "graph_doctor")]);
+      const [valid, doctor] = await Promise.all([settled(() => get("graph_validate_vault"), "graph_validate_vault"), settled(() => get("graph_doctor"), "graph_doctor")]);
       const findings = /** @type {{ severity: string, type: string, reason: string }[]} */ (doctor.value?.schema_findings || []);
       if (mine !== navigation) return;
       quality.replaceWith(group("Data quality", [
@@ -611,20 +600,19 @@ async function showProblems() {
   dataChecks();
 
   (async () => {
-    const [health, hist] = await Promise.all([settled(() => api("admin_health"), "admin_health"), settled(() => api("admin_history_status"), "admin_history_status")]);
-    const h = health.value || {};
-    const history = hist.value?.history || h.history || {};
+    const [health, hist] = await Promise.all([settled(() => get("admin_health"), "admin_health"), settled(() => get("admin_history_status"), "admin_history_status")]);
+    const h = health.value;
+    const history = hist.value?.history || {};
     fill("vault", group("Vault health", [
       asProblems(health, healthProblems),
       asProblems(hist, historyProblems),
-    ], [["history", history.state], ["unpushed", history.unpushed], ["kinds registered", h.types_registered]]));
+    ], [["history", history.state], ["unpushed", history.unpushed], ["kinds registered", h?.types_registered]]));
   })();
 
   (async () => {
-    const [pending, jobs, z] = await Promise.all([settled(() => api("graph_pending"), "graph_pending"), settled(() => api("admin_list_jobs"), "admin_list_jobs"), healthz]);
-    /** @type {{ name: string, schedule?: string }[]} */
-    const jobItems = jobs.value?.items || [];
-    const statuses = jobs.value ? await Promise.all(jobItems.map((j) => settled(() => api("admin_job_status", { name: j.name }), "admin_job_status"))) : [];
+    const [pending, jobs, z] = await Promise.all([settled(() => get("graph_pending"), "graph_pending"), settled(() => get("admin_list_jobs"), "admin_list_jobs"), healthz]);
+    const jobItems = jobs.value || [];
+    const statuses = jobs.value ? await Promise.all(jobItems.map((j) => settled(() => get("admin_job_status", { name: j.name }), "admin_job_status"))) : [];
     const cov = z.value?.search?.coverage || {};
     fill("pipeline", group("Pipeline state", [
       asProblems(pending, pendingProblems),
@@ -637,7 +625,7 @@ async function showProblems() {
   })();
 
   (async () => {
-    const [info, z] = await Promise.all([settled(() => api("admin_instance_info"), "admin_instance_info"), healthz]);
+    const [info, z] = await Promise.all([settled(() => get("admin_instance_info"), "admin_instance_info"), healthz]);
     const zv = z.value || {};
     fill("server", group("Server state", [
       asProblems(z, serverProblems),
@@ -655,7 +643,7 @@ async function showBoard(kind) {
   const field = def?.fields.find((f) => f.name === def.ui?.options?.board);
   if (!def || !field) throw new Error(`${kind} has no board`);
   const spec = rowSpec(def);
-  const found = await graphQuery({ type: kind, fields: [...new Set([...fieldsOf(spec), field.name])], limit: 200 });
+  const found = await post("graph_query", { type: kind, fields: [...new Set([...fieldsOf(spec), field.name])], limit: 200 });
   const items = found.items || [];
   const row = rowOf(spec);
   const board = el("div", { class: "board" });
@@ -693,7 +681,7 @@ function svg(tag, attrs = {}, ...kids) {
 }
 
 // A year of activity: a week per column, Monday at the top, a day darker the more happened on it.
-/** @param {Record<string, Record<string, number>>} days @param {string} today */
+/** @param {Record<string, Record<string, number>> | null | undefined} days @param {string} today */
 function heatmap(days, today) {
   const { weeks, total } = heat(days, today);
   const cell = 11;
@@ -709,7 +697,7 @@ function heatmap(days, today) {
 }
 
 // Growth: the running total of entities by month.
-/** @param {Record<string, Record<string, number>>} months */
+/** @param {Record<string, Record<string, number>> | null | undefined} months */
 function growthChart(months) {
   const series = growth(months);
   if (series.length < 2) return el("p", { class: "empty" }, "Not enough dated history yet.");
@@ -733,7 +721,7 @@ function showHome() {
   const fill = (/** @type {string} */ key, /** @type {(Node | string)[]} */ ...nodes) => { if (mine === navigation) blocks[key]?.replaceChildren(el("h3", { class: "sect" }, blocks[key]?.querySelector("h3")?.textContent ?? ""), ...nodes); };
   const failed = (/** @type {string} */ key) => (/** @type {unknown} */ error) => fill(key, el("p", { class: "error" }, firstLine(error)));
 
-  api("graph_activity").then((a) => {
+  get("graph_activity").then((a) => {
     const grid = el("div", { class: "tiles" });
     for (const { kind, count } of kindTiles(a.kinds)) {
       const look = kindLook(kind);
@@ -752,13 +740,13 @@ function showHome() {
     fill("triage", q.counts.total ? el("div", { class: "tiles" }, tile(q.counts.overdue, "overdue", q.counts.overdue ? "late" : ""), tile(q.total, "waiting")) : el("p", { class: "empty" }, "Nothing waits."), list, el("p", {}, el("a", { href: "#/triage" }, "All of triage")));
   }).catch(failed("triage"));
 
-  api("graph_recent", { limit: 8 }).then((r) => {
+  post("graph_recent", { limit: 8 }).then((r) => {
     const list = el("ul", { class: "rows" });
     for (const row of r.items || []) list.append(el("li", {}, el("div", { class: "row-main" }, entityLink(row.ref, row.title), kindChip(row.type)), el("div", { class: "facts" }, el("span", { class: "fact" }, row.change === "new" ? "new " : "changed ", timeEl((row.change === "new" ? row.created : row.updated) || nowIso())))));
     fill("recent", list, el("p", {}, el("a", { href: "#/recent" }, "All recent")));
   }).catch(failed("recent"));
 
-  Promise.all([settled(async () => (await fetch("/healthz")).json(), "healthz"), settled(() => api("admin_health"), "admin_health")]).then(([z, health]) => {
+  Promise.all([settled(async () => (await fetch("/healthz")).json(), "healthz"), settled(() => get("admin_health"), "admin_health")]).then(([z, health]) => {
     const trouble = homeTrouble(z, health);
     fill("problems", el("p", { class: trouble.length ? "bad" : "ok" }, trouble.length ? `${trouble.length} to look at` : "All quiet"), ...(trouble.length ? [el("ul", {}, ...trouble.map((t) => el("li", {}, t)))] : []), el("p", {}, el("a", { href: "#/problems" }, "Problems page")));
   });
@@ -770,8 +758,8 @@ async function catalog(args) {
   const items = [];
   let cursor;
   do {
-    /** @type {{ items?: any[], next_cursor?: string }} */
-    const page = (await api("meta_intro", { ...args, ...(cursor ? { cursor } : {}) })).catalog || {};
+    /** @type {{ items?: any[], next_cursor?: string | null }} */
+    const page = (await post("meta_intro", { ...args, ...(cursor ? { cursor } : {}) })).catalog || {};
     items.push(...(page.items || []));
     cursor = page.next_cursor;
   } while (cursor);
@@ -813,7 +801,7 @@ async function buildSidebar() {
 
 /** @param {HTMLElement} folder @param {string} type */
 async function fillKind(folder, type) {
-  const items = (await graphQuery({ type, limit: 200 })).items || [];
+  const items = (await post("graph_query", { type, limit: 200 })).items || [];
   if (!items.length) { folder.append(el("p", { class: "empty" }, "Empty.")); return; }
   const list = el("ul");
   for (const item of items) list.append(treeRow(item.ref, item.title || item.ref, model.get(type)?.shape === "container"));
@@ -832,7 +820,7 @@ function markHere() {
 }
 
 // One entity in the sidebar tree: a link, and a twisty that lists what it contains (loaded when first opened).
-/** @param {string} ref @param {string} title @param {boolean} canHold */
+/** @param {string} ref @param {string | null} title @param {boolean} canHold */
 function treeRow(ref, title, canHold) {
   if (!canHold) return el("li", {}, el("span", { class: "twisty" }), entityLink(ref, title));
   const twisty = el("button", { class: "twisty", type: "button", "aria-label": "Show what it contains", "aria-expanded": "false" }, "");
@@ -847,7 +835,7 @@ function treeRow(ref, title, canHold) {
       children = el("ul");
       row.append(children);
       try {
-        const found = (await api("graph_contains", { type, id: rest.join("/"), transitive: false })).items || [];
+        const found = /** @type {{ source_uri: string, title: string, type: string }[]} */ (await get("graph_contains", { type: /** @type {string} */ (type), id: rest.join("/"), transitive: false }));
         if (!found.length) children.append(el("li", { class: "empty" }, "Nothing inside."));
         for (const child of found) children.append(treeRow(refOfUri(child.source_uri), child.title, model.get(child.type)?.shape === "container"));
       } catch (error) {
@@ -863,7 +851,7 @@ function treeRow(ref, title, canHold) {
 /** @param {string} type */
 async function showKind(type) {
   const mine = navigation;
-  const result = await graphQuery({ type, limit: 200 });
+  const result = await post("graph_query", { type, limit: 200 });
   const items = result.items || [];
   const page = el("section", {}, el("h2", {}, labelOf(type), el("span", { class: "count" }, String(result.total ?? items.length))));
   page.append(rows(items.map((i) => [i.ref, i.title ?? null, null])));
@@ -877,7 +865,7 @@ async function showKind(type) {
 async function showGraph() {
   const mine = navigation;
   paint(mine, el("section", {}, el("h2", {}, "Graph"), el("p", { class: "empty" }, "Loading…")));
-  const { kinds } = await api("graph_activity");
+  const { kinds } = await get("graph_activity");
   if (mine !== navigation) return;
   const picked = new Set();
   const hiddenEdges = new Set();
@@ -967,7 +955,7 @@ async function showGraph() {
     }));
   };
   const load = async () => {
-    const walk = await api("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
+    const walk = await post("graph_overview", { kinds: [...picked], since: since.value || null, until: until.value || null, min_degree: Number(degree.value), limit: Number(size.value) });
     if (mine !== navigation) return;
     const all = graph(walk, null);
     // The most linked entities are linked to ones outside the top: a node with no line to another one drawn only floats.
@@ -1037,7 +1025,7 @@ const CLUSTER_FILL = ["#6366f1", "#14b8a6", "#f43f5e", "#f59e0b", "#0ea5e9", "#8
 async function showMap() {
   const mine = navigation;
   paint(mine, el("section", {}, el("h2", {}, "Map"), el("p", { class: "empty" }, "Drawing the kinds…")));
-  const [activity, found] = await Promise.all([api("graph_activity"), api("graph_kind_links")]);
+  const [activity, found] = await Promise.all([get("graph_activity"), get("graph_kind_links")]);
   if (mine !== navigation) return;
   const today = nowIso().slice(0, 10);
   const months = timeline(activity.months);
@@ -1142,9 +1130,9 @@ async function showMap() {
     if (index >= months.length) view = { map: whole, alone: found.alone || {}, happening: recent(activity.days, today, 30), label: "now", month: null };
     else {
       const month = /** @type {string} */ (months[index]);
-      const then = await api("graph_kind_links", { until: monthEnd(month) });
+      const then = await get("graph_kind_links", { until: monthEnd(month) });
       if (mineAsk !== asked || mine !== navigation) return;
-      view = { map: kindMap(asOf(activity.months, month), then.links, labelOf, biggest), alone: then.alone || {}, happening: activity.months[month] || {}, label: `at the end of ${month}`, month };
+      view = { map: kindMap(asOf(activity.months, month), then.links, labelOf, biggest), alone: then.alone || {}, happening: activity.months?.[month] || {}, label: `at the end of ${month}`, month };
     }
     draw();
   };

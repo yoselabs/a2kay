@@ -10,7 +10,9 @@ import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
+import mcp_http
 import pytest
+from mcp_http.testing_degradation import Outcome, Surface
 
 from a2kay.core.call_context import Call, entered
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE
@@ -471,3 +473,26 @@ def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
     assert rig.call("find", {"type": "statement"}, answer=None).data.get("withheld") == 1
     full = asyncio.run(rig.c.graph_router.query(type_="statement"))
     assert len(full.items) == 1
+
+
+@pytest.mark.parametrize(("verb", "where"), [("read", "ref"), ("find", "parent")])
+def test_a_surface_that_cannot_ask_fails_the_call_never_the_mount(rig: Rig, verb: str, where: str) -> None:
+    """A restricted read asks the owner (mcp-http's degradation, shelf ADR 0037): every surface lists the verb, and the one
+    without a way to ask refuses that call with `consent_unavailable`, over MCP and over the HTTP route's own call path."""
+    args = {where: rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "asked"}}
+
+    async def run() -> tuple[list[bool], Outcome, Any]:
+        # `Surface.HTTP.mounts` compares operation ids to tool names, which an overloaded tool (`read`, `read_2`) never equals.
+        operations = {
+            op["operationId"] for path in json.loads(await mcp_http.document(rig.server))["paths"].values() for op in path.values()
+        }
+        mounted = [await surface.mounts(rig.server) for surface in Surface if surface is not Surface.HTTP]
+        mounted.append({t.name for t in await rig.server.list_tools()} <= operations)
+        plain = await Surface.MCP_PLAIN.call(rig.server, verb, args)
+        return mounted, plain, await rig.server.call_tool(verb, args)
+
+    mounted, plain, over_http = asyncio.run(run())
+    assert all(mounted)
+    assert not plain.ok
+    assert over_http.is_error
+    assert over_http.structured_content["error"]["code"] == "consent_unavailable"

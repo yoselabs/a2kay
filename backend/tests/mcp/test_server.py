@@ -4,27 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
-from a2kay.mcp.server import _listed, owner_api
+from a2kay.mcp.server import _descriptors_for
 
 if TYPE_CHECKING:
     from a2kay.app import Components
-
-
-@pytest.mark.parametrize(
-    ("texts", "expected"),
-    [
-        ([], {"items": []}),
-        (['[{"name": "a"}]'], {"items": [{"name": "a"}]}),
-        (["[]"], {"items": []}),
-        (["not json"], {"text": ["not json"]}),
-        (['{"a": 1}'], {"text": ['{"a": 1}']}),
-        (["[1]", "[2]"], {"text": ["[1]", "[2]"]}),
-    ],
-)
-def test_a_list_verbs_text_reply_becomes_the_items_of_a_page(texts: list[str], expected: dict[str, object]) -> None:
-    assert _listed(texts) == expected
 
 
 #: Every verb the owner API answers (ADR 0078). A verb's read-only hint is what puts it here, and a hint is
@@ -61,5 +44,4 @@ _OWNER_API_VERBS = frozenset(
 
 
 def test_the_owner_api_answers_only_the_listed_reads(components: Components) -> None:
-    _call, names = owner_api(components)
-    assert names == _OWNER_API_VERBS
+    assert {d.name for d in _descriptors_for(components, "api") if d.hints.read_only} == _OWNER_API_VERBS

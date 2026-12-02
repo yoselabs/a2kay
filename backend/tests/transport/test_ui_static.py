@@ -82,7 +82,7 @@ def root(tmp_path: Path) -> Path:
         ("/ui/sub", 404),
         ("/ui", 307),
         ("/", 307),
-        ("/api/entity_read", 200),
+        ("/v1/entity_read", 200),
         ("/mcp/", 200),
     ],
 )

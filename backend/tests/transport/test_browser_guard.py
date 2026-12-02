@@ -21,7 +21,7 @@ async def _inner(scope: Any, receive: Any, send: Any) -> None:
 
 
 def _status(
-    headers: dict[str, str], *, bound: str = "127.0.0.1", hosts: tuple[str, ...] = (), method: str = "POST", path: str = "/api/entity_read"
+    headers: dict[str, str], *, bound: str = "127.0.0.1", hosts: tuple[str, ...] = (), method: str = "POST", path: str = "/v1/entity_read"
 ) -> int:
     sent: list[MutableMapping[str, Any]] = []
 
@@ -123,7 +123,7 @@ _NAVIGATE = {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site", "sec-fetc
         ("GET", "/ui", _NAVIGATE, 200),
         ("GET", "/", _NAVIGATE, 200),
         # and nothing else: the API and the MCP endpoint stay shut to a page from elsewhere
-        ("GET", "/api/entity_read", _NAVIGATE, 403),
+        ("GET", "/v1/entity_read", _NAVIGATE, 403),
         ("GET", "/mcp", _NAVIGATE, 403),
         ("GET", "/healthz", _NAVIGATE, 403),
         ("GET", "/ui/app.js", _NAVIGATE, 403),  # the page's own script is same-origin; a cross-site navigation to it is no click

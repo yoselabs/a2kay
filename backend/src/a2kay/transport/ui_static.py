@@ -2,7 +2,7 @@
 
 ``GET /ui/`` is the page, ``GET /ui/<file>`` its script and style. ``GET /e/<kind>/<id>`` is an entity's
 web link: it redirects to that entity in the page (a2kay-es7d). The bundle holds no vault data,
-only the code that asks for it; every read it makes goes to ``/api/<verb>``
+only the code that asks for it; every read it makes goes to ``/v1/<verb>``
 (:mod:`a2kay.transport.owner_api`). Neither takes a token (ADR 0078): both sit behind
 :class:`~a2kay.transport.browser_guard.BrowserGuard`, which refuses a page from elsewhere.
 

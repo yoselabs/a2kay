@@ -234,7 +234,7 @@ const ROWS = { plain: kindRow, backlink: kindRow };
  */
 function outLinks(entity) {
   const held = Object.entries(entity.fields || {}).flatMap(([edge, value]) =>
-    (Array.isArray(value) ? value : [value]).filter((v) => v && typeof v.ref === "string").map((v) => ({ ref: v.ref, title: v.title, edge })),
+    (Array.isArray(value) ? value : [value]).filter((v) => v && typeof v.ref === "string").map((v) => ({ ref: v.ref, title: v.title, edge, dir: /** @type {const} */ ("out") })),
   );
   // A link whose target is gone has no ref: nothing to draw a row for, so it is left out rather than breaking the page.
   return [...held, ...(entity.links || []).filter((l) => l.dir === "out")].filter((l) => typeof l.ref === "string" && l.ref);

@@ -35,6 +35,48 @@ Feature: Read the vault over the server's owner API
     Then the server status is "404"
     And "project/8" does not exist
 
+  Scenario: A flat read is answered 304 until the vault changes, then fresh
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "200"
+    When the owner's browser asks for "entity_read" again with the ETag it kept:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "304"
+    Given the agent calls "create" with:
+      """
+      {"type": "project", "title": "Harbor extension", "id": "8"}
+      """
+    When the owner's browser asks for "entity_read" again with the ETag it kept:
+      """
+      {"ref": "project/7"}
+      """
+    Then the server status is "200"
+
+  Scenario: What the running server says is never answered 304
+    When the owner's browser asks for "admin_health" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    When the owner's browser asks for "admin_health" again with the ETag it kept:
+      """
+      {}
+      """
+    Then the server status is "200"
+
+  Scenario: A failed read is a typed problem with the status its error declares
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "project/nope"}
+      """
+    Then the server status is "404"
+    And the page is served as "application/problem+json"
+    And the result field "code" is "not_found"
+
   @bug:a2kay-qh19
   Scenario Outline: A page from elsewhere can neither read the vault nor load the UI: <who>
     When the owner's browser asks for "entity_read" over the server's API <who>:
@@ -121,7 +163,7 @@ Feature: Read the vault over the server's owner API
 
     Examples:
       | verb             | arguments               | field         | value        |
-      | admin_list_jobs  | {}                      | items.0.name  | adopt-inbox  |
+      | admin_list_jobs  | {}                      | 0.name        | adopt-inbox  |
       | admin_job_status | {"name": "adopt-inbox"} | found         | false        |
 
   Scenario: The problems dashboard reads the projection queue, empty when nothing waits
@@ -130,7 +172,7 @@ Feature: Read the vault over the server's owner API
       {}
       """
     Then the server status is "200"
-    And the result field "items" has 0 items
+    And the result has 0 items
 
   Scenario: The owner opens the UI and its pages load
     When the owner's browser opens "/ui/"
@@ -199,12 +241,12 @@ Feature: Read the vault over the server's owner API
       {"type": "project", "id": "7", "transitive": false}
       """
     Then the server status is "200"
-    And the result field "items.0.title" is "Survey the berths"
+    And the result field "0.title" is "Survey the berths"
     When the owner's browser asks for "graph_contained_in" over the server's API:
       """
       {"type": "task", "id": "1"}
       """
-    Then the result field "items.0.target_uri" is "kay://entity/project/7"
+    Then the result field "0.target_uri" is "kay://entity/project/7"
 
   Scenario: The owner's browser walks the catalog of kinds by plugin and group
     When the owner's browser asks for "meta_intro" over the server's API:
@@ -277,8 +319,8 @@ Feature: Read the vault over the server's owner API
       {}
       """
     Then the server status is "200"
-    And the result field "items.0.name" is "ask"
-    And the result field "items.0.shape" is "leaf"
+    And the result field "0.name" is "ask"
+    And the result field "0.shape" is "leaf"
 
   Scenario: The owner's browser reads the whole ontology as the UI needs it
     When the owner's browser asks for "ontology_ui" over the server's API:

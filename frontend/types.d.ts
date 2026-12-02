@@ -195,3 +195,18 @@ export interface SimNode {
   held?: boolean;
   fixed?: boolean;
 }
+
+// The owner API's operations by verb name, read off the generated api.d.ts: a flat read is a GET, every other read a POST.
+import type { paths } from "./api";
+
+type Verbs<M extends "get" | "post"> = {
+  [P in keyof paths]: P extends `/v1/${infer V}` ? (paths[P][M] extends object ? V : never) : never;
+}[keyof paths];
+type Op<V extends string, M extends "get" | "post"> = NonNullable<`/v1/${V}` extends keyof paths ? paths[`/v1/${V}`][M] : never>;
+type Json<T> = T extends { content: { "application/json": infer J } } ? J : never;
+
+export type GetVerb = Verbs<"get">;
+export type PostVerb = Verbs<"post">;
+export type Query<V extends GetVerb> = Op<V, "get"> extends { parameters: { query?: infer Q } } ? NonNullable<Q> : never;
+export type Body<V extends PostVerb> = Op<V, "post"> extends { requestBody?: infer B } ? Json<NonNullable<B>> : never;
+export type Reply<V extends string, M extends "get" | "post"> = Op<V, M> extends { responses: { 200: infer R } } ? Json<R> : never;
