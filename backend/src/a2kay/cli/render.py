@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 # kind → CLI exit code (ADR 0004), read off a2effect's kind bases, which a2kay's errors
 # do not subclass. `input` collides with argparse's own usage-error code 2 by design (both
 # are "bad input"). `bug` has no base there: it exits EX_SOFTWARE.
-_KIND_EXIT = {base.kind: base.cli_exit_code for base in (InputError, AuthError, PolicyError, InfrastructureError)}
+KIND_EXIT = {base.kind: base.cli_exit_code for base in (InputError, AuthError, PolicyError, InfrastructureError)}
 BUG_EXIT = 70
 _KIND_LABEL = {
     "input": "Input error",
@@ -44,30 +44,35 @@ def render(payload: Any, *, tsv: bool = False) -> str:
     return wire_json(payload, tsv=tsv)
 
 
-def render_error(exc: AppError) -> int:
-    """Print a typed error to stderr — its code, message and hint, as the envelope names
-    them — and return its `kind` exit code (ADR 0004)."""
+def error_text(exc: AppError) -> str:
+    """A typed error as the stderr text: its code, message and hint, as the envelope names them."""
     kind = getattr(exc, "base_kind", None) or getattr(exc, "kind", "bug")
     label = _KIND_LABEL.get(kind, "Error")
     envelope = exc.to_envelope_dict()
-    print(f"{label} ({envelope['code']}): {envelope['message']}", file=sys.stderr)
+    lines = [f"{label} ({envelope['code']}): {envelope['message']}"]
     details = dict(envelope.get("details") or {})
     candidates = details.pop("candidates", None) or []
     if candidates:
         for key in ("field", "argument", "text"):
             details.pop(key, None)  # the message names them
-    for candidate in candidates:
-        print(f"  {candidate.get('ref')}  {candidate.get('title') or ''}".rstrip(), file=sys.stderr)
+    lines += [f"  {candidate.get('ref')}  {candidate.get('title') or ''}".rstrip() for candidate in candidates]
     if envelope["hint"]:
-        print(f"\nHint: {envelope['hint']}", file=sys.stderr)
+        lines += ["", f"Hint: {envelope['hint']}"]
     if details:
         text = json.dumps(details, ensure_ascii=False, default=str, separators=(",", ":"))
         if len(text) > _DETAILS_CHARS:
             text = text[:_DETAILS_CHARS] + "… (cut)"
-        print(f"Details: {text}", file=sys.stderr)
+        lines.append(f"Details: {text}")
+    return "\n".join(lines)
+
+
+def render_error(exc: AppError) -> int:
+    """Print a typed error to stderr and return its `kind` exit code (ADR 0004)."""
+    kind = getattr(exc, "base_kind", None) or getattr(exc, "kind", "bug")
+    print(error_text(exc), file=sys.stderr)
     code = getattr(type(exc), "cli_exit_code", None)
     if code is None:
-        code = _KIND_EXIT.get(kind)
+        code = KIND_EXIT.get(kind)
     return BUG_EXIT if code is None else code
 
 
@@ -140,4 +145,4 @@ def _print_result(verb: tuple[str, str], *, is_error: bool, structured: Any, tex
     return exit_for(verb, payload)
 
 
-__all__ = ["BUG_EXIT", "WORK_DOWN", "exit_for", "print_notices", "print_server_result", "render", "render_error"]
+__all__ = ["BUG_EXIT", "WORK_DOWN", "error_text", "exit_for", "print_notices", "print_server_result", "render", "render_error"]

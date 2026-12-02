@@ -10,12 +10,12 @@ from git_porcelain.testing import git as _git
 from a2kay.core.typed_errors import InternalError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
-from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.services.audit.middleware import AuditEmitter, audited
 from a2kay.services.audit.store import AuditStore
 from a2kay.wire.models import Attach
 from tests._helpers import run
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -85,14 +85,9 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
 
 def _read_verbs(c: Components) -> set[str]:
     found: set[str] = set()
-    for name in dir(c):
-        if not name.endswith("_router"):
-            continue
-        router = getattr(c, name)
-        for leaf in dir(router):
-            marker = getattr(getattr(router, leaf, None), VERB_MARKER_ATTR, None)
-            if marker is not None and marker.kind in ("read", "list"):
-                found.add(f"{router.slug}.{leaf}")
+    for v in verbs_of(c):
+        if v.read_only:
+            found.add(f"{v.group}.{v.fn.__name__}")
     return found
 
 
@@ -135,7 +130,7 @@ class _Sneaky:
             self._target.write_text("changed\n", encoding="utf-8")
         return "read"
 
-    @verb.write()
+    @verb.write(destructive=False, idempotent=True)
     @audited("sneaky.poke")
     async def poke(self) -> str:
         await self.peek()  # a write verb may call a read verb in-process

@@ -11,17 +11,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.verb_derivation import VerbDescriptor, derive_descriptors
 from tests._vault import init_and_build
+from tests._verbs import Verb, verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _tools(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
-    """Every verb as ``(router-slug, VerbDescriptor)`` — a2kay's own registry."""
+def _tools(tmp_path: Path) -> list[tuple[str, Verb]]:
+    """Every verb as ``(router-slug, Verb)`` — a2kay's own registry."""
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
+    return [(d.group or "", d) for d in verbs_of(c)]
 
 
 def test_mcp_names_are_unique(tmp_path: Path) -> None:
@@ -110,3 +110,12 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     # History is the server's own (server-owned-history D13): no sync verb on a network surface.
     assert not any(n in {"sync", "admin_synchronize"} or n.endswith("synchronize") for n in names), "sync must be on no surface"
     assert not any(n.endswith("install_precommit_hook") for n in names), "the pre-commit hook verb is gone"
+
+
+def test_no_tool_is_registered_except_through_verbs_read_or_write() -> None:
+    """`python -m verbs.lint src`: a raw `.tool(`, `add_tool(`, `from_function(` or `.registry` access skips the four hints."""
+    from pathlib import Path  # noqa: PLC0415
+
+    from verbs.lint import scan  # noqa: PLC0415
+
+    assert scan(Path(__file__).resolve().parents[1] / "src") == []

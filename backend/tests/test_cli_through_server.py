@@ -188,7 +188,7 @@ def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
 def table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """This build's verb table in a cache folder of its own, written by one full CLI parse."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    verbs._build_parser()
+    asyncio.run(verbs.write_verb_table())
 
 
 @pytest.mark.usefixtures("table")

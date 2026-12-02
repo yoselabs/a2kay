@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import OntologyInvalidError
-from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -322,10 +322,10 @@ def test_a_container_names_the_kinds_it_may_hold(tmp_path: Path) -> None:
 
 def test_the_ui_model_is_a_read_on_the_api_and_never_on_mcp(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
-    marker = getattr(router.ui, VERB_MARKER_ATTR)
-    assert "mcp" not in marker.expose
-    assert "api" in marker.expose
-    assert marker.hints.read_only
+    (ui,) = (v for v in verbs_of(router) if v.fn.__name__ == "ui")
+    assert "mcp" not in ui.expose
+    assert "api" in ui.expose
+    assert ui.read_only
 
 
 def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:

@@ -15,8 +15,9 @@ import pytest
 
 from a2kay.__main__ import _subcommand
 from a2kay.app import ROUTER_TYPES
-from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
+from a2kay.cli.verbs import _cli_app, _shortcuts
 from tests._cli import run_cli
+from tests._verbs import cli_verbs
 
 
 def test_native_subcommands_are_detected() -> None:
@@ -43,7 +44,7 @@ _GLOBAL_OPTIONS = ("--vault", "--config", "--instance", "--json")
 _OWN_COMMANDS = ("init", "migrate", "serve", "bridge", "snippet", "status", "health", "models", "owner-login-item")
 _SHORTCUTS = ("sync", "doctor")
 _OWN_SUBCOMMANDS = ("admin reid",)  # run before the verb parser, under a router name
-_VERBS = [(router.slug, leaf) for router in ROUTER_TYPES for leaf, _ in derive_cli_verbs(router)]
+_VERBS = [(router.slug, leaf) for router in ROUTER_TYPES for leaf, _ in cli_verbs(router)]
 
 
 def _described(text: str) -> bool:
@@ -92,21 +93,21 @@ def test_each_router_describes_itself_and_lists_its_verbs(router: type) -> None:
     run = run_cli(router.slug, "--help")
     assert run.returncode == 0
     assert _described(run.stdout), run.stdout
-    for leaf, _ in derive_cli_verbs(router):
+    for leaf, _ in cli_verbs(router):
         assert re.search(rf"^ +{leaf}(?: +|\n +)\S", run.stdout, re.MULTILINE), leaf
 
 
 @pytest.mark.parametrize(("slug", "leaf"), _VERBS, ids=[f"{slug}-{leaf}" for slug, leaf in _VERBS])
 def test_each_verb_prints_the_description_an_agent_reads_over_mcp(slug: str, leaf: str) -> None:
     router = next(r for r in ROUTER_TYPES if r.slug == slug)
-    doc = inspect.getdoc(getattr(router, leaf)) or ""
+    doc = inspect.getdoc(dict(cli_verbs(router))[leaf]) or ""
     run = run_cli(slug, leaf, "--help")
     assert run.returncode == 0
     assert doc, f"{slug} {leaf} has no docstring"
     assert doc in run.stdout
 
 
-_ALIASES = sorted(derive_cli_aliases(ROUTER_TYPES).items())
+_ALIASES = sorted(_shortcuts(_cli_app()).items())
 
 
 def test_every_verb_an_agent_calls_over_mcp_is_a_cli_command() -> None:

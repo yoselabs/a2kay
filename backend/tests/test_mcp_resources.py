@@ -24,8 +24,8 @@ from mcp.types import TextContent, TextResourceContents
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import fastmcp_server_from_components
-from a2kay.verb_derivation import derive_descriptors
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,7 +73,7 @@ def _registered(mcp: FastMCP) -> dict[str, str]:
 
 
 def _tool_names(c: Components) -> set[str]:
-    return {d.name for router in c.routers for d in derive_descriptors(router)}
+    return {d.name for d in verbs_of(c)}
 
 
 def test_entity_resource_returns_markdown(tmp_path: Path) -> None:
@@ -264,4 +264,4 @@ def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
 
 def test_the_intro_tool_stays(tmp_path: Path) -> None:
     _mcp, c = _resources(tmp_path)
-    assert any(d.mcp_name == "intro" for router in c.routers for d in derive_descriptors(router) if "mcp" in d.expose)
+    assert any(d.mcp_name == "intro" for d in verbs_of(c) if "mcp" in d.expose)

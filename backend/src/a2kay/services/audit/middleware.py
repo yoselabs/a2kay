@@ -35,7 +35,9 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeVar, cast
 
-from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, is_read_verb, stamp_trace
+import verbs
+
+from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, stamp_trace
 from a2kay.services.audit.store import AuditEntry, AuditStore
 from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
@@ -390,7 +392,7 @@ def _start(em: _AuditEmitter | None, verb: str, wrapper: object) -> Call:
     """The call a verb starts: its principal, and whether the verb is read-only. The verb
     marker is stamped on ``wrapper`` after decoration, so it is read here, at call time."""
     call = resolve_call(em.leases if em else None, verb)
-    return replace(call, read_only=is_read_verb(wrapper), sensitivity=em.sensitivity if em else True)
+    return replace(call, read_only=verbs.is_read(wrapper), sensitivity=em.sensitivity if em else True)
 
 
 def _refuse_while_locked(em: _AuditEmitter | None, verb: str) -> None:

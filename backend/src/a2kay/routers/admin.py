@@ -195,7 +195,7 @@ class AdminRouter(verb.Router):
             write_scope=self._write_scope,
         )
 
-    @verb.read(surfaces=_CLI_API)
+    @verb.read(name="admin_health", cache=False, surfaces=_CLI_API)
     @audited("admin.health")
     async def health(self) -> HealthResult:
         """Check this instance: the vault is writable, its stores exist, kinds are registered, and history
@@ -214,7 +214,7 @@ class AdminRouter(verb.Router):
             code_format=VAULT_FORMAT,
         )
 
-    @verb.read(surfaces=_CLI_API)
+    @verb.read(name="admin_history_status", cache=False, surfaces=_CLI_API)
     @audited("admin.history_status")
     async def history_status(self) -> HistoryStatusResult:
         """History's state, its alerts, and what is not committed yet, by why (CLI-only)."""
@@ -224,14 +224,14 @@ class AdminRouter(verb.Router):
             pending=pending_paths(vault),
         )
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_history_push", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.history_push")
     async def history_push(self) -> HistoryReport:
         """Push the vault's history now, once (CLI-only). Clears a refused-credentials stop."""
         await asyncio.to_thread(self.history_sync.push_now)
         return history_report(self._layout.vault_root, self._layout.history_status_path)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_sync", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.sync")
     async def sync(self) -> HistorySyncResult:
         """Sync the vault with its remote now: fetch, merge, re-index, push (CLI-only; also `a2kay sync`).
@@ -241,7 +241,7 @@ class AdminRouter(verb.Router):
         """
         return await self.history_sync.sync()
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_verify_attachments", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.verify_attachments")
     async def verify_attachments(self, *, backfill: bool = False) -> AttachmentVerifyReport:
         """Check every attachment's bytes against its manifest entry (CLI-only).
@@ -274,7 +274,7 @@ class AdminRouter(verb.Router):
             after_merge=self.check_duplicates,
         )
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_check_duplicates", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.check_duplicates")
     async def check_duplicates(self) -> DuplicateReport:
         """Settle duplicate entities now (ADR 0090); a merge runs it before the push. An exact copy of another entity is
@@ -322,7 +322,7 @@ class AdminRouter(verb.Router):
             report.asked.append(made.ref)
         return report
 
-    @verb.read(surfaces=_CLI_API)
+    @verb.read(name="admin_instance_info", cache=False, surfaces=_CLI_API)
     @audited("admin.instance_info")
     async def instance_info(self) -> InstanceInfo:
         """Name this instance: its vault folder, its derived-data folder, its node count and its kinds."""
@@ -334,7 +334,7 @@ class AdminRouter(verb.Router):
             types=self._ontology.names(),
         )
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_reindex", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.reindex")
     async def reindex(self) -> ReindexResult:
         """Rebuild every derived index (graph and search) from the vault files, in one pass.
@@ -361,7 +361,7 @@ class AdminRouter(verb.Router):
             pending_edges=len(self._graph.pending_edges()),
         )
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_reconcile", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.reconcile")
     async def reconcile(self) -> ReconcileResult:
         """Bring the indexes in line with files changed outside a2kay: report what was created, modified or
@@ -395,7 +395,7 @@ class AdminRouter(verb.Router):
             summary=report.summary,
         )
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_baseline_validation", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.baseline_validation")
     async def baseline_validation(self) -> BaselineResult:
         """Seed / re-tighten the ratchet baseline (two-gate-validation D-3, CLI-only).
@@ -419,7 +419,7 @@ class AdminRouter(verb.Router):
             checks=sum(len(v) for v in mapping.values()),
         )
 
-    @verb.list_(surfaces=_CLI)
+    @verb.read(name="admin_audit_log", cache=False, surfaces=_CLI)
     @audited("admin.audit_log")
     async def audit_log(
         self,
@@ -450,7 +450,7 @@ class AdminRouter(verb.Router):
             for e in entries
         ]
 
-    @verb.list_(surfaces=_CLI)
+    @verb.read(name="admin_feedback_list", cache=False, surfaces=_CLI)
     @audited("admin.feedback_list")
     async def feedback_list(
         self,
@@ -477,14 +477,14 @@ class AdminRouter(verb.Router):
             for r in self._feedback.list(kind=kind, source_tool=source_tool, since=since_dt)
         ]
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(name="admin_profile_get", cache=False, surfaces=_CLI)
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
         """Read the identity kernel (the vault's `profile` entity): its frontmatter and body."""
         kernel = self._store.get(_KERNEL)
         return ProfileResult(frontmatter=frontmatter_out(kernel, self._graph, self._ontology.schemas.get(kernel.type)), body=kernel.body)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_profile_set", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.profile_set", redact=("body",))
     async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
         """Write the identity kernel — an entity write like any other (a2kay-foc).
@@ -505,7 +505,7 @@ class AdminRouter(verb.Router):
             publish_change(self._events, _KERNEL, op, instance=self._layout.instance)
         return ProfileSetResult(path=self._store.locate(entity.ref), written=changed)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_export_vault", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.export_vault")
     async def export_vault(self, *, dest: str) -> ExportResult:
         """Copy the vault to a plain-folder snapshot (exit-cost defense, S5; see ``files.export``).
@@ -516,7 +516,7 @@ class AdminRouter(verb.Router):
         count = await asyncio.to_thread(copy_vault, self._layout, target)
         return ExportResult(dest=str(target), files_copied=count)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_resync_link_names", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.resync_link_names")
     async def resync_link_names(self) -> ResyncNamesResult:
         """Re-sync stale display names in ``[[anchor|name]]`` wikilinks (ADR 0030 D-4).
@@ -536,7 +536,7 @@ class AdminRouter(verb.Router):
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
-    @verb.list_(surfaces=_CLI_API)
+    @verb.read(name="admin_list_jobs", cache=False, surfaces=_CLI_API)
     @audited("admin.list_jobs")
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
@@ -559,7 +559,7 @@ class AdminRouter(verb.Router):
             )
         return out
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_run_job", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.run_job")
     async def run_job(self, *, name: str, args: dict[str, Any] | None = None, max_model_calls: int | None = None) -> JobRunReport:
         """Run a trusted job by name (refused if the vault is untrusted).
@@ -602,7 +602,7 @@ class AdminRouter(verb.Router):
             history.record(r, started_at=started, finished_at=finished)
         return r
 
-    @verb.read(surfaces=_CLI_API)
+    @verb.read(name="admin_job_status", cache=False, surfaces=_CLI_API)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
         """Report the last run of the job `name`: its status, duration, result or error."""
@@ -617,7 +617,7 @@ class AdminRouter(verb.Router):
             name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
         )
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_trust_vault", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.trust_vault")
     async def trust_vault(self) -> TrustResult:
         """Trust this vault's jobs on this machine (recorded outside the vault)."""
@@ -625,7 +625,7 @@ class AdminRouter(verb.Router):
         store.grant(self._layout.vault_root, self._layout.jobs_dir)
         return TrustResult(vault=str(self._layout.vault_root), trusted=True)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="admin_untrust_vault", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.untrust_vault")
     async def untrust_vault(self) -> TrustResult:
         """Stop trusting this vault's jobs on this machine; scheduled jobs are refused until trusted again."""
@@ -633,7 +633,7 @@ class AdminRouter(verb.Router):
         store.revoke(self._layout.vault_root)
         return TrustResult(vault=str(self._layout.vault_root), trusted=False)
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(name="admin_locate", cache=False, surfaces=_CLI)
     @audited("admin.locate")
     async def locate(self, *, ref: str) -> LocateResult:
         """Where an entity is stored: its vault-relative file, its attachment folder, its graph node.
@@ -646,31 +646,6 @@ class AdminRouter(verb.Router):
         entity = self._store.get(address)
         folder = attachments_dir(Path(file)).as_posix() if entity.meta is not None and entity.meta.attachments else None
         return LocateResult(ref=address.anchor, file=file, attachments=folder, node=str(address))
-
-    tools = (
-        health,
-        history_status,
-        history_push,
-        sync,
-        check_duplicates,
-        verify_attachments,
-        instance_info,
-        reindex,
-        reconcile,
-        baseline_validation,
-        audit_log,
-        feedback_list,
-        profile_get,
-        profile_set,
-        export_vault,
-        resync_link_names,
-        list_jobs,
-        run_job,
-        job_status,
-        trust_vault,
-        untrust_vault,
-        locate,
-    )
 
 
 def _writable(path: Path) -> bool:

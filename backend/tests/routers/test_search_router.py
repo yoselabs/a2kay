@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Any
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
-from a2kay.verb_derivation import derive_descriptors
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +38,7 @@ def _components(tmp_path: Path) -> Components:
 
 def test_search_is_off_mcp_and_on_the_spoke_as_search_search(tmp_path: Path) -> None:
     c = _components(tmp_path)
-    descriptors = derive_descriptors(c.search_router)
+    descriptors = verbs_of(c, c.search_router)
     assert len(descriptors) == 1
     d = descriptors[0]
     assert d.name == "search_search", f"expected the spoke name, got {d.name}"

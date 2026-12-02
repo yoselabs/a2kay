@@ -1,8 +1,8 @@
 """The CLI's verb table: every router verb's flags, written once per build and read back by
 the fast path beside a running server (cli-fast-path D3).
 
-The routers stay the one source: :func:`write` takes the table the full parser was just built
-from (`verbs._build_parser`), and the fast path rebuilds one verb's parser from it without
+The routers stay the one source: :func:`write` takes the table the full CLI is built from
+(`cli.verbs.table`), and the fast path rebuilds one verb's parser from it without
 importing a router. The file is keyed by the build identity, so code that changed never reads
 a table another build wrote. A flag's type is kept as the converter argparse applies (`int`,
 `float`, `path`, `bool`, `str`) or `json`: a JSON flag reaches the server as JSON and the
@@ -18,18 +18,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from atomic_io import atomic_write_text
-from verb_cli import FlagSpec
+from verb_cli import spec_from_json, spec_to_json
 
-from a2kay.cli.flags import takes_words
 from a2kay.transport.version import build_identity
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping
 
-_BASES: dict[str, Any] = {"int": int, "float": float, "path": Path, "bool": bool, "str": str, "json": object}
-_NAMES = {v: k for k, v in _BASES.items() if k != "json"}
-_FORMAT = 3
+    from verb_cli import FlagSpec
+
+_FORMAT = 6
 
 
 def add_global_options(parser: argparse.ArgumentParser) -> None:
@@ -57,7 +56,7 @@ def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]], aliases: Mapping[s
         return True
     verbs: dict[str, list[dict[str, Any]]] = {}
     for (slug, leaf), specs in dispatch.items():
-        verbs[f"{slug} {leaf}"] = [_spec_row(spec) for spec in specs]
+        verbs[f"{slug} {leaf}"] = [spec_to_json(spec) for spec in specs]
     try:
         text = json.dumps(
             {"format": _FORMAT, "verbs": verbs, "aliases": {k: list(v) for k, v in (aliases or {}).items()}}, ensure_ascii=False
@@ -88,25 +87,7 @@ def specs_for(slug: str, leaf: str) -> list[FlagSpec] | None:
     if table.get("format") != _FORMAT:
         return None
     rows: list[dict[str, Any]] | None = table.get("verbs", {}).get(f"{slug} {leaf}")
-    if rows is None:
-        return None
-    return [
-        FlagSpec(
-            dest=row["dest"],
-            flag=row["flag"],
-            base=list[str] if row.get("words") else _BASES[row["base"]],
-            needs_json=_is_json(row),
-            required=row["required"],
-            default=row["default"],
-            help=row["help"],
-        )
-        for row in rows
-    ]
-
-
-def _is_json(row: dict[str, Any]) -> bool:
-    base: str = row["base"]
-    return base == "json"
+    return None if rows is None else [spec_from_json(row) for row in rows]
 
 
 def wire_args(kwargs: dict[str, Any], specs: list[FlagSpec]) -> dict[str, Any]:
@@ -124,19 +105,6 @@ def _json_value(value: Any) -> Any:
     if dump is not None:
         return dump(mode="json", by_alias=True)
     return str(value) if isinstance(value, Path) else value
-
-
-def _spec_row(spec: FlagSpec) -> dict[str, Any]:
-    base = "json" if spec.needs_json else _NAMES.get(spec.base, "str")
-    return {
-        "dest": spec.dest,
-        "flag": spec.flag,
-        "base": base,
-        "words": takes_words(spec),
-        "required": spec.required,
-        "default": spec.default,
-        "help": spec.help,
-    }
 
 
 def _key() -> str:

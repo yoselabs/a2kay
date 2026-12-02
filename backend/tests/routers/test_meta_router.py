@@ -22,9 +22,9 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.discovery.sections import must_lines
 from a2kay.services.validation import ValidationService
-from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -205,7 +205,7 @@ def test_intro_description_is_self_orienting(tmp_path: Path) -> None:
 
 def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
     c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
-    meta_tools = {d.name: d for d in derive_descriptors(c.meta_router)}
+    meta_tools = {d.name: d for d in verbs_of(c, c.meta_router)}
     assert "meta_intro" in meta_tools
     assert "mcp" in meta_tools["meta_intro"].expose
     assert meta_tools["meta_intro"].mcp_name == "intro"

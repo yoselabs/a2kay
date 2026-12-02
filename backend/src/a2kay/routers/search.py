@@ -58,7 +58,7 @@ class SearchRouter(verb.Router):
             indexes=IndexSet.of(layout.vault_root, ontology, graph, store),
         )
 
-    @verb.read(surfaces=("cli", "api"))
+    @verb.read(name="search_search", surfaces=("cli", "api"))
     @audited("search.search")
     async def search(self, *, query: str, limit: int = 8, kinds: list[str] | None = None, mode: SearchMode = "hybrid") -> SearchPage:
         """Search this knowledge base for ``query``; one hit per entity, best first, with a score.
@@ -83,8 +83,6 @@ class SearchRouter(verb.Router):
                 return SearchPage(items=self._retrieval.hits(found.hits, visibility=visibility), next_cursor=None, total=found.total)
 
             return await to_thread_joined(rank)
-
-    tools = (search,)
 
 
 __all__ = ["SearchRouter"]

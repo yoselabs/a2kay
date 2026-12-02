@@ -5332,7 +5332,7 @@
     }
   },
   "info": {
-    "title": "a2kay owner API",
+    "title": "a2kay",
     "version": "0"
   },
   "openapi": "3.1.0",
@@ -5376,7 +5376,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       },
       "post": {
         "description": "Check this instance: the vault is writable, its stores exist, kinds are registered, and history\ncan commit and push (push access is probed).",
@@ -5422,7 +5425,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/v1/admin_history_status": {
@@ -5464,7 +5470,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       },
       "post": {
         "description": "History's state, its alerts, and what is not committed yet, by why (CLI-only).",
@@ -5510,7 +5519,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/v1/admin_instance_info": {
@@ -5552,7 +5564,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       },
       "post": {
         "description": "Name this instance: its vault folder, its derived-data folder, its node count and its kinds.",
@@ -5598,7 +5613,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/v1/admin_job_status": {
@@ -5649,7 +5667,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       },
       "post": {
         "description": "Report the last run of the job `name`: its status, duration, result or error.",
@@ -5695,7 +5716,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/v1/admin_list_jobs": {
@@ -5740,7 +5764,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       },
       "post": {
         "description": "List jobs in `.a2kay/jobs/` (metadata via AST — never executes them).",
@@ -5789,7 +5816,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/v1/entity_attachment": {
@@ -5894,7 +5924,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "entity"
+        ]
       },
       "post": {
         "description": "Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` \"link\" its name, type and size, or with\n`format` \"text\" a text file, or a PDF, deck or page as its Markdown projection: `lines` \"A-B\" (\"A\" reads to the\nend; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks\none; without it, the only one.",
@@ -5940,7 +5973,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "entity"
+        ]
       }
     },
     "/v1/entity_read": {
@@ -6032,7 +6068,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "entity"
+        ]
       },
       "post": {
         "description": "Read one entity by `ref` (`type/id`, a name or a handle \"ADR 0007\"): title, handle, ancestors, fields (links as\n{ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out\n(cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its\nopening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns\nthat part alone, with ref, title and version; \"*\" is everything. `aspect=<name>` returns a plugin's fields (named in meta)\nalone; \"*\"\nhas every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a\n`~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.\n`refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or\nwithheld one refusing itself; keys beside it default every ref, an item's own win.",
@@ -6078,7 +6117,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "entity"
+        ]
       }
     },
     "/v1/entity_read_2": {
@@ -6126,7 +6168,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "entity"
+        ]
       }
     },
     "/v1/graph_activity": {
@@ -6168,7 +6213,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.\n\nThe owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.",
@@ -6214,7 +6262,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_backlinks": {
@@ -6293,7 +6344,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "List the entities that link to one entity: one row per source, edge type and origin.\n\n`origin` keeps only the links of that origin. A withheld source is not listed.",
@@ -6343,7 +6397,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_broken_refs": {
@@ -6389,7 +6446,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "List the links whose target entity does not exist.",
@@ -6439,7 +6499,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_contained_in": {
@@ -6502,7 +6565,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "List the containers one entity sits in (its `contained_in` edges).",
@@ -6552,7 +6618,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_contains": {
@@ -6624,7 +6693,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "Nested entities under ``(type, id)``, transitive by default (graph-index D-D).\n\nA top container reaches grandchildren through nested containers (a ``stage``,\nor a ``list`` under a stage). Pass ``transitive=False`` for direct\nchildren only.",
@@ -6674,7 +6746,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_doctor": {
@@ -6716,7 +6791,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).\n\nThe ``validate_vault`` report, plus each entity's ``validate_entity`` findings (the\ncontent rules included), the cross-entity ones (a title, alias or body twice; a name\nhiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data\nreaches the vault without a write — a hand edit, a migration, a pull — so this is how\nit is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.\nWrites nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).",
@@ -6762,7 +6840,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_edges": {
@@ -6854,7 +6935,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.\n\nThe set read a job makes in place of one ``backlinks`` call per node (job-reads):\nevery ``evidence`` edge of the vault is one call, not one per statement.",
@@ -6900,7 +6984,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_kind_links": {
@@ -6959,7 +7046,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "How many references run between each pair of kinds: the owner's map of the vault, one node per kind.\n\n`alone` is, per kind, how many entities have no link at all. `until` (\"2026-07-06\") shows the vault as it was on\nthat day: only entities of that day or before, and the links between them.\n\nNot on MCP: an agent follows links with `walk` and `find`.",
@@ -7005,7 +7095,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_overview": {
@@ -7053,7 +7146,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_pending": {
@@ -7099,7 +7195,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "The projection queue: uris of every entity holding an attachment whose projection is pending.\n\nThe projection job's scheduled sweep enumerates it via ``ctx.graph.pending()`` (ADR 0054).\nRead-only, ordered by uri. Kept off the agent MCP surface (spoke/CLI only) — it is\njob/operator machinery, not an agent verb.",
@@ -7149,7 +7248,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_query": {
@@ -7197,7 +7299,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_query_2": {
@@ -7245,7 +7350,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_recent": {
@@ -7293,7 +7401,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_validate_vault": {
@@ -7335,7 +7446,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       },
       "post": {
         "description": "Check the whole vault: links that resolve to nothing (``broken_refs``) and\nentities that disagree with their type's schema (``schema_findings``).",
@@ -7381,7 +7495,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/graph_walk": {
@@ -7429,7 +7546,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "graph"
+        ]
       }
     },
     "/v1/meta_intro": {
@@ -7477,7 +7597,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "meta"
+        ]
       }
     },
     "/v1/ontology_list_types": {
@@ -7522,7 +7645,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "ontology"
+        ]
       },
       "post": {
         "description": "List the vault's registered kinds, each with the file pattern its entities live under.",
@@ -7571,7 +7697,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "ontology"
+        ]
       }
     },
     "/v1/ontology_ui": {
@@ -7613,7 +7742,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "ontology"
+        ]
       },
       "post": {
         "description": "Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary\nfields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082).",
@@ -7659,7 +7791,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "ontology"
+        ]
       }
     },
     "/v1/search_search": {
@@ -7707,7 +7842,10 @@
             },
             "description": "A typed error"
           }
-        }
+        },
+        "tags": [
+          "search"
+        ]
       }
     }
   }

@@ -15,9 +15,10 @@ import sys
 
 from mcp_call import EndpointRefused, McpCallError, McpEndpoint
 from verb_cli import FlagJsonError, FlagSpec, to_argparse
+from verb_cli.lenient import lenient_kwargs_of, rewrite
 
 from a2kay.cli import verb_table
-from a2kay.cli.flags import forgive, kwargs_of
+from a2kay.cli.flags import LENIENT
 from a2kay.cli.render import print_server_result
 from a2kay.core.layout import VaultLayout
 from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version
@@ -35,9 +36,9 @@ def run(argv: list[str]) -> int | None:
     _layout, url, slug, leaf, flags, specs, as_json = plan
     parser = argparse.ArgumentParser(prog=f"a2kay {slug} {leaf}")
     to_argparse(parser, specs)
-    ns = parser.parse_args(forgive(flags, specs))  # argparse exits 2 on unknown/missing, as the full parser does
+    ns = parser.parse_args(rewrite(flags, specs, LENIENT))  # argparse exits 2 on unknown/missing, as the full parser does
     try:
-        arguments = verb_table.wire_args(kwargs_of(ns, specs), specs)
+        arguments = verb_table.wire_args(lenient_kwargs_of(ns, specs), specs)
     except FlagJsonError as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         return 2

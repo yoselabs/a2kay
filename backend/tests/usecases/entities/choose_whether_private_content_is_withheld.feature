@@ -116,9 +116,9 @@ Feature: Choose whether private content is withheld
       <arguments>
       """
     Then the call is refused with "invalid_argument"
-    And the refusal field "message" contains "private"
-    And the refusal field "message" contains "restricted"
-    And the refusal field "message" contains "reason is required"
+    And the refusal field "hint" contains "private"
+    And the refusal field "hint" contains "restricted"
+    And the refusal field "hint" contains "reason is required"
 
     Examples:
       | tool | arguments                                                |

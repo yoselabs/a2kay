@@ -223,7 +223,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         outline: bool = False,
         sensitive: Sensitive | None = None,
     ) -> ReadBatchResult: ...
-    @verb.read()
+    @verb.read(name="entity_read")
     @audited("entity.read")
     async def read(
         self,
@@ -358,7 +358,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         candidates: bool = True,
         validate_only: bool = False,
     ) -> CreateBatchResult: ...
-    @verb.write(hints=verb.ADDS)
+    @verb.write(name="entity_create", destructive=False, idempotent=False)
     @audited("entity.create")
     async def create(
         self,
@@ -747,7 +747,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         owner_said: str | None = None,
         validate_only: bool = False,
     ) -> ChangeBatchResult: ...
-    @verb.write(hints=verb.CHANGES)
+    @verb.write(name="entity_update", destructive=True, idempotent=True)
     @audited("entity.update")
     async def update(
         self,
@@ -1008,7 +1008,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             return changed or attach is not None, outcome.warnings
         return self._attach_staged(address, attach, staged) or changed, outcome.warnings
 
-    @verb.write(surfaces=_SPOKE)
+    @verb.write(name="entity_write_distilled", surfaces=_SPOKE, destructive=True, idempotent=True)
     @audited("entity.write_distilled")
     async def write_distilled(self, *, ref: str, body: str, fields: dict[str, Any] | None = None) -> WriteResult:
         """Write an entity's ``*.distilled.md`` overlay sibling (distilled-overlay).
@@ -1029,7 +1029,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             overlay = self._store.write_overlay(address, suffix=vault_paths.DERIVED_SUFFIX, fields=fields or {}, body=body)
         return WriteResult(ref=address.anchor, version=overlay.version, changed=True)
 
-    @verb.write(surfaces=_SPOKE)
+    @verb.write(name="entity_write_projection", surfaces=_SPOKE, destructive=True, idempotent=True)
     @audited("entity.write_projection")
     async def write_projection(
         self,
@@ -1075,7 +1075,7 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> DeleteResult: ...
     @overload
     async def delete(self, *, items: list[dict[str, Any]], force: bool = False, replace_with: str | None = None) -> ChangeBatchResult: ...
-    @verb.write(hints=verb.CHANGES)
+    @verb.write(name="entity_delete", destructive=True, idempotent=True)
     @audited("entity.delete")
     async def delete(
         self,
@@ -1151,7 +1151,7 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     # --- attachments (entity-attachments) ---------------------------------
 
-    @verb.read()
+    @verb.read(name="entity_attachment")
     @audited("entity.attachment")
     async def attachment(
         self,
@@ -1189,7 +1189,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         found = self._store.read_attachment(address, name, limit=limit)
         return AttachmentResult(ref=wire_ref, name=found.name, media_type=found.media_type, size=found.size, bytes=found.data)
 
-    @verb.write(surfaces=_SPOKE)
+    @verb.write(name="entity_split", surfaces=_SPOKE, destructive=True, idempotent=True)
     @audited("entity.split")
     async def split(self, *, ref: str, parts: list[SplitPart], version: str | None = None, validate_only: bool = False) -> SplitResult:
         """Cut one recording into several conversations (a2kay-ba8o.65), after the owner said `split` to the question.
@@ -1295,7 +1295,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             if self._store.get(ask).fields.get("asked_by") == conversation_split.SPLIT_ASKER:
                 await self.delete(ref=ask.anchor, force=True)
 
-    @verb.write(surfaces=_SPOKE, hints=verb.ADDS)
+    @verb.write(name="entity_review", surfaces=_SPOKE, destructive=False, idempotent=False)
     @audited("entity.review")
     async def review(self, *, ref: str, version: str, line_key: str, decision: ReviewDecision) -> ActionReviewResult:
         """Review one line of a conversation's Action items after the owner decides in chat. Send its `version` from
@@ -1341,8 +1341,6 @@ class EntityRouter(EntityHelpers, verb.Router):
             decision=decision,
             task=RefTitle(ref=reviewed.task.ref.anchor, title=reviewed.task.title),
         )
-
-    tools = (read, create, update, delete, write_distilled, write_projection, attachment, review, split)
 
     # --- helpers ----------------------------------------------------------
 

@@ -14,6 +14,7 @@ from convert_md import ConversionResult
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.projection import initial, readable, render
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -76,6 +77,6 @@ def test_the_text_search_reads_for_an_attachment(tmp_path: Path, entry: Attachme
 
 
 def test_no_reconvert_verb_on_entity_router() -> None:
-    verb_names = {fn.__name__ for fn in EntityRouter.tools}
+    verb_names = {v.name.removeprefix("entity_") for v in verbs_of(EntityRouter)}
     assert "reconvert" not in verb_names
     assert "convert_inline" not in verb_names
