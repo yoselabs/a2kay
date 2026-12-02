@@ -59,7 +59,7 @@ export const historyProblems = (reply) => [
  * @param {Reply} reply
  * @returns {string[]}
  */
-export const pendingProblems = (reply) => ((reply.items || []).length ? [`${reply.items.length} link(s) pending in the projection queue`] : []);
+export const pendingProblems = (reply) => (reply.length ? [`${reply.length} link(s) pending in the projection queue`] : []);
 
 /**
  * /healthz: entities waiting to be embedded.

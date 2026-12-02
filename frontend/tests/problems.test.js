@@ -34,9 +34,8 @@ test("history: a fine state is quiet, another state and unpushed commits are sai
 });
 
 test("pending links, embeddings and jobs", () => {
-  expect(pendingProblems({ items: [] })).toEqual([]);
-  expect(pendingProblems({})).toEqual([]);
-  expect(pendingProblems({ items: [1, 2] })).toEqual(["2 link(s) pending in the projection queue"]);
+  expect(pendingProblems([])).toEqual([]);
+  expect(pendingProblems([1, 2])).toEqual(["2 link(s) pending in the projection queue"]);
   expect(embedProblems({ search: { coverage: { pending: 0 } } })).toEqual([]);
   expect(embedProblems({})).toEqual([]);
   expect(embedProblems({ search: { coverage: { pending: 4 } } })).toEqual(["4 entity(ies) waiting to be embedded"]);

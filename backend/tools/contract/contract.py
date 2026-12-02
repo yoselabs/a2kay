@@ -24,6 +24,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 ROOT = Path(__file__).resolve().parents[2]  # backend/
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -57,20 +59,20 @@ CONTRACT = ROOT.parent / "contract"  # the repo's: the file the backend and the 
 BOOTSTRAP = ROOT / "src" / "a2kay" / "bootstrap"
 
 #: Each call the UI makes, by its owner-API name: the type of its reply, and the arguments the sample is taken with.
-#: A verb that answers a list is a page on the wire (``{"items": [...]}``).
+#: A verb that answers a list answers the array itself, as its return type says (an empty one is ``[]``).
 CALLS: dict[str, tuple[Any, dict[str, Any]]] = {
     "admin_health": (HealthResult, {}),
     "admin_history_status": (HistoryStatusResult, {}),
     "admin_instance_info": (InstanceInfo, {}),
     "admin_job_status": (JobStatusReport, {}),  # `name` is the first of admin_list_jobs
-    "admin_list_jobs": (Page[JobSummary], {}),
+    "admin_list_jobs": (list[JobSummary], {}),
     "entity_read": (EntityRead, {"ref": "project/acme-rollout", "section": "*"}),
     "graph_activity": (ActivityResult, {}),
-    "graph_contains": (Page[dict[str, Any]], {"type": "project", "id": "acme-rollout", "transitive": False}),
+    "graph_contains": (list[dict[str, Any]], {"type": "project", "id": "acme-rollout", "transitive": False}),
     "graph_doctor": (ValidateVaultReport, {}),
     "graph_kind_links": (KindLinksResult, {}),
     "graph_overview": (OverviewResult, {"limit": 50}),
-    "graph_pending": (Page[dict[str, Any]], {}),
+    "graph_pending": (list[dict[str, Any]], {}),
     "graph_query": (FindPage, {"type": "project", "limit": 25}),
     "graph_recent": (Page[RecentRow], {"limit": 10}),
     "graph_validate_vault": (ValidateVaultReport, {}),
@@ -164,26 +166,52 @@ def _fill(c: Components) -> None:
 
 
 def _replies(c: Components) -> dict[str, Any]:
-    """Each call of :data:`CALLS` asked of the owner API's own call path; a call it refuses stops the build."""
-    call, _ = owner_api(c)
+    """Each call of :data:`CALLS` asked of the owner API over HTTP, as the UI asks it; a call it refuses stops the build."""
 
     async def ask() -> dict[str, Any]:
+        async def inner(*_: Any) -> None:
+            return None
+
+        api = await owner_api(c, inner)
         arguments = {name: dict(args) for name, (_, args) in CALLS.items()}
-        failed, jobs = await call("admin_list_jobs", {})
-        if failed or not jobs.get("items"):
-            msg = f"no job to take a job status of: {jobs}"
-            raise RuntimeError(msg)
-        arguments["admin_job_status"] = {"name": jobs["items"][0]["name"]}
-        replies: dict[str, Any] = {}
-        for name, args in arguments.items():
-            failed, reply = await call(name, args)
-            if failed:
-                msg = f"{name} failed over the throwaway vault: {reply}"
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://a2kay.test") as http:
+            spec = (await http.get("/openapi.json")).json()
+
+            async def call(name: str, args: dict[str, Any]) -> Any:
+                if "get" in spec["paths"][f"/v1/{name}"]:
+                    reply = await http.get(f"/v1/{name}", params=args)
+                else:
+                    reply = await http.post(f"/v1/{name}", json=args)
+                if not reply.is_success:
+                    msg = f"{name} failed over the throwaway vault: {reply.text}"
+                    raise RuntimeError(msg)
+                return reply.json()
+
+            jobs = await call("admin_list_jobs", {})
+            if not jobs:
+                msg = f"no job to take a job status of: {jobs}"
                 raise RuntimeError(msg)
-            replies[name] = reply
-        return replies
+            arguments["admin_job_status"] = {"name": jobs[0]["name"]}
+            return {name: await call(name, args) for name, args in arguments.items()}
 
     return asyncio.run(ask())
+
+
+def build_openapi() -> str:
+    """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http), the UI's types are generated from it."""
+
+    async def fetch(c: Components) -> str:
+        async def inner(*_: Any) -> None:
+            return None
+
+        api = await owner_api(c, inner)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://a2kay.test") as http:
+            return (await http.get("/openapi.json")).text
+
+    with tempfile.TemporaryDirectory() as tmp:
+        document = json.loads(asyncio.run(fetch(_open(Path(tmp)))))
+    document["info"]["version"] = "0"  # the running build's own, which a committed copy leaves out
+    return _text(document)
 
 
 def build_samples() -> dict[str, Any]:
@@ -224,12 +252,13 @@ def _text(value: Any) -> str:
     return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def write(directory: Path, schema: dict[str, Any], kinds: list[str], samples: dict[str, Any]) -> None:
+def write(directory: Path, schema: dict[str, Any], kinds: list[str], samples: dict[str, Any], openapi: str) -> None:
     """The contract's files under ``directory``, replacing any there."""
     shutil.rmtree(directory / "samples", ignore_errors=True)
     (directory / "samples").mkdir(parents=True)
     (directory / "schema.json").write_text(_text(schema), encoding="utf-8")
     (directory / "kinds.json").write_text(_text(kinds), encoding="utf-8")
+    (directory / "openapi.json").write_text(openapi, encoding="utf-8")
     for call, reply in samples.items():
         (directory / "samples" / f"{call}.json").write_text(_text(reply), encoding="utf-8")
 
@@ -238,8 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="write DIR/contract instead of the repo's contract/ (the gate's drift check)")
     args = parser.parse_args(argv)
-    schema, kinds, samples = build_schema(), build_kinds(), build_samples()
-    write(args.out / "contract" if args.out else CONTRACT, schema, kinds, samples)
+    schema, kinds, samples, openapi = build_schema(), build_kinds(), build_samples(), build_openapi()
+    write(args.out / "contract" if args.out else CONTRACT, schema, kinds, samples, openapi)
     print(f"wrote contract/: {len(samples)} samples, {len(kinds)} kinds")
     return 0
 

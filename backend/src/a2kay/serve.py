@@ -70,7 +70,6 @@ from a2kay.transport.browser_guard import BrowserGuard
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
-from a2kay.transport.owner_api import OwnerApi
 from a2kay.transport.readiness import Readiness, Stage
 from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
@@ -525,7 +524,7 @@ class HttpServer:
                 # No surface carries a token (ADR 0066, ADR 0078): local only, or behind the operator's own proxy.
                 # The owner API and the UI answer ahead of `http`, so its Host/Origin protection never sees them:
                 # one guard in front of the whole port refuses a page from elsewhere (a2kay-qh19).
-                surfaces = UiStatic(ResponseOnceMiddleware(OwnerApi(http, *owner_api(c))), ui_root())
+                surfaces = UiStatic(ResponseOnceMiddleware(await owner_api(c, http)), ui_root())
                 publish(BrowserGuard(surfaces, self._hosts))
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):

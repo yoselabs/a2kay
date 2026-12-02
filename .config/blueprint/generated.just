@@ -11,3 +11,8 @@ generated-contract:
 [group('gate')]
 generated-ui-css:
     uv run --project backend python -I -m blueprint.generated ui-css
+
+# ui-api-types: what `pnpm --dir frontend/gen install --frozen-lockfile --silent && frontend/gen/node_modules/.bin/openapi-typescript contract/openapi.json -o {out}/frontend/api.d.ts --default-non-nullable false` writes into a temp folder equals the committed frontend/api.d.ts.
+[group('gate')]
+generated-ui-api-types:
+    uv run --project backend python -I -m blueprint.generated ui-api-types

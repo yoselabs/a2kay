@@ -21,10 +21,10 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any, cast, override
 
-from a2effect import UnexpectedDefect
+import mcp_http
+from a2effect import UnexpectedDefect, codes
 from fastmcp import FastMCP
 from fastmcp.exceptions import NotFoundError as ToolNotFoundError
-from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
 from lean_wire import is_empty
@@ -34,22 +34,24 @@ from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 from a2kay.core.call_context import trace_of, via_cli_endpoint
 from a2kay.core.lean_reply import lean, wire_json
 from a2kay.core.read_only import read_only
-from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError, UnknownArgumentError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, NotFoundError, UnknownArgumentError
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit.middleware import bridged_session
 from a2kay.services.history.migration_notice import take as take_migration_notice
 from a2kay.services.history.sync import stop_line
+from a2kay.transport.owner_api import OwnerApi
 from a2kay.verb_derivation import derive_descriptors
 from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable
     from pathlib import Path
 
     import mcp.types as mt
 
     from a2kay.app import Components
     from a2kay.services.graph.store import GraphReads
+    from a2kay.transport.owner_api import ASGIApp
 
 
 # Verbs carrying a server-reads-a-local-path param, and the param itself. Off-host
@@ -538,46 +540,69 @@ def build_internal_server(c: Components) -> FastMCP:
     return server
 
 
-def _listed(texts: list[str]) -> dict[str, Any]:
-    """A list verb's reply, which carries no structured content: its text blocks (one JSON array, or none
-    for an empty list) as ``{"items": [...]}``, the shape of a page. Text that is not JSON stays a ``text`` list."""
-    if not texts:
-        return {"items": []}
-    try:
-        value = json.loads(texts[0]) if len(texts) == 1 else None
-    except ValueError:
-        value = None
-    return {"items": value} if isinstance(value, list) else {"text": texts}
+#: What the owner API drops from a call at each place a verb reads it: the ``sensitive`` opt-in (ADR 0077, a2kay-qh19). Only there:
+#: a ``where`` filter on a field named ``sensitive`` is the caller's own query and stays.
+_BATCHES = ("refs", "queries")
 
 
-def owner_api(c: Components) -> tuple[Callable[[str, dict[str, Any]], Awaitable[tuple[bool, Any]]], frozenset[str]]:
-    """What the owner API (ADR 0078) calls and may call: a server of the ``api`` verbs that only read.
+class OwnerCallMiddleware(Middleware):
+    """The owner API reads at normal visibility: consent grants ``private`` to any caller with no prompt and the UI never asks
+    for it, so the opt-in is dropped from the call, from each of ``refs`` and from each of ``queries``."""
 
-    It is built like the agent surface (no output schema, the lean reply), so a verb answers the
-    owner's browser with the shape it gives an agent. The reads are the ones whose hints say
-    read-only; a verb that writes is not registered, so the API refuses it as it does an unknown
-    name. A failed call comes back as its error envelope.
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        kept = {name: value for name, value in (context.message.arguments or {}).items() if name != _SENSITIVE_PARAM}
+        for batch in _BATCHES:
+            items = kept.get(batch)
+            if isinstance(items, list):
+                kept[batch] = [{k: v for k, v in i.items() if k != _SENSITIVE_PARAM} if isinstance(i, dict) else i for i in items]
+        return await call_next(context.copy(message=context.message.model_copy(update={"arguments": kept})))
+
+
+def owner_server(verbs: list[Any]) -> FastMCP:
+    """A server of ``verbs`` under their spoke names: built like the agent surface (no output schema, the lean reply, the verb's
+    hints as annotations), so a verb answers the owner's browser with the shape it gives an agent. ``sensitive`` is left out of the
+    schema. The owner API serves the reads only; a test serves the writes too, to see that none leaves a read stale."""
+    server = FastMCP(name="a2kay-owner-api", version=_a2kay_version())
+    for desc in verbs:
+        hints = desc.hints
+        annotations = ToolAnnotations(
+            readOnlyHint=hints.read_only, destructiveHint=hints.destructive, idempotentHint=hints.idempotent, openWorldHint=False
+        )
+        wrapped = _WIRE.guard(desc.fn, drop_params=frozenset({_SENSITIVE_PARAM}))
+        server.add_tool(FunctionTool.from_function(wrapped, name=desc.name, annotations=annotations, output_schema=None))
+    server.add_middleware(LeanReplyMiddleware())
+    server.add_middleware(OwnerCallMiddleware())
+    server.add_middleware(ArgumentErrorMiddleware(_argument_result))
+    return server
+
+
+async def owner_api(c: Components, inner: ASGIApp) -> ASGIApp:
+    """The owner API (ADR 0078) in front of ``inner``: the verbs whose hints say read-only, projected to HTTP by mcp-http.
+
+    A verb that writes is not registered, so the API refuses it as it does an unknown name. The ``admin`` reads say how the
+    running server is (health, jobs, history), which the vault revision does not move, so they answer with no ETag.
     """
     reads = [d for d in _descriptors_for(c, "api") if d.hints.read_only]
-    internal = FastMCP(name="a2kay-owner-api", version=_a2kay_version())
-    for desc in reads:
-        internal.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name, output_schema=None))
-    internal.add_middleware(LeanReplyMiddleware())
-    internal.add_middleware(ArgumentErrorMiddleware(_argument_result))
-
-    async def call(name: str, arguments: dict[str, Any]) -> tuple[bool, Any]:
-        try:
-            result = await internal.call_tool(name, arguments)
-        except ToolError as exc:
-            return True, {"error": {"code": "tool_error", "message": str(exc)}}
-        if not isinstance(result, ToolResult):
-            return True, {"error": {"code": "unexpected_reply", "message": "the verb answered with a task, not a result"}}
-        failed = bool(getattr(result, "is_error", False))
-        if result.structured_content is not None:
-            return failed, result.structured_content
-        return failed, _listed([b.text for b in result.content if isinstance(b, TextContent)])
-
-    return call, frozenset(d.name for d in reads)
+    live = [d for d in reads if d.name.startswith("admin_")]
+    errors, version, title = codes(A2KayError), _a2kay_version(), "a2kay owner API"
+    vault = await mcp_http.mount(
+        owner_server([d for d in reads if d not in live]),
+        etag=lambda: c.write_scope.guard.revision,
+        errors=errors,
+        title=title,
+        version=version,
+    )
+    running = await mcp_http.mount(owner_server(live), errors=errors, title=title, version=version)
+    return OwnerApi(
+        inner,
+        vault,
+        running,
+        spec=await mcp_http.document(owner_server(reads), title=title, version=version),
+        live_verbs=[d.name for d in live],
+    )
 
 
 def build_cli_server(c: Components) -> FastMCP:

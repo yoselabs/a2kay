@@ -11,12 +11,13 @@ const RADIUS = { min: 4, max: 13 };
 /**
  * A walk as nodes (title, kind, degree, radius, which is the centre), edges, and the kinds and edge types to filter by.
  *
- * @param {{ edges?: { source_uri: string, target_uri: string, edge_type: string }[], nodes?: string[], titles?: Record<string, string>, truncated?: boolean }} walk
+ * @param {{ edges?: { source_uri: string, target_uri?: string | null, edge_type: string }[], nodes?: string[], titles?: Record<string, string>, truncated?: boolean }} walk
  * @param {string | null} centerRef
  * @returns {import("./types").Graph}
  */
 export function graph(walk, centerRef) {
-  const edges = (walk.edges || []).map((e) => ({ from: e.source_uri, to: e.target_uri, type: e.edge_type }));
+  // An edge with no target (a link to nothing) has nowhere to be drawn.
+  const edges = (walk.edges || []).flatMap((e) => (e.target_uri ? [{ from: e.source_uri, to: e.target_uri, type: e.edge_type }] : []));
   /** @type {Map<string, number>} */
   const degree = new Map();
   for (const e of edges) for (const end of [e.from, e.to]) degree.set(end, (degree.get(end) || 0) + 1);

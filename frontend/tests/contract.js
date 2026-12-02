@@ -9,3 +9,4 @@ const read = (name) => JSON.parse(readFileSync(root + name, "utf8"));
 
 export const sample = (call) => read(`samples/${call}.json`);
 export const kinds = () => read("kinds.json");
+export const openapi = () => read("openapi.json");

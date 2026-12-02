@@ -321,12 +321,31 @@ def _browser_headers(agent: Agent, host: str | None, origin: str | None, page: s
     return headers
 
 
+def _owner_call(agent: Agent, verb: str, arguments: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
+    """One call of the owner API as the UI makes it: the document says whether the verb is a GET of flat arguments or a POST."""
+    base = f"http://127.0.0.1:{agent.port}"
+    operation = httpx.get(f"{base}/openapi.json").json()["paths"].get(f"/v1/{verb}", {})
+    if "get" in operation and not any(isinstance(value, dict | list) for value in arguments.values()):
+        return httpx.get(f"{base}/v1/{verb}", params=arguments, headers=headers)
+    return httpx.post(f"{base}/v1/{verb}", json=arguments, headers=headers)
+
+
+def _keep(agent: Agent, reply: httpx.Response) -> None:
+    agent.extra["server status"] = reply.status_code
+    agent.extra["page type"] = reply.headers.get("content-type", "")
+    agent.extra["etag"] = reply.headers.get("etag", "")
+    agent.last = reply.json() if reply.headers.get("content-type", "").split(";")[0].endswith("json") else None
+
+
 @when(parsers.re(rf'the owner\'s browser asks for "(?P<verb>[^"]+)" over the server\'s API{_FROM}:$'))
 def _ask_owner_api(agent: Agent, verb: str, docstring: str, *, host: str | None, origin: str | None, page: str | None) -> None:
-    headers = _browser_headers(agent, host, origin, page)
-    reply = httpx.post(f"http://127.0.0.1:{agent.port}/api/{verb}", json=json.loads(docstring), headers=headers)
-    agent.extra["server status"] = reply.status_code
-    agent.last = reply.json() if reply.headers.get("content-type", "").startswith("application/json") else None
+    _keep(agent, _owner_call(agent, verb, json.loads(docstring), _browser_headers(agent, host, origin, page)))
+
+
+@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" again with the ETag it kept:$'))
+def _ask_owner_api_again(agent: Agent, verb: str, docstring: str) -> None:
+    headers = {"if-none-match": agent.extra["etag"]}
+    _keep(agent, _owner_call(agent, verb, json.loads(docstring), headers))
 
 
 @when(parsers.re(rf'the owner\'s browser opens "(?P<path>[^"]+)"{_FROM}$'))

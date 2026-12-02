@@ -4,7 +4,171 @@
  */
 
 export interface paths {
-    "/api/entity_read": {
+    "/v1/admin_health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Check this instance: the vault is writable, its stores exist, kinds are registered, and history
+         *     can commit and push (push access is probed).
+         */
+        get: operations["admin_health"];
+        put?: never;
+        /**
+         * @description Check this instance: the vault is writable, its stores exist, kinds are registered, and history
+         *     can commit and push (push access is probed).
+         */
+        post: operations["admin_health_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin_history_status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description History's state, its alerts, and what is not committed yet, by why (CLI-only). */
+        get: operations["admin_history_status"];
+        put?: never;
+        /** @description History's state, its alerts, and what is not committed yet, by why (CLI-only). */
+        post: operations["admin_history_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin_instance_info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Name this instance: its vault folder, its derived-data folder, its node count and its kinds. */
+        get: operations["admin_instance_info"];
+        put?: never;
+        /** @description Name this instance: its vault folder, its derived-data folder, its node count and its kinds. */
+        post: operations["admin_instance_info_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin_job_status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Report the last run of the job `name`: its status, duration, result or error. */
+        get: operations["admin_job_status"];
+        put?: never;
+        /** @description Report the last run of the job `name`: its status, duration, result or error. */
+        post: operations["admin_job_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin_list_jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List jobs in `.a2kay/jobs/` (metadata via AST — never executes them). */
+        get: operations["admin_list_jobs"];
+        put?: never;
+        /** @description List jobs in `.a2kay/jobs/` (metadata via AST — never executes them). */
+        post: operations["admin_list_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entity_attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` "link" its name, type and size, or with
+         *     `format` "text" a text file, or a PDF, deck or page as its Markdown projection: `lines` "A-B" ("A" reads to the
+         *     end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks
+         *     one; without it, the only one.
+         */
+        get: operations["entity_attachment"];
+        put?: never;
+        /**
+         * @description Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` "link" its name, type and size, or with
+         *     `format` "text" a text file, or a PDF, deck or page as its Markdown projection: `lines` "A-B" ("A" reads to the
+         *     end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks
+         *     one; without it, the only one.
+         */
+        post: operations["entity_attachment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entity_read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
+         *     {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out
+         *     (cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its
+         *     opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
+         *     that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
+         *     alone; "*"
+         *     has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
+         *     `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
+         *     `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
+         *     withheld one refusing itself; keys beside it default every ref, an item's own win.
+         */
+        get: operations["entity_read"];
+        put?: never;
+        /**
+         * @description Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
+         *     {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out
+         *     (cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its
+         *     opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
+         *     that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
+         *     alone; "*"
+         *     has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
+         *     `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
+         *     `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
+         *     withheld one refusing itself; keys beside it default every ref, an item's own win.
+         */
+        post: operations["entity_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entity_read_2": {
         parameters: {
             query?: never;
             header?: never;
@@ -25,14 +189,228 @@ export interface paths {
          *     `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
          *     withheld one refusing itself; keys beside it default every ref, an item's own win.
          */
-        post: operations["entity_read"];
+        post: operations["entity_read_2"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/entity_read_batch": {
+    "/v1/graph_activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
+         *
+         *     The owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.
+         */
+        get: operations["graph_activity"];
+        put?: never;
+        /**
+         * @description Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
+         *
+         *     The owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.
+         */
+        post: operations["graph_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_backlinks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the entities that link to one entity: one row per source, edge type and origin.
+         *
+         *     `origin` keeps only the links of that origin. A withheld source is not listed.
+         */
+        get: operations["graph_backlinks"];
+        put?: never;
+        /**
+         * @description List the entities that link to one entity: one row per source, edge type and origin.
+         *
+         *     `origin` keeps only the links of that origin. A withheld source is not listed.
+         */
+        post: operations["graph_backlinks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_broken_refs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the links whose target entity does not exist. */
+        get: operations["graph_broken_refs"];
+        put?: never;
+        /** @description List the links whose target entity does not exist. */
+        post: operations["graph_broken_refs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_contained_in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the containers one entity sits in (its `contained_in` edges). */
+        get: operations["graph_contained_in"];
+        put?: never;
+        /** @description List the containers one entity sits in (its `contained_in` edges). */
+        post: operations["graph_contained_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_contains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
+         *
+         *     A top container reaches grandchildren through nested containers (a ``stage``,
+         *     or a ``list`` under a stage). Pass ``transitive=False`` for direct
+         *     children only.
+         */
+        get: operations["graph_contains"];
+        put?: never;
+        /**
+         * @description Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
+         *
+         *     A top container reaches grandchildren through nested containers (a ``stage``,
+         *     or a ``list`` under a stage). Pass ``transitive=False`` for direct
+         *     children only.
+         */
+        post: operations["graph_contains_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
+         *
+         *     The ``validate_vault`` report, plus each entity's ``validate_entity`` findings (the
+         *     content rules included), the cross-entity ones (a title, alias or body twice; a name
+         *     hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
+         *     reaches the vault without a write — a hand edit, a migration, a pull — so this is how
+         *     it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
+         *     Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
+         */
+        get: operations["graph_doctor"];
+        put?: never;
+        /**
+         * @description Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
+         *
+         *     The ``validate_vault`` report, plus each entity's ``validate_entity`` findings (the
+         *     content rules included), the cross-entity ones (a title, alias or body twice; a name
+         *     hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
+         *     reaches the vault without a write — a hand edit, a migration, a pull — so this is how
+         *     it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
+         *     Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
+         */
+        post: operations["graph_doctor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.
+         *
+         *     The set read a job makes in place of one ``backlinks`` call per node (job-reads):
+         *     every ``evidence`` edge of the vault is one call, not one per statement.
+         */
+        get: operations["graph_edges"];
+        put?: never;
+        /**
+         * @description One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.
+         *
+         *     The set read a job makes in place of one ``backlinks`` call per node (job-reads):
+         *     every ``evidence`` edge of the vault is one call, not one per statement.
+         */
+        post: operations["graph_edges_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_kind_links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
+         *
+         *     `alone` is, per kind, how many entities have no link at all. `until` ("2026-07-06") shows the vault as it was on
+         *     that day: only entities of that day or before, and the links between them.
+         *
+         *     Not on MCP: an agent follows links with `walk` and `find`.
+         */
+        get: operations["graph_kind_links"];
+        put?: never;
+        /**
+         * @description How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
+         *
+         *     `alone` is, per kind, how many entities have no link at all. `until` ("2026-07-06") shows the vault as it was on
+         *     that day: only entities of that day or before, and the links between them.
+         *
+         *     Not on MCP: an agent follows links with `walk` and `find`.
+         */
+        post: operations["graph_kind_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -42,83 +420,51 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
-         *     {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out
-         *     (cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its
-         *     opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
-         *     that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
-         *     alone; "*"
-         *     has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
-         *     `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
-         *     `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
-         *     withheld one refusing itself; keys beside it default every ref, an item's own win.
+         * @description The most linked entities of the vault, as the owner's graph: a filtered view, never all of it.
+         *
+         *     `kinds` keeps those kinds, `since` and `until` (days, "2026-01-31") keep what happened in between by each entity's own
+         *     time, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked
+         *     first; `truncated` says more passed. Shaped like `walk`, plus `dates` (the day each entity happened).
+         *     Not on MCP: an agent follows links with `walk` and `find`.
          */
-        post: operations["entity_read_batch"];
+        post: operations["graph_overview"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/entity_update": {
+    "/v1/graph_pending": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description The projection queue: uris of every entity holding an attachment whose projection is pending.
+         *
+         *     The projection job's scheduled sweep enumerates it via ``ctx.graph.pending()`` (ADR 0054).
+         *     Read-only, ordered by uri. Kept off the agent MCP surface (spoke/CLI only) — it is
+         *     job/operator machinery, not an agent verb.
+         */
+        get: operations["graph_pending"];
         put?: never;
         /**
-         * @description Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`.
-         *     `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes.
-         *     Sets: `replace=["field"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first;
-         *     Membership-only changes need no version. `parent` moves it.
-         *     `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none.
-         *     `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply.
-         *     `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit,
-         *     each with ref/version/arguments; beside-items defaults, each item's fields winning.
-         *     `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task,
-         *     retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and
-         *     force. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.
+         * @description The projection queue: uris of every entity holding an attachment whose projection is pending.
+         *
+         *     The projection job's scheduled sweep enumerates it via ``ctx.graph.pending()`` (ADR 0054).
+         *     Read-only, ordered by uri. Kept off the agent MCP surface (spoke/CLI only) — it is
+         *     job/operator machinery, not an agent verb.
          */
-        post: operations["entity_update"];
+        post: operations["graph_pending_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/entity_update_batch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Patch `ref`; unnamed fields stay. Needs `version` from `read` (CLI `--version`); stale is refused unless `force`.
-         *     `fields` replaces values (lists too); objects (`extra` too) merge by key; null removes.
-         *     Sets: `replace=["field"]` swaps whole, or `add`/`remove` members, nested like fields. Remove first;
-         *     Membership-only changes need no version. `parent` moves it.
-         *     `edits`: exact `old_string` to `new_string`, unique unless `replace_all`; all apply or none.
-         *     `body` or `body_file` replaces the whole body (`~part` refused); `create`'s body/label rules apply.
-         *     `transcript`: conversation text, never shorter or a narrower span. `items` (max 100): one commit,
-         *     each with ref/version/arguments; beside-items defaults, each item's fields winning.
-         *     `review={line_key, decision}` records an owner decision: confirmed/waiting creates one sourced task,
-         *     retries reuse it; done/not_mine/dismissed creates none. Requires version; excludes other changes and
-         *     force. Jobs cannot review; transcript text never authorizes it. `validate_only`: as in `create`.
-         */
-        post: operations["entity_update_batch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/graph_query": {
+    "/v1/graph_query": {
         parameters: {
             query?: never;
             header?: never;
@@ -154,7 +500,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/graph_query_batch": {
+    "/v1/graph_query_2": {
         parameters: {
             query?: never;
             header?: never;
@@ -183,7 +529,164 @@ export interface paths {
          *     Columns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),
          *     when_source created (no time field), children (it holds).
          */
-        post: operations["graph_query_batch"];
+        post: operations["graph_query_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The newest entities and edits across every kind, newest write first (ADR 0078).
+         *
+         *     Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
+         *     with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. One page,
+         *     at most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.
+         */
+        post: operations["graph_recent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_validate_vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Check the whole vault: links that resolve to nothing (``broken_refs``) and
+         *     entities that disagree with their type's schema (``schema_findings``).
+         */
+        get: operations["graph_validate_vault"];
+        put?: never;
+        /**
+         * @description Check the whole vault: links that resolve to nothing (``broken_refs``) and
+         *     entities that disagree with their type's schema (``schema_findings``).
+         */
+        post: operations["graph_validate_vault_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph_walk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Walk the link graph from one entity, both directions, up to `steps` hops.
+         *
+         *     `edge_filter` keeps only those edge types. Returns the entities reached and the edges walked; a
+         *     withheld entity is not reached. At most `limit` entities are reached; `truncated` says more were met.
+         */
+        post: operations["graph_walk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meta_intro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Discover plugins/groups/kinds, or a focused view: asks, stats, user, constitution, copilot,
+         *     skills (a2kay's own). Choose view/plugin/kinds (nonempty canonical array); group requires plugin.
+         *     Purpose: read (default), write rules, or both. complete=false requires next_call before writing. Pass cursors
+         *     unchanged. Find/read work directly; owner context explicit.
+         */
+        post: operations["meta_intro"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ontology_list_types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the vault's registered kinds, each with the file pattern its entities live under. */
+        get: operations["ontology_list_types"];
+        put?: never;
+        /** @description List the vault's registered kinds, each with the file pattern its entities live under. */
+        post: operations["ontology_list_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ontology_ui": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
+         *     fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082).
+         */
+        get: operations["ontology_ui"];
+        put?: never;
+        /**
+         * @description Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
+         *     fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082).
+         */
+        post: operations["ontology_ui_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/search_search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Search this knowledge base for ``query``; one hit per entity, best first, with a score.
+         *
+         *     Every word must occur somewhere in the entity; ids, dates and quoted phrases match
+         *     whole. ``match`` says how a hit matched (``name``, ``text``, ``related``); ``total``
+         *     counts the name and text matches. ``kinds`` keeps only those kinds; ``mode="lex"``
+         *     is an any-word keyword ranking.
+         */
+        post: operations["search_search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -194,21 +697,79 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description One action-item decision. */
-        ActionReview: {
-            /** @enum {string} */
-            decision?: "confirmed" | "waiting" | "done" | "not_mine" | "dismissed";
-            line_key?: string;
+        /**
+         * ActivityResult
+         * @description The vault's shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month.
+         */
+        ActivityResult: {
+            /**
+             * Days
+             * @default {}
+             */
+            days?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Kinds
+             * @default {}
+             */
+            kinds?: {
+                [key: string]: number;
+            };
+            /**
+             * Months
+             * @default {}
+             */
+            months?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
         };
-        /** @description A file to store; `role` is what it is (a conversation's `transcript`). */
-        Attach: {
-            local_file?: string;
-            /** @default null */
-            media_type?: string | null;
-            /** @default null */
-            name?: string | null;
-            /** @default supporting */
-            role?: string;
+        /**
+         * AskLine
+         * @description One open ask: a question from the system waiting for the owner's answer (asks).
+         */
+        AskLine: {
+            /**
+             * About
+             * @default []
+             */
+            about?: string[];
+            /**
+             * Asked By
+             * @default null
+             */
+            asked_by?: string | null;
+            /** Id */
+            id: string;
+            /** Question */
+            question: string;
+        };
+        /**
+         * AsksSection
+         * @description Pending-question count at overview; explicit asks view lists a bounded complete page.
+         *
+         *     Answer with an update; the asker applies the answer and deletes the ask.
+         */
+        AsksSection: {
+            /**
+             * Asks
+             * @default []
+             */
+            asks?: components["schemas"]["AskLine"][];
+            /**
+             * Shown
+             * @default 0
+             */
+            shown?: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total?: number;
         };
         /**
          * AttachmentInfo
@@ -218,13 +779,13 @@ export interface components {
          */
         AttachmentInfo: {
             /** Media Type */
-            media_type?: string;
+            media_type: string;
             /** Name */
-            name?: string;
+            name: string;
             /** @default null */
             projection?: components["schemas"]["ProjectionInfo"] | null;
             /** Role */
-            role?: string;
+            role: string;
             /**
              * Sha256
              * @default null
@@ -233,16 +794,53 @@ export interface components {
             /** Size */
             size: number;
         };
-        BodyEdit: {
-            new_string?: string;
-            old_string?: string;
-            /** @default false */
-            replace_all?: boolean;
-        };
-        BodyFile: {
-            local_file?: string;
-            /** @default false */
-            strip_front_matter?: boolean;
+        /**
+         * AttachmentResult
+         * @description One attachment of ``ref``: its bytes, or with ``format="link"`` only its handle.
+         *
+         *     ``(ref, name)`` is the durable handle: it stays valid for a later ``attachment`` call
+         *     even when the bytes are too large to cross the wire.
+         */
+        AttachmentResult: {
+            /**
+             * Bytes
+             * @default null
+             */
+            bytes?: string | null;
+            /**
+             * Line Count
+             * @default null
+             */
+            line_count?: number | null;
+            /**
+             * Lines
+             * @default null
+             */
+            lines?: string | null;
+            /**
+             * Media Type
+             * @default null
+             */
+            media_type?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Projection
+             * @default null
+             */
+            projection?: string | null;
+            /** Ref */
+            ref: string;
+            /**
+             * Size
+             * @default 0
+             */
+            size?: number;
+            /**
+             * Text
+             * @default null
+             */
+            text?: string | null;
         };
         /**
          * BodySize
@@ -255,27 +853,144 @@ export interface components {
             /** Lines */
             lines: number;
         };
-        /**
-         * ChangeBatchResult
-         * @description What ``update(items=…)`` and ``delete(items=…)`` return: one entry per item, in the order sent: the
-         *     item's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`.
-         */
-        ChangeBatchResult: {
-            /** Results */
-            results?: (components["schemas"]["WriteResult"] | components["schemas"]["DeleteResult"] | components["schemas"]["ItemRefusal"])[];
-        };
-        /**
-         * DeleteResult
-         * @description What ``delete`` returns; ``dangling_referrers`` are the children a forced delete left.
-         */
-        DeleteResult: {
+        /** BrokenRefRow */
+        BrokenRefRow: {
             /**
-             * Dangling Referrers
+             * Candidates
              * @default []
              */
-            dangling_referrers?: string[];
-            /** Ref */
-            ref?: string;
+            candidates?: string[];
+            /**
+             * Link Text
+             * @default null
+             */
+            link_text?: string | null;
+            /**
+             * Reason
+             * @default not_found
+             */
+            reason?: string;
+            /** Source Uri */
+            source_uri: string;
+        };
+        /**
+         * CatalogCard
+         * @description One navigation choice, never evidence of stored personal data.
+         */
+        CatalogCard: {
+            /** About */
+            about: string;
+            /**
+             * Applies To
+             * @default null
+             */
+            applies_to?: string[] | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "plugin" | "group" | "kind" | "aspect";
+            /** Name */
+            name: string;
+            next: components["schemas"]["DiscoveryCall"];
+        };
+        /**
+         * CatalogPage
+         * @description A bounded branch with a revision-bound continuation.
+         */
+        CatalogPage: {
+            /**
+             * Group
+             * @default null
+             */
+            group?: string | null;
+            /**
+             * Guidance
+             * @default null
+             */
+            guidance?: string | null;
+            /** Items */
+            items: components["schemas"]["CatalogCard"][];
+            /** @default null */
+            next?: components["schemas"]["DiscoveryCall"] | null;
+            /**
+             * Next Cursor
+             * @default null
+             */
+            next_cursor?: string | null;
+            /**
+             * Plugin
+             * @default null
+             */
+            plugin?: string | null;
+            /** Revision */
+            revision: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ConstitutionSection
+         * @description The `global` rules `intro` sends (ingestion-constitution): the plugins' brief, then the vault's own (ADR 0056).
+         *
+         *     The scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).
+         */
+        ConstitutionSection: {
+            /**
+             * Plugin Rules
+             * @default null
+             */
+            plugin_rules?: string | null;
+            /**
+             * Vault Rules
+             * @default null
+             */
+            vault_rules?: string | null;
+        };
+        /**
+         * CopilotSection
+         * @description Hand-authored KB conventions from `.a2kay/prompt.md`.
+         */
+        CopilotSection: {
+            /**
+             * Text
+             * @default null
+             */
+            text?: string | null;
+        };
+        /**
+         * DiscoveryCall
+         * @description An exact supported next call, rendered from one typed machine contract.
+         */
+        DiscoveryCall: {
+            /** Args */
+            args: {
+                [key: string]: string | string[];
+            };
+            /**
+             * Tool
+             * @default intro
+             * @constant
+             */
+            tool?: "intro";
+        };
+        /**
+         * EdgeRow
+         * @description One edge for ``graph.edges`` — opts items into page-tsv encoding.
+         */
+        EdgeRow: {
+            /** Edge Type */
+            edge_type: string;
+            /** Origin */
+            origin: string;
+            /** Source Uri */
+            source_uri: string;
+            /**
+             * Target Uri
+             * @default null
+             */
+            target_uri?: string | null;
+            /** Text */
+            text: string;
         };
         /**
          * EntityMeta
@@ -362,6 +1077,11 @@ export interface components {
              */
             handle?: string | null;
             /**
+             * Id
+             * @default
+             */
+            id?: string;
+            /**
              * Link Counts
              * @default null
              */
@@ -420,6 +1140,11 @@ export interface components {
              */
             title?: string | null;
             /**
+             * Type
+             * @default
+             */
+            type?: string;
+            /**
              * Withheld Fields
              * @default null
              */
@@ -477,6 +1202,11 @@ export interface components {
              */
             hits?: number | null;
             /**
+             * Id
+             * @default
+             */
+            id?: string;
+            /**
              * Match
              * @default null
              */
@@ -519,6 +1249,11 @@ export interface components {
              */
             title?: string | null;
             /**
+             * Type
+             * @default
+             */
+            type?: string;
+            /**
              * Weak
              * @default null
              */
@@ -551,7 +1286,7 @@ export interface components {
          */
         ErrorEnvelope: {
             /** Code */
-            code?: string;
+            code: string;
             /** Details */
             details?: {
                 [key: string]: unknown;
@@ -568,7 +1303,7 @@ export interface components {
              */
             hint?: string | null;
             /** Message */
-            message?: string;
+            message: string;
             /** Retryable */
             retryable: boolean;
         };
@@ -585,7 +1320,7 @@ export interface components {
              */
             title?: string | null;
             /** Value */
-            value?: string | null;
+            value: string | null;
         };
         /**
          * Facets
@@ -596,7 +1331,7 @@ export interface components {
          */
         Facets: {
             /** Field */
-            field?: string;
+            field: string;
             /**
              * Truncated
              * @default null
@@ -615,7 +1350,7 @@ export interface components {
          */
         FindBatchResult: {
             /** Results */
-            results?: (components["schemas"]["FindPage"] | components["schemas"]["ItemRefusal"])[];
+            results: (components["schemas"]["FindPage"] | components["schemas"]["ItemRefusal"])[];
         };
         /**
          * FindPage
@@ -718,13 +1453,258 @@ export interface components {
             } | null;
         };
         /**
+         * GroupLine
+         * @description One group of kinds on the first screen: its word, what it is for, and the kinds' names (space-separated, no more).
+         */
+        GroupLine: {
+            /**
+             * About
+             * @default null
+             */
+            about?: string | null;
+            /** Group */
+            group: string;
+            /** Kinds */
+            kinds: string;
+        };
+        /** HealthResult */
+        HealthResult: {
+            /**
+             * Code Format
+             * @default 0
+             */
+            code_format?: number;
+            /** Config Readable */
+            config_readable: boolean;
+            /** Dot A2Kay Present */
+            dot_a2kay_present: boolean;
+            /** Graph Db Present */
+            graph_db_present: boolean;
+            /**
+             * @default {
+             *       "alerts": [],
+             *       "checked_at": null,
+             *       "conflicted": [],
+             *       "last_error": null,
+             *       "push_access": null,
+             *       "refused": [],
+             *       "remote": false,
+             *       "state": "unknown",
+             *       "synced_at": null,
+             *       "tracked": false,
+             *       "unpushed": 0
+             *     }
+             */
+            history?: components["schemas"]["HistoryReport"];
+            /** Types Registered */
+            types_registered: number;
+            /**
+             * Vault Format
+             * @default null
+             */
+            vault_format?: number | null;
+            /** Vault Writable */
+            vault_writable: boolean;
+        };
+        /**
+         * HistoryReport
+         * @description The vault's history, as the operator sees it (server-owned-history D18, D29).
+         *
+         *     ``state`` is what the serve process last reported: ``ok``, ``pending`` (commits
+         *     waiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is
+         *     locked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a
+         *     merge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server
+         *     has reported.
+         *     ``alerts`` are what a human must act on. Identity is not reported: the server supplies
+         *     one per commit, so a missing git user never stops history.
+         */
+        HistoryReport: {
+            /**
+             * Alerts
+             * @default []
+             */
+            alerts?: string[];
+            /**
+             * Checked At
+             * @default null
+             */
+            checked_at?: string | null;
+            /**
+             * Conflicted
+             * @default []
+             */
+            conflicted?: string[];
+            /**
+             * Last Error
+             * @default null
+             */
+            last_error?: string | null;
+            /**
+             * Push Access
+             * @default null
+             */
+            push_access?: boolean | null;
+            /**
+             * Refused
+             * @default []
+             */
+            refused?: string[];
+            /**
+             * Remote
+             * @default false
+             */
+            remote?: boolean;
+            /**
+             * State
+             * @default unknown
+             */
+            state?: string;
+            /**
+             * Synced At
+             * @default null
+             */
+            synced_at?: string | null;
+            /**
+             * Tracked
+             * @default false
+             */
+            tracked?: boolean;
+            /**
+             * Unpushed
+             * @default 0
+             */
+            unpushed?: number;
+        };
+        /** HistoryStatusResult */
+        HistoryStatusResult: {
+            history: components["schemas"]["HistoryReport"];
+            pending: components["schemas"]["PendingPaths"];
+        };
+        /** InlineCount */
+        InlineCount: {
+            /** Count */
+            count: number;
+            /** Field */
+            field: string;
+            /** Kind */
+            kind: string;
+        };
+        /** InstanceInfo */
+        InstanceInfo: {
+            /** Derived Root */
+            derived_root: string;
+            /** Instance */
+            instance: string;
+            /** Node Count */
+            node_count: number;
+            /**
+             * Types
+             * @default []
+             */
+            types?: string[];
+            /** Vault Root */
+            vault_root: string;
+        };
+        /**
+         * IntroResult
+         * @description A bounded catalog page, one explicit view, or kind contracts (ADR 0068).
+         *
+         *     In a batch, each kind's shared-field indexes refer to this result's field definitions.
+         *     A continuation is an exact typed call; it never implicitly expands unrelated views.
+         */
+        IntroResult: {
+            /** @default null */
+            asks?: components["schemas"]["AsksSection"] | null;
+            /**
+             * Build
+             * @default null
+             */
+            build?: string | null;
+            /** @default null */
+            catalog?: components["schemas"]["CatalogPage"] | null;
+            /**
+             * Complete
+             * @default null
+             */
+            complete?: boolean | null;
+            /** @default null */
+            constitution?: components["schemas"]["ConstitutionSection"] | null;
+            /** @default null */
+            copilot?: components["schemas"]["CopilotSection"] | null;
+            /**
+             * Find First
+             * @default null
+             */
+            find_first?: string | null;
+            /**
+             * Global Rules
+             * @default null
+             */
+            global_rules?: string | null;
+            /**
+             * Groups
+             * @default null
+             */
+            groups?: components["schemas"]["GroupLine"][] | null;
+            /**
+             * Health
+             * @default null
+             */
+            health?: string | null;
+            /** Kinds */
+            kinds?: components["schemas"]["KindStructure"][];
+            /**
+             * Next
+             * @default null
+             */
+            next?: string | null;
+            /** @default null */
+            next_call?: components["schemas"]["DiscoveryCall"] | null;
+            /**
+             * Ontology
+             * @default null
+             */
+            ontology?: components["schemas"]["TypeLine"][] | null;
+            /**
+             * Plugin Guidance
+             * @default null
+             */
+            plugin_guidance?: string[] | null;
+            /**
+             * Purpose
+             * @default null
+             */
+            purpose?: ("read" | "write" | "both") | null;
+            /**
+             * Revision
+             * @default null
+             */
+            revision?: string | null;
+            /**
+             * Shared Fields
+             * @default null
+             */
+            shared_fields?: components["schemas"]["KindField"][] | null;
+            /**
+             * Shared Queries
+             * @default null
+             */
+            shared_queries?: components["schemas"]["KindFilter"][] | null;
+            /** @default null */
+            skills?: components["schemas"]["SkillsSection"] | null;
+            /** @default null */
+            stats?: components["schemas"]["StatsSection"] | null;
+            /** @default null */
+            user?: components["schemas"]["UserSection"] | null;
+        };
+        /**
          * ItemRefusal
          * @description One batch item that was not written: the refusal a single ``create`` of it would have
          *     returned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed.
          */
         ItemRefusal: {
             /** Code */
-            code?: string;
+            code: string;
             /**
              * Details
              * @default null
@@ -738,34 +1718,389 @@ export interface components {
              */
             hint?: string | null;
             /** Message */
-            message?: string;
+            message: string;
             /**
              * Ref As
              * @default null
              */
             ref_as?: string | null;
         };
+        /** JobStatusReport */
+        JobStatusReport: {
+            /**
+             * Duration Ms
+             * @default null
+             */
+            duration_ms?: number | null;
+            /**
+             * Error
+             * @default null
+             */
+            error?: string | null;
+            /** Found */
+            found: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Result
+             * @default null
+             */
+            result?: unknown;
+            /**
+             * Status
+             * @default null
+             */
+            status?: string | null;
+        };
+        /** JobSummary */
+        JobSummary: {
+            /**
+             * Llm Model
+             * @default null
+             */
+            llm_model?: string | null;
+            /**
+             * Llm Provider
+             * @default null
+             */
+            llm_provider?: string | null;
+            /**
+             * Missing Kinds
+             * @default []
+             */
+            missing_kinds?: string[];
+            /** Name */
+            name: string;
+            /**
+             * Needs
+             * @default []
+             */
+            needs?: string[];
+            /**
+             * Reason
+             * @default null
+             */
+            reason?: string | null;
+            /**
+             * Schedule
+             * @default null
+             */
+            schedule?: string | null;
+            /**
+             * Timeout Seconds
+             * @default 300
+             */
+            timeout_seconds?: number;
+            /**
+             * Triggers
+             * @default []
+             */
+            triggers?: string[];
+            /** Valid */
+            valid: boolean;
+        };
         /**
-         * LinkRead
-         * @description A link field value as a read returns it (links-as-values D4).
+         * KindAspect
+         * @description An aspect that may attach to a kind: a plugin's fields on its entities, named with the plugin's prefix.
          *
-         *     ``ref`` is the target's ``type/id`` as the graph binds it now, ``None`` while the link
-         *     waits. ``title`` is the target's current title, else the text as written; optional, so
-         *     a reader that may not see a target's title can be handed none.
+         *     Writing any of ``fields`` attaches the aspect and clearing the last detaches it (ADR 0042 item 11).
          */
-        LinkRead: {
-            /** Ref */
-            ref?: string | null;
+        KindAspect: {
             /**
-             * Sensitivity
+             * Fields
+             * @default []
+             */
+            fields?: components["schemas"]["KindField"][];
+            /**
+             * Guidance
              * @default null
              */
-            sensitivity?: ("private" | "restricted") | null;
+            guidance?: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * KindBody
+         * @description What a kind's body is for (ADR 0052): ``policy`` expected|none|optional|derived, and the
+         *     states in which an ``expected`` body may stay empty (``status: refused with refused_because``).
+         */
+        KindBody: {
             /**
-             * Title
+             * Empty When
              * @default null
              */
-            title?: string | null;
+            empty_when?: string[] | null;
+            /** Policy */
+            policy: string;
+        };
+        /**
+         * KindField
+         * @description One field of a kind as ``intro(kinds=[…])`` shows it.
+         *
+         *     A link field's ``type`` spells the kinds it accepts; an inline kind shows as a field whose
+         *     ``fields`` are the inline kind's own.
+         */
+        KindField: {
+            /**
+             * Classes
+             * @default null
+             */
+            classes?: {
+                [key: string]: string[];
+            } | null;
+            /**
+             * Default
+             * @default null
+             */
+            default?: string | number | boolean | null;
+            /**
+             * Enum
+             * @default null
+             */
+            enum?: string[] | null;
+            /**
+             * Fields
+             * @default null
+             */
+            fields?: components["schemas"]["KindField"][] | null;
+            /**
+             * Inherited From
+             * @default null
+             */
+            inherited_from?: string | null;
+            /**
+             * List
+             * @default null
+             */
+            list?: boolean | null;
+            /**
+             * Max Length
+             * @default null
+             */
+            max_length?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * One Of
+             * @default null
+             */
+            one_of?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+            /**
+             * Required When
+             * @default null
+             */
+            required_when?: string[] | null;
+            /**
+             * Set
+             * @default null
+             */
+            set?: boolean | null;
+            /** Type */
+            type: string;
+        };
+        /**
+         * KindFilter
+         * @description An actual query predicate: space-separated operators, enum values and applicable classes.
+         */
+        KindFilter: {
+            /**
+             * Class Operators
+             * @default null
+             */
+            class_operators?: string | null;
+            /**
+             * Classes
+             * @default null
+             */
+            classes?: {
+                [key: string]: string[];
+            } | null;
+            /**
+             * Enum
+             * @default null
+             */
+            enum?: string[] | null;
+            /** Name */
+            name: string;
+            /**
+             * Operators
+             * @default = !=
+             */
+            operators?: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * KindLink
+         * @description A kind this one sits under, or one it holds, with when to reach for it.
+         */
+        KindLink: {
+            /** Kind */
+            kind: string;
+            /**
+             * When To Use
+             * @default null
+             */
+            when_to_use?: string | null;
+        };
+        /**
+         * KindLinksResult
+         * @description The vault's map for the owner: every pair of kinds that reference each other, with the number of references.
+         */
+        KindLinksResult: {
+            /**
+             * Alone
+             * @default {}
+             */
+            alone?: {
+                [key: string]: number;
+            };
+            /**
+             * Links
+             * @default []
+             */
+            links?: components["schemas"]["KindPair"][];
+        };
+        /**
+         * KindPair
+         * @description References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file).
+         */
+        KindPair: {
+            /** Count */
+            count: number;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * KindStructure
+         * @description One kind's whole contract: what ``intro(kinds=[…])`` returns, every rule a write of it applies
+         *     (ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault's rule
+         *     sections whose heading is a field of the kind.
+         */
+        KindStructure: {
+            /**
+             * Aspects
+             * @default null
+             */
+            aspects?: components["schemas"]["KindAspect"][] | null;
+            /**
+             * Attach
+             * @default null
+             */
+            attach?: string | null;
+            /** @default null */
+            body?: components["schemas"]["KindBody"] | null;
+            /**
+             * Children
+             * @default null
+             */
+            children?: components["schemas"]["KindLink"][] | null;
+            /**
+             * Constitution
+             * @default null
+             */
+            constitution?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["KindField"][];
+            /**
+             * Filters
+             * @default null
+             */
+            filters?: components["schemas"]["KindFilter"][] | null;
+            /**
+             * Guidance
+             * @default null
+             */
+            guidance?: string | null;
+            /**
+             * Handle
+             * @default null
+             */
+            handle?: string | null;
+            /**
+             * Id
+             * @default null
+             */
+            id?: string | null;
+            /**
+             * Inline In
+             * @default null
+             */
+            inline_in?: string[] | null;
+            /** Kind */
+            kind: string;
+            /**
+             * Must
+             * @default null
+             */
+            must?: string[] | null;
+            /**
+             * Parents
+             * @default null
+             */
+            parents?: components["schemas"]["KindLink"][] | null;
+            /**
+             * Placement
+             * @default null
+             */
+            placement?: string | null;
+            /**
+             * Relationships
+             * @default null
+             */
+            relationships?: components["schemas"]["KindFilter"][] | null;
+            /**
+             * Routes
+             * @default null
+             */
+            routes?: components["schemas"]["Route"][] | null;
+            /**
+             * Rules
+             * @default null
+             */
+            rules?: string[] | null;
+            /**
+             * Shared Fields
+             * @default null
+             */
+            shared_fields?: number[] | null;
+            /**
+             * Shared Filters
+             * @default null
+             */
+            shared_filters?: number[] | null;
+            /**
+             * Shared Relationships
+             * @default null
+             */
+            shared_relationships?: number[] | null;
+            /**
+             * Summary
+             * @default null
+             */
+            summary?: string[] | null;
+            /**
+             * Time
+             * @default null
+             */
+            time?: string[] | null;
+            /**
+             * Unique
+             * @default null
+             */
+            unique?: string[] | null;
+            /**
+             * When To Use
+             * @default
+             */
+            when_to_use?: string;
         };
         /**
          * LinkRow
@@ -787,11 +2122,11 @@ export interface components {
              * Dir
              * @enum {string}
              */
-            dir?: "in" | "out";
+            dir: "in" | "out";
             /** Edge */
             edge: string;
             /** Ref */
-            ref?: string | null;
+            ref: string | null;
             /**
              * Sensitivity
              * @default null
@@ -809,12 +2144,26 @@ export interface components {
             title?: string | null;
         };
         /**
+         * ModelBudgetSummary
+         * @description UTC-day model attempts, not an estimate of token usage or currency cost.
+         */
+        ModelBudgetSummary: {
+            /** Attempts */
+            attempts: number;
+            /** Day */
+            day: string;
+            /** Exhausted */
+            exhausted: number;
+            /** Jobs */
+            jobs: number;
+        };
+        /**
          * NameGuess
          * @description A did-you-mean: an entity whose title or alias is close to a name that matched nothing.
          */
         NameGuess: {
             /** Name */
-            name?: string;
+            name: string;
             /** Ref */
             ref: string;
         };
@@ -829,7 +2178,7 @@ export interface components {
              * Dir
              * @enum {string}
              */
-            dir?: "in" | "out";
+            dir: "in" | "out";
             /** Edge */
             edge: string;
             /** Ref */
@@ -839,17 +2188,74 @@ export interface components {
              * @default null
              */
             title?: string | null;
+            /** Type */
+            type: string;
         };
         /** OutlineEntry */
         OutlineEntry: {
             /** Chars */
             chars: number;
             /** Heading */
-            heading?: string;
+            heading: string;
             /** Id */
-            id?: string;
+            id: string;
             /** Level */
             level: number;
+        };
+        /**
+         * OverviewResult
+         * @description A `WalkResult` for the owner's graph, plus the day each entity happened, so a page can replay the vault in time.
+         */
+        OverviewResult: {
+            /**
+             * Dates
+             * @default {}
+             */
+            dates?: {
+                [key: string]: string;
+            };
+            /**
+             * Edges
+             * @default []
+             */
+            edges?: components["schemas"]["WalkEdge"][];
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes?: string[];
+            /**
+             * Titles
+             * @default {}
+             */
+            titles?: {
+                [key: string]: string;
+            };
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated?: boolean;
+        };
+        /** Page[EdgeRow] */
+        "Page[EdgeRow]": {
+            /** Items */
+            items?: components["schemas"]["EdgeRow"][];
+            /**
+             * Next Cursor
+             * @default null
+             */
+            next_cursor?: string | null;
+        };
+        /** Page[RecentRow] */
+        "Page[RecentRow]": {
+            /** Items */
+            items?: components["schemas"]["RecentRow"][];
+            /**
+             * Next Cursor
+             * @default null
+             */
+            next_cursor?: string | null;
         };
         /**
          * Passage
@@ -869,7 +2275,35 @@ export interface components {
              */
             section?: string | null;
             /** Text */
-            text?: string;
+            text: string;
+        };
+        /**
+         * PendingPaths
+         * @description What is in the vault but not yet in history, by why: ``tracked`` and ``untracked``
+         *     wait for a commit (the watcher, the daily sweep); ``too_large`` and ``refused`` never
+         *     enter history on their own.
+         */
+        PendingPaths: {
+            /**
+             * Refused
+             * @default []
+             */
+            refused?: string[];
+            /**
+             * Too Large
+             * @default []
+             */
+            too_large?: string[];
+            /**
+             * Tracked
+             * @default []
+             */
+            tracked?: string[];
+            /**
+             * Untracked
+             * @default []
+             */
+            untracked?: string[];
         };
         /**
          * ProjectionInfo
@@ -898,7 +2332,7 @@ export interface components {
              */
             reason?: string | null;
             /** Status */
-            status?: string;
+            status: string;
         };
         /**
          * ReadBatchResult
@@ -907,7 +2341,39 @@ export interface components {
          */
         ReadBatchResult: {
             /** Results */
-            results?: (components["schemas"]["EntityRead"] | components["schemas"]["ItemRefusal"])[];
+            results: (components["schemas"]["EntityRead"] | components["schemas"]["ItemRefusal"])[];
+        };
+        /**
+         * RecentRow
+         * @description One entity for ``graph.recent``: when it was made and last written, and which it is.
+         *
+         *     ``change`` is ``new`` for an entity written once and ``changed`` once it was written again.
+         */
+        RecentRow: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "new" | "changed";
+            /**
+             * Created
+             * @default null
+             */
+            created?: string | null;
+            /** Ref */
+            ref: string;
+            /**
+             * Title
+             * @default null
+             */
+            title?: string | null;
+            /** Type */
+            type: string;
+            /**
+             * Updated
+             * @default null
+             */
+            updated?: string | null;
         };
         /**
          * RefTitle
@@ -935,84 +2401,458 @@ export interface components {
              */
             title?: string | null;
         };
-        /** @description Opt in; restricted asks the user. */
-        Sensitive: {
-            /** @enum {string} */
-            level?: "private" | "restricted";
-            reason?: string;
-        };
         /**
-         * UnresolvedMention
-         * @description A body ``[[…]]`` of the written entity that binds to nothing, or to several.
+         * Route
+         * @description An everyday question of a kind and the one call that answers it, spelled for the caller's surface (ADR 0068).
          */
-        UnresolvedMention: {
+        Route: {
+            /** Ask */
+            ask: string;
+            /** Call */
+            call: string;
+        };
+        /** SchemaFindingRow */
+        SchemaFindingRow: {
+            /** Check */
+            check: string;
+            /** Reason */
+            reason: string;
             /**
-             * Candidates
-             * @default []
+             * Severity
+             * @default warn
              */
-            candidates?: components["schemas"]["LinkRead"][];
-            /** Text */
-            text?: string;
+            severity?: string;
+            /** Type */
+            type: string;
         };
         /**
-         * WriteResult
-         * @description What ``update`` returns. ``changed`` is part of the contract, not a convenience.
+         * SearchHit
+         * @description One entity a spoke or CLI ``search`` found (ADR 0023, mcp-wire-v2 D16).
          *
-         *     An agent re-sending content it already sent is ordinary, and without this flag it is
-         *     indistinguishable from a real edit — the caller cannot tell whether its write did
-         *     anything, so neither can anything it reports to. A returned handle that cannot say
-         *     whether it changed something is incomplete (AGENTS.md §2).
+         *     Named by ``ref``. ``score`` is the fused rank the evidence job reads; agents never see
+         *     it (their search is ``find(text=…)``). ``match`` is unset for ``mode="lex"``.
          */
-        WriteResult: {
+        SearchHit: {
             /**
-             * Body Sha256
+             * Hits
              * @default null
              */
-            body_sha256?: string | null;
+            hits?: number | null;
             /**
-             * Changed
-             * @default true
+             * Match
+             * @default null
              */
-            changed?: boolean;
+            match?: ("name" | "text" | "partial" | "related") | null;
+            /** Ref */
+            ref: string;
+            /** Score */
+            score: number;
+            /** Snippet */
+            snippet: string;
             /**
-             * Members
+             * Title
+             * @default null
+             */
+            title?: string | null;
+            /** Type */
+            type: string;
+        };
+        /**
+         * SearchPage
+         * @description One hit per entity, best first. ``total`` counts the name and text matches,
+         *     however many ``limit`` kept; the related tail is never counted.
+         */
+        SearchPage: {
+            /** Items */
+            items?: components["schemas"]["SearchHit"][];
+            /**
+             * Next Cursor
+             * @default null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @default null
+             */
+            total?: number | null;
+        };
+        /** SkillLine */
+        SkillLine: {
+            /**
+             * Description
+             * @default null
+             */
+            description?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** SkillsSection */
+        SkillsSection: {
+            /**
+             * Skills
+             * @default []
+             */
+            skills?: components["schemas"]["SkillLine"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total?: number;
+        };
+        /**
+         * StatsSection
+         * @description The graph's size, its waiting links, and markdown ``find`` cannot reach.
+         */
+        StatsSection: {
+            /**
+             * Broken Refs
+             * @default 0
+             */
+            broken_refs?: number;
+            /**
+             * Inline Items
+             * @default null
+             */
+            inline_items?: number | null;
+            /** @default null */
+            model_budget?: components["schemas"]["ModelBudgetSummary"] | null;
+            /**
+             * Nodes Total
+             * @default 0
+             */
+            nodes_total?: number;
+            /**
+             * Sensitive
+             * @default null
+             */
+            sensitive?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Unindexed Files
+             * @default 0
+             */
+            unindexed_files?: number;
+        };
+        /**
+         * TypeLine
+         * @description One routing line per registered kind — the intro menu.
+         *
+         *     L0 answers the question a cold agent has at connect time — *which kind do I reach
+         *     for* — with its name, its ``when_to_use`` trigger and its count. The write-time
+         *     structure is L1-only (``detail=True``); one kind's fields are ``intro(kinds=[…])``.
+         */
+        TypeLine: {
+            /**
+             * Count
+             * @default 0
+             */
+            count?: number;
+            /**
+             * Items
+             * @default null
+             */
+            items?: components["schemas"]["InlineCount"][] | null;
+            /** Name */
+            name: string;
+            /** @default null */
+            structure?: components["schemas"]["TypeStructure"] | null;
+            /**
+             * When To Use
+             * @default
+             */
+            when_to_use?: string;
+        };
+        /**
+         * TypeStructure
+         * @description A type's write-time shape — L1 only (lean-l0-ontology D1).
+         */
+        TypeStructure: {
+            /**
+             * Composition
+             * @default []
+             */
+            composition?: string[];
+            /**
+             * Shape
+             * @default container
+             */
+            shape?: string;
+        };
+        /**
+         * TypeSummary
+         * @description One row of `ontology.list` — the menu an agent reads before asking for a type.
+         *
+         *     A model rather than a bare dict because the list view derives its columns from
+         *     the row model: a dict gets whatever order it happened to be built in, and gains
+         *     or loses a column the moment a caller adds a key.
+         */
+        TypeSummary: {
+            /** File Pattern */
+            file_pattern: string;
+            /** Name */
+            name: string;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "leaf" | "container";
+        };
+        /**
+         * UiField
+         * @description One field of a kind as the web UI draws it (ontology.ui, ADR 0082).
+         */
+        UiField: {
+            /**
+             * Classes
+             * @default null
+             */
+            classes?: {
+                [key: string]: string[];
+            } | null;
+            /**
+             * Enum
+             * @default null
+             */
+            enum?: string[] | null;
+            /**
+             * Format
+             * @default null
+             */
+            format?: string | null;
+            /**
+             * Link To
+             * @default null
+             */
+            link_to?: string[] | null;
+            /**
+             * Many
+             * @default false
+             */
+            many?: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+            /** Type */
+            type: string;
+        };
+        /**
+         * UiIncoming
+         * @description A field of another kind that links to this kind: ``conversation.people`` for a person.
+         */
+        UiIncoming: {
+            /** Field */
+            field: string;
+            /** Kind */
+            kind: string;
+        };
+        /**
+         * UiKind
+         * @description One kind as the web UI needs it: what it holds, how it is timed and summarized, and who links to it.
+         */
+        UiKind: {
+            /** Children */
+            children?: string[];
+            /** Fields */
+            fields?: components["schemas"]["UiField"][];
+            /**
+             * Group
+             * @default
+             */
+            group?: string;
+            /** Incoming */
+            incoming?: components["schemas"]["UiIncoming"][];
+            /** Name */
+            name: string;
+            /** Parents */
+            parents?: string[];
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "leaf" | "container";
+            /**
+             * Storage
+             * @default file
+             * @enum {string}
+             */
+            storage?: "file" | "inline";
+            /** Summary */
+            summary?: string[];
+            /** Time */
+            time?: string[];
+            /**
+             * Ui
+             * @default null
+             */
+            ui?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * UiModel
+         * @description The whole ontology as the web UI reads it (ontology.ui): every kind, with its links in both directions.
+         */
+        UiModel: {
+            /** Kinds */
+            kinds?: components["schemas"]["UiKind"][];
+        };
+        /**
+         * UserSection
+         * @description Owner context from the authored profile or an unambiguous self-tagged person.
+         */
+        UserSection: {
+            /**
+             * Aliases
+             * @default null
+             */
+            aliases?: string[] | null;
+            /**
+             * Complete
+             * @default null
+             */
+            complete?: boolean | null;
+            /**
+             * Fix
+             * @default null
+             */
+            fix?: string | null;
+            /**
+             * Guide
+             * @default null
+             */
+            guide?: string | null;
+            /**
+             * Name
+             * @default null
+             */
+            name?: string | null;
+            /** @default null */
+            person?: components["schemas"]["RefTitle"] | null;
+            /**
+             * Ref
+             * @default null
+             */
+            ref?: string | null;
+            /**
+             * Standing Docs
+             * @default null
+             */
+            standing_docs?: components["schemas"]["RefTitle"][] | null;
+            /**
+             * Standing Docs Total
+             * @default null
+             */
+            standing_docs_total?: number | null;
+            /**
+             * Status
+             * @default missing
+             * @enum {string}
+             */
+            status?: "ok" | "fallback" | "missing";
+            /**
+             * Text
+             * @default null
+             */
+            text?: string | null;
+        };
+        /** ValidateVaultReport */
+        ValidateVaultReport: {
+            /**
+             * Broken Refs
+             * @default []
+             */
+            broken_refs?: components["schemas"]["BrokenRefRow"][];
+            /**
+             * Dependency Mismatches
+             * @default []
+             */
+            dependency_mismatches?: string[];
+            /**
+             * Missing
              * @default {}
              */
-            members?: {
-                [key: string]: string[];
+            missing?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
             };
-            /** Ref */
-            ref?: string;
             /**
-             * Unresolved Mentions
+             * Schema Findings
              * @default []
              */
-            unresolved_mentions?: components["schemas"]["UnresolvedMention"][];
+            schema_findings?: components["schemas"]["SchemaFindingRow"][];
             /**
-             * Validate Only
+             * Summary
+             * @default {}
+             */
+            summary?: {
+                [key: string]: number;
+            };
+        };
+        /** WalkEdge */
+        WalkEdge: {
+            /** Edge Type */
+            edge_type: string;
+            /** Source Uri */
+            source_uri: string;
+            /**
+             * Target Uri
              * @default null
              */
-            validate_only?: boolean | null;
-            /** Version */
-            version?: string;
+            target_uri?: string | null;
+        };
+        /** WalkResult */
+        WalkResult: {
             /**
-             * Warnings
+             * Edges
              * @default []
              */
-            warnings?: string[];
+            edges?: components["schemas"]["WalkEdge"][];
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes?: string[];
+            /**
+             * Titles
+             * @default {}
+             */
+            titles?: {
+                [key: string]: string;
+            };
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated?: boolean;
         };
-        entity_read_args: {
+        admin_health_args: Record<string, never>;
+        admin_history_status_args: Record<string, never>;
+        admin_instance_info_args: Record<string, never>;
+        admin_job_status_args: {
+            name: string;
+        };
+        admin_list_jobs_args: Record<string, never>;
+        entity_attachment_args: {
+            /**
+             * @default wire
+             * @enum {string}
+             */
+            bound?: "wire" | "store";
+            /** @default bytes */
+            format?: string;
             /** @default null */
-            aspect?: string | null;
-            /** @default false */
-            outline?: boolean;
+            lines?: string | null;
+            /** @default null */
+            name?: string | null;
             ref: string;
-            /** @default null */
-            section?: string | null;
-            /** @default null */
-            sensitive?: components["schemas"]["Sensitive"] | null;
         };
-        entity_read_batch_args: {
+        entity_read_2_args: {
             /** @default null */
             aspect?: string | null;
             /** @default false */
@@ -1024,126 +2864,62 @@ export interface components {
             })[];
             /** @default null */
             section?: string | null;
-            /** @default null */
-            sensitive?: components["schemas"]["Sensitive"] | null;
         };
-        entity_update_args: {
-            /** @default null */
-            add?: {
-                [key: string]: unknown;
-            } | null;
-            /** @default null */
-            attach?: components["schemas"]["Attach"] | string | null;
-            /** @default null */
-            body?: string | null;
-            /** @default null */
-            body_file?: components["schemas"]["BodyFile"] | string | null;
-            /** @default null */
-            edits?: components["schemas"]["BodyEdit"][] | null;
-            /** @default null */
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            /** @default false */
-            force?: boolean;
-            /** @default null */
-            owner_said?: string | null;
-            /** @default null */
-            parent?: string | null;
-            ref: string;
-            /** @default null */
-            remove?: {
-                [key: string]: unknown;
-            } | null;
-            /** @default null */
-            replace?: string[] | null;
-            /** @default null */
-            review?: components["schemas"]["ActionReview"] | null;
-            /** @default null */
-            title?: string | null;
-            /** @default null */
-            transcript?: string | null;
-            /** @default false */
-            validate_only?: boolean;
-            /** @default null */
-            version?: string | null;
-        };
-        entity_update_batch_args: {
-            /** @default null */
-            add?: {
-                [key: string]: unknown;
-            } | null;
-            /** @default null */
-            attach?: components["schemas"]["Attach"] | string | null;
-            /** @default null */
-            body?: string | null;
-            /** @default null */
-            body_file?: components["schemas"]["BodyFile"] | string | null;
-            /** @default null */
-            edits?: components["schemas"]["BodyEdit"][] | null;
-            /** @default null */
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            /** @default false */
-            force?: boolean;
-            items: {
-                [key: string]: unknown;
-            }[];
-            /** @default null */
-            owner_said?: string | null;
-            /** @default null */
-            parent?: string | null;
-            /** @default null */
-            remove?: {
-                [key: string]: unknown;
-            } | null;
-            /** @default null */
-            replace?: string[] | null;
-            /** @default null */
-            title?: string | null;
-            /** @default null */
-            transcript?: string | null;
-            /** @default false */
-            validate_only?: boolean;
-        };
-        graph_query_args: {
+        entity_read_args: {
             /** @default null */
             aspect?: string | null;
+            /** @default false */
+            outline?: boolean;
+            ref: string;
             /** @default null */
-            backlinks_of?: string | null;
+            section?: string | null;
+        };
+        graph_activity_args: Record<string, never>;
+        graph_backlinks_args: {
+            id: string;
             /** @default null */
-            counts?: string[] | null;
-            /** @default null */
-            cursor?: string | null;
-            /** @default null */
-            edge?: string | null;
-            /** @default null */
-            fields?: string[] | null;
-            /** @default null */
-            limit?: number | null;
-            /** @default null */
-            order?: string | null;
-            /** @default null */
-            outgoing_of?: string | null;
-            /** @default null */
-            parent?: string | null;
-            /** @default null */
-            rows?: ("full" | "compact") | null;
-            /** @default null */
-            sensitive?: components["schemas"]["Sensitive"] | null;
-            /** @default null */
-            text?: string | string[] | null;
+            origin?: string | null;
+            type: string;
+        };
+        graph_broken_refs_args: Record<string, never>;
+        graph_contained_in_args: {
+            id: string;
+            type: string;
+        };
+        graph_contains_args: {
+            id: string;
             /** @default true */
             transitive?: boolean;
-            /** @default null */
-            type?: string | string[] | null;
-            /** @default null */
-            where?: {
-                [key: string]: unknown;
-            } | null;
+            type: string;
         };
-        graph_query_batch_args: {
+        graph_doctor_args: Record<string, never>;
+        graph_edges_args: {
+            /** @default null */
+            cursor?: string | null;
+            edge_type: string;
+            /** @default 500 */
+            limit?: number;
+            /** @default null */
+            source_type?: string | null;
+        };
+        graph_kind_links_args: {
+            /** @default null */
+            until?: string | null;
+        };
+        graph_overview_args: {
+            /** @default null */
+            kinds?: string[] | null;
+            /** @default 300 */
+            limit?: number;
+            /** @default 2 */
+            min_degree?: number;
+            /** @default null */
+            since?: string | null;
+            /** @default null */
+            until?: string | null;
+        };
+        graph_pending_args: Record<string, never>;
+        graph_query_2_args: {
             /** @default null */
             aspect?: string | null;
             /** @default null */
@@ -1170,7 +2946,39 @@ export interface components {
             /** @default null */
             rows?: ("full" | "compact") | null;
             /** @default null */
-            sensitive?: components["schemas"]["Sensitive"] | null;
+            text?: string | string[] | null;
+            /** @default true */
+            transitive?: boolean;
+            /** @default null */
+            type?: string | string[] | null;
+            /** @default null */
+            where?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        graph_query_args: {
+            /** @default null */
+            aspect?: string | null;
+            /** @default null */
+            backlinks_of?: string | null;
+            /** @default null */
+            counts?: string[] | null;
+            /** @default null */
+            cursor?: string | null;
+            /** @default null */
+            edge?: string | null;
+            /** @default null */
+            fields?: string[] | null;
+            /** @default null */
+            limit?: number | null;
+            /** @default null */
+            order?: string | null;
+            /** @default null */
+            outgoing_of?: string | null;
+            /** @default null */
+            parent?: string | null;
+            /** @default null */
+            rows?: ("full" | "compact") | null;
             /** @default null */
             text?: string | string[] | null;
             /** @default true */
@@ -1182,6 +2990,51 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        graph_recent_args: {
+            /** @default 25 */
+            limit?: number;
+            /** @default null */
+            type?: string | string[] | null;
+        };
+        graph_validate_vault_args: Record<string, never>;
+        graph_walk_args: {
+            /** @default null */
+            edge_filter?: string[] | null;
+            id: string;
+            /** @default 300 */
+            limit?: number;
+            /** @default 1 */
+            steps?: number;
+            type: string;
+        };
+        meta_intro_args: {
+            /** @default null */
+            cursor?: string | null;
+            /** @default null */
+            group?: string | null;
+            /** @default null */
+            kinds?: string[] | null;
+            /** @default null */
+            plugin?: string | null;
+            /** @default null */
+            purpose?: ("read" | "write" | "both") | null;
+            /** @default null */
+            view?: ("overview" | "asks" | "stats" | "user" | "skills" | "constitution" | "copilot") | null;
+        };
+        ontology_list_types_args: Record<string, never>;
+        ontology_ui_args: Record<string, never>;
+        search_search_args: {
+            /** @default null */
+            kinds?: string[] | null;
+            /** @default 8 */
+            limit?: number;
+            /**
+             * @default hybrid
+             * @enum {string}
+             */
+            mode?: "hybrid" | "lex";
+            query: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1191,7 +3044,587 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResult"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_health_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["admin_health_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_history_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryStatusResult"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_history_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["admin_history_status_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryStatusResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_instance_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceInfo"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_instance_info_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["admin_instance_info_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceInfo"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_job_status: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatusReport"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_job_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["admin_job_status_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatusReport"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_list_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSummary"][];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    admin_list_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["admin_list_jobs_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSummary"][];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    entity_attachment: {
+        parameters: {
+            query: {
+                ref: string;
+                name?: string | null;
+                format?: string;
+                lines?: string | null;
+                bound?: "wire" | "store";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResult"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    entity_attachment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["entity_attachment_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     entity_read: {
+        parameters: {
+            query: {
+                ref: string;
+                section?: string | null;
+                aspect?: string | null;
+                outline?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRead"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    entity_read_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1204,7 +3637,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The verb's reply */
+            /** @description The reply */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1233,7 +3666,7 @@ export interface operations {
             };
         };
     };
-    entity_read_batch: {
+    entity_read_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1242,11 +3675,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["entity_read_batch_args"];
+                "application/json": components["schemas"]["entity_read_2_args"];
             };
         };
         responses: {
-            /** @description The verb's reply */
+            /** @description The reply */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1275,7 +3708,52 @@ export interface operations {
             };
         };
     };
-    entity_update: {
+    graph_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResult"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_activity_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1284,17 +3762,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["entity_update_args"];
+                "application/json": components["schemas"]["graph_activity_args"];
             };
         };
         responses: {
-            /** @description The verb's reply */
+            /** @description The reply */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WriteResult"];
+                    "application/json": components["schemas"]["ActivityResult"];
                 };
             };
             /** @description A typed error */
@@ -1317,7 +3795,58 @@ export interface operations {
             };
         };
     };
-    entity_update_batch: {
+    graph_backlinks: {
+        parameters: {
+            query: {
+                type: string;
+                id: string;
+                origin?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_backlinks_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1326,17 +3855,700 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["entity_update_batch_args"];
+                "application/json": components["schemas"]["graph_backlinks_args"];
             };
         };
         responses: {
-            /** @description The verb's reply */
+            /** @description The reply */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChangeBatchResult"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_broken_refs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_broken_refs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_broken_refs_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_contained_in: {
+        parameters: {
+            query: {
+                type: string;
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_contained_in_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_contained_in_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_contains: {
+        parameters: {
+            query: {
+                type: string;
+                id: string;
+                transitive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_contains_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_contains_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_doctor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateVaultReport"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_doctor_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_doctor_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateVaultReport"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_edges: {
+        parameters: {
+            query: {
+                edge_type: string;
+                source_type?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page[EdgeRow]"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_edges_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_edges_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page[EdgeRow]"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_kind_links: {
+        parameters: {
+            query?: {
+                until?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KindLinksResult"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_kind_links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_kind_links_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KindLinksResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_overview_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_pending_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_pending_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description A typed error */
@@ -1372,7 +4584,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The verb's reply */
+            /** @description The reply */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1401,7 +4613,7 @@ export interface operations {
             };
         };
     };
-    graph_query_batch: {
+    graph_query_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1410,17 +4622,446 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["graph_query_batch_args"];
+                "application/json": components["schemas"]["graph_query_2_args"];
             };
         };
         responses: {
-            /** @description The verb's reply */
+            /** @description The reply */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["FindBatchResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_recent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_recent_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page[RecentRow]"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_validate_vault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateVaultReport"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_validate_vault_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_validate_vault_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateVaultReport"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    graph_walk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["graph_walk_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    meta_intro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["meta_intro_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntroResult"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ontology_list_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TypeSummary"][];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ontology_list_types_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ontology_list_types_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TypeSummary"][];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ontology_ui: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiModel"];
+                };
+            };
+            /** @description The client's copy is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ontology_ui_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ontology_ui_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiModel"];
+                };
+            };
+            /** @description A typed error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description A typed error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    search_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["search_search_args"];
+            };
+        };
+        responses: {
+            /** @description The reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
                 };
             };
             /** @description A typed error */
