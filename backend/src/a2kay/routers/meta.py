@@ -56,7 +56,7 @@ class MetaRouter(verb.Router):
         # exercise feedback can omit it; app wiring always injects it.
         self._feedback = feedback
 
-    @verb.read()
+    @verb.read(name="meta_intro")
     @audited("meta.intro")
     async def intro(
         self,
@@ -130,7 +130,7 @@ class MetaRouter(verb.Router):
                 },
             ) from exc
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(name="meta_suggest_profile", surfaces=_CLI)
     @audited("meta.suggest_profile")
     async def suggest_profile(self) -> ProfileSuggestResult:
         """Propose an update to your profile kernel from observed activity.
@@ -144,7 +144,7 @@ class MetaRouter(verb.Router):
         """
         return discovery.profile_suggestion(self._layout, self._graph, self._ontology.schemas, visibility=base_visibility(current_call()))
 
-    @verb.write(hints=verb.ADDS)
+    @verb.write(name="meta_feedback", destructive=False, idempotent=False)
     @audited("meta.feedback", redact=("situation", "friction", "suggestion"))
     async def feedback(
         self,
@@ -171,8 +171,6 @@ class MetaRouter(verb.Router):
             )
             WriteScope.touched(record.path)
         return FeedbackResult(id=PurePosixPath(record.path).stem, kind=record.kind, ts=record.ts, source_tool=record.source_tool)
-
-    tools = (intro, suggest_profile, feedback)
 
 
 __all__ = ["MetaRouter"]

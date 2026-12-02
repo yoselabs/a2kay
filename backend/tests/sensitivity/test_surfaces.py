@@ -10,9 +10,9 @@ import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
-import mcp_http
 import pytest
-from mcp_http.testing_degradation import Outcome, Surface
+import verbs
+from verbs.testing_degradation import Outcome, Surface
 
 from a2kay.core.call_context import Call, entered
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE
@@ -483,9 +483,7 @@ def test_a_surface_that_cannot_ask_fails_the_call_never_the_mount(rig: Rig, verb
 
     async def run() -> tuple[list[bool], Outcome, Any]:
         # `Surface.HTTP.mounts` compares operation ids to tool names, which an overloaded tool (`read`, `read_2`) never equals.
-        operations = {
-            op["operationId"] for path in json.loads(await mcp_http.document(rig.server))["paths"].values() for op in path.values()
-        }
+        operations = {op["operationId"] for path in json.loads(await verbs.document(rig.server))["paths"].values() for op in path.values()}
         mounted = [await surface.mounts(rig.server) for surface in Surface if surface is not Surface.HTTP]
         mounted.append({t.name for t in await rig.server.list_tools()} <= operations)
         plain = await Surface.MCP_PLAIN.call(rig.server, verb, args)

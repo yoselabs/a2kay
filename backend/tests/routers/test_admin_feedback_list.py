@@ -16,8 +16,8 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
-from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -52,7 +52,7 @@ def test_feedback_list_filters_by_kind_most_recent_first(tmp_path: Path) -> None
 
 def test_feedback_list_is_cli_only_off_the_mcp_surface(tmp_path: Path) -> None:
     admin, _store = _setup(tmp_path)
-    descriptors = {d.name: d for d in derive_descriptors(admin)}
+    descriptors = {d.name: d for d in verbs_of(admin)}
     tool = descriptors["admin_feedback_list"]
     # `expose` lists only remote surfaces (cli is stripped); CLI-only ⇒ empty, so it is
     # off both the agent MCP surface and the internal HTTP api.

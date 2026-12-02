@@ -95,7 +95,7 @@ Feature: Type a verb the way its tool call is written
       | entity create --type project --title T fields=oops     | fields   | write fields=       |
       | admin run_job --name nightly args=oops                 | args     | write args=         |
 
-  Scenario Outline: Intro kinds uses a deliberate JSON array including a singleton
+  Scenario Outline: Intro kinds takes a JSON array, or one name as one repeated flag
     When the owner runs "a2kay intro 'kinds=<kinds>' purpose=both"
     Then the exit code is "0"
     And the output field "kinds.*.kind" is "<names>"
@@ -104,17 +104,19 @@ Feature: Type a verb the way its tool call is written
     Examples:
       | kinds                   | names            |
       | ["ask"]                 | ask              |
+      | decision                | decision         |
       | ["decision", "option"]  | decision, option |
 
-  Scenario Outline: Intro refuses scalar comma-separated and empty kinds
-    When the owner runs "a2kay intro <argument>"
+  Scenario: Intro refuses empty kinds
+    When the owner runs "a2kay intro kinds=[]"
     Then the exit code is not "0"
     And the output contains "invalid_argument"
     And the output contains "nonempty array"
     And the output does not contain "Traceback"
 
-    Examples:
-      | argument               |
-      | kinds=decision         |
-      | kinds=decision,option  |
-      | kinds=[]               |
+  Scenario: Intro takes a comma as part of one kind name, so a comma-joined pair is an unknown kind
+    When the owner runs "a2kay intro kinds=decision,option"
+    Then the exit code is not "0"
+    And the output contains "unknown_type"
+    And the output contains "decision,option"
+    And the output does not contain "Traceback"

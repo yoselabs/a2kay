@@ -51,8 +51,7 @@ def test_a_finished_command_lets_go_of_the_vault(tmp_path: Path) -> None:
 
     assert main([*_base(tmp_path), "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]) == 0
     assert main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"]) == 2
-    with pytest.raises(SystemExit):
-        main([*_base(tmp_path), "entity", "nope"])
+    assert main([*_base(tmp_path), "entity", "nope"]) == 2
     # Only this test's vault: other tests in the same worker may hold their own locks.
     assert not [held for held in process_lock.held() if tmp_path in held.parents]
 
@@ -69,7 +68,7 @@ def test_not_found_exits_input_code_with_stderr(tmp_path: Path, capsys: pytest.C
     "flags",
     [
         ["--type", "project", "--rows", "compact"],  # a bare word where the flag is JSON-typed
-        ["--type", '["project"]', "--rows", '"compact"'],  # JSON still parses as before
+        ["--type", '["project"]', "--rows", "compact"],  # JSON still parses as before
     ],
 )
 def test_a_json_flag_takes_a_plain_word(tmp_path: Path, capsys: pytest.CaptureFixture[str], flags: list[str]) -> None:

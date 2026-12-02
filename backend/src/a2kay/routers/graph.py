@@ -125,7 +125,7 @@ class GraphRouter(verb.Router):
         # The process-wide write guard: a cold text search builds the search sidecar first.
         self._guard = guard or WriteGuard()
 
-    @verb.list_(surfaces=_SPOKE)
+    @verb.read(name="graph_backlinks", surfaces=_SPOKE)
     @audited("graph.backlinks")
     async def backlinks(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")], origin: str | None = None
@@ -147,13 +147,13 @@ class GraphRouter(verb.Router):
         seen = dict.fromkeys((e.source_uri, e.edge_type, e.origin) for e in edges)
         return [{"source_uri": s, "edge_type": t, "origin": o} for s, t, o in seen]
 
-    @verb.list_(surfaces=_SPOKE)
+    @verb.read(name="graph_broken_refs", surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
         """List the links whose target entity does not exist."""
         return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
-    @verb.list_(surfaces=_SPOKE)
+    @verb.read(name="graph_contains", surfaces=_SPOKE)
     @audited("graph.contains")
     async def contains(
         self,
@@ -179,7 +179,7 @@ class GraphRouter(verb.Router):
             if visibility.admits(levels.get(n.uri, 0))
         ]
 
-    @verb.list_(surfaces=_SPOKE)
+    @verb.read(name="graph_contained_in", surfaces=_SPOKE)
     @audited("graph.contained_in")
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
@@ -196,7 +196,7 @@ class GraphRouter(verb.Router):
             if e.target_uri is not None and visibility.admits(levels.get(e.target_uri, 0))
         ]
 
-    @verb.list_(surfaces=_CLI)
+    @verb.read(name="graph_mention_clusters", surfaces=_CLI)
     @audited("graph.mention_clusters")
     async def mention_clusters(self, *, min_sources: int = 5) -> list[MentionClusterRow]:
         """Report `(source type, target type)` pairs written in prose but never declared.
@@ -213,7 +213,7 @@ class GraphRouter(verb.Router):
         found = await to_thread_joined(lambda: self._suggestions.mention_clusters(min_sources=min_sources))
         return [MentionClusterRow(**asdict(c)) for c in found]
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_edges", surfaces=_SPOKE)
     @audited("graph.edges")
     async def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
         """One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.
@@ -226,7 +226,7 @@ class GraphRouter(verb.Router):
             lambda: self._retrieval.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor, visibility=visibility)
         )
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_recent", surfaces=_SPOKE)
     @audited("graph.recent")
     async def recent(
         self, *, type_: Annotated[str | list[str] | None, Field(alias="type")] = None, limit: int = _RECENT_LIMIT
@@ -256,7 +256,7 @@ class GraphRouter(verb.Router):
             ]
         )
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_activity", surfaces=_SPOKE)
     @audited("graph.activity")
     async def activity(self) -> ActivityResult:
         """Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
@@ -268,7 +268,7 @@ class GraphRouter(verb.Router):
         found = await to_thread_joined(lambda: self._graph.activity(since=since, visibility=visibility))
         return ActivityResult(kinds=found.kinds, days=found.days, months=found.months)
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_overview", surfaces=_SPOKE)
     @audited("graph.overview")
     async def overview(
         self,
@@ -302,7 +302,7 @@ class GraphRouter(verb.Router):
             dates={n.uri: n.when for n in found.nodes if n.when},
         )
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_kind_links", surfaces=_SPOKE)
     @audited("graph.kind_links")
     async def kind_links(self, until: str | None = None) -> KindLinksResult:
         """How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
@@ -320,7 +320,7 @@ class GraphRouter(verb.Router):
         ordered = sorted(found.items(), key=lambda item: (-item[1], item[0]))
         return KindLinksResult(links=[KindPair(source=a, target=b, count=n) for (a, b), n in ordered], alone=alone)
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_walk", surfaces=_SPOKE)
     @audited("graph.walk")
     async def walk(
         self,
@@ -420,7 +420,7 @@ class GraphRouter(verb.Router):
         rows: Literal["full", "compact"] | None = None,
         queries: list[dict[str, Any] | str],
     ) -> FindBatchResult: ...
-    @verb.read(mcp_name="find")
+    @verb.read(name="graph_query")
     @audited("graph.query")
     async def query(
         self,
@@ -527,7 +527,7 @@ class GraphRouter(verb.Router):
                 results.append(_refusal(entity_batch.pointed(exc, f"queries[{ask.index}]")))
         return FindBatchResult(results=results)
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_validate_vault", surfaces=_SPOKE)
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and
@@ -637,7 +637,7 @@ class GraphRouter(verb.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @verb.read(surfaces=_SPOKE)
+    @verb.read(name="graph_doctor", surfaces=_SPOKE)
     @audited("graph.doctor")
     async def doctor(self) -> ValidateVaultReport:
         """Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
@@ -748,7 +748,7 @@ class GraphRouter(verb.Router):
             for plugin, (fields, holders) in sorted(kept.items())
         ]
 
-    @verb.list_(surfaces=_SPOKE)
+    @verb.read(name="graph_pending", surfaces=_SPOKE)
     @audited("graph.pending")
     async def pending(self) -> list[dict[str, Any]]:
         """The projection queue: uris of every entity holding an attachment whose projection is pending.
@@ -758,24 +758,6 @@ class GraphRouter(verb.Router):
         job/operator machinery, not an agent verb.
         """
         return [{"uri": u} for u in self._graph.pending()]
-
-    tools = (
-        query,
-        validate_vault,
-        doctor,
-        backlinks,
-        broken_refs,
-        contains,
-        contained_in,
-        walk,
-        mention_clusters,
-        pending,
-        edges,
-        recent,
-        activity,
-        kind_links,
-        overview,
-    )
 
 
 __all__ = ["GraphRouter"]

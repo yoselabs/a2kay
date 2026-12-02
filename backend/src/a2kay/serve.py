@@ -197,7 +197,7 @@ async def serve_cli_endpoint(c: Components) -> AsyncGenerator[str]:
     # JSON replies, not SSE, for the reason the spoke gives above.
     app = build_cli_server(c).http_app(path=MCP_PATH, host_origin_protection=True, json_response=True)
     path = c.layout.cli_url_path
-    write_verb_table()  # the fast path beside this server reads it (cli-fast-path D3)
+    await write_verb_table()  # the fast path beside this server reads it (cli-fast-path D3)
     async with serve_mcp(app) as url:
         atomic_write_text(path, url)
         try:

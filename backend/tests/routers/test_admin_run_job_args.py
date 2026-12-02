@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.store import AuditStore
-from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run, write_job
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -44,7 +44,7 @@ def test_run_job_threads_args_standalone(tmp_path: Path) -> None:
 
 def test_run_job_still_cli_only(tmp_path: Path) -> None:
     c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
-    for d in derive_descriptors(c.admin_router):
+    for d in verbs_of(c, c.admin_router):
         if d.name.endswith("run_job"):
             assert "mcp" not in d.expose, "run_job must not be on the MCP agent surface"
             assert "api" not in d.expose, "run_job must not be on the HTTP API surface"

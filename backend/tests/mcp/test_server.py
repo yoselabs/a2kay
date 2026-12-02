@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.mcp.server import _descriptors_for
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from a2kay.app import Components
@@ -44,4 +44,4 @@ _OWNER_API_VERBS = frozenset(
 
 
 def test_the_owner_api_answers_only_the_listed_reads(components: Components) -> None:
-    assert {d.name for d in _descriptors_for(components, "api") if d.hints.read_only} == _OWNER_API_VERBS
+    assert {d.name for d in verbs_of(components) if "api" in d.expose and d.read_only} == _OWNER_API_VERBS

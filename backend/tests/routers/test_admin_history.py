@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING
 from git_porcelain.testing import git as _git
 
 from a2kay.app import init_vault
-from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.serve import serve_cli_endpoint
 from tests._cli import CliRun, run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -162,7 +162,7 @@ def test_a2kay_sync_without_a_server_syncs_itself_and_exits_non_zero_on_a_confli
 def test_the_history_verbs_that_write_are_on_no_network_surface(tmp_path: Path) -> None:
     # `history_status` only reads and is on the owner API's surface (ADR 0078); a push and a sync reach the remote.
     c, _ = _vault_with_remote(tmp_path, "hist-surfaces")
-    for verb in (c.admin_router.history_push, c.admin_router.sync):
-        marker = getattr(verb, VERB_MARKER_ATTR)
-        assert tuple(marker.expose) == ("cli",)
-    assert getattr(c.admin_router.history_status, VERB_MARKER_ATTR).hints.read_only
+    by_leaf = {v.fn.__name__: v for v in verbs_of(c, c.admin_router)}
+    for leaf in ("history_push", "sync"):
+        assert by_leaf[leaf].expose == ()
+    assert by_leaf["history_status"].read_only

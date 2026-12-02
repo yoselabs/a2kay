@@ -16,11 +16,12 @@ all WITHOUT constructing an `a2kit.App`.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import re
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, override
 
+import verbs
 from fastmcp import Client, FastMCP
 
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
@@ -30,7 +31,6 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.app import Components
 
 # The frozen agent-facing surface (mcp-surface), identical to the set
 # `test_mcp_surface_invariant` freezes.
@@ -190,15 +190,21 @@ def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:
     class _Twin(verb.Router):
         slug = "twin"
 
-        @verb.write()
+        @verb.write(destructive=False, idempotent=True)
         async def update(self) -> None:
             """A second `update`."""
 
         tools = (update,)
 
-    twinned = SimpleNamespace(routers=[*c.routers, _Twin()], graph=c.graph, emitter=c.emitter)
-    with pytest.raises(ValueError, match="'update'"):
-        fastmcp_server_from_components(cast("Components", twinned))
+    class _Twinned(type(c)):
+        @property
+        @override
+        def routers(self) -> list[Any]:
+            return [*super().routers, _Twin()]
+
+    twinned = _Twinned(**{f.name: getattr(c, f.name) for f in dataclasses.fields(c)})
+    with pytest.raises(verbs.DuplicateToolError, match="'update'"):
+        fastmcp_server_from_components(twinned)
 
 
 def test_read_without_an_output_schema_still_returns_structured_content(tmp_path: Path) -> None:

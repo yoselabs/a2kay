@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
+import json
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any, cast
 
@@ -205,7 +206,20 @@ def _decode(result: Any) -> Any:
         return structured
     if isinstance(data, BaseModel):
         return structured
+    if data is None and structured is None:
+        # A list verb has no output schema (the shelf's servers leave it out): FastMCP answers the array as one text block,
+        # and nothing for an empty one. No verb the spoke serves returns None, so no content is the empty list.
+        texts = [getattr(block, "text", "") for block in result.content]
+        empty: list[Any] = []
+        return _json_or_text(texts[0]) if texts else empty
     return data
+
+
+def _json_or_text(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
 
 
 def _client_version() -> str:

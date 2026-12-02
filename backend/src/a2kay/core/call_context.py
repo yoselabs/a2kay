@@ -48,17 +48,6 @@ class Call:
     sensitivity: bool = True
 
 
-#: Attribute the verb decorators stamp on a verb (``routers._base.VerbMarker``). Here, not in
-#: ``routers``, so the call-starting wrapper in ``services`` can read a verb's kind.
-VERB_MARKER_ATTR = "_a2kay_verb"
-
-
-def is_read_verb(fn: object) -> bool:
-    """True when ``fn`` is stamped as a read or list verb."""
-    marker = getattr(fn, VERB_MARKER_ATTR, None)
-    return getattr(marker, "kind", None) in ("read", "list")
-
-
 _CURRENT: ContextVar[Call | None] = ContextVar("a2kay_call", default=None)
 
 #: The principal that reads everything: the owner at a terminal (entity-sensitivity D6).

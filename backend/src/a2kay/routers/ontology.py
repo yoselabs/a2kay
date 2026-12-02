@@ -192,20 +192,20 @@ class OntologyRouter(verb.Router):
 
     # --- list/describe (read) --------------------------------------------
 
-    @verb.list_(surfaces=_CLI_API)
+    @verb.read(name="ontology_list_types", surfaces=_CLI_API)
     @audited("ontology.list")
     async def list_types(self) -> list[TypeSummary]:
         """List the vault's registered kinds, each with the file pattern its entities live under."""
         return [TypeSummary(name=s.name, file_pattern=s.file_pattern, shape=s.shape) for s in self._store.schemas.values()]
 
-    @verb.read(surfaces=_CLI_API)
+    @verb.read(name="ontology_ui", surfaces=_CLI_API)
     @audited("ontology.ui")
     async def ui(self) -> UiModel:
         """Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
         fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082)."""
         return _ui_model(self._store.schemas.values(), self._store.inline_kinds.values())
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(name="ontology_describe", surfaces=_CLI)
     @audited("ontology.describe")
     async def describe(self, *, type_: Annotated[str, Field(alias="type")]) -> TypeDescription:
         """Return the schema as a model. Spec: schema IS the description.
@@ -232,7 +232,7 @@ class OntologyRouter(verb.Router):
 
     # --- register/update/delete (write) ----------------------------------
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="ontology_register", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.register")
     async def register(self, *, definition: dict[str, Any]) -> TypeDescription:
         """Create or replace a type.
@@ -260,7 +260,7 @@ class OntologyRouter(verb.Router):
         self._guard_schema_consistency(new_schema)
         return await self._upsert(new_schema)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="ontology_update", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.update")
     async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
         """Patch fields on an existing type. Full body replaces; missing keys preserved.
@@ -276,7 +276,7 @@ class OntologyRouter(verb.Router):
         self._guard_schema_consistency(new_schema)
         return await self._upsert(new_schema)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="ontology_delete_type", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.delete")
     async def delete_type(self, *, type_: Annotated[str, Field(alias="type")]) -> DeletedType:
         """Remove a kind from the vault's ontology. Its entity files stay where they are."""
@@ -284,7 +284,7 @@ class OntologyRouter(verb.Router):
             self._store.delete(type_)
         return DeletedType(deleted=type_)
 
-    @verb.write(surfaces=_CLI)
+    @verb.write(name="ontology_constitution_set", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.constitution_set", redact=("body",))
     async def constitution_set(self, *, body: str) -> ConstitutionSetResult:
         """Replace the vault's own constitution with `body`: the owner's rules, sent after the shipped ones (CLI only).
@@ -350,7 +350,7 @@ class OntologyRouter(verb.Router):
 
     # --- validation helper -----------------------------------------------
 
-    @verb.read(surfaces=_CLI)
+    @verb.read(name="ontology_validate_type", surfaces=_CLI)
     @audited("ontology.validate_type")
     async def validate_type(
         self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""
@@ -364,17 +364,6 @@ class OntologyRouter(verb.Router):
             warnings=[CheckEntry(check=w.check, reason=w.reason) for w in result.warnings],
             errors=[CheckEntry(check=e.check, reason=e.reason) for e in result.errors],
         )
-
-    tools = (
-        list_types,
-        ui,
-        describe,
-        register,
-        update,
-        delete_type,
-        validate_type,
-        constitution_set,
-    )
 
 
 __all__ = ["OntologyRouter"]

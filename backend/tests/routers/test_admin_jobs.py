@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run, write_job
 from tests._vault import init_and_build
+from tests._verbs import verbs_of
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -80,7 +80,7 @@ def test_job_verbs_are_cli_only(tmp_path: Path) -> None:
     # run_job/trust_vault over MCP, and a remote caller can't over the HTTP API.
     c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     job_verbs = {"list_jobs", "run_job", "job_status", "trust_vault", "untrust_vault"}
-    by_name = {d.name: d for d in derive_descriptors(c.admin_router)}
+    by_name = {d.name: d for d in verbs_of(c, c.admin_router)}
     for verb in job_verbs:
         d = by_name[f"admin_{verb}"]
         assert "mcp" not in d.expose, f"{d.name} must not be on the MCP agent surface"

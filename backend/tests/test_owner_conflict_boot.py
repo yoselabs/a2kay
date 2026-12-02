@@ -14,14 +14,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import pytest
-
 from a2kay.cli import through_server, verbs
+from a2kay.cli.render import BUG_EXIT
 from a2kay.core.typed_errors import OwnerConflictError
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def test_an_owner_with_no_cli_endpoint_is_a_clean_refusal(
@@ -52,5 +53,5 @@ def test_cli_does_not_swallow_unrelated_errors(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(verbs, "build_components", _raise)
 
-    with pytest.raises(RuntimeError, match="unrelated boot failure"):
-        verbs.main(["entity", "read", "--ref", "project/p1"])
+    # The shelf's CLI answers an untyped failure as a defect: logged with a trace id, exit 70, the text withheld.
+    assert verbs.main(["entity", "read", "--ref", "project/p1"]) == BUG_EXIT

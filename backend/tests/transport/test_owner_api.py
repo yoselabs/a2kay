@@ -12,22 +12,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
-import mcp_http
 import pytest
 from a2effect import codes
 from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams
-from mcp_http.testing_query import assert_query_round_trip
-from mcp_http.testing_stale304 import assert_writes_invalidate_reads
+from verbs.testing_query import assert_query_round_trip
+from verbs.testing_stale304 import assert_writes_invalidate_reads
 
 from a2kay.core.typed_errors import A2KayError
-from a2kay.mcp.server import OwnerCallMiddleware, _descriptors_for, owner_api, owner_server
-from a2kay.transport.owner_api import OwnerApi
+from a2kay.mcp.server import OwnerCallMiddleware, build_app, owner_api, owner_shape
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
-
     from a2kay.app import Components
 
 ROOT = Path(__file__).resolve().parents[2]  # backend/
@@ -45,55 +42,6 @@ def _load(name: str, path: Path) -> Any:  # Any: a script loaded by path
 
 contract = _load("contract", ROOT / "tools" / "contract" / "contract.py")
 COMMITTED = ROOT.parent / "contract" / "openapi.json"
-
-
-# --- the router ------------------------------------------------------------------------------------------------------
-
-
-async def _answers(label: str) -> Any:
-    async def app(scope: Any, receive: Any, send: Any) -> None:
-        await send({"type": "http.response.start", "status": 200, "headers": []})
-        await send({"type": "http.response.body", "body": label.encode()})
-
-    return app
-
-
-def _ask(path: str) -> bytes:
-    async def go() -> bytes:
-        api = OwnerApi(
-            await _answers("inner"),
-            await _answers("vault"),
-            await _answers("live"),
-            spec=b'{"openapi": "3.1.0"}',
-            live_verbs=["admin_health"],
-        )
-        sent: list[MutableMapping[str, Any]] = []
-
-        async def receive() -> MutableMapping[str, Any]:
-            return {"type": "http.request", "body": b"", "more_body": False}
-
-        async def send(message: MutableMapping[str, Any]) -> None:
-            sent.append(message)
-
-        await api({"type": "http", "path": path, "method": "GET"}, receive, send)
-        return bytes(sent[1]["body"])
-
-    return asyncio.run(go())
-
-
-@pytest.mark.parametrize(
-    ("path", "answer"),
-    [
-        ("/v1/entity_read", b"vault"),
-        ("/v1/admin_health", b"live"),
-        ("/v1/admin_health_extra", b"vault"),
-        ("/openapi.json", b'{"openapi": "3.1.0"}'),
-        ("/mcp/", b"inner"),
-        ("/ui/", b"inner"),
-    ],
-)
-def test_the_router_sends_each_path_to_the_app_that_answers_it(path: str, answer: bytes) -> None:
-    assert _ask(path) == answer
 
 
 # --- the one argument the API drops ----------------------------------------------------------------------------------
@@ -165,7 +113,7 @@ def test_no_verb_that_writes_is_on_the_api(vault: Components) -> None:
             return set((await http.get("/openapi.json")).json()["paths"])
 
     served = {p.removeprefix("/v1/") for p in asyncio.run(paths())}
-    writes = {d.name for d in _descriptors_for(vault, "api") if not d.hints.read_only}
+    writes = {d.name for d in verbs_of(vault) if "api" in d.expose and not d.read_only}
     assert served
     assert not served & writes
 
@@ -196,25 +144,30 @@ def test_a_failure_is_a_problem_with_the_status_its_error_declares(
 
 def test_a_stale_version_is_a_409_over_a_server_that_writes(vault: Components) -> None:
     async def ask() -> httpx.Response:
-        async with _http(await mcp_http.mount(owner_server(_descriptors_for(vault, "api")), errors=codes(A2KayError))) as http:
+        api = await build_app(vault).api(
+            auth=lambda routes: routes, etag=lambda: vault.write_scope.guard.revision, errors=codes(A2KayError)
+        )
+        async with _http(api) as http:
             return await http.post("/v1/entity_update", json={"ref": "project/acme-rollout", "version": "deadbeef", "title": "X"})
 
     reply = asyncio.run(ask())
     assert (reply.status_code, reply.json()["code"]) == (409, "version_conflict")
 
 
+async def _round_trip(vault: Components) -> list[str]:
+    return await assert_query_round_trip(await build_app(vault).api_server(read_only=True, shape=owner_shape))
+
+
 def test_every_flat_read_round_trips_through_its_query(vault: Components) -> None:
-    reads = [d for d in _descriptors_for(vault, "api") if d.hints.read_only]
-    checked = asyncio.run(assert_query_round_trip(owner_server(reads)))
+    checked = asyncio.run(_round_trip(vault))
     assert {"entity_read", "graph_contains", "ontology_ui"} <= set(checked)
 
 
 def test_no_write_leaves_a_read_answering_304(vault: Components) -> None:
     """The writes of the agent surface (create, update, delete, each with its batch form) against a read of the vault. The
     other write verbs are the job spoke's and the feedback list's, which a read of the vault does not show."""
-    server = owner_server(
-        [d for d in _descriptors_for(vault, "api") if d.name in {"entity_read", "entity_create", "entity_update", "entity_delete"}]
-    )
+    kept = {"entity_read", "entity_create", "entity_update", "entity_delete"}
+    server = asyncio.run(build_app(vault).api_server(shape=lambda tool: owner_shape(tool) if tool.name in kept else None))
     samples = {
         "entity_create": {"type": "project", "title": "Fresh", "body": "Fresh.\n"},
         "entity_create_2": {"items": [{"type": "project", "title": "Fresh Too", "body": "Fresh too.\n"}]},

@@ -16,6 +16,7 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,4 +36,4 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, AuditStore]:
 
 def test_feedback_is_a_write_verb_on_the_meta_router(tmp_path: Path) -> None:
     _setup(tmp_path)
-    assert MetaRouter.feedback in MetaRouter.tools
+    assert "meta_feedback" in {v.name for v in verbs_of(MetaRouter) if not v.read_only}

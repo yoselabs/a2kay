@@ -32,7 +32,9 @@ def test_a_removed_argument_is_unknown_and_says_to_reconnect(tmp_path: Path) -> 
 
     error = res.structured_content["error"]
     assert error["code"] == "unknown_argument"
-    assert error["details"] == {"argument": "unset", "tool": "update"}
+    assert error["details"]["argument"] == "unset"
+    assert error["details"]["tool"] == "update"
+    assert "fields" in error["details"]["takes"]
     assert "/mcp" in error["hint"]
     assert "update has no argument 'unset'" in res.content[0].text
 
@@ -50,7 +52,7 @@ def test_a_tool_the_server_lacks_names_the_tools_it_has(tmp_path: Path) -> None:
 
     assert res.is_error
     error = res.structured_content["error"]
-    assert error["code"] == "not_found"
+    assert error["code"] == "unknown_tool"
     assert error["details"]["tool"] == "a2kay_find"
     assert {"intro", "find", "read", "create", "update"} <= set(error["details"]["tools"])
-    assert "bare" in error["hint"]
+    assert "find" in error["hint"]

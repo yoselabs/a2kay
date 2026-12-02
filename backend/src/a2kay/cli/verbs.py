@@ -1,63 +1,85 @@
 """The native a2kay verb CLI — `a2kay <slug> <leaf> [--flags]`.
 
-Every router verb is a two-level command (`a2kay entity read --type project
---id p1`); the flags come from the verb's own pydantic-`Field` signature, the bound
-method is `asyncio.run`, and the result renders to stdout. A typed `AppError` maps
-to its `kind` exit code (ADR 0004) with prose on stderr.
+The tree, the flags, `--help`, the forgiving spellings and the print are the shelf's (`verbs.App.cli`), built from the router
+classes so a command parses without opening the vault. What is a2kay's own stays here as the hooks: opening the vault for the
+one call (or, when a server owns it, calling the server), the TSV render, the exit codes (ADR 0004) and the notices on stderr.
 
-Design notes:
-  * flags honor `Field(alias=)` — `--type`/`--id` (not the raw-param `--type-`);
-  * the `schema` / `list-tools` introspection commands are dropped for v1;
+  * the global options (`--vault`, `--config`, `--instance`, `--json`) are the shared flags of every verb;
   * output is compact JSON, a row list in it as one TSV string like an agent's MCP reply (page-tsv, a2kay-6cwt.16);
     `--json` keeps the row objects.
-
-Verb enumeration goes through `verb_derivation.derive_cli_verbs`, and `AppError`
-comes from the standalone `a2effect` package.
 """
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import functools
-import inspect
+import json
 import sys
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from pathlib import Path  # noqa: TC003 — the shared options' annotation is read at run time
+from typing import TYPE_CHECKING, Annotated, Any
 
+import verbs
 from a2effect import AppError
-from pydantic import BaseModel
-from verb_cli import FlagJsonError, FlagSpec, flags_of, to_argparse
+from pydantic import BaseModel, Field
+from verb_cli import choice_flags_of
 
 from a2kay.app import ROUTER_TYPES, build_components
 from a2kay.cli import verb_table
-from a2kay.cli.flags import describe_model_flags, forgive, kwargs_of
-from a2kay.cli.render import exit_for, print_notices, print_server_result, render, render_error
+from a2kay.cli.flags import LENIENT, refuse_non_object
+from a2kay.cli.render import BUG_EXIT, KIND_EXIT, error_text, exit_for, print_notices, render
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 from a2kay.services.asks import open_count_line
-from a2kay.verb_derivation import derive_cli_aliases, derive_cli_verbs
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from verb_cli import FlagSpec
 
-def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[FlagSpec]:
-    """One flag per verb parameter (the shelf's ``verb-cli``); return the specs.
 
-    ``dest`` is the Python parameter name (``type_``), so the bound method is called by its
-    real signature; the ``Field(alias)`` only shapes the user-facing flag (``--type``).
+@dataclass(frozen=True)
+class GlobalOptions:
+    """The options every verb takes; they go before or after ``<router> <verb>``."""
+
+    vault: Annotated[Path | None, Field(description="the vault to use (default: $A2KAY_VAULT, else the current folder)")] = None
+    config: Annotated[Path | None, Field(description="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")] = None
+    instance: Annotated[str, Field(description="the instance whose derived data and lock to use")] = "default"
+    json: Annotated[bool, Field(description="print row lists as JSON objects (the default is TSV, as an agent's MCP reply)")] = False
+
+    @property
+    def as_json(self) -> bool:
+        return self.json
+
+
+def _cli_app() -> verbs.App:
+    """The routers' verbs declared by class: signatures for the parser, no vault, nothing to run."""
+    app = verbs.App("a2kay", version="0")
+    for router in ROUTER_TYPES:
+        app.include(router, group=router.slug)
+    return app
+
+
+def _split(name: str) -> tuple[str, str]:
+    """``entity_read`` as ``("entity", "read")``: a registry name is ``<router slug>_<verb>``."""
+    slug, _, leaf = name.partition("_")
+    return slug, leaf
+
+
+def _shortcuts(app: verbs.App) -> dict[str, tuple[str, str]]:
+    """``mcp name -> (router slug, leaf)`` for every verb an agent reaches over MCP.
+
+    The CLI takes an agent's MCP spelling as a top-level command (``a2kay find`` is ``a2kay graph query``), because ``intro``
+    writes its routes in that spelling (a2kay-6x01.19). A name that is also a router slug stays the router.
     """
-    specs = describe_model_flags(flags_of(fn))
-    to_argparse(parser, specs)
-    return specs
+    from a2kay.mcp.server import agent_name  # noqa: PLC0415 — the server stack loads only to name the verbs
 
-
-def _collect_kwargs(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]:
-    """Namespace → verb kwargs; a JSON flag that does not parse is a usage error (exit 2)."""
-    try:
-        return kwargs_of(ns, specs)
-    except FlagJsonError as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(2) from exc
+    slugs = {r.slug for r in ROUTER_TYPES}
+    out: dict[str, tuple[str, str]] = {}
+    for tool in app.build_tools(surface="mcp"):
+        spelling = agent_name(tool)
+        if spelling not in slugs:
+            out.setdefault(spelling, _split(tool.name))
+    return out
 
 
 def _payload(result: Any) -> Any:
@@ -73,73 +95,10 @@ def _payload(result: Any) -> Any:
     return result
 
 
-def _summary(doc: str) -> str:
-    """A docstring's first sentence, for a one-line listing: docstrings wrap mid-sentence."""
-    paragraph = " ".join(doc.split("\n\n", 1)[0].split())
-    sentence, dot, _ = paragraph.partition(". ")
-    return sentence + dot.strip()
-
-
-def _build_parser(own_commands: Mapping[str, str] | None = None) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], list[FlagSpec]]]:
-    """Build the two-level `<slug> <leaf>` parser + a `(slug, leaf) → specs` map.
-
-    From the router classes, so a command parses without opening the vault, whoever runs it.
-    ``--help`` is how an agent finds its way (a2kay-f971): a router describes itself from its
-    docstring, a verb prints its whole docstring (the text its MCP tool carries), and the top
-    level lists ``own_commands``, the commands ``a2kay`` runs before this parser.
-    """
-    epilog = None
-    if own_commands:
-        width = max(map(len, own_commands))
-        epilog = "commands:\n" + "\n".join(f"  {name:<{width}}  {text}" for name, text in own_commands.items())
-    aliases = derive_cli_aliases(ROUTER_TYPES)
-    named = ", ".join(f"{name} ({slug} {leaf})" for name, (slug, leaf) in sorted(aliases.items()))
-    parser = argparse.ArgumentParser(
-        prog="a2kay",
-        description=f"a2kay knowledge-vault CLI. `a2kay <router> <verb> --help` explains a verb. MCP verb names work too: {named}.",
-        epilog=epilog,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    verb_table.add_global_options(parser)
-    slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>", title="routers")
-    dispatch: dict[tuple[str, str], list[FlagSpec]] = {}
-    for router in ROUTER_TYPES:
-        about = inspect.getdoc(router) or ""
-        router_parser = slug_sub.add_parser(router.slug, help=_summary(about), description=about)
-        leaf_sub = router_parser.add_subparsers(dest="_leaf", required=True, metavar="<verb>", title="verbs")
-        for leaf, fn in derive_cli_verbs(router):
-            doc = inspect.getdoc(fn) or ""
-            verb_parser = leaf_sub.add_parser(
-                leaf, help=_summary(doc), description=doc, formatter_class=argparse.RawDescriptionHelpFormatter
-            )
-            dispatch[(router.slug, leaf)] = _add_verb_flags(verb_parser, fn)
-    verb_table.write(dispatch, aliases)
-    return parser, dispatch
-
-
-def write_verb_table() -> None:
-    """Make sure this build's verb table is written (the server does, before it opens its CLI
-    endpoint, so the first CLI call beside it is already the fast one)."""
-    _build_parser()
-
-
-def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments: dict[str, Any]) -> int:
-    """Run ``verb`` on the server that owns the vault and print what it returned."""
-    from a2kay.cli import through_server  # noqa: PLC0415
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
-
-    layout = VaultLayout.resolve(gopts.instance, gopts.vault, gopts.config)
-    try:
-        result = asyncio.run(through_server.call_server(layout, f"{verb[0]}_{verb[1]}", arguments, wait=through_server.WAIT_FOR_ENDPOINT))
-    except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        return 1
-    blocks = [getattr(block, "text", "") for block in result.content]
-    text = blocks[0] if blocks else ""
-    return print_server_result(
-        verb, is_error=result.is_error, structured=result.structured_content, text=text, notices=blocks[1:], as_json=gopts.as_json
-    )
+def _open_asks_notice(components: Any) -> list[str]:
+    """The open-asks line an MCP result would carry, for the stderr of a verb run in this process."""
+    line = open_count_line(components.graph)
+    return [] if line is None else [line]
 
 
 def _spoke_for_run(components: Any) -> Any:
@@ -149,82 +108,165 @@ def _spoke_for_run(components: Any) -> Any:
     return serve_internal_spoke(components)
 
 
-def _parse(rest: list[str], own_commands: Mapping[str, str] | None = None) -> tuple[tuple[str, str], dict[str, Any], list[FlagSpec]]:
-    """``rest`` (a command without its global options) as the verb it runs, its keyword arguments and its flag specs."""
-    parser, dispatch = _build_parser(own_commands)
-    aliases = derive_cli_aliases(ROUTER_TYPES)
-    if rest and (pair := aliases.get(rest[0])) is not None:
-        rest = [*pair, *rest[1:]]  # `intro` writes routes as MCP calls: `find` is `graph query`
-    elif len(rest) > 1 and (rest[0], rest[1]) not in dispatch and rest[0] in {r.slug for r in ROUTER_TYPES} and rest[1] in aliases:
-        rest = [*aliases[rest[1]], *rest[2:]]  # `graph find`, `search find`: the MCP name under any router
-    if len(rest) > 1 and (rest[0], rest[1]) in dispatch:
-        rest = [*rest[:2], *forgive(rest[2:], dispatch[rest[0], rest[1]])]
-    ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
-    # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
-    # collide with them — not another object's private.
-    verb = (ns._slug, ns._leaf)  # noqa: SLF001
-    specs = dispatch[verb]
-    return verb, _collect_kwargs(ns, specs), specs
+async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, Any]) -> Any:
+    """Run ``name`` on the server that owns the vault; its value comes back, its notices go to stderr, its refusal is raised."""
+    from a2kay.cli import through_server  # noqa: PLC0415
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
+    from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
+
+    layout = VaultLayout.resolve(opts.instance, opts.vault, opts.config)
+    try:
+        result = await through_server.call_server(layout, name, arguments, wait=through_server.WAIT_FOR_ENDPOINT)
+    except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    blocks = [getattr(block, "text", "") for block in result.content]
+    text = blocks[0] if blocks else ""
+    print_notices(blocks[1:])
+    if result.is_error:
+        envelope = (result.structured_content or {}).get("error") or {}
+        exc = error_for(envelope)
+        if exc is not None:
+            raise exc
+        print(f"a2kay: {envelope.get('message') or text or 'the server reported an error'}", file=sys.stderr)
+        raise SystemExit(BUG_EXIT)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+class _Runner:
+    """The hooks of one CLI: what runs a verb, prints its value, and says how it exits."""
+
+    def __init__(self) -> None:
+        self.cli: verbs.Cli
+
+    def specs(self, name: str) -> list[FlagSpec]:
+        slug, leaf = _split(name)
+        specs: list[FlagSpec] = self.cli.groups[slug].specs(leaf)
+        return specs
+
+    def checked(self, name: str, kwargs: dict[str, Any]) -> None:
+        """The refusals a2kay makes before any vault opens: an object-typed argument that is not an object."""
+        refuse_non_object(self.specs(name), kwargs)
+
+    async def call(self, name: str, kwargs: dict[str, Any]) -> Any:
+        """Run one verb: in this process, which owns the vault for the one call; or on the server that owns it."""
+        opts: GlobalOptions = verbs.shared()
+        self.checked(name, kwargs)
+        try:
+            components = build_components(opts.instance, vault_root=opts.vault, config_root=opts.config)
+        except (NotAVaultError, VaultFormatError) as exc:
+            # A vault in another format is refused too (ADR 0051). Only `a2kay init` makes a vault (init-only-vaults D2).
+            print(f"a2kay: {exc}", file=sys.stderr)
+            raise SystemExit(1) from exc
+        except OwnerConflictError:
+            return await _through_server(opts, name, verb_table.wire_args(kwargs, self.specs(name)))
+        # A job run by hand reaches the stores this process holds through a spoke opened for
+        # the run; it cannot open them beside the owner lock (a2kay-1tga).
+        components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
+        slug, leaf = _split(name)
+        try:
+            router = next(r for r in components.routers if r.slug == slug)
+            try:
+                result = await getattr(router, leaf)(**kwargs)
+            except AppError:
+                print_notices(_open_asks_notice(components))
+                raise
+            notices = _open_asks_notice(components)
+        finally:
+            components.close()
+        print_notices(notices)
+        return result
+
+    def render(self, _name: str, value: Any) -> str:
+        opts: GlobalOptions = verbs.shared()
+        return render(_payload(value), tsv=not opts.as_json)
+
+    def exit_for(self, name: str, value: Any) -> int:
+        return exit_for(_split(name), _payload(value))
+
+    def render_error(self, exc: Exception) -> str | None:
+        return error_text(exc) if isinstance(exc, AppError) else None
+
+
+def _listing(title: str, rows: Mapping[str, str]) -> str:
+    width = max(map(len, rows))
+    return f"{title}:\n" + "\n".join(f"  {name:<{width}}  {text}" for name, text in rows.items())
+
+
+async def _build(own_commands: Mapping[str, str] | None = None) -> tuple[verbs.Cli, _Runner]:
+    app = _cli_app()
+    shortcuts = _shortcuts(app)
+    named = ", ".join(f"{name} ({slug} {leaf})" for name, (slug, leaf) in sorted(shortcuts.items()))
+    options = {spec.flag: spec.help or "" for spec in choice_flags_of(GlobalOptions)}
+    sections = [_listing("global options (before or after the command)", options)]
+    if own_commands:
+        sections.append(_listing("commands", own_commands))
+    epilog = "\n\n".join(sections)
+    runner = _Runner()
+    runner.cli = await app.cli(
+        shared=GlobalOptions,
+        description=f"a2kay knowledge-vault CLI. `a2kay <router> <verb> --help` explains a verb. MCP verb names work too: {named}.",
+        epilog=epilog,
+        shortcuts=shortcuts,
+        lenient=LENIENT,
+        hooks=verbs.CliHooks(
+            call=runner.call,
+            render=runner.render,
+            exit_for=runner.exit_for,
+            render_error=runner.render_error,
+            exit_codes={kind: code for kind, code in KIND_EXIT.items() if code is not None},
+            defect_exit=BUG_EXIT,
+        ),
+    )
+    return runner.cli, runner
+
+
+async def table() -> tuple[dict[tuple[str, str], list[FlagSpec]], dict[str, tuple[str, str]]]:
+    """Every verb's flags, and the MCP spellings the CLI takes, as the fast path beside a server reads them."""
+    app = _cli_app()
+    shortcuts = _shortcuts(app)
+    cli = await app.cli(shared=GlobalOptions, shortcuts=shortcuts)
+    return {(slug, leaf): group.specs(leaf) for slug, group in cli.groups.items() for leaf in group.verbs}, shortcuts
+
+
+async def write_verb_table() -> None:
+    """Make sure this build's verb table is written (the server does, before it opens its CLI
+    endpoint, so the first CLI call beside it is already the fast one)."""
+    verb_table.write(*await table())
 
 
 def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, Any]]:
     """The verb a command line runs and the arguments it passes, without opening any vault: what a route's
     terminal spelling is checked against (ADR 0068). A usage error exits 2, as it would at the terminal."""
-    verb, kwargs, _specs = _parse(rest)
-    return verb, kwargs
+    cli, runner = asyncio.run(_build())
+    name, kwargs = cli.resolve(rest, prog="a2kay")
+    kwargs.pop("shared", None)
+    runner.checked(name, kwargs)
+    return _split(name), kwargs
 
 
 def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
-    Global `--vault`/`--config`/`--instance` are parsed first (they must precede the
-    `<slug> <verb>`). The verb runs here, this process owning the vault for the one call; or,
-    when a server owns it, on that server (cli-through-the-server). A typed error returns
-    its `kind` exit code; argparse usage errors exit 2 (raised as `SystemExit`).
+    The verb runs here, this process owning the vault for the one call; or, when a server owns it, on that server
+    (cli-through-the-server). A typed error returns its `kind` exit code; usage errors exit 2.
     ``own_commands`` (name → one line) are listed by the top-level ``--help``.
     """
     argv = sys.argv[1:] if argv is None else argv
-    # A pre-parser for the global options only; the rest goes to the verbs' strict parse_args below.
-    globals_parser = argparse.ArgumentParser(add_help=False)
-    verb_table.add_global_options(globals_parser)
-    gopts, rest = globals_parser.parse_known_args(argv)
+
+    async def go() -> int:
+        cli, _runner = await _build(own_commands)
+        code: int = await cli.run(argv, prog="a2kay")
+        return code
 
     try:
-        verb, kwargs, specs = _parse(rest, own_commands)
-    except AppError as exc:
-        return render_error(exc)  # an argument of the wrong shape, before any vault opens
-    try:
-        components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
-    except (NotAVaultError, VaultFormatError) as exc:
-        # A vault in another format is refused too (ADR 0051). Only `a2kay init` makes a vault (init-only-vaults D2): refuse, write nothing.
-        print(f"a2kay: {exc}", file=sys.stderr)
-        return 1
-    except OwnerConflictError:
-        return _through_server(gopts, verb, verb_table.wire_args(kwargs, specs))
-    # A job run by hand reaches the stores this process holds through a spoke opened for
-    # the run; it cannot open them beside the owner lock (a2kay-1tga).
-    components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
-    try:
-        router = next(r for r in components.routers if r.slug == verb[0])
-        try:
-            result = asyncio.run(getattr(router, verb[1])(**kwargs))
-        except AppError as exc:
-            code = render_error(exc)
-            print_notices(_open_asks_notice(components))
-            return code
-        notices = _open_asks_notice(components)
-    finally:
-        components.close()
-    payload = _payload(result)
-    print(render(payload, tsv=not gopts.as_json))
-    print_notices(notices)
-    return exit_for(verb, payload)
-
-
-def _open_asks_notice(components: Any) -> list[str]:
-    """The open-asks line an MCP result would carry, for the stderr of a verb run in this process."""
-    line = open_count_line(components.graph)
-    return [] if line is None else [line]
+        return asyncio.run(go())
+    except SystemExit as exc:  # a refusal that printed its own message
+        return exc.code if isinstance(exc.code, int) else 1
 
 
 if __name__ == "__main__":
