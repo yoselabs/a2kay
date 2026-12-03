@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from any_work import Failure, Item, Kind, Status, Work
 
 from a2kay.packs.agent_sessions.bundle import build_snapshot
+from a2kay.packs.agent_sessions.markers import Marker, put_marker, snapshot_key
 
 if TYPE_CHECKING:
     from any_objectstore import ObjectStore
@@ -45,15 +46,16 @@ class Report:
     remaining: int = 0  # rows still pending after this run: the backlog
 
 
-def object_key(sha256: str) -> str:
-    return f"snapshots/{sha256}.tar.zst"
+def archive_key(session: Session) -> str:
+    """The ledger key of one session state: the same key says "archived" to the entity importer."""
+    return f"{session.id}@{session.fingerprint}"
 
 
 def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path, batch: int) -> Report:
     """Archive up to ``batch`` session states, newest first. Safe to repeat and to kill."""
     state_dir.mkdir(parents=True, exist_ok=True)
     work = Work(state_dir / "work.db", state_dir / "leases")
-    by_key = {f"{s.id}@{s.fingerprint}": s for s in sessions}
+    by_key = {archive_key(s): s for s in sessions}
     enqueued = work.enqueue(Item(key, kind=_KIND, payload={"session": s.id}, priority=-int(s.mtime)) for key, s in by_key.items())
     report = Report(scanned=len(sessions), already_archived=enqueued.states.get("done", 0))
     scratch = Path(tempfile.mkdtemp(prefix="snapshots-", dir=state_dir))
@@ -70,7 +72,8 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
                 try:
                     snapshot = build_snapshot(session, scratch)
                     report.built += 1
-                    stored = store.put(object_key(snapshot.sha256), snapshot.path, sha256=snapshot.sha256)
+                    stored = store.put(snapshot_key(snapshot.sha256), snapshot.path, sha256=snapshot.sha256)
+                    put_marker(store, Marker(session.id, snapshot.sha256, snapshot.size, session.files[0].size))
                 except Exception as exc:  # any one snapshot failing is a row's failure; the streak guard stops a dead store
                     claimed.finish(Failure(Kind.TRANSIENT, f"{type(exc).__name__}: {exc}"))
                     report.failed += 1

@@ -1,0 +1,178 @@
+"""The importer in-process: a conversation per human-started session, updated when it grows, none for a program's."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from any_objectstore import LocalStore
+
+from a2kay.packs.agent_sessions.archive import run_archive
+from a2kay.packs.agent_sessions.config import ArchiveConfig, StoreConfig
+from a2kay.packs.agent_sessions.discover import discover_sessions
+from a2kay.packs.agent_sessions.importer import ImportAbortedError, run_import
+from tests.packs.agent_sessions._tree import SLUG
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+class _MissingError(Exception):
+    code = "not_found"
+
+
+class _Vault:
+    """Just enough of a job's ctx: ``read`` / ``create`` / ``update`` over a dict."""
+
+    def __init__(self) -> None:
+        self.entities: dict[str, SimpleNamespace] = {}
+        self.updates = 0
+
+    def read(self, *, ref: str) -> SimpleNamespace:
+        if ref not in self.entities:
+            raise _MissingError(ref)
+        return self.entities[ref]
+
+    def create(self, *, type_: str, id_: str, title: str, fields: dict[str, Any], body: str) -> None:
+        ref = f"{type_}/{id_}"
+        self.entities[ref] = SimpleNamespace(ref=ref, title=title, fields=dict(fields), body=body, meta=SimpleNamespace(version="v1"))
+
+    def update(self, *, ref: str, version: str, fields: dict[str, Any], body: str) -> None:
+        held = self.entities[ref]
+        assert version == held.meta.version
+        held.fields.update(fields)
+        held.body = body
+        held.meta.version += "+"
+        self.updates += 1
+
+
+def _line(text: str, at: str, *, entrypoint: str = "cli", cwd: str = "/work/acme") -> str:
+    return (
+        json.dumps({"type": "user", "entrypoint": entrypoint, "cwd": cwd, "timestamp": at, "message": {"role": "user", "content": text}})
+        + "\n"
+    )
+
+
+def _session(home: Path, sid: str, *lines: str) -> Path:
+    path = home / "projects" / SLUG / f"{sid}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(lines), encoding="utf-8")
+    return path
+
+
+class _World:
+    def __init__(self, tmp_path: Path, **config: Any) -> None:
+        self.home, self.state = tmp_path / "h", tmp_path / "state"
+        self.store = LocalStore(tmp_path / "store")
+        self.vault = _Vault()
+        self.config = ArchiveConfig(
+            claude_home=self.home,
+            desktop_dir=tmp_path / "none",
+            state_dir=self.state,
+            store=StoreConfig(kind="local", path=tmp_path / "store"),
+            **config,
+        )
+
+    def run(self, *, archive: bool = True):  # type: ignore[no-untyped-def]
+        sessions = discover_sessions(claude_home=self.home, desktop_dir=None, seed_dir=None)
+        if archive:
+            run_archive(sessions, store=self.store, state_dir=self.state, batch=200)
+        return run_import(sessions, ctx=self.vault, store=self.store, config=self.config, state_dir=self.state)
+
+
+def test_a_human_session_becomes_one_conversation_pointing_at_its_archive(tmp_path: Path) -> None:
+    world = _World(tmp_path, projects={"/work/acme": "project/acme"})
+    _session(world.home, "s-1", _line("Fix the build", "2026-11-20T03:03:48.287Z"))
+
+    report = world.run()
+
+    conversation = world.vault.entities["conversation/2026-11-20_03-03-48Z"]
+    (record,) = conversation.fields["records"]
+    assert report.imported == 1
+    assert conversation.fields["thread"] == "s-1"
+    assert conversation.fields["projects"] == ["[[project/acme]]"]
+    assert (record["stored"], record["kind"]) == (False, "chat")
+    assert record["locator"].startswith("file://") and record["locator"].endswith(f"{record['sha256']}.tar.zst")
+    assert world.store.exists(f"snapshots/{record['sha256']}.tar.zst")
+
+
+def test_a_program_driven_session_files_nothing(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    _session(world.home, "batch", _line("Encode", "2026-11-20T03:03:48Z", entrypoint="sdk-py"))
+
+    report = world.run()
+
+    assert (report.imported, report.machine) == (0, 1)
+    assert world.vault.entities == {}
+
+
+def test_a_grown_session_updates_the_same_conversation_and_keeps_every_snapshot(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    path = _session(world.home, "s-1", _line("first", "2026-11-20T03:03:48Z"))
+    world.run()
+    path.write_text(path.read_text() + _line("second", "2026-11-21T09:00:00Z"), encoding="utf-8")
+
+    report = world.run()
+
+    (conversation,) = world.vault.entities.values()
+    assert (report.updated, report.imported) == (1, 0)
+    assert conversation.fields["ended_at"] == "2026-11-21T09:00:00Z"
+    assert conversation.fields["started_at"] == "2026-11-20T03:03:48Z"
+    assert len(conversation.fields["records"]) == 2
+    assert "second" in conversation.body
+
+
+def test_a_second_run_with_nothing_new_touches_nothing(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    _session(world.home, "s-1", _line("first", "2026-11-20T03:03:48Z"))
+    world.run()
+
+    report = world.run()
+
+    assert (report.imported, report.updated, report.already_imported) == (0, 0, 1)
+    assert world.vault.updates == 0
+
+
+def test_two_sessions_that_start_in_the_same_second_are_two_conversations(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    _session(world.home, "a", _line("one", "2026-11-20T03:03:48Z"))
+    (world.home / "projects" / SLUG / "b.jsonl").write_text(_line("two", "2026-11-20T03:03:48Z"), encoding="utf-8")
+
+    world.run()
+
+    assert sorted(world.vault.entities) == ["conversation/2026-11-20_03-03-48Z", "conversation/2026-11-20_03-03-48Z-2"]
+
+
+def test_a_session_not_archived_yet_waits(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    _session(world.home, "s-1", _line("first", "2026-11-20T03:03:48Z"))
+
+    report = world.run(archive=False)
+
+    assert (report.waiting, report.imported) == (1, 0)
+
+
+def test_folders_no_project_claims_are_listed_with_their_count(tmp_path: Path) -> None:
+    world = _World(tmp_path, projects={"/work/acme": "project/acme"})
+    _session(world.home, "a", _line("one", "2026-11-20T03:03:48Z", cwd="/elsewhere"))
+    (world.home / "projects" / SLUG / "b.jsonl").write_text(_line("two", "2026-11-20T04:00:00Z", cwd="/elsewhere"), encoding="utf-8")
+
+    assert world.run().unmapped == {"/elsewhere": 2}
+
+
+def test_a_vault_that_refuses_every_session_stops_the_run(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    for i in range(6):
+        (world.home / "projects" / SLUG).mkdir(parents=True, exist_ok=True)
+        (world.home / "projects" / SLUG / f"s{i}.jsonl").write_text(_line("x", f"2026-11-2{i}T03:03:48Z"), encoding="utf-8")
+
+    def refuse(**_: Any) -> None:
+        message = "vault is read-only"
+        raise RuntimeError(message)
+
+    world.vault.create = refuse
+
+    with pytest.raises(ImportAbortedError):
+        world.run()

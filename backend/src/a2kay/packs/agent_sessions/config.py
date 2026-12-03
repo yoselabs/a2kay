@@ -55,13 +55,31 @@ class ArchiveConfig(BaseSettings):
     desktop_dir: Path = Field(default_factory=lambda: Path.home() / "Library" / "Application Support" / "Claude" / "claude-code-sessions")
     #: A working tree of an earlier transcript repository (``<machine>/sessions/<slug>/<sid>.jsonl``), read on every run.
     seed_dir: Path | None = None
+    #: Conversations imported per run (cheap: the archive is the heavy part).
+    import_batch: int = Field(default=500, ge=1)
+    #: Which project a session belongs to: a git remote (``github.com/acme/widgets``) or a folder (``~/Workspaces/acme``) to a project
+    #: ref (``project/acme``). A session nothing matches has no project and is listed in the import job's output.
+    projects: dict[str, str] = Field(default_factory=dict)
     #: The ledger and scratch space; per machine, safe to lose (the store is the truth).
     state_dir: Path = Field(default_factory=lambda: Path.home() / ".local" / "state" / "a2kay" / "agent-sessions")
+
+    @field_validator("projects", mode="after")
+    @classmethod
+    def _expand_folders(cls, value: dict[str, str]) -> dict[str, str]:
+        return {str(Path(k).expanduser()) if k.startswith("~") else k: v for k, v in value.items()}
 
     @field_validator("claude_home", "desktop_dir", "seed_dir", "state_dir", mode="after")
     @classmethod
     def _home(cls, value: Path | None) -> Path | None:
         return value.expanduser() if value is not None else None
+
+
+def locator_for(config: StoreConfig, key: str) -> str:
+    """Where an archived object can be fetched: ``s3://<bucket>/<prefix><key>``, or ``file://<path>/<key>`` for a directory store."""
+    if config.kind == "local":
+        return f"file://{config.path}/{key}"
+    prefix = config.prefix.strip("/")
+    return f"s3://{config.bucket}/{prefix + '/' if prefix else ''}{key}"
 
 
 def open_store(config: StoreConfig) -> ObjectStore:

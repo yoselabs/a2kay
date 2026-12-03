@@ -23,7 +23,7 @@ def _run(home: Path, store: ObjectStore, state: Path, *, batch: int = 200) -> Re
 
 
 def _objects(store: ObjectStore) -> list[str]:
-    return [o.key for o in store.list("")]
+    return [o.key for o in store.list("snapshots/")]
 
 
 def test_a_second_run_uploads_nothing(tmp_path: Path) -> None:
@@ -76,8 +76,8 @@ class _DiesOnNthPut(LocalStore):
         self.die_on = die_on
 
     def put(self, key: str, source, *, sha256: str | None = None) -> Stored:  # type: ignore[no-untyped-def, override]
-        self.puts += 1
-        if self.puts == self.die_on:
+        self.puts += key.startswith("snapshots/")
+        if key.startswith("snapshots/") and self.puts == self.die_on:
             raise KeyboardInterrupt
         return super().put(key, source, sha256=sha256)
 
@@ -118,3 +118,22 @@ def test_the_run_never_changes_a_source(tmp_path: Path) -> None:
     _run(home, store, state)
 
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+def test_each_snapshot_gets_a_marker_naming_it_under_its_session(tmp_path: Path) -> None:
+    from a2kay.packs.agent_sessions.markers import latest_marker  # noqa: PLC0415
+
+    home, store, state = tmp_path / "h", LocalStore(tmp_path / "store"), tmp_path / "state"
+    path = write_session(home, "a")
+    _run(home, store, state)
+    (first,) = _objects(store)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write('{"type":"user","n":9}\n')
+    _run(home, store, state)
+
+    latest = latest_marker(store, "a")
+
+    assert latest is not None
+    assert f"snapshots/{latest.snapshot}.tar.zst" in _objects(store)
+    assert f"snapshots/{latest.snapshot}.tar.zst" != first
+    assert latest_marker(store, "no-such-session") is None

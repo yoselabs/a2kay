@@ -8,6 +8,7 @@ in the vault, so a vault that is shared or pushed carries no endpoint and no key
     <config home>/a2kay/jobs/<job>.secrets.toml   secrets, mode 0600 or refused
 
 An environment variable (the class's own ``env_prefix``) beats the secrets file, which beats the job file.
+A job that shares another job's settings names it in a module-level ``__a2kay_config_job__``, and reads that job's files.
 """
 
 from __future__ import annotations

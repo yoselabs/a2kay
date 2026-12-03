@@ -23,7 +23,7 @@ pytestmark = pytest.mark.bundled_jobs  # these tests look for the bundled job on
 def _module(tmp_path: Path) -> ModuleType:
     from a2kay.services.jobs import manifest  # noqa: PLC0415
 
-    (path,) = (r.path for folder in manifest.pack_jobs_dirs() for r in manifest.discover(folder) if not r.path.name.startswith("_"))
+    (path,) = (r.path for folder in manifest.pack_jobs_dirs() for r in manifest.discover(folder) if r.path.stem == "archive_agent_sessions")
     spec = importlib.util.spec_from_file_location("archive_job", path)
     assert spec is not None
     assert spec.loader is not None

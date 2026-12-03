@@ -105,7 +105,9 @@ def _config_factory(module: Any, meta: dict[str, Any], *, job: str, layout: Vaul
         return None
     from a2kay.jobsdk.config import load_job_config  # noqa: PLC0415
 
-    return lambda: load_job_config(cls, config_root=layout.config_root, job=str(meta.get("name") or job))
+    # A job that shares another's settings (the agent-session importer reads the archive's store) names that job here.
+    shared = getattr(module, "__a2kay_config_job__", None)
+    return lambda: load_job_config(cls, config_root=layout.config_root, job=str(shared or meta.get("name") or job))
 
 
 def _build_direct_ctx(

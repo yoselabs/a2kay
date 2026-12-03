@@ -81,3 +81,19 @@ def test_a_secret_never_shows_in_the_error(tmp_path: Path) -> None:
     with pytest.raises(JobConfigError) as caught:
         load_job_config(ArchiveConfig, config_root=tmp_path, job="archive")
     assert "hunter2" not in str(caught.value)
+
+
+def test_a_job_that_shares_another_jobs_settings_reads_that_jobs_files(tmp_path: Path) -> None:
+    import types  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.jobsdk.main import _config_factory  # noqa: PLC0415
+
+    _write(job_config_path(tmp_path, "archive"), 'bucket = "acme-archive"\n')
+    module = types.SimpleNamespace(__a2kay_config__=ArchiveConfig, __a2kay_config_job__="archive")
+    layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path)
+
+    factory = _config_factory(module, {"name": "importer", "needs": ["config"]}, job="importer", layout=layout)
+
+    assert factory is not None
+    assert factory().bucket == "acme-archive"  # type: ignore[attr-defined]
