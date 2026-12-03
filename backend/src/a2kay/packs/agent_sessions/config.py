@@ -57,6 +57,8 @@ class ArchiveConfig(BaseSettings):
     seed_dir: Path | None = None
     #: Conversations imported per run (cheap: the archive is the heavy part).
     import_batch: int = Field(default=500, ge=1)
+    #: Snapshots the weekly verify job downloads and checks per run.
+    verify_sample: int = Field(default=20, ge=1)
     #: Which project a session belongs to: a git remote (``github.com/acme/widgets``) or a folder (``~/Workspaces/acme``) to a project
     #: ref (``project/acme``). A session nothing matches has no project and is listed in the import job's output.
     projects: dict[str, str] = Field(default_factory=dict)
