@@ -158,7 +158,8 @@ def _file(ctx: Any, session: Session, transcript: Transcript, *, sha: str, locat
             }
             if project:
                 fields["projects"] = [f"[[{project}]]"]
-            ctx.create(type_="conversation", id_=ref.split("/", 1)[1], title=_title(session, transcript), fields=fields, body=body)
+            id_ = ref.split("/", 1)[1]
+            ctx.create(type_="conversation", id_=id_, title=_title(session, transcript, id_), fields=fields, body=body)
             return "imported"
         if held.fields.get("thread") == session.id:
             return _update(ctx, held, record, ended, body)
@@ -196,10 +197,13 @@ def _read(ctx: Any, ref: str) -> Any:
         raise
 
 
-def _title(session: Session, transcript: Transcript) -> str:
-    first = next((t.text for t in transcript.turns if t.role == "owner"), session.id)
-    line = " ".join(first.split())
-    return line if len(line) <= 80 else line[:77].rstrip() + "..."
+def _title(session: Session, transcript: Transcript, stem: str) -> str:
+    """The person's first typed words (not injected hook text), plus the start time: the vault refuses two equal titles."""
+    typed = (t.text for t in transcript.turns if t.role == "owner" and not t.text.lstrip().startswith("<system-reminder>"))
+    first = next(typed, session.id)
+    line = " ".join(first.split()).replace("[[", "[ [").replace("](", "] (").replace("|", "/")  # a title is plain text
+    line = line if len(line) <= 80 else line[:77].rstrip() + "..."
+    return f"{line} ({stem})"
 
 
 def _instant(stamp: str | None) -> datetime:

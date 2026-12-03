@@ -35,7 +35,8 @@ def render(transcript: Transcript, *, channel: str, locator: str, member: str) -
 
 
 def _block(role: str, offset: int, text: str, at: str | None) -> str:
-    safe = text.replace("[[", "[ [")  # a bare wiki link in quoted text would be a dangling reference
+    # Quoted text is someone's words, not this vault's links: a wiki link would dangle and a link to a file is no edge.
+    safe = text.replace("[[", "[ [").replace("](", "] (")
     if role == "tool":
         return f"- `@{offset}` {safe}"
     label = "Owner" if role == "owner" else "Agent"

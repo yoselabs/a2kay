@@ -98,6 +98,31 @@ def test_a_human_session_becomes_one_conversation_pointing_at_its_archive(tmp_pa
     assert world.store.exists(f"snapshots/{record['sha256']}.tar.zst")
 
 
+def test_sessions_that_open_alike_get_distinct_titles_and_injected_text_is_no_title(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    hook = "<system-reminder> You are operating in a git worktree.</system-reminder>"
+    _session(world.home, "a", _line(hook, "2026-11-20T03:03:48Z"), _line("continue", "2026-11-20T03:03:50Z"))
+    (world.home / "projects" / SLUG / "b.jsonl").write_text(_line("continue", "2026-11-20T04:00:00Z"), encoding="utf-8")
+
+    world.run()
+
+    titles = sorted(e.title for e in world.vault.entities.values())
+    assert titles == ["continue (2026-11-20_03-03-48Z)", "continue (2026-11-20_04-00-00Z)"]
+
+
+def test_link_markup_in_a_session_is_quoted_text_not_a_link(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    _session(world.home, "s-1", _line("See [the plan](docs/plan.md) and [[type/id|x]]", "2026-11-20T03:03:48Z"))
+
+    world.run()
+
+    (conversation,) = world.vault.entities.values()
+    for text in (conversation.title, conversation.body):
+        assert "](" not in text
+        assert "[[" not in text
+    assert "|" not in conversation.title
+
+
 def test_a_codex_session_a_person_started_becomes_a_conversation_on_the_codex_channel(tmp_path: Path) -> None:
     world = _World(tmp_path, projects={"/work/acme": "project/acme"})
     write_codex(world.codex, codex_id(1), prompts=("Draft the release notes", "Shorter"), archived=True)
