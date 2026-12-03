@@ -31,6 +31,10 @@ from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, S
 from a2kay.services.llm.budget import BudgetedLLM
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pydantic import BaseModel
+
     from a2kay.core.layout import VaultLayout
     from a2kay.services.llm import LLMAdapter
     from a2kay.wire.models import EntityRead
@@ -89,7 +93,30 @@ def _resolve_llm(layout: VaultLayout, meta: dict[str, Any], job: str) -> LLMAdap
     )
 
 
-def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
+#: Builds a job's configuration factory from the layout it runs under (``None`` when it declared none).
+type ConfigFor = Callable[[VaultLayout], Callable[[], BaseModel] | None]
+
+
+def _config_factory(module: Any, meta: dict[str, Any], *, job: str, layout: VaultLayout) -> Callable[[], BaseModel] | None:
+    """The job's configuration, built on first use, when it declared ``needs: ['config']`` and a module-level ``__a2kay_config__``
+    (a pydantic ``BaseSettings`` class); ``None`` otherwise, so ``ctx.config`` refuses."""
+    cls = getattr(module, "__a2kay_config__", None)
+    if "config" not in (meta.get("needs") or []) or cls is None:
+        return None
+    from a2kay.jobsdk.config import load_job_config  # noqa: PLC0415
+
+    return lambda: load_job_config(cls, config_root=layout.config_root, job=str(meta.get("name") or job))
+
+
+def _build_direct_ctx(
+    meta: dict[str, Any],
+    *,
+    job: str,
+    instance: str,
+    vault_root: Path,
+    config_root: Path | None,
+    config_for: ConfigFor | None = None,
+) -> JobContext:
     """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
     from a2kay.app import build_components  # noqa: PLC0415 — lazy: only the in-process path builds the app
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
@@ -103,11 +130,14 @@ def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_ro
         search_router=components.search_router,
         meta_router=components.meta_router,
         llm=llm,
+        config_factory=config_for(layout) if config_for else None,
         job=job,
     )
 
 
-def _build_loopback_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None) -> tuple[Any, Any]:
+def _build_loopback_ctx(
+    meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None, config_for: ConfigFor | None = None
+) -> tuple[Any, Any]:
     """Spoke-backed ctx — opens NO stores; funnels writes back through the core.
 
     Returns ``(ctx, spoke)`` so the caller can close the connection after the run.
@@ -120,7 +150,7 @@ def _build_loopback_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path
     layout = VaultLayout.resolve(instance, vault_root, config_root)
     llm = _resolve_llm(layout, meta, str(meta["name"]))
     spoke = SpokeClient(os.environ[SPOKE_URL_ENV], os.environ[SPOKE_TOKEN_ENV])
-    return LoopbackCtx(spoke=spoke, llm=llm), spoke
+    return LoopbackCtx(spoke=spoke, llm=llm, config_factory=config_for(layout) if config_for else None), spoke
 
 
 def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict[str, Any]:
@@ -154,15 +184,20 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
                 resolve_failure_asks(ctx, prior)
         return result
 
+    def config_for(layout: VaultLayout) -> Callable[[], BaseModel] | None:
+        return _config_factory(module, meta, job=job_path.stem, layout=layout)
+
     loopback = SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ
     if loopback:
-        ctx, spoke = _build_loopback_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
+        ctx, spoke = _build_loopback_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root, config_for=config_for)
         try:
             result = _invoke_run(ctx)
         finally:
             spoke.close()
     else:
-        ctx = _build_direct_ctx(meta, job=job_path.stem, instance=instance, vault_root=vault_root, config_root=config_root)
+        ctx = _build_direct_ctx(
+            meta, job=job_path.stem, instance=instance, vault_root=vault_root, config_root=config_root, config_for=config_for
+        )
         result = _invoke_run(ctx)
     return {"status": "success", "result": result}
 

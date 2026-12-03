@@ -448,6 +448,13 @@ class NoProviderError(A2KayError):
     code = "no_provider"
 
 
+class JobConfigError(A2KayError):
+    """A job's configuration is missing, invalid, or its secrets file is open to others; the message names the fields or the file."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "job_config_invalid"
+
+
 class ModelBudgetExceededError(A2KayError):
     """The job has no model attempts left today. ``details``: ``job``, ``day``, ``limit``, ``used``."""
 
