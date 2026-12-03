@@ -15,13 +15,14 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: Entry points where a person started the session. ``sdk-py`` and ``sdk-cli`` are programs driving the agent.
-HUMAN_ENTRYPOINTS = frozenset({"cli", "claude-desktop", "vscode", "jetbrains"})
+#: Entry points where a person started the session (a Claude ``entrypoint``, or a Codex ``originator``). ``sdk-py``, ``sdk-cli``
+#: and Codex's ``codex_exec`` are programs driving the agent.
+HUMAN_ENTRYPOINTS = frozenset({"cli", "claude-desktop", "vscode", "jetbrains", "Codex Desktop", "codex_cli_rs", "codex_vscode"})
 
 _PEEK_LINES = 300
-_TURN_CHARS = 2_000
+TURN_CHARS = 2_000
 _TOOL_CHARS = 100
-_SUMMARY_KEYS = ("command", "file_path", "path", "pattern", "query", "url", "description", "prompt", "ref", "text")
+_SUMMARY_KEYS = ("command", "cmd", "input", "file_path", "path", "pattern", "query", "url", "description", "prompt", "ref", "text")
 
 Role = Literal["owner", "agent", "tool"]
 
@@ -54,7 +55,7 @@ def peek_entrypoint(path: Path) -> str | None:
     """The entry point named in the first lines that name one; reads a few lines, never the file."""
     with path.open("rb") as fh:
         for _, line in zip(range(_PEEK_LINES), fh, strict=False):
-            entry = _json(line)
+            entry = json_line(line)
             if isinstance(entry.get("entrypoint"), str):
                 return entry["entrypoint"]
     return None
@@ -68,13 +69,13 @@ def read_transcript(path: Path) -> Transcript:
     with path.open("rb") as fh:
         for raw in fh:
             at_offset, offset = offset, offset + len(raw)
-            entry = _json(raw)
+            entry = json_line(raw)
             if not entry:
                 continue
-            entrypoint = entrypoint or _str(entry.get("entrypoint"))
-            cwd = cwd or _str(entry.get("cwd"))
-            branch = branch or _str(entry.get("gitBranch"))
-            stamp = _str(entry.get("timestamp"))
+            entrypoint = entrypoint or text_or_none(entry.get("entrypoint"))
+            cwd = cwd or text_or_none(entry.get("cwd"))
+            branch = branch or text_or_none(entry.get("gitBranch"))
+            stamp = text_or_none(entry.get("timestamp"))
             last_at = stamp or last_at
             if entry.get("isSidechain") or entry.get("isMeta"):
                 continue
@@ -91,7 +92,7 @@ def _turns(entry: dict[str, Any]) -> list[tuple[Role, str]]:
     content = message.get("content") if isinstance(message, dict) else None
     if kind == "user":
         text = content if isinstance(content, str) else " ".join(_texts(content))
-        return [("owner", _clip(text, _TURN_CHARS))] if text.strip() else []
+        return [("owner", clip(text, TURN_CHARS))] if text.strip() else []
     if kind == "assistant" and isinstance(content, list):
         out: list[tuple[Role, str]] = []
         blocks: list[object] = list(content)
@@ -100,9 +101,9 @@ def _turns(entry: dict[str, Any]) -> list[tuple[Role, str]]:
                 continue
             block = cast("dict[str, Any]", block)
             if block.get("type") == "text" and str(block.get("text", "")).strip():
-                out.append(("agent", _clip(str(block["text"]), _TURN_CHARS)))
+                out.append(("agent", clip(str(block["text"]), TURN_CHARS)))
             elif block.get("type") == "tool_use":
-                out.append(("tool", _tool_line(block)))
+                out.append(("tool", tool_line(block)))
         return out
     return []
 
@@ -119,24 +120,24 @@ def _texts(content: object) -> list[str]:
     return texts
 
 
-def _tool_line(block: dict[str, Any]) -> str:
+def tool_line(block: dict[str, Any]) -> str:
     args = block.get("input")
     summary = ""
     if isinstance(args, dict):
         picked = next((args[k] for k in _SUMMARY_KEYS if isinstance(args.get(k), str)), None)
         summary = picked if picked is not None else next((v for v in args.values() if isinstance(v, str)), "")
-    return f"{block.get('name', 'tool')}: {_clip(' '.join(summary.split()), _TOOL_CHARS)}".rstrip(": ")
+    return f"{block.get('name', 'tool')}: {clip(' '.join(summary.split()), _TOOL_CHARS)}".rstrip(": ")
 
 
-def _clip(text: str, limit: int) -> str:
+def clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + " …"
 
 
-def _str(value: object) -> str | None:
+def text_or_none(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _json(raw: bytes) -> dict[str, Any]:
+def json_line(raw: bytes) -> dict[str, Any]:
     try:
         value = json.loads(raw)
     except ValueError:

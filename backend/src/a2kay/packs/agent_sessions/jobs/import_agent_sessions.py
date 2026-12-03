@@ -31,6 +31,8 @@ def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - sch
     config: ArchiveConfig = ctx.config
     if config.store is None:
         return {"skipped": "no store configured"}
-    sessions = discover_sessions(claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir)
+    sessions = discover_sessions(
+        claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir, codex_home=config.codex_home
+    )
     report = run_import(sessions, ctx=ctx, store=open_store(config.store), config=config, state_dir=config.state_dir)
     return {**vars(report)}

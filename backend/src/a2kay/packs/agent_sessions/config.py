@@ -53,6 +53,8 @@ class ArchiveConfig(BaseSettings):
     batch: int = Field(default=200, ge=1)
     claude_home: Path = Field(default_factory=lambda: Path.home() / ".claude")
     desktop_dir: Path = Field(default_factory=lambda: Path.home() / "Library" / "Application Support" / "Claude" / "claude-code-sessions")
+    #: Codex's own folder (``sessions/``, ``archived_sessions/``); a machine without one has no Codex sessions.
+    codex_home: Path | None = Field(default_factory=lambda: Path.home() / ".codex")
     #: A working tree of an earlier transcript repository (``<machine>/sessions/<slug>/<sid>.jsonl``), read on every run.
     seed_dir: Path | None = None
     #: Conversations imported per run (cheap: the archive is the heavy part).
@@ -70,7 +72,7 @@ class ArchiveConfig(BaseSettings):
     def _expand_folders(cls, value: dict[str, str]) -> dict[str, str]:
         return {str(Path(k).expanduser()) if k.startswith("~") else k: v for k, v in value.items()}
 
-    @field_validator("claude_home", "desktop_dir", "seed_dir", "state_dir", mode="after")
+    @field_validator("claude_home", "desktop_dir", "seed_dir", "codex_home", "state_dir", mode="after")
     @classmethod
     def _home(cls, value: Path | None) -> Path | None:
         return value.expanduser() if value is not None else None

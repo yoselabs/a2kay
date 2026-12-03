@@ -33,7 +33,9 @@ def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - sch
     config: ArchiveConfig = ctx.config
     if config.store is None:
         return {"skipped": "no store configured"}
-    found = discover_sessions(claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir)
+    found = discover_sessions(
+        claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir, codex_home=config.codex_home
+    )
     sessions = {s.id: s for s in found}
     config.state_dir.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="verify-", dir=config.state_dir))

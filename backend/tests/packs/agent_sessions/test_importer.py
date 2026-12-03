@@ -13,7 +13,7 @@ from a2kay.packs.agent_sessions.archive import run_archive
 from a2kay.packs.agent_sessions.config import ArchiveConfig, StoreConfig
 from a2kay.packs.agent_sessions.discover import discover_sessions
 from a2kay.packs.agent_sessions.importer import ImportAbortedError, run_import
-from tests.packs.agent_sessions._tree import SLUG
+from tests.packs.agent_sessions._tree import SLUG, codex_id, write_codex
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,7 +64,7 @@ def _session(home: Path, sid: str, *lines: str) -> Path:
 
 class _World:
     def __init__(self, tmp_path: Path, **config: Any) -> None:
-        self.home, self.state = tmp_path / "h", tmp_path / "state"
+        self.home, self.state, self.codex = tmp_path / "h", tmp_path / "state", tmp_path / "codex"
         self.store = LocalStore(tmp_path / "store")
         self.vault = _Vault()
         self.config = ArchiveConfig(
@@ -76,7 +76,7 @@ class _World:
         )
 
     def run(self, *, archive: bool = True):  # type: ignore[no-untyped-def]
-        sessions = discover_sessions(claude_home=self.home, desktop_dir=None, seed_dir=None)
+        sessions = discover_sessions(claude_home=self.home, desktop_dir=None, seed_dir=None, codex_home=self.codex)
         if archive:
             run_archive(sessions, store=self.store, state_dir=self.state, batch=200)
         return run_import(sessions, ctx=self.vault, store=self.store, config=self.config, state_dir=self.state)
@@ -96,6 +96,33 @@ def test_a_human_session_becomes_one_conversation_pointing_at_its_archive(tmp_pa
     assert (record["stored"], record["kind"]) == (False, "chat")
     assert record["locator"].startswith("file://") and record["locator"].endswith(f"{record['sha256']}.tar.zst")
     assert world.store.exists(f"snapshots/{record['sha256']}.tar.zst")
+
+
+def test_a_codex_session_a_person_started_becomes_a_conversation_on_the_codex_channel(tmp_path: Path) -> None:
+    world = _World(tmp_path, projects={"/work/acme": "project/acme"})
+    write_codex(world.codex, codex_id(1), prompts=("Draft the release notes", "Shorter"), archived=True)
+
+    report = world.run()
+
+    (conversation,) = world.vault.entities.values()
+    assert report.imported == 1
+    assert (conversation.fields["channel"], conversation.fields["thread"]) == ("Codex", codex_id(1))
+    assert str(conversation.fields["started_at"]).startswith("2026-11-25T16:04:12")
+    assert conversation.fields["projects"] == ["[[project/acme]]"]
+    assert "Draft the release notes" in conversation.body
+    assert "shell: ls -la" in conversation.body
+    assert "AGENTS.md" not in conversation.body  # injected context is not the person's turn
+
+
+def test_a_codex_session_a_program_ran_files_nothing(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    write_codex(world.codex, codex_id(2), originator="codex_exec")
+    write_codex(world.codex, codex_id(3), originator="Claude Code")
+
+    report = world.run()
+
+    assert (report.imported, report.machine) == (0, 2)
+    assert world.vault.entities == {}
 
 
 def test_a_program_driven_session_files_nothing(tmp_path: Path) -> None:

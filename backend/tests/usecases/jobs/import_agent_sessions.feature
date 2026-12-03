@@ -34,6 +34,29 @@ Feature: The owner reads the agent sessions they started as conversations
     And the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "Looking at the failing step."
 
   @bundled_jobs @subprocess
+  Scenario: A Codex session a person started becomes one conversation on the Codex channel
+    Given the owner puts the file ".codex/sessions/2026/11/25/rollout-2026-11-25T19-04-07-01a00000-0000-7000-8000-000000000001.jsonl" in the home containing:
+      """
+      {"type": "session_meta", "timestamp": "2026-11-25T16:04:07.591Z", "payload": {"id": "01a00000-0000-7000-8000-000000000001", "originator": "Codex Desktop", "cwd": "/work/acme"}}
+      {"type": "response_item", "timestamp": "2026-11-25T16:04:10.000Z", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "# AGENTS.md instructions"}]}}
+      {"type": "event_msg", "timestamp": "2026-11-25T16:04:12.022Z", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "content": [{"type": "text", "text": "Draft the release notes"}]}}}
+      {"type": "response_item", "timestamp": "2026-11-25T16:04:30.000Z", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Notes drafted."}]}}
+      """
+    And the owner puts the file ".codex/sessions/2026/11/25/rollout-2026-11-25T19-10-00-01a00000-0000-7000-8000-000000000002.jsonl" in the home containing:
+      """
+      {"type": "session_meta", "timestamp": "2026-11-25T16:10:00.000Z", "payload": {"id": "01a00000-0000-7000-8000-000000000002", "originator": "codex_exec", "cwd": "/work/acme"}}
+      {"type": "event_msg", "timestamp": "2026-11-25T16:10:01.000Z", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "content": [{"type": "text", "text": "Encode this fragment"}]}}}
+      """
+    When the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    And the owner runs "a2kay admin run_job --name import-agent-sessions"
+    Then the last run of "archive-agent-sessions" field "result.uploaded" is "2"
+    And the last run of "import-agent-sessions" field "result.imported" is "1"
+    And the last run of "import-agent-sessions" field "result.machine" is "1"
+    And the entity "conversation/2026-11-25_16-04-12Z" field "fields.channel" is "Codex"
+    And the entity "conversation/2026-11-25_16-04-12Z" field "fields.thread" is "01a00000-0000-7000-8000-000000000001"
+    And the entity "conversation/2026-11-25_16-04-12Z" field "body" contains "Notes drafted."
+
+  @bundled_jobs @subprocess
   Scenario: A session a program drove files nothing
     Given the owner puts the file ".claude/projects/-work-acme/batch-1.jsonl" in the home containing:
       """

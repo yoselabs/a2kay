@@ -4,6 +4,7 @@ A session is the ``<sid>.jsonl`` transcript in ``projects/<slug>/`` (an ``ssh-*`
 any other), the ``<sid>/`` folder beside it (subagent transcripts, ``.meta.json``), the session's ``file-history/<sid>/``
 and, for a Claude Desktop code session, the Desktop JSON whose ``cliSessionId`` is ``<sid>``. The seed tree is an older
 working-tree copy of the same ``projects`` layout, laid out ``<machine>/sessions/<slug>/<sid>.jsonl``.
+A Codex session is one rollout file (see ``_codex_sessions``); it has no folder or history of its own.
 """
 
 from __future__ import annotations
@@ -13,6 +14,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from content_digest import digest_bytes
+
+#: A Codex rollout file ends in its session's uuid.
+_UUID_CHARS = 36
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -35,6 +39,7 @@ class Session:
     slug: str
     files: tuple[SessionFile, ...]
     mtime: float  # the transcript's own modification time: how "new" the session is
+    source: str = "claude"  # which agent wrote it: "claude" or "codex"; decides the parser and the channel
 
     @property
     def fingerprint(self) -> str:
@@ -43,7 +48,9 @@ class Session:
         return digest_bytes(lines.encode(), length=16)
 
 
-def discover_sessions(*, claude_home: Path, desktop_dir: Path | None, seed_dir: Path | None) -> list[Session]:
+def discover_sessions(
+    *, claude_home: Path, desktop_dir: Path | None, seed_dir: Path | None, codex_home: Path | None = None
+) -> list[Session]:
     """Every session, newest first. A root that does not exist is an empty machine, not an error."""
     found: dict[str, Session] = {}
     projects = [claude_home / "projects", *(sorted(seed_dir.glob("*/sessions")) if seed_dir is not None else [])]
@@ -54,6 +61,12 @@ def discover_sessions(*, claude_home: Path, desktop_dir: Path | None, seed_dir: 
             found[sid] = _merge(found[sid], candidate) if sid in found else candidate
     desktop = _desktop_records(desktop_dir)
     sessions = [_with_extras(s, claude_home, desktop.get(s.id, [])) for s in found.values()]
+    for candidate in _codex_sessions(codex_home):
+        held = next((i for i, s in enumerate(sessions) if s.id == candidate.id), None)
+        if held is None:
+            sessions.append(candidate)
+        else:
+            sessions[held] = _merge(sessions[held], candidate)
     return sorted(sessions, key=lambda s: (-s.mtime, s.id))
 
 
@@ -62,7 +75,7 @@ def _merge(held: Session, other: Session) -> Session:
     files only the other has come along."""
     first, second = (other, held) if other.files[0].size > held.files[0].size else (held, other)
     have = {f.arcname for f in first.files}
-    return Session(first.id, first.slug, (*first.files, *(f for f in second.files if f.arcname not in have)), first.mtime)
+    return Session(first.id, first.slug, (*first.files, *(f for f in second.files if f.arcname not in have)), first.mtime, first.source)
 
 
 def _transcripts(projects: Path) -> Iterator[tuple[str, str, Path]]:
@@ -87,7 +100,7 @@ def _with_extras(session: Session, claude_home: Path, desktop: list[Path]) -> Se
     if history.is_dir():
         extras += [_file(p, f"file-history/{session.id}/{p.relative_to(history).as_posix()}") for p in _tree(history)]
     extras += [_file(p, f"desktop/{p.name}") for p in desktop]
-    return Session(session.id, session.slug, (*session.files, *extras), session.mtime)
+    return Session(session.id, session.slug, (*session.files, *extras), session.mtime, session.source)
 
 
 def _desktop_records(desktop_dir: Path | None) -> dict[str, list[Path]]:
@@ -103,6 +116,28 @@ def _desktop_records(desktop_dir: Path | None) -> dict[str, list[Path]]:
         if isinstance(sid, str) and sid:
             out.setdefault(sid, []).append(path)
     return out
+
+
+def _codex_sessions(codex_home: Path | None) -> Iterator[Session]:
+    """Codex rollouts: ``sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<id>.jsonl`` and, once Codex archives one,
+    ``archived_sessions/rollout-*.jsonl.zst``.
+
+    The id is the uuid at the end of the file name; a rollout seen both live and archived is one session
+    (the larger copy wins, in ``_merge``).
+    """
+    if codex_home is None:
+        return
+    found: dict[str, Session] = {}
+    for folder, pattern in (("sessions", "rollout-*.jsonl"), ("archived_sessions", "rollout-*.jsonl.zst")):
+        root = codex_home / folder
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob(pattern)):
+            sid = path.name.removesuffix(".zst").removesuffix(".jsonl")[-_UUID_CHARS:]
+            file = _file(path, f"codex/{folder}/{path.relative_to(root).as_posix()}")
+            candidate = Session(sid, "codex", (file,), path.stat().st_mtime, "codex")
+            found[sid] = _merge(found[sid], candidate) if sid in found else candidate
+    yield from found.values()
 
 
 def _tree(folder: Path) -> list[Path]:

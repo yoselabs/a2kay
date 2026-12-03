@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, cast
 from any_work import Failure, Item, Kind, State, Status, Work
 
 from a2kay.packs.agent_sessions.archive import archive_key
+from a2kay.packs.agent_sessions.codex import peek_originator, read_codex
 from a2kay.packs.agent_sessions.config import locator_for
 from a2kay.packs.agent_sessions.markers import latest_marker, snapshot_key
 from a2kay.packs.agent_sessions.projection import render
@@ -115,9 +116,10 @@ def run_import(sessions: list[Session], *, ctx: Any, store: ObjectStore, config:
 def _import_one(ctx: Any, store: ObjectStore, config: ArchiveConfig, session: Session, report: ImportReport) -> str:
     """Make or update this session's conversation; returns the report counter it adds to."""
     transcript_file = session.files[0]
-    if peek_entrypoint(transcript_file.path) not in HUMAN_ENTRYPOINTS:
+    peek, read = (peek_originator, read_codex) if session.source == "codex" else (peek_entrypoint, read_transcript)
+    if peek(transcript_file.path) not in HUMAN_ENTRYPOINTS:
         return "machine"
-    transcript = read_transcript(transcript_file.path)
+    transcript = read(transcript_file.path)
     if not transcript.human_started:
         return "machine"
     marker = latest_marker(store, session.id)
@@ -134,8 +136,8 @@ def _import_one(ctx: Any, store: ObjectStore, config: ArchiveConfig, session: Se
 
 def _file(ctx: Any, session: Session, transcript: Transcript, *, sha: str, locator: str, project: str | None) -> str:
     started = _instant(transcript.first_human_at)
-    channel = "Claude Desktop" if transcript.entrypoint == "claude-desktop" else "Claude Code"
-    member = next(f.arcname for f in session.files if f.arcname.endswith(f"/{session.id}.jsonl"))
+    channel = _channel(session, transcript)
+    member = session.files[0].arcname
     body = render(transcript, channel=channel, locator=locator, member=member)
     record = {"file": f"{sha}.tar.zst", "kind": "chat", "stored": False, "locator": locator, "sha256": sha, "produced_by": _RECORD_BY}
     ended = _iso(transcript.last_at or transcript.first_human_at)
@@ -162,6 +164,12 @@ def _file(ctx: Any, session: Session, transcript: Transcript, *, sha: str, locat
             return _update(ctx, held, record, ended, body)
     msg = f"{_SUFFIXES} conversations already start at {stem}"
     raise LookupError(msg)
+
+
+def _channel(session: Session, transcript: Transcript) -> str:
+    if session.source == "codex":
+        return "Codex"
+    return "Claude Desktop" if transcript.entrypoint == "claude-desktop" else "Claude Code"
 
 
 def _update(ctx: Any, held: Any, record: dict[str, Any], ended: str, body: str) -> str:
