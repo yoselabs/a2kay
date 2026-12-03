@@ -18,7 +18,8 @@ from typing import TYPE_CHECKING
 from any_work import Failure, Item, Kind, Status, Work
 
 from a2kay.packs.agent_sessions.bundle import build_snapshot
-from a2kay.packs.agent_sessions.markers import Marker, put_marker, snapshot_key
+from a2kay.packs.agent_sessions.facts import extract_facts, facts_json
+from a2kay.packs.agent_sessions.markers import Marker, put_facts, put_marker, snapshot_key
 
 if TYPE_CHECKING:
     from any_objectstore import ObjectStore
@@ -42,8 +43,17 @@ class Report:
     uploaded: int = 0  # new objects in the store
     in_store: int = 0  # built, but the store already held the very object
     failed: int = 0
+    facts_failed: int = 0  # snapshots stored whose facts could not be read or written: they are never a reason to fail the snapshot
     bytes_uploaded: int = 0
     remaining: int = 0  # rows still pending after this run: the backlog
+
+
+def _put_facts(store: ObjectStore, session: Session, sha256: str) -> bool:
+    try:
+        put_facts(store, session.id, sha256, facts_json(extract_facts(session)))
+    except Exception:  # noqa: BLE001 - facts are the analysis copy; the snapshot beside them is the data, and it is already safe
+        return False
+    return True
 
 
 def archive_key(session: Session) -> str:
@@ -74,6 +84,7 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
                     report.built += 1
                     stored = store.put(snapshot_key(snapshot.sha256), snapshot.path, sha256=snapshot.sha256)
                     put_marker(store, Marker(session.id, snapshot.sha256, snapshot.size, session.files[0].size))
+                    report.facts_failed += not _put_facts(store, session, snapshot.sha256)
                 except Exception as exc:  # any one snapshot failing is a row's failure; the streak guard stops a dead store
                     claimed.finish(Failure(Kind.TRANSIENT, f"{type(exc).__name__}: {exc}"))
                     report.failed += 1
